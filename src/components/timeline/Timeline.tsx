@@ -1,0 +1,1364 @@
+/// Таймлайн: колонка названий и свойств слева, линейка и дорожки справа. Отображаемые строки — плоский список
+/// (layout.ts): строка объекта, раздел, свойство. Ключи рисуются на canvas (KeyLayer.tsx), попадание считается здесь.
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
+import { createPortal } from 'react-dom'
+import { Link2 } from 'lucide-react'
+import { IDLE_RUNTIME, LABEL_W_MAX, LABEL_W_MIN, useEditor } from '../../store/editor'
+import { playback } from '../../lib/playback'
+import { formatTime } from '../../lib/media'
+import { masks } from '../../lib/masks'
+import { clipEnd, hasSound, hasSource, projectDuration } from '../../lib/project'
+import { commitClip, syncClipSubjects } from '../../lib/engine'
+import { EPS, fits, moveTrack, neighbors, siblingRows, toNewTrack, toTrack, trackIndex, tracksOf } from '../../lib/tracks'
+import { ancestors, childLimits, effectiveHidden, effectiveLocked, effectiveWindow, growParents, withDescendants } from '../../lib/tree'
+import { moveIntoGroup, neighborsOf, reparentTo, shiftTrees } from '../../lib/groups'
+import { formatSpan, formatTC, frameStart, snapToFrame, toFrames } from '../../lib/timecode'
+import * as cuts from '../../lib/cuts'
+import { view, zoomTo } from '../../lib/timelineView'
+import { clearKeySelection, clipPaths, globalFrame, moveKeys, stretchKeys } from '../../lib/keys'
+import { pickColor } from '../../lib/objectColors'
+import type { Asset, Clip, Subject, SubjectRuntime, VideoAsset } from '../../lib/types'
+import { cx } from '../ui/controls'
+import { ClipBlock, type ClipViz } from './ClipBlock'
+import { KeyCanvas, KEY_HIT_PX, clipBands, hitMark, rowMarks, type KeyMark, type KeyPart } from './KeyLayer'
+import { GraphEditor } from './GraphEditor'
+import { KeyPopover } from './KeyPopover'
+import { PropLabel, SectionLabel, TrackLabel } from './LabelRow'
+import { CLIP_PAD, HBAR_H, ROW_H, RULER_H, T_PAD, activeKeyOf, displayRowAt, layoutOf, layoutRows, parseActiveKey, shownClips, type DisplayRow, type RowsLayout } from './layout'
+import { ContextMenu, clipMenu, keyMenu, rulerMenu, trackMenu, type MenuItem } from './menus'
+import { HScrollbar, PlayheadHead, PlayheadLine } from './parts'
+import { RangeBar, Toolbar } from './Toolbar'
+
+/** Курсор-ножницы для лезвия (белые с тёмной обводкой — видны на любом фоне) */
+const BLADE_CURSOR = (() => {
+  const paths = "<circle cx='6' cy='6' r='3'/><path d='M8.12 8.12 12 12'/><path d='M20 4 8.12 15.88'/><circle cx='6' cy='18' r='3'/><path d='M14.8 14.8 20 20'/>"
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'><g stroke='black' stroke-width='4'>${paths}</g><g stroke='white' stroke-width='2'>${paths}</g></svg>`
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") 12 12, crosshair`
+})()
+
+type Drag =
+  | { kind: 'seek' }
+  | { kind: 'range'; anchor: number }
+  | { kind: 'mark'; edge: 'a' | 'b' }
+  | {
+      kind: 'move'
+      id: string
+      x0: number
+      y0: number
+      orig: Clip
+      moved: boolean
+      copyOf?: Clip
+      /** Снимок клипов: каждый шаг считается от него */
+      base: Clip[]
+      /** Что едет: клип или всё выделенное, без содержимого выделенных групп */
+      tops: string[]
+      /** Клик без движения по одному из выделенных: оставить только его */
+      reduce: boolean
+    }
+  | { kind: 'trim'; id: string; edge: 'start' | 'end'; x0: number; orig: Clip; min: number; max: number }
+  /** Рамка по ключам; без движения — обычный клик по пустому месту */
+  | { kind: 'band'; cx0: number; cy0: number; x0: number; y0: number; base: ReadonlySet<string>; baseObjects: string[]; startSelection: string[]; moved: boolean }
+  /** Перетаскивание выделенных ключей. stretch — с ⌥ за крайний ключ: растягивание относительно другого края */
+  | {
+      kind: 'keys'
+      x0: number
+      /** Снимок клипов: каждый шаг считается от него, наезд на чужой ключ окончателен только при отпускании */
+      base: Clip[]
+      ids: ReadonlySet<string>
+      /** Кадр таймлайна и время ключа, за который взялись */
+      grabF: number
+      grabT: number
+      moved: boolean
+      stretch: { pivot: number } | null
+      /** Клик без движения: сузить выделение до этого ключа или перейти к следующему объекту в той же точке */
+      onClick: (() => void) | null
+    }
+
+/**
+ * Куда ляжет перетаскиваемый клип по вертикали: на дорожку; на новую дорожку над above (null — в самый низ уровня,
+ * level — дорожка этого уровня); внутрь группы.
+ */
+type DropTarget =
+  | { kind: 'row'; track: string }
+  | { kind: 'new'; above: string | null; level: string | null; line: number }
+  | { kind: 'into'; group: string }
+
+/** Перетаскивание строки за название: смена порядка соседних дорожек или в группу. */
+interface RowDrag {
+  id: string
+  startY: number
+  grab: number
+  active: boolean
+  pointer: number
+  el: HTMLElement
+}
+
+const EASE = 'transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1)'
+
+/** Высота панели таймлайна: тянется за верхний край, запоминается между запусками. */
+const H_KEY = 'studiox-timeline-h'
+const H_DEFAULT = 300
+const H_MIN = 140
+const STAGE_MIN = 160
+
+function loadHeight() {
+  try {
+    const v = Number(localStorage.getItem(H_KEY))
+    return v >= H_MIN ? v : H_DEFAULT
+  } catch {
+    return H_DEFAULT
+  }
+}
+
+function saveHeight(h: number) {
+  try {
+    localStorage.setItem(H_KEY, String(h))
+  } catch {}
+}
+
+function useResizableHeight() {
+  const [height, setHeight] = useState(loadHeight)
+  const [resizing, setResizing] = useState(false)
+  const boxRef = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ y0: number; h0: number; max: number; h: number } | null>(null)
+
+  const end = () => {
+    const d = drag.current
+    if (!d) return
+    drag.current = null
+    document.body.style.cursor = ''
+    setResizing(false)
+    saveHeight(d.h)
+  }
+
+  const handlers = {
+    onPointerDown: (e: RPointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return
+      e.preventDefault()
+      const box = boxRef.current!
+      const h0 = box.offsetHeight
+      const stageH = (box.previousElementSibling as HTMLElement | null)?.offsetHeight ?? 0
+      drag.current = { y0: e.clientY, h0, max: Math.max(H_MIN, h0 + stageH - STAGE_MIN), h: h0 }
+      e.currentTarget.setPointerCapture(e.pointerId)
+      document.body.style.cursor = 'row-resize'
+      setResizing(true)
+    },
+    onPointerMove: (e: RPointerEvent<HTMLDivElement>) => {
+      const d = drag.current
+      if (!d) return
+      d.h = Math.round(Math.max(H_MIN, Math.min(d.max, d.h0 + d.y0 - e.clientY)))
+      setHeight(d.h)
+    },
+    onPointerUp: end,
+    onPointerCancel: end,
+    onDoubleClick: () => {
+      setHeight(H_DEFAULT)
+      saveHeight(H_DEFAULT)
+    },
+  }
+  return { height, resizing, boxRef, handlers }
+}
+
+/** Состояние выреза слоя: считается ли что-то, всё ли досчитано. */
+function cutStatus(subjects: Subject[], runtime: Record<string, SubjectRuntime>) {
+  let busy = false
+  let pending = false
+  for (const s of subjects) {
+    const rt = runtime[s.id] ?? IDLE_RUNTIME
+    if (rt.phase === 'tracking' || rt.phase === 'refining' || rt.phase === 'queued') busy = true
+    if (rt.dirtyFwd !== null || rt.dirtyBwd !== null) pending = true
+    const layer = s.kind === 'auto' || s.detail ? 'fine' : 'coarse'
+    if (masks.count(s.id, layer) < s.end - s.start + 1) pending = true
+  }
+  return { busy, pending }
+}
+
+/** Вырез у видеослоя: статус для полоски клипа (без новых массивов в селекторах). */
+function subjectsStatus(all: Subject[], runtime: Record<string, SubjectRuntime>, clipId: string) {
+  const subs = all.filter((s) => s.clipId === clipId)
+  return subs.length ? cutStatus(subs, runtime) : null
+}
+
+/** Шаг подписей и мелких делений линейки. На крупном масштабе — до отдельных кадров. */
+function rulerSteps(pps: number, fps: number) {
+  const f = 1 / fps
+  const whole = (m: number) => Math.abs(m * fps - Math.round(m * fps)) < 1e-6
+  const cands = [f, 2 * f, 5 * f, 10 * f, ...(fps % 2 === 0 ? [0.5] : []), 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1200]
+  const major = cands.find((s) => s * pps >= 72) ?? 1200
+  const minor = [f, major / 5, major / 2].find((m) => m >= f - 1e-9 && whole(m) && m * pps >= 7) ?? major
+  return { major, minor }
+}
+
+/**
+ * Значки ключей отображаемой строки. Правило показа: выделенные объекты строки, а если их нет — все.
+ * Строка группы — сводка по ней и всему содержимому.
+ */
+function marksOfRow(r: DisplayRow, all: Clip[], selection: string[], keySelection: ReadonlySet<string>, assets: Record<string, Asset>, fps: number, pps: number, filter = true): KeyMark[] {
+  const clips = r.kind === 'track' ? r.row.clips.flatMap((c) => withDescendants(all, c)) : r.clips
+  const list = filter ? shownClips(clips, selection) : clips
+  const paths = (c: Clip) => (r.kind === 'track' ? clipPaths(c, assets) : r.kind === 'section' ? r.paths : [r.path])
+  return rowMarks(list, paths, keySelection, fps, pps, (c) => effectiveLocked(all, c), (c) => effectiveHidden(all, c))
+}
+
+/** Центр значков сводки: на нижнем краю клипа, чтобы не закрывать его подпись (как в CapCut и Resolve). */
+const trackKeyY = (r: Extract<DisplayRow, { kind: 'track' }>) => r.height - CLIP_PAD - 1
+
+export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
+  const clips = useEditor((s) => s.clips)
+  const assets = useEditor((s) => s.assets)
+  const selection = useEditor((s) => s.selection)
+  const keySelection = useEditor((s) => s.keySelection)
+  const rowView = useEditor((s) => s.rowView)
+  const sectionOpen = useEditor((s) => s.sectionOpen)
+  const labelW = useEditor((s) => s.labelWidth)
+  const subjects = useEditor((s) => s.subjects)
+  const runtime = useEditor((s) => s.runtime)
+  const fps = useEditor((s) => s.project.fps) || 30
+  const range = useEditor((s) => s.range)
+  const tool = useEditor((s) => s.tool)
+  const zoom = useEditor((s) => s.zoom)
+  const graphOpen = useEditor((s) => s.graphOpen)
+  // Активные объекты раскрытых строк: от плейхеда, но перерисовка — только когда кто-то сменился
+  const activeKey = useEditor(activeKeyOf)
+  useEditor((s) => s.maskVersion)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const areaRef = useRef<HTMLDivElement>(null)
+  const labelsRef = useRef<HTMLDivElement>(null)
+  const tracksRef = useRef<HTMLDivElement>(null)
+  const [clientW, setClientW] = useState(600 + labelW)
+  const [clientH, setClientH] = useState(240)
+  /** Ширина вертикальной полосы прокрутки (0 — её нет) */
+  const [sbW, setSbW] = useState(0)
+  const [scrollX, setScrollX] = useState(0)
+  const scrollXRef = useRef(0)
+  const drag = useRef<Drag | null>(null)
+  const [moveViz, setMoveViz] = useState<ClipViz | null>(null)
+  const dropRef = useRef<DropTarget | null>(null)
+  const [hover, setHover] = useState<{ t: number; top: number; height: number; all: boolean } | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  const [hint, setHint] = useState<{ x: number; y: number; text: string } | null>(null)
+  const [band, setBand] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
+  const [popover, setPopover] = useState<{ ids: string[]; x: number; y: number } | null>(null)
+  const rowDrag = useRef<RowDrag | null>(null)
+  const [floating, setFloating] = useState<{ id: string; y: number } | null>(null)
+  /** Группа, в которую ляжет перетаскиваемая за название строка */
+  const [labelInto, setLabelInto] = useState<string | null>(null)
+  const stableRef = useRef<string[]>([])
+  const panel = useResizableHeight()
+  const fr = 1 / fps
+
+  // ---------- масштаб ----------
+  const viewW = Math.max(100, clientW - labelW)
+  const duration = projectDuration(clips)
+  const viewDur = Math.max(5, duration * 1.12 + 0.5)
+  const fitPps = (viewW - T_PAD) / viewDur
+  const maxPps = fps * 48
+  const pps = zoom === null ? fitPps : Math.min(maxPps, Math.max(fitPps, zoom))
+  view.pps = pps
+  view.fitPps = fitPps
+  view.maxPps = maxPps
+  view.width = viewW
+  const zoomed = zoom !== null && pps > fitPps * 1.001
+  const contentW = zoomed ? Math.max(viewW, T_PAD + duration * pps + viewW * 0.35) : viewW
+  /** Ролик не влезает по ширине — внизу полоса прокрутки */
+  const hbar = zoomed && contentW > viewW + 1
+  /** Точка времени в дорожках, px */
+  const xOf = (t: number) => T_PAD + t * pps
+  const frameW = pps * fr
+
+  useEffect(() => {
+    const el = scrollRef.current!
+    const ro = new ResizeObserver(() => {
+      setClientW(el.clientWidth)
+      setClientH(el.clientHeight)
+      setSbW(el.offsetWidth - el.clientWidth)
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  // Смена масштаба: точка под курсором (или плейхед) остаётся на месте
+  const prevPps = useRef(pps)
+  useLayoutEffect(() => {
+    const sc = scrollRef.current
+    const old = prevPps.current
+    prevPps.current = pps
+    if (!sc || Math.abs(old - pps) < 1e-9) return
+    let a = view.anchor
+    view.anchor = null
+    if (!a) {
+      const t = useEditor.getState().time
+      const x = T_PAD + t * old - scrollXRef.current
+      a = x >= 0 && x <= viewW ? { t, x } : { t: (scrollXRef.current + viewW / 2 - T_PAD) / old, x: viewW / 2 }
+    }
+    sc.scrollLeft = Math.max(0, T_PAD + a.t * pps - a.x)
+    scrollXRef.current = sc.scrollLeft
+    setScrollX(sc.scrollLeft)
+  }, [pps, viewW])
+
+  // ⌘ / Ctrl + колесо (и щипок на трекпаде) — масштаб вокруг курсора
+  useEffect(() => {
+    const sc = scrollRef.current!
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return
+      e.preventDefault()
+      const area = areaRef.current!.getBoundingClientRect()
+      const x = e.clientX - area.left
+      const d = Math.max(-60, Math.min(60, e.deltaY))
+      zoomTo(view.pps * Math.exp(-d * 0.012), { t: (x - T_PAD) / view.pps, x: x - sc.scrollLeft })
+    }
+    sc.addEventListener('wheel', onWheel, { passive: false })
+    return () => sc.removeEventListener('wheel', onWheel)
+  }, [])
+
+  // ---------- строки ----------
+  const rows = tracksOf(clips).reverse()
+  const n = rows.length
+  const L: RowsLayout = layoutRows(rows, { assets, rowView, sectionOpen, selection, fps, active: parseActiveKey(activeKey) })
+  // Порядок в DOM не меняется при перестановке строк: сдвиг идёт через transform и плавно
+  {
+    const keys = new Set(L.display.map((r) => r.key))
+    const stable = stableRef.current.filter((k) => keys.has(k))
+    for (const r of L.display) if (!stable.includes(r.key)) stable.push(r.key)
+    stableRef.current = stable
+  }
+  const byKey = new Map(L.display.map((r) => [r.key, r]))
+  const ordered = stableRef.current.map((k) => byKey.get(k)!).filter(Boolean)
+  // Отрезок I/O: на дорожках выделенных слоёв или на всех
+  const rangeTracks = range && selection.length ? [...new Set(selection.map((id) => clips.find((c) => c.id === id)?.track).filter((t): t is string => !!t))] : null
+
+  const timeAt = (clientX: number) => Math.max(0, (clientX - areaRef.current!.getBoundingClientRect().left - T_PAD) / pps)
+  const q = (t: number) => snapToFrame(t, fps)
+
+  /** Прилипание к плейхеду, краям клипов, отметкам и нулю. self — что не считается: то, что сейчас едет. */
+  const snapT = (t: number, self: string | ReadonlySet<string> | null, withRange = true) => {
+    const s = useEditor.getState()
+    if (!s.snapping) return t
+    const cands = [0, frameStart(s.time, fps)]
+    const skip = (id: string) => (typeof self === 'string' ? id === self : !!self?.has(id))
+    for (const c of s.clips) if (!skip(c.id)) cands.push(c.start, clipEnd(c))
+    if (withRange && s.range) cands.push(s.range.a, s.range.b)
+    let best = t
+    let bd = 8 / pps
+    for (const c of cands) {
+      const d = Math.abs(c - t)
+      if (d < bd) {
+        bd = d
+        best = c
+      }
+    }
+    return best
+  }
+
+  const capture = (e: RPointerEvent) => {
+    e.stopPropagation()
+    areaRef.current?.setPointerCapture(e.pointerId)
+  }
+
+  const seekAt = (clientX: number) => playback.seek(frameStart(timeAt(clientX), fps) + 1e-4)
+
+  const beginSeek = (e: RPointerEvent) => {
+    if (e.button !== 0) return
+    capture(e)
+    playback.pause()
+    if (e.shiftKey) {
+      // Shift + протянуть по линейке — отметить отрезок
+      const a = frameStart(timeAt(e.clientX), fps)
+      drag.current = { kind: 'range', anchor: a }
+      cuts.setRange(a, a + fr)
+      return
+    }
+    drag.current = { kind: 'seek' }
+    seekAt(e.clientX)
+  }
+
+  /** Если тянем к краю — прокручиваем. NaN — по этой оси не прокручивать. */
+  const autoScroll = (clientX: number, clientY: number) => {
+    const sc = scrollRef.current
+    if (!sc) return
+    const r = sc.getBoundingClientRect()
+    if (clientY < r.top + RULER_H + 12) sc.scrollTop -= 10
+    else if (clientY > r.bottom - 14) sc.scrollTop += 10
+    if (clientX < r.left + labelW + 20) sc.scrollLeft -= 14
+    else if (clientX > r.right - 20) sc.scrollLeft += 14
+  }
+
+  // ---------- ключи: попадание, выделение, перетаскивание ----------
+
+  /** Значок под курсором на текущей раскладке. На строке объекта — только в полосе значков. */
+  const hitKey = (clientX: number, clientY: number): { row: DisplayRow; mark: KeyMark; part: KeyPart } | null => {
+    const r = tracksRef.current?.getBoundingClientRect()
+    if (!r) return null
+    const s = useEditor.getState()
+    const y = clientY - r.top
+    const { L: lay } = layoutOf(s)
+    const row = displayRowAt(lay, y)
+    if (!row) return null
+    if (row.kind === 'track' && Math.abs(y - row.top - trackKeyY(row)) > KEY_HIT_PX + 1) return null
+    const marks = marksOfRow(row, s.clips, s.selection, s.keySelection, s.assets, fps, pps)
+    const mark = hitMark(marks, clientX - r.left)
+    if (!mark) return null
+    const part = mark.parts.find((p) => !p.locked)
+    return part ? { row, mark, part } : null
+  }
+
+  const onTracksDownCapture = (e: RPointerEvent) => {
+    if (e.button !== 0 || tool === 'blade') return
+    const hit = hitKey(e.clientX, e.clientY)
+    if (!hit) return
+    capture(e)
+    setMenu(null)
+    setPopover(null)
+    const s = useEditor.getState()
+    const { part, mark, row } = hit
+    let ids = s.keySelection
+    let onClick: (() => void) | null = null
+    if (e.shiftKey) {
+      // Shift — добавить к выделению или убрать из него; объект выделяется вместе с ключом
+      const next = new Set(ids)
+      if (part.allSelected) for (const id of part.ids) next.delete(id)
+      else for (const id of part.ids) next.add(id)
+      ids = next
+      useEditor.setState({ keySelection: next, selection: s.selection.includes(part.clipId) ? s.selection : [...s.selection, part.clipId] })
+    } else if (part.allSelected) {
+      // Уже выделен: можно тащить всю группу ключей; просто клик — сузить выделение или перейти к следующему объекту в этой точке
+      if (!s.selection.includes(part.clipId)) useEditor.setState({ selection: [part.clipId] })
+      onClick = () => {
+        const st = useEditor.getState()
+        const all = marksOfRow(row, st.clips, st.selection, st.keySelection, st.assets, fps, pps, false)
+        const same = hitMark(all, mark.x)
+        const parts = same?.parts.filter((p) => !p.locked) ?? [part]
+        const i = parts.findIndex((p) => p.clipId === part.clipId)
+        const nxt = parts.length > 1 && st.keySelection.size === part.ids.length ? parts[(i + 1) % parts.length] : part
+        useEditor.setState({ keySelection: new Set(nxt.ids), selection: [nxt.clipId] })
+      }
+    } else {
+      ids = new Set(part.ids)
+      useEditor.setState({ keySelection: ids, selection: s.selection.includes(part.clipId) && s.selection.length > 1 ? s.selection : [part.clipId] })
+    }
+    if (!ids.size) return
+    const base = s.clips
+    const grabF = Math.round(mark.t * fps)
+    let stretch: { pivot: number } | null = null
+    if (e.altKey) {
+      // ⌥ за крайний ключ группы — растянуть её по времени
+      let lo = Infinity
+      let hi = -Infinity
+      for (const c of base) {
+        for (const path in c.props) {
+          for (const k of c.props[path].keys) {
+            if (!ids.has(k.id)) continue
+            const g = globalFrame(c, k.f, fps)
+            lo = Math.min(lo, g)
+            hi = Math.max(hi, g)
+          }
+        }
+      }
+      if (hi > lo && (grabF === lo || grabF === hi)) stretch = { pivot: grabF === hi ? lo : hi }
+    }
+    drag.current = { kind: 'keys', x0: e.clientX, base, ids, grabF, grabT: mark.t, moved: false, stretch, onClick }
+  }
+
+  const onKeysMove = (d: Extract<Drag, { kind: 'keys' }>, e: RPointerEvent) => {
+    const dx = e.clientX - d.x0
+    if (!d.moved && Math.abs(dx) < 3) return
+    d.moved = true
+    const s = useEditor.getState()
+    let t = d.grabT + dx / pps
+    // Прилипание к плейхеду; к кадрам — всегда
+    if (s.snapping && Math.abs(t - frameStart(s.time, fps)) * pps < 8) t = frameStart(s.time, fps)
+    const target = Math.round(t * fps)
+    if (d.stretch) {
+      const out = stretchKeys(d.base, d.ids, d.stretch.pivot, d.grabF, target, fps)
+      useEditor.setState({ clips: out })
+      setHint({ x: e.clientX, y: e.clientY, text: `${formatTC(target / fps, fps)}   растянуть` })
+    } else {
+      const { clips: out, delta } = moveKeys(d.base, d.ids, target - d.grabF, fps)
+      useEditor.setState({ clips: out })
+      setHint({ x: e.clientX, y: e.clientY, text: `${formatTC((d.grabF + delta) / fps, fps)}${delta ? `   ${delta > 0 ? '+' : '−'}${Math.abs(delta)} к` : ''}` })
+    }
+    autoScroll(e.clientX, NaN)
+  }
+
+  /** Пустое место на дорожках: тянешь — рамка по ключам, клик — снять выделение и перейти к этому месту. */
+  const onEmptyDown = (e: RPointerEvent) => {
+    setMenu(null)
+    if (e.button !== 0) return
+    if (tool === 'blade') {
+      useEditor.getState().select(null)
+      beginSeek(e)
+      return
+    }
+    capture(e)
+    const r = tracksRef.current!.getBoundingClientRect()
+    const s = useEditor.getState()
+    drag.current = {
+      kind: 'band',
+      cx0: e.clientX,
+      cy0: e.clientY,
+      x0: e.clientX - r.left,
+      y0: e.clientY - r.top,
+      base: e.shiftKey ? s.keySelection : new Set(),
+      baseObjects: e.shiftKey ? s.selection : [],
+      startSelection: s.selection,
+      moved: false,
+    }
+  }
+
+  const onBandMove = (d: Extract<Drag, { kind: 'band' }>, e: RPointerEvent) => {
+    if (!d.moved && Math.hypot(e.clientX - d.cx0, e.clientY - d.cy0) < 3) return
+    d.moved = true
+    const r = tracksRef.current!.getBoundingClientRect()
+    const x1 = e.clientX - r.left
+    const y1 = e.clientY - r.top
+    setBand({ x0: d.x0, y0: d.y0, x1, y1 })
+    const a = Math.min(d.x0, x1)
+    const b = Math.max(d.x0, x1)
+    const top = Math.min(d.y0, y1)
+    const bottom = Math.max(d.y0, y1)
+    const s = useEditor.getState()
+    const { L: lay } = layoutOf(s)
+    const next = new Set(d.base)
+    const objects = new Set(d.baseObjects)
+    let keysHit = false
+    for (const row of lay.display) {
+      if (row.top + row.height < top || row.top > bottom) continue
+      if (row.kind === 'track') {
+        // Клипы строки, задетые рамкой: выделятся, если рамка не задела ни одного ключа
+        const cTop = row.top + CLIP_PAD
+        const cBottom = row.top + row.height - CLIP_PAD
+        if (bottom >= cTop && top <= cBottom) {
+          for (const c of row.row.clips) {
+            if (effectiveLocked(s.clips, c)) continue
+            if (xOf(clipEnd(c)) >= a && xOf(c.start) <= b) objects.add(c.id)
+          }
+        }
+        const y = row.top + trackKeyY(row)
+        if (y < top || y > bottom) continue
+      }
+      for (const m of marksOfRow(row, s.clips, s.selection, s.keySelection, s.assets, fps, pps)) {
+        if (m.x < a || m.x > b) continue
+        // Рамка берёт все ключи в точке; выделение объектов не меняет
+        for (const p of m.parts) {
+          if (p.locked) continue
+          keysHit = true
+          for (const id of p.ids) next.add(id)
+        }
+      }
+    }
+    // Рамка по ключам выделяет ключи, рамка по клипам без ключей — сами объекты
+    if (keysHit || d.base.size) useEditor.setState({ keySelection: next, selection: d.startSelection })
+    else useEditor.setState({ selection: [...objects], keySelection: next })
+    autoScroll(e.clientX, e.clientY)
+  }
+
+  const onTracksDoubleClick = (e: RMouseEvent) => {
+    const hit = hitKey(e.clientX, e.clientY)
+    if (!hit) return
+    e.stopPropagation()
+    setPopover({ ids: hit.part.ids, x: e.clientX, y: e.clientY })
+  }
+
+  const onTracksMenuCapture = (e: RMouseEvent) => {
+    const hit = hitKey(e.clientX, e.clientY)
+    if (!hit) return
+    e.preventDefault()
+    e.stopPropagation()
+    const s = useEditor.getState()
+    if (!hit.part.selected) useEditor.setState({ keySelection: new Set(hit.part.ids), selection: [hit.part.clipId] })
+    else if (!s.selection.includes(hit.part.clipId)) useEditor.setState({ selection: [hit.part.clipId] })
+    setMenu({ x: e.clientX, y: e.clientY, items: keyMenu() })
+  }
+
+  // ---------- перетаскивание клипа ----------
+
+  /** Группа на строке в момент t, в которую можно положить клип c. */
+  const groupAt = (track: string, t: number, c: Clip) => {
+    const all = useEditor.getState().clips
+    const list = trackIndex(all).rows.get(track)?.clips ?? []
+    return list.find((g) => g.kind === 'group' && t >= g.start - EPS && t < clipEnd(g) - EPS && g.id !== c.id && !ancestors(all, g).some((x) => x.id === c.id))
+  }
+
+  /** Куда ляжет клип по вертикали (null — остаётся на своей дорожке). */
+  const dropTarget = (clientX: number, clientY: number, c: Clip): DropTarget | null => {
+    const r = tracksRef.current!.getBoundingClientRect()
+    const s = useEditor.getState()
+    const { L: lay } = layoutOf(s)
+    const y = clientY - r.top
+    const roots = trackIndex(s.clips).roots
+    if (y < 0) return { kind: 'new', above: roots[roots.length - 1]?.id ?? null, level: roots[0]?.id ?? null, line: 0 }
+    if (y >= lay.total) return { kind: 'new', above: null, level: roots[0]?.id ?? null, line: lay.total }
+    const dr = displayRowAt(lay, y)
+    if (!dr) return null
+    const below = (track: string): DropTarget => {
+      const sibs = siblingRows(s.clips, track)
+      const i = sibs.findIndex((x) => x.id === track)
+      const b = lay.blocks.get(track)
+      return { kind: 'new', above: i > 0 ? sibs[i - 1].id : null, level: track, line: b ? b.top + b.height : lay.total }
+    }
+    // Строки свойств считаются низом блока
+    if (dr.kind !== 'track') return below(dr.track)
+    if (dr.track === c.track) return null
+    const frac = (y - dr.top) / dr.height
+    if (frac < 0.25) return { kind: 'new', above: dr.track, level: dr.track, line: dr.top }
+    if (frac > 0.75) return below(dr.track)
+    const g = groupAt(dr.track, timeAt(clientX), c)
+    if (g) return { kind: 'into', group: g.id }
+    return { kind: 'row', track: dr.track }
+  }
+
+  /** Группа-родитель на уровне строки level: та часть, что ближе всего к клипу по времени. null — верхний уровень. */
+  const parentOfLevel = (level: string | null, c: Clip) => {
+    const all = useEditor.getState().clips
+    const idx = trackIndex(all)
+    const up = level ? idx.rows.get(level)?.parent : null
+    if (!up) return null
+    const parts = idx.rows.get(up)?.clips ?? []
+    let best: Clip | null = null
+    let bd = Infinity
+    for (const g of parts) {
+      const d = Math.max(0, g.start - clipEnd(c), c.start - clipEnd(g))
+      if (d < bd) {
+        bd = d
+        best = g
+      }
+    }
+    return best?.id ?? null
+  }
+
+  /** Итог перетаскивания по вертикали: что подсветить и что сделать при отпускании. */
+  const resolveDrop = (id: string, target: DropTarget | null) => {
+    const all = useEditor.getState().clips
+    const c = all.find((x) => x.id === id)
+    const none = { apply: null as (() => void) | null, row: null as string | null, line: null as number | null, overlap: false, into: null as string | null }
+    if (!c) return none
+    const end = clipEnd(c)
+    const overlap = !fits(all, c.track, c.start, end, id)
+    const { L: lay } = layoutOf(useEditor.getState())
+    const newHere = (above: string | null, level: string | null, line: number) => {
+      const parent = parentOfLevel(level, c)
+      const apply = () => {
+        if (parent === c.parent) useEditor.setState((s) => ({ clips: growParentsOf(toNewTrack(s.clips, [id], above).clips, id) }))
+        else reparentTo(id, parent, { above })
+      }
+      return { ...none, apply, line, overlap }
+    }
+    if (!target) {
+      // Осталась на своей строке, но наехала на соседа — новая дорожка прямо над своей
+      if (!overlap) return { ...none, apply: null, overlap }
+      const b = lay.blocks.get(c.track)
+      return newHere(c.track, c.track, b ? b.top : 0)
+    }
+    if (target.kind === 'into') return { ...none, apply: () => void moveIntoGroup([id], target.group), into: target.group, overlap }
+    if (target.kind === 'row') {
+      if (fits(all, target.track, c.start, end, id)) {
+        const parent = parentOfLevel(target.track, c)
+        const apply = () => {
+          if (parent === c.parent) useEditor.setState((s) => ({ clips: growParentsOf(toTrack(s.clips, id, target.track), id) }))
+          else reparentTo(id, parent, { track: target.track })
+        }
+        return { ...none, apply, row: target.track, overlap }
+      }
+      const b = lay.blocks.get(target.track)
+      return newHere(target.track, target.track, b ? b.top : 0)
+    }
+    // Строка и так одна на своём месте — новая не нужна
+    const sibs = target.level ? siblingRows(all, target.level) : trackIndex(all).roots
+    const lone = sibs.find((r) => r.id === c.track)?.clips.length === 1
+    const iOwn = sibs.findIndex((r) => r.id === c.track)
+    const iAbove = target.above ? sibs.findIndex((r) => r.id === target.above) : -1
+    if (lone && iOwn >= 0 && (iAbove === iOwn || iAbove === iOwn - 1)) return { ...none, overlap }
+    return newHere(target.above, target.level, target.line)
+  }
+
+  /** Строка новая или чужая: группы вокруг клипа растут под него. */
+  const growParentsOf = (list: Clip[], id: string) => growParents(list, id, fps)
+
+  const onClipDown = (e: RPointerEvent, c: Clip) => {
+    if (e.button !== 0) return
+    e.stopPropagation()
+    setMenu(null)
+    const s = useEditor.getState()
+    if (s.tool === 'blade') {
+      cuts.splitAt(bladeTime(e.clientX), c.id, e.shiftKey)
+      return
+    }
+    // Камера идёт через весь ролик: её только выделяют
+    if (c.kind === 'camera') {
+      s.select(c.id)
+      clearKeySelection()
+      return
+    }
+    if (e.shiftKey && !e.altKey) {
+      // Shift + клик — добавить к выделению или убрать из него
+      useEditor.getState().toggleSelect(c.id)
+      clearKeySelection()
+      if (!useEditor.getState().selection.includes(c.id)) return
+    }
+    let orig: Clip = c
+    let copyOf: Clip | undefined
+    if (e.altKey) {
+      // ⌥ + перетащить — копия
+      const copy = cuts.duplicateForDrag(c.id)
+      const cc = copy ? useEditor.getState().clips.find((x) => x.id === copy) : undefined
+      if (cc) {
+        orig = cc
+        copyOf = c
+      }
+    }
+    const was = useEditor.getState().selection
+    const multi = was.includes(orig.id) && was.length > 1
+    // Клик по самому клипу — работа с клипом: Del дальше удаляет его, а не ключи
+    if (!multi && !e.shiftKey) useEditor.getState().select(orig.id)
+    clearKeySelection()
+    capture(e)
+    const st = useEditor.getState()
+    const sel = st.selection.includes(orig.id) ? st.selection : [orig.id]
+    const set = new Set(sel)
+    const tops = sel.filter((id) => {
+      const x = st.clips.find((k) => k.id === id)
+      return x && !effectiveLocked(st.clips, x) && !ancestors(st.clips, x).some((a) => set.has(a.id))
+    })
+    drag.current = { kind: 'move', id: orig.id, x0: e.clientX, y0: e.clientY, orig, moved: false, copyOf, base: st.clips, tops, reduce: multi && !e.shiftKey && !copyOf }
+  }
+
+  const onTrimDown = (e: RPointerEvent, c: Clip, edge: 'start' | 'end') => {
+    if (e.button !== 0 || useEditor.getState().tool === 'blade') return
+    e.stopPropagation()
+    setMenu(null)
+    const s = useEditor.getState()
+    s.select(c.id)
+    clearKeySelection()
+    const { prev, next } = neighbors(s.clips, c)
+    // Ребёнок может выйти за край группы, только если её строка позволяет ей вырасти
+    const lim = childLimits(s.clips, c)
+    let min: number
+    let max: number
+    if (edge === 'start') {
+      min = Math.max(lim.min, prev ? clipEnd(prev) : 0)
+      if (hasSource(c)) min = Math.max(min, c.start - c.srcIn)
+      max = clipEnd(c) - fr
+    } else {
+      min = c.start + fr
+      max = Math.min(lim.max, next ? next.start : Infinity)
+      if (hasSource(c)) {
+        const a = assets[c.assetId] as VideoAsset | undefined
+        if (a) max = Math.min(max, c.start + (a.duration - c.srcIn))
+      }
+    }
+    capture(e)
+    drag.current = { kind: 'trim', id: c.id, edge, x0: e.clientX, orig: c, min, max }
+  }
+
+  const bladeTime = (clientX: number) => Math.max(0, q(snapT(timeAt(clientX), null)))
+
+  const onMove = (e: RPointerEvent) => {
+    const d = drag.current
+    if (!d) {
+      if (useEditor.getState().tool === 'blade' && tracksRef.current) {
+        const r = tracksRef.current.getBoundingClientRect()
+        const row = displayRowAt(L, e.clientY - r.top)
+        setHover({ t: bladeTime(e.clientX), top: row?.top ?? 0, height: row?.kind === 'track' ? row.height : 0, all: e.shiftKey })
+      } else if (tracksRef.current) {
+        // Подсказка над значком — чей это ключ; у совпавших — весь список
+        const hit = hitKey(e.clientX, e.clientY)
+        tracksRef.current.title = hit ? `${formatTC(hit.mark.t, fps)}\n${hit.mark.parts.map((p) => p.name).join('\n')}` : ''
+      }
+      return
+    }
+    const s = useEditor.getState()
+    const tip = (text: string) => setHint({ x: e.clientX, y: e.clientY, text })
+    switch (d.kind) {
+      case 'seek':
+        seekAt(e.clientX)
+        return
+      case 'band':
+        onBandMove(d, e)
+        return
+      case 'keys':
+        onKeysMove(d, e)
+        return
+      case 'range': {
+        const t = frameStart(timeAt(e.clientX), fps)
+        const a = Math.min(d.anchor, t)
+        const b = Math.max(d.anchor, t) + fr
+        cuts.setRange(a, b)
+        tip(`${formatTC(a, fps)} – ${formatTC(b - fr, fps)} · ${formatSpan(b - a, fps)}`)
+        return
+      }
+      case 'mark': {
+        const r = s.range
+        if (!r) return
+        const t = q(snapT(timeAt(e.clientX), null, false))
+        if (d.edge === 'a') cuts.setRange(Math.min(t, r.b - fr), r.b)
+        else cuts.setRange(r.a, Math.max(t, r.a + fr))
+        const nr = useEditor.getState().range!
+        tip(`${formatTC(nr.a, fps)} – ${formatTC(nr.b - fr, fps)} · ${formatSpan(nr.b - nr.a, fps)}`)
+        return
+      }
+      case 'move': {
+        const dx = e.clientX - d.x0
+        const dy = e.clientY - d.y0
+        if (!d.moved && Math.abs(dx) < 3 && Math.abs(dy) < 3) return
+        d.moved = true
+        const o = d.orig
+        const movedSet = new Set(d.tops.flatMap((id) => {
+          const c = d.base.find((x) => x.id === id)
+          return c ? withDescendants(d.base, c).map((x) => x.id) : []
+        }))
+        let start = o.start
+        if (!e.shiftKey) {
+          // Shift — только по вертикали (время не меняется)
+          start = Math.max(0, o.start + dx / pps)
+          const a = snapT(start, movedSet)
+          const b = snapT(start + o.duration, movedSet) - o.duration
+          start = Math.max(0, q(Math.abs(a - start) <= Math.abs(b - start) ? a : b))
+        }
+        // Сдвиг общий; ни один объект не уходит за начало ролика и за предел своей группы
+        let delta = start - o.start
+        for (const id of d.tops) {
+          const c = d.base.find((x) => x.id === id)
+          if (!c) continue
+          const lim = childLimits(d.base, c)
+          delta = Math.max(delta, lim.min - c.start)
+          delta = Math.min(delta, lim.max - clipEnd(c))
+        }
+        let next = shiftTrees(d.base, d.tops, delta)
+        for (const id of d.tops) next = growParents(next, id, fps)
+        useEditor.setState({ clips: next })
+        const cur = next.find((c) => c.id === o.id)
+        if (!cur) return
+        // По вертикали — только один объект; несколько едут по времени, каждый на своей строке
+        const target = d.tops.length === 1 ? dropTarget(e.clientX, e.clientY, cur) : null
+        dropRef.current = target
+        const res = resolveDrop(o.id, target)
+        setMoveViz({ id: o.id, dy: target ? dy : 0, row: res.row, line: res.line, overlap: res.overlap && !target, into: res.into })
+        const df = toFrames(delta, fps)
+        tip(`${formatTC(o.start + delta, fps)}${df ? `   ${df > 0 ? '+' : '−'}${Math.abs(df)} к` : ''}${res.line !== null ? '   → новая дорожка' : res.into ? '   → в группу' : ''}`)
+        autoScroll(e.clientX, e.clientY)
+        return
+      }
+      case 'trim': {
+        const o = d.orig
+        const dt = (e.clientX - d.x0) / pps
+        const clamp = (t: number) => Math.min(d.max, Math.max(d.min, t))
+        if (d.edge === 'start') {
+          const start = clamp(q(snapT(clamp(o.start + dt), o.id)))
+          const delta = start - o.start
+          // Шкала ключей сдвигается вместе с началом: те же ключи на тех же кадрах ролика
+          const patch: Partial<Clip> = { start, duration: o.duration - delta, animIn: o.animIn + Math.round(delta * fps) }
+          if (hasSource(o)) (patch as { srcIn?: number }).srcIn = o.srcIn + delta
+          s.updateClip(o.id, patch)
+          if (o.parent) useEditor.setState((x) => ({ clips: growParents(x.clips, o.id, fps) }))
+          tip(`начало ${formatTC(start, fps)} · ${formatSpan(o.duration - delta, fps)}`)
+        } else {
+          const end = clamp(q(snapT(clamp(clipEnd(o) + dt), o.id)))
+          s.updateClip(o.id, { duration: end - o.start })
+          if (o.parent) useEditor.setState((x) => ({ clips: growParents(x.clips, o.id, fps) }))
+          tip(`конец ${formatTC(end - fr, fps)} · ${formatSpan(end - o.start, fps)}`)
+        }
+        if (o.kind === 'video') syncClipSubjects(o.id)
+        autoScroll(e.clientX, NaN)
+        return
+      }
+    }
+  }
+
+  const onUp = (e: RPointerEvent) => {
+    const d = drag.current
+    drag.current = null
+    setHint(null)
+    if (!d) return
+    if (d.kind === 'band') {
+      setBand(null)
+      if (!d.moved) {
+        // Просто клик по пустому месту. С Shift выделение ключей сохраняется
+        if (!e.shiftKey) {
+          useEditor.setState({ keySelection: new Set(), selection: [] })
+          playback.pause()
+          seekAt(e.clientX)
+        }
+      }
+      return
+    }
+    if (d.kind === 'keys') {
+      if (!d.moved) d.onClick?.()
+      return
+    }
+    if (d.kind === 'move') {
+      setMoveViz(null)
+      if (!d.moved && d.reduce) useEditor.getState().select(d.id)
+      if (d.moved) {
+        if (d.tops.length === 1) {
+          resolveDrop(d.id, dropRef.current).apply?.()
+          // Лёг на чужую строку, а там уже есть такой цвет — берём другой: объекты строки различаются по цвету
+          const s = useEditor.getState()
+          const placed = s.clips.find((c) => c.id === d.id)
+          const near = placed ? neighborsOf(s.clips, placed) : []
+          if (placed && placed.track !== d.orig.track && near.some((c) => c.color === placed.color)) {
+            const color = pickColor(s.clips, near)
+            useEditor.setState({ clips: s.clips.map((c) => (c.id === d.id ? { ...c, color } : c)) })
+          }
+        } else {
+          // Несколько объектов: наехавший на соседа уходит на новую дорожку над своей
+          for (const id of d.tops) {
+            const s = useEditor.getState()
+            const c = s.clips.find((x) => x.id === id)
+            if (c && !fits(s.clips, c.track, c.start, clipEnd(c), id)) useEditor.setState({ clips: toNewTrack(s.clips, [id]).clips })
+          }
+        }
+      }
+      dropRef.current = null
+      if (d.copyOf) cuts.settleDragCopy(d.id, d.copyOf)
+      for (const id of d.tops) {
+        const c = useEditor.getState().clips.find((x) => x.id === id)
+        if (c) for (const x of withDescendants(useEditor.getState().clips, c)) if (x.kind === 'video') commitClip(x.id)
+      }
+    }
+    if (d.kind === 'trim' && d.orig.kind === 'video') commitClip(d.id)
+  }
+
+  // ---------- перетаскивание дорожки за название ----------
+  const onLabelDown = (e: RPointerEvent<HTMLDivElement>, track: string, show: Clip) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('button,input')) return
+    setMenu(null)
+    if (e.shiftKey) {
+      useEditor.getState().toggleSelect(show.id)
+      clearKeySelection()
+      return
+    }
+    useEditor.getState().select(show.id)
+    clearKeySelection()
+    // Клик по строке объекта — снова все его графики
+    useEditor.setState({ graphFocus: null })
+    const r = labelsRef.current!.getBoundingClientRect()
+    const top = L.blocks.get(track)?.top ?? 0
+    // Захват указателя — только когда строку потянули: иначе не дойдёт двойной клик по названию
+    rowDrag.current = { id: track, startY: e.clientY, grab: e.clientY - r.top - top, active: false, pointer: e.pointerId, el: e.currentTarget }
+  }
+
+  const onLabelMove = (e: RPointerEvent<HTMLDivElement>) => {
+    const d = rowDrag.current
+    if (!d) return
+    if (!d.active && Math.abs(e.clientY - d.startY) < 3) return
+    if (!d.active) d.el.setPointerCapture(d.pointer)
+    d.active = true
+    const r = labelsRef.current!.getBoundingClientRect()
+    const s = useEditor.getState()
+    const { L: lay } = layoutOf(s)
+    // Раскрытая строка едет целиком, но её место определяет сама строка, а не её свойства: иначе блок пришлось бы тянуть на всю высоту
+    const h = lay.blocks.get(d.id)?.main ?? ROW_H
+    const y = Math.max(-h * 0.4, Math.min(lay.total - h * 0.6, e.clientY - r.top - d.grab))
+    setFloating({ id: d.id, y })
+    // Над серединой строки с группой — положить внутрь; строка при этом не переставляется
+    const py = e.clientY - r.top
+    const over = displayRowAt(lay, py)
+    const idx = trackIndex(s.clips)
+    const moving = idx.rows.get(d.id)?.clips ?? []
+    if (over?.kind === 'track' && over.track !== d.id) {
+      const frac = (py - over.top) / over.height
+      const g = frac > 0.25 && frac < 0.75 ? over.row.clips.find((c) => c.kind === 'group' && !moving.some((m) => m.id === c.id || ancestors(s.clips, c).some((a) => a.id === m.id))) : undefined
+      if (g) {
+        setLabelInto(g.id)
+        autoScroll(NaN, e.clientY)
+        return
+      }
+    }
+    setLabelInto(null)
+    // Место — по середине строки среди соседних строк: их порядок при перетаскивании не меняется,
+    // поэтому строки разной высоты не прыгают туда-обратно. Порядок блоков на экране — сверху вниз
+    const sibs = [...siblingRows(s.clips, d.id)].reverse()
+    const center = y + h / 2
+    let k = 0
+    for (const row of sibs) {
+      if (row.id === d.id) continue
+      const b = lay.blocks.get(row.id)
+      if (!b) continue
+      const myBefore = (lay.blocks.get(d.id)?.top ?? 0) < b.top ? (lay.blocks.get(d.id)?.height ?? 0) : 0
+      if (b.top - myBefore + b.height / 2 < center) k++
+    }
+    // k — сколько соседей выше; индекс снизу вверх
+    const target = sibs.length - 1 - k
+    const cur = siblingRows(s.clips, d.id).findIndex((x) => x.id === d.id)
+    if (cur !== target) useEditor.setState({ clips: moveTrack(s.clips, d.id, target) })
+    autoScroll(NaN, e.clientY)
+  }
+
+  const onLabelUp = () => {
+    const d = rowDrag.current
+    rowDrag.current = null
+    setFloating(null)
+    if (d?.active && labelInto) {
+      const s = useEditor.getState()
+      const ids = trackIndex(s.clips).rows.get(d.id)?.clips.map((c) => c.id) ?? []
+      moveIntoGroup(ids, labelInto)
+    }
+    setLabelInto(null)
+  }
+
+  /** Положение отображаемой строки. Плавный сдвиг — только пока строку перетаскивают, как раньше. */
+  const rowStyle = (r: DisplayRow) => {
+    // Перетаскивается блок дорожки: строка, её свойства и содержимое
+    const lifted = !!floating && (r.track === floating.id || isInsideBlock(r, floating.id))
+    const blockTop = floating ? (L.blocks.get(floating.id)?.top ?? 0) : 0
+    const y = lifted && floating ? floating.y + r.top - blockTop : r.top
+    return {
+      height: r.height,
+      transform: `translate3d(0, ${y}px, 0)`,
+      transition: lifted || !floating ? 'none' : EASE,
+      // Строка с перетаскиваемым клипом — поверх линейки, чтобы клип было видно и над ней
+      zIndex: lifted ? 20 : moveViz && clips.find((c) => c.id === moveViz.id)?.track === r.track ? 25 : 1,
+    }
+  }
+
+  /** Строка лежит внутри блока дорожки track (содержимое группы). */
+  const isInsideBlock = (r: DisplayRow, track: string) => {
+    const b = L.blocks.get(track)
+    return !!b && r.top >= b.top && r.top < b.top + b.height
+  }
+
+  // ---------- колонка названий: ширина ----------
+  const labelDrag = useRef<{ x0: number; w0: number } | null>(null)
+  const labelHandle = {
+    onPointerDown: (e: RPointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return
+      e.preventDefault()
+      e.stopPropagation()
+      labelDrag.current = { x0: e.clientX, w0: labelW }
+      e.currentTarget.setPointerCapture(e.pointerId)
+    },
+    onPointerMove: (e: RPointerEvent<HTMLDivElement>) => {
+      const d = labelDrag.current
+      if (!d) return
+      useEditor.setState({ labelWidth: Math.round(Math.min(LABEL_W_MAX, Math.max(LABEL_W_MIN, d.w0 + e.clientX - d.x0))) })
+    },
+    onPointerUp: () => (labelDrag.current = null),
+    onPointerCancel: () => (labelDrag.current = null),
+  }
+
+  // ---------- контекстные меню ----------
+  const openClipMenu = (e: RMouseEvent, c: Clip) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const s = useEditor.getState()
+    if (!s.selection.includes(c.id)) s.select(c.id)
+    const now = useEditor.getState()
+    setMenu({ x: e.clientX, y: e.clientY, items: clipMenu(c, q(timeAt(e.clientX)), frameStart(s.time, fps), fps, s.assets, s.clips, now.selection) })
+  }
+
+  const openTrackMenu = (e: RMouseEvent, track: string) => {
+    e.preventDefault()
+    setMenu({ x: e.clientX, y: e.clientY, items: trackMenu(track, q(timeAt(e.clientX)), fps) })
+  }
+
+  const openRulerMenu = (e: RMouseEvent) => {
+    e.preventDefault()
+    setMenu({ x: e.clientX, y: e.clientY, items: rulerMenu(timeAt(e.clientX), !!range) })
+  }
+
+  // ---------- линейка ----------
+  const { major, minor } = rulerSteps(pps, fps)
+  const visA = Math.max(0, (scrollX - 80 - T_PAD) / pps)
+  const visB = (scrollX + viewW + 80) / pps
+  const ticks: { t: number; major: boolean }[] = []
+  // Не дальше ширины дорожек — иначе деления растягивают прокрутку
+  const tickEnd = Math.min(visB, (contentW - T_PAD) / pps)
+  for (let i = Math.floor(visA / minor); i * minor <= tickEnd && ticks.length < 600; i++) {
+    const t = i * minor
+    ticks.push({ t, major: Math.abs(t / major - Math.round(t / major)) < 1e-6 })
+  }
+  const tickLabel = (t: number) => (major < 1 - 1e-9 ? formatTC(t, fps) : formatTime(t))
+
+  /** Часть клипа за окном его групп, px от начала клипа: там он не виден */
+  const hiddenSpan = (c: Clip): { left: number; right: number } | null => {
+    if (!c.parent) return null
+    const [a, b] = effectiveWindow(clips, c)
+    const left = Math.max(0, (a - c.start) * pps)
+    const right = Math.max(0, (clipEnd(c) - b) * pps)
+    return left > 0.5 || right > 0.5 ? { left, right } : null
+  }
+
+  /** Видимая часть дорожек для холста ключей: с запасом, чтобы при прокрутке значки не появлялись рывком. */
+  const keyLeft = Math.max(0, scrollX - 120)
+  const keyWidth = Math.min(contentW - keyLeft, viewW + 240)
+
+  return (
+    <div ref={panel.boxRef} className="relative mt-3 shrink-0" style={{ height: panel.height, maxHeight: `calc(100% - ${STAGE_MIN}px)` }}>
+      <div
+        className="group absolute inset-x-0 -top-3 z-30 flex h-3 cursor-row-resize touch-none items-center justify-center"
+        title="Потяни — изменить высоту таймлайна · двойной клик — по умолчанию"
+        {...panel.handlers}
+      >
+        <div className={cx('h-1 rounded-full transition-all', panel.resizing ? 'w-16 bg-accent' : 'w-10 bg-line-strong group-hover:w-16 group-hover:bg-muted')} />
+      </div>
+      <div className="flex h-full flex-col overflow-hidden rounded-xl bg-panel ring-1 ring-line">
+        <Toolbar onPickMedia={onPickMedia} duration={duration} zoomed={zoomed} frameW={frameW} pps={pps} fitPps={fitPps} maxPps={maxPps} />
+        <RangeBar />
+
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div
+            ref={scrollRef}
+            data-timeline-scroll=""
+            // Родная горизонтальная полоса скрыта (она шла бы и под колонкой «Слои») — своя ниже, только под дорожками
+            className={cx('tl-scroll relative min-h-0 flex-1 overflow-auto', hbar && 'tl-scroll-hbar')}
+            onScroll={(e) => {
+              const x = e.currentTarget.scrollLeft
+              scrollXRef.current = x
+              setScrollX(x)
+              setMenu(null)
+            }}
+          >
+            {/* Вылезающее за край дорожек (подписи делений, тени) не растягивает прокрутку */}
+            <div className="relative flex min-h-full" style={{ width: labelW + contentW, overflowX: 'clip', paddingBottom: hbar ? HBAR_H : 0 }}>
+              {/* Названия дорожек и свойства — прилипают слева при прокрутке */}
+              <div className="sticky left-0 z-30 shrink-0 border-r border-line bg-panel" style={{ width: labelW }}>
+                <div className="sticky top-0 z-10 flex items-center border-b border-line bg-panel px-2.5 text-[10px] font-semibold tracking-[0.08em] text-dim uppercase" style={{ height: RULER_H }}>
+                  Слои
+                </div>
+                <div ref={labelsRef} className="relative" style={{ height: L.total }}>
+                  {floating && (
+                    <div
+                      className="pointer-events-none absolute inset-x-1 rounded-md border border-dashed border-accent/60 bg-accent-soft/40"
+                      style={{ top: (L.blocks.get(floating.id)?.top ?? 0) + 3, height: (L.blocks.get(floating.id)?.height ?? ROW_H) - 6 }}
+                    />
+                  )}
+                  {ordered.map((r) => (
+                    <div key={r.key} data-tl-row={r.key} className="absolute inset-x-0 top-0" style={rowStyle(r)}>
+                      {r.kind === 'track' ? (
+                        <TrackLabel row={r.row} depth={r.depth} lifted={floating?.id === r.track} into={r.row.clips.some((c) => c.id === labelInto || c.id === moveViz?.into)} onDown={(e, show) => onLabelDown(e, r.track, show)} onMove={onLabelMove} onUp={onLabelUp} />
+                      ) : r.kind === 'section' ? (
+                        <SectionLabel track={r.track} section={r.section} label={r.label} open={r.open} depth={r.depth} sub={r.sub} />
+                      ) : (
+                        <PropLabel clipId={r.clipId} path={r.path} flat={r.flat} sub={r.sub} depth={r.depth} owner={r.owner} />
+                      )}
+                    </div>
+                  ))}
+                </div>
+                {/* Ширина колонки — тянется мышью, запоминается */}
+                <div className="absolute inset-y-0 -right-[3px] z-20 w-[6px] cursor-col-resize touch-none transition-colors hover:bg-accent/40 active:bg-accent/60" title="Потяни — изменить ширину колонки" {...labelHandle} />
+              </div>
+
+              {/* Дорожки */}
+              <div
+                ref={areaRef}
+                className="relative touch-none select-none"
+                style={{ width: contentW, cursor: tool === 'blade' ? BLADE_CURSOR : undefined }}
+                onPointerDown={onEmptyDown}
+                // Двойной клик приходит сюда: указатель захвачен этим элементом
+                onDoubleClick={onTracksDoubleClick}
+                onPointerMove={onMove}
+                onPointerUp={onUp}
+                onPointerCancel={onUp}
+                onPointerLeave={() => setHover(null)}
+              >
+                {/* Линейка — прилипает сверху */}
+                <div
+                  className="sticky top-0 z-20 cursor-pointer border-b border-line bg-panel"
+                  style={{ height: RULER_H, cursor: tool === 'blade' ? BLADE_CURSOR : undefined }}
+                  onPointerDown={(e) => {
+                    setMenu(null)
+                    beginSeek(e)
+                  }}
+                  onContextMenu={openRulerMenu}
+                  title="Клик — перейти · Shift + протянуть — отметить отрезок · правый клик — отметки"
+                >
+                  {ticks.map(({ t, major: big }) => (
+                    <div key={t.toFixed(5)} className={cx('absolute bottom-0 border-l', big ? 'h-full border-line-strong/80' : 'h-1.5 border-line-strong/50')} style={{ left: xOf(t) }}>
+                      {big && <span className="absolute top-1 left-1 font-mono text-[9.5px] whitespace-nowrap text-dim">{tickLabel(t)}</span>}
+                    </div>
+                  ))}
+                  <div className="pointer-events-none absolute inset-y-0 bg-black/30" style={{ left: xOf(duration), right: 0 }} />
+                  {range && (
+                    <>
+                      <div className="pointer-events-none absolute inset-y-0 bg-accent/30" style={{ left: xOf(range.a), width: Math.max(2, (range.b - range.a) * pps) }} />
+                      <div
+                        className="absolute inset-y-0 z-10 w-2.5 cursor-ew-resize rounded-l-sm border-y-[3px] border-l-[3px] border-accent"
+                        style={{ left: xOf(range.a) - 1 }}
+                        title="Начало отрезка (I) — потяни"
+                        onPointerDown={(e) => {
+                          if (e.button !== 0) return
+                          capture(e)
+                          drag.current = { kind: 'mark', edge: 'a' }
+                        }}
+                      />
+                      <div
+                        className="absolute inset-y-0 z-10 w-2.5 cursor-ew-resize rounded-r-sm border-y-[3px] border-r-[3px] border-accent"
+                        style={{ left: xOf(range.b) - 9 }}
+                        title="Конец отрезка (O) — потяни"
+                        onPointerDown={(e) => {
+                          if (e.button !== 0) return
+                          capture(e)
+                          drag.current = { kind: 'mark', edge: 'b' }
+                        }}
+                      />
+                    </>
+                  )}
+                  <PlayheadHead pps={pps} frameW={frameW} />
+                  {tool === 'blade' && hover && (
+                    <span className="pointer-events-none absolute top-0.5 z-20 -translate-x-1/2 rounded bg-fg px-1 font-mono text-[9.5px] font-semibold text-bg" style={{ left: xOf(hover.t) }}>
+                      {formatTC(hover.t, fps)}
+                    </span>
+                  )}
+                </div>
+
+                {graphOpen && (
+                  // Прилипает под линейкой: дорожек здесь нет, вертикальная прокрутка листает только колонку свойств
+                  <div className="sticky z-[6]" style={{ left: labelW, top: RULER_H, width: viewW }}>
+                    <GraphEditor
+                      pps={pps}
+                      scrollX={scrollX}
+                      viewW={viewW}
+                      height={Math.max(120, clientH - RULER_H - (hbar ? HBAR_H : 0))}
+                      ticks={ticks.map((t) => ({ x: xOf(t.t), major: t.major }))}
+                      duration={duration}
+                      onMenu={setMenu}
+                      onPopover={(ids, x, y) => setPopover({ ids, x, y })}
+                      onHint={setHint}
+                      onEdge={(x) => autoScroll(x, NaN)}
+                    />
+                  </div>
+                )}
+                {!graphOpen && <div
+                  ref={tracksRef}
+                  className="relative"
+                  style={{ height: L.total }}
+                  onPointerDownCapture={onTracksDownCapture}
+                  onContextMenuCapture={onTracksMenuCapture}
+                >
+                  {ordered.map((r) => {
+                    const lifted = !!floating && (r.track === floating.id || isInsideBlock(r, floating.id))
+                    const marks = marksOfRow(r, clips, selection, keySelection, assets, fps, pps)
+                    if (r.kind !== 'track') {
+                      // Раздел — сводка его свойств; свойство — его ключи и окна клипов строки
+                      const bands = r.kind === 'prop' ? clipBands(r.clips.filter((c) => c.props[r.path]), pps) : undefined
+                      return (
+                        <div key={r.key} data-tl-row={r.key} className={cx('absolute inset-x-0 top-0 border-b border-line/40', lifted ? 'bg-raised/80' : 'bg-bg/40')} style={rowStyle(r)} onContextMenu={(e) => e.preventDefault()}>
+                          <KeyCanvas marks={marks} bands={bands} y={r.height / 2} left={keyLeft} width={keyWidth} height={r.height} />
+                        </div>
+                      )
+                    }
+                    const row = r.row
+                    // Перетаскиваемый по вертикали клип несёт свои значки сам: они едут вместе с ним
+                    const floatingClip = moveViz?.dy ? moveViz.id : null
+                    return (
+                      <div
+                        key={r.key}
+                        data-tl-row={r.key}
+                        className={cx('group/row absolute inset-x-0 top-0 border-b border-line/60', lifted ? 'bg-raised/80 shadow-[0_10px_30px_-6px_#000]' : moveViz?.row === row.id ? 'bg-accent-soft' : 'bg-panel')}
+                        style={rowStyle(r)}
+                        onContextMenu={(e) => openTrackMenu(e, row.id)}
+                      >
+                        {row.clips.map((c) => (
+                          <ClipBlock
+                            key={c.id}
+                            c={c}
+                            asset={'assetId' in c ? assets[c.assetId] : undefined}
+                            sound={hasSound(c, assets)}
+                            left={xOf(c.start)}
+                            width={Math.max(4, c.duration * pps)}
+                            height={r.height - CLIP_PAD * 2}
+                            viewLeft={scrollX}
+                            viewW={viewW}
+                            pps={pps}
+                            fps={fps}
+                            selected={selection.includes(c.id)}
+                            into={c.id === labelInto || c.id === moveViz?.into}
+                            hiddenSpan={hiddenSpan(c)}
+                            blade={tool === 'blade'}
+                            viz={moveViz?.id === c.id ? moveViz : null}
+                            status={c.kind === 'video' ? subjectsStatus(subjects, runtime, c.id) : null}
+                            onDown={(e) => onClipDown(e, c)}
+                            onTrimDown={(e, edge) => onTrimDown(e, c, edge)}
+                            onMenu={(e) => openClipMenu(e, c)}
+                            onTip={(text, x, y) => setHint(text ? { x, y, text } : null)}
+                          />
+                        ))}
+                        {marks.length > 0 && (
+                          <KeyCanvas
+                            marks={floatingClip ? marks.map((m) => ({ ...m, parts: m.parts.filter((p) => p.clipId !== floatingClip) })).filter((m) => m.parts.length) : marks}
+                            y={trackKeyY(r)}
+                            left={keyLeft}
+                            width={keyWidth}
+                            height={r.height}
+                          />
+                        )}
+                        {floatingClip && row.clips.some((c) => c.id === floatingClip) && (
+                          <div className="pointer-events-none absolute inset-0 z-30" style={{ transform: `translateY(${moveViz?.dy ?? 0}px)` }}>
+                            <KeyCanvas marks={marks.map((m) => ({ ...m, parts: m.parts.filter((p) => p.clipId === floatingClip) })).filter((m) => m.parts.length)} y={trackKeyY(r)} left={keyLeft} width={keyWidth} height={r.height} />
+                          </div>
+                        )}
+                        {/* Швы между частями одного клипа — можно склеить обратно */}
+                        {row.clips.slice(1).map((b, i) => {
+                          const a = row.clips[i]
+                          if (!cuts.canJoin(a, b)) return null
+                          const near = selection.includes(a.id) || selection.includes(b.id)
+                          return (
+                            <button
+                              key={`seam-${b.id}`}
+                              type="button"
+                              title="Склеить части обратно (⌘J)"
+                              className={cx(
+                                'absolute top-1/2 z-10 flex h-[18px] w-[18px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-raised text-muted ring-1 ring-line-strong transition hover:scale-110 hover:bg-accent hover:text-white',
+                                near ? 'opacity-100' : 'opacity-0 group-hover/row:opacity-100',
+                                tool === 'blade' && 'hidden',
+                              )}
+                              style={{ left: xOf(b.start) }}
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={() => cuts.joinPair(a.id, b.id)}
+                            >
+                              <Link2 size={10} />
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )
+                  })}
+
+                  {/* Отрезок I/O — на дорожках выделенных слоёв или на всех */}
+                  {range &&
+                    (rangeTracks ?? [null]).map((tr) => (
+                      <div
+                        key={tr ?? 'all'}
+                        className="pointer-events-none absolute z-[5] border-x border-accent/70 bg-accent/10"
+                        style={{
+                          left: xOf(range.a),
+                          width: Math.max(2, (range.b - range.a) * pps),
+                          top: tr ? (L.blocks.get(tr)?.top ?? 0) : 0,
+                          height: tr ? (L.blocks.get(tr)?.main ?? ROW_H) : L.total,
+                        }}
+                      />
+                    ))}
+                  {moveViz?.line != null && (
+                    <div className="pointer-events-none absolute inset-x-0 z-30 h-0.5 bg-accent shadow-[0_0_8px_var(--color-accent)]" style={{ top: moveViz.line - 1 }}>
+                      <span className="absolute -top-2 left-2 rounded bg-accent px-1 text-[9px] font-semibold text-white">новая дорожка</span>
+                    </div>
+                  )}
+                  {tool === 'blade' && hover && (hover.all || hover.height > 0) && (
+                    <div
+                      className="pointer-events-none absolute z-30 w-px bg-fg shadow-[0_0_6px_#000]"
+                      style={{ left: xOf(hover.t), top: hover.all ? 0 : hover.top, height: hover.all ? L.total : hover.height }}
+                    />
+                  )}
+                  {band && (
+                    <div
+                      className="pointer-events-none absolute z-30 border border-white/70 bg-white/10"
+                      style={{ left: Math.min(band.x0, band.x1), top: Math.min(band.y0, band.y1), width: Math.abs(band.x1 - band.x0), height: Math.abs(band.y1 - band.y0) }}
+                    />
+                  )}
+                </div>}
+                {n === 0 && !graphOpen && <div className="flex h-[68px] items-center px-4 text-[11.5px] text-dim">Добавь видео, картинку или текст — каждый станет слоем.</div>}
+                <PlayheadLine pps={pps} frameW={frameW} scrollRef={scrollRef} viewW={viewW} />
+              </div>
+            </div>
+          </div>
+          {/* Над вертикальной полосой — продолжение линейки (фон и нижняя граница) */}
+          {sbW > 0 && <div className="pointer-events-none absolute top-0 right-0 z-40 border-b border-line bg-panel" style={{ width: sbW, height: RULER_H }} />}
+          {hbar && <HScrollbar scrollRef={scrollRef} scrollX={scrollX} viewW={viewW} contentW={contentW} labelW={labelW} />}
+        </div>
+      </div>
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+      {popover && <KeyPopover ids={popover.ids} x={popover.x} y={popover.y} onClose={() => setPopover(null)} />}
+      {hint && createPortal(<div className="pointer-events-none fixed z-[70] -translate-x-1/2 rounded-md bg-black/90 px-2 py-1 font-mono text-[11px] whitespace-nowrap text-white shadow-lg ring-1 ring-white/10" style={{ left: hint.x, top: hint.y - 38 }}>{hint.text}</div>, document.body)}
+    </div>
+  )
+}

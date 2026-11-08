@@ -1,0 +1,449 @@
+/// Воспроизведение проекта.
+/// На паузе и при перемотке кадр даёт <video> (по одному на видеослой) и кэш перемотки — это мгновенно.
+/// При воспроизведении <video> не играют: кадры декодируются потоками WebCodecs с запасом вперёд
+/// (следующий клип — заранее), звук ставится в расписание Web Audio, а часы таймлайна идут по звуку.
+/// Так склейки точны до кадра и сэмпла, и несколько слоёв одного видео не мешают друг другу —
+/// у <video> часы ведёт его собственный звук, и на стыках и при наложении копий он спотыкался.
+import { useEditor } from '../store/editor'
+import { frameAt, seekTime } from './frames'
+import { audible, hasSource, hasVolume, projectDuration, srcTime } from './project'
+import { effectiveHidden, effectiveMuted, effectiveWindow, isVisibleAt } from './tree'
+import { renderTime } from './timecode'
+import { thumbs } from './thumbs'
+import { AudioStream, VideoStream } from './stream'
+import type { SceneVideo } from '../render/types'
+import type { Clip, SourceClip, VideoAsset, VideoClip } from './types'
+
+interface Entry {
+  el: HTMLVideoElement
+  asset: VideoAsset
+  /** Растёт с каждым новым показанным кадром */
+  key: number
+  frame: number
+  lastSeek: number
+  /** Куда перемотать, когда закончится текущий поиск кадра (перемотки не наслаиваются) */
+  pending: number | null
+  /** Кадр, который сейчас на экране (для отладки отставания) */
+  shown: number
+}
+
+/** Запущенное воспроизведение */
+interface Engine {
+  /** Время таймлайна, с которого пошли часы */
+  t0: number
+  /** Момент звукового контекста, в который звучит t0 (null — часы по системному времени) */
+  base: number | null
+  /** performance.now(), соответствующий t0, — для часов без звука */
+  p0: number
+  started: boolean
+  video: Map<string, VideoStream>
+  audio: Map<string, AudioStream>
+  /** Что в клипах влияет на потоки — если поменялось, потоки пересоздаются */
+  keys: Map<string, string>
+  /** Какая громкость уже в расписании звука */
+  volumes: Map<string, unknown>
+  /** Для проверки, что звуковые часы идут */
+  lastAudible: number
+  lastAudibleAt: number
+}
+
+const st = () => useEditor.getState()
+
+/** Громкость в расписании зависит от самого свойства и от сдвига шкалы слоя. */
+const volumeKey = (c: SourceClip) => (c.props.volume.keys.length ? `${c.animIn}|${c.props.volume.keys.map((k) => `${k.f}:${k.v}:${k.ease.kind}`).join(',')}` : c.props.volume.v)
+
+/** За сколько секунд до начала клипа заводить его потоки */
+const LOOKAHEAD = 1.2
+/** Сколько ждать первых кадров перед стартом часов, мс */
+const START_WAIT = 700
+
+/** Что в клипе и его группах влияет на потоки. Окно — с учётом групп: вне него слой не виден и не слышен. */
+const streamKey = (clips: Clip[], c: SourceClip) =>
+  `${c.assetId}|${c.start}|${c.duration}|${c.srcIn}|${effectiveWindow(clips, c).join()}|${effectiveHidden(clips, c)}|${effectiveMuted(clips, c)}|${hasVolume(c)}|${c.kind === 'video' && c.noAudio}`
+
+class Playback {
+  private entries = new Map<string, Entry>()
+  private container: HTMLDivElement | null = null
+  private raf = 0
+  private listeners = new Set<() => void>()
+  private engine: Engine | null = null
+  private audio: AudioContext | null = null
+  /** Для отладки */
+  readonly stats = { thumbFrames: 0, lagSum: 0, lagMax: 0, lagN: 0, streamFrames: 0, missed: 0 }
+
+  /** Время кадра проекта, который показывается сейчас: воспроизведение идёт по кадрам проекта, как экспорт. */
+  private frameTime() {
+    return renderTime(st().time, st().project.fps || 30)
+  }
+
+  /** Подписка на «нужно перерисовать» (новый кадр, перемотка). */
+  onFrame(fn: () => void) {
+    this.listeners.add(fn)
+    return () => this.listeners.delete(fn)
+  }
+
+  private emit() {
+    for (const fn of this.listeners) fn()
+  }
+
+  private host() {
+    if (!this.container) {
+      const d = document.createElement('div')
+      d.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;overflow:hidden'
+      document.body.appendChild(d)
+      this.container = d
+    }
+    return this.container
+  }
+
+  /** Привести набор <video> к текущим видеослоям; при воспроизведении — и потоки. */
+  syncClips() {
+    const { clips, assets } = st()
+    const ids = new Set<string>()
+    for (const c of clips) {
+      if (c.kind !== 'video') continue
+      const asset = assets[c.assetId]
+      if (asset?.kind !== 'video') continue
+      ids.add(c.id)
+      if (this.entries.has(c.id)) continue
+      const el = document.createElement('video')
+      el.src = asset.url
+      el.preload = 'auto'
+      el.playsInline = true
+      el.muted = true
+      el.width = 2
+      el.height = 2
+      const e: Entry = { el, asset, key: 0, frame: 0, lastSeek: -1, pending: null, shown: 0 }
+      const onPresented = (_now: number, meta: VideoFrameCallbackMetadata) => {
+        e.key++
+        e.frame = frameAt(asset.frameTimes, meta.mediaTime)
+        this.emit()
+        el.requestVideoFrameCallback(onPresented)
+      }
+      el.requestVideoFrameCallback(onPresented)
+      el.addEventListener('seeked', () => {
+        // Пока искали кадр, пользователь утащил плейхед дальше — сразу ищем следующий
+        if (e.pending !== null) {
+          const next = e.pending
+          e.pending = null
+          if (Math.abs(next - el.currentTime) > 1e-3) {
+            el.currentTime = next
+            return
+          }
+        }
+        e.key++
+        e.frame = frameAt(asset.frameTimes, el.currentTime)
+        this.emit()
+      })
+      el.addEventListener('loadeddata', () => {
+        e.key++
+        e.frame = frameAt(asset.frameTimes, el.currentTime)
+        this.align(st().time)
+        this.emit()
+      })
+      this.host().appendChild(el)
+      this.entries.set(c.id, e)
+    }
+    for (const [id, e] of this.entries) {
+      if (ids.has(id)) continue
+      e.el.removeAttribute('src')
+      e.el.load()
+      e.el.remove()
+      this.entries.delete(id)
+    }
+    if (this.engine) this.updateStreams(st().time, true)
+    else this.align(st().time)
+  }
+
+  /** На паузе: поставить каждый <video> на нужный кадр (неактивные — заранее на начало своего клипа). */
+  private align(t: number) {
+    if (this.engine) return
+    for (const c of st().clips) {
+      if (c.kind !== 'video') continue
+      const e = this.entries.get(c.id)
+      if (!e) continue
+      const el = e.el
+      if (!el.paused) el.pause()
+      const target = isVisibleAt(st().clips, c, t) ? srcTime(c, t) : c.srcIn
+      const want = seekTime(e.asset.frameTimes, frameAt(e.asset.frameTimes, target + 1e-4), e.asset.fps)
+      if (el.readyState < 1 || e.lastSeek === want || Math.abs(el.currentTime - want) <= 1e-3) continue
+      e.lastSeek = want
+      if (el.seeking) e.pending = want
+      else el.currentTime = want
+    }
+  }
+
+  // ---------------- воспроизведение ----------------
+
+  private ensureAudio() {
+    if (!this.audio) {
+      try {
+        this.audio = new AudioContext({ latencyHint: 'interactive' })
+      } catch {
+        return null
+      }
+    }
+    if (this.audio.state === 'suspended') void this.audio.resume().catch(() => {})
+    return this.audio
+  }
+
+  /** Завести потоки клипов, которые идут сейчас или скоро начнутся; закрыть ненужные. */
+  private updateStreams(t: number, recheck = false) {
+    const eng = this.engine
+    if (!eng) return
+    const { clips, assets } = st()
+    const ctx = this.audio
+    const needed = new Set<string>()
+    for (const c of clips) {
+      // Видеослои — кадры и звук, звуковые слои — только звук
+      if (!hasSource(c) || effectiveHidden(clips, c)) continue
+      const asset = assets[c.assetId]
+      if (asset?.kind !== 'video') continue
+      // Окно с учётом групп: вне окна группы слой не виден и не слышен
+      const [wa, wb] = effectiveWindow(clips, c)
+      if (wb <= t + 1e-4 || wa > t + LOOKAHEAD || wb <= wa) continue
+      needed.add(c.id)
+      const key = streamKey(clips, c)
+      if (recheck && eng.keys.get(c.id) !== key) this.dropStreams(c.id)
+      eng.keys.set(c.id, key)
+      const from = c.srcIn + Math.max(0, Math.max(t, wa) - c.start)
+      const to = c.srcIn + (wb - c.start)
+      if (c.kind === 'video' && !eng.video.has(c.id)) eng.video.set(c.id, new VideoStream(c, asset, from, to, () => this.emit()))
+      if (ctx && audible(clips, c, assets) && !eng.audio.has(c.id)) {
+        const a = new AudioStream(ctx, c, asset, eng.t0, from, to, st().project.fps || 30, [wa, wb])
+        if (eng.base !== null) a.begin(eng.base)
+        eng.audio.set(c.id, a)
+        eng.volumes.set(c.id, volumeKey(c))
+      }
+      // Громкость меняется без пересоздания потока
+      const stream = eng.audio.get(c.id)
+      if (stream && eng.volumes.get(c.id) !== volumeKey(c)) {
+        eng.volumes.set(c.id, volumeKey(c))
+        stream.setClip(c)
+      }
+    }
+    for (const id of [...eng.video.keys(), ...eng.audio.keys()]) if (!needed.has(id)) this.dropStreams(id)
+  }
+
+  private dropStreams(id: string) {
+    const eng = this.engine
+    if (!eng) return
+    eng.video.get(id)?.close()
+    eng.video.delete(id)
+    eng.audio.get(id)?.close()
+    eng.audio.delete(id)
+    eng.keys.delete(id)
+    eng.volumes.delete(id)
+  }
+
+  private stopEngine() {
+    const eng = this.engine
+    if (!eng) return
+    for (const v of eng.video.values()) v.close()
+    for (const a of eng.audio.values()) a.close()
+    this.engine = null
+  }
+
+  /** Время таймлайна сейчас. По звуку: какой момент контекста сейчас реально звучит из колонок. */
+  private clock(eng: Engine) {
+    const ctx = this.audio
+    const now = performance.now()
+    if (eng.base !== null && ctx && ctx.state === 'running') {
+      const ts = ctx.getOutputTimestamp()
+      const audible =
+        ts.contextTime && ts.performanceTime ? ts.contextTime + (now - ts.performanceTime) / 1000 : ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0)
+      if (audible !== eng.lastAudible) {
+        eng.lastAudible = audible
+        eng.lastAudibleAt = now
+      }
+      // Звуковое устройство встало (нет выхода, сон) — дальше по системному времени
+      if (now - eng.lastAudibleAt < 300) return eng.t0 + Math.max(0, audible - eng.base)
+      const t = eng.t0 + Math.max(0, eng.lastAudible - eng.base)
+      eng.base = null
+      eng.t0 = t
+      eng.p0 = now
+      return t
+    }
+    return eng.t0 + Math.max(0, (now - eng.p0) / 1000)
+  }
+
+  /** Запустить воспроизведение с момента t: завести потоки, дождаться первых кадров, пустить часы. */
+  private startEngine(t: number) {
+    this.stopEngine()
+    cancelAnimationFrame(this.raf)
+    const eng: Engine = {
+      t0: t,
+      base: null,
+      p0: performance.now(),
+      started: false,
+      video: new Map(),
+      audio: new Map(),
+      keys: new Map(),
+      volumes: new Map(),
+      lastAudible: -1,
+      lastAudibleAt: performance.now(),
+    }
+    this.engine = eng
+    this.updateStreams(t)
+    const t0 = performance.now()
+    let shownFrame = -1
+    const wait = () => {
+      if (this.engine !== eng) return
+      // Ждём клипы, которые идут сейчас или начнутся в ближайшие полсекунды
+      const active = (id: string) => {
+        const c = st().clips.find((x) => x.id === id)
+        return !!c && c.start < t + 0.5 && c.start + c.duration > t
+      }
+      const ctx0 = this.audio
+      const ready =
+        (!ctx0 || ctx0.state === 'running') &&
+        [...eng.video].every(([id, v]) => !active(id) || v.ready) &&
+        [...eng.audio].every(([id, a]) => !active(id) || a.ready)
+      if (!ready && performance.now() - t0 < START_WAIT) {
+        this.raf = requestAnimationFrame(wait)
+        return
+      }
+      const ctx = this.audio
+      eng.started = true
+      eng.p0 = performance.now() + 40
+      if (ctx && ctx.state === 'running') {
+        eng.base = ctx.currentTime + 0.04
+        for (const a of eng.audio.values()) a.begin(eng.base)
+      }
+      this.raf = requestAnimationFrame(loop)
+    }
+    const loop = () => {
+      if (this.engine !== eng) return
+      const now = this.clock(eng)
+      if (now >= this.duration) {
+        this.pause()
+        this.seek(this.duration)
+        return
+      }
+      useEditor.setState({ time: now })
+      this.updateStreams(now)
+      // Новый кадр проекта — перерисовать; тот же кадр рисовать незачем
+      const frame = Math.floor(now * (st().project.fps || 30) + 1e-3)
+      if (frame !== shownFrame) {
+        shownFrame = frame
+        this.emit()
+      }
+      this.raf = requestAnimationFrame(loop)
+    }
+    this.raf = requestAnimationFrame(wait)
+  }
+
+  // ---------------- кадр для композитора ----------------
+
+  /** Источник кадра для видеослоя (для композитора). */
+  source(c: VideoClip): SceneVideo | null {
+    const e = this.entries.get(c.id)
+    if (!e) return null
+    const a = e.asset
+    const time = this.frameTime()
+    const want = frameAt(a.frameTimes, srcTime(c, time))
+    const eng = this.engine
+    if (eng) {
+      const f = eng.video.get(c.id)?.frame(srcTime(c, time))
+      if (f) {
+        this.stats.streamFrames++
+        return { image: f.canvas, key: `s${f.timestamp}`, frame: frameAt(a.frameTimes, f.timestamp + 1e-4), width: f.canvas.width, height: f.canvas.height }
+      }
+      // Поток ещё не выдал первый кадр: кадр из кэша перемотки или <video> на паузе — он заранее стоит
+      // на первом кадре своего клипа; иначе на экране остаётся прошлый кадр слоя
+      this.stats.missed++
+      const bmp = thumbs.get(a.id, want)
+      if (bmp) return { image: bmp, key: `t${want}`, frame: want, width: a.width, height: a.height }
+      const el = e.el
+      if (el.readyState >= 2 && !el.seeking && el.videoWidth && Math.abs(e.frame - want) <= 1) {
+        return { image: el, key: e.key, frame: e.frame, width: el.videoWidth, height: el.videoHeight }
+      }
+      return null
+    }
+    const el = e.el
+    // Во время поиска кадра элемент отдаёт пустоту
+    const elReady = el.readyState >= 2 && !el.seeking && !!el.videoWidth
+    const fromElement = elReady ? { image: el, key: e.key, frame: e.frame, width: el.videoWidth, height: el.videoHeight } : null
+    // На паузе: пока оригинал ищет нужный кадр (перемотка мышью, шаг по кадрам), показываем кадр
+    // из кэша перемотки — мгновенно. Как только оригинал встал на кадр — снова он, в полном качестве.
+    const res = this.pausedSource(e, want, fromElement)
+    if (res) e.shown = res.frame
+    const lag = Math.abs(e.shown - want)
+    this.stats.lagSum += lag
+    this.stats.lagN++
+    this.stats.lagMax = Math.max(this.stats.lagMax, lag)
+    return res
+  }
+
+  private pausedSource(e: Entry, want: number, fromElement: SceneVideo | null): SceneVideo | null {
+    if (fromElement && e.frame === want) return fromElement
+    const a = e.asset
+    const thumb = (frame: number, bmp: ImageBitmap): SceneVideo => {
+      this.stats.thumbFrames++
+      return { image: bmp, key: `t${frame}`, frame, width: a.width, height: a.height }
+    }
+    // Кэш перемотки сам распаковывает кадры по ходу движения плейхеда
+    thumbs.focus(a.id, want)
+    const bmp = thumbs.get(a.id, want)
+    if (bmp) return thumb(want, bmp)
+    // Точный ещё распаковывается — ближайший готовый лучше, чем застрявший старый кадр
+    const shown = fromElement ? Math.abs(e.frame - want) : Math.abs(e.shown - want)
+    const near = thumbs.nearest(a.id, want, Math.min(30, Math.max(1, shown - 1)))
+    if (near) return thumb(near.frame, near.bmp)
+    return fromElement
+  }
+
+  /** Перерисовать превью (например, распаковался кадр из кэша перемотки). */
+  refresh() {
+    this.emit()
+  }
+
+  get duration() {
+    return projectDuration(st().clips)
+  }
+
+  play() {
+    const s = st()
+    if (s.playing) return
+    // Звуковой контекст — по жесту пользователя (нажатие Play)
+    this.ensureAudio()
+    let t = s.time
+    if (t >= this.duration - 0.02) t = 0
+    for (const e of this.entries.values()) e.el.pause()
+    useEditor.setState({ playing: true, time: t })
+    this.startEngine(t)
+  }
+
+  pause() {
+    cancelAnimationFrame(this.raf)
+    this.stopEngine()
+    if (!st().playing) return
+    useEditor.setState({ playing: false })
+    this.align(st().time)
+    this.emit()
+  }
+
+  toggle() {
+    if (st().playing) this.pause()
+    else this.play()
+  }
+
+  seek(t: number) {
+    const time = Math.max(0, Math.min(Math.max(0, this.duration - 1e-3), t))
+    useEditor.setState({ time })
+    if (st().playing) this.startEngine(time)
+    else this.align(time)
+    this.emit()
+  }
+
+  /** Шаг на кадр проекта. */
+  step(dir: number) {
+    this.pause()
+    const fps = st().project.fps || 30
+    const f = Math.round(st().time * fps) + dir
+    this.seek(f / fps + 1e-4)
+  }
+}
+
+export const playback = new Playback()
+thumbs.onDecoded(() => playback.refresh())

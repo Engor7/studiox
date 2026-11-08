@@ -1,0 +1,508 @@
+/// Действия над свойствами и ключами: запись значений, секундомер, навигация, выделение, удаление,
+/// сдвиг, копирование, показ свойств под строками таймлайна. Всё идёт через историю: ключи лежат в clips.
+import { notify, useEditor, type RowView } from '../store/editor'
+import {
+  clampToWindow,
+  editFrame,
+  evalProp,
+  keyTime,
+  keyWindow,
+  lfFrame,
+  newKeyId,
+  putKey,
+  removeKeys,
+  retimeKeys,
+  setPropValue,
+  toggleKeyAt,
+  toggleStopwatch,
+  visibleKeys,
+  withProp,
+} from './anim'
+import { applyEase, deltaOf, easeSegments, retypeKeys, type KeyType } from './curves'
+import { keyShape, sameEase, type KeyShape } from './ease'
+import { hasSound, newId } from './project'
+import { effectiveLocked, withDescendants } from './tree'
+import { clipDefs, hotkeyPaths } from './props'
+import { playback } from './playback'
+import type { Asset, Clip, Ease, Key, Prop, Value, Vec3 } from './types'
+
+const st = () => useEditor.getState()
+const fps = () => st().project.fps || 30
+const NO_KEYS: ReadonlySet<string> = new Set()
+
+function patchClip(id: string, fn: (c: Clip) => Clip) {
+  useEditor.setState((s) => {
+    const c = s.clips.find((x) => x.id === id)
+    if (!c || effectiveLocked(s.clips, c)) return {}
+    const next = fn(c)
+    return { clips: s.clips.map((x) => (x === c ? next : x)) }
+  })
+}
+
+// ---------------- значения ----------------
+
+/** Значение на кадре плейхеда: анимировано — ключ, иначе просто значение. */
+export function writeProp(id: string, path: string, value: Value) {
+  const s = st()
+  patchClip(id, (c) => setPropValue(c, path, value, s.time, s.project.fps || 30))
+}
+
+/** Значение на заданном кадре шкалы (линия громкости на волне). */
+export function writePropAtFrame(id: string, path: string, f: number, value: Value) {
+  patchClip(id, (c) => {
+    const p = c.props[path]
+    if (!p) return c
+    return withProp(c, path, p.keys.length ? putKey(p, clampToWindow(c, f, fps()), value) : { ...p, v: value })
+  })
+}
+
+/** Значение ключа по его id (ввод точного значения). */
+export function setKeyValue(clipId: string, path: string, keyId: string, value: Value) {
+  patchClip(clipId, (c) => {
+    const p = c.props[path]
+    if (!p) return c
+    return withProp(c, path, { ...p, keys: p.keys.map((k) => (k.id === keyId ? { ...k, v: value } : k)) })
+  })
+}
+
+/** Масштаб с замком пропорций: изменилась одна координата — остальные в том же отношении. */
+export function linkScale(cur: Vec3, axis: number, next: number, is3D: boolean): Vec3 {
+  const out: Vec3 = [...cur]
+  const old = cur[axis]
+  const k = Math.abs(old) > 1e-9 ? next / old : null
+  const axes = is3D ? [0, 1, 2] : [0, 1]
+  for (const i of axes) out[i] = i === axis ? next : k === null ? next : cur[i] * k
+  return out
+}
+
+export function toggleAnim(id: string, path: string) {
+  const s = st()
+  patchClip(id, (c) => toggleStopwatch(c, path, s.time, s.project.fps || 30))
+}
+
+export function toggleKey(id: string, path: string) {
+  const s = st()
+  patchClip(id, (c) => toggleKeyAt(c, path, s.time, s.project.fps || 30))
+}
+
+/** ◀ ▶: к предыдущему или следующему видимому ключу свойства. */
+export function gotoKey(id: string, path: string, dir: 1 | -1) {
+  const s = st()
+  const c = s.clips.find((x) => x.id === id)
+  const p = c?.props[path]
+  if (!c || !p) return
+  const f = lfFrame(c, s.time, fps())
+  const keys = visibleKeys(p, c, fps())
+  const k = dir > 0 ? keys.find((x) => x.f > f) : keys.findLast((x) => x.f < f)
+  if (!k) return
+  playback.pause()
+  playback.seek(keyTime(c, k.f, fps()) + 1e-4)
+}
+
+/** Сброс к значению по умолчанию: анимация свойства выключается. */
+export function resetProp(id: string, path: string, value: Value) {
+  patchClip(id, (c) => (c.props[path] ? withProp(c, path, { v: value, keys: [] }) : c))
+}
+
+// ---------------- выделение ключей ----------------
+
+export const clearKeySelection = () => {
+  if (st().keySelection.size) useEditor.setState({ keySelection: NO_KEYS })
+}
+
+/**
+ * Свойства, выбранные для редактора кривых. Выбор относится к текущему выделению объектов:
+ * выделили другое — снова показаны все анимированные свойства.
+ */
+export function graphFocusOf(s: { graphFocus: { selection: string[]; items: string[] } | null; selection: string[] }) {
+  return s.graphFocus && s.graphFocus.selection === s.selection ? s.graphFocus.items : null
+}
+
+export const setGraphFocus = (items: string[] | null) => {
+  const s = st()
+  useEditor.setState({ graphFocus: items?.length ? { selection: s.selection, items } : null })
+}
+
+/** Выделить все видимые ключи свойства (клик по его названию). С Shift — добавить к выделенному или убрать. */
+export function selectPropKeys(clipId: string, path: string, add = false) {
+  const s = st()
+  const c = s.clips.find((x) => x.id === clipId)
+  const p = c?.props[path]
+  if (!c || !p || effectiveLocked(s.clips, c)) return
+  const ids = visibleKeys(p, c, fps()).map((k) => k.id)
+  const item = `${clipId}:${path}`
+  if (!add) {
+    const selection = s.selection.length === 1 && s.selection[0] === clipId ? s.selection : [clipId]
+    useEditor.setState({ selection, keySelection: new Set(ids), graphFocus: { selection, items: [item] } })
+    return
+  }
+  const selection = s.selection.includes(clipId) ? s.selection : [...s.selection, clipId]
+  const on = ids.length > 0 && ids.every((id) => s.keySelection.has(id))
+  const keySelection = new Set(s.keySelection)
+  for (const id of ids) {
+    if (on) keySelection.delete(id)
+    else keySelection.add(id)
+  }
+  const focus = graphFocusOf(s) ?? []
+  const items = focus.includes(item) ? focus.filter((x) => x !== item) : [...focus, item]
+  useEditor.setState({ selection, keySelection, graphFocus: items.length ? { selection, items } : null })
+}
+
+/** Ключи ids с их клипом и свойством. */
+export function findKeys(ids: ReadonlySet<string>, clips = st().clips) {
+  const out: { clip: Clip; path: string; key: Key }[] = []
+  for (const clip of clips) {
+    for (const path in clip.props) {
+      for (const key of clip.props[path].keys) if (ids.has(key.id)) out.push({ clip, path, key })
+    }
+  }
+  return out
+}
+
+/** Из выделенных — только видимые: ключ мог уйти в запас после обрезки, случайно его не трогаем. */
+export function visibleSelection(clips: Clip[], ids: ReadonlySet<string>, f = fps()) {
+  const out = new Set<string>()
+  for (const c of clips) {
+    const [a, b] = keyWindow(c, f)
+    for (const path in c.props) for (const k of c.props[path].keys) if (ids.has(k.id) && k.f >= a && k.f <= b) out.add(k.id)
+  }
+  return out
+}
+
+/** Удалить выделенные ключи. true — было что удалять. */
+export function deleteSelectedKeys() {
+  const s = st()
+  const ids = visibleSelection(s.clips, s.keySelection)
+  if (!s.keySelection.size) return false
+  useEditor.setState({
+    clips: s.clips.map((c) => (effectiveLocked(s.clips, c) ? c : removeKeys(c, ids, s.time, s.project.fps || 30))),
+    keySelection: NO_KEYS,
+  })
+  return true
+}
+
+// ---------------- кривые ----------------
+
+/** Переписать ключи свойств, в которых есть выделенные. false — выделенных нет. */
+function editCurves(fn: (keys: Key[], ids: ReadonlySet<string>, c: Clip, path: string) => Key[]) {
+  const s = st()
+  const ids = visibleSelection(s.clips, s.keySelection)
+  if (!ids.size) return false
+  useEditor.setState({
+    clips: s.clips.map((c) => {
+      if (effectiveLocked(s.clips, c)) return c
+      let props: Clip['props'] | null = null
+      for (const path in c.props) {
+        const p = c.props[path]
+        if (!p.keys.some((k) => ids.has(k.id))) continue
+        props ??= { ...c.props }
+        props[path] = { ...p, keys: fn(p.keys, ids, c, path) }
+      }
+      return props ? { ...c, props } : c
+    }),
+  })
+  return true
+}
+
+/** Тип выделенных ключей: линейная, плавная, удержание, Easy Ease. Меняются ручки самих ключей. */
+export const setKeyType = (type: KeyType) => editCurves((keys, ids, c, path) => retypeKeys(keys, ids, type, deltaOf(c, path)))
+
+/** Кривая из библиотеки: на отрезки между выделенными ключами. */
+export const applyEaseToKeys = (ease: Ease) => editCurves((keys, ids) => applyEase(keys, ids, ease))
+
+/** Общая кривая отрезков, к которым относится выделение; разные или отрезков нет — null. */
+export function selectedEase(clips: Clip[], ids: ReadonlySet<string>): Ease | null {
+  if (!ids.size) return null
+  let out: Ease | null = null
+  for (const c of clips) {
+    for (const path in c.props) {
+      const keys = c.props[path].keys
+      if (!keys.some((k) => ids.has(k.id))) continue
+      for (const i of easeSegments(keys, ids)) {
+        if (out && !sameEase(out, keys[i].ease)) return null
+        out ??= keys[i].ease
+      }
+    }
+  }
+  return out
+}
+
+/** Форма значка, общая для выделенных ключей; разные — null. */
+export function selectedShape(clips: Clip[], ids: ReadonlySet<string>): KeyShape | null {
+  let out: KeyShape | null = null
+  for (const c of clips) {
+    for (const path in c.props) {
+      const keys = c.props[path].keys
+      for (let i = 0; i < keys.length; i++) {
+        if (!ids.has(keys[i].id)) continue
+        const shape = keyShape(keys[i].ease, keys[i - 1]?.ease, i + 1 < keys.length)
+        if (out && out !== shape) return null
+        out = shape
+      }
+    }
+  }
+  return out
+}
+
+/** Прямая траектория: убрать ручки пути у выделенных ключей. */
+export const straightenPaths = () =>
+  editCurves((keys, ids) =>
+    keys.map((k) => {
+      if (!ids.has(k.id) || !k.path) return k
+      const { path: _, ...rest } = k
+      return rest
+    }),
+  )
+
+/** Сохранить кривую как свой пресет. */
+export function saveEasePreset(name: string, ease: Ease) {
+  // Связь ручек — про ключ, а не про форму кривой
+  const clean: Ease = ease.kind === 'bezier' ? { kind: 'bezier', x1: ease.x1, y1: ease.y1, x2: ease.x2, y2: ease.y2 } : ease
+  useEditor.setState((s) => ({ easePresets: [...s.easePresets, { id: newId('e'), name, ease: clean }] }))
+}
+
+export function deleteEasePreset(id: string) {
+  useEditor.setState((s) => ({ easePresets: s.easePresets.filter((p) => p.id !== id) }))
+}
+
+/** ⌘ + клик по кривой: ключ на кривой, анимация не меняется. Возвращает id ключа. */
+export function insertKeyOnCurve(clipId: string, path: string, f: number) {
+  const s = st()
+  const c = s.clips.find((x) => x.id === clipId)
+  const p = c?.props[path]
+  if (!c || !p || effectiveLocked(s.clips, c)) return null
+  const at = clampToWindow(c, f, fps())
+  const next = putKey(p, at, evalProp(p, at))
+  useEditor.setState({ clips: s.clips.map((x) => (x === c ? withProp(c, path, next) : x)) })
+  return next.keys.find((k) => k.f === at)?.id ?? null
+}
+
+/** Редактор кривых: кнопка и ⇧F3. Рамка по ключам объекты не выделяет, а редактор показывает свойства выделенных. */
+export function toggleGraph() {
+  const s = st()
+  if (s.graphOpen) {
+    useEditor.setState({ graphOpen: false })
+    return
+  }
+  const owners = [...new Set(findKeys(s.keySelection).map((x) => x.clip.id))].filter((id) => !s.selection.includes(id))
+  useEditor.setState({ graphOpen: true, selection: owners.length ? [...s.selection, ...owners] : s.selection })
+}
+
+// ---------------- время ключей ----------------
+
+/** Сдвинуть ключи ids на delta кадров, но не за края их клипов. Считается от снимка base (перетаскивание). */
+export function moveKeys(base: Clip[], ids: ReadonlySet<string>, delta: number, f = fps()) {
+  const visible = visibleSelection(base, ids, f)
+  let d = delta
+  for (const c of base) {
+    const [a, b] = keyWindow(c, f)
+    for (const path in c.props) {
+      for (const k of c.props[path].keys) {
+        if (visible.has(k.id)) d = Math.max(a - k.f, Math.min(b - k.f, d))
+      }
+    }
+  }
+  return { clips: base.map((c) => retimeKeys(c, visible, (x) => x + d)), delta: d }
+}
+
+/** Кадр таймлайна для кадра шкалы f клипа. */
+export const globalFrame = (c: Clip, f: number, fp = fps()) => Math.round(c.start * fp) + f - c.animIn
+
+/** Растянуть ключи ids относительно кадра pivot: ключ на кадре grab встаёт на кадр to. Кадры — таймлайна. */
+export function stretchKeys(base: Clip[], selected: ReadonlySet<string>, pivot: number, grab: number, to: number, f = fps()) {
+  const ids = visibleSelection(base, selected, f)
+  const span = grab - pivot
+  // Ключ не перескакивает через опорный: минимум один кадр от него
+  const dist = Math.max(1, (to - pivot) * Math.sign(span))
+  const ratio = (dist * Math.sign(span)) / span
+  return base.map((c) => {
+    const off = globalFrame(c, 0, f)
+    return retimeKeys(c, ids, (x) => clampToWindow(c, Math.round(pivot + (x + off - pivot) * ratio) - off, f))
+  })
+}
+
+/** ⌥←/→: сдвинуть выделенные ключи на кадр. */
+export function nudgeSelectedKeys(frames: number) {
+  const s = st()
+  if (!s.keySelection.size) return false
+  useEditor.setState({ clips: moveKeys(s.clips, s.keySelection, frames).clips })
+  return true
+}
+
+// ---------------- копирование ----------------
+
+interface CopiedKey {
+  path: string
+  /** Кадров от самого раннего скопированного ключа */
+  rel: number
+  v: Value
+  ease: Ease
+  handles?: Key['path']
+}
+
+let keyClipboard: CopiedKey[] | null = null
+
+export const hasKeyClipboard = () => !!keyClipboard
+export const clearKeyClipboard = () => {
+  keyClipboard = null
+}
+
+export function copySelectedKeys() {
+  const found = findKeys(st().keySelection).filter((x) => {
+    const [a, b] = keyWindow(x.clip, fps())
+    return x.key.f >= a && x.key.f <= b
+  })
+  if (!found.length) return false
+  const frames = found.map((x) => globalFrame(x.clip, x.key.f))
+  const first = Math.min(...frames)
+  keyClipboard = found.map((x, i) => ({ path: x.path, rel: frames[i] - first, v: x.key.v, ease: x.key.ease, handles: x.key.path }))
+  return true
+}
+
+const sameShape = (a: Value, b: Value) => (typeof a === 'number' ? typeof b === 'number' : Array.isArray(b) && a.length === b.length)
+
+/**
+ * ⌘V с ключами в буфере: на выделенный объект, от плейхеда. Свойства совпадают по пути;
+ * если скопировано одно свойство, а на строке цели показано одно другое совместимое — в него.
+ */
+export function pasteKeys() {
+  const s = st()
+  const items = keyClipboard
+  if (!items) return false
+  const targets = s.selection.map((id) => s.clips.find((c) => c.id === id)).filter((c): c is Clip => !!c && !effectiveLocked(s.clips, c))
+  if (!targets.length) {
+    notify('Выдели объект, в который вставить ключи')
+    return true
+  }
+  const f = fps()
+  const paths = new Set(items.map((x) => x.path))
+  const added = new Set<string>()
+  const changed = new Map<string, Clip>()
+  for (const target of targets) {
+    const at = editFrame(target, s.time, f)
+    let remap: string | null = null
+    if (paths.size === 1) {
+      const [from] = paths
+      const view = s.rowView[target.track]
+      const shown = view?.mode === 'list' && view.paths.length === 1 ? view.paths[0] : null
+      const cand = shown && target.props[shown] && shown !== from ? target.props[shown] : null
+      if (cand && sameShape(cand.v, items[0].v)) remap = shown
+    }
+    let clip = target
+    for (const it of items) {
+      const path = remap ?? it.path
+      const p = clip.props[path]
+      if (!p || !sameShape(p.v, it.v)) continue
+      const key: Key = { id: newKeyId(), f: at + it.rel, v: it.v, ease: it.ease, path: it.handles }
+      const keys = [...p.keys.filter((k) => k.f !== key.f), key].sort((a, b) => a.f - b.f)
+      clip = withProp(clip, path, { ...p, keys })
+      added.add(key.id)
+    }
+    changed.set(clip.id, clip)
+  }
+  if (!added.size) {
+    notify('У этого объекта нет таких свойств')
+    return true
+  }
+  useEditor.setState((x) => ({ clips: x.clips.map((c) => changed.get(c.id) ?? c), keySelection: added }))
+  return true
+}
+
+// ---------------- показ свойств под строкой ----------------
+
+/** Свойства, которые есть у слоя и видны: громкость — только если есть звук. */
+export function clipPaths(c: Clip, assets: Record<string, Asset>): string[] {
+  return clipDefs(c)
+    .filter((d) => d.path !== 'volume' || hasSound(c, assets))
+    .map((d) => d.path)
+}
+
+/** Анимированные свойства слоя: хотя бы один ключ в окне клипа. */
+export function animatedPaths(c: Clip, assets: Record<string, Asset>, f = fps()) {
+  return clipPaths(c, assets).filter((path) => visibleKeys(c.props[path], c, f).length > 0)
+}
+
+export function toggleExpanded(track: string) {
+  useEditor.setState((s) => {
+    const rowView = { ...s.rowView }
+    if (rowView[track]) delete rowView[track]
+    else rowView[track] = { mode: 'all' }
+    return { rowView }
+  })
+}
+
+export function toggleSection(track: string, section: string, open: boolean) {
+  useEditor.setState((s) => ({ sectionOpen: { ...s.sectionOpen, [`${track}:${section}`]: !open } }))
+}
+
+/** Цели горячих клавиш свойств: выделенный объект, а если ничего не выделено — все строки (активный объект каждой). */
+function revealTargets() {
+  const s = st()
+  const sel = s.selection.map((id) => s.clips.find((c) => c.id === id)).filter((c): c is Clip => !!c)
+  if (sel.length) return sel
+  const seen = new Set<string>()
+  return s.clips.filter((c) => {
+    if (seen.has(c.track)) return false
+    seen.add(c.track)
+    return true
+  })
+}
+
+/** A P S R T: показать только это свойство; Shift — добавить к показанным. Повторное нажатие убирает. */
+export function revealProps(code: 'KeyA' | 'KeyP' | 'KeyS' | 'KeyR' | 'KeyT', add: boolean) {
+  const s = st()
+  const rowView: Record<string, RowView> = { ...s.rowView }
+  for (const c of revealTargets()) {
+    const paths = hotkeyPaths(code, c).filter((p) => c.props[p])
+    if (!paths.length) continue
+    const cur = rowView[c.track]
+    if (!add) {
+      const same = cur?.mode === 'list' && cur.paths.length === paths.length && paths.every((p) => cur.paths.includes(p))
+      if (same) delete rowView[c.track]
+      else rowView[c.track] = { mode: 'list', paths }
+      continue
+    }
+    if (cur?.mode === 'all') continue
+    const shown = cur?.mode === 'list' ? cur.paths : cur?.mode === 'anim' ? animatedPaths(c, s.assets) : []
+    const has = paths.every((p) => shown.includes(p))
+    const next = has ? shown.filter((p) => !paths.includes(p)) : [...new Set([...shown, ...paths])]
+    if (next.length) rowView[c.track] = { mode: 'list', paths: next }
+    else delete rowView[c.track]
+  }
+  useEditor.setState({ rowView })
+}
+
+/** U: только анимированные свойства; повторное U сворачивает. */
+export function revealAnimated() {
+  const s = st()
+  const targets = revealTargets()
+  const tracks = [...new Set(targets.map((c) => c.track))]
+  const rowView: Record<string, RowView> = { ...s.rowView }
+  if (tracks.some((t) => rowView[t]?.mode === 'anim')) {
+    for (const t of tracks) if (rowView[t]?.mode === 'anim') delete rowView[t]
+    useEditor.setState({ rowView })
+    return
+  }
+  const sel = s.selection
+  let any = false
+  for (const t of tracks) {
+    const clips = s.clips.filter((c) => c.track === t && (!sel.length || sel.includes(c.id)))
+    // U на группе показывает анимированные свойства её и содержимого
+    const all = clips.flatMap((c) => withDescendants(s.clips, c))
+    if (!all.some((c) => animatedPaths(c, s.assets).length)) continue
+    rowView[t] = { mode: 'anim' }
+    any = true
+  }
+  if (!any) notify('Анимированных свойств нет')
+  useEditor.setState({ rowView })
+}
+
+// ---------------- пресеты: помощники ----------------
+
+/** Заменить ключи свойства в окне кадров [a, b] новыми. */
+export function replaceInWindow(p: Prop, a: number, b: number, add: Pick<Key, 'f' | 'v' | 'ease'>[]): Prop {
+  const keys = p.keys.filter((k) => k.f < a || k.f > b)
+  for (const k of add) keys.push({ id: newKeyId(), f: k.f, v: k.v, ease: k.ease })
+  keys.sort((x, y) => x.f - y.f)
+  return { ...p, keys }
+}

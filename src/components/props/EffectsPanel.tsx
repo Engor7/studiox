@@ -1,0 +1,117 @@
+/// Эффекты слоя в инспекторе: стек, порядок перетаскиванием, вкл/выкл, сброс, удаление, параметры с секундомерами. Всё строится из описания эффекта.
+import { useRef, useState, type PointerEvent as RPointerEvent } from 'react'
+import { ChevronRight, Eye, EyeOff, GripVertical, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { addEffect, moveEffect, removeEffect, resetEffect, setEffectEnabled } from '../../lib/effects'
+import { effectDefs } from '../../lib/props'
+import { EFFECTS, effectDef } from '../../render/effects'
+import type { Clip, Effect } from '../../lib/types'
+import { ContextMenu, type MenuItem } from '../timeline/menus'
+import { cx } from '../ui/controls'
+import { PropLine } from './PropControls'
+
+function Tool({ title, onClick, children }: { title: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" title={title} onMouseDown={(e) => e.preventDefault()} onClick={onClick} className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[4px] text-dim transition-colors hover:bg-hover hover:text-fg">
+      {children}
+    </button>
+  )
+}
+
+function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Effect; onGrip: (e: RPointerEvent<HTMLElement>) => void; dragging: boolean }) {
+  const [open, setOpen] = useState(true)
+  const def = effectDef(effect.type)
+  return (
+    <div data-effect={effect.id} className={cx('rounded-lg bg-raised/60 ring-1 ring-line', dragging && 'ring-accent/70', !effect.enabled && 'opacity-60')}>
+      <div className="flex h-[30px] items-center gap-0.5 pr-1 pl-0.5">
+        <span data-effect-grip="" title="Тяни — порядок в стеке" className="flex h-full w-[18px] shrink-0 cursor-grab touch-none items-center justify-center text-dim hover:text-fg active:cursor-grabbing" onPointerDown={onGrip}>
+          <GripVertical size={13} />
+        </span>
+        <button type="button" title={open ? 'Свернуть параметры' : 'Показать параметры'} onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen(!open)} className="flex min-w-0 flex-1 items-center gap-1 text-left text-[12px] font-medium select-none">
+          <ChevronRight size={12} className={cx('shrink-0 text-dim transition-transform duration-100', open && 'rotate-90')} />
+          <span className="truncate">{def?.name ?? effect.type}</span>
+        </button>
+        <Tool title={effect.enabled ? 'Выключить эффект' : 'Включить эффект'} onClick={() => setEffectEnabled(clip.id, effect.id, !effect.enabled)}>
+          {effect.enabled ? <Eye size={13} /> : <EyeOff size={13} />}
+        </Tool>
+        <Tool title="Сбросить параметры" onClick={() => resetEffect(clip.id, effect.id)}>
+          <RotateCcw size={12} />
+        </Tool>
+        <Tool title="Удалить эффект" onClick={() => removeEffect(clip.id, effect.id)}>
+          <Trash2 size={13} />
+        </Tool>
+      </div>
+      {open && (
+        <div className="px-2 pb-1.5">
+          {effectDefs(effect.type, effect.id).map((d) => (
+            <div key={d.path} className="h-[28px]">
+              <PropLine clipId={clip.id} path={d.path} variant="inspector" />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function EffectsPanel({ clip }: { clip: Clip }) {
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  const [held, setHeld] = useState<string | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+
+  const grip = (e: RPointerEvent<HTMLElement>, id: string) => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    setHeld(id)
+    const move = (ev: PointerEvent) => {
+      const list = listRef.current
+      if (!list) return
+      const cards = [...list.querySelectorAll<HTMLElement>('[data-effect]')]
+      // Индекс снизу вверх совпадает с порядком сверху вниз в панели: первый обрабатывается первым
+      let index = cards.length - 1
+      for (let i = 0; i < cards.length; i++) {
+        const r = cards[i].getBoundingClientRect()
+        if (ev.clientY < r.top + r.height / 2) {
+          index = i
+          break
+        }
+      }
+      moveEffect(clip.id, id, index)
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      setHeld(null)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+  }
+
+  return (
+    <div className="space-y-2">
+      {clip.effects.length > 0 && (
+        <div ref={listRef} className="space-y-1.5">
+          {clip.effects.map((e) => (
+            <EffectCard key={e.id} clip={clip} effect={e} dragging={held === e.id} onGrip={(ev) => grip(ev, e.id)} />
+          ))}
+        </div>
+      )}
+      <button
+        type="button"
+        data-add-effect=""
+        title="Добавить эффект на этот слой"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          setMenu({ x: r.left, y: r.bottom + 4, items: EFFECTS.map((d) => ({ label: d.name, onClick: () => addEffect(clip.id, d.type) })) })
+        }}
+        className="flex h-[30px] w-full items-center justify-center gap-1.5 rounded-lg text-[12px] font-medium text-muted ring-1 ring-line transition-colors hover:bg-hover hover:text-fg"
+      >
+        <Plus size={13} /> Добавить эффект
+      </button>
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+    </div>
+  )
+}

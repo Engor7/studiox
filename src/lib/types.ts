@@ -1,0 +1,338 @@
+export interface MatteSettings {
+  /** 0..1 — сглаживание маски между соседними кадрами (убирает мерцание краёв) */
+  temporal: number
+  /** Edge-aware уточнение краёв по исходному кадру (guided filter) */
+  refine: boolean
+  /** Радиус уточнения в пикселях маски */
+  refineRadius: number
+  /** 0..1 — насколько маска «прилипает» к реальным контурам кадра */
+  refineDetail: number
+  /** 0..1 — сила уточнения */
+  refineAmount: number
+  /** 0..0.6 — всё, что прозрачнее этого порога, становится полностью прозрачным */
+  black: number
+  /** 0.4..1 — всё, что плотнее этого порога, становится полностью непрозрачным */
+  white: number
+  /** Пиксели исходника: <0 — поджать край, >0 — расширить */
+  choke: number
+  /** Пиксели исходника: мягкость края */
+  feather: number
+  /** 0..1 — очистка цвета краёв от старого фона */
+  decontaminate: number
+}
+
+export type ViewMode = 'cutout' | 'overlay' | 'matte' | 'original'
+
+// ---------------- проект ----------------
+
+export interface Project {
+  /** Размер холста, px */
+  width: number
+  height: number
+  fps: number
+  /** Цвет фона холста или 'transparent' */
+  background: string
+  /** Общий выключатель размытия в движении */
+  motionBlur: boolean
+  /** Угол затвора, 0..720°: выдержка = угол / 360 длительности кадра */
+  shutterAngle: number
+  /** Фаза затвора: −90° при 180° — выдержка по центру кадра */
+  shutterPhase: number
+}
+
+// ---------------- медиа ----------------
+
+export interface VideoAsset {
+  kind: 'video'
+  id: string
+  file: File
+  url: string
+  name: string
+  width: number
+  height: number
+  duration: number
+  fps: number
+  frameCount: number
+  /** Время начала каждого кадра (сек), по возрастанию — шкала кадров для масок */
+  frameTimes: Float64Array
+  /** Размер сетки масок (пропорции кадра, длинная сторона ≤ 1440) */
+  maskW: number
+  maskH: number
+  codec: string | null
+  hasAudio: boolean
+  fingerprint: string
+}
+
+export interface ImageAsset {
+  kind: 'image'
+  id: string
+  name: string
+  bitmap: ImageBitmap
+  width: number
+  height: number
+}
+
+export type Asset = VideoAsset | ImageAsset
+
+// ---------------- анимация: свойства и ключи ----------------
+
+export type Vec3 = [number, number, number]
+/** sRGB 0..1, интерполируется в sRGB, как в AE */
+export type Color = [number, number, number, number]
+export type Value = number | Vec3 | Color
+
+/** Точные функции easing: Back / Elastic / Bounce кривой Безье не выразить. */
+export type EaseFn =
+  | 'inSine' | 'outSine' | 'inOutSine'
+  | 'inQuad' | 'outQuad' | 'inOutQuad'
+  | 'inCubic' | 'outCubic' | 'inOutCubic'
+  | 'inQuart' | 'outQuart' | 'inOutQuart'
+  | 'inExpo' | 'outExpo' | 'inOutExpo'
+  | 'inCirc' | 'outCirc' | 'inOutCirc'
+  | 'inBack' | 'outBack' | 'inOutBack'
+  | 'inElastic' | 'outElastic' | 'inOutElastic'
+  | 'inBounce' | 'outBounce' | 'inOutBounce'
+
+/** Как значение идёт от этого ключа к следующему. Форма значка: linear — ромб, bezier/fn — часы, hold — квадрат. */
+export type Ease =
+  | { kind: 'linear' }
+  | { kind: 'hold' }
+  /** Ручки — в долях отрезка, поэтому правка значения или времени ключа не ломает форму */
+  | { kind: 'bezier'; x1: number; y1: number; x2: number; y2: number; smooth?: boolean }
+  /** a, b — кусок функции (по умолчанию вся): ключ, поставленный на кривую, делит её без изменения анимации */
+  | { kind: 'fn'; fn: EaseFn; a?: number; b?: number }
+
+/** Своя кривая, сохранённая как пресет */
+export interface EasePreset {
+  id: string
+  name: string
+  ease: Ease
+}
+
+export interface Key<V extends Value = Value> {
+  /** Глобально уникален: выделение, перетаскивание */
+  id: string
+  /** Целый кадр в шкале слоя */
+  f: number
+  v: V
+  ease: Ease
+  /** Ручки траектории, только у пространственных свойств */
+  path?: { in: Vec3; out: Vec3 }
+}
+
+/** keys пуст — свойство не анимировано, значение v */
+export interface Prop<V extends Value = Value> {
+  v: V
+  keys: Key<V>[]
+}
+
+// ---------------- слои (клипы на таймлайне) ----------------
+
+/** Как 3D-слой ведёт себя со светом */
+/** Эффект в стеке слоя. Что он делает — в его модуле (render/effects), значения — в props слоя. */
+export interface Effect {
+  id: string
+  type: string
+  enabled: boolean
+}
+
+export interface LayerMaterial {
+  receivesLight: boolean
+  castsShadow: boolean
+  receivesShadow: boolean
+}
+
+export interface ClipCommon {
+  id: string
+  name: string
+  /** Дорожка (строка таймлайна). Клипы одной дорожки не перекрываются по времени. */
+  track: string
+  /** Группа, в которой лежит слой; null — верхний уровень */
+  parent: string | null
+  /** Начало на таймлайне, с (на границе кадра) */
+  start: number
+  /** Длительность на таймлайне, с */
+  duration: number
+  /** Сдвиг шкалы слоя, кадры (как srcIn): кадр шкалы в начале клипа. Двигаешь клип — ключи едут с ним. */
+  animIn: number
+  /** Цвет объекта и его ключей. Назначается один раз; части разреза сохраняют его, копия получает новый. */
+  color: string
+  hidden: boolean
+  /** Нельзя выделить, сдвинуть или изменить ни на холсте, ни на таймлайне */
+  locked: boolean
+  /** Слой в пространстве: так у всех по умолчанию. false — закреплён в кадре: не двигается с камерой, без глубины */
+  is3D: boolean
+  material: LayerMaterial
+  /** Замок пропорций масштаба */
+  scaleLock: boolean
+  /** Стек эффектов снизу вверх. Значения параметров — в props, по пути fx:тип:id.параметр */
+  effects: Effect[]
+  /** Общий выключатель эффектов слоя */
+  fxOn: boolean
+  /** Размытие в движении: на группе — всему содержимому */
+  motionBlur: boolean
+  /** Все числовые и цветовые свойства — по реестру lib/props.ts */
+  props: Record<string, Prop>
+}
+
+export interface Cutout {
+  /** Фон убран (слой показывает только вырезанные объекты) */
+  applied: boolean
+  matte: MatteSettings
+}
+
+export interface VideoClip extends ClipCommon {
+  kind: 'video'
+  assetId: string
+  /** С какой секунды исходника начинается клип */
+  srcIn: number
+  muted: boolean
+  /** Звук убран из слоя: удалён или отделён на свой звуковой слой */
+  noAudio: boolean
+  cutout: Cutout | null
+}
+
+/** Звуковой слой: звук видеофайла отдельно от картинки (отделён от видеослоя). */
+export interface AudioClip extends ClipCommon {
+  kind: 'audio'
+  assetId: string
+  /** С какой секунды исходника начинается клип */
+  srcIn: number
+  muted: boolean
+}
+
+/** Слои, которые играют кусок файла: у них есть время исходника. */
+export type SourceClip = VideoClip | AudioClip
+
+export interface ImageClip extends ClipCommon {
+  kind: 'image'
+  assetId: string
+}
+
+export interface TextClip extends ClipCommon {
+  kind: 'text'
+  text: string
+  fontFamily: string
+  fontWeight: number
+  italic: boolean
+  align: 'left' | 'center' | 'right'
+  uppercase: boolean
+}
+
+/** Фигура: прямоугольник со скруглением углов, заливка и обводка. Размер, скругление и цвета — свойства с ключами. */
+export interface ShapeClip extends ClipCommon {
+  kind: 'shape'
+}
+
+/**
+ * Группа — обычный слой: свой трансформ, ключи, глаз, замок. Пустой слой — это группа без содержимого.
+ * Своей картинки нет: содержимое наследует трансформ, а окно времени группы — окно на содержимое.
+ */
+export interface GroupClip extends ClipCommon {
+  kind: 'group'
+  /** Динамик группы: выключает звук всего содержимого */
+  muted: boolean
+}
+
+/** Камера одна на весь ролик. Пока её не трогали, слоя нет: кадр снимает камера по умолчанию, а новый слой стартует с её параметрами. */
+export interface CameraClip extends ClipCommon {
+  kind: 'camera'
+  /** Направление задаёт точка цели; выключено — только поворот */
+  useTarget: boolean
+}
+
+export type LightType = 'ambient' | 'directional' | 'point' | 'spot'
+
+/** Свет — слой, влияет на всё, кроме закреплённого в кадре. */
+export interface LightClip extends ClipCommon {
+  kind: 'light'
+  lightType: LightType
+  castShadow: boolean
+}
+
+export type Clip = VideoClip | ImageClip | TextClip | AudioClip | ShapeClip | GroupClip | CameraClip | LightClip
+
+// ---------------- объекты внутри видеослоя (что вырезаем) ----------------
+
+/** Точка-подсказка для нейросети, в долях кадра. label 1 — «это объект», 0 — «это не объект». */
+export interface PromptPoint {
+  x: number
+  y: number
+  label: 0 | 1
+}
+
+/** Рамка вокруг объекта, в долях кадра. */
+export interface PromptBox {
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+}
+
+/** Кадр исходника, на котором объект указан или поправлен. */
+export interface Keyframe {
+  frame: number
+  points: PromptPoint[]
+  box: PromptBox | null
+}
+
+/**
+ * tracked — объект указан кликами и отслеживается SAM 2.1 по кадрам;
+ * auto — «главный объект» кадра, который сам находит сеть матирования.
+ */
+export type SubjectKind = 'tracked' | 'auto'
+
+export interface Subject {
+  id: string
+  /** Видеослой, которому принадлежит объект */
+  clipId: string
+  /** Исходный объект, от которого скопирован этот (при разрезании слоя) — по нему части склеиваются обратно */
+  origin?: string
+  assetId: string
+  name: string
+  color: string
+  kind: SubjectKind
+  /** Кадры исходника (включительно) — всегда совпадают с отрезком слоя */
+  start: number
+  end: number
+  keyframes: Keyframe[]
+  /** Опорный кадр — с него начинается отслеживание вперёд и назад. -1 — ещё не указан. */
+  anchor: number
+  /** Уточнять края (волосы, мелкие детали) сетью матирования по кропу объекта. */
+  detail: boolean
+  /** 0..1 — насколько далеко от контура SAM сеть матирования может менять маску. */
+  edge: number
+  enabled: boolean
+}
+
+export type SubjectPhase = 'idle' | 'queued' | 'tracking' | 'refining' | 'error'
+
+export interface SubjectRuntime {
+  phase: SubjectPhase
+  /** Первый кадр (вперёд от опорного), который нужно пересчитать; null — всё актуально. */
+  dirtyFwd: number | null
+  /** Последний кадр (назад от опорного), который нужно пересчитать. */
+  dirtyBwd: number | null
+  done: number
+  total: number
+  error: string | null
+}
+
+export interface MaskPixels {
+  data: Uint8Array
+  width: number
+  height: number
+}
+
+export const DEFAULT_MATTE: MatteSettings = {
+  temporal: 0.5,
+  refine: true,
+  refineRadius: 5,
+  refineDetail: 0.55,
+  refineAmount: 0.85,
+  black: 0.04,
+  white: 0.96,
+  choke: 0,
+  feather: 0.6,
+  decontaminate: 0.85,
+}

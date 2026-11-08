@@ -1,0 +1,117 @@
+/// Отмена и повтор (⌘Z / ⇧⌘Z) для всего монтажа: слои, их время и свойства, объекты выреза.
+/// Шаги записываются сами: после любого изменения слоёв, когда отпущена мышь и прошла короткая пауза
+/// (перетаскивание или движение ползунка — один шаг). Пока открыто окно выреза, шаг не закрывается:
+/// вся работа в нём — тоже один шаг.
+import { useEditor } from '../store/editor'
+import { restoreSubjects } from './engine'
+import type { Clip, Project, Subject } from './types'
+
+interface Snap {
+  clips: Clip[]
+  subjects: Subject[]
+  project: Project
+  key?: string
+}
+
+const LIMIT = 200
+const SETTLE_MS = 280
+
+const st = () => useEditor.getState()
+let undoStack: Snap[] = []
+let redoStack: Snap[] = []
+let base: Snap = { clips: [], subjects: [], project: st().project }
+let timer: ReturnType<typeof setTimeout> | null = null
+let restoring = false
+let pointerDown = false
+let started = false
+
+const now = (): Snap => ({ clips: st().clips, subjects: st().subjects, project: st().project })
+const keyOf = (x: Snap) => (x.key ??= JSON.stringify([x.clips, x.subjects, x.project]))
+
+function publish() {
+  const canUndo = undoStack.length > 0 || isDirty()
+  const canRedo = redoStack.length > 0
+  if (st().canUndo !== canUndo || st().canRedo !== canRedo) useEditor.setState({ canUndo, canRedo })
+}
+
+const isDirty = () => st().clips !== base.clips || st().subjects !== base.subjects || st().project !== base.project
+
+/** Закрыть текущий шаг: если с прошлого шага что-то изменилось — запомнить, как было. */
+function checkpoint() {
+  if (timer) clearTimeout(timer)
+  timer = null
+  const cur = now()
+  if (cur.clips === base.clips && cur.subjects === base.subjects && cur.project === base.project) return
+  if (keyOf(cur) !== keyOf(base)) {
+    undoStack.push(base)
+    if (undoStack.length > LIMIT) undoStack.shift()
+    redoStack = []
+  }
+  base = cur
+  publish()
+}
+
+function schedule() {
+  if (restoring) return
+  if (timer) clearTimeout(timer)
+  timer = setTimeout(() => {
+    timer = null
+    // Ждём конца жеста и закрытия окна выреза
+    if (pointerDown || st().cut.clipId) schedule()
+    else checkpoint()
+  }, SETTLE_MS)
+  publish()
+}
+
+function apply(x: Snap) {
+  restoring = true
+  try {
+    restoreSubjects(x.subjects)
+    useEditor.setState((s) => {
+      // Выделенные ключи, которых больше нет, из выделения уходят
+      const alive = new Set<string>()
+      for (const c of x.clips) for (const path in c.props) for (const k of c.props[path].keys) if (s.keySelection.has(k.id)) alive.add(k.id)
+      // Тот же массив, если никто не пропал: от него зависит выбор свойств в редакторе кривых
+      const selection = s.selection.every((id) => x.clips.some((c) => c.id === id)) ? s.selection : s.selection.filter((id) => x.clips.some((c) => c.id === id))
+      return { clips: x.clips, project: x.project, selection, keySelection: alive }
+    })
+  } finally {
+    restoring = false
+  }
+  base = { clips: st().clips, subjects: st().subjects, project: st().project, key: x.key }
+  publish()
+}
+
+export function undo() {
+  if (st().cut.clipId) return
+  checkpoint()
+  const prev = undoStack.pop()
+  if (!prev) return
+  redoStack.push(base)
+  apply(prev)
+}
+
+export function redo() {
+  if (st().cut.clipId) return
+  checkpoint()
+  const next = redoStack.pop()
+  if (!next) return
+  undoStack.push(base)
+  apply(next)
+}
+
+export function initHistory() {
+  if (started) return
+  started = true
+  base = now()
+  useEditor.subscribe((s, p) => {
+    if (s.clips !== p.clips || s.subjects !== p.subjects || s.project !== p.project) schedule()
+    else if (p.cut.clipId && !s.cut.clipId) schedule()
+  })
+  const down = () => (pointerDown = true)
+  const up = () => (pointerDown = false)
+  window.addEventListener('pointerdown', down, true)
+  window.addEventListener('pointerup', up, true)
+  window.addEventListener('pointercancel', up, true)
+  window.addEventListener('blur', up)
+}

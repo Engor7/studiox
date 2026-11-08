@@ -1,0 +1,388 @@
+/// Клип на дорожке: подпись, кадры, волна звука, линия громкости, края для обрезки.
+import { useEffect, useRef, useSyncExternalStore, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
+import { AudioLines, FolderOpen, Lightbulb, Lock, Scissors, Square, Video, VolumeX } from 'lucide-react'
+import { useEditor } from '../../store/editor'
+import { clampToWindow, evalProp, visibleKeys } from '../../lib/anim'
+import { filmstrip } from '../../lib/filmstrip'
+import { frameAt } from '../../lib/frames'
+import { writePropAtFrame } from '../../lib/keys'
+import { VOLUME_MAX, clipLabel, hasSource, volumeProp } from '../../lib/project'
+import { formatTC } from '../../lib/timecode'
+import { waveLevel, waveforms } from '../../lib/waveform'
+import type { Asset, Clip, Prop, SourceClip } from '../../lib/types'
+import { cx } from '../ui/controls'
+import { CLIP_PAD, WAVE_H } from './layout'
+
+export const KIND_COLOR: Record<Clip['kind'], string> = { video: '#4c8dff', image: '#3ddc97', text: '#a78bfa', audio: '#ff9f43', shape: '#f472b6', group: '#94a3b8', camera: '#5eead4', light: '#fde047' }
+/** Волна: фон и столбики */
+const WAVE_BG: Record<'video' | 'audio', string> = { video: '#0d1830', audio: '#2a1a0a' }
+const WAVE_FG: Record<'video' | 'audio', string> = { video: '#8fb6ff', audio: '#ffbf80' }
+
+/** Громкость ↔ высота линии на волне (0..1): 100% — на 70% высоты, выше — усиление до 200%. */
+const UNITY = 0.7
+const volToLevel = (v: number) => (v <= 1 ? v * UNITY : UNITY + ((v - 1) / (VOLUME_MAX - 1)) * (1 - UNITY))
+const levelToVol = (l: number) => (l <= UNITY ? l / UNITY : 1 + ((l - UNITY) / (1 - UNITY)) * (VOLUME_MAX - 1))
+const volLabel = (v: number) => (v <= 0.001 ? 'без звука' : `${Math.round(v * 100)}%  ${v >= 0.999 && v <= 1.001 ? '0 дБ' : `${v > 1 ? '+' : '−'}${Math.abs(20 * Math.log10(v)).toFixed(1)} дБ`}`)
+
+export interface ClipViz {
+  id: string
+  dy: number
+  /** Строка, на которую ляжет клип */
+  row: string | null
+  /** Линия новой строки, px от верха дорожек */
+  line: number | null
+  overlap: boolean
+  /** Группа, в которую ляжет клип */
+  into: string | null
+}
+
+export function ClipBlock({
+  c,
+  asset,
+  sound,
+  left,
+  width,
+  height,
+  viewLeft,
+  viewW,
+  pps,
+  fps,
+  selected,
+  into,
+  hiddenSpan,
+  blade,
+  viz,
+  status,
+  onDown,
+  onTrimDown,
+  onMenu,
+  onTip,
+}: {
+  c: Clip
+  asset: Asset | undefined
+  /** У клипа есть звук — снизу волна с линией громкости */
+  sound: boolean
+  left: number
+  width: number
+  height: number
+  /** Видимая часть дорожек: подпись клипа прилипает к левому краю, кадры рисуются только в ней */
+  viewLeft: number
+  viewW: number
+  pps: number
+  fps: number
+  selected: boolean
+  /** Сюда положат перетаскиваемое */
+  into?: boolean
+  /** Часть клипа за окном группы: там он не виден */
+  hiddenSpan?: { left: number; right: number } | null
+  blade: boolean
+  viz: ClipViz | null
+  status: { busy: boolean; pending: boolean } | null
+  onDown: (e: RPointerEvent) => void
+  onTrimDown: (e: RPointerEvent, edge: 'start' | 'end') => void
+  onMenu: (e: RMouseEvent) => void
+  onTip: (text: string | null, x: number, y: number) => void
+}) {
+  const color = KIND_COLOR[c.kind]
+  const applied = c.kind === 'video' && c.cutout?.applied
+  const locked = c.locked
+  const handle = Math.max(3, Math.min(8, width / 4))
+  const showDur = width > 120 && c.kind !== 'camera'
+  const pad = Math.max(0, Math.min(viewLeft - left, width - 60))
+  // Внутри: кадры сверху, волна звука снизу
+  const waveH = c.kind === 'audio' ? height : c.kind === 'video' && sound ? Math.min(WAVE_H, Math.round(height / 2)) : 0
+  const filmH = c.kind === 'video' || c.kind === 'image' ? height - waveH : 0
+  // Холст — только на видимую часть клипа: на крупном масштабе клип шире любого холста
+  const x0 = Math.max(0, Math.floor(viewLeft - left - 160))
+  const x1 = Math.min(width, Math.ceil(viewLeft + viewW - left + 160))
+  const media = filmH > 0 || waveH > 0
+  // Над кадрами и волной подпись — на тёмной плашке, у текста — по центру клипа
+  const labelH = c.kind === 'video' || c.kind === 'audio' ? 17 : height
+  const chip = media ? 'rounded-[4px] bg-black/75 px-1 leading-[15px]' : ''
+  const src = hasSource(c) ? c : null
+  return (
+    <div
+      className={cx(
+        'group/clip absolute overflow-hidden rounded-md ring-1',
+        blade || c.kind === 'camera' ? '' : 'cursor-grab active:cursor-grabbing',
+        viz ? 'z-30 shadow-[0_10px_24px_-6px_#000]' : 'z-[2]',
+        into ? 'ring-2 ring-accent' : viz?.overlap ? 'ring-2 ring-accent' : selected || viz ? 'ring-2 ring-fg/85' : 'ring-white/10',
+        c.hidden && 'opacity-40',
+        // Заблокированный клип не отвечает на мышь: клик проходит сквозь него, как по пустому месту
+        locked && 'pointer-events-none',
+      )}
+      style={{ left, width, top: CLIP_PAD, height, background: `${color}38`, transform: viz?.dy ? `translateY(${viz.dy}px)` : undefined }}
+      onPointerDown={onDown}
+      onContextMenu={onMenu}
+    >
+      {media && x1 > x0 && <ClipCanvas c={c} asset={asset} x0={x0} x1={x1} pps={pps} filmH={filmH} waveH={waveH} />}
+      <div className="pointer-events-none absolute inset-y-0 left-0 z-[1] w-[3px]" style={{ background: color }} />
+      <div className="pointer-events-none absolute top-0 z-[3] flex items-center" style={{ left: 7 + pad, height: labelH, maxWidth: Math.max(0, width - 10 - pad - (showDur ? 54 : 0)) }}>
+        <span className={cx('flex min-w-0 items-center gap-1 truncate text-[10.5px] font-medium text-fg/90', chip)}>
+          {/* Цвет объекта: им же нарисованы его ключи */}
+          <span className="h-[7px] w-[7px] shrink-0 rounded-[2px]" style={{ background: c.color }} />
+          {locked && <Lock size={9} className="shrink-0 text-fg/60" />}
+          {applied && <Scissors size={10} className="shrink-0 text-accent" />}
+          {c.kind === 'audio' && <AudioLines size={10} className="shrink-0" style={{ color }} />}
+          {c.kind === 'group' && <FolderOpen size={10} className="shrink-0" style={{ color }} />}
+          {c.kind === 'camera' && <Video size={10} className="shrink-0" style={{ color }} />}
+          {c.kind === 'light' && <Lightbulb size={10} className="shrink-0" style={{ color }} />}
+          {c.kind === 'shape' && <Square size={10} className="shrink-0" style={{ color }} />}
+          <span className="truncate">{clipLabel(c)}</span>
+        </span>
+      </div>
+      <div className="pointer-events-none absolute top-0 right-1.5 z-[3] flex items-center gap-1" style={{ height: labelH }}>
+        {status && !status.busy && status.pending && applied && (
+          <span className="rounded bg-warn px-1 text-[8.5px] font-bold text-black" title="Вырез досчитан не на всём слое">
+            !
+          </span>
+        )}
+        {showDur && <span className={cx('font-mono text-[9.5px]', media ? 'rounded-[4px] bg-black/75 px-1 leading-[15px] text-fg/70' : 'text-fg/45')}>{formatTC(c.duration, fps)}</span>}
+      </div>
+      {status?.busy && <div className="shimmer pointer-events-none absolute inset-0 z-[2]" />}
+      {hiddenSpan && hiddenSpan.left > 0 && <div className="pointer-events-none absolute inset-y-0 left-0 z-[3] bg-black/60" style={{ width: hiddenSpan.left }} title="За окном группы: не видно" />}
+      {hiddenSpan && hiddenSpan.right > 0 && <div className="pointer-events-none absolute inset-y-0 right-0 z-[3] bg-black/60" style={{ width: hiddenSpan.right }} title="За окном группы: не видно" />}
+      {src && waveH > 0 && (
+        <>
+          {src.muted ? (
+            <span className="pointer-events-none absolute z-[3] flex items-center gap-1 text-[9.5px] text-muted" style={{ left: 7 + pad, top: filmH + waveH - 15, height: 14 }}>
+              <VolumeX size={11} /> без звука
+            </span>
+          ) : (
+            !volumeProp(src).keys.length &&
+            Math.abs(volumeProp(src).v - 1) > 0.004 &&
+            width > 70 && (
+              <span className="pointer-events-none absolute right-1.5 z-[3] rounded-[4px] bg-black/75 px-1 font-mono text-[9px] leading-[14px] text-fg/75" style={{ top: filmH + waveH - 15 }}>
+                {Math.round(volumeProp(src).v * 100)}%
+              </span>
+            )
+          )}
+          {!blade && !src.muted && !locked && <VolumeLine c={src} top={filmH} h={waveH} width={width} x0={x0} x1={x1} pps={pps} fps={fps} selected={selected} onTip={onTip} />}
+        </>
+      )}
+      {!blade && !locked && c.kind !== 'camera' && (
+        <>
+          <div
+            className="absolute inset-y-0 left-0 z-[4] cursor-ew-resize transition-colors hover:bg-white/25"
+            style={{ width: handle }}
+            title="Потяни — обрезать начало"
+            onPointerDown={(e) => onTrimDown(e, 'start')}
+          />
+          <div
+            className="absolute inset-y-0 right-0 z-[4] cursor-ew-resize transition-colors hover:bg-white/25"
+            style={{ width: handle }}
+            title="Потяни — обрезать конец"
+            onPointerDown={(e) => onTrimDown(e, 'end')}
+          />
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Кадры и волна звука внутри клипа — на холсте, только видимая часть [x0, x1) (px от начала клипа). */
+function ClipCanvas({ c, asset, x0, x1, pps, filmH, waveH }: { c: Clip; asset: Asset | undefined; x0: number; x1: number; pps: number; filmH: number; waveH: number }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  // Дорисовываем по мере готовности миниатюр и волны
+  const stripV = useSyncExternalStore(filmstrip.subscribe, filmstrip.getVersion)
+  const waveV = useSyncExternalStore(waveforms.subscribe, waveforms.getVersion)
+  const srcIn = hasSource(c) ? c.srcIn : 0
+  const volume = hasSource(c) ? volumeProp(c) : null
+  const animIn = c.animIn
+  const fps = useEditor((s) => s.project.fps) || 30
+  const muted = hasSource(c) && c.muted
+  const kind = c.kind
+  const height = filmH + waveH
+  useEffect(() => {
+    const cv = ref.current
+    if (!cv) return
+    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    const W = Math.max(1, Math.round((x1 - x0) * dpr))
+    const H = Math.max(1, Math.round(height * dpr))
+    if (cv.width !== W) cv.width = W
+    if (cv.height !== H) cv.height = H
+    const ctx = cv.getContext('2d')!
+    ctx.clearRect(0, 0, W, H)
+    if (filmH > 0 && asset) drawFilm(ctx, asset, srcIn, x0, x1, pps, filmH, dpr)
+    if (waveH > 0 && asset && volume && (kind === 'video' || kind === 'audio')) drawWave(ctx, kind, asset.id, srcIn, volume, animIn, fps, muted, x0, pps, filmH, waveH, dpr, W)
+  }, [stripV, waveV, asset, kind, srcIn, volume, animIn, fps, muted, x0, x1, pps, filmH, waveH, height])
+  return <canvas ref={ref} className="pointer-events-none absolute top-0" style={{ left: x0, width: x1 - x0, height }} />
+}
+
+/** Полоска кадров: миниатюры встык от начала клипа, каждая — кадр в её левом краю. */
+function drawFilm(ctx: CanvasRenderingContext2D, asset: Asset, srcIn: number, x0: number, x1: number, pps: number, filmH: number, dpr: number) {
+  const th = Math.max(2, Math.round(filmH * dpr))
+  const tw = Math.max(12, (filmH * asset.width) / asset.height)
+  const i0 = Math.floor(x0 / tw)
+  const i1 = Math.ceil(x1 / tw)
+  const tilePx = Math.ceil(tw * dpr)
+  ctx.fillStyle = '#ffffff0d'
+  if (asset.kind === 'image') {
+    const bmp = filmstrip.image(asset, th)
+    for (let i = i0; i < i1; i++) {
+      const x = Math.round((i * tw - x0) * dpr)
+      if (bmp) ctx.drawImage(bmp, x, 0, tilePx, th)
+      else ctx.fillRect(x + 1, 1, tilePx - 2, th - 2)
+    }
+  } else {
+    const perTile = (tw / pps) * (asset.fps || 30)
+    // Справа налево: очередь распаковки берёт свежие запросы первыми — так кадры появятся слева направо
+    for (let i = i1 - 1; i >= i0; i--) {
+      const t = srcIn + (i * tw) / pps
+      const f = Math.min(asset.frameCount - 1, frameAt(asset.frameTimes, t + 1e-4))
+      const bmp = filmstrip.frame(asset.id, f, th, Math.ceil(perTile / 2))
+      const x = Math.round((i * tw - x0) * dpr)
+      if (bmp) ctx.drawImage(bmp, x, 0, tilePx, th)
+      else ctx.fillRect(x + 1, 1, tilePx - 2, th - 2)
+    }
+  }
+  // Тонкие разделители между кадрами
+  ctx.fillStyle = '#0000004d'
+  for (let i = i0 + 1; i < i1; i++) ctx.fillRect(Math.round((i * tw - x0) * dpr), 0, 1, th)
+}
+
+/** Волна звука: столбики снизу вверх, высота — по громкости слоя (линия громкости — их потолок). */
+function drawWave(
+  ctx: CanvasRenderingContext2D,
+  kind: 'video' | 'audio',
+  assetId: string,
+  srcIn: number,
+  volume: Prop<number>,
+  animIn: number,
+  fps: number,
+  muted: boolean,
+  x0: number,
+  pps: number,
+  top: number,
+  h: number,
+  dpr: number,
+  W: number,
+) {
+  const y0 = Math.round(top * dpr)
+  const hh = Math.round(h * dpr)
+  ctx.fillStyle = WAVE_BG[kind]
+  ctx.fillRect(0, y0, W, hh)
+  const w = waveforms.get(assetId)
+  if (!w || !w.peaks.length) return
+  const animated = volume.keys.length > 0
+  const flat = volToLevel(volume.v) * (hh - 2)
+  ctx.fillStyle = muted ? '#5d5d6b' : WAVE_FG[kind]
+  ctx.beginPath()
+  const dt = 1 / (dpr * pps)
+  for (let px = 0; px < W; px++) {
+    const ta = srcIn + (x0 + px / dpr) / pps
+    const v = waveLevel(w, ta, ta + dt)
+    if (v <= 0) continue
+    // Столбики повторяют линию громкости, в том числе анимированную
+    const level = animated ? volToLevel(evalProp(volume, animIn + ((x0 + px / dpr) / pps) * fps)) * (hh - 2) : flat
+    const bh = Math.max(1, v * level)
+    ctx.rect(px, y0 + hh - bh, 1, bh)
+  }
+  ctx.fill()
+}
+
+/**
+ * Линия громкости на волне: тянуть вверх / вниз (Shift — точнее), двойной клик — 100%.
+ * Анимированная громкость — кривая: тянешь кривую в какой-то точке — ключ на этом кадре.
+ */
+function VolumeLine({
+  c,
+  top,
+  h,
+  width,
+  x0,
+  x1,
+  pps,
+  fps,
+  selected,
+  onTip,
+}: {
+  c: SourceClip
+  top: number
+  h: number
+  width: number
+  x0: number
+  x1: number
+  pps: number
+  fps: number
+  selected: boolean
+  onTip: (text: string | null, x: number, y: number) => void
+}) {
+  const drag = useRef<{ y0: number; l0: number; f: number } | null>(null)
+  const p = volumeProp(c)
+  const animated = p.keys.length > 0
+  const end = () => {
+    drag.current = null
+    onTip(null, 0, 0)
+  }
+  /** Кадр шкалы под курсором: рядом с ключом — сам ключ. */
+  const frameUnder = (clientX: number, el: Element) => {
+    const box = (el as SVGGraphicsElement).ownerSVGElement ?? el
+    const x = clientX - box.getBoundingClientRect().left + x0
+    const near = visibleKeys(p, c, fps).find((k) => Math.abs((k.f - c.animIn) * (pps / fps) - x) < 6)
+    return near ? near.f : clampToWindow(c, c.animIn + Math.round((x / pps) * fps), fps)
+  }
+  const handlers = {
+    onPointerDown: (e: RPointerEvent<Element>) => {
+      if (e.button !== 0) return
+      e.stopPropagation()
+      const f = animated ? frameUnder(e.clientX, e.currentTarget) : 0
+      const v0 = animated ? evalProp(p, f) : p.v
+      drag.current = { y0: e.clientY, l0: volToLevel(v0), f }
+      e.currentTarget.setPointerCapture(e.pointerId)
+      useEditor.getState().select(c.id)
+      onTip(`Громкость ${volLabel(v0)}`, e.clientX, e.clientY)
+    },
+    onPointerMove: (e: RPointerEvent<Element>) => {
+      const d = drag.current
+      if (!d) return
+      e.stopPropagation()
+      const l = Math.min(1, Math.max(0, d.l0 + ((d.y0 - e.clientY) / h) * (e.shiftKey ? 0.15 : 1)))
+      let v = Math.round(levelToVol(l) * 100) / 100
+      // 100% притягивает
+      if (!e.shiftKey && Math.abs(v - 1) < 0.05) v = 1
+      writePropAtFrame(c.id, 'volume', d.f, v)
+      onTip(`Громкость ${volLabel(v)}`, e.clientX, e.clientY)
+    },
+    onPointerUp: end,
+    onPointerCancel: end,
+    onDoubleClick: (e: RMouseEvent<Element>) => {
+      e.stopPropagation()
+      writePropAtFrame(c.id, 'volume', animated ? frameUnder(e.clientX, e.currentTarget) : 0, 1)
+    },
+  }
+  if (!animated) {
+    const y = top + (1 - volToLevel(p.v)) * h
+    return (
+      <div
+        className="group/vol absolute inset-x-0 z-[2] cursor-ns-resize touch-none"
+        style={{ top: y - 4, height: 9 }}
+        title={`Громкость ${volLabel(p.v)} — тяни вверх или вниз (Shift — точнее) · двойной клик — 100%`}
+        {...handlers}
+      >
+        <div className={cx('absolute inset-x-0 top-1/2 h-px -translate-y-1/2 transition-colors', selected ? 'bg-white/90' : 'bg-white/40 group-hover/vol:bg-white/90')} />
+      </div>
+    )
+  }
+  // Кривая: только видимая часть [x0, x1), точка каждые 3 px плюс точные значения у ключей
+  const pts: string[] = []
+  const a = Math.max(0, x0)
+  const b = Math.min(width, x1)
+  const yAt = (x: number) => top + (1 - volToLevel(Math.max(0, evalProp(p, c.animIn + (x / pps) * fps)))) * h
+  for (let x = a; x <= b; x += 3) pts.push(`${(x - x0).toFixed(1)},${yAt(x).toFixed(1)}`)
+  const dots = visibleKeys(p, c, fps).map((k) => (k.f - c.animIn) * (pps / fps))
+  // Клип целиком за краем окна — рисовать нечего
+  if (!pts.length) return null
+  const d = `M${pts.join('L')}`
+  return (
+    <svg className="pointer-events-none absolute top-0 z-[2] overflow-visible" style={{ left: x0, width: Math.max(0, x1 - x0), height: top + h }}>
+      <path d={d} fill="none" stroke="transparent" strokeWidth={10} pointerEvents="stroke" className="cursor-ns-resize touch-none" {...handlers}>
+        <title>Громкость с ключами — тяни кривую: ключ на этом кадре (Shift — точнее) · двойной клик — 100%</title>
+      </path>
+      <path d={d} fill="none" stroke={selected ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.55)'} strokeWidth={1} pointerEvents="none" />
+      {dots.map((x) => (
+        <circle key={x} cx={x - x0} cy={yAt(x)} r={2} fill={c.color} stroke="rgba(0,0,0,0.7)" strokeWidth={0.75} pointerEvents="none" />
+      ))}
+    </svg>
+  )
+}

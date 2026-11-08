@@ -1,0 +1,339 @@
+import { create } from 'zustand'
+import { createJSONStorage, persist } from 'zustand/middleware'
+import { MODELS, type ModelId } from '../lib/models'
+import type { SpaceView } from '../lib/space'
+import type { StageView } from '../lib/stageView'
+import { TRACKERS, type TrackerId } from '../lib/trackers'
+import { DEFAULT_PROJECT, newId, newTextClip, projectDuration } from '../lib/project'
+import { pickColor } from '../lib/objectColors'
+import { frameStart } from '../lib/timecode'
+import { fits, moveTrack, normalize, siblingRows, toNewTrack, trackIds, trackIndex } from '../lib/tracks'
+import { effectiveLocked, growParents } from '../lib/tree'
+import type { Asset, Clip, EasePreset, Project, Subject, SubjectRuntime, TextClip, Value, Vec3, ViewMode } from '../lib/types'
+
+export interface ExportState {
+  status: 'idle' | 'running' | 'done' | 'error'
+  progress: number
+  error: string | null
+  url: string | null
+  fileName: string | null
+}
+
+export interface ModelLoad {
+  name: string
+  loaded: number
+  total: number
+  ready: boolean
+  device: string | null
+}
+
+/** Инструмент выделения: добавить в объект, убрать из объекта, рамка вокруг объекта */
+export type PromptTool = 'add' | 'remove' | 'box'
+
+/** Окно «Вырезать объект» */
+export interface CutState {
+  clipId: string | null
+  subjectId: string | null
+  /** Клики по кадру уточняют объект */
+  editing: boolean
+  tool: PromptTool
+  view: ViewMode
+  /** Время внутри окна — секунды исходника */
+  srcTime: number
+}
+
+/** Инструмент таймлайна: выделение или лезвие (клик по клипу — разрезать) */
+export type TimelineTool = 'select' | 'blade'
+
+/** Отрезок между отметками начала и конца (I / O), секунды таймлайна, [a, b) */
+export interface MarkRange {
+  a: number
+  b: number
+}
+
+/**
+ * Какие свойства показаны под строкой таймлайна: все разделы (стрелка), выбранные (A P S R T)
+ * или анимированные (U). Нет записи — строка свёрнута.
+ */
+export type RowView = { mode: 'all' } | { mode: 'list'; paths: string[] } | { mode: 'anim' }
+
+/** Редактор кривых: графики значения или скорости */
+export type GraphMode = 'value' | 'speed'
+
+/** Ширина колонки названий таймлайна */
+export const LABEL_W_DEFAULT = 320
+export const LABEL_W_MIN = 240
+export const LABEL_W_MAX = 640
+
+const NO_KEYS: ReadonlySet<string> = new Set()
+const NO_SELECTION: string[] = []
+
+export const IDLE_RUNTIME: SubjectRuntime = { phase: 'idle', dirtyFwd: null, dirtyBwd: null, done: 0, total: 0, error: null }
+
+interface EditorState {
+  project: Project
+  assets: Record<string, Asset>
+  /** Слои снизу вверх: последний — поверх всех */
+  clips: Clip[]
+  /** Выделенные объекты; последний — главный: его показывает инспектор */
+  selection: string[]
+  /** Выделенные ключи (id). Выделение ключей и объектов независимо: рамка по ключам объекты не меняет. */
+  keySelection: ReadonlySet<string>
+  /** Что показано под строками таймлайна, по дорожкам */
+  rowView: Record<string, RowView>
+  /** Открыт ли раздел свойств: `${track}:${section}`. Нет записи — как по умолчанию у раздела */
+  sectionOpen: Record<string, boolean>
+  labelWidth: number
+  /** Редактор кривых вместо дорожек */
+  graphOpen: boolean
+  graphMode: GraphMode
+  /** Свойства, выбранные для графиков (`clipId:path`). Действует, пока выделение объектов то же самое: тот же массив. */
+  graphFocus: { selection: string[]; items: string[] } | null
+  /** Свои кривые: хранятся между запусками */
+  easePresets: EasePreset[]
+  /** Вид на холсте: только редактор, в историю и экспорт не попадает */
+  space: SpaceView
+  /** Оси манипулятора: слоя или мира */
+  gizmoSpace: 'local' | 'world'
+  /** Навигация в виде «Камера» двигает камеру */
+  driveCamera: boolean
+  /** Сетка пола и значок осей */
+  showGuides: boolean
+  /** Масштаб и сдвиг холста в виде «Камера»: только редактор, в историю и экспорт не попадает */
+  stageView: StageView
+  /** Масштаб вписанного кадра, экранные пиксели на пиксель проекта: его знает холст, показывает панель вида */
+  stageFit: number
+  /** Пробел зажат над холстом: тянешь — двигается холст */
+  stageHand: boolean
+  time: number
+  playing: boolean
+  importing: boolean
+  importError: string | null
+
+  /** Объекты, вырезаемые из видеослоёв */
+  subjects: Subject[]
+  runtime: Record<string, SubjectRuntime>
+  matting: ModelId
+  tracker: TrackerId
+  modelLoad: Partial<Record<'tracker' | 'matting', ModelLoad>>
+  /** Растёт при изменении масок — для перерисовки */
+  maskVersion: number
+  lastPredict: { subjectId: string; frame: number; iou: number; score: number; ms: number } | null
+  cut: CutState
+
+  exportState: ExportState
+  exportOpen: boolean
+
+  /** Таймлайн: инструмент, отрезок I/O, прилипание, масштаб (пикс/с; null — весь проект в окне) */
+  tool: TimelineTool
+  range: MarkRange | null
+  snapping: boolean
+  zoom: number | null
+  canUndo: boolean
+  canRedo: boolean
+  /** Короткое сообщение над таймлайном («Скопировано», «Плейхед не на клипе»…) */
+  notice: { text: string; at: number } | null
+
+  setProject: (p: Partial<Project>) => void
+  /** Новый слой: на новой дорожке над выбранным (или поверх всех); track — на эту дорожку, если там свободно */
+  addClip: (c: Clip, opts?: { track?: string }) => void
+  addText: (p?: Partial<TextClip>, values?: Record<string, Value>) => void
+  updateClip: (id: string, p: Partial<Clip>) => void
+  /** Сдвинуть слой выше (+1) или ниже (−1) */
+  moveClip: (id: string, dir: 1 | -1) => void
+  /** Поставить слой на место index среди дорожек (0 — самая нижняя, Infinity — самая верхняя) */
+  moveClipTo: (id: string, index: number) => void
+  /** Выделить один объект или снять выделение */
+  select: (id: string | null) => void
+  /** Добавить объект к выделению или убрать из него (Shift) */
+  toggleSelect: (id: string) => void
+  setSelection: (ids: string[]) => void
+  setCut: (p: Partial<CutState>) => void
+  setExportOpen: (open: boolean) => void
+}
+
+/** Позиции слоёв и их ключей — в долях нового холста. */
+function rescalePositions(clips: Clip[], from: Project, to: Project): Clip[] {
+  const kx = to.width / from.width
+  const ky = to.height / from.height
+  // Глубина — по большей стороне, как и расстояние камеры по умолчанию: Z = 0 по-прежнему как 2D, а камера там же относительно кадра
+  const kz = Math.max(to.width, to.height) / Math.max(from.width, from.height)
+  const map = (v: Vec3): Vec3 => [v[0] * kx, v[1] * ky, v[2] * kz]
+  const scaled = (p: Clip['props'][string]) => ({ v: map(p.v as Vec3), keys: p.keys.map((k) => ({ ...k, v: map(k.v as Vec3), path: k.path && { in: map(k.path.in), out: map(k.path.out) } })) })
+  return clips.map((c) => {
+    if (!c.props.position) return c
+    const props: Clip['props'] = { ...c.props, position: scaled(c.props.position) }
+    if (c.props.target) props.target = scaled(c.props.target)
+    return { ...c, props }
+  })
+}
+
+export const useEditor = create<EditorState>()(
+  persist(
+    (set, get) => ({
+      project: DEFAULT_PROJECT,
+      assets: {},
+      clips: [],
+      selection: [],
+      keySelection: NO_KEYS,
+      rowView: {},
+      sectionOpen: {},
+      labelWidth: LABEL_W_DEFAULT,
+      graphOpen: false,
+      graphMode: 'value',
+      graphFocus: null,
+      easePresets: [],
+      space: { mode: 'frame', orbit: { target: [540, 960, 0], dist: 2667, yaw: 0, pitch: 0, zoom: 2667 } },
+      gizmoSpace: 'local',
+      driveCamera: false,
+      showGuides: true,
+      stageView: { scale: null, ox: 0, oy: 0 },
+      stageFit: 0,
+      stageHand: false,
+      time: 0,
+      playing: false,
+      importing: false,
+      importError: null,
+      subjects: [],
+      runtime: {},
+      matting: 'ben2',
+      tracker: 'precise',
+      modelLoad: {},
+      maskVersion: 0,
+      lastPredict: null,
+      cut: { clipId: null, subjectId: null, editing: false, tool: 'add', view: 'overlay', srcTime: 0 },
+      exportState: { status: 'idle', progress: 0, error: null, url: null, fileName: null },
+      exportOpen: false,
+      tool: 'select',
+      range: null,
+      snapping: true,
+      zoom: null,
+      canUndo: false,
+      canRedo: false,
+      notice: null,
+
+      setProject: (p) =>
+        set((s) => {
+          const project = { ...s.project, ...p }
+          // Смена формата: позиции пересчитываются пропорционально, вместе с ключами
+          if (project.width === s.project.width && project.height === s.project.height) return { project }
+          return { project, clips: rescalePositions(s.clips, s.project, project), space: { ...s.space, mode: 'frame' as const, orbitSet: false } }
+        }),
+      addClip: (c, opts) =>
+        set((s) => {
+          const fps = s.project.fps || 30
+          // Ключи стоят на кадрах: клип начинается на границе кадра
+          const start = Math.max(0, frameStart(c.start, fps))
+          const end = start + c.duration
+          if (opts?.track && s.clips.some((x) => x.track === opts.track) && fits(s.clips, opts.track, start, end)) {
+            const near = s.clips.filter((x) => x.track === opts.track)
+            const placed = { ...c, start, track: opts.track, color: c.color || pickColor(s.clips, near) }
+            return { clips: normalize([...s.clips, placed], trackIds(s.clips)), selection: [c.id], keySelection: NO_KEYS }
+          }
+          // Новая дорожка — прямо над дорожкой выбранного слоя (или поверх всех). Камера не зависит от выделенного
+          const sel = c.kind === 'camera' ? undefined : primaryClip(s)
+          const clips = [...s.clips]
+          const track = newId('k')
+          // На том же уровне, что и выделенный: новый слой внутри группы, если выделен объект в ней
+          const parent = c.parent ?? sel?.parent ?? null
+          const sibs = sel && sel.parent === parent ? siblingRows(s.clips, sel.track).map((r) => r.id) : trackIndex(s.clips).roots.map((r) => r.id)
+          const rank = sel && sel.parent === parent ? sibs.flatMap((id) => (id === sel.track ? [id, track] : [id])) : [...sibs, track]
+          clips.push({ ...c, start, track, parent, color: c.color || pickColor(s.clips, parent ? s.clips.filter((x) => x.parent === parent) : []) } as Clip)
+          let out = normalize(clips, rank)
+          if (parent) out = growParents(out, c.id, fps)
+          return { clips: out, selection: [c.id], keySelection: NO_KEYS }
+        }),
+      addText: (p, values) => get().addClip(newTextClip(get().project, frameStart(get().time, get().project.fps || 30), p, values)),
+      updateClip: (id, p) => set((s) => ({ clips: s.clips.map((c) => (c.id === id ? ({ ...c, ...p } as Clip) : c)) })),
+      moveClip: (id, dir) =>
+        set((s) => {
+          const c = s.clips.find((x) => x.id === id)
+          if (!c) return {}
+          const order = siblingRows(s.clips, c.track).map((r) => r.id)
+          const ti = order.indexOf(c.track)
+          const shared = s.clips.some((x) => x.track === c.track && x.id !== id)
+          if (shared) {
+            // Клип делит дорожку с другими — выносим его на свою дорожку выше / ниже
+            const above = dir > 0 ? c.track : (order[ti - 1] ?? null)
+            return { clips: toNewTrack(s.clips, [id], above).clips }
+          }
+          const tj = ti + dir
+          if (tj < 0 || tj >= order.length) return {}
+          return { clips: moveTrack(s.clips, c.track, tj) }
+        }),
+      moveClipTo: (id, index) =>
+        set((s) => {
+          const c = s.clips.find((x) => x.id === id)
+          if (!c) return {}
+          const order = siblingRows(s.clips, c.track).map((r) => r.id)
+          const j = Math.max(0, Math.min(order.length - 1, index))
+          if (s.clips.some((x) => x.track === c.track && x.id !== id)) {
+            return { clips: toNewTrack(s.clips, [id], j >= order.length - 1 ? order[order.length - 1] : j <= 0 ? null : order[j - 1]).clips }
+          }
+          return { clips: moveTrack(s.clips, c.track, j) }
+        }),
+      // Заблокированный слой выделить нельзя; смена объекта снимает выделение ключей
+      select: (id) =>
+        set((s) => {
+          const c = id ? s.clips.find((x) => x.id === id) : undefined
+          if (c && effectiveLocked(s.clips, c)) return {}
+          const same = id ? s.selection.length === 1 && s.selection[0] === id : s.selection.length === 0
+          return same ? {} : { selection: id ? [id] : NO_SELECTION, keySelection: NO_KEYS }
+        }),
+      toggleSelect: (id) =>
+        set((s) => {
+          const c = s.clips.find((x) => x.id === id)
+          if (!c || effectiveLocked(s.clips, c)) return {}
+          return { selection: s.selection.includes(id) ? s.selection.filter((x) => x !== id) : [...s.selection, id] }
+        }),
+      setSelection: (ids) => set(() => ({ selection: ids })),
+      setCut: (p) => set((s) => ({ cut: { ...s.cut, ...p } })),
+      setExportOpen: (exportOpen) => set({ exportOpen }),
+    }),
+    {
+      name: 'studiox-settings',
+      version: 4,
+      storage: createJSONStorage(() => localStorage),
+      // Старые версии настроек просто сливаем с текущими (см. merge)
+      migrate: (persisted) => persisted as EditorState,
+      partialize: (s) => ({ matting: s.matting, tracker: s.tracker, project: s.project, labelWidth: s.labelWidth, easePresets: s.easePresets }),
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<EditorState> & { modelId?: ModelId }
+        const matting = p.matting ?? p.modelId
+        return {
+          ...current,
+          matting: matting && matting in MODELS ? matting : current.matting,
+          tracker: p.tracker && p.tracker in TRACKERS ? p.tracker : current.tracker,
+          project: { ...current.project, ...p.project },
+          labelWidth: typeof p.labelWidth === 'number' ? Math.min(LABEL_W_MAX, Math.max(LABEL_W_MIN, p.labelWidth)) : current.labelWidth,
+          easePresets: Array.isArray(p.easePresets) ? p.easePresets : current.easePresets,
+        }
+      },
+    },
+  ),
+)
+
+// Камера идёт через весь ролик: её клип всегда от начала и до конца
+useEditor.subscribe((s, prev) => {
+  if (s.clips === prev.clips) return
+  const cam = s.clips.find((c) => c.kind === 'camera')
+  if (!cam) return
+  const duration = projectDuration(s.clips) || 5
+  if (cam.start === 0 && Math.abs(cam.duration - duration) < 1e-6) return
+  useEditor.setState({ clips: s.clips.map((c) => (c === cam ? { ...c, start: 0, duration } : c)) })
+})
+
+/** Показать короткое сообщение над таймлайном. */
+export const notify = (text: string) => useEditor.setState({ notice: { text, at: Date.now() } })
+
+/** Главный из выделенных: последний выделенный. */
+export const primaryId = (s: { selection: string[] }) => s.selection[s.selection.length - 1] ?? null
+
+export const selectedClip = (s: Pick<EditorState, 'selection' | 'clips'>) => {
+  const id = primaryId(s)
+  return id ? (s.clips.find((c) => c.id === id) ?? null) : null
+}
+
+function primaryClip(s: Pick<EditorState, 'selection' | 'clips'>) {
+  return selectedClip(s) ?? undefined
+}

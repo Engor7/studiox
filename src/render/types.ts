@@ -1,0 +1,34 @@
+/// Вход рендера: что и когда рисовать. Один и тот же у превью и экспорта.
+import type { SpaceView } from '../lib/space'
+import type { Asset, Clip, Project, Subject, VideoClip } from '../lib/types'
+
+export interface SceneVideo {
+  image: TexImageSource
+  /** Меняется, когда в источнике новый кадр */
+  key: string | number
+  /** Кадр исходника, который сейчас в image (для маски) */
+  frame: number
+  width: number
+  height: number
+}
+
+export interface Scene {
+  project: Project
+  clips: Clip[]
+  assets: Record<string, Asset>
+  subjects: Subject[]
+  /** Время кадра (renderTime): превью и экспорт показывают одни и те же кадры проекта */
+  time: number
+  /** Размер вывода в пикселях (превью может быть меньше проекта) */
+  W: number
+  H: number
+  video: (clip: VideoClip) => SceneVideo | null
+  /** Вид редактора. Не задан — кадр, как в экспорте */
+  view?: SpaceView
+  /** Размер окна свободного вида в пикселях проекта: оно шире кадра */
+  viewSize?: { width: number; height: number }
+  /** Сетка пола: только в редакторе, в экспорт не попадает */
+  grid?: boolean
+  /** Сколько сэмплов смаза на пиксель при воспроизведении, если иначе не держится 60 fps. Не задано — полное качество */
+  blurMax?: number
+}

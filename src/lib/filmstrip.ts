@@ -1,0 +1,118 @@
+/// Миниатюры кадров внутри клипов на таймлайне. Берутся из кадров перемотки (lib/thumbs.ts) —
+/// видео второй раз не декодируется: JPEG ужимается до высоты полоски и держится в небольшом кэше.
+import { thumbs } from './thumbs'
+import type { ImageAsset } from './types'
+
+/** Сколько миниатюр держать (≈ 15–40 КБ каждая) */
+const CAPACITY = 900
+/** Сколько распаковывать одновременно */
+const PARALLEL = 4
+/** Очередь — только последние запросы (что видно сейчас) */
+const QUEUE_MAX = 240
+
+interface Job {
+  key: string
+  make: () => Promise<ImageBitmap>
+}
+
+class Filmstrip {
+  private cache = new Map<string, ImageBitmap>()
+  private inflight = new Set<string>()
+  private queue: Job[] = []
+  private listeners = new Set<() => void>()
+  private version = 0
+  private raf = 0
+
+  constructor() {
+    // Разложились новые кадры видео — можно дорисовать пустые миниатюры
+    thumbs.onArrived(() => this.bump())
+  }
+
+  private bump() {
+    if (this.raf) return
+    this.raf = requestAnimationFrame(() => {
+      this.raf = 0
+      this.version++
+      for (const fn of this.listeners) fn()
+    })
+  }
+
+  private take(key: string) {
+    const hit = this.cache.get(key)
+    if (!hit) return null
+    // LRU: свежие — в конец
+    this.cache.delete(key)
+    this.cache.set(key, hit)
+    return hit
+  }
+
+  private want(key: string, make: () => Promise<ImageBitmap>) {
+    if (this.inflight.has(key)) return
+    this.queue.push({ key, make })
+    if (this.queue.length > QUEUE_MAX) this.queue.splice(0, this.queue.length - QUEUE_MAX)
+    this.pump()
+  }
+
+  private pump() {
+    while (this.inflight.size < PARALLEL && this.queue.length) {
+      // Сначала — самые свежие запросы
+      const job = this.queue.pop()!
+      if (this.cache.has(job.key) || this.inflight.has(job.key)) continue
+      this.inflight.add(job.key)
+      job
+        .make()
+        .then((bmp) => {
+          this.cache.set(job.key, bmp)
+          while (this.cache.size > CAPACITY) {
+            const [k, old] = this.cache.entries().next().value!
+            old.close()
+            this.cache.delete(k)
+          }
+          this.bump()
+        })
+        .catch(() => {})
+        .finally(() => {
+          this.inflight.delete(job.key)
+          this.pump()
+        })
+    }
+  }
+
+  /**
+   * Кадр видео высотой h px. Если точного ещё нет — запрашивается, а пока отдаётся ближайший готовый
+   * (не дальше maxDist кадров) или null.
+   */
+  frame(assetId: string, frame: number, h: number, maxDist = 0): ImageBitmap | null {
+    const key = `${assetId}:${frame}:${h}`
+    const hit = this.take(key)
+    if (hit) return hit
+    const blob = thumbs.blob(assetId, frame)
+    if (blob) this.want(key, () => createImageBitmap(blob, { resizeHeight: h, resizeQuality: 'medium' }))
+    for (let d = 1; d <= maxDist; d++) {
+      const near = this.cache.get(`${assetId}:${frame - d}:${h}`) ?? this.cache.get(`${assetId}:${frame + d}:${h}`)
+      if (near) return near
+    }
+    return null
+  }
+
+  /** Картинка высотой h px (для клипов-картинок). */
+  image(asset: ImageAsset, h: number): ImageBitmap | null {
+    const key = `${asset.id}:img:${h}`
+    const hit = this.take(key)
+    if (hit) return hit
+    this.want(key, () => createImageBitmap(asset.bitmap, { resizeHeight: h, resizeQuality: 'medium' }))
+    return null
+  }
+
+  /** Для useSyncExternalStore: появились новые миниатюры — перерисовать. */
+  subscribe = (fn: () => void) => {
+    this.listeners.add(fn)
+    return () => {
+      this.listeners.delete(fn)
+    }
+  }
+
+  getVersion = () => this.version
+}
+
+export const filmstrip = new Filmstrip()

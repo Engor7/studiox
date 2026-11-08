@@ -1,0 +1,725 @@
+/// 3D-часть кадра: подряд идущие в стопке 3D-слои — плоскости в одной сцене Three.js с общей камерой и светом.
+/// Плоскости рисуются в свою цель с MSAA: сначала непрозрачные части с записью глубины, затем мягкие края сзади вперёд.
+/// Цель хранится как обычно у GL, снизу вверх: при сборке кадра она выводится с переворотом.
+import * as THREE from 'three'
+import { colorAt, numAt, vecAt } from '../lib/anim'
+import { cameraWorldMatrix, projMatrix, toScreen, v3, viewMatrix, type CamPose } from '../lib/space'
+import { applyMat4, mulMat4, parentMat4, type Mat4 } from '../lib/transform'
+import type { Clip, LightClip, Project, Vec3 } from '../lib/types'
+import { BLUR_FS, BLUR_VS, MAX_KEYS, MAX_SAMPLES, type BlurPlan } from './motionBlur'
+
+export interface SpaceItem {
+  clip: Clip
+  tex: THREE.Texture
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+  m4: Mat4
+  opacity: number
+  opaque: boolean
+  /** Движется при открытом затворе: рисуется шейдером смаза */
+  blur?: BlurPlan | null
+}
+
+export interface SpaceContext {
+  pose: CamPose
+  project: Project
+  /** Окно вывода в пикселях проекта: в свободном виде шире кадра */
+  size: { width: number; height: number }
+  W: number
+  H: number
+  clips: Clip[]
+  time: number
+  /** Свет, активный в этом кадре */
+  active: LightClip[]
+  /** Сетка пола: только в редакторе */
+  grid: boolean
+  /** Предел сэмплов смаза: снижается только на воспроизведении */
+  blurMax?: number
+}
+
+/**
+ * Мягкая тень: сначала пробы по всему диску; все согласны — точка целиком в тени или на свету, и этого хватает.
+ * В полутени — полный набор. Узор поворачивается по пикселям, поэтому вместо полос лёгкий шум, а его убирает усреднение по квадрату 2×2.
+ */
+const SHADOW_PROBES = 16
+const SHADOW_TAPS = 64
+/**
+ * Шаг глубины между соседями по стопке, в единицах NDC: совпавшие плоскости не мерцают, верхняя выигрывает.
+ * Смаз сравнивает свою глубину, посчитанную в шейдере, с картой глубины: шум этого сравнения около 3e-7 в окне,
+ * поэтому шаг (половина этого числа в окне) должен быть заметно больше. На сцене это тысячные доли пикселя глубины.
+ */
+const STACK_BIAS = 2e-6
+const SHADOW_MAP = 2048
+
+/**
+ * Плавная тень: фильтр Three.js с большим числом выборок. Все приёмники — плоскости, поэтому глубина в каждой выборке
+ * считается по плоскости приёмника: широкое размытие на скользящем свете не даёт самозатенения.
+ */
+function softShadowChunk() {
+  // Соседи по квадрату 2×2 через производные: шум вдвое меньше и ничего не стоит. Только на широкой полутени: на узкой склон крутой, ступени по 2 пикселя заметнее шума
+  const quad = (across: string) => `
+				vec2 quad = mod( floor( gl_FragCoord.xy ), 2.0 ) - 0.5;
+				shadow -= smoothstep( 10.0, 40.0, ${across} ) * ( dFdx( shadow ) * quad.x + dFdy( shadow ) * quad.y );`
+  const adaptive = (loop: (n: number) => string) => `
+				shadow = 0.0;
+				${loop(SHADOW_PROBES)}
+				if ( shadow > 0.001 && shadow < ${SHADOW_PROBES}.0 - 0.001 ) {
+					shadow = 0.0;
+					${loop(SHADOW_TAPS)}
+					shadow /= ${SHADOW_TAPS}.0;
+				} else {
+					shadow /= ${SHADOW_PROBES}.0;
+				}`
+  let c = THREE.ShaderChunk.shadowmap_pars_fragment
+  c = c.replace(
+    /shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0, 5, phi \)[\s\S]*?\) \* 0\.2;/,
+    `vec3 ddx = dFdx( shadowCoord.xyz );
+				vec3 ddy = dFdy( shadowCoord.xyz );
+				float det = ddx.x * ddy.y - ddx.y * ddy.x;
+				vec2 grad = abs( det ) > 1e-14 ? vec2( ddy.y * ddx.z - ddx.y * ddy.z, ddx.x * ddy.z - ddy.x * ddx.z ) / det : vec2( 0.0 );
+				// Сравнение идёт по четырём соседним текселям карты: на наклоне их глубина расходится
+				float slope = ( abs( grad.x ) + abs( grad.y ) ) * max( texelSize.x, texelSize.y ) * 1.5;
+				${adaptive(
+          (n) => `for ( int i = 0; i < ${n}; i ++ ) {
+					vec2 off = vogelDiskSample( i, ${n}, phi ) * radius;
+					shadow += texture( shadowMap, vec3( shadowCoord.xy + off, shadowCoord.z + dot( off, grad ) - slope ) );
+				}`,
+        )}
+				${quad('radius.x / max( fwidth( shadowCoord.x ), 1e-7 )')}`,
+  )
+  c = c.replace(
+    /for \( int i = 0; i < 5; i \+\+ \) \{\s*vec2 offset = vogelDiskSample\( i, 5, phi \);[\s\S]*?shadow \*= 0\.2;/,
+    `vec3 planeN = normalize( cross( dFdx( lightToPosition ), dFdy( lightToPosition ) ) );
+			float planeD = dot( planeN, lightToPosition );
+			${adaptive(
+        (n) => `for ( int i = 0; i < ${n}; i ++ ) {
+				vec2 offset = vogelDiskSample( i, ${n}, phi );
+				vec3 direction = bd3D + ( tangent * offset.x + bitangent * offset.y ) * texelSize;
+				vec3 absDirection = abs( direction );
+				float den = dot( planeN, direction );
+				float along = abs( den ) > 1e-4 ? max( planeD / den, 1e-3 ) : lightDistance;
+				float dp = depthA + depthB * ( lightDistance / along ) / max( max( absDirection.x, absDirection.y ), absDirection.z );
+				shadow += texture( shadowMap, vec4( direction, dp ) );
+			}`,
+      )}
+			${quad('texelSize / max( length( fwidth( bd3D ) ), 1e-7 )')}`,
+  )
+  return c
+}
+
+let shadowChunk: string | null = null
+
+interface PlaneUniforms {
+  uTex: { value: THREE.Texture | null }
+  uOpacity: { value: number }
+  uOpaque: { value: boolean }
+  uLit: { value: boolean }
+  uExpand: { value: THREE.Vector2 }
+  uBias: { value: number }
+  /** Плоскость рисуется смазом: сама она только отбрасывает тень */
+  uHide: { value: boolean }
+  /** Запекание освещённого вида в свою текстуру: вершины — по развёртке, разделения на проходы нет */
+  uBake: { value: boolean }
+}
+
+/** Материал плоскости: Lambert Three.js, но картинка премультиплирована, край сглажен покрытием, без освещения — как есть. */
+function planeMaterial(u: PlaneUniforms, solid: boolean) {
+  const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: solid ? 0.5 : 0 })
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u, { uSolid: { value: solid } })
+    shadowChunk ??= softShadowChunk()
+    sh.vertexShader =
+      /* glsl */ `
+      uniform vec2 uExpand;
+      uniform float uBias;
+      uniform bool uBake;
+      varying vec2 vQuadUv;
+      ` +
+      sh.vertexShader
+        // Квад шире на полтора пикселя: край сглаживается покрытием в пиксельном шейдере, как у 2D-слоёв
+        .replace('#include <begin_vertex>', 'vec3 transformed = vec3( mix( -uExpand, vec2( 1.0 ) + uExpand, position.xy ), 0.0 ); vQuadUv = transformed.xy;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\n gl_Position.z -= uBias * gl_Position.w;\n if ( uBake ) gl_Position = vec4( position.xy * 2.0 - 1.0, 0.0, 1.0 );')
+    sh.fragmentShader =
+      /* glsl */ `
+      precision highp sampler2D;
+      varying vec2 vQuadUv;
+      uniform sampler2D uTex;
+      uniform float uOpacity;
+      uniform bool uOpaque, uLit, uSolid, uHide, uBake;
+      ` +
+      sh.fragmentShader
+        .replace('#include <shadowmap_pars_fragment>', shadowChunk)
+        // При запекании квад лежит в цели развёрткой и gl_FrontFacing уже не про камеру: сторону задаёт положение камеры относительно плоскости
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n if ( uBake ) normal = normalize( vNormal ) * ( dot( vNormal, vViewPosition ) < 0.0 ? - 1.0 : 1.0 );')
+        .replace(
+          '#include <map_fragment>',
+          /* glsl */ `
+          vec2 w = max( fwidth( vQuadUv ), vec2( 1e-6 ) );
+          vec2 cov = clamp( ( 0.5 - abs( vQuadUv - 0.5 ) ) / w + 0.5, 0.0, 1.0 );
+          float edge = cov.x * cov.y;
+          if ( edge <= 0.0 ) discard;
+          vec4 tx = texture2D( uTex, vQuadUv );
+          if ( uOpaque ) tx.a = 1.0;
+          tx *= uOpacity * edge;
+          if ( uHide ) discard;
+          // Непрозрачное — с записью глубины, мягкие края и прозрачность — отдельно, сзади вперёд
+          if ( !uBake && uSolid != ( tx.a >= 0.998 ) ) discard;
+          diffuseColor = tx;
+          `,
+        )
+        .replace('vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;', 'vec3 outgoingLight = uLit ? reflectedLight.directDiffuse + reflectedLight.indirectDiffuse : diffuseColor.rgb;')
+  }
+  m.customProgramCacheKey = () => 'studiox-plane'
+  if (solid) {
+    m.blending = THREE.NoBlending
+  } else {
+    m.transparent = true
+    m.depthWrite = false
+    m.blending = THREE.CustomBlending
+    m.blendEquation = THREE.AddEquation
+    m.blendSrc = THREE.OneFactor
+    m.blendDst = THREE.OneMinusSrcAlphaFactor
+    m.blendSrcAlpha = THREE.OneFactor
+    m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor
+  }
+  return m
+}
+
+interface Plane {
+  u: PlaneUniforms
+  solid: THREE.Mesh
+  soft: THREE.Mesh
+  /** Смаз: заводится, только когда понадобился */
+  blur: THREE.Mesh<THREE.BufferGeometry, THREE.RawShaderMaterial> | null
+  bake: THREE.WebGLRenderTarget | null
+}
+
+interface LightRes {
+  type: LightClip['lightType']
+  light: THREE.AmbientLight | THREE.DirectionalLight | THREE.PointLight | THREE.SpotLight
+}
+
+export class SpaceRenderer {
+  private scene = new THREE.Scene()
+  private persp = new THREE.PerspectiveCamera()
+  private geo: THREE.BufferGeometry
+  private planes = new Map<string, Plane>()
+  private lights = new Map<string, LightRes>()
+  private grid: THREE.LineSegments | null = null
+  /** Глубина непрозрачного для смаза: читается в шейдере */
+  private depthRT: THREE.WebGLRenderTarget | null = null
+  private gridKey = ''
+  private targets: THREE.WebGLRenderTarget[] = []
+  private W = 0
+  private H = 0
+
+  constructor(private three: THREE.WebGLRenderer) {
+    const r = three
+    r.shadowMap.enabled = true
+    r.shadowMap.type = THREE.PCFShadowMap
+    this.persp.matrixAutoUpdate = false
+    this.persp.matrixWorldAutoUpdate = false
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0]), 3))
+    geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), 2))
+    // Лицевая сторона смотрит на камеру по умолчанию: она в отрицательном Z
+    geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1]), 3))
+    geo.setIndex([0, 2, 1, 2, 3, 1])
+    this.geo = geo
+  }
+
+  // ---------------- плоскости ----------------
+
+  private plane(id: string): Plane {
+    let p = this.planes.get(id)
+    if (p) return p
+    const u: PlaneUniforms = {
+      uTex: { value: null },
+      uOpacity: { value: 1 },
+      uOpaque: { value: false },
+      uLit: { value: false },
+      uExpand: { value: new THREE.Vector2() },
+      uBias: { value: 0 },
+      uHide: { value: false },
+      uBake: { value: false },
+    }
+    const mesh = (m: THREE.Material) => {
+      const o = new THREE.Mesh(this.geo, m)
+      o.frustumCulled = false
+      o.matrixAutoUpdate = false
+      o.matrixWorldAutoUpdate = false
+      this.scene.add(o)
+      return o
+    }
+    const solid = mesh(planeMaterial(u, true))
+    const soft = mesh(planeMaterial(u, false))
+    p = { u, solid, soft, blur: null, bake: null }
+    this.planes.set(id, p)
+    return p
+  }
+
+  /** Смаз плоскости: квад на весь её путь, в общей очереди мягких плоскостей. */
+  private blurMesh(p: Plane) {
+    if (p.blur) return p.blur
+    const m = new THREE.RawShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      vertexShader: BLUR_VS,
+      fragmentShader: BLUR_FS,
+      uniforms: {
+        uTex: { value: null },
+        uDepthTex: { value: null },
+        uInv: { value: new Float32Array(MAX_KEYS * 9) },
+        uRow: { value: new Float32Array(MAX_KEYS * 3) },
+        uOp: { value: new Float32Array(MAX_KEYS) },
+        uK: { value: 2 },
+        uMax: { value: MAX_SAMPLES },
+        uPx: { value: new THREE.Vector2() },
+        uDepthAB: { value: new THREE.Vector2() },
+        uBias: { value: 0 },
+        uH: { value: 1 },
+        uOpMean: { value: 1 },
+        uOpaque: { value: false },
+        uUseDepth: { value: true },
+        uFlip: { value: true },
+        uBox: { value: new THREE.Vector4() },
+      },
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.OneFactor,
+      blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+    })
+    const o = new THREE.Mesh(this.geo, m)
+    o.frustumCulled = false
+    o.matrixAutoUpdate = false
+    o.matrixWorldAutoUpdate = false
+    this.scene.add(o)
+    p.blur = o
+    return o
+  }
+
+  /**
+   * Перед главным проходом, если что-то смазывается: глубина непрозрачного (заодно обновляется карта теней)
+   * и освещённый вид каждой смазанной плоскости на центре выдержки: смаз потом идёт по этой текстуре.
+   */
+  private beforeBlur(blurred: SpaceItem[], cam: THREE.Camera, W: number, H: number, lit: boolean) {
+    const r = this.three
+    if (!this.depthRT || this.depthRT.width !== W || this.depthRT.height !== H) {
+      this.depthRT?.dispose()
+      this.depthRT = new THREE.WebGLRenderTarget(W, H, { format: THREE.RGBAFormat, type: THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthBuffer: true, stencilBuffer: false, depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType), colorSpace: THREE.NoColorSpace })
+    }
+    const planes = [...this.planes.values()]
+    const shown = planes.flatMap((p) => [p.soft, p.solid, ...(p.blur ? [p.blur] : [])].map((o) => [o, o.visible] as const))
+    const gridOn = this.grid?.visible ?? false
+    for (const p of this.planes.values()) {
+      p.soft.visible = false
+      if (p.blur) p.blur.visible = false
+    }
+    if (this.grid) this.grid.visible = false
+    r.setRenderTarget(this.depthRT)
+    r.setClearColor(0x000000, 0)
+    r.clear(true, true, false)
+    r.render(this.scene, cam)
+    // Карта теней уже свежая
+    r.shadowMap.autoUpdate = false
+    for (const it of blurred) {
+      const pl = this.plane(it.clip.id)
+      const receives = lit && it.clip.material.receivesLight
+      pl.blur!.material.uniforms.uTex.value = it.tex
+      if (!receives) continue
+      const w = Math.min(2048, Math.max(16, Math.ceil(it.blur!.px[0])))
+      const h = Math.min(2048, Math.max(16, Math.ceil(it.blur!.px[1])))
+      if (!pl.bake || pl.bake.width !== w || pl.bake.height !== h) {
+        pl.bake?.dispose()
+        pl.bake = new THREE.WebGLRenderTarget(w, h, { format: THREE.RGBAFormat, type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false, stencilBuffer: false, colorSpace: THREE.NoColorSpace })
+      }
+      for (const p of this.planes.values()) {
+        p.solid.visible = false
+        p.soft.visible = false
+      }
+      pl.soft.visible = true
+      const expand = pl.u.uExpand.value.clone()
+      const opacity = pl.u.uOpacity.value
+      pl.u.uExpand.value.set(0, 0)
+      // Непрозрачность по выдержке считает смаз: в запечённом виде её нет
+      pl.u.uOpacity.value = 1
+      pl.u.uBake.value = true
+      pl.u.uHide.value = false
+      r.setRenderTarget(pl.bake)
+      r.clear(true, false, false)
+      r.render(this.scene, cam)
+      pl.u.uBake.value = false
+      pl.u.uHide.value = true
+      pl.u.uExpand.value.copy(expand)
+      pl.u.uOpacity.value = opacity
+      pl.blur!.material.uniforms.uTex.value = pl.bake.texture
+      pl.blur!.material.uniforms.uOpaque.value = false
+    }
+    for (const [o, v] of shown) o.visible = v
+    if (this.grid) this.grid.visible = gridOn
+  }
+
+  private removePlane(id: string, p: Plane) {
+    this.scene.remove(p.solid, p.soft)
+    ;(p.solid.material as THREE.Material).dispose()
+    ;(p.soft.material as THREE.Material).dispose()
+    if (p.blur) {
+      this.scene.remove(p.blur)
+      p.blur.material.dispose()
+    }
+    p.bake?.dispose()
+    this.planes.delete(id)
+  }
+
+  // ---------------- свет ----------------
+
+  private makeLight(c: LightClip): LightRes {
+    let light: LightRes['light']
+    if (c.lightType === 'ambient') light = new THREE.AmbientLight()
+    else if (c.lightType === 'directional') light = new THREE.DirectionalLight()
+    else if (c.lightType === 'point') light = new THREE.PointLight()
+    else light = new THREE.SpotLight()
+    this.scene.add(light)
+    if ('target' in light) this.scene.add(light.target)
+    if ('shadow' in light) {
+      light.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP)
+      light.shadow.autoUpdate = false
+    }
+    return { type: c.lightType, light }
+  }
+
+  private removeLight(id: string, r: LightRes) {
+    this.scene.remove(r.light)
+    if ('target' in r.light) this.scene.remove(r.light.target)
+    r.light.dispose()
+    this.lights.delete(id)
+  }
+
+  /** Источники заведены заранее на все слои света проекта: неактивный гасится яркостью, иначе его появление даёт перекомпиляцию. */
+  private updateLights(ctx: SpaceContext, casters: Vec3[]) {
+    const fps = ctx.project.fps || 30
+    const all = ctx.clips.filter((c): c is LightClip => c.kind === 'light')
+    for (const [id, r] of this.lights) {
+      const c = all.find((x) => x.id === id)
+      if (!c || c.lightType !== r.type) this.removeLight(id, r)
+    }
+    const active = new Set(ctx.active.map((c) => c.id))
+    for (const c of all) {
+      let r = this.lights.get(c.id)
+      if (!r) {
+        r = this.makeLight(c)
+        this.lights.set(c.id, r)
+      }
+      const on = active.has(c.id)
+      const light = r.light
+      // Интенсивность 100% = π у Three.js: освещённая прямо плоскость выглядит как исходная картинка
+      light.intensity = on ? Math.PI * numAt(c, 'intensity', ctx.time, fps, 1) : 0
+      const col = colorAt(c, 'lightColor', ctx.time, fps)
+      light.color.setRGB(col[0], col[1], col[2])
+      const wantShadow = c.castShadow && c.lightType !== 'ambient'
+      if ('shadow' in light) {
+        light.castShadow = wantShadow
+        light.shadow.autoUpdate = on && wantShadow
+      }
+      if (!on || c.lightType === 'ambient') continue
+      const pm = parentMat4(ctx.clips, c, ctx.time, fps)
+      const pos = vecAt(c, 'position', ctx.time, fps)
+      const eye = applyMat4(pm, pos[0], pos[1], pos[2])
+      light.position.set(eye[0], eye[1], eye[2])
+      let toward: Vec3 = [eye[0], eye[1], eye[2] + 1]
+      if (c.lightType !== 'point') {
+        const tg = vecAt(c, 'target', ctx.time, fps)
+        toward = applyMat4(pm, tg[0], tg[1], tg[2])
+        ;(light as THREE.DirectionalLight).target.position.set(toward[0], toward[1], toward[2])
+        ;(light as THREE.DirectionalLight).target.updateMatrixWorld()
+      }
+      light.updateMatrixWorld()
+      if (light instanceof THREE.SpotLight) {
+        light.angle = (Math.min(170, Math.max(1, numAt(c, 'coneAngle', ctx.time, fps, 60))) * Math.PI) / 360
+        light.penumbra = Math.min(1, Math.max(0, numAt(c, 'coneSoft', ctx.time, fps, 0.3)))
+        light.decay = 0
+      } else if (light instanceof THREE.PointLight) light.decay = 0
+      if (wantShadow && 'shadow' in light) this.fitShadow(c, light as THREE.DirectionalLight | THREE.PointLight | THREE.SpotLight, eye, toward, casters, ctx)
+    }
+  }
+
+  /** Камера тени — по сцене: разрешение карты не тратится на пустоту, единицы — пиксели проекта. */
+  private fitShadow(c: LightClip, light: THREE.DirectionalLight | THREE.PointLight | THREE.SpotLight, eye: Vec3, toward: Vec3, pts: Vec3[], ctx: SpaceContext) {
+    const fps = ctx.project.fps || 30
+    const s = light.shadow
+    s.intensity = Math.min(1, Math.max(0, numAt(c, 'shadowDensity', ctx.time, fps, 0.7)))
+    const soft = Math.max(0, numAt(c, 'shadowSoft', ctx.time, fps, 12))
+    const forward = v3.norm(v3.sub(toward, eye))
+    let worldPerTexel: number
+    if (light instanceof THREE.DirectionalLight) {
+      const cam = s.camera as THREE.OrthographicCamera
+      cam.position.copy(light.position)
+      cam.lookAt(light.target.position)
+      cam.updateMatrixWorld()
+      const inv = cam.matrixWorld.clone().invert()
+      const q = new THREE.Vector3()
+      let [x0, x1, y0, y1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity]
+      for (const p of pts) {
+        q.set(p[0], p[1], p[2]).applyMatrix4(inv)
+        x0 = Math.min(x0, q.x)
+        x1 = Math.max(x1, q.x)
+        y0 = Math.min(y0, q.y)
+        y1 = Math.max(y1, q.y)
+        z0 = Math.min(z0, q.z)
+        z1 = Math.max(z1, q.z)
+      }
+      if (!pts.length) [x0, x1, y0, y1, z0, z1] = [-1, 1, -1, 1, -1, 1]
+      const pad = 0.02 * Math.max(x1 - x0, y1 - y0, 1) + soft * 2
+      cam.left = x0 - pad
+      cam.right = x1 + pad
+      cam.bottom = y0 - pad
+      cam.top = y1 + pad
+      cam.near = -z1 - pad - 1
+      cam.far = -z0 + pad + 1
+      cam.updateProjectionMatrix()
+      worldPerTexel = Math.max(cam.right - cam.left, cam.top - cam.bottom) / SHADOW_MAP
+    } else {
+      let near = Infinity
+      let far = 0
+      let dist = 0
+      for (const p of pts) {
+        const d = v3.len(v3.sub(p, eye))
+        near = Math.min(near, d)
+        far = Math.max(far, d)
+        dist += Math.abs(v3.dot(v3.sub(p, eye), forward))
+      }
+      if (!pts.length) [near, far, dist] = [1, 1000, 500]
+      else dist /= pts.length
+      const cam = s.camera as THREE.PerspectiveCamera
+      cam.near = Math.max(1, near * 0.5)
+      cam.far = Math.max(cam.near + 1, far * 1.2)
+      if (light instanceof THREE.SpotLight) {
+        worldPerTexel = (2 * Math.tan(Math.min(1.5, light.angle)) * Math.max(1, dist)) / SHADOW_MAP
+        ;(light as THREE.SpotLight).distance = 0
+      } else {
+        worldPerTexel = (2 * Math.max(1, dist)) / SHADOW_MAP
+      }
+      cam.updateProjectionMatrix()
+    }
+    // Мягкость — в пикселях проекта на плоскости: одинаково в любом формате
+    s.radius = Math.min(96, Math.max(0.6, soft / Math.max(1e-3, worldPerTexel)))
+    // Плоскость не затеняет саму себя: фильтр считает глубину по плоскости приёмника, остаётся запас на точность карты.
+    // Смещение вдоль нормали не годится: плоскости двусторонние, с обратной стороны оно уводит точку под плоскость
+    s.normalBias = 0
+    s.bias = -0.00015
+  }
+
+  // ---------------- сетка пола ----------------
+
+  private ensureGrid(p: Project) {
+    const key = `${p.width}x${p.height}`
+    if (this.grid && this.gridKey === key) return this.grid
+    if (this.grid) {
+      this.scene.remove(this.grid)
+      this.grid.geometry.dispose()
+      ;(this.grid.material as THREE.Material).dispose()
+    }
+    const step = Math.max(p.width, p.height) / 10
+    const n = 20
+    const cx = p.width / 2
+    const y = p.height
+    const pos: number[] = []
+    const col: number[] = []
+    const line = (a: Vec3, b: Vec3, c: [number, number, number]) => {
+      pos.push(...a, ...b)
+      col.push(...c, ...c)
+    }
+    for (let i = -n; i <= n; i++) {
+      const axisX: [number, number, number] = i === 0 ? [0.28, 0.42, 0.75] : [0.2, 0.2, 0.24]
+      const axisZ: [number, number, number] = i === 0 ? [0.72, 0.28, 0.3] : [0.2, 0.2, 0.24]
+      line([cx + i * step, y, -n * step], [cx + i * step, y, n * step], axisX)
+      line([cx - n * step, y, i * step], [cx + n * step, y, i * step], axisZ)
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+    const grid = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, depthWrite: false }))
+    grid.frustumCulled = false
+    grid.renderOrder = -1
+    this.scene.add(grid)
+    this.grid = grid
+    this.gridKey = key
+    return grid
+  }
+
+  // ---------------- кадр ----------------
+
+  private acquire(W: number, H: number) {
+    if (W !== this.W || H !== this.H) {
+      for (const t of this.targets) t.dispose()
+      this.targets = []
+      this.W = W
+      this.H = H
+    }
+    return (
+      this.targets.pop() ??
+      new THREE.WebGLRenderTarget(W, H, {
+        format: THREE.RGBAFormat,
+        type: THREE.HalfFloatType,
+        minFilter: THREE.LinearFilter,
+        magFilter: THREE.LinearFilter,
+        generateMipmaps: false,
+        depthBuffer: true,
+        stencilBuffer: false,
+        samples: 4,
+        colorSpace: THREE.NoColorSpace,
+      })
+    )
+  }
+
+  /** Цель с готовой картинкой сцены; вернуть через release. */
+  render(items: SpaceItem[], ctx: SpaceContext): THREE.WebGLRenderTarget {
+    const { pose, project: p, size, W, H } = ctx
+    const blurred = items.filter((it) => it.blur)
+    const used = new Set<string>()
+    const kx = W / size.width
+    const corners: Vec3[] = []
+    const casters: Vec3[] = []
+    const litNow = ctx.active.length > 0
+    // Что сзади чего: мягкие края рисуются сзади вперёд, у совпавших плоскостей порядок — как в стопке
+    const order = items.map((it, i) => {
+      const c = applyMat4(it.m4, (it.x0 + it.x1) / 2, (it.y0 + it.y1) / 2, 0)
+      return { i, depth: toScreen(pose, c, size).depth }
+    })
+    order.sort((a, b) => (Math.abs(a.depth - b.depth) > 1e-3 ? b.depth - a.depth : a.i - b.i))
+    const softRank = new Map(order.map((o, r) => [o.i, r]))
+    items.forEach((it, i) => {
+      used.add(it.clip.id)
+      const pl = this.plane(it.clip.id)
+      const u = pl.u
+      u.uTex.value = it.tex
+      u.uOpacity.value = it.opacity
+      u.uHide.value = !!it.blur
+      u.uBake.value = false
+      u.uOpaque.value = it.opaque
+      u.uLit.value = litNow && it.clip.material.receivesLight
+      u.uBias.value = i * STACK_BIAS
+      const sx = it.x1 - it.x0
+      const sy = it.y1 - it.y0
+      const cs: Vec3[] = [applyMat4(it.m4, it.x0, it.y0, 0), applyMat4(it.m4, it.x1, it.y0, 0), applyMat4(it.m4, it.x1, it.y1, 0), applyMat4(it.m4, it.x0, it.y1, 0)]
+      corners.push(...cs)
+      // Запас квада — в пикселях вывода
+      const s = cs.map((q) => toScreen(pose, q, size))
+      const ax = Math.hypot(s[1].x - s[0].x, s[1].y - s[0].y) * kx
+      const ay = Math.hypot(s[3].x - s[0].x, s[3].y - s[0].y) * kx
+      u.uExpand.value.set(1.5 / Math.max(1, ax), 1.5 / Math.max(1, ay))
+      const m = mulMat4(it.m4, [sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, 1, 0, it.x0, it.y0, 0, 1])
+      for (const o of [pl.solid, pl.soft]) {
+        o.matrixWorld.fromArray(m)
+        o.visible = true
+        o.receiveShadow = it.clip.material.receivesShadow
+      }
+      pl.soft.renderOrder = softRank.get(i)!
+      if (it.blur) {
+        pl.soft.visible = false
+        const b = this.blurMesh(pl)
+        const bu = b.material.uniforms
+        b.visible = true
+        b.renderOrder = softRank.get(i)!
+        bu.uInv.value = it.blur.inv
+        bu.uRow.value = it.blur.depth
+        bu.uOp.value = it.blur.opacity
+        bu.uOpMean.value = it.blur.opMean
+        bu.uK.value = it.blur.keys
+        bu.uMax.value = ctx.blurMax ?? MAX_SAMPLES
+        ;(bu.uPx.value as THREE.Vector2).set(it.blur.px[0], it.blur.px[1])
+        bu.uBias.value = i * STACK_BIAS
+        bu.uH.value = H
+        bu.uOpaque.value = it.opaque
+        const [x0, y0, x1, y1] = it.blur.box
+        ;(bu.uBox.value as THREE.Vector4).set((x0 / W) * 2 - 1, 1 - (y0 / H) * 2, (x1 / W) * 2 - 1, 1 - (y1 / H) * 2)
+        corners.push(...it.blur.world)
+      } else if (pl.blur) pl.blur.visible = false
+      const casts = it.clip.material.castsShadow && it.opacity > 0.02
+      pl.solid.castShadow = casts
+      pl.soft.castShadow = false
+      // Карту и порог для тени Three.js берёт у материала самого объекта: тень идёт по альфе
+      ;(pl.solid.material as THREE.MeshLambertMaterial).map = it.tex
+      if (casts || it.clip.material.receivesShadow) casters.push(...cs)
+    })
+    for (const [id, pl] of this.planes) {
+      if (used.has(id)) continue
+      pl.solid.visible = false
+      pl.soft.visible = false
+      if (pl.blur) pl.blur.visible = false
+      if (!ctx.clips.some((c) => c.id === id)) this.removePlane(id, pl)
+    }
+    // Ближняя и дальняя плоскости — по сцене: глубина не теряется на пустоте
+    let grid: THREE.LineSegments | null = null
+    if (ctx.grid) {
+      grid = this.ensureGrid(p)
+      grid.visible = true
+      const step = Math.max(p.width, p.height) * 2
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) corners.push([p.width / 2 + sx * step, p.height, sz * step])
+    } else if (this.grid) this.grid.visible = false
+    let dMin = Infinity
+    let dMax = -Infinity
+    for (const q of corners) {
+      const d = toScreen(pose, q, size).depth
+      dMin = Math.min(dMin, d)
+      dMax = Math.max(dMax, d)
+    }
+    if (!corners.length) {
+      dMin = 1
+      dMax = 1000
+    }
+    const far = Math.max(dMax * 1.2, 10)
+    const near = Math.max(dMin * 0.5, far * 1e-3, 1)
+    const cam = this.persp
+    cam.matrixWorld.fromArray(cameraWorldMatrix(pose))
+    cam.matrixWorldInverse.fromArray(viewMatrix(pose))
+    cam.projectionMatrix.fromArray(projMatrix(pose, size, near, far))
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()
+
+    this.updateLights(ctx, casters)
+
+    const r = this.three
+    if (blurred.length) {
+      this.beforeBlur(blurred, cam, W, H, litNow)
+      const a = (far + near) / (far - near)
+      const b = (-2 * far * near) / (far - near)
+      for (const it of blurred) {
+        const u = this.plane(it.clip.id).blur!.material.uniforms
+        u.uDepthTex.value = this.depthRT!.depthTexture
+        ;(u.uDepthAB.value as THREE.Vector2).set(a, b)
+      }
+    }
+    const rt = this.acquire(W, H)
+    r.setRenderTarget(rt)
+    r.setClearColor(0x000000, 0)
+    r.clear(true, true, false)
+    r.sortObjects = true
+    r.render(this.scene, cam)
+    r.sortObjects = false
+    r.shadowMap.autoUpdate = true
+    return rt
+  }
+
+  release(rt: THREE.WebGLRenderTarget) {
+    this.targets.push(rt)
+  }
+
+  dispose() {
+    for (const [id, p] of this.planes) this.removePlane(id, p)
+    for (const [id, l] of this.lights) this.removeLight(id, l)
+    for (const t of this.targets) t.dispose()
+    this.depthRT?.dispose()
+    if (this.grid) {
+      this.grid.geometry.dispose()
+      ;(this.grid.material as THREE.Material).dispose()
+    }
+    this.geo.dispose()
+  }
+}

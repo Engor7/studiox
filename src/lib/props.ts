@@ -1,0 +1,241 @@
+/// Реестр свойств: по нему строятся инспектор, строки таймлайна, поля значений и ключи.
+/// Новое свойство — одна запись здесь.
+import { effectDef } from '../render/effects'
+import type { Clip, Color, LightClip, Project, Prop, Value, Vec3 } from './types'
+
+export type PropType = 'number' | 'angle' | 'percent' | 'vec3' | 'color' | 'toggle'
+export type SectionName = 'Текст' | 'Фигура' | 'Камера' | 'Свет' | 'Трансформ' | 'Эффекты' | 'Звук'
+
+export interface PropDef {
+  path: string
+  label: string
+  section: SectionName
+  type: PropType
+  min?: number
+  max?: number
+  /** Шаг значения на пиксель при перетаскивании числа */
+  step?: number
+  /** Сколько знаков после запятой показывать */
+  digits?: number
+  unit?: string
+  /** Множитель при показе: у масштаба 1 → 100% */
+  mul?: number
+  def: Value | ((p: Project) => Value)
+  /** Пространственное свойство: позиция, точка цели */
+  spatial?: boolean
+  /** vec3 всегда с двумя числами: у плоскости нет глубины */
+  dims?: 2
+  /** Подписи чисел, если это не X, Y, Z */
+  letters?: string
+  /** Параметр эффекта: какого */
+  fx?: { id: string; type: string; name: string }
+}
+
+const center = (p: Project): Vec3 => [p.width / 2, p.height / 2, 0]
+
+const TRANSFORM: PropDef[] = [
+  { path: 'anchor', label: 'Опорная точка', section: 'Трансформ', type: 'vec3', dims: 2, step: 1, digits: 1, def: [0, 0, 0] },
+  { path: 'position', label: 'Позиция', section: 'Трансформ', type: 'vec3', step: 1, digits: 1, def: center, spatial: true },
+  { path: 'scale', label: 'Масштаб', section: 'Трансформ', type: 'vec3', dims: 2, step: 0.01, digits: 1, mul: 100, unit: '%', def: [1, 1, 1] },
+  { path: 'rotation', label: 'Поворот', section: 'Трансформ', type: 'vec3', step: 0.5, digits: 1, unit: '°', def: [0, 0, 0] },
+  { path: 'opacity', label: 'Непрозрачность', section: 'Трансформ', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1 },
+]
+
+const VOLUME: PropDef = { path: 'volume', label: 'Громкость', section: 'Звук', type: 'percent', min: 0, max: 2, step: 0.005, digits: 0, def: 1 }
+
+const TEXT: PropDef[] = [
+  { path: 'fontSize', label: 'Размер', section: 'Текст', type: 'number', min: 1, max: 4000, step: 1, digits: 1, def: 220 },
+  { path: 'textColor', label: 'Цвет', section: 'Текст', type: 'color', def: [1, 1, 1, 1] },
+  { path: 'letterSpacing', label: 'Межбуквенный', section: 'Текст', type: 'number', min: -500, max: 2000, step: 0.5, digits: 1, def: 0 },
+  { path: 'lineHeight', label: 'Межстрочный', section: 'Текст', type: 'number', min: 0.1, max: 8, step: 0.01, digits: 2, def: 0.95 },
+  { path: 'strokeWidth', label: 'Обводка', section: 'Текст', type: 'number', min: 0, max: 500, step: 0.5, digits: 1, def: 0 },
+  { path: 'strokeColor', label: 'Цвет обводки', section: 'Текст', type: 'color', def: [0, 0, 0, 1] },
+]
+
+const SHAPE: PropDef[] = [
+  { path: 'size', label: 'Размер', section: 'Фигура', type: 'vec3', dims: 2, letters: 'ШВ', min: 0, step: 1, digits: 1, def: [540, 320, 0] },
+  { path: 'radius', label: 'Скругление', section: 'Фигура', type: 'number', min: 0, step: 1, digits: 1, def: 32 },
+  { path: 'fill', label: 'Заливка', section: 'Фигура', type: 'color', def: [1, 1, 1, 1] },
+  { path: 'strokeWidth', label: 'Обводка', section: 'Фигура', type: 'number', min: 0, max: 2000, step: 0.5, digits: 1, def: 0 },
+  { path: 'stroke', label: 'Цвет обводки', section: 'Фигура', type: 'color', def: [0, 0, 0, 1] },
+]
+
+/** Расстояние камеры по умолчанию: слой в Z = 0 и с масштабом 100% виден пиксель в пиксель при любом размере проекта. */
+export const cameraZoom = (p: { width: number; height: number }, focal = 50) => (focal / 36) * Math.max(p.width, p.height)
+
+const CAMERA: PropDef[] = [
+  { path: 'position', label: 'Позиция', section: 'Камера', type: 'vec3', step: 1, digits: 1, def: (p) => [p.width / 2, p.height / 2, -cameraZoom(p)], spatial: true },
+  { path: 'target', label: 'Точка цели', section: 'Камера', type: 'vec3', step: 1, digits: 1, def: center, spatial: true },
+  { path: 'rotation', label: 'Поворот', section: 'Камера', type: 'vec3', step: 0.5, digits: 1, unit: '°', def: [0, 0, 0] },
+  { path: 'focal', label: 'Фокусное расстояние', section: 'Камера', type: 'number', min: 5, max: 600, step: 0.5, digits: 1, unit: ' мм', def: 50 },
+]
+
+const LIGHT: PropDef[] = [
+  { path: 'lightColor', label: 'Цвет', section: 'Свет', type: 'color', def: [1, 1, 1, 1] },
+  { path: 'intensity', label: 'Интенсивность', section: 'Свет', type: 'percent', min: 0, max: 10, step: 0.005, digits: 0, def: 1 },
+  { path: 'position', label: 'Позиция', section: 'Свет', type: 'vec3', step: 1, digits: 1, def: (p) => [p.width * 0.35, p.height * 0.35, -cameraZoom(p) * 0.5], spatial: true },
+  { path: 'target', label: 'Точка цели', section: 'Свет', type: 'vec3', step: 1, digits: 1, def: center, spatial: true },
+  { path: 'coneAngle', label: 'Угол конуса', section: 'Свет', type: 'angle', min: 1, max: 170, step: 0.5, digits: 1, def: 60 },
+  { path: 'coneSoft', label: 'Мягкость конуса', section: 'Свет', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.3 },
+  { path: 'shadowSoft', label: 'Мягкость тени', section: 'Свет', type: 'number', min: 0, max: 200, step: 0.25, digits: 1, def: 12 },
+  { path: 'shadowDensity', label: 'Плотность тени', section: 'Свет', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.7 },
+]
+
+const DEFS: Record<Clip['kind'], PropDef[]> = {
+  video: [...TRANSFORM, VOLUME],
+  image: TRANSFORM,
+  text: [...TEXT, ...TRANSFORM],
+  audio: [VOLUME],
+  shape: [...SHAPE, ...TRANSFORM],
+  group: TRANSFORM,
+  camera: CAMERA,
+  light: LIGHT,
+}
+
+export const SECTIONS_OPEN: Record<SectionName, boolean> = { Текст: false, Фигура: true, Камера: true, Свет: true, Трансформ: true, Эффекты: true, Звук: true }
+
+export const defsOfKind = (kind: Clip['kind']) => DEFS[kind]
+
+// ---------------- параметры эффектов ----------------
+
+/** Адрес параметра эффекта: работает как обычное свойство. Тип в адресе: описание находится без клипа. */
+export const fxPath = (type: string, id: string, key: string) => `fx:${type}:${id}.${key}`
+
+const fxDefs = new Map<string, PropDef | null>()
+
+function fxDef(path: string): PropDef | undefined {
+  let d = fxDefs.get(path)
+  if (d === undefined) {
+    const m = /^fx:([^:]+):([^.]+)\.(.+)$/.exec(path)
+    const def = m && effectDef(m[1])
+    const param = def?.params.find((p) => p.key === m![3])
+    d = def && param ? { path, label: param.label, section: 'Эффекты', type: param.type, min: param.min, max: param.max, step: param.step, digits: param.digits, unit: param.unit, def: param.def, fx: { id: m![2], type: m![1], name: def.name } } : null
+    fxDefs.set(path, d)
+  }
+  return d ?? undefined
+}
+
+/** Описания параметров одного эффекта слоя. */
+export function effectDefs(type: string, id: string): PropDef[] {
+  return (effectDef(type)?.params ?? []).map((p) => fxDef(fxPath(type, id, p.key))!)
+}
+
+/** Название для списков без разделов: «Тень · Мягкость». */
+export const propTitle = (d: PropDef) => (d.fx ? `${d.fx.name} · ${d.label}` : d.label)
+
+/** Описание свойства. У разных типов слоёв одно и то же свойство описано одинаково. */
+export function propDef(path: string, kind?: Clip['kind']): PropDef | undefined {
+  if (path.startsWith('fx:')) return fxDef(path)
+  if (kind) return DEFS[kind].find((d) => d.path === path)
+  for (const k of Object.keys(DEFS) as Clip['kind'][]) {
+    const d = DEFS[k].find((x) => x.path === path)
+    if (d) return d
+  }
+  return undefined
+}
+
+export const defValue = (d: PropDef, p: Project): Value => (typeof d.def === 'function' ? d.def(p) : d.def)
+
+/** Какие свойства есть у какого типа света. */
+const LIGHT_PATHS: Record<LightClip['lightType'], string[]> = {
+  ambient: ['lightColor', 'intensity'],
+  directional: ['lightColor', 'intensity', 'position', 'target', 'shadowSoft', 'shadowDensity'],
+  point: ['lightColor', 'intensity', 'position', 'shadowSoft', 'shadowDensity'],
+  spot: ['lightColor', 'intensity', 'position', 'target', 'coneAngle', 'coneSoft', 'shadowSoft', 'shadowDensity'],
+}
+
+/** Свойство видно у этого слоя: у камеры и света — по их настройкам. */
+export function defVisible(d: PropDef, c: Clip) {
+  if (c.kind === 'light') {
+    if (!LIGHT_PATHS[c.lightType].includes(d.path)) return false
+    return d.path.startsWith('shadow') ? c.castShadow : true
+  }
+  if (c.kind === 'camera') return d.path === 'target' ? c.useTarget : true
+  return true
+}
+
+/** Какие числа vec3 показаны. Слой, закреплённый в кадре, живёт на плоскости экрана: без глубины, поворот только по Z. */
+export function vecAxes(d: PropDef, c: Clip): number[] {
+  if (d.dims === 2) return [0, 1]
+  if (c.is3D) return [0, 1, 2]
+  return d.path === 'rotation' ? [2] : [0, 1]
+}
+
+/** Слой с картинкой или группа: то, что двигают и вращают. Камера и свет устроены иначе, у звука трансформа нет. */
+export const isObject = (c: Clip) => c.kind !== 'audio' && c.kind !== 'camera' && c.kind !== 'light'
+
+/** Свойства, которые есть у этого слоя (в порядке показа). */
+export const clipDefs = (c: Clip) => [...DEFS[c.kind].filter((d) => defVisible(d, c)), ...c.effects.flatMap((e) => effectDefs(e.type, e.id))]
+
+/** Какие свойства открывает горячая клавиша. */
+export function hotkeyPaths(code: 'KeyA' | 'KeyP' | 'KeyS' | 'KeyR' | 'KeyT', c: Clip): string[] {
+  switch (code) {
+    case 'KeyA':
+      return c.kind === 'camera' || c.kind === 'light' ? ['target'] : ['anchor']
+    case 'KeyP':
+      return ['position']
+    case 'KeyS':
+      return ['scale']
+    case 'KeyR':
+      return ['rotation']
+    case 'KeyT':
+      return c.kind === 'light' ? ['intensity'] : ['opacity']
+  }
+}
+
+/** Свойства нового слоя: значения по умолчанию из реестра плюс заданные. */
+export function makeProps(kind: Clip['kind'], project: Project, values: Record<string, Value> = {}): Record<string, Prop> {
+  const props: Record<string, Prop> = {}
+  for (const d of DEFS[kind]) {
+    const v = values[d.path] ?? defValue(d, project)
+    props[d.path] = { v: Array.isArray(v) ? ([...v] as Vec3 | Color) : v, keys: [] }
+  }
+  return props
+}
+
+// ---------------- показ значений ----------------
+
+/** Как показывать значение этого свойства. */
+export function displayOf(d: PropDef) {
+  if (d.type === 'color') return { mul: 255, unit: '', digits: 0 }
+  if (d.type === 'toggle') return { mul: 1, unit: '', digits: 0 }
+  const mul = d.mul ?? (d.type === 'percent' ? 100 : 1)
+  const unit = d.unit ?? (d.type === 'percent' ? '%' : d.type === 'angle' ? '°' : '')
+  return { mul, unit, digits: d.digits ?? 1 }
+}
+
+/** Единица скорости для графика. */
+export const speedUnit = (d: PropDef) => {
+  const { unit } = displayOf(d)
+  if (d.path === 'focal') return ' мм/с'
+  return unit ? `${unit}/с` : d.type === 'vec3' || (d.type === 'number' && d.path !== 'lineHeight') ? ' пкс/с' : '/с'
+}
+
+/** Число для людей: запятая как в русской записи, настоящий минус, лишние нули убраны. */
+export function formatNumber(v: number, digits: number) {
+  const r = v.toFixed(digits)
+  const s = digits > 0 ? r.replace(/\.?0+$/, '') : r
+  const n = s === '-0' ? '0' : s
+  return n.replace('.', ',').replace('-', '−')
+}
+
+/** Ввод числа: запятая, минус любого вида, единицы измерения отбрасываются. null — не поняли. */
+export function parseNumber(text: string): number | null {
+  const s = text.trim().replace(/,/g, '.').replace(/[−–—]/g, '-').replace(/[%°\s]|px|пкс/gi, '')
+  if (!s) return null
+  const v = Number(s)
+  return Number.isFinite(v) ? v : null
+}
+
+// ---------------- цвет ----------------
+
+const to255 = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 255)
+
+export const colorToHex = (c: Color) => `#${[c[0], c[1], c[2]].map((v) => to255(v).toString(16).padStart(2, '0')).join('')}`
+
+export function hexToColor(hex: string, alpha = 1): Color {
+  const n = parseInt(hex.replace('#', ''), 16)
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255, alpha]
+}
+
+export const colorToCss = (c: Color) => `rgba(${to255(c[0])},${to255(c[1])},${to255(c[2])},${Math.min(1, Math.max(0, c[3]))})`

@@ -1,0 +1,250 @@
+/// Левая колонка таймлайна: строка объекта, раздел свойств, строка свойства.
+import { useRef, useState, type PointerEvent as RPointerEvent } from 'react'
+import { AudioLines, ChevronRight, Eye, EyeOff, Film, FolderOpen, Image as ImageIcon, Lightbulb, Lock, LockOpen, Scissors, Square, Type, Video, Volume2, VolumeX } from 'lucide-react'
+import { useEditor } from '../../store/editor'
+import { graphData, graphPropColor } from '../../lib/graph'
+import { toggleExpanded, toggleSection } from '../../lib/keys'
+import { isObject } from '../../lib/props'
+import { clipLabel, hasSound, hasSource } from '../../lib/project'
+import type { TrackRow } from '../../lib/tracks'
+import { descendants, effectiveHidden, effectiveLocked, effectiveMuted, withDescendants } from '../../lib/tree'
+import type { Clip, GroupClip, SourceClip } from '../../lib/types'
+import { PropLine } from '../props/PropControls'
+import { cx } from '../ui/controls'
+import { KIND_COLOR } from './ClipBlock'
+import { DEPTH_STEP, activeClip } from './layout'
+
+const KIND_ICON = { video: Film, image: ImageIcon, audio: AudioLines, text: Type, shape: Square, group: FolderOpen, camera: Video, light: Lightbulb } as const
+
+/** Значок размытия в движении: круг со следом. */
+export function MotionBlurIcon({ size = 12 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+      <circle cx="8.5" cy="6" r="3" />
+      <circle cx="4.5" cy="6" r="2.2" opacity="0.5" />
+      <circle cx="1.8" cy="6" r="1.4" opacity="0.25" />
+    </svg>
+  )
+}
+
+/** Кнопка-переключатель строки: фиксированное место, чтобы столбцы совпадали у всех строк. */
+function RowSwitch({ title, on, children, onClick }: { title: string; on?: boolean; children: React.ReactNode; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      title={title}
+      className={cx('flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[3px] transition-colors', on ? 'text-accent hover:text-fg' : 'text-dim hover:text-fg')}
+      onPointerDown={(e) => e.stopPropagation()}
+      // Кнопка не берёт фокус: Пробел дальше — воспроизведение, а не повторное нажатие
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={(e) => {
+        e.stopPropagation()
+        onClick()
+      }}
+    >
+      {children}
+    </button>
+  )
+}
+
+/** Строка объекта: стрелка, цветовая метка, значок типа, название; справа — звук, глаз, замок. */
+export function TrackLabel({
+  row,
+  lifted,
+  depth,
+  into,
+  onDown,
+  onMove,
+  onUp,
+}: {
+  row: TrackRow
+  lifted: boolean
+  /** Уровень вложенности в группы */
+  depth: number
+  /** Сюда положат перетаскиваемое: строка подсвечена */
+  into: boolean
+  onDown: (e: RPointerEvent<HTMLDivElement>, show: Clip) => void
+  onMove: (e: RPointerEvent<HTMLDivElement>) => void
+  onUp: () => void
+}) {
+  const assets = useEditor((s) => s.assets)
+  const clips = useEditor((s) => s.clips)
+  const selection = useEditor((s) => s.selection)
+  const open = useEditor((s) => !!s.rowView[row.id])
+  // Активный объект зависит от плейхеда: подписка на его id, а не на время
+  const activeId = useEditor((s) => activeClip(row.clips, s.selection, s.time)?.id)
+  const [renaming, setRenaming] = useState(false)
+  const show = row.clips.find((c) => c.id === activeId) ?? row.clips[0]
+  const selected = row.clips.some((c) => selection.includes(c.id))
+  // Глаз, динамик и замок группы действуют на всё содержимое: дети показывают, что их скрыла группа
+  const allHidden = row.clips.every((c) => effectiveHidden(clips, c))
+  const ownHidden = row.clips.every((c) => c.hidden)
+  const allLocked = row.clips.every((c) => effectiveLocked(clips, c))
+  const ownLocked = row.clips.every((c) => c.locked)
+  const cutApplied = row.clips.some((c) => c.kind === 'video' && c.cutout?.applied)
+  // Звук есть у самой строки или внутри группы
+  const groups = row.clips.filter((c) => c.kind === 'group')
+  const inner = groups.flatMap((g) => descendants(clips, g.id))
+  const sounding = row.clips.filter((c): c is SourceClip => hasSource(c) && hasSound(c, assets))
+  const hasAudio = sounding.length > 0 || inner.some((c) => hasSource(c) && hasSound(c, assets))
+  const switching = [...sounding, ...groups] as (SourceClip | GroupClip)[]
+  const allMuted = hasAudio && switching.every((c) => effectiveMuted(clips, c))
+  const Icon = KIND_ICON[show.kind]
+  const patchRow = (fn: (c: Clip) => Clip) => {
+    const ids = new Set(row.clips.map((c) => c.id))
+    useEditor.setState((s) => ({ clips: s.clips.map((c) => (ids.has(c.id) ? fn(c) : c)) }))
+  }
+  const toggleLock = () => {
+    const locked = !ownLocked
+    patchRow((c) => ({ ...c, locked }))
+    // Заблокированное нельзя выделить: и сам объект, и то, что внутри группы
+    if (locked) {
+      const s = useEditor.getState()
+      const blocked = new Set(row.clips.flatMap((c) => withDescendants(s.clips, c)).map((c) => c.id))
+      useEditor.setState({ selection: s.selection.filter((id) => !blocked.has(id)), keySelection: new Set() })
+    }
+  }
+  return (
+    <div
+      onPointerDown={(e) => onDown(e, show)}
+      onPointerMove={onMove}
+      onPointerUp={onUp}
+      onPointerCancel={onUp}
+      title="Перетащи вверх или вниз — поменять порядок слоёв"
+      className={cx(
+        'group flex h-full cursor-grab touch-none items-center gap-1 border-b border-line/60 pr-1.5 pl-1 text-[11.5px] select-none active:cursor-grabbing',
+        lifted ? 'rounded-md bg-raised shadow-[0_10px_30px_-6px_#000] ring-1 ring-accent/70' : into ? 'bg-accent/25 ring-1 ring-accent ring-inset' : selected ? 'bg-accent-soft' : 'bg-panel hover:bg-raised',
+      )}
+      style={{ paddingLeft: 4 + depth * DEPTH_STEP }}
+    >
+      <button
+        type="button"
+        title={open ? 'Свернуть свойства' : 'Показать свойства'}
+        className="flex h-[18px] w-[16px] shrink-0 items-center justify-center text-dim transition-colors hover:text-fg"
+        onPointerDown={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={(e) => {
+          e.stopPropagation()
+          toggleExpanded(row.id)
+        }}
+      >
+        <ChevronRight size={13} className={cx('transition-transform duration-100', open && 'rotate-90')} />
+      </button>
+      {/* Цвет объекта: им же рисуются его ключи */}
+      <span className="h-[9px] w-[9px] shrink-0 rounded-[2.5px] ring-1 ring-black/40" style={{ background: show.color }} title="Цвет объекта и его ключей" />
+      <span className="shrink-0" style={{ color: KIND_COLOR[show.kind] }}>
+        <Icon size={13} />
+      </span>
+      {renaming ? (
+        <RenameInput clip={show} onDone={() => setRenaming(false)} />
+      ) : (
+        <span
+          className={cx('min-w-0 flex-1 truncate', allHidden && 'text-dim line-through')}
+          title="Двойной клик — переименовать"
+          onDoubleClick={(e) => {
+            e.stopPropagation()
+            if (!show.locked) setRenaming(true)
+          }}
+        >
+          {clipLabel(show)}
+        </span>
+      )}
+      {row.clips.length > 1 && (
+        <span className="rounded bg-raised px-1 font-mono text-[9.5px] text-muted ring-1 ring-line" title={`${row.clips.length} клипа на дорожке`}>
+          {row.clips.length}
+        </span>
+      )}
+      {cutApplied && <Scissors size={11} className="shrink-0 text-accent" />}
+      {/* Переключатели относятся к активному объекту строки */}
+      {show.effects.length > 0 ? (
+        <RowSwitch title={show.fxOn ? 'Эффекты включены: выключить все' : 'Эффекты выключены: включить'} on={show.fxOn} onClick={() => useEditor.getState().updateClip(show.id, { fxOn: !show.fxOn })}>
+          <span className="font-serif text-[11px] leading-none font-semibold italic">fx</span>
+        </RowSwitch>
+      ) : (
+        <span className="w-[18px] shrink-0" />
+      )}
+      {isObject(show) ? (
+        <RowSwitch title={`Размытие в движении — имитирует выдержку затвора: ${show.motionBlur ? 'включено' : 'выключено'}`} on={show.motionBlur} onClick={() => useEditor.getState().updateClip(show.id, { motionBlur: !show.motionBlur })}>
+          <MotionBlurIcon />
+        </RowSwitch>
+      ) : (
+        <span className="w-[18px] shrink-0" />
+      )}
+      {hasAudio ? (
+        <RowSwitch title={allMuted ? 'Включить звук дорожки' : 'Выключить звук дорожки'} on={allMuted} onClick={() => patchRow((c) => (c.kind === 'group' || (hasSource(c) && hasSound(c, assets)) ? ({ ...c, muted: !allMuted } as Clip) : c))}>
+          {allMuted ? <VolumeX size={12} /> : <Volume2 size={12} />}
+        </RowSwitch>
+      ) : (
+        <span className="w-[18px] shrink-0" />
+      )}
+      {/* Камера не слой стопки: скрывать и запирать в ней нечего */}
+      {show.kind === 'camera' ? (
+        <span className="w-[40px] shrink-0" />
+      ) : (
+        <>
+          <RowSwitch title={ownHidden ? 'Показать на холсте и в экспорте' : allHidden ? 'Скрыто группой' : 'Скрыть на холсте и в экспорте'} onClick={() => patchRow((c) => ({ ...c, hidden: !ownHidden }))}>
+            {allHidden ? <EyeOff size={12} /> : <Eye size={12} />}
+          </RowSwitch>
+          <RowSwitch title={ownLocked ? 'Снять замок' : allLocked ? 'Заблокировано группой' : 'Замок: нельзя выделить, сдвинуть или изменить'} on={allLocked} onClick={toggleLock}>
+            {allLocked ? <Lock size={12} /> : <LockOpen size={12} className="opacity-0 transition-opacity group-hover:opacity-100" />}
+          </RowSwitch>
+        </>
+      )}
+    </div>
+  )
+}
+
+function RenameInput({ clip, onDone }: { clip: Clip; onDone: () => void }) {
+  const ref = useRef<HTMLInputElement>(null)
+  const [value, setValue] = useState(clip.name)
+  const commit = () => {
+    const name = value.trim()
+    if (name && name !== clip.name) useEditor.getState().updateClip(clip.id, { name })
+    onDone()
+  }
+  return (
+    <input
+      ref={ref}
+      autoFocus
+      value={value}
+      onChange={(e) => setValue(e.target.value)}
+      onFocus={(e) => e.currentTarget.select()}
+      onBlur={commit}
+      onPointerDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation()
+        if (e.key === 'Enter') ref.current?.blur()
+        if (e.key === 'Escape') onDone()
+      }}
+      className="min-w-0 flex-1 rounded-[3px] bg-bg px-1 text-[11.5px] text-fg ring-1 ring-accent/70 outline-none"
+    />
+  )
+}
+
+/** Раздел свойств: стрелка и название. */
+export function SectionLabel({ track, section, label, open, depth, sub }: { track: string; section: string; label?: string; open: boolean; depth: number; sub?: boolean }) {
+  return (
+    <button
+      type="button"
+      className="flex h-full w-full items-center gap-1 border-b border-line/40 bg-panel text-left text-[10px] font-semibold tracking-[0.06em] text-muted uppercase hover:text-fg"
+      style={{ paddingLeft: (sub ? 34 : 22) + depth * DEPTH_STEP }}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => toggleSection(track, section, open)}
+    >
+      <ChevronRight size={11} className={cx('transition-transform duration-100', open && 'rotate-90')} />
+      {label ?? section}
+    </button>
+  )
+}
+
+/** Строка свойства в колонке таймлайна. */
+export function PropLabel({ clipId, path, flat, sub, depth, owner }: { clipId: string; path: string; flat: boolean; sub?: boolean; depth: number; owner?: string }) {
+  // В редакторе кривых — цвет её графика: видно, какая строка какой линией нарисована
+  const graphColor = useEditor((s) => (s.graphOpen ? graphPropColor(graphData(s), clipId, path) : null))
+  return (
+    <div className="relative h-full border-b border-line/40 bg-panel" onContextMenu={(e) => e.preventDefault()}>
+      {graphColor && <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: graphColor }} />}
+      <PropLine clipId={clipId} path={path} variant="timeline" indent={(flat ? 22 : sub ? 46 : 34) + depth * DEPTH_STEP} owner={owner} titled={flat} />
+    </div>
+  )
+}

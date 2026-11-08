@@ -1,0 +1,83 @@
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import './index.css'
+import App from './App'
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)
+
+if (import.meta.env.DEV) {
+  // Отладочный доступ из консоли / e2e-тестов
+  void Promise.all([
+    import('./store/editor'),
+    import('./lib/masks'),
+    import('./lib/engine'),
+    import('./lib/playback'),
+    import('./lib/edit'),
+    import('./lib/cutPlayer'),
+    import('./lib/thumbs'),
+    import('./lib/cuts'),
+    import('./lib/history'),
+    import('./lib/audio'),
+    import('./lib/waveform'),
+    import('./lib/filmstrip'),
+    import('./lib/timelineView'),
+    import('./lib/keys'),
+    import('./lib/anim'),
+    import('./lib/presets'),
+    import('./lib/debugFrame'),
+    import('./lib/exporter'),
+    import('./lib/groups'),
+    import('./lib/project'),
+    import('./lib/transform'),
+    import('./lib/tracks'),
+    import('./lib/tree'),
+    import('./lib/ease'),
+    import('./lib/curves'),
+    import('./lib/graph'),
+    import('./lib/path'),
+    import('./lib/space'),
+    import('./lib/nav'),
+    import('./lib/effects'),
+    import('./render/motionBlur'),
+    import('./lib/stageView'),
+  ]).then(([e, m, eng, p, ed, cp, th, cu, hi, au, wf, fs, tv, ke, an, pr, df, ex, gr, pj, tr, tk, te, ea, cv, gh, pa, sp, nv, fxl, mbl, sv]) => {
+    Object.assign(window, {
+      __editor: e.useEditor,
+      __masks: m.masks,
+      __engine: eng,
+      __playback: p.playback,
+      __edit: ed,
+      __cut: cp.cutPlayer,
+      __thumbs: th.thumbs,
+      __cuts: cu,
+      __history: hi,
+      __audio: au,
+      __waves: wf.waveforms,
+      __strip: fs.filmstrip,
+      __view: tv,
+      __keys: ke,
+      __anim: an,
+      __presets: pr,
+      __frame: df,
+      __exporter: ex,
+      __groups: gr,
+      __project: pj,
+      __transform: tr,
+      __tracks: tk,
+      __tree: te,
+      __ease: ea,
+      __curves: cv,
+      __graph: gh,
+      __path: pa,
+      __space: sp,
+      __nav: nv,
+      __effects: fxl,
+      __mb: mbl,
+      __stageView: sv,
+    })
+  })
+}
