@@ -1,9 +1,8 @@
 /// Пространство: камера и виды, чистые функции. Камера задаётся осями в мире: вправо, вниз, вперёд (Y вниз, Z вглубь)
-/// и расстоянием до плоскости кадра в пикселях проекта: при камере по умолчанию слой в Z = 0 виден пиксель в пиксель.
-import { numAt, vecAt } from './anim'
+/// и расстоянием до плоскости кадра в пикселях проекта: слой в Z = 0 виден пиксель в пиксель.
 import { cameraZoom } from './props'
-import { applyDir, applyMat4, parentMat4, rotation3, type Mat4 } from './transform'
-import type { CameraClip, Clip, Vec3 } from './types'
+import type { Mat4 } from './transform'
+import type { Vec3 } from './types'
 
 export interface CamPose {
   eye: Vec3
@@ -37,48 +36,10 @@ const norm = (a: Vec3): Vec3 => {
 
 export const v3 = { dot, cross, sub, add, len, norm }
 
-/** Камера по умолчанию: смотрит вглубь, кадр в Z = 0 совпадает с холстом. */
-export function defaultPose(p: { width: number; height: number }): CamPose {
+/** Камера кадра одна и статична: смотрит вглубь, в центр кадра, поэтому кадр в Z = 0 совпадает с холстом. */
+export function framePose(p: { width: number; height: number }): CamPose {
   const zoom = cameraZoom(p)
   return { eye: [p.width / 2, p.height / 2, -zoom], right: [1, 0, 0], down: [0, 1, 0], forward: [0, 0, 1], zoom }
-}
-
-/** Оси камеры до её собственного поворота: с целью — на цель, без неё — как у группы. */
-export function cameraBase(clips: Clip[], c: CameraClip, t: number, fps: number) {
-  const pm = parentMat4(clips, c, t, fps)
-  const pos = vecAt(c, 'position', t, fps)
-  const eye = applyMat4(pm, pos[0], pos[1], pos[2])
-  let right = norm(applyDir(pm, 1, 0, 0))
-  let down = norm(applyDir(pm, 0, 1, 0))
-  let forward = norm(cross(right, down))
-  if (c.useTarget) {
-    const tg = vecAt(c, 'target', t, fps)
-    const toward = sub(applyMat4(pm, tg[0], tg[1], tg[2]), eye)
-    if (len(toward) > 1e-6) {
-      forward = norm(toward)
-      // Вниз по оси группы; смотрим строго вдоль неё — берём другую ось
-      let up = down
-      if (Math.abs(dot(forward, up)) > 0.9999) up = norm(applyDir(pm, 0, 0, 1))
-      right = norm(cross(up, forward))
-      down = norm(cross(forward, right))
-    }
-  }
-  return { eye, right, down, forward }
-}
-
-/** Камера-слой в момент t: положение и цель — через матрицу групп, поворот — поверх направления. */
-export function cameraPose(clips: Clip[], c: CameraClip, t: number, fps: number, p: { width: number; height: number }): CamPose {
-  const { eye, right, down, forward } = cameraBase(clips, c, t, fps)
-  const rot = vecAt(c, 'rotation', t, fps)
-  const r = rotation3(rot[0], rot[1], rot[2])
-  const base = [right, down, forward]
-  const mixAxis = (i: number): Vec3 => add(add([base[0][0] * r[i], base[0][1] * r[i], base[0][2] * r[i]], base[1], r[i + 1]), base[2], r[i + 2])
-  return { eye, right: mixAxis(0), down: mixAxis(3), forward: mixAxis(6), zoom: cameraZoom(p, numAt(c, 'focal', t, fps, 50)) }
-}
-
-/** Камера кадра: слой камеры, а пока его нет — камера по умолчанию. */
-export function poseOfCamera(clips: Clip[], cam: CameraClip | null, t: number, fps: number, p: { width: number; height: number }): CamPose {
-  return cam ? cameraPose(clips, cam, t, fps, p) : defaultPose(p)
 }
 
 /** Оси свободного вида. */

@@ -42,27 +42,6 @@ export const effectiveLocked = (clips: Clip[], c: Clip) => anyUp(clips, c, (x) =
 /** Звук выключен сам или через группу. */
 export const effectiveMuted = (clips: Clip[], c: Clip) => anyUp(clips, c, (x) => (x.kind === 'group' || x.kind === 'video' || x.kind === 'audio') && x.muted)
 
-/** Слой живёт в пространстве: всё, кроме закреплённого в кадре. Группа передаёт это содержимому (groups.ts). */
-export const isSpatial = (_clips: Clip[], c: Clip) => c.is3D
-
-/** Закрепление в кадре — на всё дерево: содержимое группы живёт там же, где она сама. */
-export function spreadPinned(clips: Clip[]): Clip[] {
-  const { byId } = trackIndex(clips)
-  let changed = false
-  const out = clips.map((c) => {
-    let root = c
-    while (root.parent) {
-      const p = byId.get(root.parent)
-      if (!p) break
-      root = p
-    }
-    if (root.is3D === c.is3D) return c
-    changed = true
-    return { ...c, is3D: root.is3D } as Clip
-  })
-  return changed ? out : clips
-}
-
 /** Окно клипа с учётом всех групп: вне окна группы содержимое не видно и не слышно. */
 export function effectiveWindow(clips: Clip[], c: Clip): [number, number] {
   let a = c.start
@@ -99,8 +78,7 @@ export function childLimits(clips: Clip[], c: Clip): { min: number; max: number 
 /** Группы вокруг клипа растут, чтобы вместить его. Шкала ключей группы не сдвигается по ролику. */
 export function growParents(clips: Clip[], id: string, fps: number): Clip[] {
   const c = trackIndex(clips).byId.get(id)
-  // Камера идёт через весь ролик: группу, в которой она лежит, она не растягивает
-  if (!c?.parent || c.kind === 'camera') return clips
+  if (!c?.parent) return clips
   let out = clips
   let inner = { start: c.start, end: clipEnd(c) }
   for (const p of ancestors(clips, c)) {

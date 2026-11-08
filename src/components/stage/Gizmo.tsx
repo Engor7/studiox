@@ -1,13 +1,14 @@
-/// Манипулятор в свободном виде: стрелки двигают, кольца вращают — один инструмент, без режимов. Масштаб — в панели справа и на строке свойства.
+/// Манипулятор: в свободном виде стрелки двигают, кольца вращают. В виде «Камера» только тонкие кольца: двигает и меняет размер обычная рамка.
 /// SVG из проекций, поверх холста; правка — обычное изменение значения: ключи, история, инспектор и таймлайн синхронно.
 import { useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { useEditor } from '../../store/editor'
 import { vecAt } from '../../lib/anim'
 import { writeProp } from '../../lib/keys'
-import { cameraBase, rayAt, rayLine, rayPlane, toScreen, v3, worldPerPixel, type CamPose } from '../../lib/space'
+import { rayAt, rayLine, rayPlane, toScreen, v3, worldPerPixel, type CamPose } from '../../lib/space'
 import type { StagePass } from './MotionOverlay'
 import { renderTime } from '../../lib/timecode'
 import { applyDir, applyMat4, eulerOf, invMat4, parentMat4, rotation3, type Mat4 } from '../../lib/transform'
+import { effectiveLocked } from '../../lib/tree'
 import type { Clip, Vec3 } from '../../lib/types'
 
 const AXIS_COLOR = ['#ff5f5f', '#52d66e', '#4f9bff']
@@ -23,6 +24,8 @@ const AXIS_MIN = 20
 const RING_EDGE = 0.17
 /** Вокруг центра кольца не отвечают: там опорная точка */
 const CENTER_GAP = 13
+/** В виде «Камера» кольца смотрят ребром и пересекают середину слоя: за неё слой таскают, поэтому берутся только снаружи */
+const RINGS_GAP = 48
 const DOLLY_AT = 40
 const DOLLY_R = 8
 
@@ -69,7 +72,7 @@ function mul3(a: number[], b: number[]): number[] {
 /** Ближайшее значение угла к прошлому: кольцо не прыгает через 360°. */
 const nearAngle = (v: number, ref: number) => v + 360 * Math.round((ref - v) / 360)
 
-export function Gizmo({ pose, k, unit, size, toProject, pass }: { pose: CamPose; k: number; unit: number; size: { width: number; height: number }; toProject: (e: { clientX: number; clientY: number }) => { x: number; y: number }; pass: StagePass }) {
+export function Gizmo({ rings: ringsOnly, pose, k, unit, size, toProject, pass }: { /** Только кольца, тонкие */ rings?: boolean; pose: CamPose; k: number; unit: number; size: { width: number; height: number }; toProject: (e: { clientX: number; clientY: number }) => { x: number; y: number }; pass: StagePass }) {
   const clips = useEditor((s) => s.clips)
   const selection = useEditor((s) => s.selection)
   const time = useEditor((s) => s.time)
@@ -78,8 +81,8 @@ export function Gizmo({ pose, k, unit, size, toProject, pass }: { pose: CamPose;
   const drag = useRef<Drag | null>(null)
   const [hot, setHot] = useState<string | null>(null)
   const c: Clip | undefined = selection.length === 1 ? clips.find((x) => x.id === selection[0]) : undefined
-  if (!c?.is3D || !c.props.position) return null
-  if (c.kind === 'light' && c.lightType === 'ambient') return null
+  if (!c?.props.position || effectiveLocked(clips, c)) return null
+  if (c.kind === 'light' && (ringsOnly || c.lightType === 'ambient')) return null
   const t = renderTime(time, fps)
   const pm = parentMat4(clips, c, t, fps)
   const pos = vecAt(c, 'position', t, fps)
@@ -87,9 +90,7 @@ export function Gizmo({ pose, k, unit, size, toProject, pass }: { pose: CamPose;
   // Свет вращать незачем: куда он светит, задаёт точка цели
   const hasRot = c.kind !== 'light'
   const rot = vecAt(c, 'rotation', t, fps)
-  // Поворот камеры идёт поверх взгляда на цель: её оси считаются от него, а не от группы
-  const base = c.kind === 'camera' ? cameraBase(clips, c, t, fps) : null
-  const dirOf = (v: Vec3 | number[]): Vec3 => (base ? v3.norm(v3.add(v3.add([base.right[0] * v[0], base.right[1] * v[0], base.right[2] * v[0]], base.down, v[1]), base.forward, v[2])) : v3.norm(applyDir(pm, v[0], v[1], v[2])))
+  const dirOf = (v: Vec3 | number[]): Vec3 => v3.norm(applyDir(pm, v[0], v[1], v[2]))
   const r = rotation3(rot[0], rot[1], rot[2])
   const local = space === 'local' && hasRot
   const WORLD: Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
@@ -177,7 +178,7 @@ export function Gizmo({ pose, k, unit, size, toProject, pass }: { pose: CamPose;
         writeProp(c.id, 'rotation', next)
       } else {
         // Ось мира: новый поворот раскладывается на углы, ближайшие к прошлым
-        const parentAxis = base ? ([v3.dot(axis, base.right), v3.dot(axis, base.down), v3.dot(axis, base.forward)] as Vec3) : v3.norm(applyDir(d.pinv, axis[0], axis[1], axis[2]))
+        const parentAxis = v3.norm(applyDir(d.pinv, axis[0], axis[1], axis[2]))
         const e3 = eulerOf(mul3(axisAngle(parentAxis, angle), rotation3(d.rot[0], d.rot[1], d.rot[2])))
         writeProp(c.id, 'rotation', [nearAngle(e3[0], d.rot[0]), nearAngle(e3[1], d.rot[1]), nearAngle(e3[2], d.rot[2])])
       }
@@ -198,6 +199,7 @@ export function Gizmo({ pose, k, unit, size, toProject, pass }: { pose: CamPose;
     return Math.hypot(b[0] - a[0], b[1] - a[1])
   }
 
+  const gapR = ringsOnly ? RINGS_GAP : CENTER_GAP
   const parts: React.ReactNode[] = []
   if (hasRot) {
     for (let i = 0; i < 3; i++) {
@@ -212,7 +214,7 @@ export function Gizmo({ pose, k, unit, size, toProject, pass }: { pose: CamPose;
         const [x, y] = P(v3.add(v3.add(w0, u, Math.cos(th) * RING * wpp), v, Math.sin(th) * RING * wpp))
         d += `${a ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`
         // Кольцо ребром — линия через центр: там остаётся опорная точка
-        if (Math.hypot(x - o[0], y - o[1]) < CENTER_GAP) gap = true
+        if (Math.hypot(x - o[0], y - o[1]) < gapR) gap = true
         else {
           hit += `${gap ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`
           gap = false
@@ -223,15 +225,15 @@ export function Gizmo({ pose, k, unit, size, toProject, pass }: { pose: CamPose;
       parts.push(
         <g key={id} data-gizmo={id} style={{ cursor: 'grab' }} onPointerDown={(e) => start(e, { kind: 'rotate', axis: i })} {...hover(id)}>
           <title>{`Поворот вокруг ${label[i]}: тяни, Shift — шагами по 15°`}</title>
-          <path d={hit} stroke="transparent" strokeWidth={13} fill="none" pointerEvents="stroke" />
-          <path d={d} stroke="rgba(0,0,0,0.45)" strokeWidth={3.5} fill="none" pointerEvents="none" />
-          <path data-ring="" d={d} stroke={color} strokeWidth={1.75} fill="none" pointerEvents="none" />
+          <path d={hit} stroke="transparent" strokeWidth={ringsOnly ? 9 : 13} fill="none" pointerEvents="stroke" />
+          <path d={d} stroke="rgba(0,0,0,0.45)" strokeWidth={ringsOnly ? 2.5 : 3.5} fill="none" pointerEvents="none" />
+          <path data-ring="" d={d} stroke={color} strokeWidth={ringsOnly ? 1.25 : 1.75} fill="none" pointerEvents="none" />
         </g>,
       )
     }
   }
   // Короткая стрелка поверх длинной, иначе её не взять
-  for (const i of [0, 1, 2].sort((p, q) => axisLen(q) - axisLen(p))) {
+  for (const i of ringsOnly ? [] : [0, 1, 2].sort((p, q) => axisLen(q) - axisLen(p))) {
     const id = `move:${i}`
     const color = hot === id ? AXIS_HOT[i] : AXIS_COLOR[i]
     if (axisLen(i) < AXIS_MIN) {

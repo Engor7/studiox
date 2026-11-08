@@ -67,8 +67,8 @@ const worldOf = (id, f, lx, ly) =>
   ev(({ id, f, lx, ly }) => {
     const s = window.__editor.getState()
     const c = s.clips.find((x) => x.id === id)
-    const m = window.__transform.worldMatrix(s.clips, c, f / 30 + 1e-6, 30)
-    return window.__transform.applyAffine(m, lx, ly)
+    const m = window.__transform.worldMat4(s.clips, c, f / 30 + 1e-6, 30)
+    return window.__transform.applyMat4(m, lx, ly, 0).slice(0, 2)
   }, { id, f, lx, ly })
 
 /** Опорная точка слоя в мире в момент кадра f. */
@@ -78,7 +78,7 @@ const pivotOf = (id, f) =>
     const c = s.clips.find((x) => x.id === id)
     const t = f / 30 + 1e-6
     const a = window.__anim.vecAt(c, 'anchor', t, 30)
-    return window.__transform.applyAffine(window.__transform.worldMatrix(s.clips, c, t, 30), a[0], a[1])
+    return window.__transform.applyMat4(window.__transform.worldMat4(s.clips, c, t, 30), a[0], a[1], 0).slice(0, 2)
   }, { id, f })
 
 /** Значок опорной точки на экране. */
@@ -131,7 +131,8 @@ const pathOf = (id) =>
   ev((id) => {
     const s = window.__editor.getState()
     const c = s.clips.find((x) => x.id === id)
-    const g = window.__path.buildPath(s.clips, c, 30, s.keySelection)
+    const v = window.__comp.view
+    const g = window.__path.buildPath(s.clips, c, 30, s.keySelection, { pose: v.pose, project: v.size })
     return g && { dots: g.dots, keys: g.keys.map((k) => ({ id: k.key.id, f: k.key.f, i: k.i, x: k.x, y: k.y, selected: k.selected, shape: k.shape })), handles: g.handles, runs: g.line.length }
   }, id)
 

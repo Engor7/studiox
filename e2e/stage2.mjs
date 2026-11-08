@@ -314,11 +314,11 @@ section('Группы: ⌘G, ⇧⌘G, картинка на месте, насл
     await new Promise((r) => setTimeout(r, 200))
     const S = window.__editor.getState()
     const c = S.clips.find((x) => x.id === a)
-    const m = window.__transform.worldMatrix(S.clips, c, 2, 30)
+    const m = window.__transform.worldMat4(S.clips, c, 2, 30)
     return m
   }, { a })
   // Группа в (500,1000), поворот 90°: ребёнок (−200,−100) → (500+100, 1000−200)
-  ok(near(boxes[4], 600, 0.01) && near(boxes[5], 800, 0.01), `трансформ наследуется: ребёнок в ${boxes[4].toFixed(1)},${boxes[5].toFixed(1)}`)
+  ok(near(boxes[12], 600, 0.01) && near(boxes[13], 800, 0.01), `трансформ наследуется: ребёнок в ${boxes[12].toFixed(1)},${boxes[13].toFixed(1)}`)
   const px = await pixel(60, 600, 800)
   ok(px[0] > 240, `на картинке объект там же: ${px}`)
   await shot('25-group-animated')
@@ -506,7 +506,7 @@ section('На холсте: клик — группа, двойной клик �
   await page.waitForTimeout(150)
   const wBefore = await ev((id) => {
     const S = window.__editor.getState()
-    return window.__transform.worldMatrix(S.clips, S.clips.find((c) => c.id === id), S.time, 30)
+    return window.__transform.worldMat4(S.clips, S.clips.find((c) => c.id === id), S.time, 30)
   }, leafs[0])
   const fr = await page.locator(`[data-selection-frame="${leafs[0]}"]`).boundingBox()
   const k = await ev(() => document.querySelector('[data-stage-input]').getBoundingClientRect().width / window.__editor.getState().project.width)
@@ -518,9 +518,9 @@ section('На холсте: клик — группа, двойной клик �
   await settle()
   const wAfter = await ev((id) => {
     const S = window.__editor.getState()
-    return window.__transform.worldMatrix(S.clips, S.clips.find((c) => c.id === id), S.time, 30)
+    return window.__transform.worldMat4(S.clips, S.clips.find((c) => c.id === id), S.time, 30)
   }, leafs[0])
-  ok(near(wAfter[4] - wBefore[4], 200, 2) && near(wAfter[5] - wBefore[5], 0, 2), `в повёрнутой группе объект идёт за указателем: сдвиг ${(wAfter[4] - wBefore[4]).toFixed(1)}, ${(wAfter[5] - wBefore[5]).toFixed(1)}`)
+  ok(near(wAfter[12] - wBefore[12], 200, 2) && near(wAfter[13] - wBefore[13], 0, 2), `в повёрнутой группе объект идёт за указателем: сдвиг ${(wAfter[12] - wBefore[12]).toFixed(1)}, ${(wAfter[13] - wBefore[13]).toFixed(1)}`)
   await shot('36-inside-rotated')
 }
 
@@ -682,9 +682,9 @@ await reset()
   const w = await ev((a) => {
     const S = window.__editor.getState()
     const c = S.clips.find((x) => x.id === a)
-    return window.__transform.worldMatrix(S.clips, c, 0.5, 30)
+    return window.__transform.worldMat4(S.clips, c, 0.5, 30)
   }, a)
-  ok(near(w[4], 800, 0.01), `объект следует за группой: ${w[4]}`)
+  ok(near(w[12], 800, 0.01), `объект следует за группой: ${w[12]}`)
   // Ребёнок вышел за край — группа растёт
   const g0 = await clip(empty.id)
   await ev(({ id }) => window.__cuts.moveClipTime(id, 4.5), { id: a })

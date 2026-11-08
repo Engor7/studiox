@@ -38,7 +38,7 @@ const crossing = (t: number) => {
   const clips = st().clips
   const across = (c: Clip) => c.start < t - EPS && clipEnd(c) > t + EPS
   // Содержимое режется вместе со своей группой
-  return clips.filter((c) => c.kind !== 'camera' && across(c) && !effectiveLocked(clips, c) && !ancestors(clips, c).some(across))
+  return clips.filter((c) => across(c) && !effectiveLocked(clips, c) && !ancestors(clips, c).some(across))
 }
 
 /** Видеослоям — досчитать вырез на новых кадрах; всем — обновить <video> под слои. */
@@ -90,8 +90,7 @@ export function piece<T extends Clip>(c: T, a: number, b: number, id: string = c
 /** Разрезать клип в момент t (по границе кадра). Возвращает id правой части или null. */
 export function splitClip(id: string, t: number): string | null {
   const c = clipById(id)
-  // Камера одна и идёт через весь ролик: её не режут
-  if (!c || c.kind === 'camera') return null
+  if (!c) return null
   t = q(t)
   if (t <= c.start + frame() / 2 || t >= clipEnd(c) - frame() / 2) return null
   if (effectiveLocked(st().clips, c)) return null
@@ -125,7 +124,7 @@ export function splitAtPlayhead(all = false) {
   const s = st()
   const t = playheadCut()
   // Выделенные слои под плейхедом (и внутри групп), а если таких нет — все слои под плейхедом
-  const chosen = st().clips.filter((c) => c.kind !== 'camera' && s.selection.includes(c.id) && !effectiveLocked(st().clips, c) && c.start < t - EPS && clipEnd(c) > t + EPS)
+  const chosen = st().clips.filter((c) => s.selection.includes(c.id) && !effectiveLocked(st().clips, c) && c.start < t - EPS && clipEnd(c) > t + EPS)
   const targets = !all && chosen.length ? chosen : crossing(t)
   const touched: string[] = []
   const nextSel = new Map<string, string>()
@@ -237,7 +236,7 @@ export function deleteClip(id: string, ripple: boolean) {
   const c = clipById(id)
   if (!c || effectiveLocked(st().clips, c)) return
   removeClip(id)
-  if (ripple && c.kind !== 'camera') shiftAfter(new Set([c.track]), clipEnd(c), -c.duration)
+  if (ripple) shiftAfter(new Set([c.track]), clipEnd(c), -c.duration)
 }
 
 /** Удалить несколько клипов. */
@@ -272,7 +271,7 @@ export function closeGap(track: string, t: number) {
 export function trimToPlayhead(side: 'start' | 'end') {
   const s = st()
   const t = playheadCut()
-  const chosen = st().clips.filter((c) => c.kind !== 'camera' && s.selection.includes(c.id) && !effectiveLocked(st().clips, c) && c.start < t - EPS && clipEnd(c) > t + EPS)
+  const chosen = st().clips.filter((c) => s.selection.includes(c.id) && !effectiveLocked(st().clips, c) && c.start < t - EPS && clipEnd(c) > t + EPS)
   const targets = chosen.length ? chosen : crossing(t)
   if (!targets.length) return false
   let seek: number | null = null
@@ -298,7 +297,7 @@ export function trimToPlayhead(side: 'start' | 'end') {
 /** Сдвинуть клип на frames кадров (не заезжая на соседей по дорожке). */
 export function nudgeClip(id: string, frames: number) {
   const c = clipById(id)
-  if (!c || c.kind === 'camera' || effectiveLocked(st().clips, c)) return
+  if (!c || effectiveLocked(st().clips, c)) return
   const { prev, next } = neighbors(st().clips, c)
   let start = q(c.start + frames * frame())
   start = Math.max(start, 0, prev ? clipEnd(prev) : 0)
@@ -410,7 +409,7 @@ export function removeRange(ripple: boolean) {
   const touched = new Set<string>()
   // Группы — целиком: содержимое идёт вместе с ними
   const clips = st().clips
-  const ids = clips.filter((c) => c.kind !== 'camera' && !effectiveLocked(clips, c) && (tracks ? tracks.has(c.track) : !c.parent) && c.start < b - EPS && clipEnd(c) > a + EPS).map((c) => c.id)
+  const ids = clips.filter((c) => !effectiveLocked(clips, c) && (tracks ? tracks.has(c.track) : !c.parent) && c.start < b - EPS && clipEnd(c) > a + EPS).map((c) => c.id)
   for (const id of ids) {
     const c = clipById(id)
     if (!c) continue
@@ -487,8 +486,7 @@ export function copyRange() {
 /** Скопировать клипы целиком (с вырезом и со всем содержимым групп). */
 export function copyClips(ids: string[]) {
   const clips = st().clips
-  // Камера одна на весь ролик: копировать нечего
-  const list = ids.map(clipById).filter((c): c is Clip => !!c && c.kind !== 'camera')
+  const list = ids.map(clipById).filter((c): c is Clip => !!c)
   const set = new Set(list.map((c) => c.id))
   // Выделенное внутри выделенной группы и так копируется с ней
   const tops = list.filter((c) => !ancestors(clips, c).some((a) => set.has(a.id)))
@@ -619,7 +617,6 @@ export function editPoints() {
   const s = st()
   const pts = new Set<number>([0])
   for (const c of s.clips) {
-    if (c.kind === 'camera') continue
     pts.add(q(c.start))
     pts.add(q(clipEnd(c)))
   }

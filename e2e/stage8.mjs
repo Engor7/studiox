@@ -10,7 +10,7 @@ const ev = (fn, arg) => page.evaluate(fn, arg)
 const reset = (size = [1920, 1080], background = '#000000') =>
   ev(({ size, background }) => {
     const S = window.__editor
-    S.setState({ clips: [], subjects: [], rowView: {}, sectionOpen: {}, selection: [], keySelection: new Set(), graphOpen: false, graphFocus: null, range: null, driveCamera: false })
+    S.setState({ clips: [], subjects: [], rowView: {}, sectionOpen: {}, selection: [], keySelection: new Set(), graphOpen: false, graphFocus: null, range: null })
     S.getState().setProject({ width: size[0], height: size[1], fps: 30, background })
     S.setState({ space: { ...S.getState().space, mode: 'frame' } })
     window.__stageView.fitStage()
@@ -741,7 +741,8 @@ section('Путь и значки при увеличении: на своих �
   await ev((id) => window.__keys.writeProp(id, 'position', [960 - 1.5, 500, 0]), snapId)
   await viewAt(800, 945, 500)
   await page.waitForTimeout(100)
-  await drag(cx - 30, cy + 20, cx - 26, cy + 20)
+  // Берём не на кольце поворота: до опорной точки 67 экранных пикселей, радиус кольца 88
+  await drag(cx - 10, cy + 20, cx - 6, cy + 20)
   const px2 = (await clip(snapId)).props.position.v[0]
   ok(near(px2, 960, 1e-6), `вплотную — прилипает: ${px2}`)
 }
@@ -774,7 +775,7 @@ section('Значки и холст обрезаются окном, панел�
 }
 
 // ---------------------------------------------------------------------------------------------
-section('Другие жесты: свободный вид и «Вести камеру» не изменились')
+section('Другие жесты: свободный вид не изменился')
 {
   await reset([1920, 1080], '#20242c')
   await shape('Плашка', { size: [700, 400, 0], fill: [0.3, 0.7, 1, 1] })
@@ -782,7 +783,7 @@ section('Другие жесты: свободный вид и «Вести ка
   await viewAt(150)
   await settle()
   const v0 = await getView()
-  // ⌥ + тянуть — свободный вид, масштаб камеры не забывается
+  // ⌥ + тянуть в камере не навигация: вид остаётся. Масштаб камеры в свободном виде не забывается
   const w = await winRect()
   const x = w.x + w.width / 2
   const y = w.y + w.height / 2
@@ -790,7 +791,9 @@ section('Другие жесты: свободный вид и «Вести ка
   await drag(x, y, x + 60, y + 30)
   await page.keyboard.up('Alt')
   await page.waitForTimeout(100)
-  ok((await mode()) === 'free', '⌥ + тянуть в камере — свободный вид')
+  ok((await mode()) === 'frame', '⌥ + тянуть в камере — вид не меняется')
+  await page.keyboard.press('Backquote')
+  await page.waitForTimeout(100)
   // В свободном виде щипок и два пальца — по-прежнему вид сцены
   const o0 = await ev(() => window.__editor.getState().space.orbit)
   await wheelZoom(x, y, -40)
@@ -821,20 +824,6 @@ section('Другие жесты: свободный вид и «Вести ка
   await page.keyboard.press('Backquote')
   await page.waitForTimeout(150)
   ok((await mode()) === 'frame' && JSON.stringify(await getView()) === JSON.stringify(v0), 'в камере масштаб тот же')
-  // «Вести камеру»: щипок ведёт камеру, а не холст
-  await page.locator('[data-view-btn="drive"]').click()
-  await page.waitForTimeout(100)
-  const cam0 = await ev(() => window.__editor.getState().clips.find((c) => c.kind === 'camera').props.position.v.join())
-  await wheelZoom(x, y, -40)
-  const cam1 = await ev(() => window.__editor.getState().clips.find((c) => c.kind === 'camera').props.position.v.join())
-  ok(cam1 !== cam0, '«Вести камеру»: щипок двигает камеру')
-  ok(JSON.stringify(await getView()) === JSON.stringify(v0), 'а масштаб холста тот же')
-  await drag(x, y, x + 30, y + 20, { button: 'middle' })
-  const cam2 = await ev(() => window.__editor.getState().clips.find((c) => c.kind === 'camera').props.position.v.join())
-  ok(cam2 !== cam1 && (await mode()) === 'frame', '«Вести камеру»: средняя кнопка ведёт камеру')
-  ok(JSON.stringify(await getView()) === JSON.stringify(v0), 'и снова масштаб тот же')
-  await page.locator('[data-view-btn="drive"]').click()
-  await page.waitForTimeout(60)
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -683,12 +683,6 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
       cuts.splitAt(bladeTime(e.clientX), c.id, e.shiftKey)
       return
     }
-    // Камера идёт через весь ролик: её только выделяют
-    if (c.kind === 'camera') {
-      s.select(c.id)
-      clearKeySelection()
-      return
-    }
     if (e.shiftKey && !e.altKey) {
       // Shift + клик — добавить к выделению или убрать из него
       useEditor.getState().toggleSelect(c.id)

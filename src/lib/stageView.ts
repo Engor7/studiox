@@ -146,7 +146,7 @@ export const setStageHover = (on: boolean) => {
 /** Пробел ведёт себя как рука: указатель над холстом и холст можно двигать. */
 export function canHand() {
   const s = st()
-  return hover && s.space.mode === 'frame' && !s.driveCamera && s.clips.some(isObject)
+  return hover && s.space.mode === 'frame' && s.clips.some(isObject)
 }
 
 export function armHand() {

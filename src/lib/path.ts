@@ -4,7 +4,7 @@ import { evalProp, keyTime, keyWindow, setPropValue, vecAt, withProp } from './a
 import { keyShape, type KeyShape } from './ease'
 import { toScreen, type CamPose } from './space'
 import { IDENT4, applyDir, applyMat4, evalTransform, invMat4, localMat4, parentMat4, type Mat4 } from './transform'
-import { effectiveWindow, isSpatial } from './tree'
+import { effectiveWindow } from './tree'
 import type { Clip, Key, Prop, Vec3 } from './types'
 
 export type PathSide = 'in' | 'out'
@@ -69,27 +69,18 @@ function ghostOf(keys: Key[], i: number, side: PathSide): Vec3 {
 export interface PathView {
   pose: CamPose
   project: { width: number; height: number }
-  /** Показаны плоские слои: вид «Кадр» */
-  flat: boolean
-  /** Камера, через которую смотрим: её путь из неё самой не виден */
-  through?: string
 }
 
-export function buildPath(clips: Clip[], c: Clip, fps: number, sel: ReadonlySet<string>, view?: PathView): PathGeometry | null {
+export function buildPath(clips: Clip[], c: Clip, fps: number, sel: ReadonlySet<string>, view: PathView): PathGeometry | null {
   const p = c.props.position as Prop<Vec3> | undefined
-  if (!p || p.keys.length < 2 || c.id === view?.through) return null
-  const spatial = isSpatial(clips, c)
-  if (!spatial && view && !view.flat) return null
+  if (!p || p.keys.length < 2) return null
   const keys = p.keys as Key<Vec3>[]
   const pw = (f: number): Mat4 => (c.parent ? parentMat4(clips, c, keyTime(c, f, fps), fps) : IDENT4)
-  // У плоского слоя глубины нет: Z хранится, но не участвует
-  const z = (v: Vec3) => (c.is3D ? v[2] : 0)
   const shown = (w: Vec3): [number, number] => {
-    if (!spatial || !view) return [w[0], w[1]]
     const q = toScreen(view.pose, w, view.project)
     return [q.x, q.y]
   }
-  const world = (f: number, v: Vec3) => shown(applyMat4(pw(f), v[0], v[1], z(v)))
+  const world = (f: number, v: Vec3) => shown(applyMat4(pw(f), v[0], v[1], v[2]))
   const [wa, wb] = keyWindow(c, fps)
   // Вне окон групп объект не виден
   const [ta, tb] = effectiveWindow(clips, c)
@@ -126,7 +117,7 @@ export function buildPath(clips: Clip[], c: Clip, fps: number, sel: ReadonlySet<
     const k = keys[i]
     if (k.f < fa || k.f > fb) continue
     const m = pw(k.f)
-    const [ox, oy] = shown(applyMat4(m, k.v[0], k.v[1], z(k.v)))
+    const [ox, oy] = shown(applyMat4(m, k.v[0], k.v[1], k.v[2]))
     const selected = sel.has(k.id)
     points.push({ clipId: c.id, key: k, i, x: ox, y: oy, shape: keyShape(k.ease, keys[i - 1]?.ease, i + 1 < keys.length), selected })
     for (const side of ['in', 'out'] as const) {
@@ -136,7 +127,7 @@ export function buildPath(clips: Clip[], c: Clip, fps: number, sel: ReadonlySet<
       // Ручек ещё нет — видны только у выделенного ключа, чтобы не загромождать путь
       if (ghost && !selected) continue
       const rel = ghost ? ghostOf(keys, i, side) : real!
-      const [x, y] = shown(applyMat4(m, k.v[0] + rel[0], k.v[1] + rel[1], z(k.v) + (c.is3D ? rel[2] : 0)))
+      const [x, y] = shown(applyMat4(m, k.v[0] + rel[0], k.v[1] + rel[1], k.v[2] + rel[2]))
       handles.push({ clipId: c.id, i, side, x, y, ox, oy, ghost })
     }
   }
@@ -174,9 +165,8 @@ export function shiftPathKeys(base: Clip[], ids: ReadonlySet<string>, move: (w: 
       const m = parentMat4(base, c, keyTime(c, k.f, fps), fps)
       const inv = invMat4(m)
       if (!inv) return k
-      const w = move(applyMat4(m, k.v[0], k.v[1], c.is3D ? k.v[2] : 0))
-      const l = applyMat4(inv, w[0], w[1], w[2])
-      return { ...k, v: [l[0], l[1], c.is3D ? l[2] : k.v[2]] as Vec3 }
+      const w = move(applyMat4(m, k.v[0], k.v[1], k.v[2]))
+      return { ...k, v: applyMat4(inv, w[0], w[1], w[2]) }
     })
     return withProp(c, 'position', { ...p, keys })
   })
@@ -202,7 +192,7 @@ export function handleWorld(clips: Clip[], c: Clip, i: number, side: PathSide, f
   const real = k.path?.[side]
   const rel = isZero(real) ? ghostOf(p.keys, i, side) : real!
   const m = parentMat4(clips, c, keyTime(c, k.f, fps), fps)
-  return applyMat4(m, k.v[0] + rel[0], k.v[1] + rel[1], (c.is3D ? k.v[2] + rel[2] : 0))
+  return applyMat4(m, k.v[0] + rel[0], k.v[1] + rel[1], k.v[2] + rel[2])
 }
 
 /** Новое мировое положение ручки. linked — вторая ручка становится напротив, её длина не меняется. */
@@ -215,15 +205,14 @@ export function movePathHandle(base: Clip[], clipId: string, i: number, side: Pa
     if (!inv) return c
     const l = applyMat4(inv, w[0], w[1], w[2])
     const cur = k.path ?? { in: [0, 0, 0] as Vec3, out: [0, 0, 0] as Vec3 }
-    const rel: Vec3 = [l[0] - k.v[0], l[1] - k.v[1], c.is3D ? l[2] - k.v[2] : cur[side][2]]
+    const rel: Vec3 = [l[0] - k.v[0], l[1] - k.v[1], l[2] - k.v[2]]
     const next = { ...cur, [side]: rel }
     if (linked) {
       const other: PathSide = side === 'in' ? 'out' : 'in'
       const was = isZero(cur[other]) ? ghostOf(p.keys, i, other) : cur[other]
-      const dims = c.is3D ? 3 : 2
-      const len = Math.hypot(was[0], was[1], dims === 3 ? was[2] : 0)
-      const n = Math.hypot(rel[0], rel[1], dims === 3 ? rel[2] : 0)
-      if (n > 1e-6) next[other] = [(-rel[0] / n) * len, (-rel[1] / n) * len, dims === 3 ? (-rel[2] / n) * len : cur[other][2]]
+      const len = Math.hypot(was[0], was[1], was[2])
+      const n = Math.hypot(rel[0], rel[1], rel[2])
+      if (n > 1e-6) next[other] = [(-rel[0] / n) * len, (-rel[1] / n) * len, (-rel[2] / n) * len]
     }
     const keys = [...p.keys]
     keys[i] = { ...k, path: next }
@@ -240,7 +229,7 @@ export function moveAnchor<C extends Clip>(base: C, ax: number, ay: number, t: n
   const a0 = vecAt(base, 'anchor', t, fps)
   let out = setPropValue(base, 'anchor', [ax, ay, a0[2]], t, fps)
   if (!compensate) return out
-  const d = applyDir(localMat4(base.is3D, evalTransform(base, t, fps)), ax - a0[0], ay - a0[1], 0)
+  const d = applyDir(localMat4(evalTransform(base, t, fps)), ax - a0[0], ay - a0[1], 0)
   const pos = base.props.position as Prop<Vec3>
   if (base.props.anchor.keys.length) {
     const p0 = vecAt(base, 'position', t, fps)

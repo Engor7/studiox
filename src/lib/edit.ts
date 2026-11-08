@@ -84,8 +84,7 @@ export function muteIfOverlaps(id: string, say = true) {
 /** Дубль слоя прямо над ним (с готовым вырезом, если он есть); группа копируется со всем содержимым. */
 export function duplicateClip(id: string, say = true): string | null {
   const src = st().clips.find((c) => c.id === id)
-  // Камера одна на весь ролик
-  if (!src || src.kind === 'camera') return null
+  if (!src) return null
   const name = src.name.endsWith(' копия') ? src.name : `${src.name} копия`
   if (src.kind !== 'group') {
     const copy = cloneClip<Clip>(src, { name })

@@ -3,12 +3,11 @@ import { withFreshKeys } from './anim'
 import { effectiveHidden, effectiveMuted } from './tree'
 import { frameAt } from './frames'
 import { makeProps } from './props'
-import type { Affine, Mat4 } from './transform'
+import type { Mat4 } from './transform'
 import {
   DEFAULT_MATTE,
   type Asset,
   type AudioClip,
-  type CameraClip,
   type Clip,
   type GroupClip,
   type ImageAsset,
@@ -40,10 +39,10 @@ export function isActive(c: Clip, t: number) {
   return !c.hidden && t >= c.start - 1e-4 && t < clipEnd(c) - 1e-4
 }
 
-/** Длина ролика: камера её не задаёт, она сама идёт через весь ролик. */
+/** Длина ролика. */
 export function projectDuration(clips: Clip[]) {
   let d = 0
-  for (const c of clips) if (c.kind !== 'camera') d = Math.max(d, clipEnd(c))
+  for (const c of clips) d = Math.max(d, clipEnd(c))
   return d
 }
 
@@ -102,7 +101,7 @@ export function coverScale(asset: { width: number; height: number }, p: Project)
 
 // ---------------- рамка слоя ----------------
 
-/** Рамка слоя для выделения и попадания: прямоугольник в координатах слоя и матрица в пиксели проекта. */
+/** Рамка слоя для выделения и попадания: прямоугольник в координатах слоя и матрица в мир. */
 export interface ClipBox {
   id: string
   /** Края слоя при масштабе 100%, пиксели проекта; (0,0) — центр слоя, у группы — её опорная ось */
@@ -110,7 +109,6 @@ export interface ClipBox {
   y0: number
   x1: number
   y1: number
-  m: Affine
   /** Группы сверху вниз, в которых лежит слой */
   path: string[]
   /** Рамка группы: объединение рамок содержимого, в попадании не участвует */
@@ -118,13 +116,11 @@ export interface ClipBox {
   /** Опорная точка в пикселях проекта и в координатах слоя */
   pivot: [number, number]
   anchor: [number, number]
-  /** Углы на экране: у 3D-слоя — с учётом перспективы */
+  /** Углы на экране, с учётом перспективы */
   quad: [number, number][]
-  /** Слой живёт в пространстве: 3D сам или лежит на плоскости 3D-группы */
-  spatial: boolean
-  /** Матрица в мир (у 2D-слоя — плоская) */
+  /** Матрица в мир */
   m4: Mat4
-  /** Номер сцены: подряд идущие в стопке 3D-слои пересекаются друг с другом, отдельные сцены — нет */
+  /** Номер сцены: подряд идущие в стопке слои пересекаются друг с другом, отдельные сцены — нет */
   batch: number
 }
 
@@ -144,8 +140,6 @@ const common = {
   animIn: 0,
   hidden: false,
   locked: false,
-  // Любой слой сразу в пространстве; false — закреплён в кадре
-  is3D: true,
   material: { receivesLight: true, castsShadow: true, receivesShadow: true },
   scaleLock: true,
   effects: [],
@@ -230,21 +224,6 @@ export function newGroupClip(project: Project, start: number, partial: Partial<G
     start,
     duration: 5,
     props: makeProps('group', project, values),
-    ...partial,
-  }
-}
-
-/** Камера одна на весь ролик: стартует с параметрами камеры по умолчанию, поэтому кадр не прыгает. */
-export function newCameraClip(project: Project, start: number, partial: Partial<CameraClip> = {}, values: Record<string, Value> = {}): CameraClip {
-  return {
-    ...common,
-    id: newId('c'),
-    kind: 'camera',
-    name: 'Камера',
-    useTarget: true,
-    start,
-    duration: 5,
-    props: makeProps('camera', project, values),
     ...partial,
   }
 }

@@ -174,7 +174,7 @@ export function ValueFields({ d, clip, value, onChange, disabled, showHex, autoE
   }
   if (d.type === 'vec3') {
     const v = value as Vec3
-    const axes = vecAxes(d, clip)
+    const axes = vecAxes(d)
     return (
       <div className="flex items-center gap-1">
         {axes.map((i) => (
@@ -191,7 +191,7 @@ export function ValueFields({ d, clip, value, onChange, disabled, showHex, autoE
             disabled={disabled}
             title={`${(d.letters ?? 'XYZ')[i]} — тяни, чтобы изменить (Shift — быстрее, ⌘ — точнее) · клик — ввести число`}
             onChange={(next) => {
-              if (d.path === 'scale' && clip.scaleLock) return onChange(linkScale(v, i, next, clip.is3D))
+              if (d.path === 'scale' && clip.scaleLock) return onChange(linkScale(v, i, next))
               const out: Vec3 = [...v]
               out[i] = next
               onChange(out)

@@ -65,7 +65,7 @@ function curvesOfProp(prop: GraphProp, mode: GraphMode, next: () => string, axis
   if (typeof p.v === 'number') return [mk([], '', next())]
   const dims = dimsOf(clip, path)
   const letters = def.type === 'color' ? 'RGBA' : (def.letters ?? 'XYZ')
-  let comps = def.type === 'vec3' ? vecAxes(def, clip) : Array.from({ length: dims }, (_, i) => i)
+  let comps = def.type === 'vec3' ? vecAxes(def) : Array.from({ length: dims }, (_, i) => i)
   // Числа, которые не меняются, график только загромождают: у позиции это обычно глубина, у поворота — оси X и Y
   if (def.type === 'vec3' && path !== 'scale') {
     const moving = comps.filter((i) => p.keys.some((k) => (k.v as number[])[i] !== (p.keys[0].v as number[])[i]))

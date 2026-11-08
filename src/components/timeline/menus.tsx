@@ -55,8 +55,6 @@ function soundMenu(c: Clip, assets: Record<string, Asset>): MenuItem[] {
 }
 
 export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Record<string, Asset>, clips: Clip[], selection: string[]): MenuItem[] {
-  // Камера одна и идёт через весь ролик: резать и копировать нечего
-  if (c.kind === 'camera') return [{ label: 'Сбросить камеру', hint: 'Del', icon: <Trash2 size={13} />, danger: true, onClick: () => cuts.deleteClips([c.id], false) }]
   const end = clipEnd(c)
   // Действия над всем выделенным, если клик по одному из выделенных
   const many = selection.includes(c.id) && selection.length > 1 ? selection : [c.id]

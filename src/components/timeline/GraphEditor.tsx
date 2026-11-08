@@ -84,7 +84,7 @@ function shiftValues(clips: Clip[], ids: ReadonlySet<string>, grabbed: GraphCurv
         if (!ids.has(k.id)) return k
         if (typeof k.v === 'number') return { ...k, v: clampTo(k.v + dv, min, max) }
         const v = k.v as number[]
-        if (path === 'scale' && c.scaleLock && comps.length === 1) return { ...k, v: linkScale(v as Vec3, comps[0], clampTo(v[comps[0]] + dv, min, max), c.is3D) }
+        if (path === 'scale' && c.scaleLock && comps.length === 1) return { ...k, v: linkScale(v as Vec3, comps[0], clampTo(v[comps[0]] + dv, min, max)) }
         const out = [...v]
         for (const i of comps) out[i] = clampTo(v[i] + dv, min, max)
         return { ...k, v: out as Value }

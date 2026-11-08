@@ -32,7 +32,6 @@ import {
   Link2,
   Square,
   Unlink,
-  Video,
   Lightbulb,
   Box,
 } from 'lucide-react'
@@ -50,10 +49,10 @@ import { deleteClip, moveClipTime, settleClip, splitAt } from '../lib/cuts'
 import { commitClip, syncClipSubjects } from '../lib/engine'
 import { TimecodeInput } from './ui/TimecodeInput'
 import { deleteCutout, duplicateClip, openCutout, restoreBackground } from '../lib/edit'
-import { ungroupSelection, setPinned } from '../lib/groups'
+import { ungroupSelection } from '../lib/groups'
 import { childLimits, descendants, growParents } from '../lib/tree'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../lib/audio'
-import type { CameraClip, Clip, Color, GroupClip, LightClip, LightType, SourceClip, TextClip, VideoClip, Value } from '../lib/types'
+import type { Clip, Color, GroupClip, LightClip, LightType, SourceClip, TextClip, VideoClip, Value } from '../lib/types'
 import { Button, ColorField, Section, Segmented, Toggle, cx } from './ui/controls'
 import { NumberField, PropLine } from './props/PropControls'
 import { EaseSection } from './props/EaseLibrary'
@@ -190,7 +189,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
   const top = index >= count - 1 && !shared
   const bottom = index <= 0 && !shared
   const icon =
-    clip.kind === 'video' ? <Film size={14} /> : clip.kind === 'image' ? <ImageIcon size={14} /> : clip.kind === 'audio' ? <AudioLines size={14} /> : clip.kind === 'shape' ? <Square size={14} /> : clip.kind === 'group' ? <FolderOpen size={14} /> : clip.kind === 'camera' ? <Video size={14} /> : clip.kind === 'light' ? <Lightbulb size={14} /> : <Type size={14} />
+    clip.kind === 'video' ? <Film size={14} /> : clip.kind === 'image' ? <ImageIcon size={14} /> : clip.kind === 'audio' ? <AudioLines size={14} /> : clip.kind === 'shape' ? <Square size={14} /> : clip.kind === 'group' ? <FolderOpen size={14} /> : clip.kind === 'light' ? <Lightbulb size={14} /> : <Type size={14} />
   return (
     <>
       <div className="flex items-center gap-2 border-b border-line px-4 py-3">
@@ -201,26 +200,22 @@ function ClipInspector({ clip }: { clip: Clip }) {
           className="min-w-0 flex-1 rounded-md bg-transparent px-1 py-0.5 text-[13px] font-semibold outline-none hover:bg-raised focus:bg-raised"
         />
         <div className="flex shrink-0 items-center">
-        {clip.kind !== 'camera' && (
-          <>
-            <IconBtn title="На передний план (⌘⇧])" disabled={top} onClick={() => moveClipTo(clip.id, Infinity)}>
-              <ChevronsUp size={14} />
-            </IconBtn>
-            <IconBtn title="Выше на один слой (⌘])" disabled={top} onClick={() => moveClip(clip.id, 1)}>
-              <ArrowUp size={14} />
-            </IconBtn>
-            <IconBtn title="Ниже на один слой (⌘[)" disabled={bottom} onClick={() => moveClip(clip.id, -1)}>
-              <ArrowDown size={14} />
-            </IconBtn>
-            <IconBtn title="На задний план (⌘⇧[)" disabled={bottom} onClick={() => moveClipTo(clip.id, 0)}>
-              <ChevronsDown size={14} />
-            </IconBtn>
-            <IconBtn title="Дублировать" onClick={() => duplicateClip(clip.id)}>
-              <Copy size={14} />
-            </IconBtn>
-          </>
-        )}
-        <IconBtn title={clip.kind === 'camera' ? 'Сбросить камеру: кадр вернётся к виду по умолчанию (Del)' : 'Удалить клип (Del)'} onClick={() => deleteClip(clip.id, false)} danger>
+        <IconBtn title="На передний план (⌘⇧])" disabled={top} onClick={() => moveClipTo(clip.id, Infinity)}>
+          <ChevronsUp size={14} />
+        </IconBtn>
+        <IconBtn title="Выше на один слой (⌘])" disabled={top} onClick={() => moveClip(clip.id, 1)}>
+          <ArrowUp size={14} />
+        </IconBtn>
+        <IconBtn title="Ниже на один слой (⌘[)" disabled={bottom} onClick={() => moveClip(clip.id, -1)}>
+          <ArrowDown size={14} />
+        </IconBtn>
+        <IconBtn title="На задний план (⌘⇧[)" disabled={bottom} onClick={() => moveClipTo(clip.id, 0)}>
+          <ChevronsDown size={14} />
+        </IconBtn>
+        <IconBtn title="Дублировать" onClick={() => duplicateClip(clip.id)}>
+          <Copy size={14} />
+        </IconBtn>
+        <IconBtn title="Удалить клип (Del)" onClick={() => deleteClip(clip.id, false)} danger>
           <Trash2 size={14} />
         </IconBtn>
         </div>
@@ -244,11 +239,6 @@ function ClipInspector({ clip }: { clip: Clip }) {
           <AudioFields clip={clip} />
         </Section>
       )}
-      {clip.kind === 'camera' && (
-        <Section title="Камера" icon={<Video size={14} />}>
-          <CameraFields clip={clip} />
-        </Section>
-      )}
       {clip.kind === 'light' && (
         <Section title="Свет" icon={<Lightbulb size={14} />}>
           <LightFields clip={clip} />
@@ -257,11 +247,9 @@ function ClipInspector({ clip }: { clip: Clip }) {
       {isObject(clip) && (
         <Section title="Трансформ" icon={<SlidersHorizontal size={14} />}>
           <TransformFields clip={clip} />
-          {/* Для титров поверх пролёта. У содержимого группы закрепление — как у группы */}
-          {!clip.parent && <Toggle checked={!clip.is3D} onChange={(pinned) => setPinned(clip.id, pinned)} label="Закрепить в кадре" hint="Не двигается с камерой и не уходит вглубь: для титров поверх сцены" />}
         </Section>
       )}
-      {isObject(clip) && clip.is3D && lit && (
+      {isObject(clip) && lit && (
         <Section title="Материал" icon={<Box size={14} />}>
           <MaterialFields clip={clip} />
         </Section>
@@ -281,22 +269,9 @@ function ClipInspector({ clip }: { clip: Clip }) {
           <AnimationFields l={clip} />
         </Section>
       )}
-      {clip.kind !== 'camera' && (
-        <Section title="Время" icon={<Clock size={14} />}>
-          <TimingFields l={clip} />
-        </Section>
-      )}
-    </>
-  )
-}
-
-function CameraFields({ clip }: { clip: CameraClip }) {
-  const update = useEditor((s) => s.updateClip)
-  return (
-    <>
-      <Toggle checked={clip.useTarget} onChange={(useTarget) => update(clip.id, { useTarget })} label="Точка цели" hint={clip.useTarget ? 'Камера смотрит на цель, поворот добавляется сверху' : 'Направление задаёт только поворот'} />
-      <PropList clip={clip} section="Камера" />
-      <p className="text-[10.5px] leading-snug text-dim">Камера одна на весь ролик: что она видит, то и пойдёт в экспорт. Слоя, закреплённого в кадре, она не двигает.</p>
+      <Section title="Время" icon={<Clock size={14} />}>
+        <TimingFields l={clip} />
+      </Section>
     </>
   )
 }
@@ -320,7 +295,7 @@ function LightFields({ clip }: { clip: LightClip }) {
       />
       {clip.lightType !== 'ambient' && <Toggle checked={clip.castShadow} onChange={(castShadow) => update(clip.id, { castShadow } as Partial<LightClip>)} label="Тени" />}
       <PropList clip={clip} section="Свет" />
-      <p className="text-[10.5px] leading-snug text-dim">Свет действует на всё, кроме закреплённого в кадре. Глаз на строке выключает источник.</p>
+      <p className="text-[10.5px] leading-snug text-dim">Свет действует на все объекты. Глаз на строке выключает источник.</p>
     </>
   )
 }
@@ -421,7 +396,7 @@ function TransformFields({ clip }: { clip: Clip }) {
       )}
       <PropList clip={clip} section="Трансформ" />
       <p className="text-[10.5px] leading-snug text-dim">
-        Третье число позиции — глубина: больше — дальше от камеры. На холсте: тяни — двигать, уголки — размер, значок в центре — опорная точка (⌥ — без компенсации), ⌘+клик — слой под другим.
+        Третье число позиции — глубина: больше — дальше. На холсте: тяни — двигать, уголки — размер, кольца — поворот, значок в центре — опорная точка (⌥ — без компенсации), ⌘+клик — слой под другим.
       </p>
     </>
   )

@@ -1,4 +1,4 @@
-// Этап 7: размытие в движении. Переключатели, формулы выдержки, нет видимых копий, Hold и края клипа, камера и глубина, эффекты, группа, экспорт, 60 fps.
+// Этап 7: размытие в движении. Переключатели, формулы выдержки, нет видимых копий, Hold и края клипа, глубина, эффекты, группа, экспорт, 60 fps.
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { exportFrame, exportTo, finish, fixtures, hookPng, importFile, log, near, ok, open, OUT, psnrOf, section } from './lib.mjs'
@@ -38,6 +38,12 @@ const keys = (id, path, list) =>
     window.__playback.seek(0)
   }, { id, path, list })
 const none = () => ev(() => window.__editor.getState().select(null))
+/** Положить слой в новую группу. */
+const group = (id) =>
+  ev((id) => {
+    window.__editor.getState().setSelection([id])
+    return window.__groups.groupSelection()
+  }, id)
 const setBlur = (id, on) => ev(({ id, on }) => window.__editor.getState().updateClip(id, { motionBlur: on }), { id, on })
 const project = (p) => ev((p) => window.__editor.getState().setProject(p), p)
 const pixel = (n, x, y) =>
@@ -123,16 +129,11 @@ section('Переключатели: у слоя, у группы, на весь
   ok((await page.locator('[data-shutter="angle"] [data-numfield]').innerText()) === '180°', 'угол затвора: 180° по умолчанию')
   ok((await page.locator('[data-shutter="phase"] [data-numfield]').innerText()) === '−90°', 'фаза затвора: −90° по умолчанию')
   await shot('701-project-panel')
-  // На камере, свете и звуке переключателя нет
-  await ev(() => {
-    const s = window.__editor.getState()
-    window.__nav.addCamera()
-    window.__nav.addLight('ambient')
-    void s
-  })
+  // На свете и звуке переключателя нет
+  await ev(() => window.__nav.addLight('ambient'))
   await page.waitForTimeout(100)
-  const cam = await ev(() => window.__editor.getState().clips.find((x) => x.kind === 'camera').track)
-  ok((await page.locator(`[data-tl-row="t:${cam}"] button[title^="Размытие в движении"]`).count()) === 0, 'у камеры переключателя нет')
+  const lightRow = await ev(() => window.__editor.getState().clips.find((x) => x.kind === 'light').track)
+  ok((await page.locator(`[data-tl-row="t:${lightRow}"] button[title^="Размытие в движении"]`).count()) === 0, 'у света переключателя нет')
   // Переключатель — у активного объекта строки: соседа по строке не трогает
   await reset()
   const first = await shape('Первый', { size: [200, 200, 0] }, { motionBlur: false, duration: 2 })
@@ -310,7 +311,7 @@ section('Нет видимых копий: быстрое движение и в
   const plan = await ev((id) => {
     const s = window.__editor.getState()
     const c = s.clips.find((x) => x.id === id)
-    return window.__mb.blurPlan({ clips: s.clips, clip: c, camera: null, project: s.project, size: s.project, W: 1920, H: 1080, t: 0.5, rect: { x0: -400, y0: -30, x1: 400, y1: 30 }, spatial: true }).keys
+    return window.__mb.blurPlan({ clips: s.clips, clip: c, project: s.project, W: 1920, H: 1080, t: 0.5, rect: { x0: -400, y0: -30, x1: 400, y1: 30 } }).keys
   }, fast)
   ok(plan >= 5, `кривой путь: ключей выдержки ${plan}`)
   const arc2 = await ev(async () => {
@@ -342,7 +343,7 @@ section('Нет видимых копий: быстрое движение и в
     window.__playback.seek(1 + 1e-4)
     window.__keys.writeProp(id, 'position', [1500, 540, 0])
     const st = window.__editor.getState()
-    return window.__mb.blurPlan({ clips: st.clips, clip: st.clips.find((x) => x.id === id), camera: null, project: st.project, size: st.project, W: 1920, H: 1080, t: 0.5, rect: { x0: -100, y0: -100, x1: 100, y1: 100 }, spatial: true }).keys
+    return window.__mb.blurPlan({ clips: st.clips, clip: st.clips.find((x) => x.id === id), project: st.project, W: 1920, H: 1080, t: 0.5, rect: { x0: -100, y0: -100, x1: 100, y1: 100 } }).keys
   })
   ok(easy === 2, `прямая в плоскости: ключей ${easy}`)
 }
@@ -362,7 +363,7 @@ section('Неподвижный лишнего не считает, видео �
   const p = await ev((id) => {
     const s = window.__editor.getState()
     const c = s.clips.find((x) => x.id === id)
-    return window.__mb.blurPlan({ clips: s.clips, clip: c, camera: null, project: s.project, size: s.project, W: 1920, H: 1080, t: 0.5, rect: { x0: -200, y0: -150, x1: 200, y1: 150 }, spatial: true })
+    return window.__mb.blurPlan({ clips: s.clips, clip: c, project: s.project, W: 1920, H: 1080, t: 0.5, rect: { x0: -200, y0: -150, x1: 200, y1: 150 } })
   }, still)
   ok(p === null, 'и никакого плана смаза')
   // Видео стоит: кадры сменяются, а смаза нет
@@ -501,25 +502,24 @@ section('Края клипа и ключи удержания')
   await page.waitForTimeout(100)
   const rr = await row(21, 500, 80)
   ok(rr[1000] === 0 && rr[800] === 0, `смаз не тянется через скачок: между старым и новым местом пусто: ${rr[1000]}, ${rr[800]}`)
-  // Камера с ключом удержания: тоже скачок
+  // Группа с ключом удержания: тоже скачок
   await reset()
   const st = await shape('Сцена', { size: [400, 300, 0], radius: 0, fill: [1, 1, 1, 1], position: [960, 540, 0] })
-  const cam = await ev(() => window.__nav.addCamera())
-  await keys(cam, 'position', [[0, [960, 540, -2667]], [15, [300, 300, -2000]]])
-  await keys(cam, 'target', [[0, [960, 540, 0]], [15, [300, 300, 0]]])
+  const holdGroup = await group(st)
+  await keys(holdGroup, 'position', [[0, [960, 540, 0]], [15, [300, 300, 200]]])
   await ev((id) => {
     const S = window.__editor
     const c = S.getState().clips.find((x) => x.id === id)
-    S.setState({ keySelection: new Set([c.props.position.keys[0].id, c.props.target.keys[0].id]) })
+    S.setState({ keySelection: new Set([c.props.position.keys[0].id]) })
     window.__keys.setKeyType('hold')
     S.setState({ keySelection: new Set(), selection: [] })
-  }, cam)
+  }, holdGroup)
   await page.waitForTimeout(100)
   await setBlur(st, false)
   await snap('camhold', [14, 15])
   await setBlur(st, true)
   await page.waitForTimeout(80)
-  ok((await diff('camhold', [14, 15])).cnt === 0, 'скачок камеры на ключе удержания тоже не смазывается')
+  ok((await diff('camhold', [14, 15])).cnt === 0, 'скачок группы на ключе удержания тоже не смазывается')
   // Непрозрачность интегрируется: стоит на месте, быстро появляется
   await reset()
   const fade = await shape('Появление', { size: [400, 300, 0], radius: 0, fill: [1, 1, 1, 1], position: [960, 540, 0] })
@@ -544,38 +544,22 @@ section('Края клипа и ключи удержания')
 }
 
 // ---------------------------------------------------------------------------------------------
-section('Камера и глубина')
+section('Движение группы и глубина')
 {
   await reset()
-  // Слой стоит, камера едет: смазывается. Закреплённый слой остаётся резким
+  // Слой стоит, едет его группа: смазывается
   const st = await shape('Сцена', { size: [500, 300, 0], radius: 0, fill: [1, 1, 1, 1], position: [700, 540, 0] })
-  const pinned = await shape('Титр', { size: [300, 100, 0], radius: 0, fill: [1, 1, 1, 1], position: [1500, 200, 0] }, { is3D: false })
-  await ev((id) => window.__editor.getState().updateClip(id, { motionBlur: true }), pinned)
-  const cam = await ev(() => window.__nav.addCamera())
-  await keys(cam, 'position', [[0, [460, 540, -2667]], [30, [1460, 540, -2667]]])
-  await keys(cam, 'target', [[0, [460, 540, 0]], [30, [1460, 540, 0]]])
+  const g = await group(st)
+  await keys(g, 'position', [[0, [1200, 540, 0]], [30, [200, 540, 0]]])
   await none()
   await page.waitForTimeout(120)
-  await shot('710-camera-flight')
+  await shot('710-group-motion')
   const r = await row(15, 480, 60)
-  // Камера едет 33,3 пикселя за кадр: смаз ~16,7, слой виден от 700 − 250 − (960 − 960) ...
+  // Группа едет 33,3 пикселя за кадр: смаз ~16,7
   const e = edges(r)
   let softL = 0
   for (let i = e[0] - 30; i < e[0] + 30; i++) if (r[i] > 8 && r[i] < 247) softL++
-  ok(softL >= 12 && softL <= 22, `движение камеры смазывает слой: край шириной ${softL} пикселей при расчётных 17`)
-  const pr = await row(15, 200, 1)
-  const pe = edges(pr, 128).at(-1)
-  let softP = 0
-  for (let i = pe - 6; i < pe + 6; i++) if (pr[i] > 8 && pr[i] < 247) softP++
-  ok(softP <= 1, `закреплённый в кадре слой от камеры не смазывается: переходных пикселей ${softP}`)
-  // Закреплённый с собственным движением: смазывается тем же шейдером
-  await keys(pinned, 'position', [[0, [1200, 200, 0]], [30, [1800, 200, 0]]])
-  await none()
-  await page.waitForTimeout(100)
-  const pr2 = await row(15, 200, 1)
-  let softP2 = 0
-  for (let i = 1200; i < 1800; i++) if (pr2[i] > 8 && pr2[i] < 247) softP2++
-  ok(softP2 >= 12, `закреплённый со своим движением смазан: ${softP2} переходных пикселей`)
+  ok(softL >= 12 && softL <= 22, `движение группы смазывает слой: край шириной ${softL} пикселей при расчётных 17`)
   // Слой приближается: край расходится, центр резче
   await reset()
   const z = await shape('Едет на нас', { size: [600, 400, 0], radius: 0, fill: [1, 1, 1, 1], position: [960, 540, 0] })
@@ -824,13 +808,16 @@ for (const [label, W, H] of [['9x16', 1080, 1920], ['16x9', 1920, 1080], ['1x1',
     window.__playback.seek(0)
     S.getState().addText({ text: 'ПОЛЁТ', duration: 6, motionBlur: true }, { position: [W / 2, H * 0.75, 0] })
     S.getState().addClip(P.newLightClip(S.getState().project, 0, 'ambient', { duration: 6 }, { intensity: 1 }))
-    const c = window.__nav.addCamera()
+    // Движется вся сцена: все плоскости в одной группе
+    S.getState().setSelection(S.getState().clips.filter((c) => c.kind !== 'light').map((c) => c.id))
+    const g = window.__groups.groupSelection()
+    const p0 = window.__anim.vecAt(S.getState().clips.find((c) => c.id === g), 'position', 0, 30)
     const m = Math.max(W, H) * (50 / 36)
     window.__playback.seek(1e-4)
-    k.toggleAnim(c, 'position')
-    k.writeProp(c, 'position', [W / 2 - 300, H / 2, -m])
+    k.toggleAnim(g, 'position')
+    k.writeProp(g, 'position', [p0[0] + 300, p0[1], p0[2]])
     window.__playback.seek(5.9)
-    k.writeProp(c, 'position', [W / 2 + 300, H / 2 + 100, -m * 0.8])
+    k.writeProp(g, 'position', [p0[0] - 300, p0[1] - 100, p0[2] + m * 0.2])
     S.getState().select(null)
     window.__playback.seek(2 + 1e-4)
   }, { W, H })
@@ -942,18 +929,21 @@ section('Пауза и экспорт совпадают до кодирован
     S.getState().addText({ text: 'ПОЛЁТ', duration: 6, motionBlur: true }, { fontSize: 120, position: [640, 540, 0] })
     S.getState().addClip(P.newLightClip(S.getState().project, 0, 'directional', { duration: 6, castShadow: true }, { position: [100, 100, -900], target: [640, 360, 0], intensity: 0.8 }))
     S.getState().addClip(P.newLightClip(S.getState().project, 0, 'ambient', { duration: 6 }, { intensity: 0.4 }))
-    const c = window.__nav.addCamera()
+    // Движется вся сцена: все плоскости в одной группе
+    S.getState().setSelection(S.getState().clips.filter((c) => c.kind !== 'light').map((c) => c.id))
+    const g = window.__groups.groupSelection()
+    const p0 = window.__anim.vecAt(S.getState().clips.find((c) => c.id === g), 'position', 0, 30)
     window.__playback.seek(1e-4)
-    k.toggleAnim(c, 'position')
-    k.writeProp(c, 'position', [340, 360, -1778])
+    k.toggleAnim(g, 'position')
+    k.writeProp(g, 'position', [p0[0] + 300, p0[1], p0[2]])
     window.__playback.seek(5.9)
-    k.writeProp(c, 'position', [940, 460, -1500])
+    k.writeProp(g, 'position', [p0[0] - 300, p0[1] - 100, p0[2] + 278])
     S.getState().select(null)
     window.__playback.seek(2 + 1e-4)
   })
   await page.waitForTimeout(300)
   const dp = await exportVsPause([0, 30, 77, 149])
-  ok(dp.got === 4 && dp.cnt === 0, `свет, тень, эффект, текст, картинка, пролёт: кадров ${dp.got}, отличий ${dp.cnt}, наибольшее ${dp.max}`)
+  ok(dp.got === 4 && dp.cnt === 0, `свет, тень, эффект, текст, картинка, движение сцены: кадров ${dp.got}, отличий ${dp.cnt}, наибольшее ${dp.max}`)
   // Видео: кадр приходит другим путём (VideoSample против <video>), допуск на декодирование
   await reset([1080, 1080], '#20242c')
   await importFile(page, video, 1)
@@ -1011,11 +1001,14 @@ section('Плавное воспроизведение: 60 fps с размыти
       const x = window.__effects.addEffect(t, 'dropShadow')
       k.writeProp(t, `fx:dropShadow:${x}.softness`, 20)
     }
-    const c = window.__nav.addCamera()
+    // И вся сцена едет: все плоскости в одной группе
+    S.getState().setSelection(S.getState().clips.filter((c) => c.kind !== 'light').map((c) => c.id))
+    const g = window.__groups.groupSelection()
+    const p0 = window.__anim.vecAt(S.getState().clips.find((c) => c.id === g), 'position', 0, 30)
     window.__playback.seek(1e-4)
-    k.toggleAnim(c, 'position')
+    k.toggleAnim(g, 'position')
     window.__playback.seek(5.9)
-    k.writeProp(c, 'position', [640, 900, -2200])
+    k.writeProp(g, 'position', [p0[0], p0[1] - 300, p0[2] + 300])
     S.getState().select(null)
     window.__playback.seek(0)
   })
@@ -1050,7 +1043,7 @@ section('Плавное воспроизведение: 60 fps с размыти
   for (let i = 0; i < 3 && !(runs.at(-1)?.fps >= 55); i++) runs.push(await measure())
   const best = runs.reduce((a, b) => (b.fps > a.fps ? b : a))
   log(`  попытки: ${runs.map((x) => x.fps.toFixed(1)).join(', ')} к/с; рендер кадра p50 ${best.p50.toFixed(1)} мс, p95 ${best.p95.toFixed(1)} мс`)
-  ok(best.fps >= 55, `60 fps: 9 слоёв со смазом, пролёт камеры: ${best.fps.toFixed(1)}`)
+  ok(best.fps >= 55, `60 fps: 9 слоёв со смазом, движение сцены: ${best.fps.toFixed(1)}`)
   await ev(() => window.__editor.getState().setProject({ fps: 30 }))
 }
 

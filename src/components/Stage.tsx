@@ -14,8 +14,8 @@ import { navOrbit, navPan, navZoom, setViewport } from '../lib/nav'
 import { isObject } from '../lib/props'
 import { rayAt, rayPlane, toScreen, v3, worldPerPixel, type CamPose } from '../lib/space'
 import { FIT_VIEW, PIXELATED_FROM, fitScale, frameBox, markHandUsed, panStage, scalePercent, scrollStage, setStageHover, setStageWindow, zoomStageAt } from '../lib/stageView'
-import { applyAffine, applyDir, applyMat4, invMat4, invertAffine, invertPoint, parentMat4, parentWorld, type Affine, type Mat4 } from '../lib/transform'
-import { ancestors, effectiveLocked, isSpatial } from '../lib/tree'
+import { applyDir, applyMat4, invMat4, parentMat4, type Mat4 } from '../lib/transform'
+import { ancestors, effectiveLocked } from '../lib/tree'
 import type { Clip, Vec3 } from '../lib/types'
 import { Gizmo } from './stage/Gizmo'
 import { cx } from './ui/controls'
@@ -62,15 +62,13 @@ function pickLevel(hit: ClipBox, clips: Clip[], selection: string[]) {
   return chain[Math.min(level, chain.length - 1)]
 }
 
-/** Что едет при перетаскивании: позиция каждого объекта и обратная матрица его родителя. */
+/** Что едет при перетаскивании: объект двигается в плоскости экрана на своей глубине. */
 interface MoveItem {
   id: string
-  o: Vec3
-  inv: Affine
   /** Мировое положение опорной точки в начале */
-  w: [number, number]
-  /** Слой в пространстве: двигается в плоскости экрана на своей глубине */
-  spatial?: { w3: Vec3; inv: Mat4 }
+  w3: Vec3
+  /** Обратная матрица родителя */
+  inv: Mat4
 }
 
 type Drag =
@@ -81,7 +79,7 @@ type Drag =
   /** Рамка с пустого места */
   | { kind: 'band'; x0: number; y0: number; base: string[]; moved: boolean }
 
-/** Попадание по плоскости 3D-слоя: глубина или null. */
+/** Попадание по плоскости слоя: глубина или null. */
 function spatialHit(b: ClipBox, pose: CamPose, size: { width: number; height: number }, x: number, y: number, marginPx: number) {
   const inv = invMat4(b.m4)
   if (!inv) return null
@@ -115,6 +113,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   const free = useEditor((s) => s.space.mode === 'free')
   const view = useEditor((s) => s.stageView)
   const hand = useEditor((s) => s.stageHand)
+  const playing = useEditor((s) => s.playing)
   const [panning, setPanning] = useState(false)
   const [boxes, setBoxes] = useState<ClipBox[]>([])
   const [viewInfo, setViewInfo] = useState<ViewInfo | null>(null)
@@ -303,6 +302,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   /** Все слои под точкой (пиксели проекта) — сверху вниз. Рамки групп и заблокированные не отвечают. Внутри 3D-сцены — ближайшая. */
   const hits = (x: number, y: number) => {
     const clips = useEditor.getState().clips
+    if (!viewInfo) return []
     const margin = 6 * unit
     const out: ClipBox[] = []
     let run: { b: ClipBox; depth: number }[] = []
@@ -317,24 +317,13 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       if (b.group) continue
       const c = clips.find((k) => k.id === b.id)
       if (!c || effectiveLocked(clips, c)) continue
-      if (b.spatial && viewInfo) {
-        const depth = spatialHit(b, viewInfo.pose, size, x, y, margin)
-        if (depth === null) continue
-        if (b.batch !== runBatch) {
-          flush()
-          runBatch = b.batch
-        }
-        run.push({ b, depth })
-        continue
+      const depth = spatialHit(b, viewInfo.pose, size, x, y, margin)
+      if (depth === null) continue
+      if (b.batch !== runBatch) {
+        flush()
+        runBatch = b.batch
       }
-      flush()
-      runBatch = -2
-      const p = invertPoint(b.m, x, y)
-      if (!p) continue
-      // Запас считается в экранных пикселях: по осям слоя с учётом масштаба
-      const mx = margin / Math.max(1e-6, Math.hypot(b.m[0], b.m[1]))
-      const my = margin / Math.max(1e-6, Math.hypot(b.m[2], b.m[3]))
-      if (p[0] >= b.x0 - mx && p[0] <= b.x1 + mx && p[1] >= b.y0 - my && p[1] <= b.y1 + my) out.push(b)
+      run.push({ b, depth })
     }
     flush()
     return out
@@ -350,17 +339,10 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       const c = s.clips.find((x) => x.id === id)
       if (!c || !c.props.position || effectiveLocked(s.clips, c) || ancestors(s.clips, c).some((a) => set.has(a.id))) continue
       const o = current<Vec3>(c, 'position')
-      if (isSpatial(s.clips, c)) {
-        const pm = parentMat4(s.clips, c, s.time, f)
-        const inv4 = invMat4(pm)
-        if (!inv4) continue
-        out.push({ id, o, inv: [1, 0, 0, 1, 0, 0], w: [0, 0], spatial: { w3: applyMat4(pm, o[0], o[1], c.is3D ? o[2] : 0), inv: inv4 } })
-        continue
-      }
-      const pw = parentWorld(s.clips, c, s.time, f)
-      const inv = invertAffine(pw)
+      const pm = parentMat4(s.clips, c, s.time, f)
+      const inv = invMat4(pm)
       if (!inv) continue
-      out.push({ id, o, inv, w: applyAffine(pw, o[0], o[1]) })
+      out.push({ id, w3: applyMat4(pm, o[0], o[1], o[2]), inv })
     }
     return out
   }
@@ -385,7 +367,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
 
   const pathView = () => {
     const v = viewRef.current
-    return v ? { pose: v.pose, project: size, flat: v.flat, through: v.flat ? v.camera?.id : undefined } : undefined
+    return v ? { pose: v.pose, project: size } : null
   }
 
   /** ⌘ + клик по траектории выделенного слоя — новый ключ на этом кадре; анимация не меняется. */
@@ -393,9 +375,11 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     const s = useEditor.getState()
     const f = s.project.fps || 30
     const paths: PathGeometry[] = []
+    const view = pathView()
+    if (!view) return false
     for (const id of s.selection) {
       const c = s.clips.find((x) => x.id === id)
-      const g = c && buildPath(s.clips, c, f, s.keySelection, pathView())
+      const g = c && buildPath(s.clips, c, f, s.keySelection, view)
       if (g) paths.push(g)
     }
     const { x, y } = toProject(e)
@@ -453,10 +437,10 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     const s = useEditor.getState()
     const clip = s.clips.find((c) => c.id === id)
     if (!clip) return
-    // Масштаб идёт вокруг опорной точки: на экране она там, где позиция (с учётом групп и камеры)
+    // Масштаб идёт вокруг опорной точки
+    const w = boxes.find((b) => b.id === id)?.pivot
+    if (!w) return
     const r = stageRef.current!.getBoundingClientRect()
-    const pos = current<Vec3>(clip, 'position')
-    const w = boxes.find((b) => b.id === id)?.pivot ?? applyAffine(parentWorld(s.clips, clip, s.time, s.project.fps || 30), pos[0], pos[1])
     const cx = r.left + (w[0] / project.width) * r.width
     const cy = r.top + (w[1] / project.height) * r.height
     drag.current = { kind: 'scale', id, cx, cy, d0: Math.hypot(e.clientX - cx, e.clientY - cy), s0: current(clip, 'scale') }
@@ -476,8 +460,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       // Не ноль и не бесконечность: иначе слой не поймать мышью
       const big = Math.max(Math.abs(d.s0[0]), Math.abs(d.s0[1]), 1e-6)
       const f = Math.max(0.05 / big, Math.min(8 / big, k))
-      const is3D = useEditor.getState().clips.find((c) => c.id === (d as { id: string }).id)?.is3D
-      writeProp(d.id, 'scale', [d.s0[0] * f, d.s0[1] * f, is3D ? d.s0[2] * f : d.s0[2]])
+      writeProp(d.id, 'scale', [d.s0[0] * f, d.s0[1] * f, d.s0[2] * f])
       return
     }
     const { x: px, y: py } = toProject(e)
@@ -511,9 +494,10 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     let dy = py - d.sy
     const main = d.items[d.items.length - 1]
     const pose = viewRef.current?.pose
+    if (!pose) return
     // Прилипание к центру кадра — там, где слой виден в кадре
     if (!free) {
-      const at = main.spatial && pose ? toScreen(pose, main.spatial.w3, project) : { x: main.w[0], y: main.w[1] }
+      const at = toScreen(pose, main.w3, project)
       const vx = at.x + dx
       const vy = at.y + dy
       const v = Math.abs(vx - project.width / 2) < Math.min(SNAP * project.width, SNAP_SCREEN * unit)
@@ -523,22 +507,12 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       setGuides({ v, h })
     }
     for (const it of d.items) {
-      if (it.spatial && pose) {
-        // В пространстве — в плоскости экрана на глубине слоя: точка под указателем остаётся под указателем
-        const a = rayPlane(rayAt(pose, d.sx, d.sy, size), it.spatial.w3, pose.forward)
-        const b = rayPlane(rayAt(pose, d.sx + dx, d.sy + dy, size), it.spatial.w3, pose.forward)
-        if (!a || !b) continue
-        const w = v3.add(it.spatial.w3, v3.sub(b, a))
-        const l = applyMat4(it.spatial.inv, w[0], w[1], w[2])
-        const c = useEditor.getState().clips.find((x) => x.id === it.id)
-        writeProp(it.id, 'position', [l[0], l[1], c?.is3D ? l[2] : it.o[2]])
-        continue
-      }
-      const wx = it.w[0] + dx
-      const wy = it.w[1] + dy
-      // В координатах родителя: на холсте объект там, где указатель
-      const l = applyAffine(it.inv, wx, wy)
-      writeProp(it.id, 'position', [l[0], l[1], it.o[2]])
+      // В плоскости экрана на глубине слоя: точка под указателем остаётся под указателем
+      const a = rayPlane(rayAt(pose, d.sx, d.sy, size), it.w3, pose.forward)
+      const b = rayPlane(rayAt(pose, d.sx + dx, d.sy + dy, size), it.w3, pose.forward)
+      if (!a || !b) continue
+      const w = v3.add(it.w3, v3.sub(b, a))
+      writeProp(it.id, 'position', applyMat4(it.inv, w[0], w[1], w[2]))
     }
   }
 
@@ -595,13 +569,14 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   const hasObjects = () => useEditor.getState().clips.some(isObject)
 
   /**
-   * ⌥ + тянуть — орбита, ⌥⇧ или средняя кнопка — панорама, ⌥ + правая кнопка — приближение. Опорная точка и путь важнее: у них ⌥ своё.
-   * В виде «Камера» средняя кнопка и Пробел + тянуть двигают сам холст; когда ведём камеру, жесты по-прежнему её.
+   * В виде «Камера» средняя кнопка и Пробел + тянуть двигают сам холст, остальное — обычная работа со слоем.
+   * В свободном виде ⌥ + тянуть — орбита, ⌥⇧ или средняя кнопка — панорама, ⌥ + правая кнопка — приближение. Опорная точка и путь важнее: у них ⌥ своё.
    */
   const onNavDown = (e: RPointerEvent<HTMLDivElement>) => {
     if (!hasObjects()) return
     const s = useEditor.getState()
-    if (s.space.mode === 'frame' && !s.driveCamera && (e.button === 1 || (e.button === 0 && s.stageHand))) {
+    if (s.space.mode === 'frame') {
+      if (e.button !== 1 && !(e.button === 0 && s.stageHand)) return
       e.preventDefault()
       e.stopPropagation()
       e.currentTarget.setPointerCapture(e.pointerId)
@@ -643,7 +618,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   }
 
   // Трекпад. Камера: щипок и ⌘ + колесо — масштаб холста к точке под курсором, два пальца — сдвиг, когда кадр больше окна.
-  // Свободный вид и «Вести камеру»: два пальца — орбита, Shift — панорама, щипок — приближение
+  // Свободный вид: два пальца — орбита, Shift — панорама, щипок — приближение
   useEffect(() => {
     const el = wrapRef.current
     if (!el) return
@@ -652,7 +627,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       if (e.ctrlKey || e.metaKey) e.preventDefault()
       if (!hasObjects()) return
       const s = useEditor.getState()
-      if (s.space.mode === 'frame' && !s.driveCamera) {
+      if (s.space.mode === 'frame') {
         e.preventDefault()
         const line = e.deltaMode === 1 ? 16 : 1
         // Щипок приходит с ctrl и мелкими шагами, колесо мыши с ⌘ — крупными
@@ -683,6 +658,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   })
   const single = frames.length === 1 && selection.length === 1 ? frames[0] : null
   const qc = single ? [(single.quad[0][0] + single.quad[2][0]) / 2, (single.quad[0][1] + single.quad[2][1]) / 2] : [0, 0]
+  const stagePass = { down: onSelectionDown, move: onPointerMove, up: onPointerUp, click: clickTop, dive }
 
   return (
     <div
@@ -731,32 +707,36 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
                 <title>Тяни — двигать выбранный слой · клик — выбрать верхний под курсором · уголки — размер · ⌘+клик — слой под ним · двойной клик — внутрь группы</title>
               </polygon>
             ))}
-            {/* Уголки — размер. Со стороны размер не задают: для этого панель и строка свойства */}
-            {single &&
-              !free &&
-              single.quad.map(([x, y], i) => (
-                <rect
-                  key={i}
-                  data-selection-handle={i}
-                  x={x - 6}
-                  y={y - 6}
-                  width={12}
-                  height={12}
-                  rx={2}
-                  fill="#fff"
-                  stroke="var(--color-accent)"
-                  pointerEvents="all"
-                  style={{ cursor: cornerCursor(qc[0], qc[1], x, y) }}
-                  onPointerDown={(e) => onHandleDown(e, single.id)}
-                  {...moveHandlers}
-                />
-              ))}
           </svg>
         )}
-        <MotionOverlay boxes={boxes} k={k} unit={unit} toProject={toProject} pass={{ down: onSelectionDown, move: onPointerMove, up: onPointerUp, click: clickTop, dive }} view={viewInfo ? { pose: viewInfo.pose, project: size, flat: viewInfo.flat, through: viewInfo.flat ? viewInfo.camera?.id : undefined } : null} />
+        {/* В виде «Камера» — обычная рамка, как в монтажках, и тонкие кольца. Порядок снизу вверх: рамка, кольца, уголки, опорная точка и путь */}
+        {viewInfo && !free && single && !playing && <Gizmo rings pose={viewInfo.pose} k={k} unit={unit} size={size} toProject={toProject} pass={stagePass} />}
+        {/* Уголки — размер. Со стороны размер не задают: для этого панель и строка свойства */}
+        {single && !free && (
+          <svg className="pointer-events-none absolute inset-0 touch-none overflow-visible" width={stage.w} height={stage.h}>
+            {single.quad.map(([x, y], i) => (
+              <rect
+                key={i}
+                data-selection-handle={i}
+                x={x - 6}
+                y={y - 6}
+                width={12}
+                height={12}
+                rx={2}
+                fill="#fff"
+                stroke="var(--color-accent)"
+                pointerEvents="all"
+                style={{ cursor: cornerCursor(qc[0], qc[1], x, y) }}
+                onPointerDown={(e) => onHandleDown(e, single.id)}
+                {...moveHandlers}
+              />
+            ))}
+          </svg>
+        )}
+        <MotionOverlay boxes={boxes} k={k} unit={unit} toProject={toProject} pass={stagePass} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} />
         {viewInfo && <SceneOverlay view={viewInfo} k={k} width={stage.w} height={stage.h} toProject={toProject} />}
-        {/* В виде «Камера» — обычная рамка, как в монтажках. Стрелки и кольца — со стороны */}
-        {viewInfo && free && <Gizmo pose={viewInfo.pose} k={k} unit={unit} size={size} toProject={toProject} pass={{ down: onSelectionDown, move: onPointerMove, up: onPointerUp, click: clickTop, dive }} />}
+        {/* Со стороны — стрелки и кольца */}
+        {viewInfo && free && <Gizmo pose={viewInfo.pose} k={k} unit={unit} size={size} toProject={toProject} pass={stagePass} />}
         </div>
         {band && (
           <div

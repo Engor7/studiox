@@ -1,4 +1,4 @@
-// Этап 5: пространство. Любой слой сразу можно вращать и двигать вглубь, камера одна, виды — «Камера» и «Свободный»,
+// Этап 5: пространство. Любой слой сразу можно вращать и двигать вглубь, камера одна и статична, виды — «Камера» и «Свободный»,
 // в свободном виде один манипулятор (стрелки и кольца), свет и тени. Тестовая сцена собирается только мышью.
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
@@ -14,7 +14,7 @@ const settle = () => page.waitForTimeout(340)
 const reset = (size = [1920, 1080]) =>
   ev((size) => {
     const S = window.__editor
-    S.setState({ clips: [], subjects: [], rowView: {}, selection: [], keySelection: new Set(), graphOpen: false, graphFocus: null, range: null, driveCamera: false, gizmoSpace: 'local', showGuides: true, space: { ...S.getState().space, mode: 'frame', orbitSet: false } })
+    S.setState({ clips: [], subjects: [], rowView: {}, selection: [], keySelection: new Set(), graphOpen: false, graphFocus: null, range: null, gizmoSpace: 'local', showGuides: true, space: { ...S.getState().space, mode: 'frame', orbitSet: false } })
     S.getState().setProject({ width: size[0], height: size[1], fps: 30 })
     window.__keys.clearKeyClipboard()
     window.__playback.seek(0)
@@ -33,13 +33,6 @@ const light = (type, vals = {}, extra = {}) =>
     S.getState().addClip(window.__project.newLightClip(S.getState().project, 0, type, { duration: 6, ...extra }, vals))
     return S.getState().selection.at(-1)
   }, { type, vals, extra })
-const camera = (vals = {}) =>
-  ev((vals) => {
-    const id = window.__nav.addCamera()
-    for (const path in vals) window.__keys.writeProp(id, path, vals[path])
-    return id
-  }, vals)
-
 const seek = async (f) => {
   await ev((f) => window.__playback.seek(f / 30 + 1e-4), f)
   await page.waitForTimeout(90)
@@ -144,7 +137,7 @@ const pivot = (id, f = 0) =>
     const s = window.__editor.getState()
     const c = s.clips.find((x) => x.id === id)
     const p = window.__anim.vecAt(c, 'position', f / 30 + 1e-6, 30)
-    return window.__transform.applyMat4(window.__transform.parentMat4(s.clips, c, f / 30 + 1e-6, 30), p[0], p[1], c.is3D ? p[2] : 0)
+    return window.__transform.applyMat4(window.__transform.parentMat4(s.clips, c, f / 30 + 1e-6, 30), p[0], p[1], p[2])
   }, { id, f })
 const viewBtn = (m) => page.locator(`[data-view-btn="${m}"]`)
 const views = async (m) => {
@@ -175,7 +168,7 @@ const CUT_MATTE = { temporal: 0, refine: false, refineRadius: 5, refineDetail: 0
 
 // ---------------------------------------------------------------------------------------------
 for (const [label, W, H] of [['9x16', 1080, 1920], ['16x9', 1920, 1080], ['1x1', 1080, 1080]]) {
-  section(`Новый слой в пространстве выглядит как плоский: ${label} (видео, вырез, картинка, текст, фигура)`)
+  section(`Новый слой сразу в пространстве: ${label} (видео, вырез, картинка, текст, фигура)`)
   await reset([W, H])
   await importFile(page, video, 1)
   await page.waitForTimeout(400)
@@ -211,15 +204,12 @@ for (const [label, W, H] of [['9x16', 1080, 1920], ['16x9', 1920, 1080], ['1x1',
     S.getState().select(null)
   }, { W, H, CUT_MATTE })
   await page.waitForTimeout(500)
-  ok(await ev(() => window.__editor.getState().clips.every((c) => c.is3D)), 'все новые слои сразу в пространстве: переключателя нет')
   await snap('z0', [0, 15, 44])
-  // Те же слои, закреплённые в кадре, идут плоским путём рендера: картинка должна совпасть
-  await ev(() => window.__editor.setState((x) => ({ clips: x.clips.map((c) => ({ ...c, is3D: false })) })))
   await page.waitForTimeout(120)
   const d = await diff('z0', [0, 15, 44])
-  const bytes = W * H * 4 * 3
-  ok(d.max <= 1 && d.cnt < bytes * 0.0005, `Z = 0 и 100% — как плоский слой: отличий ${d.cnt} байт из ${bytes}, наибольшее ${d.max} уровень`)
-  await ev(() => window.__editor.setState((x) => ({ clips: x.clips.map((c) => ({ ...c, is3D: true })) })))
+  ok(d.cnt === 0, `кадр повторяется до байта: отличий ${d.cnt}`)
+  const px = await pixel(15, W * 0.7, H * 0.25)
+  ok(px[0] > px[1] && px[0] > px[2], `фигура там, где задана: ${px.slice(0, 3)}`)
   await seek(15)
   await shot(`500-z0-${label}`)
   await ev(() => window.__editor.setState({ subjects: [] }))
@@ -305,7 +295,7 @@ section('Панель справа: видов два, над холстом н�
   ok(wide.width > tall.width * 1.5, `в свободном виде холст занимает всё место, даже при 9:16: ${tall.width.toFixed(0)} → ${wide.width.toFixed(0)} px`)
   void stageCam
   await shot('502-free-9x16')
-  // Кадр на месте: ⌥ из камеры начинается с той же картинки, масштаб тот же
+  // Кадр на месте, масштаб тот же
   const size = await ev(() => window.__comp.view.size)
   ok(size.width > 1080 && near(size.height / wide.height, 1920 / tall.height, 0.02), `окно свободного вида — в том же масштабе, что и кадр: ${size.width.toFixed(0)}×${size.height.toFixed(0)}`)
   await page.keyboard.press('Backquote')
@@ -321,7 +311,7 @@ section('Панель справа: видов два, над холстом н�
 }
 
 // ---------------------------------------------------------------------------------------------
-section('Сцена только мышью: слои, группа, свет и пролёт камеры, без ввода чисел')
+section('Сцена только мышью: слои, группа, свет и ключи, без ввода чисел')
 await reset()
 {
   // Слои — кнопками на панели таймлайна. Включать ничего не нужно
@@ -334,14 +324,14 @@ await reset()
   await page.locator('button[title^="Текст"]').click()
   await page.waitForTimeout(120)
   const title = await ev(() => window.__editor.getState().selection.at(-1))
-  // В камере — обычная рамка, как в монтажках
-  ok((await page.locator('[data-gizmo-root]').count()) === 0, 'в виде «Камера» манипулятора нет: обычная рамка')
+  // В камере — обычная рамка, как в монтажках, и тонкие кольца поворота
+  ok((await page.locator('[data-gizmo^="rotate"]').count()) === 3 && (await page.locator('[data-gizmo^="move"]').count()) === 0, 'в виде «Камера» только кольца, стрелок нет')
   ok((await page.locator('[data-selection-handle]').count()) === 4, 'и уголки размера')
   // Свободный вид: первый раз — общий план
   const before = await ev(() => JSON.stringify(window.__editor.getState().clips))
   await views('free')
   const stageBox = await page.locator('[data-stage-input]').boundingBox()
-  for (const sel of ['[data-camera-eye]', '[data-camera-target]', '[data-frame-rect]']) {
+  for (const sel of ['[data-camera-eye]', '[data-frame-rect]']) {
     const b = await page.locator(sel).boundingBox()
     ok(!!b && b.x >= stageBox.x && b.y >= stageBox.y && b.x + b.width <= stageBox.x + stageBox.width && b.y + b.height <= stageBox.y + stageBox.height, `общий план: ${sel} целиком в окне`)
   }
@@ -552,79 +542,43 @@ await reset()
   await page.waitForTimeout(120)
   ok((await mode()) === 'frame', '` — обратно в камеру')
 
-  // «Вести камеру»: кнопка создаёт камеру с теми же параметрами, кадр не прыгает
-  await snap('nocam', [0])
-  await viewBtn('drive').click()
-  await page.waitForTimeout(150)
-  const camId = await ev(() => window.__editor.getState().clips.find((c) => c.kind === 'camera')?.id)
-  ok(!!camId, '«Вести камеру» создала камеру')
-  ok((await ev(() => window.__editor.getState().driveCamera)) === true, 'и включена')
-  const dd = await diff('nocam', [0])
-  ok(dd.cnt === 0, `новая камера: кадр не прыгнул: отличий ${dd.cnt}`)
-  await select(camId)
+  // Ключи группы мышью: секундомер, плейхед на линейке, перетаскивание за рамку. Обычная рамка в камере двигает и с кольцами
+  await select(group)
   await page.locator('aside [data-prop="position"] button[title*="анимацию"]').first().click()
-  await page.locator('aside [data-prop="target"] button[title*="анимацию"]').first().click()
   await page.waitForTimeout(100)
-  c1 = await clip(camId)
-  ok(c1.props.position.keys.length === 1 && c1.props.target.keys.length === 1, 'секундомеры камеры включены')
+  c1 = await clip(group)
+  ok(c1.props.position.keys.length === 1, 'секундомер группы включён')
   await settle()
+  // Берём рядом с опорной точкой: там не значок и не кольцо, а сама рамка
+  const grabAt = async () => {
+    const a = await page.locator('[data-anchor]').first().boundingBox()
+    return { x: a.x + a.width / 2 + 24, y: a.y + a.height / 2 + 24 }
+  }
   await clickRuler(1.5)
-  const r1 = await page.locator('[data-stage-input]').boundingBox()
-  await drag(r1.x + 60, r1.y + 60, r1.x + 200, r1.y + 90, { mods: ['Alt'] })
+  let gg = await grabAt()
+  await drag(gg.x, gg.y, gg.x + 90, gg.y + 30)
   await settle()
   await clickRuler(2.9)
-  await drag(r1.x + 300, r1.y + 80, r1.x + 180, r1.y + 40, { mods: ['Alt'] })
+  gg = await grabAt()
+  await drag(gg.x, gg.y, gg.x - 70, gg.y - 40)
   await settle()
-  const beforePan = await clip(camId)
-  await drag(r1.x + 100, r1.y + 100, r1.x + 150, r1.y + 100, { mods: ['Alt', 'Shift'] })
-  await settle()
-  c1 = await clip(camId)
-  ok((await mode()) === 'frame', 'вид остаётся «Камера»: движется камера, а не вид')
-  ok(c1.props.position.keys.length === 3, `навигация поставила ключи камеры: ${c1.props.position.keys.map((k) => k.f)}`)
-  ok(c1.props.target.keys.length === 2, `панорама двигает и цель: ${c1.props.target.keys.map((k) => k.f)}`)
-  await shot('528-mouse-drive')
-  await page.keyboard.press('Meta+KeyZ')
-  await page.waitForTimeout(80)
-  const undone = await clip(camId)
-  ok(JSON.stringify(undone.props.position) === JSON.stringify(beforePan.props.position) && JSON.stringify(undone.props.target) === JSON.stringify(beforePan.props.target), 'движение камеры — через историю: ⌘Z возвращает один жест')
-  await page.keyboard.press('Meta+Shift+KeyZ')
-  await page.waitForTimeout(80)
-  ok(JSON.stringify((await clip(camId)).props.position) === JSON.stringify(c1.props.position), '⇧⌘Z возвращает его')
-  await settle()
-  ok((await page.locator(`[data-path="${camId}"]`).count()) === 0, 'камера, через которую смотрим: её пути на холсте нет')
-  await viewBtn('drive').click()
-  // В свободном виде у камеры видны значок, линия, траектория
-  await views('free')
-  await page.keyboard.press('KeyF')
-  await ev((id) => window.__editor.getState().select(null), camId)
-  await page.waitForTimeout(100)
-  await page.keyboard.press('KeyF')
-  await select(camId)
-  await page.waitForTimeout(150)
-  await shot('528-camera-in-free')
-  ok((await page.locator(`[data-camera-eye="${camId}"]`).count()) === 1, 'в свободном виде виден значок камеры')
-  ok((await page.locator(`[data-path="${camId}"]`).count()) === 1, 'и её траектория')
-  ok((await page.locator('[data-frame-rect]').count()) === 1, 'и рамка кадра')
-  ok((await page.locator(`[data-camera-target="${camId}"]`).count()) === 1, 'и точка цели')
-  await page.keyboard.press('Backquote')
-  await page.waitForTimeout(120)
-  // Плавный пролёт: кривые времени
+  c1 = await clip(group)
+  ok(c1.props.position.keys.length === 3, `перетаскивание поставило ключи: ${c1.props.position.keys.map((k) => k.f)}`)
+  ok((await mode()) === 'frame', 'вид остаётся «Камера»')
+  await shot('528-mouse-keys')
+  // Плавно: кривые времени
   await ev((id) => {
     const S = window.__editor
     const c = S.getState().clips.find((x) => x.id === id)
-    S.setState({ keySelection: new Set([...c.props.position.keys, ...c.props.target.keys].map((k) => k.id)) })
+    S.setState({ keySelection: new Set(c.props.position.keys.map((k) => k.id)) })
     window.__keys.setKeyType('smooth')
     S.setState({ keySelection: new Set() })
     S.getState().select(null)
-  }, camId)
-  await seek(0)
-  await shot('529-flight-0')
+  }, group)
   await seek(45)
-  await shot('529-flight-45')
-  await seek(87)
-  await shot('529-flight-87')
-  // Пролёт: сверка превью и экспорта
-  const file = await exportTo(page, 'stage5-flight')
+  await shot('529-motion-45')
+  // Сверка превью и экспорта
+  const file = await exportTo(page, 'stage5-motion')
   let worst = Infinity
   let at = -1
   const shift = []
@@ -644,235 +598,8 @@ await reset()
       shift.push([n, p, psnrOf(a, q)])
     }
   }
-  ok(worst >= 36, `пролёт камеры: превью = экспорт: худший кадр ${at}, PSNR ${worst.toFixed(1)} дБ`)
+  ok(worst >= 36, `движение группы: превью = экспорт: худший кадр ${at}, PSNR ${worst.toFixed(1)} дБ`)
   for (const [n, same, other] of shift) ok(same > other + 1, `кадр ${n} не сдвинут: ${same.toFixed(1)} против ${other.toFixed(1)} дБ у соседнего`)
-}
-
-// ---------------------------------------------------------------------------------------------
-section('Камера одна на весь ролик')
-{
-  await reset()
-  const a = await shape('Плоскость', { size: [800, 500, 0], fill: [0.2, 0.7, 0.3, 1], position: [960, 540, 0] }, { duration: 6 })
-  await ev(() => window.__editor.getState().addText({ text: 'Титр', duration: 6 }, { fontSize: 90, position: [960, 950, 0] }))
-  const titleId = await ev(() => window.__editor.getState().selection.at(-1))
-  await ev(() => window.__editor.getState().select(null))
-  await page.waitForTimeout(150)
-  await snap('c0', [0])
-  const camBtn = page.locator('button[title^="Камера"]')
-  await camBtn.click()
-  await page.waitForTimeout(100)
-  const cam = await ev(() => window.__editor.getState().selection.at(-1))
-  ok((await clip(cam)).kind === 'camera' && (await diff('c0', [0])).cnt === 0, 'кнопка: камера появилась, кадр не сдвинулся')
-  await ev(() => window.__editor.getState().select(null))
-  await camBtn.click()
-  await page.waitForTimeout(100)
-  ok((await ev(() => window.__editor.getState().clips.filter((c) => c.kind === 'camera').length)) === 1 && (await ev(() => window.__editor.getState().selection.at(-1))) === cam, 'второй раз кнопка выделяет ту же камеру: она одна')
-  await shot('530-camera-row')
-  // Строка камеры всегда сверху, через весь ролик, без краёв обрезки
-  ok(await ev(() => window.__editor.getState().clips.at(-1).kind === 'camera'), 'строка камеры — верхняя')
-  await shape('Новый слой', { size: [200, 200, 0], position: [200, 200, 0] }, { duration: 8 })
-  await page.waitForTimeout(100)
-  const ends = await ev((id) => {
-    const s = window.__editor.getState()
-    const c = s.clips.find((x) => x.id === id)
-    return { last: s.clips.at(-1).kind, start: c.start, duration: c.duration, project: window.__project.projectDuration(s.clips) }
-  }, cam)
-  ok(ends.last === 'camera', 'и новый слой встаёт под ней')
-  ok(ends.start === 0 && near(ends.duration, ends.project, 1e-6) && near(ends.project, 8, 1e-6), `камера идёт через весь ролик и его не удлиняет: ${ends.duration} с`)
-  await ev((id) => window.__editor.getState().select(id), cam)
-  await page.waitForTimeout(100)
-  ok((await page.locator('aside :text("Время")').count()) === 0, 'в инспекторе камеры нет раздела времени')
-  const camBar = await rowClip(cam)
-  await drag(camBar.x, camBar.y, camBar.x + 120, camBar.y)
-  ok((await clip(cam)).start === 0, 'клип камеры не двигается')
-  // Монтаж камеру не трогает
-  await select(cam)
-  const count = () => ev(() => window.__editor.getState().clips.filter((c) => c.kind === 'camera').length)
-  await page.keyboard.press('Meta+KeyD')
-  await page.waitForTimeout(60)
-  ok((await count()) === 1, '⌘D: второй камеры нет')
-  await ev(() => window.__cuts.copySelection())
-  await ev(() => window.__cuts.paste())
-  await page.waitForTimeout(60)
-  ok((await count()) === 1, '⌘C ⌘V: второй камеры нет')
-  await seek(30)
-  await select(cam)
-  const nBefore = await ev(() => window.__editor.getState().clips.length)
-  await page.keyboard.press('Meta+KeyB')
-  await page.waitForTimeout(80)
-  ok((await count()) === 1 && (await ev(() => window.__editor.getState().clips.length)) > nBefore, '⌘B с выделенной камерой режет слои, а не её')
-  await ev(() => window.__editor.setState((x) => ({ selection: [] })))
-  // Камера снимает до самого конца, а титр с ней едет — пока его не закрепили
-  await ev((id) => window.__keys.writeProp(id, 'position', [960, 540, -5000]), cam)
-  await page.waitForTimeout(80)
-  await ev(() => window.__playback.seek(8))
-  await page.waitForTimeout(150)
-  ok(await ev((id) => window.__comp.view.camera?.id === id, cam), 'на последнем кадре камера та же')
-  await seek(0)
-  const pts = await ev(({ a }) => {
-    const s = window.__editor.getState()
-    const c = s.clips.find((x) => x.id === a)
-    void c
-    const p = window.__space.poseOfCamera(s.clips, s.clips.find((x) => x.kind === 'camera'), 1e-6, 30, s.project)
-    return window.__space.toScreen(p, [960 + 400, 540, 0], s.project)
-  }, { a })
-  ok(pts.x < 960 + 400 && pts.x > 960, `дальше — меньше: край на ${pts.x.toFixed(1)}`)
-  void titleId
-  // Без цели: направление задаёт поворот
-  await ev((id) => {
-    const S = window.__editor
-    S.getState().updateClip(id, { useTarget: false })
-    window.__keys.writeProp(id, 'position', [960, 540, -2667])
-    window.__keys.writeProp(id, 'rotation', [0, 20, 0])
-  }, cam)
-  const pose = await ev(() => {
-    const s = window.__editor.getState()
-    return window.__space.poseOfCamera(s.clips, s.clips.find((x) => x.kind === 'camera'), 1e-6, 30, s.project)
-  })
-  ok(near(pose.forward[0], Math.sin((20 * Math.PI) / 180), 1e-9) && near(pose.forward[2], Math.cos((20 * Math.PI) / 180), 1e-9), `без цели направление — поворот: ${pose.forward.map((v) => v.toFixed(3))}`)
-  await ev((id) => {
-    window.__editor.getState().updateClip(id, { useTarget: true })
-    window.__keys.writeProp(id, 'rotation', [0, 0, 0])
-  }, cam)
-  // Фокусное расстояние
-  const zoomOf = () => ev(() => {
-    const s = window.__editor.getState()
-    return window.__space.poseOfCamera(s.clips, s.clips.find((x) => x.kind === 'camera'), 1e-6, 30, s.project).zoom
-  })
-  const z50 = await zoomOf()
-  await ev((id) => window.__keys.writeProp(id, 'focal', 100), cam)
-  ok(near((await zoomOf()) / z50, 2, 1e-9), 'фокусное 100 мм — вдвое ближе план, чем 50')
-  await ev((id) => window.__keys.writeProp(id, 'focal', 50), cam)
-  // Камера в группе: наследует трансформ (приём «камера на пустом слое»)
-  await reset()
-  await shape('Сцена', { size: [800, 500, 0], fill: [0.8, 0.3, 0.6, 1], position: [960, 540, 0] })
-  const empty = await ev(() => {
-    const s = window.__editor.getState()
-    s.addClip(window.__project.newGroupClip(s.project, 0, { name: 'Штатив', duration: 6 }, { position: [960, 540, 0] }))
-    return window.__editor.getState().selection.at(-1)
-  })
-  const rig = await camera()
-  await ev(({ rig, empty }) => window.__groups.moveIntoGroup([rig], empty), { rig, empty })
-  await page.waitForTimeout(100)
-  const poseOf = () => ev(() => {
-    const s = window.__editor.getState()
-    return window.__space.poseOfCamera(s.clips, s.clips.find((x) => x.kind === 'camera'), 1e-6, 30, s.project)
-  })
-  const poseA = await poseOf()
-  ok(near(poseA.eye[2], -2666.67, 1) && near(poseA.eye[0], 960, 1e-3), 'камера в группе: кадр на месте')
-  ok(near((await clip(empty)).duration, 6, 1e-6), 'и группа от неё не растянулась')
-  await ev((id) => window.__keys.writeProp(id, 'rotation', [0, 40, 0]), empty)
-  const poseB = await poseOf()
-  ok(!near(poseB.eye[0], 960, 1) && near(Math.hypot(poseB.eye[0] - 960, poseB.eye[2]), 2666.67, 1), `поворот пустого слоя ведёт камеру по кругу: глаз ${poseB.eye[0].toFixed(0)}, ${poseB.eye[2].toFixed(0)}`)
-  await shot('531-camera-rig')
-  // Копия группы камеру не повторяет
-  await ev((id) => window.__editor.getState().select(id), empty)
-  await page.keyboard.press('Meta+KeyD')
-  await page.waitForTimeout(80)
-  ok((await count()) === 1, 'копия группы с камерой: камера всё равно одна')
-  // Сбросить: кадр снова как без камеры
-  await reset()
-  await shape('Снова', { size: [800, 500, 0], fill: [0.8, 0.7, 0.2, 1], position: [960, 540, 0] })
-  await ev(() => window.__editor.getState().select(null))
-  await page.waitForTimeout(100)
-  await snap('rs', [0])
-  const c5 = await camera({ position: [1400, 300, -2000] })
-  await page.waitForTimeout(80)
-  ok((await diff('rs', [0])).cnt > 0, 'камера сдвинута — кадр другой')
-  await select(c5)
-  await page.keyboard.press('Delete')
-  await page.waitForTimeout(100)
-  ok((await count()) === 0 && (await diff('rs', [0])).cnt === 0, 'Del на камере — сброс: кадр как был')
-}
-
-// ---------------------------------------------------------------------------------------------
-section('Свободный вид: камера видна и тянется, манипулятор работает с ней как со слоем')
-{
-  await reset()
-  await shape('Слой', { size: [800, 500, 0], fill: [0.5, 0.4, 0.8, 1], position: [960, 540, 0], rotation: [0, 15, 0] })
-  await views('free')
-  await shot('534-camera-free')
-  // Слоя камеры ещё нет, а значок есть: взял — появился
-  ok((await ev(() => window.__editor.getState().clips.some((c) => c.kind === 'camera'))) === false, 'камеры как слоя пока нет')
-  let e = await center('[data-camera-eye]')
-  await drag(e.x, e.y, e.x + 30, e.y - 20)
-  const cam = await ev(() => window.__editor.getState().clips.find((c) => c.kind === 'camera')?.id)
-  ok(!!cam, 'взял значок — камера появилась')
-  let c1 = await clip(cam)
-  ok(c1.props.position.v[0] !== 960 && c1.props.target.v.join() === '960,540,0', `значок камеры: позиция ${c1.props.position.v.map((v) => v.toFixed(0))}, цель на месте`)
-  await settle()
-  // Точка цели
-  let c0 = c1
-  e = await center(`[data-camera-target="${cam}"]`)
-  await drag(e.x, e.y, e.x - 30, e.y + 20)
-  c1 = await clip(cam)
-  ok(c1.props.target.v.join() !== c0.props.target.v.join() && c1.props.position.v.join() === c0.props.position.v.join(), 'точка цели: цель сдвинулась, позиция на месте')
-  await settle()
-  // Рамка кадра: камера едет вместе с целью
-  c0 = c1
-  const edge = await ev(() => {
-    const g = document.querySelector('[data-frame-rect]')
-    const box = g.ownerSVGElement.getBoundingClientRect()
-    const p = g.getAttribute('points').split(' ').map((q) => q.split(',').map(Number))
-    return { x: box.left + (p[0][0] + p[1][0]) / 2, y: box.top + (p[0][1] + p[1][1]) / 2 }
-  })
-  await drag(edge.x, edge.y, edge.x + 20, edge.y + 35)
-  c1 = await clip(cam)
-  const dp = c1.props.position.v.map((v, i) => v - c0.props.position.v[i])
-  const dt = c1.props.target.v.map((v, i) => v - c0.props.target.v[i])
-  ok(Math.hypot(...dp) > 1 && dp.every((v, i) => near(v, dt[i], 1e-6)), `рамка кадра: камера и цель едут вместе: ${dp.map((v) => v.toFixed(0))}`)
-  await settle()
-  // Манипулятор — как со слоем: оси камеры — от её взгляда
-  await select(cam)
-  await page.waitForTimeout(100)
-  c0 = await clip(cam)
-  const fw = await ev(() => {
-    const s = window.__editor.getState()
-    return window.__space.poseOfCamera(s.clips, s.clips.find((x) => x.kind === 'camera'), 1e-6, 30, s.project)
-  })
-  await dragAxis('move:0', 50)
-  c1 = await clip(cam)
-  const moved = c1.props.position.v.map((v, i) => v - c0.props.position.v[i])
-  const mlen = Math.hypot(...moved)
-  ok(mlen > 1 && near((moved[0] * fw.right[0] + moved[1] * fw.right[1] + moved[2] * fw.right[2]) / mlen, 1, 1e-6), `стрелка X двигает камеру вбок: по её оси: ${mlen.toFixed(0)}`)
-  await settle()
-  const hr = await giz('rotate:2', 0.1)
-  await drag(hr.x, hr.y, hr.ex, hr.ey)
-  c1 = await clip(cam)
-  ok(near(Math.abs(c1.props.rotation.v[2]), 55, 1.5), `кольцо Z крутит камеру: ${c1.props.rotation.v[2].toFixed(1)}°`)
-  await settle()
-  await shot('535-camera-rolled')
-  await ev((id) => window.__keys.writeProp(id, 'rotation', [0, 0, 0]), cam)
-  // Камера с ключами: траектория и ключ на ней тянется
-  await ev((id) => {
-    const k = window.__keys
-    window.__playback.seek(1e-4)
-    k.toggleAnim(id, 'position')
-    window.__playback.seek(2 + 1e-4)
-    k.writeProp(id, 'position', [1300, 300, -2000])
-    window.__playback.seek(1e-4)
-  }, cam)
-  await settle()
-  ok((await page.locator(`[data-path="${cam}"]`).count()) === 1, 'у камеры с ключами видна траектория')
-  const keyId = await ev((id) => window.__editor.getState().clips.find((x) => x.id === id).props.position.keys[1].id, cam)
-  e = await center(`[data-path-key="${keyId}"]`)
-  const k0 = (await clip(cam)).props.position.keys[1].v
-  await drag(e.x, e.y, e.x + 25, e.y + 25)
-  const k1 = (await clip(cam)).props.position.keys[1].v
-  ok(k1.join() !== k0.join(), `ключ траектории камеры тянется: ${k1.map((v) => v.toFixed(0))}`)
-  await settle()
-  await page.keyboard.press('Backquote')
-  await page.waitForTimeout(100)
-  // Без цели орбита «Вести камеру» крутит на месте
-  await ev((id) => window.__editor.getState().updateClip(id, { useTarget: false }), cam)
-  await viewBtn('drive').click()
-  const c2 = await clip(cam)
-  const r1 = await page.locator('[data-stage-input]').boundingBox()
-  await drag(r1.x + 100, r1.y + 100, r1.x + 160, r1.y + 110, { mods: ['Alt'] })
-  const c3 = await clip(cam)
-  ok(c3.props.rotation.v[1] !== c2.props.rotation.v[1] && c3.props.position.v.join() === c2.props.position.v.join(), `«Вести камеру» без цели: поворот на месте: Y ${c3.props.rotation.v[1].toFixed(1)}°`)
-  await viewBtn('drive').click()
-  await settle()
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -880,13 +607,17 @@ section('Манипулятор: ось на зрителя, кольца реб
 {
   await reset()
   const id = await shape('В центре', { size: [700, 450, 0], fill: [0.3, 0.7, 0.9, 1] })
-  // Жест из камеры продолжает картинку: вид тот же, поэтому ось Z смотрит на зрителя
+  // В камере ⌥ + тянуть вид не меняет
   const r0 = await page.locator('[data-stage-input]').boundingBox()
-  await select(id)
   await drag(r0.x + 20, r0.y + 20, r0.x + 21, r0.y + 20, { mods: ['Alt'] })
   await page.waitForTimeout(150)
-  ok((await mode()) === 'free', '⌥ + тянуть из камеры: вид стал свободным')
-  await ev(() => window.__editor.setState((s) => ({ space: { ...s.space, orbit: { ...s.space.orbit, yaw: 0, pitch: 0 } } })))
+  ok((await mode()) === 'frame', '⌥ + тянуть из камеры: вид не меняется')
+  await select(id)
+  // Свободный вид оттуда же, откуда снят кадр: ось Z смотрит на зрителя
+  await ev(() => window.__editor.setState((s) => {
+    const pose = window.__space.framePose(s.project)
+    return { space: { ...s.space, mode: 'free', orbitSet: true, orbit: window.__space.orbitFromPose(pose, pose.zoom) } }
+  }))
   await page.waitForTimeout(120)
   await shot('532-straight-gizmo')
   const dolly = await page.locator('[data-gizmo="move:2"][data-dolly]').boundingBox()
@@ -1214,7 +945,7 @@ section('Траектория в пространстве')
     const s = window.__editor.getState()
     const c = s.clips.find((x) => x.id === id)
     const v = window.__comp.view
-    const g = window.__path.buildPath(s.clips, c, 30, s.keySelection, { pose: v.pose, project: v.size, flat: v.flat })
+    const g = window.__path.buildPath(s.clips, c, 30, s.keySelection, { pose: v.pose, project: v.size })
     return { dots: g.dots.slice(0, 80), keys: g.keys.map((k) => ({ id: k.key.id, x: k.x, y: k.y })), handles: g.handles }
   }, id)
   const g = await geo()
@@ -1341,12 +1072,10 @@ section('Виды: только редактор')
   ok(JSON.stringify(await ev(() => window.__editor.getState().space.orbit)) === JSON.stringify(o7), 'кнопка возвращает к тому же свободному виду')
   await page.keyboard.press('Backquote')
   await page.waitForTimeout(100)
-  // Начал вращать в камере — свободный
+  // ⌥ + тянуть в камере — это не навигация: вид не меняется
   const r2 = await page.locator('[data-stage-input]').boundingBox()
   await drag(r2.x + 20, r2.y + 20, r2.x + 60, r2.y + 30, { mods: ['Alt'] })
-  ok((await mode()) === 'free', 'вращение в камере — вид сам стал свободным')
-  await page.keyboard.press('Backquote')
-  await page.waitForTimeout(100)
+  ok((await mode()) === 'frame', '⌥ + тянуть в камере: вид не меняется')
   // Двойной клик на пустом месте в свободном виде текста не создаёт
   await views('free')
   const n0 = await ev(() => window.__editor.getState().clips.length)
@@ -1363,98 +1092,6 @@ section('Виды: только редактор')
   const r4 = await page.locator('[data-stage-input]').boundingBox()
   await drag(r4.x + 40, r4.y + 40, r4.x + 120, r4.y + 80, { mods: ['Alt'] })
   ok((await mode()) === 'frame', 'и навигации нет')
-}
-
-// ---------------------------------------------------------------------------------------------
-section('Закрепить в кадре: титр поверх пролёта')
-{
-  await reset()
-  const plate = await shape('Сцена', { size: [800, 500, 0], fill: [0.2, 0.7, 0.3, 1], position: [960, 540, 0] })
-  await ev(() => window.__editor.getState().addText({ text: 'Титр', duration: 6 }, { fontSize: 90, position: [960, 950, 0] }))
-  const titleId = await ev(() => window.__editor.getState().selection.at(-1))
-  await page.waitForTimeout(120)
-  const toggle = page.locator('aside label:has-text("Закрепить в кадре"), aside button:has-text("Закрепить в кадре")').first()
-  ok((await page.locator('aside :text("Закрепить в кадре")').count()) === 1, 'тумблер в разделе «Трансформ»')
-  const fieldCount = (p) => page.locator(`aside [data-prop="${p}"] [data-numfield]`).count()
-  await page.locator('aside :text("Закрепить в кадре")').click()
-  await page.waitForTimeout(100)
-  void toggle
-  ok((await clip(titleId)).is3D === false, 'закрепили мышью')
-  ok((await fieldCount('position')) === 2 && (await fieldCount('rotation')) === 1, 'у закреплённого нет глубины и поворотов X, Y')
-  await shot('570-pinned')
-  await select(plate)
-  await snap('p0', [0])
-  const cam = await camera({ position: [500, 300, -2000] })
-  await page.waitForTimeout(100)
-  const moved = await pixel(0, 960, 540)
-  const titlePx = async () => {
-    for (const x of [960, 900, 850, 1010, 800]) {
-      const v = await pixel(0, x, 950)
-      if (v[0] > 200) return v
-    }
-    return [0, 0, 0, 0]
-  }
-  ok((await titlePx())[0] > 200, `камера сдвинулась, а закреплённый титр на месте: ${moved.slice(0, 3)}`)
-  void cam
-  await views('free')
-  ok((await ev((id) => [...document.querySelectorAll('[data-selection-frame]')].length >= 0 && !window.__comp.view.flat, titleId)) === true, 'свободный вид')
-  await select(titleId)
-  await page.waitForTimeout(100)
-  ok((await page.locator(`[data-selection-frame="${titleId}"]`).count()) === 0 && (await page.locator('[data-gizmo-root]').count()) === 0, 'со стороны закреплённого нет: он живёт на экране, а не в пространстве')
-  await page.keyboard.press('Backquote')
-  await page.waitForTimeout(100)
-  // Значения возвращаются
-  await ev((id) => window.__groups.setPinned(id, false), titleId)
-  await page.waitForTimeout(80)
-  ok((await fieldCount('position')) === 3 && (await fieldCount('rotation')) === 3, 'снял — глубина и повороты снова здесь')
-  // Закреплённая группа — вместе с содержимым; у содержимого своего тумблера нет
-  await reset()
-  const k1 = await shape('К1', { size: [300, 300, 0], position: [500, 540, 200], fill: [0.9, 0.3, 0.3, 1] })
-  const k2 = await shape('К2', { size: [300, 300, 0], position: [1300, 540, -200], fill: [0.3, 0.3, 0.9, 1] })
-  await ev(({ k1, k2 }) => window.__editor.getState().setSelection([k1, k2]), { k1, k2 })
-  await page.keyboard.press('Meta+KeyG')
-  await page.waitForTimeout(100)
-  const g = await ev(() => window.__editor.getState().selection.at(-1))
-  ok(near((await clip(g)).props.position.v[2], 0, 1e-6), 'глубина группы — середина содержимого')
-  await ev((id) => window.__groups.setPinned(id, true), g)
-  await page.waitForTimeout(80)
-  ok((await clip(k1)).is3D === false && (await clip(k2)).is3D === false, 'закрепил группу — закреплено содержимое')
-  await select(k1)
-  await page.waitForTimeout(80)
-  ok((await page.locator('aside :text("Закрепить в кадре")').count()) === 0, 'у объекта в группе тумблера нет: решает группа')
-  await ev((id) => window.__groups.setPinned(id, false), g)
-  await page.waitForTimeout(80)
-  ok((await clip(k1)).is3D === true, 'снял — всё снова в пространстве')
-  // Закреплённый в обычной группе становится обычным
-  const loose = await shape('Отдельный', { size: [100, 100, 0], position: [200, 200, 0] }, { is3D: false })
-  await ev(({ loose, g }) => window.__groups.moveIntoGroup([loose], g), { loose, g })
-  await page.waitForTimeout(80)
-  ok((await clip(loose)).is3D === true, 'положили закреплённый в группу — он живёт, как она')
-  // Закреплённый разделяет сцену: верхняя часть рисуется поверх целиком
-  await reset([1080, 1080])
-  await shape('Перед', { size: [800, 800, 0], position: [540, 540, 0], rotation: [0, 45, 0], fill: [1, 0, 0, 1], radius: 0 })
-  await shape('За', { size: [800, 800, 0], position: [540, 540, 0], rotation: [0, -45, 0], fill: [0, 1, 0, 1], radius: 0 })
-  await ev(() => window.__editor.getState().select(null))
-  await page.waitForTimeout(100)
-  await shot('571-intersect')
-  const left = await pixel(0, 350, 540)
-  const right = await pixel(0, 730, 540)
-  ok(left[0] !== right[0] && left[1] !== right[1], `плоскости пересекаются в одной сцене: слева ${left.slice(0, 3)}, справа ${right.slice(0, 3)}`)
-  await ev(() => {
-    const S = window.__editor
-    S.getState().addClip(window.__project.newShapeClip(S.getState().project, 0, { name: 'Закреплён', duration: 6, is3D: false }, { size: [40, 40, 0], position: [60, 60, 0], fill: [1, 1, 1, 1] }))
-    const list = [...S.getState().clips]
-    const ib = list.findIndex((c) => c.name === 'За')
-    const im = list.findIndex((c) => c.name === 'Закреплён')
-    ;[list[ib], list[im]] = [list[im], list[ib]]
-    S.setState({ clips: list })
-    S.getState().select(null)
-  })
-  await page.waitForTimeout(100)
-  await shot('572-split-by-pinned')
-  const left2 = await pixel(0, 350, 540)
-  const right2 = await pixel(0, 730, 540)
-  ok(left2[1] > 200 && right2[1] > 200, `закреплённый между ними разделяет сцену: верхняя плоскость поверх целиком: ${left2.slice(0, 3)}, ${right2.slice(0, 3)}`)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1707,11 +1344,6 @@ section('Свет: формулы, материал, тени по альфе')
   const dark = rp.findIndex((v) => v <= 12)
   const after = rp.findIndex((v, x) => x > dark + 20 && v > 40 && v < 230)
   ok(dark > 0 && after > dark, `точечный свет: тень по силуэту: тень с ${dark}, свет сквозь дырку с ${after}, стена ${rp[20]}`)
-  // Закреплённый свет не принимает
-  await ev((id) => window.__groups.setPinned(id, true), wall)
-  await page.waitForTimeout(60)
-  const pinnedPx = await pixel(0, 40, 40)
-  ok(near255(pinnedPx[0], 204), `закреплённый в кадре свет не принимает: ${pinnedPx[0]}`)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1764,18 +1396,16 @@ section('Смена формата со сценой')
   await reset([1080, 1920])
   await shape('Плашка', { size: [500, 500, 0], fill: [0.8, 0.5, 0.3, 1], position: [540, 960, 300], rotation: [0, 25, 0] })
   const ov = await shape('Вровень', { size: [300, 300, 0], fill: [0.3, 0.8, 0.5, 1], position: [300, 400, 0] })
-  const cam = await camera()
   await page.waitForTimeout(100)
   await ev(() => window.__editor.setState((s) => ({ space: { ...s.space, mode: 'free' } })))
   await page.waitForTimeout(100)
   for (const [W, H] of [[1920, 1080], [1080, 1080], [1080, 1920]]) {
     await ev(([W, H]) => window.__editor.getState().setProject({ width: W, height: H }), [W, H])
     await page.waitForTimeout(150)
-    const c = await clip(cam)
     const zoom = (Math.max(W, H) * 50) / 36
-    ok(near(c.props.position.v[0], W / 2, 1e-6) && near(c.props.position.v[1], H / 2, 1e-6) && near(c.props.position.v[2], -zoom, 1e-3), `${W}×${H}: камера по умолчанию осталась камерой по умолчанию: ${c.props.position.v.map((v) => v.toFixed(0))}`)
-    ok((await mode()) === 'frame', 'и вид вернулся в камеру')
     const pose = await ev(() => window.__comp.view.pose)
+    ok(near(pose.eye[0], W / 2, 1e-6) && near(pose.eye[1], H / 2, 1e-6) && near(pose.eye[2], -zoom, 1e-3), `${W}×${H}: камера смотрит в центр кадра: ${pose.eye.map((v) => v.toFixed(0))}`)
+    ok((await mode()) === 'frame', 'и вид вернулся в камеру')
     ok(near(pose.zoom, zoom, 1e-3), 'фокусное то же: план тот же')
     const pos = (await clip(ov)).props.position.v
     const px = await pixel(0, pos[0], pos[1])
@@ -1785,7 +1415,7 @@ section('Смена формата со сценой')
 }
 
 // ---------------------------------------------------------------------------------------------
-section('Инспектор камеры и света, ключи на таймлайне')
+section('Инспектор света, ключи на таймлайне')
 {
   await reset([1920, 1080])
   await ev(() => {
@@ -1794,13 +1424,8 @@ section('Инспектор камеры и света, ключи на тайм
     S.getState().addClip(P.newShapeClip(S.getState().project, 0, { name: 'Фон', duration: 6 }, { size: [2400, 1400, 0], radius: 0, fill: [0.15, 0.2, 0.3, 1], position: [960, 540, 500] }))
     S.getState().addClip(P.newShapeClip(S.getState().project, 0, { name: 'Плашка', duration: 6 }, { size: [600, 400, 0], fill: [0.95, 0.4, 0.3, 1], position: [960, 540, 0], rotation: [0, 20, 0] }))
     S.getState().addClip(P.newLightClip(S.getState().project, 0, 'spot', { duration: 6 }))
-    const cam = window.__nav.addCamera()
-    S.setState({ rowView: { [S.getState().clips.find((c) => c.id === cam).track]: { mode: 'all' } } })
   })
   await page.waitForTimeout(250)
-  await shot('580-inspector-camera')
-  const camFields = await page.locator('aside [data-prop="rotation"] [data-numfield]').count()
-  ok(camFields === 3, 'поворот камеры тоже одной строкой')
   const lightClip = await ev(() => window.__editor.getState().clips.find((c) => c.kind === 'light').id)
   await select(lightClip)
   await page.waitForTimeout(120)
@@ -1850,7 +1475,7 @@ section('Инспектор камеры и света, ключи на тайм
 
 // ---------------------------------------------------------------------------------------------
 for (const [label, W, H] of [['9x16', 1080, 1920], ['1x1', 1080, 1080]]) {
-  section(`Пролёт камеры в других форматах: ${label}`)
+  section(`Движение сцены в других форматах: ${label}`)
   await reset([W, H])
   await importFile(page, video, 1)
   await page.waitForTimeout(400)
@@ -1861,27 +1486,31 @@ for (const [label, W, H] of [['9x16', 1080, 1920], ['1x1', 1080, 1080]]) {
     const m = Math.max(W, H)
     window.__keys.writeProp(V, 'position', [W / 2, H / 2, m * 0.4])
     S.getState().addClip(P.newShapeClip(S.getState().project, 0, { duration: 6 }, { size: [m * 0.3, m * 0.2, 0], fill: [1, 0.4, 0.3, 1], position: [W * 0.3, H * 0.6, -m * 0.2], rotation: [0, 25, 0] }))
-    S.getState().addText({ text: 'ПРОЛЁТ', duration: 6 }, { position: [W / 2, H * 0.3, 0] })
+    S.getState().addText({ text: 'СЦЕНА', duration: 6 }, { position: [W / 2, H * 0.3, 0] })
     S.getState().addClip(P.newLightClip(S.getState().project, 0, 'spot', { duration: 6 }, { position: [W * 0.2, H * 0.1, -m * 0.5], target: [W / 2, H / 2, 0], coneAngle: 70 }))
     S.getState().addClip(P.newLightClip(S.getState().project, 0, 'ambient', { duration: 6 }))
-    const c = window.__nav.addCamera()
+    // Движется вся сцена: все плоскости в одной группе
+    S.getState().setSelection(S.getState().clips.filter((c) => c.kind !== 'light').map((c) => c.id))
+    const g = window.__groups.groupSelection()
     const k = window.__keys
+    const p0 = window.__anim.vecAt(S.getState().clips.find((c) => c.id === g), 'position', 0, 30)
     window.__playback.seek(1e-4)
-    k.toggleAnim(c, 'position')
-    k.toggleAnim(c, 'target')
+    k.toggleAnim(g, 'position')
+    k.toggleAnim(g, 'rotation')
     window.__playback.seek(2 + 1e-4)
-    k.writeProp(c, 'position', [W * 0.8, H * 0.3, -m * 0.9])
+    k.writeProp(g, 'position', [p0[0] - W * 0.3, p0[1] + H * 0.2, p0[2] + m * 0.5])
+    k.writeProp(g, 'rotation', [0, 12, 0])
     window.__playback.seek(4 + 1e-4)
-    k.writeProp(c, 'position', [W * 0.2, H * 0.7, -m * 0.7])
-    k.writeProp(c, 'target', [W * 0.45, H * 0.5, m * 0.1])
-    const cl = S.getState().clips.find((x) => x.id === c)
-    S.setState({ keySelection: new Set([...cl.props.position.keys, ...cl.props.target.keys].map((x) => x.id)) })
+    k.writeProp(g, 'position', [p0[0] + W * 0.3, p0[1] - H * 0.2, p0[2] + m * 0.3])
+    k.writeProp(g, 'rotation', [6, -10, 0])
+    const cl = S.getState().clips.find((x) => x.id === g)
+    S.setState({ keySelection: new Set([...cl.props.position.keys, ...cl.props.rotation.keys].map((x) => x.id)) })
     k.setKeyType('smooth')
     S.setState({ keySelection: new Set(), selection: [] })
     window.__playback.seek(1 + 1e-4)
   }, { W, H })
   await page.waitForTimeout(700)
-  await shot(`590-flight-${label}`)
+  await shot(`590-scene-${label}`)
   const file = await exportTo(page, `stage5-${label}`)
   const info = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', file], { encoding: 'utf8' }).trim().split(',')
   ok(Number(info[0]) === W && Number(info[1]) === H, `размер файла: ${info[0]}×${info[1]}`)
@@ -1901,7 +1530,7 @@ for (const [label, W, H] of [['9x16', 1080, 1920], ['1x1', 1080, 1080]]) {
   ok(worst >= 30, `превью = экспорт: худший кадр ${at}, PSNR ${worst.toFixed(1)} дБ`)
 }
 
-section('Плавное воспроизведение: 60 fps, свет с тенями и пролёт камеры')
+section('Плавное воспроизведение: 60 fps, свет с тенями и движение сцены')
 {
   await reset([1080, 1920])
   await importFile(page, video, 1)
@@ -1924,12 +1553,15 @@ section('Плавное воспроизведение: 60 fps, свет с те
     }
     S.getState().addClip(P.newLightClip(S.getState().project, 0, 'spot', { duration: 6 }, { position: [100, 100, -1200], target: [540, 960, 300], coneAngle: 90, shadowSoft: 16 }))
     S.getState().addClip(P.newLightClip(S.getState().project, 0, 'ambient', { duration: 6 }))
-    const c = window.__nav.addCamera()
+    // Движется вся сцена: все плоскости в одной группе
+    S.getState().setSelection(S.getState().clips.filter((c) => c.kind !== 'light').map((c) => c.id))
+    const g = window.__groups.groupSelection()
     const k = window.__keys
+    const p0 = window.__anim.vecAt(S.getState().clips.find((c) => c.id === g), 'position', 0, 60)
     window.__playback.seek(1e-4)
-    k.toggleAnim(c, 'position')
+    k.toggleAnim(g, 'position')
     window.__playback.seek(5.5)
-    k.writeProp(c, 'position', [800, 700, -1600])
+    k.writeProp(g, 'position', [p0[0] - 260, p0[1] + 260, p0[2] + 400])
     S.getState().select(null)
     window.__playback.seek(0)
   })
@@ -1964,7 +1596,7 @@ section('Плавное воспроизведение: 60 fps, свет с те
   for (let i = 0; i < 3 && !(runs.at(-1)?.fps >= 55); i++) runs.push(await measure())
   const best = runs.reduce((a, b) => (b.fps > a.fps ? b : a))
   log(`  попытки: ${runs.map((x) => x.fps.toFixed(1)).join(', ')} к/с; рендер кадра p50 ${best.p50.toFixed(1)} мс, p95 ${best.p95.toFixed(1)} мс`)
-  ok(best.fps >= 55, `60 fps: 9 плоскостей, видео, тени, пролёт камеры: ${best.fps.toFixed(1)}`)
+  ok(best.fps >= 55, `60 fps: 9 плоскостей, видео, тени, движение сцены: ${best.fps.toFixed(1)}`)
   await ev(() => window.__editor.getState().setProject({ fps: 30 }))
 }
 

@@ -2,10 +2,10 @@
 /// в каждом пикселе идёт интеграл по пути (обратные гомографии на ключевых долях выдержки), число сэмплов — от длины пути в этом пикселе.
 import { keyTime, numAt } from '../lib/anim'
 import { clipEnd } from '../lib/project'
-import { poseOfCamera, v3, type CamPose } from '../lib/space'
-import { applyMat4, worldMat4, worldMatrix, type Affine } from '../lib/transform'
+import { framePose, v3, type CamPose } from '../lib/space'
+import { applyMat4, worldMat4 } from '../lib/transform'
 import { ancestors } from '../lib/tree'
-import type { CameraClip, Clip, Project, Vec3 } from '../lib/types'
+import type { Clip, Project, Vec3 } from '../lib/types'
 
 export const MAX_KEYS = 17
 export const MAX_SAMPLES = 256
@@ -13,7 +13,7 @@ export const MAX_SAMPLES = 256
 const SAMPLE_STEP = 0.5
 
 /** Что смазывается: скачок этих свойств на ключе удержания — не движение. */
-const MOTION_PROPS = ['position', 'rotation', 'scale', 'anchor', 'opacity', 'target', 'focal']
+const MOTION_PROPS = ['position', 'rotation', 'scale', 'anchor', 'opacity']
 
 export interface BlurPlan {
   keys: number
@@ -44,7 +44,7 @@ export function shutterInterval(p: Project, t: number): [number, number] | null 
  * Какая часть выдержки реально есть у слоя: границы клипа и всех родителей, скачки на ключах удержания.
  * Остаётся кусок вокруг кадра: первый и последний кадры не становятся полупрозрачными, а скачок не смазывается.
  */
-export function exposure(clips: Clip[], c: Clip, cam: CameraClip | null, p: Project, t: number): [number, number] | null {
+export function exposure(clips: Clip[], c: Clip, p: Project, t: number): [number, number] | null {
   const s = shutterInterval(p, t)
   if (!s) return null
   const fps = p.fps || 30
@@ -54,8 +54,7 @@ export function exposure(clips: Clip[], c: Clip, cam: CameraClip | null, p: Proj
     a = Math.max(a, x.start)
     b = Math.min(b, clipEnd(x))
   }
-  const movers = cam && c.is3D ? [...chain, cam, ...ancestors(clips, cam)] : chain
-  for (const x of movers) {
+  for (const x of chain) {
     for (const path of MOTION_PROPS) {
       const keys = x.props[path]?.keys
       if (!keys) continue
@@ -95,7 +94,7 @@ interface Rect {
 }
 
 /** Плоскость (u, v, 1) → (X, Y, W) пикселей вывода через камеру, строки сверху вниз. */
-function spatialH(clips: Clip[], c: Clip, t: number, fps: number, pose: CamPose, r: Rect, size: { width: number; height: number }, W: number, H: number): { h: Mat3; depth: Vec3; world: Vec3[] } {
+function planeH(clips: Clip[], c: Clip, t: number, fps: number, pose: CamPose, r: Rect, size: { width: number; height: number }, W: number, H: number): { h: Mat3; depth: Vec3; world: Vec3[] } {
   const m = worldMat4(clips, c, t, fps)
   const sx = r.x1 - r.x0
   const sy = r.y1 - r.y0
@@ -115,31 +114,22 @@ function spatialH(clips: Clip[], c: Clip, t: number, fps: number, pose: CamPose,
   }
 }
 
-/** Закреплённый в кадре слой: аффинная матрица, глубины нет. */
-function flatH(m: Affine, r: Rect, kx: number, ky: number): Mat3 {
-  const sx = r.x1 - r.x0
-  const sy = r.y1 - r.y0
-  return [kx * m[0] * sx, ky * m[1] * sx, 0, kx * m[2] * sy, ky * m[3] * sy, 0, kx * (m[0] * r.x0 + m[2] * r.y0 + m[4]), ky * (m[1] * r.x0 + m[3] * r.y0 + m[5]), 1]
-}
-
 const CORNERS: [number, number][] = [[0, 0], [1, 0], [1, 1], [0, 1]]
 
 /** План смаза слоя на этот кадр. null — смазывать нечего: рисуется обычным проходом. */
-export function blurPlan(a: { clips: Clip[]; clip: Clip; camera: CameraClip | null; project: Project; size: { width: number; height: number }; W: number; H: number; t: number; rect: Rect; spatial: boolean }): BlurPlan | null {
-  const { clips, clip, camera, project, size, W, H, t, rect, spatial } = a
+export function blurPlan(a: { clips: Clip[]; clip: Clip; project: Project; W: number; H: number; t: number; rect: Rect }): BlurPlan | null {
+  const { clips, clip, project, W, H, t, rect } = a
   const fps = project.fps || 30
-  const span = exposure(clips, clip, camera, project, t)
+  const span = exposure(clips, clip, project, t)
   if (!span) return null
   const at = (i: number) => span[0] + ((span[1] - span[0]) * i) / (MAX_KEYS - 1)
-  const kx = W / size.width
-  const ky = H / size.height
+  const pose = framePose(project)
   // Что происходит на всех долях выдержки
   const hs: { h: Mat3; depth: Vec3; world: Vec3[]; op: number }[] = []
   for (let i = 0; i < MAX_KEYS; i++) {
     const ti = at(i)
     const op = Math.min(1, Math.max(0, numAt(clip, 'opacity', ti, fps, 1)))
-    if (spatial) hs.push({ ...spatialH(clips, clip, ti, fps, poseOfCamera(clips, camera, ti, fps, project), rect, size, W, H), op })
-    else hs.push({ h: flatH(worldMatrix(clips, clip, ti, fps), rect, kx, ky), depth: [0, 0, 1], world: [], op })
+    hs.push({ ...planeH(clips, clip, ti, fps, pose, rect, project, W, H), op })
   }
   const corners = hs.map((s) =>
     CORNERS.map(([u, v]) => {
@@ -225,7 +215,7 @@ export function blurPlan(a: { clips: Clip[]; clip: Clip; camera: CameraClip | nu
   }
 }
 
-/** Шейдер смаза: один на плоскости сцены и закреплённые слои. */
+/** Шейдер смаза плоскостей сцены. */
 export const BLUR_VS = /* glsl */ `
 in vec3 position;
 uniform vec4 uBox;
@@ -241,11 +231,11 @@ uniform float uOp[${MAX_KEYS}];
 uniform int uK, uMax;
 uniform vec2 uPx, uDepthAB;
 uniform float uBias, uH, uOpMean;
-uniform bool uOpaque, uUseDepth, uFlip;
+uniform bool uOpaque;
 out vec4 o;
 void main() {
-  // Цель сцены — снизу вверх, остальные — сверху вниз
-  vec3 p = vec3(gl_FragCoord.x, uFlip ? uH - gl_FragCoord.y : gl_FragCoord.y, 1.0);
+  // Цель сцены — снизу вверх
+  vec3 p = vec3(gl_FragCoord.x, uH - gl_FragCoord.y, 1.0);
   vec3 q[${MAX_KEYS}];
   for (int i = 0; i < uK; i++) q[i] = uInv[i] * p;
   // Длина пути этого пикселя: у центра вращения короткая, там и считать меньше
@@ -265,7 +255,7 @@ void main() {
   vec2 mdx = dFdx(muv);
   vec2 mdy = dFdy(muv);
   vec2 w = max(abs(mdx) + abs(mdy), vec2(1e-6));
-  float scene = uUseDepth ? texelFetch(uDepthTex, ivec2(gl_FragCoord.xy), 0).r : 1.0;
+  float scene = texelFetch(uDepthTex, ivec2(gl_FragCoord.xy), 0).r;
   float span = float(uK - 1);
   vec4 sum = vec4(0.0);
   float weight = 0.0;
@@ -283,14 +273,12 @@ void main() {
     vec2 cov = clamp((0.5 - abs(uv - 0.5)) / w + 0.5, 0.0, 1.0);
     float edge = cov.x * cov.y;
     if (edge <= 0.0) continue;
-    if (uUseDepth) {
-      // Глубина плоскости в момент этого сэмпла — против глубины сцены
-      vec3 uvw = vec3(uv, 1.0);
-      float d = mix(dot(uRow[i], uvw), dot(uRow[i + 1], uvw), f);
-      float z = 0.5 * (uDepthAB.x + uDepthAB.y / d) + 0.5 - uBias * 0.5;
-      // Своей глубины в карте нет, поэтому запас не нужен: совпавшие плоскости разводит сдвиг стопки
-      if (z > scene) continue;
-    }
+    // Глубина плоскости в момент этого сэмпла — против глубины сцены
+    vec3 uvw = vec3(uv, 1.0);
+    float d = mix(dot(uRow[i], uvw), dot(uRow[i + 1], uvw), f);
+    float z = 0.5 * (uDepthAB.x + uDepthAB.y / d) + 0.5 - uBias * 0.5;
+    // Своей глубины в карте нет, поэтому запас не нужен: совпавшие плоскости разводит сдвиг стопки
+    if (z > scene) continue;
     vec4 c = textureGrad(uTex, uv, mdx, mdy);
     if (uOpaque) c.a = 1.0;
     sum += c * edge * op;

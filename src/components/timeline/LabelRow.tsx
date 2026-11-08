@@ -1,6 +1,6 @@
 /// Левая колонка таймлайна: строка объекта, раздел свойств, строка свойства.
 import { useRef, useState, type PointerEvent as RPointerEvent } from 'react'
-import { AudioLines, ChevronRight, Eye, EyeOff, Film, FolderOpen, Image as ImageIcon, Lightbulb, Lock, LockOpen, Scissors, Square, Type, Video, Volume2, VolumeX } from 'lucide-react'
+import { AudioLines, ChevronRight, Eye, EyeOff, Film, FolderOpen, Image as ImageIcon, Lightbulb, Lock, LockOpen, Scissors, Square, Type, Volume2, VolumeX } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { graphData, graphPropColor } from '../../lib/graph'
 import { toggleExpanded, toggleSection } from '../../lib/keys'
@@ -14,7 +14,7 @@ import { cx } from '../ui/controls'
 import { KIND_COLOR } from './ClipBlock'
 import { DEPTH_STEP, activeClip } from './layout'
 
-const KIND_ICON = { video: Film, image: ImageIcon, audio: AudioLines, text: Type, shape: Square, group: FolderOpen, camera: Video, light: Lightbulb } as const
+const KIND_ICON = { video: Film, image: ImageIcon, audio: AudioLines, text: Type, shape: Square, group: FolderOpen, light: Lightbulb } as const
 
 /** Значок размытия в движении: круг со следом. */
 export function MotionBlurIcon({ size = 12 }: { size?: number }) {
@@ -177,19 +177,12 @@ export function TrackLabel({
       ) : (
         <span className="w-[18px] shrink-0" />
       )}
-      {/* Камера не слой стопки: скрывать и запирать в ней нечего */}
-      {show.kind === 'camera' ? (
-        <span className="w-[40px] shrink-0" />
-      ) : (
-        <>
-          <RowSwitch title={ownHidden ? 'Показать на холсте и в экспорте' : allHidden ? 'Скрыто группой' : 'Скрыть на холсте и в экспорте'} onClick={() => patchRow((c) => ({ ...c, hidden: !ownHidden }))}>
-            {allHidden ? <EyeOff size={12} /> : <Eye size={12} />}
-          </RowSwitch>
-          <RowSwitch title={ownLocked ? 'Снять замок' : allLocked ? 'Заблокировано группой' : 'Замок: нельзя выделить, сдвинуть или изменить'} on={allLocked} onClick={toggleLock}>
-            {allLocked ? <Lock size={12} /> : <LockOpen size={12} className="opacity-0 transition-opacity group-hover:opacity-100" />}
-          </RowSwitch>
-        </>
-      )}
+      <RowSwitch title={ownHidden ? 'Показать на холсте и в экспорте' : allHidden ? 'Скрыто группой' : 'Скрыть на холсте и в экспорте'} onClick={() => patchRow((c) => ({ ...c, hidden: !ownHidden }))}>
+        {allHidden ? <EyeOff size={12} /> : <Eye size={12} />}
+      </RowSwitch>
+      <RowSwitch title={ownLocked ? 'Снять замок' : allLocked ? 'Заблокировано группой' : 'Замок: нельзя выделить, сдвинуть или изменить'} on={allLocked} onClick={toggleLock}>
+        {allLocked ? <Lock size={12} /> : <LockOpen size={12} className="opacity-0 transition-opacity group-hover:opacity-100" />}
+      </RowSwitch>
     </div>
   )
 }

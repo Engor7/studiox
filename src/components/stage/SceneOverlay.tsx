@@ -1,14 +1,13 @@
-/// Поверх холста: в свободном виде — рамка кадра, камера и значок осей; значки света. Всё тянется мышью.
+/// Поверх холста: в свободном виде — рамка кадра, камера и значок осей, они статичны; значки света тянутся мышью.
 import { useRef, type PointerEvent as RPointerEvent } from 'react'
 import { useEditor } from '../../store/editor'
 import { vecAt } from '../../lib/anim'
-import { addCamera } from '../../lib/nav'
 import { rayAt, rayPlane, toScreen, v3, type CamPose } from '../../lib/space'
 import { writeProp } from '../../lib/keys'
 import { isActive } from '../../lib/project'
 import { renderTime } from '../../lib/timecode'
 import { applyMat4, invMat4, parentMat4 } from '../../lib/transform'
-import type { CameraClip, Clip, LightClip, Vec3 } from '../../lib/types'
+import type { Clip, LightClip, Vec3 } from '../../lib/types'
 import type { ViewInfo } from '../../render/FrameRenderer'
 
 const AXIS = [
@@ -19,8 +18,7 @@ const AXIS = [
 
 interface Drag {
   id: string
-  /** Рамка кадра тянет камеру вместе с целью */
-  paths: { path: 'position' | 'target'; w0: Vec3 }[]
+  path: 'position' | 'target'
   w0: Vec3
   sx: number
   sy: number
@@ -46,7 +44,7 @@ export function SceneOverlay({ view, k, width, height, toProject }: { view: View
   const t = renderTime(time, fps)
   const drag = useRef<Drag | null>(null)
   const { pose, size } = view
-  const free = !view.flat
+  const { free } = view
   const P = (w: Vec3) => {
     const q = toScreen(pose, w, size)
     return { x: q.x * k, y: q.y * k, behind: q.depth <= 1 }
@@ -57,7 +55,7 @@ export function SceneOverlay({ view, k, width, height, toProject }: { view: View
     return applyMat4(parentMat4(clips, c, t, fps), v[0], v[1], v[2])
   }
 
-  const grab = (e: RPointerEvent<SVGElement>, c: Clip, ...paths: ('position' | 'target')[]) => {
+  const grab = (e: RPointerEvent<SVGElement>, c: Clip, path: 'position' | 'target') => {
     if (e.button !== 0) return
     e.stopPropagation()
     if (!useEditor.getState().selection.includes(c.id)) useEditor.getState().select(c.id)
@@ -65,14 +63,7 @@ export function SceneOverlay({ view, k, width, height, toProject }: { view: View
     if (!inv) return
     e.currentTarget.setPointerCapture(e.pointerId)
     const q = toProject(e)
-    drag.current = { id: c.id, paths: paths.map((path) => ({ path, w0: worldOf(c, path) })), w0: worldOf(c, paths[0]), sx: q.x, sy: q.y, pinv: inv }
-  }
-
-  /** Камеры как слоя может ещё не быть: взяли значок — она появилась с теми же параметрами. */
-  const camera = () => {
-    if (view.camera) return view.camera
-    const id = addCamera()
-    return useEditor.getState().clips.find((c) => c.id === id) as CameraClip
+    drag.current = { id: c.id, path, w0: worldOf(c, path), sx: q.x, sy: q.y, pinv: inv }
   }
 
   const move = (e: RPointerEvent<SVGSVGElement>) => {
@@ -82,11 +73,8 @@ export function SceneOverlay({ view, k, width, height, toProject }: { view: View
     const a = rayPlane(rayAt(pose, d.sx, d.sy, size), d.w0, pose.forward)
     const b = rayPlane(rayAt(pose, q.x, q.y, size), d.w0, pose.forward)
     if (!a || !b) return
-    const delta = v3.sub(b, a)
-    for (const p of d.paths) {
-      const w = v3.add(p.w0, delta)
-      writeProp(d.id, p.path, applyMat4(d.pinv, w[0], w[1], w[2]))
-    }
+    const w = v3.add(d.w0, v3.sub(b, a))
+    writeProp(d.id, d.path, applyMat4(d.pinv, w[0], w[1], w[2]))
   }
 
   const up = () => (drag.current = null)
@@ -95,51 +83,19 @@ export function SceneOverlay({ view, k, width, height, toProject }: { view: View
 
   const parts: React.ReactNode[] = []
   if (free) {
-    // Рамка кадра и камера, из которой он снят
-    const cam = view.camera
+    // Рамка кадра и камера, из которой он снят: только показать, за них не тянут
     const fr = frameCorners(view.framePose, project).map(P)
     const eye = P(view.framePose.eye)
-    const color = cam?.color ?? '#e8e8f0'
+    const color = '#e8e8f0'
     if (!fr.some((q) => q.behind)) {
-      parts.push(
-        <polygon
-          key="frame"
-          data-frame-rect=""
-          points={fr.map((q) => `${q.x},${q.y}`).join(' ')}
-          fill="rgba(255,255,255,0.03)"
-          stroke="#e8e8f0"
-          strokeWidth={1.25}
-          pointerEvents="stroke"
-          style={{ cursor: 'grab' }}
-          onPointerDown={(ev) => {
-            const c = camera()
-            if (c.useTarget) grab(ev, c, 'position', 'target')
-            else grab(ev, c, 'position')
-          }}
-        >
-          <title>Рамка кадра: тяни — камера едет вместе с целью</title>
-        </polygon>,
-      )
-      if (!eye.behind) for (let i = 0; i < 4; i++) parts.push(<line key={`f${i}`} x1={eye.x} y1={eye.y} x2={fr[i].x} y2={fr[i].y} stroke="#e8e8f0" strokeOpacity={0.35} strokeWidth={1} />)
+      parts.push(<polygon key="frame" data-frame-rect="" points={fr.map((q) => `${q.x},${q.y}`).join(' ')} fill="rgba(255,255,255,0.03)" stroke={color} strokeWidth={1.25} />)
+      if (!eye.behind) for (let i = 0; i < 4; i++) parts.push(<line key={`f${i}`} x1={eye.x} y1={eye.y} x2={fr[i].x} y2={fr[i].y} stroke={color} strokeOpacity={0.35} strokeWidth={1} />)
     }
     if (!eye.behind) {
-      if (!cam || cam.useTarget) {
-        const tg = P(cam ? worldOf(cam, 'target') : v3.add(view.framePose.eye, view.framePose.forward, view.framePose.zoom))
-        if (!tg.behind) {
-          parts.push(<line key="cam:line" x1={eye.x} y1={eye.y} x2={tg.x} y2={tg.y} stroke={color} strokeOpacity={0.8} strokeWidth={1} strokeDasharray="4 3" />)
-          parts.push(
-            <circle key="cam:target" data-camera-target={cam?.id ?? ''} cx={tg.x} cy={tg.y} r={5} fill="#17171d" stroke={color} strokeWidth={1.5} pointerEvents="all" style={{ cursor: 'grab' }} onPointerDown={(ev) => grab(ev, camera(), 'target')}>
-              <title>Точка цели камеры: тяни</title>
-            </circle>,
-          )
-        }
-      }
-      const sel = !!cam && selection.includes(cam.id)
       parts.push(
-        <g key="cam:eye" data-camera-eye={cam?.id ?? ''} pointerEvents="all" style={{ cursor: 'grab' }} onPointerDown={(ev) => grab(ev, camera(), 'position')}>
-          <title>Камера: тяни — позиция</title>
-          <rect x={eye.x - 10} y={eye.y - 7} width={15} height={14} rx={2.5} fill="#17171d" stroke={sel ? '#fff' : color} strokeWidth={1.5} />
-          <path d={`M${eye.x + 5} ${eye.y - 3}l6 -3v12l-6 -3Z`} fill="#17171d" stroke={sel ? '#fff' : color} strokeWidth={1.5} strokeLinejoin="round" />
+        <g key="cam:eye" data-camera-eye="">
+          <rect x={eye.x - 10} y={eye.y - 7} width={15} height={14} rx={2.5} fill="#17171d" stroke={color} strokeWidth={1.5} />
+          <path d={`M${eye.x + 5} ${eye.y - 3}l6 -3v12l-6 -3Z`} fill="#17171d" stroke={color} strokeWidth={1.5} strokeLinejoin="round" />
         </g>,
       )
     }

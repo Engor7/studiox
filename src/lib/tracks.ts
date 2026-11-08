@@ -98,10 +98,7 @@ function flatten(clips: Clip[], rank?: Map<string, number>): Clip[] {
       out.push(...r.clips)
     }
   }
-  // Строка камеры — всегда верхняя: она не слой стопки, а то, чем всё снято
-  const isCamera = (r: TrackRow) => r.clips.some((c) => c.kind === 'camera')
-  const roots = ranked(idx.roots)
-  walk([...roots.filter((r) => !isCamera(r)), ...roots.filter(isCamera)])
+  walk(ranked(idx.roots))
   return out.length === clips.length && out.every((c, i) => c === clips[i]) ? clips : out
 }
 

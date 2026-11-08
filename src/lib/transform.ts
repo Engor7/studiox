@@ -1,13 +1,9 @@
 /// Трансформ слоя: M = T(position) · Rz·Ry·Rx · S(scale) · T(−anchor). Чистые функции на любой доле кадра,
 /// без объектов рендера: ими пользуются рендер, попадание на холсте, манипулятор и выделение.
 /// Координаты слоя — пиксели проекта при масштабе 100%, (0,0) — центр слоя, X вправо, Y вниз, Z вглубь.
-/// У слоя, закреплённого в кадре, только поворот по Z и Z = 0: остальные значения хранятся и возвращаются, если снять закрепление.
 import { numAt, vecAt } from './anim'
 import { trackIndex } from './tracks'
 import type { Clip, Vec3 } from './types'
-
-/** Аффинная матрица [a, b, c, d, e, f]: x' = a·x + c·y + e, y' = b·x + d·y + f. */
-export type Affine = [number, number, number, number, number, number]
 
 export interface LayerTransform {
   anchor: Vec3
@@ -31,70 +27,6 @@ export function evalTransform(c: Clip, t: number, fps: number): LayerTransform {
     opacity: Math.min(1, Math.max(0, numAt(c, 'opacity', t, fps, 1))),
   }
 }
-
-export function layerMatrix(v: LayerTransform): Affine {
-  const r = (v.rotZ * Math.PI) / 180
-  const cos = Math.cos(r)
-  const sin = Math.sin(r)
-  const a = cos * v.scale[0]
-  const b = sin * v.scale[0]
-  const c = -sin * v.scale[1]
-  const d = cos * v.scale[1]
-  return [a, b, c, d, v.position[0] - (a * v.anchor[0] + c * v.anchor[1]), v.position[1] - (b * v.anchor[0] + d * v.anchor[1])]
-}
-
-/** Произведение матриц: сначала b, затем a. */
-export function mulAffine(a: Affine, b: Affine): Affine {
-  return [
-    a[0] * b[0] + a[2] * b[1],
-    a[1] * b[0] + a[3] * b[1],
-    a[0] * b[2] + a[2] * b[3],
-    a[1] * b[2] + a[3] * b[3],
-    a[0] * b[4] + a[2] * b[5] + a[4],
-    a[1] * b[4] + a[3] * b[5] + a[5],
-  ]
-}
-
-/** Обратная матрица. null — вырождена. */
-export function invertAffine(m: Affine): Affine | null {
-  const det = m[0] * m[3] - m[1] * m[2]
-  if (Math.abs(det) < 1e-12) return null
-  const a = m[3] / det
-  const b = -m[1] / det
-  const c = -m[2] / det
-  const d = m[0] / det
-  return [a, b, c, d, -(a * m[4] + c * m[5]), -(b * m[4] + d * m[5])]
-}
-
-/** Матрица всех групп над слоем в момент t; без групп — единичная. */
-export function parentWorld(clips: Clip[], c: Clip, t: number, fps: number): Affine {
-  let m: Affine = [1, 0, 0, 1, 0, 0]
-  const { byId } = trackIndex(clips)
-  const chain: Clip[] = []
-  let p = c.parent ? byId.get(c.parent) : undefined
-  while (p) {
-    chain.push(p)
-    p = p.parent ? byId.get(p.parent) : undefined
-  }
-  for (let i = chain.length - 1; i >= 0; i--) m = mulAffine(m, layerMatrix(evalTransform(chain[i], t, fps)))
-  return m
-}
-
-/** Матрица слоя в пиксели проекта в момент t. */
-export const worldMatrix = (clips: Clip[], c: Clip, t: number, fps: number) => mulAffine(parentWorld(clips, c, t, fps), layerMatrix(evalTransform(c, t, fps)))
-
-export const applyAffine = (m: Affine, x: number, y: number): [number, number] => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]
-
-/** Обратное преобразование точки. null — матрица вырождена (масштаб 0). */
-export function invertPoint(m: Affine, x: number, y: number): [number, number] | null {
-  const det = m[0] * m[3] - m[1] * m[2]
-  if (Math.abs(det) < 1e-12) return null
-  const dx = x - m[4]
-  const dy = y - m[5]
-  return [(m[3] * dx - m[2] * dy) / det, (m[0] * dy - m[1] * dx) / det]
-}
-
-// ---------------- матрицы 4×4 ----------------
 
 /** Матрица 4×4 по столбцам, как у Three.js. */
 export type Mat4 = number[]
@@ -124,12 +56,8 @@ export function eulerOf(r: number[]): [number, number, number] {
   return [Math.atan2(r[5], r[8]) * d, Math.asin(sy) * d, Math.atan2(r[1], r[0]) * d]
 }
 
-/** Локальная матрица: у слоя, закреплённого в кадре, только поворот по Z и никакой глубины. */
-export function localMat4(is3D: boolean, v: LayerTransform): Mat4 {
-  if (!is3D) {
-    const m = layerMatrix(v)
-    return [m[0], m[1], 0, 0, m[2], m[3], 0, 0, 0, 0, 1, 0, m[4], m[5], 0, 1]
-  }
+/** Локальная матрица слоя. */
+export function localMat4(v: LayerTransform): Mat4 {
   const r = rotation3(v.rotX, v.rotY, v.rotZ)
   const [sx, sy, sz] = v.scale
   const c0 = [r[0] * sx, r[1] * sx, r[2] * sx]
@@ -210,9 +138,9 @@ export function parentMat4(clips: Clip[], c: Clip, t: number, fps: number): Mat4
     p = p.parent ? byId.get(p.parent) : undefined
   }
   let m = IDENT4
-  for (let i = chain.length - 1; i >= 0; i--) m = mulMat4(m, localMat4(chain[i].is3D, evalTransform(chain[i], t, fps)))
+  for (let i = chain.length - 1; i >= 0; i--) m = mulMat4(m, localMat4(evalTransform(chain[i], t, fps)))
   return m
 }
 
 /** Матрица слоя в мир в момент t. */
-export const worldMat4 = (clips: Clip[], c: Clip, t: number, fps: number) => mulMat4(parentMat4(clips, c, t, fps), localMat4(c.is3D, evalTransform(c, t, fps)))
+export const worldMat4 = (clips: Clip[], c: Clip, t: number, fps: number) => mulMat4(parentMat4(clips, c, t, fps), localMat4(evalTransform(c, t, fps)))

@@ -66,12 +66,11 @@ export function setKeyValue(clipId: string, path: string, keyId: string, value: 
 }
 
 /** Масштаб с замком пропорций: изменилась одна координата — остальные в том же отношении. */
-export function linkScale(cur: Vec3, axis: number, next: number, is3D: boolean): Vec3 {
+export function linkScale(cur: Vec3, axis: number, next: number): Vec3 {
   const out: Vec3 = [...cur]
   const old = cur[axis]
   const k = Math.abs(old) > 1e-9 ? next / old : null
-  const axes = is3D ? [0, 1, 2] : [0, 1]
-  for (const i of axes) out[i] = i === axis ? next : k === null ? next : cur[i] * k
+  for (let i = 0; i < 3; i++) out[i] = i === axis ? next : k === null ? next : cur[i] * k
   return out
 }
 

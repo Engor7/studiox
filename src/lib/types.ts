@@ -160,8 +160,6 @@ export interface ClipCommon {
   hidden: boolean
   /** Нельзя выделить, сдвинуть или изменить ни на холсте, ни на таймлайне */
   locked: boolean
-  /** Слой в пространстве: так у всех по умолчанию. false — закреплён в кадре: не двигается с камерой, без глубины */
-  is3D: boolean
   material: LayerMaterial
   /** Замок пропорций масштаба */
   scaleLock: boolean
@@ -234,23 +232,16 @@ export interface GroupClip extends ClipCommon {
   muted: boolean
 }
 
-/** Камера одна на весь ролик. Пока её не трогали, слоя нет: кадр снимает камера по умолчанию, а новый слой стартует с её параметрами. */
-export interface CameraClip extends ClipCommon {
-  kind: 'camera'
-  /** Направление задаёт точка цели; выключено — только поворот */
-  useTarget: boolean
-}
-
 export type LightType = 'ambient' | 'directional' | 'point' | 'spot'
 
-/** Свет — слой, влияет на всё, кроме закреплённого в кадре. */
+/** Свет — слой, влияет на все объекты. */
 export interface LightClip extends ClipCommon {
   kind: 'light'
   lightType: LightType
   castShadow: boolean
 }
 
-export type Clip = VideoClip | ImageClip | TextClip | AudioClip | ShapeClip | GroupClip | CameraClip | LightClip
+export type Clip = VideoClip | ImageClip | TextClip | AudioClip | ShapeClip | GroupClip | LightClip
 
 // ---------------- объекты внутри видеослоя (что вырезаем) ----------------
 

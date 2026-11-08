@@ -4,7 +4,7 @@ import { effectDef } from '../render/effects'
 import type { Clip, Color, LightClip, Project, Prop, Value, Vec3 } from './types'
 
 export type PropType = 'number' | 'angle' | 'percent' | 'vec3' | 'color' | 'toggle'
-export type SectionName = 'Текст' | 'Фигура' | 'Камера' | 'Свет' | 'Трансформ' | 'Эффекты' | 'Звук'
+export type SectionName = 'Текст' | 'Фигура' | 'Свет' | 'Трансформ' | 'Эффекты' | 'Звук'
 
 export interface PropDef {
   path: string
@@ -60,15 +60,8 @@ const SHAPE: PropDef[] = [
   { path: 'stroke', label: 'Цвет обводки', section: 'Фигура', type: 'color', def: [0, 0, 0, 1] },
 ]
 
-/** Расстояние камеры по умолчанию: слой в Z = 0 и с масштабом 100% виден пиксель в пиксель при любом размере проекта. */
-export const cameraZoom = (p: { width: number; height: number }, focal = 50) => (focal / 36) * Math.max(p.width, p.height)
-
-const CAMERA: PropDef[] = [
-  { path: 'position', label: 'Позиция', section: 'Камера', type: 'vec3', step: 1, digits: 1, def: (p) => [p.width / 2, p.height / 2, -cameraZoom(p)], spatial: true },
-  { path: 'target', label: 'Точка цели', section: 'Камера', type: 'vec3', step: 1, digits: 1, def: center, spatial: true },
-  { path: 'rotation', label: 'Поворот', section: 'Камера', type: 'vec3', step: 0.5, digits: 1, unit: '°', def: [0, 0, 0] },
-  { path: 'focal', label: 'Фокусное расстояние', section: 'Камера', type: 'number', min: 5, max: 600, step: 0.5, digits: 1, unit: ' мм', def: 50 },
-]
+/** Расстояние камеры, 50 мм: слой в Z = 0 и с масштабом 100% виден пиксель в пиксель при любом размере проекта. */
+export const cameraZoom = (p: { width: number; height: number }) => (50 / 36) * Math.max(p.width, p.height)
 
 const LIGHT: PropDef[] = [
   { path: 'lightColor', label: 'Цвет', section: 'Свет', type: 'color', def: [1, 1, 1, 1] },
@@ -88,11 +81,10 @@ const DEFS: Record<Clip['kind'], PropDef[]> = {
   audio: [VOLUME],
   shape: [...SHAPE, ...TRANSFORM],
   group: TRANSFORM,
-  camera: CAMERA,
   light: LIGHT,
 }
 
-export const SECTIONS_OPEN: Record<SectionName, boolean> = { Текст: false, Фигура: true, Камера: true, Свет: true, Трансформ: true, Эффекты: true, Звук: true }
+export const SECTIONS_OPEN: Record<SectionName, boolean> = { Текст: false, Фигура: true, Свет: true, Трансформ: true, Эффекты: true, Звук: true }
 
 export const defsOfKind = (kind: Clip['kind']) => DEFS[kind]
 
@@ -144,25 +136,20 @@ const LIGHT_PATHS: Record<LightClip['lightType'], string[]> = {
   spot: ['lightColor', 'intensity', 'position', 'target', 'coneAngle', 'coneSoft', 'shadowSoft', 'shadowDensity'],
 }
 
-/** Свойство видно у этого слоя: у камеры и света — по их настройкам. */
+/** Свойство видно у этого слоя: у света — по его настройкам. */
 export function defVisible(d: PropDef, c: Clip) {
   if (c.kind === 'light') {
     if (!LIGHT_PATHS[c.lightType].includes(d.path)) return false
     return d.path.startsWith('shadow') ? c.castShadow : true
   }
-  if (c.kind === 'camera') return d.path === 'target' ? c.useTarget : true
   return true
 }
 
-/** Какие числа vec3 показаны. Слой, закреплённый в кадре, живёт на плоскости экрана: без глубины, поворот только по Z. */
-export function vecAxes(d: PropDef, c: Clip): number[] {
-  if (d.dims === 2) return [0, 1]
-  if (c.is3D) return [0, 1, 2]
-  return d.path === 'rotation' ? [2] : [0, 1]
-}
+/** Какие числа vec3 показаны. */
+export const vecAxes = (d: PropDef): number[] => (d.dims === 2 ? [0, 1] : [0, 1, 2])
 
-/** Слой с картинкой или группа: то, что двигают и вращают. Камера и свет устроены иначе, у звука трансформа нет. */
-export const isObject = (c: Clip) => c.kind !== 'audio' && c.kind !== 'camera' && c.kind !== 'light'
+/** Слой с картинкой или группа: то, что двигают и вращают. Свет устроен иначе, у звука трансформа нет. */
+export const isObject = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light'
 
 /** Свойства, которые есть у этого слоя (в порядке показа). */
 export const clipDefs = (c: Clip) => [...DEFS[c.kind].filter((d) => defVisible(d, c)), ...c.effects.flatMap((e) => effectDefs(e.type, e.id))]
@@ -171,7 +158,7 @@ export const clipDefs = (c: Clip) => [...DEFS[c.kind].filter((d) => defVisible(d
 export function hotkeyPaths(code: 'KeyA' | 'KeyP' | 'KeyS' | 'KeyR' | 'KeyT', c: Clip): string[] {
   switch (code) {
     case 'KeyA':
-      return c.kind === 'camera' || c.kind === 'light' ? ['target'] : ['anchor']
+      return c.kind === 'light' ? ['target'] : ['anchor']
     case 'KeyP':
       return ['position']
     case 'KeyS':
@@ -207,7 +194,6 @@ export function displayOf(d: PropDef) {
 /** Единица скорости для графика. */
 export const speedUnit = (d: PropDef) => {
   const { unit } = displayOf(d)
-  if (d.path === 'focal') return ' мм/с'
   return unit ? `${unit}/с` : d.type === 'vec3' || (d.type === 'number' && d.path !== 'lineHeight') ? ' пкс/с' : '/с'
 }
 

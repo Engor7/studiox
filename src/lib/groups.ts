@@ -7,7 +7,7 @@ import { pickColor } from './objectColors'
 import { baseSize, clipEnd, cloneClip, newGroupClip, newId } from './project'
 import { IDENT4, applyDir, applyMat4, eulerOf, invMat4, mulMat4, parentMat4, rotation3, worldMat4, type Mat4 } from './transform'
 import { normalize, siblingRows, trackIds, trackIndex } from './tracks'
-import { ancestors, effectiveLocked, growParents, spreadPinned, withDescendants } from './tree'
+import { ancestors, effectiveLocked, growParents, withDescendants } from './tree'
 import { frameStart } from './timecode'
 import type { Clip, Prop, Vec3 } from './types'
 
@@ -19,19 +19,12 @@ const fps = () => st().project.fps || 30
 /**
  * Как меняются значения, если родитель слоя сменился: D = (новый родитель)⁻¹ · (старый родитель).
  * Позиция и точка цели идут через D целиком, ручки траектории — без сдвига. Масштаб — по длине осей D.
- * Итоговый поворот считается на текущем кадре, а его разница прибавляется ко всем ключам. У закреплённого в кадре поворот плоский.
+ * Итоговый поворот считается на текущем кадре, а его разница прибавляется ко всем ключам.
  */
 function compensate(c: Clip, D: Mat4, t: number): Clip {
   if (!c.props.position) return c
-  const rel3 = c.is3D
-  const pointOf = (v: Vec3): Vec3 => {
-    const w = applyMat4(D, v[0], v[1], rel3 ? v[2] : 0)
-    return [w[0], w[1], rel3 ? w[2] : v[2]]
-  }
-  const dirOf = (v: Vec3): Vec3 => {
-    const w = applyDir(D, v[0], v[1], rel3 ? v[2] : 0)
-    return [w[0], w[1], rel3 ? w[2] : v[2]]
-  }
+  const pointOf = (v: Vec3): Vec3 => applyMat4(D, v[0], v[1], v[2])
+  const dirOf = (v: Vec3): Vec3 => applyDir(D, v[0], v[1], v[2])
   const sx = Math.hypot(D[0], D[1], D[2])
   const sy = Math.hypot(D[4], D[5], D[6])
   const sz = Math.hypot(D[8], D[9], D[10])
@@ -42,7 +35,7 @@ function compensate(c: Clip, D: Mat4, t: number): Clip {
   const props: Clip['props'] = { ...c.props, position: mapVec(c.props.position) }
   if (c.props.target) props.target = mapVec(c.props.target)
   if (c.props.scale && (Math.abs(sx - 1) > 1e-9 || Math.abs(sy - 1) > 1e-9 || Math.abs(sz - 1) > 1e-9)) {
-    const scaled = (v: Vec3): Vec3 => [v[0] * sx, v[1] * sy, rel3 ? v[2] * sz : v[2]]
+    const scaled = (v: Vec3): Vec3 => [v[0] * sx, v[1] * sy, v[2] * sz]
     const p = c.props.scale
     props.scale = { v: scaled(p.v as Vec3), keys: p.keys.map((k) => ({ ...k, v: scaled(k.v as Vec3) })) }
   }
@@ -52,8 +45,7 @@ function compensate(c: Clip, D: Mat4, t: number): Clip {
     const d3 = [D[0] / sx, D[1] / sx, D[2] / sx, D[4] / sy, D[5] / sy, D[6] / sy, D[8] / sz, D[9] / sz, D[10] / sz]
     const same = d3.every((v, i) => Math.abs(v - (i % 4 === 0 ? 1 : 0)) < 1e-9)
     let off: Vec3 = [0, 0, 0]
-    if (!same && !rel3) off = [0, 0, (Math.atan2(D[1], D[0]) * 180) / Math.PI]
-    else if (!same) {
+    if (!same) {
       const cur = vecAt(c, 'rotation', t, fps())
       const r = rotation3(cur[0], cur[1], cur[2])
       const o = new Array(9)
@@ -82,11 +74,6 @@ function withParent(clips: Clip[], c: Clip, parent: string | null, track: string
   return { ...out, parent, track }
 }
 
-/** Закрепить в кадре или вернуть в пространство: группа — вместе с содержимым. */
-export function setPinned(id: string, pinned: boolean) {
-  useEditor.setState((s) => ({ clips: spreadPinned(s.clips.map((c) => (c.id === id ? { ...c, is3D: !pinned } : c))) }))
-}
-
 // ---------------- дерево во времени ----------------
 
 /** Сдвинуть группы и клипы вместе с содержимым. */
@@ -109,8 +96,7 @@ export function shiftTrees(clips: Clip[], ids: Iterable<string>, d: number): Cli
  * Возвращает все новые клипы (корень последний) и соответствие старых id новым.
  */
 export function cloneTree(all: Clip[], root: Clip, opts: { start?: number; track?: string; parent?: string | null; name?: string } = {}) {
-  // Камера одна на весь ролик: копия группы её не повторяет
-  const list = withDescendants(all, root).filter((c) => c.kind !== 'camera')
+  const list = withDescendants(all, root)
   const dt = opts.start === undefined ? 0 : opts.start - root.start
   const ids = new Map<string, string>()
   for (const c of list) ids.set(c.id, newId(c.kind[0]))
@@ -221,7 +207,7 @@ export function groupSelection(): string | null {
   const end = Math.max(...tops.map(clipEnd))
   // Строка группы — новая, сразу над строкой верхнего объекта
   const groupTrack = newId('k')
-  const group = newGroupClip(s.project, start, { duration: end - start, track: groupTrack, parent, name: 'Группа', is3D: top.is3D, color: pickColor(s.clips, s.clips.filter((c) => c.track === top.track)) }, { position: center })
+  const group = newGroupClip(s.project, start, { duration: end - start, track: groupTrack, parent, name: 'Группа', color: pickColor(s.clips, s.clips.filter((c) => c.track === top.track)) }, { position: center })
   // Строки содержимого: строка, целиком ушедшая в группу, остаётся той же; иначе ушедшие объекты получают новую
   const trackOf = new Map<string, string>()
   const newTrack = (old: string) => {
@@ -240,7 +226,7 @@ export function groupSelection(): string | null {
   // Порядок строк верхнего уровня: группа — там, где была строка верхнего объекта
   const sibs = siblingRows(s.clips, top.track).map((r) => r.id)
   const rank = sibs.flatMap((id) => (id === top.track ? [id, groupTrack] : [id]))
-  const out = spreadPinned(fixColors(normalize(mapped, [...rank, ...tops.map((c) => trackOf.get(c.track)!)]), tops.map((c) => c.id)))
+  const out = fixColors(normalize(mapped, [...rank, ...tops.map((c) => trackOf.get(c.track)!)]), tops.map((c) => c.id))
   useEditor.setState({ clips: out, selection: [group.id], keySelection: new Set() })
   return group.id
 }
@@ -259,7 +245,7 @@ export function moveIntoGroup(ids: string[], groupId: string): boolean {
   let out = s.clips.map((c) => (ids.includes(c.id) ? withParent(s.clips, c, groupId, track, t) : c))
   out = normalize(out)
   for (const id of ids) out = growParents(out, id, fps())
-  useEditor.setState({ clips: spreadPinned(fixColors(out, ids)) })
+  useEditor.setState({ clips: fixColors(out, ids) })
   return true
 }
 
@@ -277,7 +263,7 @@ export function reparentTo(id: string, parent: string | null, place: { track: st
     out = normalize(out, place.above ? rank : [track])
   } else out = normalize(out, trackIds(s.clips))
   out = growParents(out, id, fps())
-  useEditor.setState({ clips: spreadPinned(fixColors(out, [id])) })
+  useEditor.setState({ clips: fixColors(out, [id]) })
   return true
 }
 

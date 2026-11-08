@@ -1,4 +1,4 @@
-/// 3D-часть кадра: подряд идущие в стопке 3D-слои — плоскости в одной сцене Three.js с общей камерой и светом.
+/// Сцена кадра: подряд идущие в стопке слои — плоскости в одной сцене Three.js с общей камерой и светом.
 /// Плоскости рисуются в свою цель с MSAA: сначала непрозрачные части с записью глубины, затем мягкие края сзади вперёд.
 /// Цель хранится как обычно у GL, снизу вверх: при сборке кадра она выводится с переворотом.
 import * as THREE from 'three'
@@ -224,7 +224,7 @@ export class SpaceRenderer {
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0]), 3))
     geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), 2))
-    // Лицевая сторона смотрит на камеру по умолчанию: она в отрицательном Z
+    // Лицевая сторона смотрит на камеру: она в отрицательном Z
     geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1]), 3))
     geo.setIndex([0, 2, 1, 2, 3, 1])
     this.geo = geo
@@ -281,8 +281,6 @@ export class SpaceRenderer {
         uH: { value: 1 },
         uOpMean: { value: 1 },
         uOpaque: { value: false },
-        uUseDepth: { value: true },
-        uFlip: { value: true },
         uBox: { value: new THREE.Vector4() },
       },
       transparent: true,

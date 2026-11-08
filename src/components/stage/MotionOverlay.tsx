@@ -7,8 +7,7 @@ import { KeyPopover } from '../timeline/KeyPopover'
 import { buildPath, handleWorld, handlesLinked, moveAnchor, movePathHandle, shiftPathKeys, type PathGeometry, type PathHandle, type PathKeyPoint, type PathSide, type PathView } from '../../lib/path'
 import { rayAt, rayPlane, toScreen, v3 } from '../../lib/space'
 import type { KeyShape } from '../../lib/ease'
-import { applyAffine, applyDir, applyMat4, invMat4, invertPoint, type Affine } from '../../lib/transform'
-import { isSpatial } from '../../lib/tree'
+import { applyDir, applyMat4, invMat4 } from '../../lib/transform'
 import type { ClipBox } from '../../lib/project'
 import type { Clip, Vec3 } from '../../lib/types'
 
@@ -17,9 +16,9 @@ const ANCHOR_SNAP = 8
 const KEY_R = 5
 
 type Drag =
-  | { kind: 'anchor'; id: string; base: Clip; m: Affine; gx: number; gy: number; box: ClipBox; px: number; py: number; moved: boolean }
+  | { kind: 'anchor'; id: string; base: Clip; gx: number; gy: number; box: ClipBox; px: number; py: number; moved: boolean }
   | { kind: 'key'; base: Clip[]; ids: ReadonlySet<string>; sx: number; sy: number; moved: boolean; onClick: (() => void) | null }
-  | { kind: 'handle'; base: Clip[]; clipId: string; i: number; side: PathSide; linked: boolean; w0: Vec3; sx: number; sy: number; spatial: boolean }
+  | { kind: 'handle'; base: Clip[]; clipId: string; i: number; side: PathSide; linked: boolean; w0: Vec3; sx: number; sy: number }
 
 function shapeD(shape: KeyShape, x: number, y: number, r: number) {
   if (shape === 'diamond') return `M${x} ${y - r}L${x + r} ${y}L${x} ${y + r}L${x - r} ${y}Z`
@@ -70,14 +69,15 @@ export function MotionOverlay({
 
   const paths = useMemo(() => {
     const out: PathGeometry[] = []
+    if (!view) return out
     for (const id of selection) {
       const c = clips.find((x) => x.id === id)
-      const g = c && buildPath(clips, c, fps, keySelection, view ?? undefined)
+      const g = c && buildPath(clips, c, fps, keySelection, view)
       if (g) out.push(g)
     }
     return out
-    // Вид — по значению: объект новый на каждый кадр, а положение камеры чаще всего то же
-  }, [clips, selection, keySelection, fps, view ? `${view.flat}${view.through}${JSON.stringify(view.pose)}` : ''])
+    // Вид — по значению: объект новый на каждый кадр, а сам вид чаще всего тот же
+  }, [clips, selection, keySelection, fps, view ? JSON.stringify(view.pose) : ''])
 
   const draw = useMemo(
     () =>
@@ -104,7 +104,7 @@ export function MotionOverlay({
     if (!c) return
     capture(e)
     const q = toProject(e)
-    drag.current = { kind: 'anchor', id: c.id, base: c, m: box.m, gx: q.x - box.pivot[0], gy: q.y - box.pivot[1], box, px: e.clientX, py: e.clientY, moved: false }
+    drag.current = { kind: 'anchor', id: c.id, base: c, gx: q.x - box.pivot[0], gy: q.y - box.pivot[1], box, px: e.clientX, py: e.clientY, moved: false }
   }
 
   const onKeyDown = (e: RPointerEvent<SVGElement>, p: PathKeyPoint) => {
@@ -141,23 +141,22 @@ export function MotionOverlay({
     const q = toProject(e)
     // ⌥ — только эта ручка; разорванные ручки и так независимы
     const linked = !e.altKey && handlesLinked(c.props.position.keys, h.i)
-    drag.current = { kind: 'handle', base: s.clips, clipId: h.clipId, i: h.i, side: h.side, linked, w0: handleWorld(s.clips, c, h.i, h.side, fps), sx: q.x, sy: q.y, spatial: isSpatial(s.clips, c) }
+    drag.current = { kind: 'handle', base: s.clips, clipId: h.clipId, i: h.i, side: h.side, linked, w0: handleWorld(s.clips, c, h.i, h.side, fps), sx: q.x, sy: q.y }
   }
 
-  /** Как точка мира едет за указателем: плоский слой — по холсту, в пространстве — в плоскости экрана на своей глубине. */
-  const follow = (sx0: number, sy0: number, sx: number, sy: number, spatial: boolean) => (w: Vec3): Vec3 => {
-    if (!spatial || !view) return [w[0] + sx - sx0, w[1] + sy - sy0, w[2]]
+  /** Как точка мира едет за указателем: в плоскости экрана на своей глубине. */
+  const follow = (sx0: number, sy0: number, sx: number, sy: number) => (w: Vec3): Vec3 => {
+    if (!view) return w
     const { pose, project } = view
     const a = rayPlane(rayAt(pose, sx0, sy0, project), w, pose.forward)
     const b = rayPlane(rayAt(pose, sx, sy, project), w, pose.forward)
     return a && b ? v3.add(w, v3.sub(b, a)) : w
   }
 
-  /** Точка на плоскости слоя под указателем: 3D-слой — по лучу. */
+  /** Точка на плоскости слоя под указателем: по лучу. */
   const localOn = (box: ClipBox, x: number, y: number): [number, number] | null => {
-    if (!box.spatial || !view) return invertPoint(box.m, x, y)
     const inv = invMat4(box.m4)
-    if (!inv) return null
+    if (!inv || !view) return null
     const n = applyDir(box.m4, 0, 0, 1)
     const hit = rayPlane(rayAt(view.pose, x, y, view.project), applyMat4(box.m4, box.anchor[0], box.anchor[1], 0), v3.norm(n))
     if (!hit) return null
@@ -176,24 +175,18 @@ export function MotionOverlay({
       // Точка слоя под указателем — на том положении слоя, что было при нажатии
       let wx = q.x - d.gx
       let wy = q.y - d.gy
-      if (s.snapping) {
+      if (s.snapping && view) {
         const { x0, x1, y0, y1 } = d.box
         const r = ANCHOR_SNAP * unit
         let best = r * r
         for (const lx of [x0, (x0 + x1) / 2, x1]) {
           for (const ly of [y0, (y0 + y1) / 2, y1]) {
-            let cx: number
-            let cy: number
-            if (d.box.spatial && view) {
-              const c = toScreen(view.pose, applyMat4(d.box.m4, lx, ly, 0), view.project)
-              cx = c.x
-              cy = c.y
-            } else [cx, cy] = applyAffine(d.m, lx, ly)
-            const dist = (cx - wx) ** 2 + (cy - wy) ** 2
+            const c = toScreen(view.pose, applyMat4(d.box.m4, lx, ly, 0), view.project)
+            const dist = (c.x - wx) ** 2 + (c.y - wy) ** 2
             if (dist < best) {
               best = dist
-              wx = cx
-              wy = cy
+              wx = c.x
+              wy = c.y
             }
           }
         }
@@ -214,11 +207,10 @@ export function MotionOverlay({
         if (Math.abs(dx) > Math.abs(dy)) dy = 0
         else dx = 0
       }
-      const anySpatial = d.base.some((c) => c.props.position?.keys.some((k) => d.ids.has(k.id)) && isSpatial(d.base, c))
-      useEditor.setState({ clips: shiftPathKeys(d.base, d.ids, follow(d.sx, d.sy, d.sx + dx, d.sy + dy, anySpatial), fps) })
+      useEditor.setState({ clips: shiftPathKeys(d.base, d.ids, follow(d.sx, d.sy, d.sx + dx, d.sy + dy), fps) })
       return
     }
-    const w = follow(d.sx, d.sy, q.x, q.y, d.spatial)(d.w0)
+    const w = follow(d.sx, d.sy, q.x, q.y)(d.w0)
     useEditor.setState({ clips: movePathHandle(d.base, d.clipId, d.i, d.side, w, d.linked && !e.altKey, fps) })
   }
 

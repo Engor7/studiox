@@ -18,7 +18,7 @@ export type Delta = (a: Key, b: Key) => number
 export function dimsOf(c: Clip, path: string) {
   const d = propDef(path, c.kind)
   if (d?.type === 'color') return 4
-  if (d?.type === 'vec3') return Math.max(...vecAxes(d, c)) + 1
+  if (d?.type === 'vec3') return Math.max(...vecAxes(d)) + 1
   return 1
 }
 

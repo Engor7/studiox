@@ -11,14 +11,14 @@ import { colorAt, numAt, valueAt, vecAt } from '../lib/anim'
 import { masks } from '../lib/masks'
 import { baseSize, type ClipBox } from '../lib/project'
 import { effectDefs } from '../lib/props'
-import { poseOfCamera, toScreen, viewPose, type CamPose } from '../lib/space'
-import { applyAffine, applyMat4, invMat4, invertPoint, type Affine } from '../lib/transform'
-import type { CameraClip, ImageAsset, ShapeClip, TextClip, Value, Vec3, VideoAsset, VideoClip } from '../lib/types'
+import { framePose, toScreen, viewPose, type CamPose } from '../lib/space'
+import { applyMat4, invMat4 } from '../lib/transform'
+import type { ImageAsset, ShapeClip, TextClip, Value, Vec3, VideoAsset, VideoClip } from '../lib/types'
 import { effectDef } from './effects'
 import type { FxValues } from './effects/types'
 import { activeEffects, evalFrame, type FrameNode } from './frame'
 import { FxRunner, type FxStep } from './FxRunner'
-import { BLUR_FS, BLUR_VS, MAX_KEYS, MAX_SAMPLES, blurPlan, type BlurPlan } from './motionBlur'
+import { blurPlan } from './motionBlur'
 import { SpaceRenderer, type SpaceItem } from './Space'
 import { rasterText, measureText, scaleBucket, textParams, textSig } from './text'
 import type { Scene, SceneVideo } from './types'
@@ -29,9 +29,8 @@ export interface ViewInfo {
   pose: CamPose
   /** Камера кадра: то, что пойдёт в экспорт */
   framePose: CamPose
-  camera: CameraClip | null
-  /** Вид «Камера»: то же, что в экспорте. Иначе — свободный, со стороны */
-  flat: boolean
+  /** Свободный вид, со стороны. Иначе — вид «Камера»: то же, что в экспорте */
+  free: boolean
   /** Окно вывода в пикселях проекта: в свободном виде шире кадра */
   size: { width: number; height: number }
 }
@@ -208,7 +207,6 @@ export class FrameRenderer {
   private projectSize = { width: 1, height: 1 }
   private space: SpaceRenderer
   private fx: FxRunner
-  private blurMat: THREE.RawShaderMaterial
   /** Что показывает холст */
   view: ViewInfo | null = null
   /** Для отладки: сколько раз видеослой не удалось показать (нет ни нового, ни прошлого кадра). */
@@ -302,30 +300,6 @@ export class FrameRenderer {
       side: THREE.DoubleSide,
       blending: THREE.NoBlending,
     })
-    this.blurMat = new THREE.RawShaderMaterial({
-      glslVersion: THREE.GLSL3,
-      vertexShader: BLUR_VS,
-      fragmentShader: BLUR_FS,
-      uniforms: {
-        uTex: { value: null },
-        uDepthTex: { value: null },
-        uInv: { value: new Float32Array(MAX_KEYS * 9) },
-        uRow: { value: new Float32Array(MAX_KEYS * 3) },
-        uOp: { value: new Float32Array(MAX_KEYS) },
-        uK: { value: 2 },
-        uMax: { value: MAX_SAMPLES },
-        uPx: { value: new THREE.Vector2() },
-        uDepthAB: { value: new THREE.Vector2() },
-        uBias: { value: 0 },
-        uH: { value: 1 },
-        uOpMean: { value: 1 },
-        uOpaque: { value: false },
-        uUseDepth: { value: false },
-        uFlip: { value: false },
-        uBox: { value: new THREE.Vector4() },
-      },
-      ...premultiplied,
-    })
     this.mesh = new THREE.Mesh(geo, this.quadMat)
     this.mesh.frustumCulled = false
     this.mesh.matrixAutoUpdate = false
@@ -370,47 +344,17 @@ export class FrameRenderer {
     this.three.clear(true, false, false)
   }
 
-  /** Квад слоя: прямоугольник [x0..x1]×[y0..y1] в координатах слоя, матрица world — в пиксели проекта. */
-  private drawQuad(
-    target: THREE.WebGLRenderTarget,
-    d: { tex: THREE.Texture; x0: number; y0: number; x1: number; y1: number; opaque?: boolean },
-    m: Affine,
-    kx: number,
-    ky: number,
-    opacity: number,
-  ) {
+  /** Картинка на цель: прямоугольник в пикселях цели. Из-за y0 > y1 картинка переворачивается. */
+  private drawQuad(target: THREE.WebGLRenderTarget, d: { tex: THREE.Texture; x0: number; y0: number; x1: number; y1: number }, opacity: number) {
     const sx = d.x1 - d.x0
     const sy = d.y1 - d.y0
-    const ax = kx * m[0] * sx
-    const ay = ky * m[1] * sx
-    const bx = kx * m[2] * sy
-    const by = ky * m[3] * sy
-    const cx = kx * (m[0] * d.x0 + m[2] * d.y0 + m[4])
-    const cy = ky * (m[1] * d.x0 + m[3] * d.y0 + m[5])
     const u = this.quadMat.uniforms
-    ;(u.uM.value as THREE.Matrix3).set(ax, bx, cx, ay, by, cy, 0, 0, 1)
-    ;(u.uExpand.value as THREE.Vector2).set(1.5 / Math.max(1e-3, Math.hypot(ax, ay)), 1.5 / Math.max(1e-3, Math.hypot(bx, by)))
+    ;(u.uM.value as THREE.Matrix3).set(sx, 0, d.x0, 0, sy, d.y0, 0, 0, 1)
+    ;(u.uExpand.value as THREE.Vector2).set(1.5 / Math.max(1e-3, Math.abs(sx)), 1.5 / Math.max(1e-3, Math.abs(sy)))
     u.uTex.value = d.tex
     u.uOpacity.value = opacity
-    u.uOpaque.value = !!d.opaque
+    u.uOpaque.value = false
     this.pass(this.quadMat, target)
-  }
-
-  /** Закреплённый в кадре слой со смазом: тот же шейдер, что у плоскостей, без глубины. */
-  private drawBlur(target: THREE.WebGLRenderTarget, tex: THREE.Texture, plan: BlurPlan, opaque: boolean, max: number) {
-    const u = this.blurMat.uniforms
-    u.uTex.value = tex
-    u.uInv.value = plan.inv
-    u.uRow.value = plan.depth
-    u.uOp.value = plan.opacity
-    u.uOpMean.value = plan.opMean
-    u.uK.value = plan.keys
-    u.uMax.value = max
-    ;(u.uPx.value as THREE.Vector2).set(plan.px[0], plan.px[1])
-    u.uOpaque.value = opaque
-    const [x0, y0, x1, y1] = plan.box
-    ;(u.uBox.value as THREE.Vector4).set((x0 / this.W) * 2 - 1, (y0 / this.H) * 2 - 1, (x1 / this.W) * 2 - 1, (y1 / this.H) * 2 - 1)
-    this.pass(this.blurMat, target, this.camFull)
   }
 
   // ---------------- текстуры слоёв ----------------
@@ -450,8 +394,7 @@ export class FrameRenderer {
 
   /** Масштаб слоя на экране по его осям: пикселей вывода на единицу слоя. */
   private axisScale(n: FrameNode, kx: number, ky: number): [number, number] {
-    if (!n.spatial || !this.view) return [Math.hypot(kx * n.world[0], ky * n.world[1]), Math.hypot(kx * n.world[2], ky * n.world[3])]
-    const { pose } = this.view
+    const { pose } = this.view!
     const size = this.projectSize
     const at = (x: number, y: number) => {
       const q = toScreen(pose, applyMat4(n.m4, x, y, 0), size)
@@ -670,7 +613,7 @@ export class FrameRenderer {
     if (!steps.length) return
     const b = scaleBucket(Math.max(...this.axisScale(n, kx, ky)))
     // Поворот в кадре — по оси X слоя в мире: одинаковый в любом виде редактора
-    const rotation = n.spatial ? (Math.atan2(n.m4[1], n.m4[0]) * 180) / Math.PI : (Math.atan2(n.world[1], n.world[0]) * 180) / Math.PI
+    const rotation = (Math.atan2(n.m4[1], n.m4[0]) * 180) / Math.PI
     const sig = `${d.key}|${d.x0}|${d.y0}|${d.x1}|${d.y1}|${b}|${rotation.toFixed(3)}|${JSON.stringify(steps.map((s) => [s.def.type, s.values]))}`
     const r = this.fx.run(n.clip.id, sig, steps, { tex: d.tex, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, opaque: d.opaque }, b, b, rotation)
     d.tex = r.tex
@@ -697,10 +640,10 @@ export class FrameRenderer {
     const ev = evalFrame(sc.clips, p, sc.time)
     const tree = ev.tree
     const fps = p.fps || 30
-    const framePose = poseOfCamera(sc.clips, ev.camera, sc.time, fps, p)
-    const pose = sc.view ? viewPose(sc.view, framePose) : framePose
+    const shot = framePose(p)
+    const pose = sc.view ? viewPose(sc.view, shot) : shot
     this.projectSize = size
-    this.view = { pose, framePose, camera: ev.camera, flat: !editing, size }
+    this.view = { pose, framePose: shot, free: editing, size }
 
     // Текстуры слоёв: сырой GL (кадры, текст, вырез) — отдельным блоком, потом Three.js забывает своё состояние
     const draws = new Map<FrameNode, LayerDraw | null>()
@@ -740,9 +683,9 @@ export class FrameRenderer {
     let batchId = 0
     // Со стороны смотрят, как всё устроено: смаз только в камере и экспорте
     const blurOn = !editing && p.motionBlur && p.shutterAngle > 0
-    const planOf = (n: FrameNode, d: LayerDraw) => (blurOn && n.blur && d.tex ? blurPlan({ clips: sc.clips, clip: n.clip, camera: ev.camera, project: p, size, W, H, t: sc.time, rect: d, spatial: n.spatial }) : null)
+    const planOf = (n: FrameNode, d: LayerDraw) => (blurOn && n.blur && d.tex ? blurPlan({ clips: sc.clips, clip: n.clip, project: p, W, H, t: sc.time, rect: d }) : null)
     const drawNodes = (nodes: FrameNode[], target: THREE.WebGLRenderTarget, root = true) => {
-      // Подряд идущие слои, сквозь неизолированные группы, — одна сцена; закреплённый в кадре разделяет её
+      // Подряд идущие слои, сквозь неизолированные группы, — одна сцена; группа-картинка разделяет её
       let batch: SpaceItem[] = []
       let grid = root && !!sc.grid && editing
       const flush = () => {
@@ -752,7 +695,7 @@ export class FrameRenderer {
         batch = []
         batchId++
         // Цель сцены — снизу вверх, как у GL: выводится с переворотом
-        this.drawQuad(target, { tex: rt.texture, x0: 0, y0: H, x1: W, y1: 0 }, [1, 0, 0, 1, 0, 0], 1, 1, 1)
+        this.drawQuad(target, { tex: rt.texture, x0: 0, y0: H, x1: W, y1: 0 }, 1)
         this.space.release(rt)
       }
       const walk = (list: FrameNode[]) => {
@@ -774,24 +717,16 @@ export class FrameRenderer {
               const scale = Math.max(...this.axisScale(n, kx, ky))
               // Содержимое рисовалось только что: кэш здесь ни к чему
               const r = this.fx.run(`${n.clip.id}:group`, `${this.stats.frames}:${batchId}`, steps, { tex: rt.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false }, 1, scale, 0, { width: W, height: H })
-              this.drawQuad(target, { tex: r.tex, x0: 0, y0: 0, x1: W, y1: H }, [1, 0, 0, 1, 0, 0], 1, 1, n.tf.opacity)
-            } else this.drawQuad(target, { tex: rt.texture, x0: 0, y0: 0, x1: W, y1: H }, [1, 0, 0, 1, 0, 0], 1, 1, n.tf.opacity)
+              this.drawQuad(target, { tex: r.tex, x0: 0, y0: 0, x1: W, y1: H }, n.tf.opacity)
+            } else this.drawQuad(target, { tex: rt.texture, x0: 0, y0: 0, x1: W, y1: H }, n.tf.opacity)
             this.freeTargets.push(rt)
             continue
           }
           const d = draws.get(n)
           if (!d) continue
           const plan = planOf(n, d)
-          if (n.spatial) {
-            batches.set(n, batchId)
-            if (d.tex && (n.tf.opacity > 0.001 || plan)) batch.push({ clip: n.clip, tex: d.tex, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: plan })
-            continue
-          }
-          flush()
-          // В свободном виде закреплённых слоёв нет: они привязаны к кадру, а не к пространству
-          if (editing || !d.tex) continue
-          if (plan) this.drawBlur(target, d.tex, plan, d.opaque, sc.blurMax ?? MAX_SAMPLES)
-          else if (n.tf.opacity > 0.001) this.drawQuad(target, { ...d, tex: d.tex }, n.world, kx, ky, n.tf.opacity)
+          batches.set(n, batchId)
+          if (d.tex && (n.tf.opacity > 0.001 || plan)) batch.push({ clip: n.clip, tex: d.tex, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: plan })
         }
       }
       walk(nodes)
@@ -806,7 +741,7 @@ export class FrameRenderer {
 
     this.cleanup(sc)
     this.fx.endFrame((id) => sc.clips.some((c) => id === c.id || id === `${c.id}:group`))
-    return collectBoxes(tree, draws, pose, size, batches, !editing)
+    return collectBoxes(tree, draws, pose, size, batches)
   }
 
   private resize(W: number, H: number) {
@@ -880,7 +815,6 @@ export class FrameRenderer {
     for (const rt of this.freeTargets) rt.dispose()
     this.space.dispose()
     this.fx.dispose()
-    this.blurMat.dispose()
     this.quadMat.dispose()
     this.outMat.dispose()
     this.shapeMat.dispose()
@@ -893,69 +827,50 @@ export class FrameRenderer {
 }
 
 /** Рамки: у слоёв — свои, у группы — объединение рамок содержимого в её осях. */
-function collectBoxes(tree: FrameNode[], draws: Map<FrameNode, LayerDraw | null>, pose: CamPose, p: { width: number; height: number }, batches: Map<FrameNode, number>, flatShown: boolean): ClipBox[] {
+function collectBoxes(tree: FrameNode[], draws: Map<FrameNode, LayerDraw | null>, pose: CamPose, p: { width: number; height: number }, batches: Map<FrameNode, number>): ClipBox[] {
   const out: ClipBox[] = []
-  const screen = (w: Vec3): [number, number] => {
-    const q = toScreen(pose, w, p)
+  /** Точка слоя на экране. */
+  const at = (n: FrameNode, x: number, y: number, z = 0): [number, number] => {
+    const q = toScreen(pose, applyMat4(n.m4, x, y, z), p)
     return [q.x, q.y]
   }
-  /** Точка слоя на экране: плоский — через свою матрицу, 3D — через камеру. */
-  const at = (n: FrameNode, x: number, y: number, z = 0): [number, number] => (n.spatial ? screen(applyMat4(n.m4, x, y, z)) : applyAffine(n.world, x, y))
-  const pivotOf = (n: FrameNode) => ({ pivot: at(n, n.tf.anchor[0], n.tf.anchor[1], n.clip.is3D ? n.tf.anchor[2] : 0), anchor: [n.tf.anchor[0], n.tf.anchor[1]] as [number, number] })
-  /** Возвращает углы содержимого: на экране и в мире. */
+  const pivotOf = (n: FrameNode) => ({ pivot: at(n, n.tf.anchor[0], n.tf.anchor[1], n.tf.anchor[2]), anchor: [n.tf.anchor[0], n.tf.anchor[1]] as [number, number] })
+  /** Возвращает углы содержимого в мире. */
   const walk = (nodes: FrameNode[]) => {
-    const flat: [number, number][] = []
     const world: Vec3[] = []
     for (const n of nodes) {
       if (n.children) {
         const inner = walk(n.children)
-        if (inner.flat.length) {
+        const inv = inner.length ? invMat4(n.m4) : null
+        if (inv) {
           let x0 = Infinity
           let y0 = Infinity
           let x1 = -Infinity
           let y1 = -Infinity
-          let z = 0
-          const add = (l: [number, number] | Vec3) => {
+          let zs = 0
+          for (const w of inner) {
+            const l = applyMat4(inv, w[0], w[1], w[2])
             x0 = Math.min(x0, l[0])
             y0 = Math.min(y0, l[1])
             x1 = Math.max(x1, l[0])
             y1 = Math.max(y1, l[1])
+            zs += l[2]
           }
-          if (n.spatial) {
-            const inv = invMat4(n.m4)
-            if (inv) {
-              let zs = 0
-              for (const w of inner.world) {
-                const l = applyMat4(inv, w[0], w[1], w[2])
-                add(l)
-                zs += l[2]
-              }
-              z = zs / Math.max(1, inner.world.length)
-            }
-          } else {
-            for (const [x, y] of inner.flat) {
-              const l = invertPoint(n.world, x, y)
-              if (l) add(l)
-            }
-          }
-          if (x1 >= x0) {
-            const quad = [at(n, x0, y0, z), at(n, x1, y0, z), at(n, x1, y1, z), at(n, x0, y1, z)]
-            out.push({ id: n.clip.id, x0, y0, x1, y1, m: n.world, path: n.path, group: true, ...pivotOf(n), quad, spatial: n.spatial, m4: n.m4, batch: -1 })
-          }
+          const z = zs / inner.length
+          const quad = [at(n, x0, y0, z), at(n, x1, y0, z), at(n, x1, y1, z), at(n, x0, y1, z)]
+          out.push({ id: n.clip.id, x0, y0, x1, y1, path: n.path, group: true, ...pivotOf(n), quad, m4: n.m4, batch: -1 })
         }
-        flat.push(...inner.flat)
-        world.push(...inner.world)
+        world.push(...inner)
         continue
       }
       const d = draws.get(n)
-      if (!d || (!n.spatial && !flatShown)) continue
+      if (!d) continue
       const b = d.box
       const quad = [at(n, b.x0, b.y0), at(n, b.x1, b.y0), at(n, b.x1, b.y1), at(n, b.x0, b.y1)]
-      out.push({ id: n.clip.id, x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, m: n.world, path: n.path, group: false, ...pivotOf(n), quad, spatial: n.spatial, m4: n.m4, batch: batches.get(n) ?? -1 })
-      flat.push(...quad)
-      if (n.spatial) world.push(applyMat4(n.m4, b.x0, b.y0, 0), applyMat4(n.m4, b.x1, b.y0, 0), applyMat4(n.m4, b.x1, b.y1, 0), applyMat4(n.m4, b.x0, b.y1, 0))
+      out.push({ id: n.clip.id, x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, path: n.path, group: false, ...pivotOf(n), quad, m4: n.m4, batch: batches.get(n) ?? -1 })
+      world.push(applyMat4(n.m4, b.x0, b.y0, 0), applyMat4(n.m4, b.x1, b.y0, 0), applyMat4(n.m4, b.x1, b.y1, 0), applyMat4(n.m4, b.x0, b.y1, 0))
     }
-    return { flat, world }
+    return world
   }
   walk(tree)
   return out

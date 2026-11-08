@@ -4,7 +4,7 @@ import { MODELS, type ModelId } from '../lib/models'
 import type { SpaceView } from '../lib/space'
 import type { StageView } from '../lib/stageView'
 import { TRACKERS, type TrackerId } from '../lib/trackers'
-import { DEFAULT_PROJECT, newId, newTextClip, projectDuration } from '../lib/project'
+import { DEFAULT_PROJECT, newId, newTextClip } from '../lib/project'
 import { pickColor } from '../lib/objectColors'
 import { frameStart } from '../lib/timecode'
 import { fits, moveTrack, normalize, siblingRows, toNewTrack, trackIds, trackIndex } from '../lib/tracks'
@@ -95,8 +95,6 @@ interface EditorState {
   space: SpaceView
   /** Оси манипулятора: слоя или мира */
   gizmoSpace: 'local' | 'world'
-  /** Навигация в виде «Камера» двигает камеру */
-  driveCamera: boolean
   /** Сетка пола и значок осей */
   showGuides: boolean
   /** Масштаб и сдвиг холста в виде «Камера»: только редактор, в историю и экспорт не попадает */
@@ -156,7 +154,7 @@ interface EditorState {
 function rescalePositions(clips: Clip[], from: Project, to: Project): Clip[] {
   const kx = to.width / from.width
   const ky = to.height / from.height
-  // Глубина — по большей стороне, как и расстояние камеры по умолчанию: Z = 0 по-прежнему как 2D, а камера там же относительно кадра
+  // Глубина — по большей стороне, как и расстояние камеры: Z = 0 по-прежнему как 2D, а камера там же относительно кадра
   const kz = Math.max(to.width, to.height) / Math.max(from.width, from.height)
   const map = (v: Vec3): Vec3 => [v[0] * kx, v[1] * ky, v[2] * kz]
   const scaled = (p: Clip['props'][string]) => ({ v: map(p.v as Vec3), keys: p.keys.map((k) => ({ ...k, v: map(k.v as Vec3), path: k.path && { in: map(k.path.in), out: map(k.path.out) } })) })
@@ -185,7 +183,6 @@ export const useEditor = create<EditorState>()(
       easePresets: [],
       space: { mode: 'frame', orbit: { target: [540, 960, 0], dist: 2667, yaw: 0, pitch: 0, zoom: 2667 } },
       gizmoSpace: 'local',
-      driveCamera: false,
       showGuides: true,
       stageView: { scale: null, ox: 0, oy: 0 },
       stageFit: 0,
@@ -230,8 +227,8 @@ export const useEditor = create<EditorState>()(
             const placed = { ...c, start, track: opts.track, color: c.color || pickColor(s.clips, near) }
             return { clips: normalize([...s.clips, placed], trackIds(s.clips)), selection: [c.id], keySelection: NO_KEYS }
           }
-          // Новая дорожка — прямо над дорожкой выбранного слоя (или поверх всех). Камера не зависит от выделенного
-          const sel = c.kind === 'camera' ? undefined : primaryClip(s)
+          // Новая дорожка — прямо над дорожкой выбранного слоя (или поверх всех)
+          const sel = primaryClip(s)
           const clips = [...s.clips]
           const track = newId('k')
           // На том же уровне, что и выделенный: новый слой внутри группы, если выделен объект в ней
@@ -312,16 +309,6 @@ export const useEditor = create<EditorState>()(
     },
   ),
 )
-
-// Камера идёт через весь ролик: её клип всегда от начала и до конца
-useEditor.subscribe((s, prev) => {
-  if (s.clips === prev.clips) return
-  const cam = s.clips.find((c) => c.kind === 'camera')
-  if (!cam) return
-  const duration = projectDuration(s.clips) || 5
-  if (cam.start === 0 && Math.abs(cam.duration - duration) < 1e-6) return
-  useEditor.setState({ clips: s.clips.map((c) => (c === cam ? { ...c, start: 0, duration } : c)) })
-})
 
 /** Показать короткое сообщение над таймлайном. */
 export const notify = (text: string) => useEditor.setState({ notice: { text, at: Date.now() } })
