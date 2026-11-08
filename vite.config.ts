@@ -13,7 +13,8 @@ export default defineConfig({
   plugins: [react(), babel({ presets: [reactCompilerPreset()] }), tailwindcss()],
   worker: { format: 'es' },
   optimizeDeps: { exclude: ['onnxruntime-web'] },
-  server: { headers: isolationHeaders },
+  // Библиотеки — тысячи файлов: не следим за ними, запись каталога не перезагружает страницу.
+  server: { headers: isolationHeaders, watch: { ignored: ['**/public/library/**'] } },
   preview: { headers: isolationHeaders },
   build: { target: 'esnext' },
 })

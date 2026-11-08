@@ -4,3 +4,5 @@ dist
 *.local
 e2e/out
 e2e/fixtures
+public/library/sfx/
+library-trash/
