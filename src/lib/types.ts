@@ -33,6 +33,8 @@ export interface Project {
   width: number
   height: number
   fps: number
+  /** Частоту ещё не выбирали руками: её задаст первое видео */
+  fpsAuto: boolean
   /** Цвет фона холста или 'transparent' */
   background: string
   /** Общий выключатель размытия в движении */

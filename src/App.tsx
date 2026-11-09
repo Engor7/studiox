@@ -18,6 +18,7 @@ import { Inspector } from './components/Inspector'
 import { ViewPanel } from './components/stage/ViewPanel'
 import { isObject } from './lib/props'
 import { CutModal } from './components/cut/CutModal'
+import { CanvasButton } from './components/CanvasMenu'
 import { ExportDialog } from './components/ExportDialog'
 import { FileMenu, LostFiles, ProjectTitle } from './components/ProjectHeader'
 import { OpeningOverlay, RelinkDialog, SaveAskDialog } from './components/ProjectDialogs'
@@ -287,7 +288,6 @@ function Hotkeys() {
 }
 
 export default function App() {
-  const project = useEditor((s) => s.project)
   const clips = useEditor((s) => s.clips)
   const importing = useEditor((s) => s.importing)
   const importError = useEditor((s) => s.importError)
@@ -322,9 +322,8 @@ export default function App() {
         <FileMenu />
         <div className="h-5 w-px shrink-0 bg-line" />
         <ProjectTitle />
-        <div className="shrink-0 text-[12px] whitespace-nowrap text-dim">
-          {project.width}×{project.height} · {project.fps} к/с · {projectDuration(clips).toFixed(1)} с
-        </div>
+        <CanvasButton />
+        <div className="shrink-0 text-[12px] whitespace-nowrap text-dim tabular-nums">{projectDuration(clips).toFixed(1).replace('.', ',')} с</div>
         <LostFiles />
         {importing && (
           <span className="flex items-center gap-1.5 text-[12px] text-muted">

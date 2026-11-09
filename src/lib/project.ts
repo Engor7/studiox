@@ -29,14 +29,26 @@ import {
 
 export const DEFAULT_PROJECT_NAME = 'Без названия'
 
-export const DEFAULT_PROJECT: Project = { width: 1080, height: 1920, fps: 30, background: '#000000', motionBlur: true, shutterAngle: 360, trailFrames: 4, trailGain: 1 }
+export const DEFAULT_PROJECT: Project = { width: 1080, height: 1920, fps: 30, fpsAuto: true, background: '#000000', motionBlur: true, shutterAngle: 360, trailFrames: 4, trailGain: 1 }
 
 export const PROJECT_PRESETS: { label: string; title: string; width: number; height: number }[] = [
   { label: '9:16', title: 'Рилсы, Shorts, TikTok — 1080×1920', width: 1080, height: 1920 },
   { label: '4:5', title: 'Лента Instagram — 1080×1350', width: 1080, height: 1350 },
   { label: '1:1', title: 'Квадрат — 1080×1080', width: 1080, height: 1080 },
   { label: '16:9', title: 'Горизонтальное — 1920×1080', width: 1920, height: 1080 },
+  { label: '4:3', title: 'Классический — 1440×1080', width: 1440, height: 1080 },
+  { label: '21:9', title: 'Широкий — 2520×1080', width: 2520, height: 1080 },
 ]
+
+/** Частоты кадров на выбор */
+export const FPS_OPTIONS = [24, 25, 30, 50, 60, 120]
+
+export const CANVAS_MIN = 16
+/** Большая сторона кадра: 8K не нужен, решение пользователя */
+export const CANVAS_MAX = 4096
+
+/** Сторона своего размера: чётная (H.264 4:2:0 требует чётных), вверх, в пределах. */
+export const evenSide = (v: number) => Math.min(CANVAS_MAX, Math.max(CANVAS_MIN, Math.ceil(v / 2) * 2))
 
 export const clipEnd = (c: Clip) => c.start + c.duration
 

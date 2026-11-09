@@ -6,7 +6,8 @@ import type { StageView } from '../lib/stageView'
 import { TRACKERS, type TrackerId } from '../lib/trackers'
 import { DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId, newTextClip } from '../lib/project'
 import { pickColor } from '../lib/objectColors'
-import { frameStart } from '../lib/timecode'
+import { frameStart, snapToFrame } from '../lib/timecode'
+import { aliveKeys, retimeProject, retimeRange } from '../lib/retime'
 import { fits, moveTrack, normalize, siblingRows, toNewTrack, trackIds, trackIndex } from '../lib/tracks'
 import { effectiveLocked, growParents } from '../lib/tree'
 import type { Asset, Clip, EasePreset, Project, Subject, SubjectRuntime, TextClip, Value, Vec3, ViewMode } from '../lib/types'
@@ -160,7 +161,10 @@ interface EditorState {
   /** Короткое сообщение над таймлайном («Скопировано», «Плейхед не на клипе»…) */
   notice: { text: string; at: number } | null
 
+  /** Настройки кадра как есть. fps здесь меняет только число, ключи остаются на своих номерах: для первого импорта и проверок. Интерфейс меняет частоту через setFps */
   setProject: (p: Partial<Project>) => void
+  /** Выбор частоты пользователем: время сохраняется, ключи и границы клипов пересчитываются */
+  setFps: (fps: number) => void
   /** Новый слой: на новой дорожке над выбранным (или поверх всех); track — на эту дорожку, если там свободно */
   addClip: (c: Clip, opts?: { track?: string }) => void
   addText: (p?: Partial<TextClip>, values?: Record<string, Value>) => void
@@ -254,6 +258,11 @@ export const useEditor = create<EditorState>()(
           // Смена формата: позиции пересчитываются пропорционально, вместе с ключами
           if (project.width === s.project.width && project.height === s.project.height) return { project }
           return { project, clips: rescalePositions(s.clips, s.project, project), space: { ...s.space, mode: 'frame' as const, orbitSet: false } }
+        }),
+      setFps: (fps) =>
+        set((s) => {
+          const { clips, project } = s.project.fps === fps ? s : retimeProject(s.clips, s.project, fps, s.assets)
+          return { clips, project: { ...project, fpsAuto: false }, time: snapToFrame(s.time, fps), range: retimeRange(s.range, fps), keySelection: aliveKeys(clips, s.keySelection) }
         }),
       addClip: (c, opts) =>
         set((s) => {

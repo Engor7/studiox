@@ -340,6 +340,8 @@ interface CopiedKey {
 }
 
 let keyClipboard: CopiedKey[] | null = null
+/** Частота, на которой скопировали: rel в её кадрах */
+let keyClipboardFps = 30
 
 export const hasKeyClipboard = () => !!keyClipboard
 export const clearKeyClipboard = () => {
@@ -355,6 +357,7 @@ export function copySelectedKeys() {
   const frames = found.map((x) => globalFrame(x.clip, x.key.f))
   const first = Math.min(...frames)
   keyClipboard = found.map((x, i) => ({ path: x.path, rel: frames[i] - first, v: x.key.v, ease: x.key.ease, handles: x.key.path }))
+  keyClipboardFps = fps()
   return true
 }
 
@@ -392,7 +395,7 @@ export function pasteKeys() {
       const path = remap ?? it.path
       const p = clip.props[path]
       if (!p || !sameShape(p.v, it.v)) continue
-      const key: Key = { id: newKeyId(), f: at + it.rel, v: it.v, ease: it.ease, path: it.handles }
+      const key: Key = { id: newKeyId(), f: at + Math.round((it.rel * f) / keyClipboardFps), v: it.v, ease: it.ease, path: it.handles }
       const keys = [...p.keys.filter((k) => k.f !== key.f), key].sort((a, b) => a.f - b.f)
       clip = withProp(clip, path, { ...p, keys })
       added.add(key.id)

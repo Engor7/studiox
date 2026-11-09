@@ -26,7 +26,6 @@ import {
   VolumeX,
   Clock,
   Contrast,
-  Frame,
   ArrowRightToLine,
   SquareSplitHorizontal,
   AudioLines,
@@ -40,7 +39,7 @@ import {
 } from 'lucide-react'
 import { selectedClip, useEditor } from '../store/editor'
 import { FONTS, fontDef } from '../lib/text'
-import { PROJECT_PRESETS, clipEnd, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
+import { clipEnd, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
 import { clipDefs, colorToHex, hasImage, hexToColor, isObject, type SectionName } from '../lib/props'
 import { EffectsPanel } from './props/EffectsPanel'
 import { evalProp, editFrame } from '../lib/anim'
@@ -55,95 +54,19 @@ import { deleteCutout, duplicateClip, openCutout, restoreBackground } from '../l
 import { ungroupSelection } from '../lib/groups'
 import { childLimits, descendants, effectiveLocked, growParents } from '../lib/tree'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../lib/audio'
-import { BLEND_MODES, MAX_SHUTTER, MAX_TRAIL_FRAMES, type BlendMode, type Clip, type Color, type GroupClip, type LightClip, type LightType, type SourceClip, type TextClip, type VideoClip, type Value } from '../lib/types'
-import { Button, ColorField, Section, Segmented, SubGroup, Toggle, cx } from './ui/controls'
+import { BLEND_MODES, type BlendMode, type Clip, type Color, type GroupClip, type LightClip, type LightType, type SourceClip, type TextClip, type VideoClip, type Value } from '../lib/types'
+import { Button, Section, Segmented, SubGroup, Toggle, cx } from './ui/controls'
 import { NumberField, PropLine } from './props/PropControls'
 import { EaseSection } from './props/EaseLibrary'
 
 const COLORS = ['#ffffff', '#111111', '#ff4d6d', '#ffd60a', '#3ddc97', '#4cc9f0', '#b5179e', '#f77f00']
-const BG_COLORS = ['#000000', '#ffffff', '#101014', '#ff4d6d', '#ffd60a', '#3ddc97', '#4361ee', 'transparent']
 
 export function Inspector() {
   const clip = useEditor(selectedClip)
   return (
     <>
       <EaseSection />
-      {clip ? <ClipInspector key={clip.id} clip={clip} /> : <ProjectPanel />}
-    </>
-  )
-}
-
-function ProjectPanel() {
-  const project = useEditor((s) => s.project)
-  const setProject = useEditor((s) => s.setProject)
-  const preset = PROJECT_PRESETS.find((p) => p.width === project.width && p.height === project.height)
-  return (
-    <>
-      <Section title="Проект" icon={<Frame size={14} />}>
-        <div className="space-y-1">
-          <span className="text-[12px] text-fg/90">Размер холста</span>
-          <Segmented
-            size="sm"
-            value={preset?.label ?? ''}
-            onChange={(label) => {
-              const p = PROJECT_PRESETS.find((x) => x.label === label)!
-              setProject({ width: p.width, height: p.height })
-            }}
-            options={PROJECT_PRESETS.map((p) => ({ value: p.label, label: p.label, title: p.title }))}
-          />
-          <p className="text-[11px] text-dim">
-            {project.width}×{project.height} · {project.fps} к/с
-          </p>
-        </div>
-        <div className="space-y-1.5">
-          <span className="text-[12px] text-fg/90">Фон холста</span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {BG_COLORS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                title={c === 'transparent' ? 'Прозрачный (для экспорта в WebM с альфой)' : c}
-                onClick={() => setProject({ background: c })}
-                className="h-6 w-6 rounded-md ring-1 ring-white/15 transition hover:scale-110"
-                style={{
-                  background: c === 'transparent' ? 'repeating-conic-gradient(#555 0 25%, #222 0 50%) 0 0 / 8px 8px' : c,
-                  outline: project.background === c ? '2px solid var(--color-accent)' : undefined,
-                  outlineOffset: 2,
-                }}
-              />
-            ))}
-            {project.background !== 'transparent' && (
-              <div className="ml-auto">
-                <ColorField value={project.background} onChange={(background) => setProject({ background })} />
-              </div>
-            )}
-          </div>
-        </div>
-        <div className="space-y-1">
-          <span className="text-[12px] text-fg/90">Размытие в движении</span>
-          <div className="flex h-[24px] items-center justify-between text-[12px] text-fg/80">
-            Размытие
-            <span data-motion="blur">
-              <NumberField value={project.shutterAngle} mul={100 / 360} min={0} max={MAX_SHUTTER} step={3.6} digits={0} unit="%" onChange={(shutterAngle) => setProject({ shutterAngle })} />
-            </span>
-          </div>
-          <div className="flex h-[24px] items-center justify-between text-[12px] text-fg/80">
-            След
-            <span data-motion="trail">
-              <NumberField value={project.trailFrames} min={0} max={MAX_TRAIL_FRAMES} step={1} digits={0} unit=" к" onChange={(trailFrames) => setProject({ trailFrames: Math.round(trailFrames) })} />
-            </span>
-          </div>
-          {project.trailFrames > 0 && (
-            <div className="flex h-[24px] items-center justify-between text-[12px] text-fg/80">
-              Яркость следа
-              <span data-motion="gain">
-                <NumberField value={project.trailGain} mul={100} min={0} max={2} step={0.01} digits={0} unit="%" onChange={(trailGain) => setProject({ trailGain })} />
-              </span>
-            </div>
-          )}
-          <p className="text-[10.5px] leading-snug text-dim">Размытие 100% — выдержка в один кадр. След тянется позади объекта, длина в кадрах. Включается у слоя на его строке.</p>
-        </div>
-      </Section>
+      {clip && <ClipInspector key={clip.id} clip={clip} />}
     </>
   )
 }

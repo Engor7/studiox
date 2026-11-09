@@ -5,6 +5,7 @@ import { useEditor } from '../store/editor'
 import { joinProps, withFreshKeys } from './anim'
 import { cloneTree, shiftTrees } from './groups'
 import { clearKeyClipboard } from './keys'
+import { retimeClip } from './retime'
 import { pickColor } from './objectColors'
 import { clipEnd, hasSource, newId, projectDuration } from './project'
 import { ancestors, childLimits, effectiveLocked, growParents, withDescendants } from './tree'
@@ -453,7 +454,8 @@ interface ClipboardItem {
   subjects: Map<string, SubjectsCopy>
 }
 
-let clipboard: { items: ClipboardItem[]; span: number } | null = null
+/** fps — на какой частоте скопировали: ключи и animIn в её кадрах */
+let clipboard: { items: ClipboardItem[]; span: number; fps: number } | null = null
 let clipTag = 0
 
 export const hasClipboard = () => !!clipboard
@@ -486,7 +488,7 @@ export function copyRange() {
   clearKeyClipboard()
   clearClipboardMasks()
   const tag = String(++clipTag)
-  clipboard = { items: src.map((c) => clipboardItem(c, Math.max(c.start, a) - a, tag, piece(c, a, b))), span: b - a }
+  clipboard = { items: src.map((c) => clipboardItem(c, Math.max(c.start, a) - a, tag, piece(c, a, b))), span: b - a, fps: fps() }
   return true
 }
 
@@ -506,7 +508,7 @@ export function copyClips(ids: string[]) {
   // Порядок в стопке сохраняется при вставке
   const order = new Map(clips.map((c, i) => [c.id, i]))
   tops.sort((a, b) => order.get(a.id)! - order.get(b.id)!)
-  clipboard = { items: tops.map((c) => clipboardItem(c, c.start - from, tag)), span: to - from }
+  clipboard = { items: tops.map((c) => clipboardItem(c, c.start - from, tag)), span: to - from, fps: fps() }
   return true
 }
 
@@ -540,8 +542,14 @@ function insertGap(t: number, d: number) {
  * insert (⇧⌘V) — сначала раздвинуть ролик на длину куска.
  */
 export function paste(insert = false, at?: { t: number; track: string }) {
+  if (!clipboard) return false
+  // Частоту сменили после копирования: копия живёт в кадрах прежней
+  if (clipboard.fps !== fps()) {
+    const from = clipboard.fps
+    const to = (c: Clip) => retimeClip(c, from, fps())
+    clipboard = { ...clipboard, fps: fps(), items: clipboard.items.map((it) => ({ ...it, clip: to(it.clip), tree: it.tree.map(to) })) }
+  }
   const cb = clipboard
-  if (!cb) return false
   const t = at ? q(at.t) : playheadCut()
   const selId = st().selection[st().selection.length - 1]
   const sel = at ? ({ track: at.track } as Clip) : selId ? clipById(selId) : undefined

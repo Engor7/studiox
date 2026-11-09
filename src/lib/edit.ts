@@ -2,7 +2,7 @@
 import { notify, useEditor } from '../store/editor'
 import { probeVideo } from './media'
 import { audible, clipEnd, cloneClip, hasSound, hasSource, newCutout, newId, newImageClip, newVideoClip } from './project'
-import { copySubjects, createSubject, moveSubjects, registerAsset, removeClipSubjects, removeSubject, trackSubject, warmTracker } from './engine'
+import { commitClip, copySubjects, createSubject, moveSubjects, registerAsset, removeClipSubjects, removeSubject, syncClipSubjects, trackSubject, warmTracker } from './engine'
 import { copyMedia } from './persist/autosave'
 import { playback } from './playback'
 import { thumbs } from './thumbs'
@@ -33,7 +33,7 @@ export async function importFiles(files: File[]) {
         registerAsset(asset)
         thumbs.build(asset)
         waveforms.build(asset)
-        if (empty) st().setProject({ fps: Math.min(60, Math.max(24, Math.round(asset.fps))) })
+        if (empty && st().project.fpsAuto) st().setProject({ fps: Math.min(60, Math.max(24, Math.round(asset.fps))) })
         st().addClip(newVideoClip(st().project, asset, start))
       } else {
         const bitmap = await createImageBitmap(f)
@@ -53,6 +53,19 @@ export async function importFiles(files: File[]) {
   } finally {
     useEditor.setState({ importing: false })
   }
+}
+
+/** Выбор частоты: проект пересчитан, вырез следует за новыми границами, плейхед показывает кадр новой сетки. */
+export function changeFps(fps: number) {
+  st().setFps(fps)
+  for (const c of st().clips) {
+    if (c.kind !== 'video' || !c.cutout) continue
+    const was = st().subjects
+    syncClipSubjects(c.id)
+    // Отрезок файла тот же: расчёт, который пользователь остановил, сам не запускается
+    if (st().subjects !== was) commitClip(c.id)
+  }
+  playback.seek(st().time)
 }
 
 /** Удалить слой; группу — со всем содержимым. */

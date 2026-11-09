@@ -4,6 +4,8 @@
 /// вся работа в нём — тоже один шаг.
 import { useEditor } from '../store/editor'
 import { restoreSubjects } from './engine'
+import { aliveKeys, retimeRange } from './retime'
+import { snapToFrame } from './timecode'
 import type { Clip, Project, Subject } from './types'
 
 interface Snap {
@@ -68,12 +70,11 @@ function apply(x: Snap) {
   try {
     restoreSubjects(x.subjects)
     useEditor.setState((s) => {
-      // Выделенные ключи, которых больше нет, из выделения уходят
-      const alive = new Set<string>()
-      for (const c of x.clips) for (const path in c.props) for (const k of c.props[path].keys) if (s.keySelection.has(k.id)) alive.add(k.id)
       // Тот же массив, если никто не пропал: от него зависит выбор свойств в редакторе кривых
       const selection = s.selection.every((id) => x.clips.some((c) => c.id === id)) ? s.selection : s.selection.filter((id) => x.clips.some((c) => c.id === id))
-      return { clips: x.clips, project: x.project, selection, keySelection: alive }
+      // Плейхед и отрезок не в истории: вернулась другая частота — они идут на её сетку
+      const grid = x.project.fps === s.project.fps ? null : { time: snapToFrame(s.time, x.project.fps), range: retimeRange(s.range, x.project.fps) }
+      return { clips: x.clips, project: x.project, selection, keySelection: aliveKeys(x.clips, s.keySelection), ...grid }
     })
   } finally {
     restoring = false

@@ -1,0 +1,222 @@
+/// Холст: кнопка в шапке и выпадающее окно с настройками кадра. Всё применяется сразу и отменяется через ⌘Z.
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
+import { Frame } from 'lucide-react'
+import { useEditor } from '../store/editor'
+import { changeFps } from '../lib/edit'
+import { CANVAS_MAX, CANVAS_MIN, FPS_OPTIONS, PROJECT_PRESETS, evenSide } from '../lib/project'
+import { MAX_SHUTTER, MAX_TRAIL_FRAMES } from '../lib/types'
+import { NumberField } from './props/PropControls'
+import { ColorField, Segmented, SubGroup, cx } from './ui/controls'
+
+const BG_COLORS = ['#000000', '#ffffff', '#101014', '#ff4d6d', '#ffd60a', '#3ddc97', '#4361ee', 'transparent']
+const CUSTOM = 'custom'
+
+export function CanvasButton() {
+  const width = useEditor((s) => s.project.width)
+  const height = useEditor((s) => s.project.height)
+  const fps = useEditor((s) => s.project.fps)
+  const [open, setOpen] = useState(false)
+  const btn = useRef<HTMLButtonElement>(null)
+  return (
+    <>
+      <button
+        ref={btn}
+        type="button"
+        data-canvas-btn=""
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        title="Настройки холста"
+        onClick={() => setOpen(!open)}
+        className={cx('flex shrink-0 items-center gap-1.5 rounded-md px-2 py-0.5 text-[12px] whitespace-nowrap tabular-nums transition-colors hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}
+      >
+        <Frame size={13} className="shrink-0" />
+        {width}×{height} · {fps} к/с
+      </button>
+      {open && <CanvasPanel anchor={btn} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+function CanvasPanel({ anchor, onClose }: { anchor: RefObject<HTMLButtonElement | null>; onClose: () => void }) {
+  const panel = useRef<HTMLDivElement>(null)
+  const [at, setAt] = useState({ left: 0, top: 0 })
+
+  useLayoutEffect(() => {
+    const place = () => {
+      const r = anchor.current?.getBoundingClientRect()
+      if (!r || !panel.current) return
+      setAt({ left: Math.max(8, Math.min(r.left, window.innerWidth - panel.current.offsetWidth - 8)), top: r.bottom + 4 })
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [anchor])
+
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      const t = e.target as Node
+      // Нажатие на кнопку закроет окно своим кликом, иначе оно тут же откроется снова
+      if (!panel.current?.contains(t) && !anchor.current?.contains(t)) onClose()
+    }
+    const key = (e: KeyboardEvent) => {
+      // Esc в числовом поле отменяет ввод, окно закроет следующий
+      if (e.code !== 'Escape' || (e.target instanceof HTMLInputElement && e.target.type !== 'color')) return
+      e.stopImmediatePropagation()
+      onClose()
+    }
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('keydown', key, true)
+    return () => {
+      window.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('keydown', key, true)
+    }
+  }, [anchor, onClose])
+
+  return createPortal(
+    <div
+      ref={panel}
+      data-canvas-menu=""
+      role="dialog"
+      aria-label="Настройки холста"
+      className="scroll-thin fixed z-[60] w-[min(440px,calc(100vw-16px))] space-y-3 overflow-y-auto rounded-lg bg-panel p-4 shadow-[0_16px_40px_-8px_#000] ring-1 ring-line-strong"
+      style={{ left: at.left, top: at.top, maxHeight: `calc(100vh - ${at.top + 8}px)` }}
+    >
+      <FormatRow />
+      <FpsRow />
+      <BackgroundRow />
+      <MotionBlur />
+    </div>,
+    document.body,
+  )
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[56px_minmax(0,1fr)] gap-x-3">
+      <span className="flex h-[29px] items-center text-[12px] text-fg/90">{label}</span>
+      {children}
+    </div>
+  )
+}
+
+function FormatRow() {
+  const width = useEditor((s) => s.project.width)
+  const height = useEditor((s) => s.project.height)
+  const setProject = useEditor((s) => s.setProject)
+  const [custom, setCustom] = useState(false)
+  const preset = PROJECT_PRESETS.find((p) => p.width === width && p.height === height)
+  const own = custom || !preset
+  return (
+    <Row label="Формат">
+      <div className="min-w-0">
+        <div data-canvas-format="">
+          <Segmented
+            size="sm"
+            value={own ? CUSTOM : preset.label}
+            onChange={(label) => {
+              setCustom(label === CUSTOM)
+              const p = PROJECT_PRESETS.find((x) => x.label === label)
+              if (p) setProject({ width: p.width, height: p.height })
+            }}
+            options={[...PROJECT_PRESETS.map((p) => ({ value: p.label, label: p.label, title: p.title })), { value: CUSTOM, label: 'Свой', title: 'Свой размер кадра' }]}
+          />
+        </div>
+        <div className="mt-1 flex h-[20px] items-center gap-1 text-[11px] text-dim tabular-nums" data-canvas-size="">
+          {own ? (
+            <>
+              <span data-canvas-w="">
+                <NumberField value={width} min={CANVAS_MIN} max={CANVAS_MAX} step={2} digits={0} onChange={(v) => setProject({ width: evenSide(v) })} />
+              </span>
+              ×
+              <span data-canvas-h="">
+                <NumberField value={height} min={CANVAS_MIN} max={CANVAS_MAX} step={2} digits={0} onChange={(v) => setProject({ height: evenSide(v) })} />
+              </span>
+            </>
+          ) : (
+            `${width}×${height}`
+          )}
+        </div>
+      </div>
+    </Row>
+  )
+}
+
+function FpsRow() {
+  const fps = useEditor((s) => s.project.fps)
+  return (
+    <Row label="Кадры">
+      <div data-canvas-fps="">
+        <Segmented
+          size="sm"
+          value={String(fps)}
+          onChange={(v) => changeFps(Number(v))}
+          options={FPS_OPTIONS.map((f) => ({ value: String(f), label: String(f), title: `${f} кадров в секунду` }))}
+        />
+      </div>
+    </Row>
+  )
+}
+
+function BackgroundRow() {
+  const background = useEditor((s) => s.project.background)
+  const setProject = useEditor((s) => s.setProject)
+  return (
+    <Row label="Фон">
+      <div className="flex min-h-[29px] flex-wrap items-center gap-1.5" data-canvas-bg="">
+        {BG_COLORS.map((c) => (
+          <button
+            key={c}
+            type="button"
+            aria-label={c === 'transparent' ? 'Прозрачный фон' : `Фон ${c}`}
+            title={c === 'transparent' ? 'Прозрачный (для экспорта в WebM с альфой)' : c}
+            onClick={() => setProject({ background: c })}
+            className="h-6 w-6 rounded-md ring-1 ring-white/15 transition hover:scale-110"
+            style={{
+              background: c === 'transparent' ? 'repeating-conic-gradient(#555 0 25%, #222 0 50%) 0 0 / 8px 8px' : c,
+              outline: background === c ? '2px solid var(--color-accent)' : undefined,
+              outlineOffset: 2,
+            }}
+          />
+        ))}
+        {background !== 'transparent' && (
+          <div className="ml-auto">
+            <ColorField value={background} onChange={(v) => setProject({ background: v })} />
+          </div>
+        )}
+      </div>
+    </Row>
+  )
+}
+
+function MotionBlur() {
+  const shutterAngle = useEditor((s) => s.project.shutterAngle)
+  const trailFrames = useEditor((s) => s.project.trailFrames)
+  const trailGain = useEditor((s) => s.project.trailGain)
+  const setProject = useEditor((s) => s.setProject)
+  const row = 'flex h-[24px] items-center justify-between pl-4 text-[12px] text-fg/80'
+  return (
+    <SubGroup title="Размытие в движении" defaultOpen={false}>
+      <div className={row} title="100% — выдержка в один кадр. Включается у слоя на его строке">
+        Размытие
+        <span data-motion="blur">
+          <NumberField value={shutterAngle} mul={100 / 360} min={0} max={MAX_SHUTTER} step={3.6} digits={0} unit="%" onChange={(v) => setProject({ shutterAngle: v })} />
+        </span>
+      </div>
+      <div className={row} title="Тянется позади объекта, длина в кадрах">
+        След
+        <span data-motion="trail">
+          <NumberField value={trailFrames} min={0} max={MAX_TRAIL_FRAMES} step={1} digits={0} unit=" к" onChange={(v) => setProject({ trailFrames: Math.round(v) })} />
+        </span>
+      </div>
+      {trailFrames > 0 && (
+        <div className={row}>
+          Яркость следа
+          <span data-motion="gain">
+            <NumberField value={trailGain} mul={100} min={0} max={2} step={0.01} digits={0} unit="%" onChange={(v) => setProject({ trailGain: v })} />
+          </span>
+        </div>
+      )}
+    </SubGroup>
+  )
+}
