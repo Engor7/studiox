@@ -104,6 +104,8 @@ interface EditorState {
   clips: Clip[]
   /** Выделенные объекты; последний — главный: его показывает инспектор */
   selection: string[]
+  /** Поле имени на таймлайне: только интерфейс, вне истории и документа */
+  renamingId: string | null
   /** Выделенные ключи (id). Выделение ключей и объектов независимо: рамка по ключам объекты не меняет. */
   keySelection: ReadonlySet<string>
   /** Что показано под строками таймлайна, по дорожкам */
@@ -219,6 +221,7 @@ export const useEditor = create<EditorState>()(
       assets: {},
       clips: [],
       selection: [],
+      renamingId: null,
       keySelection: NO_KEYS,
       rowView: {},
       sectionOpen: {},

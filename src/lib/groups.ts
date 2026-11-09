@@ -6,7 +6,7 @@ import { measureText, textParams } from '../render/text'
 import { pickColor } from './objectColors'
 import { baseSize, clipEnd, cloneClip, newGroupClip, newId } from './project'
 import { IDENT4, applyDir, applyMat4, eulerOf, invMat4, mulMat4, parentMat4, rotation3, worldMat4, type Mat4 } from './transform'
-import { normalize, siblingRows, trackIds, trackIndex } from './tracks'
+import { normalize, rehome, siblingRows, trackIds, trackIndex } from './tracks'
 import { ancestors, effectiveLocked, growParents, withDescendants } from './tree'
 import { frameStart } from './timecode'
 import type { Clip, Prop, Vec3 } from './types'
@@ -231,39 +231,54 @@ export function groupSelection(): string | null {
   return group.id
 }
 
-/** Положить клипы в группу: на новую строку поверх её содержимого, группа вырастет, если нужно. */
+/** Положить клипы в группу, сохранив исходные строки и их порядок. */
 export function moveIntoGroup(ids: string[], groupId: string): boolean {
   const s = st()
-  const idx = trackIndex(s.clips)
-  const g = idx.byId.get(groupId)
-  if (g?.kind !== 'group') return false
-  const list = ids.map((id) => idx.byId.get(id)).filter((c): c is Clip => !!c)
-  // В самого себя и в своих потомков положить нельзя
-  if (list.some((c) => c.id === groupId || ancestors(s.clips, g).some((a) => a.id === c.id))) return false
-  const t = frameStart(s.time, fps()) + 1e-6
-  const track = newId('k')
-  let out = s.clips.map((c) => (ids.includes(c.id) ? withParent(s.clips, c, groupId, track, t) : c))
-  out = normalize(out)
-  for (const id of ids) out = growParents(out, id, fps())
-  useEditor.setState({ clips: fixColors(out, ids) })
-  return true
+  const g = trackIndex(s.clips).byId.get(groupId)
+  if (g?.kind !== 'group' || effectiveLocked(s.clips, g)) return false
+  return reparentClips(ids, groupId, { above: trackIds(s.clips).at(-1) ?? null })
 }
 
 /** Вынуть клип на уровень выше или положить в другую группу: на заданную строку или на новую над заданной. */
 export function reparentTo(id: string, parent: string | null, place: { track: string } | { above: string | null }): boolean {
+  return reparentClips([id], parent, place)
+}
+
+/** Один снимок для компенсации всех слоёв: промежуточные родители не влияют на следующий слой. */
+export function reparentClips(ids: string[], parent: string | null | ((c: Clip) => string | null), place: { track: string } | { above: string | null }): boolean {
   const s = st()
-  const c = trackIndex(s.clips).byId.get(id)
-  if (!c) return false
+  const set = new Set(ids)
+  const picked = s.clips.filter((c) => set.has(c.id) && !effectiveLocked(s.clips, c))
+  const tops = picked.filter((c) => !ancestors(s.clips, c).some((a) => picked.some((x) => x.id === a.id)))
+  if (!tops.length) return false
+  const parentOf = (c: Clip) => typeof parent === 'function' ? parent(c) : parent
+  if (tops.some((c) => {
+    const p = s.clips.find((x) => x.id === parentOf(c))
+    return p && (effectiveLocked(s.clips, p) || tops.some((x) => x.id === p.id || ancestors(s.clips, p).some((a) => a.id === x.id)))
+  })) return false
+  const moving = new Set(tops.map((c) => c.id))
   const t = frameStart(s.time, fps()) + 1e-6
-  const track = 'track' in place ? place.track : newId('k')
-  let out = s.clips.map((x) => (x.id === id ? withParent(s.clips, x, parent, track, t) : x))
+  const tracks = new Map<string, string>()
+  for (const c of tops) if (!tracks.has(c.track)) {
+    const whole = s.clips.filter((x) => x.track === c.track).every((x) => moving.has(x.id))
+    tracks.set(c.track, 'track' in place ? place.track : whole ? c.track : newId('k'))
+  }
+  let out = s.clips.map((c) => {
+    if (!moving.has(c.id)) return c
+    const p = parentOf(c), track = tracks.get(c.track)!
+    return p === c.parent ? { ...c, track } : withParent(s.clips, c, p, track, t)
+  })
+  for (const c of tops) if (c.kind === 'group') out = rehome(out, c.id)
   if ('above' in place) {
-    const sibs = place.above ? siblingRows(s.clips, place.above).map((r) => r.id) : []
-    const rank = sibs.flatMap((r) => (r === place.above ? [r, track] : [r]))
-    out = normalize(out, place.above ? rank : [track])
+    const order = trackIds(s.clips)
+    const at = place.above ? order.indexOf(place.above) + 1 : 0
+    const added = [...tracks.values()]
+    const before = order.slice(0, at).filter((id) => !added.includes(id))
+    const after = order.slice(at).filter((id) => !added.includes(id))
+    out = normalize(out, [...before, ...added, ...after])
   } else out = normalize(out, trackIds(s.clips))
-  out = growParents(out, id, fps())
-  useEditor.setState({ clips: fixColors(out, [id]) })
+  for (const c of tops) out = growParents(out, c.id, fps())
+  useEditor.setState({ clips: fixColors(out, moving) })
   return true
 }
 

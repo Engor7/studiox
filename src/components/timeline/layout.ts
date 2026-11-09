@@ -131,7 +131,7 @@ function subRows(r: TrackRow, view: RowView, o: LayoutOptions, push: Push, depth
     const sections = [...new Set(defs.map((d) => d.section))]
     for (const section of sections) {
       const k = `${r.id}:${section}`
-      const open = o.sectionOpen[k] ?? SECTIONS_OPEN[section]
+      const open = o.sectionOpen[k] ?? (active.kind === 'group' ? false : SECTIONS_OPEN[section])
       const inSection = defs.filter((d) => d.section === section)
       push({ kind: 'section', key: `s:${k}`, track: r.id, depth, height: SECTION_H, section, open, paths: inSection.map((d) => d.path), clips: r.clips })
       if (!open) continue

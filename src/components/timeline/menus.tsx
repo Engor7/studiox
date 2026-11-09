@@ -15,6 +15,7 @@ import { copySelectedKeys, deleteSelectedKeys, findKeys, selectedShape, setKeyTy
 import { clipEnd, hasSound } from '../../lib/project'
 import { formatSpan, formatTC } from '../../lib/timecode'
 import { EPS } from '../../lib/tracks'
+import { effectiveLocked } from '../../lib/tree'
 import type { Asset, Clip } from '../../lib/types'
 import { cx } from '../ui/controls'
 
@@ -84,6 +85,7 @@ export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Re
     { label: 'Вырезать', hint: '⌘X', onClick: () => cuts.copyClips(many) && cuts.deleteClips(many, false) },
     { label: 'Вставить с плейхеда', hint: '⌘V', disabled: !cuts.hasClipboard(), onClick: () => cuts.paste() },
     { label: 'Дублировать', hint: '⌘D', onClick: () => duplicateClip(c.id) },
+    { label: 'Переименовать', hint: 'Enter', disabled: effectiveLocked(clips, c), onClick: () => useEditor.setState({ renamingId: c.id }) },
     ...(hasImage(c) ? [{ sep: true } as MenuItem, { label: 'Добавить эффект', icon: <Sparkles size={13} />, items: effectMenu(c.id) }] : []),
     ...(isObject(c) ? [{ label: 'Инструмент 3D', hint: '3', icon: clips.filter((x) => many.includes(x.id) && isObject(x)).every((x) => x.tool3d) ? <Check size={13} /> : undefined, onClick: () => toggleTool3d(many) }] : []),
     { sep: true },

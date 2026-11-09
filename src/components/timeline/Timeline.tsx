@@ -9,14 +9,13 @@ import { formatTime } from '../../lib/media'
 import { masks } from '../../lib/masks'
 import { clipEnd, hasSound, hasSource, projectDuration, sourceDuration } from '../../lib/project'
 import { commitClip, syncClipSubjects } from '../../lib/engine'
-import { EPS, fits, moveTrack, neighbors, siblingRows, toNewTrack, toTrack, trackIndex, tracksOf } from '../../lib/tracks'
+import { EPS, fits, moveTracks, neighbors, siblingRows, toNewTrack, trackIndex, tracksOf } from '../../lib/tracks'
 import { ancestors, childLimits, effectiveHidden, effectiveLocked, effectiveWindow, growParents, withDescendants } from '../../lib/tree'
-import { moveIntoGroup, neighborsOf, reparentTo, shiftTrees } from '../../lib/groups'
+import { fixColors, moveIntoGroup, reparentClips, shiftTrees } from '../../lib/groups'
 import { formatSpan, formatTC, frameStart, snapToFrame, toFrames } from '../../lib/timecode'
 import * as cuts from '../../lib/cuts'
 import { view, zoomTo } from '../../lib/timelineView'
-import { clearKeySelection, clipPaths, globalFrame, moveKeys, stretchKeys } from '../../lib/keys'
-import { pickColor } from '../../lib/objectColors'
+import { clearKeySelection, clipPaths, globalFrame, moveKeys, stretchKeys, toggleExpanded } from '../../lib/keys'
 import type { Asset, Clip, Subject, SubjectRuntime } from '../../lib/types'
 import { cx } from '../ui/controls'
 import { ClipBlock, type ClipViz } from './ClipBlock'
@@ -86,6 +85,11 @@ type DropTarget =
 /** Перетаскивание строки за название: смена порядка соседних дорожек или в группу. */
 interface RowDrag {
   id: string
+  ids: string[]
+  clipId: string
+  reduce: boolean
+  base: Clip[]
+  target: DropTarget | null
   startY: number
   grab: number
   active: boolean
@@ -240,9 +244,10 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   const [band, setBand] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
   const [popover, setPopover] = useState<{ ids: string[]; x: number; y: number } | null>(null)
   const rowDrag = useRef<RowDrag | null>(null)
-  const [floating, setFloating] = useState<{ id: string; y: number } | null>(null)
+  const [floating, setFloating] = useState<{ id: string; y: number }[]>([])
   /** Группа, в которую ляжет перетаскиваемая за название строка */
   const [labelInto, setLabelInto] = useState<string | null>(null)
+  const [labelLine, setLabelLine] = useState<number | null>(null)
   const stableRef = useRef<string[]>([])
   const panel = useResizableHeight()
   const fr = 1 / fps
@@ -565,9 +570,16 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
 
   const onTracksDoubleClick = (e: RMouseEvent) => {
     const hit = hitKey(e.clientX, e.clientY)
-    if (!hit) return
-    e.stopPropagation()
-    setPopover({ ids: hit.part.ids, x: e.clientX, y: e.clientY })
+    if (hit) {
+      e.stopPropagation()
+      setPopover({ ids: hit.part.ids, x: e.clientX, y: e.clientY })
+      return
+    }
+    // Захват при нажатии на блок направляет dblclick на дорожки, поэтому ищем папку по координатам.
+    const r = tracksRef.current!.getBoundingClientRect()
+    const row = displayRowAt(layoutOf(useEditor.getState()).L, e.clientY - r.top)
+    const t = timeAt(e.clientX)
+    if (row?.kind === 'track' && row.row.clips.some((c) => c.kind === 'group' && t >= c.start && t < clipEnd(c))) toggleExpanded(row.track)
   }
 
   const onTracksMenuCapture = (e: RMouseEvent) => {
@@ -584,14 +596,14 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   // ---------- перетаскивание клипа ----------
 
   /** Группа на строке в момент t, в которую можно положить клип c. */
-  const groupAt = (track: string, t: number, c: Clip) => {
+  const groupAt = (track: string, t: number, ids: string[]) => {
     const all = useEditor.getState().clips
     const list = trackIndex(all).rows.get(track)?.clips ?? []
-    return list.find((g) => g.kind === 'group' && t >= g.start - EPS && t < clipEnd(g) - EPS && g.id !== c.id && !ancestors(all, g).some((x) => x.id === c.id))
+    return list.find((g) => g.kind === 'group' && t >= g.start - EPS && t < clipEnd(g) - EPS && !effectiveLocked(all, g) && !ids.includes(g.id) && !ancestors(all, g).some((x) => ids.includes(x.id)))
   }
 
   /** Куда ляжет клип по вертикали (null — остаётся на своей дорожке). */
-  const dropTarget = (clientX: number, clientY: number, c: Clip): DropTarget | null => {
+  const dropTarget = (clientX: number, clientY: number, c: Clip, ids: string[]): DropTarget | null => {
     const r = tracksRef.current!.getBoundingClientRect()
     const s = useEditor.getState()
     const { L: lay } = layoutOf(s)
@@ -613,7 +625,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     const frac = (y - dr.top) / dr.height
     if (frac < 0.25) return { kind: 'new', above: dr.track, level: dr.track, line: dr.top }
     if (frac > 0.75) return below(dr.track)
-    const g = groupAt(dr.track, timeAt(clientX), c)
+    const g = groupAt(dr.track, timeAt(clientX), ids)
     if (g) return { kind: 'into', group: g.id }
     return { kind: 'row', track: dr.track }
   }
@@ -638,52 +650,56 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   }
 
   /** Итог перетаскивания по вертикали: что подсветить и что сделать при отпускании. */
-  const resolveDrop = (id: string, target: DropTarget | null) => {
+  const resolveDrop = (ids: string[], target: DropTarget | null) => {
     const all = useEditor.getState().clips
-    const c = all.find((x) => x.id === id)
+    const set = new Set(ids)
+    const moving = all.filter((c) => set.has(c.id))
     const none = { apply: null as (() => void) | null, row: null as string | null, line: null as number | null, overlap: false, into: null as string | null }
-    if (!c) return none
-    const end = clipEnd(c)
-    const overlap = !fits(all, c.track, c.start, end, id)
+    if (!moving.length) return none
+    const overlap = moving.some((c) => !fits(all, c.track, c.start, clipEnd(c), set))
     const { L: lay } = layoutOf(useEditor.getState())
+    const invalid = (parent: string | null) => {
+      const p = all.find((c) => c.id === parent)
+      return p && (effectiveLocked(all, p) || set.has(p.id) || ancestors(all, p).some((c) => set.has(c.id)))
+    }
     const newHere = (above: string | null, level: string | null, line: number) => {
-      const parent = parentOfLevel(level, c)
-      const apply = () => {
-        if (parent === c.parent) useEditor.setState((s) => ({ clips: growParentsOf(toNewTrack(s.clips, [id], above).clips, id) }))
-        else reparentTo(id, parent, { above })
-      }
-      return { ...none, apply, line, overlap }
+      if (moving.some((c) => invalid(parentOfLevel(level, c)))) return none
+      return { ...none, apply: () => void reparentClips(ids, (c) => parentOfLevel(level, c), { above }), line, overlap }
     }
     if (!target) {
-      // Осталась на своей строке, но наехала на соседа — новая дорожка прямо над своей
-      if (!overlap) return { ...none, apply: null, overlap }
-      const b = lay.blocks.get(c.track)
-      return newHere(c.track, c.track, b ? b.top : 0)
-    }
-    if (target.kind === 'into') return { ...none, apply: () => void moveIntoGroup([id], target.group), into: target.group, overlap }
-    if (target.kind === 'row') {
-      if (fits(all, target.track, c.start, end, id)) {
-        const parent = parentOfLevel(target.track, c)
-        const apply = () => {
-          if (parent === c.parent) useEditor.setState((s) => ({ clips: growParentsOf(toTrack(s.clips, id, target.track), id) }))
-          else reparentTo(id, parent, { track: target.track })
+      if (!overlap) return none
+      // При движении только по времени расходятся лишь строки с наездом, одним изменением.
+      const apply = () => {
+        let next = all
+        for (const track of new Set(moving.map((c) => c.track))) {
+          const own = moving.filter((c) => c.track === track)
+          if (own.some((c) => !fits(all, track, c.start, clipEnd(c), set))) next = toNewTrack(next, own.map((c) => c.id)).clips
         }
-        return { ...none, apply, row: target.track, overlap }
+        useEditor.setState({ clips: fixColors(next, ids) })
+      }
+      return { ...none, apply, overlap }
+    }
+    if (target.kind === 'into') {
+      if (invalid(target.group)) return none
+      return { ...none, apply: () => void moveIntoGroup(ids, target.group), into: target.group, overlap }
+    }
+    if (target.kind === 'row') {
+      const free = moving.every((c, i) => fits(all, target.track, c.start, clipEnd(c), set) && moving.slice(0, i).every((x) => x.start >= clipEnd(c) - EPS || clipEnd(x) <= c.start + EPS))
+      if (free) {
+        if (moving.some((c) => invalid(parentOfLevel(target.track, c)))) return none
+        return { ...none, apply: () => void reparentClips(ids, (c) => parentOfLevel(target.track, c), { track: target.track }), row: target.track, overlap }
       }
       const b = lay.blocks.get(target.track)
-      return newHere(target.track, target.track, b ? b.top : 0)
+      return newHere(target.track, target.track, b?.top ?? 0)
     }
-    // Строка и так одна на своём месте — новая не нужна
+    const c = moving[0]
     const sibs = target.level ? siblingRows(all, target.level) : trackIndex(all).roots
-    const lone = sibs.find((r) => r.id === c.track)?.clips.length === 1
+    const lone = moving.length === 1 && sibs.find((r) => r.id === c.track)?.clips.length === 1
     const iOwn = sibs.findIndex((r) => r.id === c.track)
     const iAbove = target.above ? sibs.findIndex((r) => r.id === target.above) : -1
     if (lone && iOwn >= 0 && (iAbove === iOwn || iAbove === iOwn - 1)) return { ...none, overlap }
     return newHere(target.above, target.level, target.line)
   }
-
-  /** Строка новая или чужая: группы вокруг клипа растут под него. */
-  const growParentsOf = (list: Clip[], id: string) => growParents(list, id, fps)
 
   const onClipDown = (e: RPointerEvent, c: Clip) => {
     if (e.button !== 0) return
@@ -833,11 +849,10 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
         useEditor.setState({ clips: next })
         const cur = next.find((c) => c.id === o.id)
         if (!cur) return
-        // По вертикали — только один объект; несколько едут по времени, каждый на своей строке
-        const target = d.tops.length === 1 ? dropTarget(e.clientX, e.clientY, cur) : null
+        const target = dropTarget(e.clientX, e.clientY, cur, d.tops)
         dropRef.current = target
-        const res = resolveDrop(o.id, target)
-        setMoveViz({ id: o.id, dy: target ? dy : 0, row: res.row, line: res.line, overlap: res.overlap && !target, into: res.into })
+        const res = resolveDrop(d.tops, target)
+        setMoveViz({ id: o.id, ids: [...movedSet], dy: target ? dy : 0, row: res.row, line: res.line, overlap: res.overlap && !target, into: res.into })
         const df = toFrames(delta, fps)
         tip(`${formatTC(o.start + delta, fps)}${df ? `   ${df > 0 ? '+' : '−'}${Math.abs(df)} к` : ''}${res.line !== null ? '   → новая дорожка' : res.into ? '   → в группу' : ''}`)
         autoScroll(e.clientX, e.clientY)
@@ -894,24 +909,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
       setMoveViz(null)
       if (!d.moved && d.reduce) useEditor.getState().select(d.id)
       if (d.moved) {
-        if (d.tops.length === 1) {
-          resolveDrop(d.id, dropRef.current).apply?.()
-          // Лёг на чужую строку, а там уже есть такой цвет — берём другой: объекты строки различаются по цвету
-          const s = useEditor.getState()
-          const placed = s.clips.find((c) => c.id === d.id)
-          const near = placed ? neighborsOf(s.clips, placed) : []
-          if (placed && placed.track !== d.orig.track && near.some((c) => c.color === placed.color)) {
-            const color = pickColor(s.clips, near)
-            useEditor.setState({ clips: s.clips.map((c) => (c.id === d.id ? { ...c, color } : c)) })
-          }
-        } else {
-          // Несколько объектов: наехавший на соседа уходит на новую дорожку над своей
-          for (const id of d.tops) {
-            const s = useEditor.getState()
-            const c = s.clips.find((x) => x.id === id)
-            if (c && !fits(s.clips, c.track, c.start, clipEnd(c), id)) useEditor.setState({ clips: toNewTrack(s.clips, [id]).clips })
-          }
-        }
+        resolveDrop(d.tops, dropRef.current).apply?.()
       }
       dropRef.current = null
       if (d.copyOf) cuts.settleDragCopy(d.id, d.copyOf)
@@ -927,19 +925,37 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   const onLabelDown = (e: RPointerEvent<HTMLDivElement>, track: string, show: Clip) => {
     if (e.button !== 0 || (e.target as HTMLElement).closest('button,input')) return
     setMenu(null)
+    const s = useEditor.getState()
+    if (effectiveLocked(s.clips, show)) return
     if (e.shiftKey) {
-      useEditor.getState().toggleSelect(show.id)
+      s.toggleSelect(show.id)
       clearKeySelection()
       return
     }
-    useEditor.getState().select(show.id)
+    const multi = s.selection.includes(show.id) && s.selection.length > 1
+    if (!multi) s.select(show.id)
     clearKeySelection()
-    // Клик по строке объекта — снова все его графики
     useEditor.setState({ graphFocus: null })
+    const now = useEditor.getState()
+    const idx = trackIndex(now.clips)
+    if (idx.rows.get(track)?.clips.some((c) => effectiveLocked(now.clips, c))) return
+    const tracks = new Set(now.clips.filter((c) => now.selection.includes(c.id)).map((c) => c.track))
+    const ids = [...tracks].filter((id) => {
+      const row = idx.rows.get(id)
+      if (!row || row.clips.some((c) => effectiveLocked(now.clips, c))) return false
+      let up = row.parent
+      while (up) {
+        if (tracks.has(up)) return false
+        up = idx.rows.get(up)?.parent ?? null
+      }
+      return true
+    })
+    if (!ids.length) return
     const r = labelsRef.current!.getBoundingClientRect()
-    const top = L.blocks.get(track)?.top ?? 0
-    // Захват указателя — только когда строку потянули: иначе не дойдёт двойной клик по названию
-    rowDrag.current = { id: track, startY: e.clientY, grab: e.clientY - r.top - top, active: false, pointer: e.pointerId, el: e.currentTarget }
+    const anchor = ids.includes(track) ? track : ids[0]
+    const top = L.blocks.get(anchor)?.top ?? 0
+    // Захват — после начала жеста, иначе двойной клик не дойдёт до названия.
+    rowDrag.current = { id: anchor, ids: [anchor, ...ids.filter((id) => id !== anchor)], clipId: show.id, reduce: multi, base: now.clips, target: null, startY: e.clientY, grab: e.clientY - r.top - top, active: false, pointer: e.pointerId, el: e.currentTarget }
   }
 
   const onLabelMove = (e: RPointerEvent<HTMLDivElement>) => {
@@ -951,72 +967,89 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     const r = labelsRef.current!.getBoundingClientRect()
     const s = useEditor.getState()
     const { L: lay } = layoutOf(s)
-    // Раскрытая строка едет целиком, но её место определяет сама строка, а не её свойства: иначе блок пришлось бы тянуть на всю высоту
-    const h = lay.blocks.get(d.id)?.main ?? ROW_H
-    const y = Math.max(-h * 0.4, Math.min(lay.total - h * 0.6, e.clientY - r.top - d.grab))
-    setFloating({ id: d.id, y })
-    // Над серединой строки с группой — положить внутрь; строка при этом не переставляется
+    const { L: baseLay } = layoutOf({ ...s, clips: d.base })
+    const idx = trackIndex(d.base)
+    const moving = d.ids.flatMap((id) => idx.rows.get(id)?.clips ?? [])
+    const allowed = (g: Clip) => g.kind === 'group' && !effectiveLocked(s.clips, g) && !moving.some((m) => m.id === g.id || ancestors(s.clips, g).some((a) => a.id === m.id))
     const py = e.clientY - r.top
     const over = displayRowAt(lay, py)
-    const idx = trackIndex(s.clips)
-    const moving = idx.rows.get(d.id)?.clips ?? []
-    if (over?.kind === 'track' && over.track !== d.id) {
-      const frac = (py - over.top) / over.height
-      const g = frac > 0.25 && frac < 0.75 ? over.row.clips.find((c) => c.kind === 'group' && !moving.some((m) => m.id === c.id || ancestors(s.clips, c).some((a) => a.id === m.id))) : undefined
-      if (g) {
-        setLabelInto(g.id)
-        autoScroll(NaN, e.clientY)
-        return
+    const frac = over ? (py - over.top) / over.height : 0
+    const g = over?.kind === 'track' && frac > 0.25 && frac < 0.75 ? over.row.clips.find(allowed) : undefined
+    setLabelInto(g?.id ?? null)
+    d.target = g ? { kind: 'into', group: g.id } : null
+    if (!g && over?.kind === 'track' && !d.ids.includes(over.track)) {
+      const ids = moving.map((c) => c.id)
+      const row = { kind: 'row' as const, track: over.track }
+      const res = resolveDrop(ids, row)
+      if (frac > 0.25 && frac < 0.75 && res.apply) {
+        d.target = row
+        if (res.row) setLabelInto(over.row.clips[0].id)
+      } else if (over.row.parent !== idx.rows.get(d.id)?.parent) {
+        const sibs = siblingRows(s.clips, over.track)
+        const i = sibs.findIndex((r) => r.id === over.track)
+        const b = lay.blocks.get(over.track)!
+        const below = frac > 0.75
+        const target: DropTarget = { kind: 'new', above: below ? sibs[i - 1]?.id ?? null : over.track, level: over.track, line: below ? b.top + b.height : b.top }
+        if (resolveDrop(ids, target).apply) d.target = target
       }
     }
-    setLabelInto(null)
-    // Место — по середине строки среди соседних строк: их порядок при перетаскивании не меняется,
-    // поэтому строки разной высоты не прыгают туда-обратно. Порядок блоков на экране — сверху вниз
-    const sibs = [...siblingRows(s.clips, d.id)].reverse()
-    const center = y + h / 2
-    let k = 0
-    for (const row of sibs) {
-      if (row.id === d.id) continue
-      const b = lay.blocks.get(row.id)
-      if (!b) continue
-      const myBefore = (lay.blocks.get(d.id)?.top ?? 0) < b.top ? (lay.blocks.get(d.id)?.height ?? 0) : 0
-      if (b.top - myBefore + b.height / 2 < center) k++
+    const orderedIds = [...d.ids].sort((a, b) => (baseLay.blocks.get(a)?.top ?? 0) - (baseLay.blocks.get(b)?.top ?? 0))
+    const height = (id: string) => baseLay.blocks.get(id)?.height ?? ROW_H
+    const h = orderedIds.reduce((n, id) => n + height(id), 0)
+    let y = g && over ? over.top + over.height + 4 : Math.max(-h * 0.4, Math.min(lay.total - Math.min(h, ROW_H) * 0.6, py - d.grab))
+    setFloating(orderedIds.map((id) => {
+      const out = { id, y }
+      y += height(id)
+      return out
+    }))
+    if (!d.target) {
+      const sibs = [...siblingRows(d.base, d.id)].reverse()
+      const same = sibs.filter((row) => d.ids.includes(row.id))
+      const rest = sibs.filter((row) => !d.ids.includes(row.id))
+      const movingH = same.reduce((n, row) => n + (baseLay.blocks.get(row.id)?.main ?? ROW_H), 0)
+      const center = py - Math.min(d.grab, (baseLay.blocks.get(d.id)?.main ?? ROW_H) / 2) + movingH / 2
+      let k = 0
+      for (const row of rest) {
+        const b = baseLay.blocks.get(row.id)
+        if (!b) continue
+        const removed = same.reduce((n, m) => n + ((baseLay.blocks.get(m.id)?.top ?? 0) < b.top ? height(m.id) : 0), 0)
+        if (b.top - removed + b.height / 2 < center) k++
+      }
+      useEditor.setState({ clips: moveTracks(d.base, d.ids, rest.length - k) })
     }
-    // k — сколько соседей выше; индекс снизу вверх
-    const target = sibs.length - 1 - k
-    const cur = siblingRows(s.clips, d.id).findIndex((x) => x.id === d.id)
-    if (cur !== target) useEditor.setState({ clips: moveTrack(s.clips, d.id, target) })
+    setLabelLine(d.target ? resolveDrop(moving.map((c) => c.id), d.target).line : null)
     autoScroll(NaN, e.clientY)
   }
 
   const onLabelUp = () => {
     const d = rowDrag.current
     rowDrag.current = null
-    setFloating(null)
-    if (d?.active && labelInto) {
-      const s = useEditor.getState()
-      const ids = trackIndex(s.clips).rows.get(d.id)?.clips.map((c) => c.id) ?? []
-      moveIntoGroup(ids, labelInto)
-    }
+    setFloating([])
+    setLabelLine(null)
+    if (d?.active && d.target) {
+      // Перестановки во время жеста не меняют исходный порядок переносимых строк.
+      useEditor.setState({ clips: d.base })
+      const ids = trackIndex(d.base)
+      resolveDrop(d.ids.flatMap((id) => ids.rows.get(id)?.clips.map((c) => c.id) ?? []), d.target).apply?.()
+    } else if (d && !d.active && d.reduce) useEditor.getState().select(d.clipId)
     setLabelInto(null)
   }
 
-  /** Положение отображаемой строки. Плавный сдвиг — только пока строку перетаскивают, как раньше. */
+  const floatingOf = (r: DisplayRow) => floating.find((f) => r.track === f.id || isInsideBlock(r, f.id))
+
+  /** Плавно расходятся только оставшиеся строки; поднятая стопка следует за мышью. */
   const rowStyle = (r: DisplayRow) => {
-    // Перетаскивается блок дорожки: строка, её свойства и содержимое
-    const lifted = !!floating && (r.track === floating.id || isInsideBlock(r, floating.id))
-    const blockTop = floating ? (L.blocks.get(floating.id)?.top ?? 0) : 0
-    const y = lifted && floating ? floating.y + r.top - blockTop : r.top
+    const lifted = floatingOf(r)
+    const blockTop = lifted ? (L.blocks.get(lifted.id)?.top ?? 0) : 0
+    const y = lifted ? lifted.y + r.top - blockTop : r.top
     return {
       height: r.height,
       transform: `translate3d(0, ${y}px, 0)`,
-      transition: lifted || !floating ? 'none' : EASE,
-      // Строка с перетаскиваемым клипом — поверх линейки, чтобы клип было видно и над ней
-      zIndex: lifted ? 20 : moveViz && clips.find((c) => c.id === moveViz.id)?.track === r.track ? 25 : 1,
+      transition: lifted || !floating.length ? 'none' : EASE,
+      zIndex: lifted ? 20 : moveViz && r.kind === 'track' && r.row.clips.some((c) => moveViz.ids.includes(c.id)) ? 25 : 1,
     }
   }
 
-  /** Строка лежит внутри блока дорожки track (содержимое группы). */
   const isInsideBlock = (r: DisplayRow, track: string) => {
     const b = L.blocks.get(track)
     return !!b && r.top >= b.top && r.top < b.top + b.height
@@ -1090,6 +1123,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   return (
     <div ref={panel.boxRef} className="relative mt-3 shrink-0" style={{ height: panel.height, maxHeight: `calc(100% - ${STAGE_MIN}px)` }}>
       <div
+        data-timeline-resize=""
         className="group absolute inset-x-0 -top-3 z-30 flex h-3 cursor-row-resize touch-none items-center justify-center"
         title="Потяни — изменить высоту таймлайна · двойной клик — по умолчанию"
         {...panel.handlers}
@@ -1122,16 +1156,14 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                   Слои
                 </div>
                 <div ref={labelsRef} className="relative" style={{ height: L.total }}>
-                  {floating && (
-                    <div
-                      className="pointer-events-none absolute inset-x-1 rounded-md border border-dashed border-accent/60 bg-accent-soft/40"
-                      style={{ top: (L.blocks.get(floating.id)?.top ?? 0) + 3, height: (L.blocks.get(floating.id)?.height ?? ROW_H) - 6 }}
-                    />
-                  )}
+                  {floating.map((f) => (
+                    <div key={f.id} className="pointer-events-none absolute inset-x-1 rounded-md border border-dashed border-accent/60 bg-accent-soft/40" style={{ top: (L.blocks.get(f.id)?.top ?? 0) + 3, height: (L.blocks.get(f.id)?.height ?? ROW_H) - 6 }} />
+                  ))}
+                  {floating.length > 1 && <div data-drag-count="" className="pointer-events-none absolute right-2 z-40 rounded bg-accent px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white shadow-md" style={{ top: floating[0].y - 16 }}>{floating.length}</div>}
                   {ordered.map((r) => (
                     <div key={r.key} data-tl-row={r.key} className="absolute inset-x-0 top-0" style={rowStyle(r)}>
                       {r.kind === 'track' ? (
-                        <TrackLabel row={r.row} depth={r.depth} lifted={floating?.id === r.track} into={r.row.clips.some((c) => c.id === labelInto || c.id === moveViz?.into)} onDown={(e, show) => onLabelDown(e, r.track, show)} onMove={onLabelMove} onUp={onLabelUp} />
+                        <TrackLabel row={r.row} depth={r.depth} lifted={floating.some((f) => f.id === r.track)} into={r.row.clips.some((c) => c.id === labelInto || c.id === moveViz?.into)} onDown={(e, show) => onLabelDown(e, r.track, show)} onMove={onLabelMove} onUp={onLabelUp} onMenu={openClipMenu} />
                       ) : r.kind === 'section' ? (
                         <SectionLabel track={r.track} section={r.section} label={r.label} open={r.open} depth={r.depth} sub={r.sub} />
                       ) : (
@@ -1232,7 +1264,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                   onContextMenuCapture={onTracksMenuCapture}
                 >
                   {ordered.map((r) => {
-                    const lifted = !!floating && (r.track === floating.id || isInsideBlock(r, floating.id))
+                    const lifted = !!floatingOf(r)
                     const marks = marksOfRow(r, clips, selection, keySelection, assets, fps, pps)
                     if (r.kind !== 'track') {
                       // Раздел — сводка его свойств; свойство — его ключи и окна клипов строки
@@ -1245,7 +1277,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                     }
                     const row = r.row
                     // Перетаскиваемый по вертикали клип несёт свои значки сам: они едут вместе с ним
-                    const floatingClip = moveViz?.dy ? moveViz.id : null
+                    const floatingClips = moveViz?.dy ? moveViz.ids : []
                     return (
                       <div
                         key={r.key}
@@ -1271,7 +1303,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                             into={c.id === labelInto || c.id === moveViz?.into}
                             hiddenSpan={hiddenSpan(c)}
                             blade={tool === 'blade'}
-                            viz={moveViz?.id === c.id ? moveViz : null}
+                            viz={moveViz?.ids.includes(c.id) ? moveViz : null}
                             status={c.kind === 'video' ? subjectsStatus(subjects, runtime, c.id) : null}
                             onDown={(e) => onClipDown(e, c)}
                             onTrimDown={(e, edge) => onTrimDown(e, c, edge)}
@@ -1281,16 +1313,16 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                         ))}
                         {marks.length > 0 && (
                           <KeyCanvas
-                            marks={floatingClip ? marks.map((m) => ({ ...m, parts: m.parts.filter((p) => p.clipId !== floatingClip) })).filter((m) => m.parts.length) : marks}
+                            marks={floatingClips.length ? marks.map((m) => ({ ...m, parts: m.parts.filter((p) => !floatingClips.includes(p.clipId)) })).filter((m) => m.parts.length) : marks}
                             y={trackKeyY(r)}
                             left={keyLeft}
                             width={keyWidth}
                             height={r.height}
                           />
                         )}
-                        {floatingClip && row.clips.some((c) => c.id === floatingClip) && (
+                        {row.clips.some((c) => floatingClips.includes(c.id)) && (
                           <div className="pointer-events-none absolute inset-0 z-30" style={{ transform: `translateY(${moveViz?.dy ?? 0}px)` }}>
-                            <KeyCanvas marks={marks.map((m) => ({ ...m, parts: m.parts.filter((p) => p.clipId === floatingClip) })).filter((m) => m.parts.length)} y={trackKeyY(r)} left={keyLeft} width={keyWidth} height={r.height} />
+                            <KeyCanvas marks={marks.map((m) => ({ ...m, parts: m.parts.filter((p) => floatingClips.includes(p.clipId)) })).filter((m) => m.parts.length)} y={trackKeyY(r)} left={keyLeft} width={keyWidth} height={r.height} />
                           </div>
                         )}
                         {/* Швы между частями одного клипа — можно склеить обратно */}
@@ -1334,8 +1366,8 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                         }}
                       />
                     ))}
-                  {moveViz?.line != null && (
-                    <div className="pointer-events-none absolute inset-x-0 z-30 h-0.5 bg-accent shadow-[0_0_8px_var(--color-accent)]" style={{ top: moveViz.line - 1 }}>
+                  {(moveViz?.line ?? labelLine) != null && (
+                    <div className="pointer-events-none absolute inset-x-0 z-30 h-0.5 bg-accent shadow-[0_0_8px_var(--color-accent)]" style={{ top: (moveViz?.line ?? labelLine)! - 1 }}>
                       <span className="absolute -top-2 left-2 rounded bg-accent px-1 text-[9px] font-semibold text-white">новая дорожка</span>
                     </div>
                   )}

@@ -1,5 +1,5 @@
 /// Левая колонка таймлайна: строка объекта, раздел свойств, строка свойства.
-import { useRef, useState, type PointerEvent as RPointerEvent } from 'react'
+import { useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
 import { AudioLines, Box, ChevronRight, Contrast, Eye, EyeOff, Film, FolderOpen, Image as ImageIcon, Lightbulb, Lock, LockOpen, Scissors, Square, Type, Volume2, VolumeX } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { graphData, graphPropColor } from '../../lib/graph'
@@ -38,6 +38,7 @@ function RowSwitch({ title, on, children, onClick, testId }: { title: string; on
       aria-pressed={on}
       className={cx('flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[3px] transition-colors', on ? 'text-accent hover:text-fg' : 'text-dim hover:text-fg')}
       onPointerDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
       // Кнопка не берёт фокус: Пробел дальше — воспроизведение, а не повторное нажатие
       onMouseDown={(e) => e.preventDefault()}
       onClick={(e) => {
@@ -59,6 +60,7 @@ export function TrackLabel({
   onDown,
   onMove,
   onUp,
+  onMenu,
 }: {
   row: TrackRow
   lifted: boolean
@@ -69,6 +71,7 @@ export function TrackLabel({
   onDown: (e: RPointerEvent<HTMLDivElement>, show: Clip) => void
   onMove: (e: RPointerEvent<HTMLDivElement>) => void
   onUp: () => void
+  onMenu: (e: RMouseEvent, show: Clip) => void
 }) {
   const assets = useEditor((s) => s.assets)
   const clips = useEditor((s) => s.clips)
@@ -76,8 +79,10 @@ export function TrackLabel({
   const open = useEditor((s) => !!s.rowView[row.id])
   // Активный объект зависит от плейхеда: подписка на его id, а не на время
   const activeId = useEditor((s) => activeClip(row.clips, s.selection, s.time)?.id)
-  const [renaming, setRenaming] = useState(false)
-  const show = row.clips.find((c) => c.id === activeId) ?? row.clips[0]
+  const renamingId = useEditor((s) => s.renamingId)
+  const show = row.clips.find((c) => c.id === renamingId) ?? row.clips.find((c) => c.id === activeId) ?? row.clips[0]
+  const renaming = show.id === renamingId
+  const setRenaming = (on: boolean) => useEditor.setState({ renamingId: on ? show.id : null })
   const selected = row.clips.some((c) => selection.includes(c.id))
   // Глаз, динамик и замок группы действуют на всё содержимое: дети показывают, что их скрыла группа
   const allHidden = row.clips.every((c) => effectiveHidden(clips, c))
@@ -113,6 +118,10 @@ export function TrackLabel({
       onPointerMove={onMove}
       onPointerUp={onUp}
       onPointerCancel={onUp}
+      onContextMenu={(e) => onMenu(e, show)}
+      onDoubleClick={() => {
+        if (groups.length) toggleExpanded(row.id)
+      }}
       title="Перетащи вверх или вниз — поменять порядок слоёв"
       className={cx(
         'group flex h-full cursor-grab touch-none items-center gap-1 border-b border-line/60 pr-1.5 pl-1 text-[11.5px] select-none active:cursor-grabbing',
@@ -125,6 +134,7 @@ export function TrackLabel({
         title={open ? 'Свернуть свойства' : 'Показать свойства'}
         className="flex h-[18px] w-[16px] shrink-0 items-center justify-center text-dim transition-colors hover:text-fg"
         onPointerDown={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => {
           e.stopPropagation()
@@ -143,10 +153,12 @@ export function TrackLabel({
       ) : (
         <span
           className={cx('min-w-0 flex-1 truncate', allHidden && 'text-dim line-through')}
-          title="Двойной клик — переименовать"
+          data-layer-name={show.id}
+          title={groups.length ? 'Двойной клик — открыть или закрыть папку. Enter — переименовать' : 'Двойной клик — переименовать'}
           onDoubleClick={(e) => {
+            if (groups.length) return
             e.stopPropagation()
-            if (!show.locked) setRenaming(true)
+            if (!allLocked) setRenaming(true)
           }}
         >
           {clipLabel(show)}
@@ -214,10 +226,11 @@ function RenameInput({ clip, onDone }: { clip: Clip; onDone: () => void }) {
       onFocus={(e) => e.currentTarget.select()}
       onBlur={commit}
       onPointerDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         e.stopPropagation()
-        if (e.key === 'Enter') ref.current?.blur()
-        if (e.key === 'Escape') onDone()
+        if (e.code === 'Enter') ref.current?.blur()
+        if (e.code === 'Escape') onDone()
       }}
       className="min-w-0 flex-1 rounded-[3px] bg-bg px-1 text-[11.5px] text-fg ring-1 ring-accent/70 outline-none"
     />

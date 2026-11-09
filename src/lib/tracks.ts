@@ -130,25 +130,32 @@ export function neighbors(clips: Clip[], clip: Clip) {
 
 /** Переставить дорожку на место index среди соседних строк (0 — самая нижняя). */
 export function moveTrack(clips: Clip[], track: string, index: number): Clip[] {
-  const sibs = siblingRows(clips, track)
-  const i = sibs.findIndex((r) => r.id === track)
-  const j = Math.max(0, Math.min(sibs.length - 1, index))
-  if (i < 0 || i === j) return clips
-  const list = [...sibs]
-  const [row] = list.splice(i, 1)
-  list.splice(j, 0, row)
-  return normalize(clips, list.map((r) => r.id))
+  return moveTracks(clips, [track], index)
+}
+
+/** Собрать строки на месте index среди соседей первой строки; их взаимный порядок сохраняется. */
+export function moveTracks(clips: Clip[], ids: string[], index: number): Clip[] {
+  if (!ids.length) return clips
+  const sibs = siblingRows(clips, ids[0])
+  const set = new Set(ids)
+  const moving = sibs.filter((r) => set.has(r.id))
+  if (!moving.length) return clips
+  const rest = sibs.filter((r) => !set.has(r.id))
+  rest.splice(Math.max(0, Math.min(rest.length, index)), 0, ...moving)
+  return normalize(clips, rest.map((r) => r.id))
 }
 
 /**
  * Часть группы ушла на другую строку: дети не могут делить строки с детьми частей, оставшихся на старой.
  * Такие дети получают свои новые строки, порядок между ними сохраняется.
  */
-function rehome(clips: Clip[], groupId: string): Clip[] {
+export function rehome(clips: Clip[], groupId: string): Clip[] {
   const own = clips.filter((c) => c.parent === groupId)
+  const { byId } = trackIndex(clips)
+  const parentTrack = byId.get(groupId)?.track
   const map = new Map<string, string>()
   for (const k of own) {
-    if (!map.has(k.track) && clips.some((x) => x.track === k.track && x.parent !== groupId)) map.set(k.track, newId('k'))
+    if (!map.has(k.track) && clips.some((x) => x.track === k.track && (x.parent ? byId.get(x.parent)?.track : null) !== parentTrack)) map.set(k.track, newId('k'))
   }
   if (!map.size) return clips
   let out = clips.map((c) => (c.parent === groupId && map.has(c.track) ? { ...c, track: map.get(c.track)! } : c))

@@ -4,6 +4,7 @@ import { notify, primaryId, useEditor } from './store/editor'
 import { playback } from './lib/playback'
 import { duplicateClip, importFiles, toggleTool3d } from './lib/edit'
 import { groupSelection, ungroupSelection } from './lib/groups'
+import { effectiveLocked } from './lib/tree'
 import * as cuts from './lib/cuts'
 import { initHistory, redo, undo } from './lib/history'
 import { clearKeySelection, copySelectedKeys, deleteSelectedKeys, hasKeyClipboard, nudgeSelectedKeys, pasteKeys, revealAnimated, revealProps, setKeyType, toggleGraph } from './lib/keys'
@@ -93,6 +94,12 @@ function useHotkeys() {
         return
       }
       switch (code) {
+        case 'Enter': {
+          if ((e.target as HTMLElement).closest('input,textarea,select,[contenteditable=true]')) return
+          const c = s.clips.find((c) => c.id === s.selection.at(-1))
+          if (c && !effectiveLocked(s.clips, c)) return act(() => useEditor.setState({ renamingId: c.id }))
+          return
+        }
         case 'Space':
           e.preventDefault()
           // Зажатый Пробел не щёлкает воспроизведением

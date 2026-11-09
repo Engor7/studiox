@@ -26,6 +26,7 @@ export function detachProject() {
     subjects: [],
     runtime: {},
     selection: init.selection,
+    renamingId: null,
     keySelection: init.keySelection,
     rowView: {},
     sectionOpen: {},

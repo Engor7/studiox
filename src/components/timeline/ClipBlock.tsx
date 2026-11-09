@@ -26,6 +26,7 @@ const volLabel = (v: number) => (v <= 0.001 ? 'без звука' : `${Math.roun
 
 export interface ClipViz {
   id: string
+  ids: string[]
   dy: number
   /** Строка, на которую ляжет клип */
   row: string | null
@@ -102,6 +103,7 @@ export function ClipBlock({
   const src = hasSource(c) ? c : null
   return (
     <div
+      data-clip={c.id}
       className={cx(
         'group/clip absolute overflow-hidden rounded-md ring-1',
         blade ? '' : 'cursor-grab active:cursor-grabbing',
