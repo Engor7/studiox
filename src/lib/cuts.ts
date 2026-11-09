@@ -65,7 +65,7 @@ function replaceClip(p: Clip) {
 }
 
 /** Сдвинуть клипы дорожек tracks (null — всех), начинающиеся не раньше t, на d секунд. Дорожки с замком стоят на месте. */
-function shiftAfter(tracks: Set<string> | null, t: number, d: number, except?: string) {
+export function shiftAfter(tracks: Set<string> | null, t: number, d: number, except?: string) {
   useEditor.setState((s) => {
     const frozen = new Set(s.clips.filter((c) => effectiveLocked(s.clips, c)).map((c) => c.track))
     // tracks не заданы — двигаем верхний уровень: содержимое групп едет вместе с ними

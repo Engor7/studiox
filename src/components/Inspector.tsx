@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, useRef, useState, type ReactNode } from 'react'
 import {
   AlignCenter,
   AlignLeft,
@@ -50,7 +50,8 @@ import { frameStart, toFrames } from '../lib/timecode'
 import { deleteClip, moveClipTime, settleClip, splitAt } from '../lib/cuts'
 import { commitClip, syncClipSubjects } from '../lib/engine'
 import { TimecodeInput } from './ui/TimecodeInput'
-import { deleteCutout, duplicateClip, openCutout, restoreBackground, toggleTool3d } from '../lib/edit'
+import { canFreezeFrame, deleteCutout, duplicateClip, openCutout, restoreBackground, toggleTool3d } from '../lib/edit'
+import { ContextMenu, freezeMenu } from './timeline/menus'
 import { ungroupSelection } from '../lib/groups'
 import { childLimits, descendants, effectiveLocked, growParents } from '../lib/tree'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../lib/audio'
@@ -620,6 +621,8 @@ function AnimationFields({ l }: { l: Clip }) {
 }
 
 function TimingFields({ l }: { l: Clip }) {
+  const [freezeAt, setFreezeAt] = useState<{ x: number; y: number } | null>(null)
+  const freezeButton = useRef<HTMLDivElement>(null)
   const update = useEditor((s) => s.updateClip)
   const time = useEditor((s) => s.time)
   const fps = useEditor((s) => s.project.fps) || 30
@@ -634,6 +637,7 @@ function TimingFields({ l }: { l: Clip }) {
   const end = clipEnd(l)
   const ph = frameStart(time, fps)
   const inside = ph > l.start + 1e-4 && ph < end - 1e-4
+  const freezeDisabled = useEditor((s) => !canFreezeFrame(l, ph, s.clips, s.assets))
   const media = hasSource(l) && asset?.kind === 'video' ? asset : null
   // Конец не дальше соседа и не дальше конца исходника
   const maxEnd = Math.min(nextStart, media && hasSource(l) ? l.start + (media.duration - l.srcIn) : Infinity)
@@ -729,7 +733,18 @@ function TimingFields({ l }: { l: Clip }) {
         <Button className="!py-1.5 !text-[11px]" disabled={!inside} onClick={() => setEnd(ph)} title="Убрать всё после плейхеда. W — то же со сдвигом следующих клипов">
           Обрезать конец
         </Button>
+        {l.kind === 'video' && (
+          <div ref={freezeButton} data-freeze-frame className="col-span-2">
+            <Button className="w-full !py-1.5 !text-[11px]" disabled={freezeDisabled} onClick={() => {
+              const r = freezeButton.current!.getBoundingClientRect()
+              setFreezeAt({ x: r.left, y: r.bottom + 4 })
+            }} title="Сохранить текущий кадр как фото">
+              <ImageIcon size={12} /> Стоп-кадр <ChevronDown size={12} />
+            </Button>
+          </div>
+        )}
       </div>
+      {freezeAt && <ContextMenu {...freezeAt} items={freezeMenu(l.id)} onClose={() => setFreezeAt(null)} />}
       <p className="text-[10.5px] leading-snug text-dim">
         Время — м:сс:кк (кк — кадр). В поле можно ввести 3.5 (секунды), 12к (кадры), +5к (сдвиг), ↑/↓ — по кадру.
       </p>

@@ -39,7 +39,7 @@ function publish() {
 const isDirty = () => st().clips !== base.clips || st().subjects !== base.subjects || st().project !== base.project
 
 /** Закрыть текущий шаг: если с прошлого шага что-то изменилось — запомнить, как было. */
-function checkpoint() {
+export function checkpoint() {
   if (timer) clearTimeout(timer)
   timer = null
   const cur = now()

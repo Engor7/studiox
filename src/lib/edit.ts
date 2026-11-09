@@ -1,7 +1,7 @@
 /// Действия над проектом, затрагивающие сразу несколько систем (слои, медиа, объекты выреза).
 import { notify, useEditor } from '../store/editor'
 import { probeVideo } from './media'
-import { audible, clipEnd, cloneClip, hasSound, hasSource, newCutout, newId, newImageClip, newVideoClip } from './project'
+import { audible, clipDefaults, clipEnd, cloneClip, hasSound, hasSource, newCutout, newId, newImageClip, newVideoClip } from './project'
 import { commitClip, copySubjects, createSubject, moveSubjects, registerAsset, removeClipSubjects, removeSubject, syncClipSubjects, trackSubject, warmTracker } from './engine'
 import { copyMedia } from './persist/autosave'
 import { playback } from './playback'
@@ -10,10 +10,74 @@ import { thumbs } from './thumbs'
 import { waveforms } from './waveform'
 import { cloneTree } from './groups'
 import { normalize, siblingRows } from './tracks'
-import { withDescendants } from './tree'
-import type { Clip, ImageAsset, VideoClip } from './types'
+import { childLimits, effectiveLocked, growParents, withDescendants } from './tree'
+import { frameStart, renderTime } from './timecode'
+import { valueAt } from './anim'
+import { captureFrame } from './stillFrame'
+import { shiftAfter, splitClip } from './cuts'
+import { checkpoint } from './history'
+import type { Clip, ImageAsset, ImageClip, VideoClip } from './types'
 
 const st = () => useEditor.getState()
+
+export function canFreezeFrame(c: Clip, t: number, clips = st().clips, assets = st().assets) {
+  return c.kind === 'video' && assets[c.assetId]?.kind === 'video' && !effectiveLocked(clips, c) && t >= c.start - 1e-4 && t < clipEnd(c) - 1e-4
+}
+
+export async function freezeFrame(clipId: string, mode: 'cut' | 'copy') {
+  const s = st()
+  const clip = s.clips.find((c) => c.id === clipId)
+  const fps = s.project.fps || 30
+  const t = frameStart(s.time, fps)
+  if (!clip || clip.kind !== 'video' || !canFreezeFrame(clip, t)) return
+  const asset = s.assets[clip.assetId]
+  if (asset?.kind !== 'video') return
+  if (mode === 'cut' && s.clips.some((c) => c.track === clip.track && effectiveLocked(s.clips, c))) {
+    notify('На этой дорожке есть заблокированный клип')
+    return
+  }
+  if (mode === 'cut' && Math.max(...s.clips.filter((c) => c.track === clip.track).map(clipEnd)) + 3 > childLimits(s.clips, clip).max + 1e-4) {
+    notify('Для стоп-кадра не хватает места до следующей папки')
+    return
+  }
+  playback.pause()
+  try {
+    const file = await captureFrame(clip, asset, renderTime(t, fps), s.subjects)
+    const bitmap = await createImageBitmap(file)
+    // За время декодирования мог смениться проект, слой, частота или материал: устаревший кадр не вставляем.
+    if (st().session !== s.session || st().project !== s.project || st().clips !== s.clips || st().assets[asset.id] !== asset || !canFreezeFrame(clip, t)) {
+      bitmap.close()
+      return
+    }
+    const image: ImageAsset = { kind: 'image', id: newId('a'), file, name: file.name, bitmap, width: bitmap.width, height: bitmap.height }
+    const inherited = Object.fromEntries(Object.keys(clipDefaults('image')).map((k) => [k, clip[k as keyof VideoClip]])) as Partial<ImageClip>
+    const layer = newImageClip(s.project, image, t, { ...inherited, name: file.name.replace(/\.png$/, ''), start: t, duration: 3, animIn: 0 })
+    for (const path of Object.keys(clip.props)) {
+      if (path in layer.props || path.startsWith('fx:')) layer.props[path] = { v: structuredClone(valueAt(clip, path, renderTime(t, fps), fps)), keys: [] }
+    }
+    checkpoint()
+    useEditor.setState((x) => ({ assets: { ...x.assets, [image.id]: image } }))
+    st().select(clipId)
+    if (mode === 'cut') {
+      // На последнем кадре вставляем после целого клипа, на первом — перед ним.
+      const at = t >= clipEnd(clip) - 1 / fps - 1e-4 ? clipEnd(clip) : t
+      layer.start = at
+      splitClip(clipId, at)
+      shiftAfter(new Set([clip.track]), at, 3)
+      st().addClip(layer, { track: clip.track })
+      if (clip.parent) {
+        let clips = st().clips
+        for (const c of clips.filter((c) => c.track === clip.track)) clips = growParents(clips, c.id, fps)
+        useEditor.setState({ clips })
+      }
+    } else st().addClip(layer)
+    checkpoint()
+    copyMedia(image)
+    playback.syncClips()
+  } catch (err) {
+    notify(err instanceof Error ? err.message : 'Не удалось создать стоп-кадр')
+  }
+}
 
 /** Смешанное выделение включает инструмент у всех объектов, повторное нажатие выключает. */
 export function toggleTool3d(ids = st().selection) {

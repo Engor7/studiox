@@ -5,7 +5,7 @@ import { Brackets, Check, ChevronRight, Copy, FolderMinus, FolderPlus, FoldHoriz
 import { notify, useEditor } from '../../store/editor'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../../lib/audio'
 import * as cuts from '../../lib/cuts'
-import { duplicateClip, toggleTool3d } from '../../lib/edit'
+import { canFreezeFrame, duplicateClip, freezeFrame, toggleTool3d } from '../../lib/edit'
 import { addEffect } from '../../lib/effects'
 import { hasImage, isObject } from '../../lib/props'
 import { EFFECTS } from '../../render/effects'
@@ -41,6 +41,11 @@ export const effectMenu = (clipId: string): MenuItem[] =>
     const list = EFFECTS.filter((d) => d.category === title)
     return list.length ? [{ title }, ...list.map((d): MenuItem => ({ label: d.name, onClick: () => addEffect(clipId, d.type) }))] : []
   })
+
+export const freezeMenu = (clipId: string): MenuItem[] => [
+  { label: 'Вырезать из видео', onClick: () => void freezeFrame(clipId, 'cut') },
+  { label: 'Копией сверху', onClick: () => void freezeFrame(clipId, 'copy') },
+]
 
 /** Пункты меню про звук клипа: отделить / удалить / соединить. */
 function soundMenu(c: Clip, assets: Record<string, Asset>): MenuItem[] {
@@ -78,6 +83,7 @@ export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Re
   return [
     { label: 'Разрезать по плейхеду', hint: '⌘B', icon: <SquareSplitHorizontal size={13} />, disabled: !(ph > c.start + EPS && ph < end - EPS), onClick: () => cuts.splitAt(ph, c.id) },
     { label: 'Разрезать здесь', hint: formatTC(t, fps), icon: <Scissors size={13} />, disabled: !(t > c.start + EPS && t < end - EPS), onClick: () => cuts.splitAt(t, c.id) },
+    ...(c.kind === 'video' ? [{ label: 'Стоп-кадр', disabled: !canFreezeFrame(c, ph, clips, assets), items: freezeMenu(c.id) }] : []),
     { label: 'Склеить с соседним', hint: '⌘J', icon: <Link2 size={13} />, disabled: !partner, onClick: () => partner && cuts.joinPair(partner[0].id, partner[1].id) },
     ...soundMenu(c, assets),
     { sep: true },
