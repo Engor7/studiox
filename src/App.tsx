@@ -5,6 +5,7 @@ import { playback } from './lib/playback'
 import { duplicateClip, importFiles, toggleTool3d } from './lib/edit'
 import { groupSelection, ungroupSelection } from './lib/groups'
 import { effectiveLocked } from './lib/tree'
+import { tracksOf } from './lib/tracks'
 import * as cuts from './lib/cuts'
 import { initHistory, redo, undo } from './lib/history'
 import { clearKeySelection, copySelectedKeys, deleteSelectedKeys, hasKeyClipboard, nudgeSelectedKeys, pasteKeys, revealAnimated, revealProps, setKeyType, toggleGraph } from './lib/keys'
@@ -67,6 +68,13 @@ function useHotkeys() {
         if (code === 'KeyZ') return act(() => (e.shiftKey ? redo() : undo()))
         if (code === 'KeyY') return act(redo)
         if (code === 'KeyD' && s.selection.length) return act(() => s.selection.forEach((id) => duplicateClip(id)))
+        // ⌘A — все слои верхнего уровня сверху вниз по стопке: в этом порядке пойдёт и лесенка
+        if (code === 'KeyA') {
+          return act(() => {
+            s.setSelection(tracksOf(s.clips).reverse().flatMap((r) => r.clips.filter((c) => !c.locked).map((c) => c.id)))
+            clearKeySelection()
+          })
+        }
         if (code === 'KeyG') return act(() => (e.shiftKey ? ungroupSelection() || notify('Выдели группу') : groupSelection() || notify('Выдели объекты, которые объединить')))
         if (code === 'KeyB') return act(() => cuts.splitAtPlayhead(e.shiftKey) || notify('Плейхед не на клипе — нечего резать'))
         if (code === 'KeyJ') return act(() => cuts.joinSelected() || notify('Нечего склеивать: выдели часть, рядом с которой стык'))
@@ -249,6 +257,8 @@ const HOTKEYS: [string, string][] = [
   ['⌘C ⌘X ⌘V', 'копировать · вырезать · вставить'],
   ['⇧⌘V', 'вставить, раздвинув ролик'],
   ['⌥ + тянуть', 'копия клипа'],
+  ['⌥⌘ + тянуть', 'лесенка из выделенных: за тело — клипы, за край — начала или концы'],
+  ['⌘A', 'выделить все слои (сверху вниз)'],
   ['⌥← →', 'сдвинуть выделенные ключи или клип на кадр'],
   ['⌘Z · ⇧⌘Z', 'отменить · повторить'],
   ['= − \\', 'таймлайн крупнее · мельче · весь ролик'],

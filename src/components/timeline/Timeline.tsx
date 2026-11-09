@@ -16,6 +16,7 @@ import { formatSpan, formatTC, frameStart, snapToFrame, toFrames } from '../../l
 import * as cuts from '../../lib/cuts'
 import { view, zoomTo } from '../../lib/timelineView'
 import { clearKeySelection, clipPaths, globalFrame, moveKeys, stretchKeys, toggleExpanded } from '../../lib/keys'
+import { applyLadder, ladderHint, ladderLimits, ladderSteps, regularStep, settleLadder, type LadderEdge } from '../../lib/ladder'
 import type { Asset, Clip, Subject, SubjectRuntime } from '../../lib/types'
 import { cx } from '../ui/controls'
 import { ClipBlock, type ClipViz } from './ClipBlock'
@@ -55,6 +56,20 @@ type Drag =
       reduce: boolean
     }
   | { kind: 'trim'; id: string; edge: 'start' | 'end'; x0: number; orig: Clip; min: number; max: number }
+  /** Лесенка: номер ступени у каждого едущего, шаг в кадрах от снимка base в пределах lo..hi */
+  | {
+      kind: 'ladder'
+      edge: LadderEdge
+      x0: number
+      base: Clip[]
+      index: Map<string, number>
+      grab: number
+      lo: number
+      hi: number
+      /** Шаг, если клипы уже стояли ровной лесенкой: подсказка покажет итоговый */
+      regular: number | null
+      moved: boolean
+    }
   /** Рамка по ключам; без движения — обычный клик по пустому месту */
   | { kind: 'band'; cx0: number; cy0: number; x0: number; y0: number; base: ReadonlySet<string>; baseObjects: string[]; startSelection: string[]; moved: boolean }
   /** Перетаскивание выделенных ключей. stretch — с ⌥ за крайний ключ: растягивание относительно другого края */
@@ -237,6 +252,9 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   const scrollXRef = useRef(0)
   const drag = useRef<Drag | null>(null)
   const [moveViz, setMoveViz] = useState<ClipViz | null>(null)
+  /** Номера ступеней на клипах — только пока тянем лесенку */
+  const [ladderViz, setLadderViz] = useState<Map<string, number> | null>(null)
+  const [ladderKeys, setLadderKeys] = useState(false)
   const dropRef = useRef<DropTarget | null>(null)
   const [hover, setHover] = useState<{ t: number; top: number; height: number; all: boolean } | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
@@ -281,6 +299,23 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
+
+  // ⌥⌘ над выделенным клипом — курсор лесенки. Клавиши слушаем, только пока выделено несколько
+  const multiSelected = selection.length > 1
+  useEffect(() => {
+    if (!multiSelected) return
+    const on = (e: KeyboardEvent) => setLadderKeys(e.altKey && (e.metaKey || e.ctrlKey))
+    const off = () => setLadderKeys(false)
+    window.addEventListener('keydown', on)
+    window.addEventListener('keyup', on)
+    window.addEventListener('blur', off)
+    return () => {
+      window.removeEventListener('keydown', on)
+      window.removeEventListener('keyup', on)
+      window.removeEventListener('blur', off)
+      setLadderKeys(false)
+    }
+  }, [multiSelected])
 
   // После перезагрузки — на то же место. Только при появлении: дальше прокруткой управляет пользователь
   useLayoutEffect(() => {
@@ -701,6 +736,27 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     return newHere(target.above, target.level, target.line)
   }
 
+  /** ⌥⌘ и потянуть один из нескольких выделенных — лесенка. false — жест не тот, дальше обычное поведение. */
+  const beginLadder = (e: RPointerEvent, c: Clip, edge: LadderEdge) => {
+    if (!e.altKey || !(e.metaKey || e.ctrlKey)) return false
+    const s = useEditor.getState()
+    if (s.selection.length < 2 || !s.selection.includes(c.id)) return false
+    const set = new Set(s.selection)
+    // Порядок выделения и есть порядок лесенки. Замок стоит и номера не получает, содержимое выделенной папки едет с ней
+    const order = s.selection.filter((id) => {
+      const x = s.clips.find((k) => k.id === id)
+      return x && !effectiveLocked(s.clips, x) && !ancestors(s.clips, x).some((a) => set.has(a.id))
+    })
+    const grabbed = order.includes(c.id) ? c.id : ancestors(s.clips, c).find((a) => order.includes(a.id))?.id
+    if (!grabbed || order.length < 2) return false
+    const { index, grab } = ladderSteps(order, grabbed)
+    clearKeySelection()
+    capture(e)
+    const { lo, hi } = ladderLimits(s.clips, index, edge, s.assets, fps)
+    drag.current = { kind: 'ladder', edge, x0: e.clientX, base: s.clips, index, grab, lo, hi, regular: regularStep(s.clips, index, edge, fps), moved: false }
+    return true
+  }
+
   const onClipDown = (e: RPointerEvent, c: Clip) => {
     if (e.button !== 0) return
     e.stopPropagation()
@@ -710,6 +766,8 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
       cuts.splitAt(bladeTime(e.clientX), c.id, e.shiftKey)
       return
     }
+    // Раньше ⌥: иначе это стало бы копией
+    if (beginLadder(e, c, 'body')) return
     if (e.shiftKey && !e.altKey) {
       // Shift + клик — добавить к выделению или убрать из него
       useEditor.getState().toggleSelect(c.id)
@@ -747,6 +805,8 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     if (e.button !== 0 || useEditor.getState().tool === 'blade') return
     e.stopPropagation()
     setMenu(null)
+    // Раньше выделения: иначе оно схлопнется до одного клипа
+    if (beginLadder(e, c, edge)) return
     const s = useEditor.getState()
     s.select(c.id)
     clearKeySelection()
@@ -858,6 +918,20 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
         autoScroll(e.clientX, e.clientY)
         return
       }
+      case 'ladder': {
+        const dx = e.clientX - d.x0
+        if (!d.moved && Math.abs(dx) < 3) return
+        d.moved = true
+        // Шаг в целых кадрах, прилипания нет: оно сломало бы ровность
+        const want = Math.round(((dx / pps) * fps) / d.grab)
+        const f = Math.min(d.hi, Math.max(d.lo, want))
+        useEditor.setState({ clips: applyLadder(d.base, d.index, d.edge, f, fps) })
+        if (d.edge !== 'body') for (const id of d.index.keys()) if (d.base.find((x) => x.id === id)?.kind === 'video') syncClipSubjects(id)
+        setLadderViz(d.index)
+        tip(ladderHint(d.regular === null ? f : d.regular + f, d.index.size, fps, f !== want))
+        autoScroll(e.clientX, NaN)
+        return
+      }
       case 'trim': {
         const o = d.orig
         const dt = (e.clientX - d.x0) / pps
@@ -903,6 +977,17 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     }
     if (d.kind === 'keys') {
       if (!d.moved) d.onClick?.()
+      return
+    }
+    if (d.kind === 'ladder') {
+      setLadderViz(null)
+      if (!d.moved) return
+      useEditor.setState((s) => ({ clips: settleLadder(s.clips, d.index) }))
+      const all = useEditor.getState().clips
+      for (const id of d.index.keys()) {
+        const c = all.find((x) => x.id === id)
+        if (c) for (const x of withDescendants(all, c)) if (x.kind === 'video') commitClip(x.id)
+      }
       return
     }
     if (d.kind === 'move') {
@@ -1300,6 +1385,8 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                             pps={pps}
                             fps={fps}
                             selected={selection.includes(c.id)}
+                            ladder={ladderKeys && multiSelected && selection.includes(c.id)}
+                            step={ladderViz?.get(c.id)}
                             into={c.id === labelInto || c.id === moveViz?.into}
                             hiddenSpan={hiddenSpan(c)}
                             blade={tool === 'blade'}
@@ -1396,7 +1483,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
       </div>
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
       {popover && <KeyPopover ids={popover.ids} x={popover.x} y={popover.y} onClose={() => setPopover(null)} />}
-      {hint && createPortal(<div className="pointer-events-none fixed z-[70] -translate-x-1/2 rounded-md bg-black/90 px-2 py-1 font-mono text-[11px] whitespace-nowrap text-white shadow-lg ring-1 ring-white/10" style={{ left: hint.x, top: hint.y - 38 }}>{hint.text}</div>, document.body)}
+      {hint && createPortal(<div data-tl-hint className="pointer-events-none fixed z-[70] -translate-x-1/2 rounded-md bg-black/90 px-2 py-1 font-mono text-[11px] whitespace-nowrap text-white shadow-lg ring-1 ring-white/10" style={{ left: hint.x, top: hint.y - 38 }}>{hint.text}</div>, document.body)}
     </div>
   )
 }

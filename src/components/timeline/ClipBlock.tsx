@@ -49,6 +49,8 @@ export function ClipBlock({
   pps,
   fps,
   selected,
+  ladder,
+  step,
   into,
   hiddenSpan,
   blade,
@@ -72,6 +74,10 @@ export function ClipBlock({
   pps: number
   fps: number
   selected: boolean
+  /** Зажаты ⌥⌘ над выделенным: потянуть — лесенка */
+  ladder?: boolean
+  /** Номер ступени, пока тянем лесенку (0 — стоит) */
+  step?: number
   /** Сюда положат перетаскиваемое */
   into?: boolean
   /** Часть клипа за окном группы: там он не виден */
@@ -106,7 +112,7 @@ export function ClipBlock({
       data-clip={c.id}
       className={cx(
         'group/clip absolute overflow-hidden rounded-md ring-1',
-        blade ? '' : 'cursor-grab active:cursor-grabbing',
+        blade ? '' : ladder ? 'cursor-ew-resize' : 'cursor-grab active:cursor-grabbing',
         viz ? 'z-30 shadow-[0_10px_24px_-6px_#000]' : 'z-[2]',
         into ? 'ring-2 ring-accent' : viz?.overlap ? 'ring-2 ring-accent' : selected || viz ? 'ring-2 ring-fg/85' : 'ring-white/10',
         c.hidden && 'opacity-40',
@@ -121,6 +127,11 @@ export function ClipBlock({
       <div className="pointer-events-none absolute inset-y-0 left-0 z-[1] w-[3px]" style={{ background: color }} />
       <div className="pointer-events-none absolute top-0 z-[3] flex items-center" style={{ left: 7 + pad, height: labelH, maxWidth: Math.max(0, width - 10 - pad - (showDur ? 54 : 0)) }}>
         <span className={cx('flex min-w-0 items-center gap-1 truncate text-[10.5px] font-medium text-fg/90', chip)}>
+          {step !== undefined && (
+            <span data-ladder-step={step + 1} className="shrink-0 rounded-[3px] bg-accent px-1 font-mono text-[9.5px] leading-[13px] font-bold text-black">
+              {step + 1}
+            </span>
+          )}
           {/* Цвет объекта: им же нарисованы его ключи */}
           <span className="h-[7px] w-[7px] shrink-0 rounded-[2px]" style={{ background: c.color }} />
           {locked && <Lock size={9} className="shrink-0 text-fg/60" />}
