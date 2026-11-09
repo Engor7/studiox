@@ -5,6 +5,7 @@ import { audible, clipEnd, cloneClip, hasSound, hasSource, newCutout, newId, new
 import { commitClip, copySubjects, createSubject, moveSubjects, registerAsset, removeClipSubjects, removeSubject, syncClipSubjects, trackSubject, warmTracker } from './engine'
 import { copyMedia } from './persist/autosave'
 import { playback } from './playback'
+import { isObject } from './props'
 import { thumbs } from './thumbs'
 import { waveforms } from './waveform'
 import { cloneTree } from './groups'
@@ -13,6 +14,15 @@ import { withDescendants } from './tree'
 import type { Clip, ImageAsset, VideoClip } from './types'
 
 const st = () => useEditor.getState()
+
+/** Смешанное выделение включает инструмент у всех объектов, повторное нажатие выключает. */
+export function toggleTool3d(ids = st().selection) {
+  const list = st().clips.filter((c) => ids.includes(c.id) && isObject(c))
+  if (!list.length) return
+  const tool3d = !list.every((c) => c.tool3d)
+  const set = new Set(list.map((c) => c.id))
+  useEditor.setState((s) => ({ clips: s.clips.map((c) => set.has(c.id) ? { ...c, tool3d } : c) }))
+}
 
 export const isVideoFile = (f: File) => f.type.startsWith('video/') || /\.(mp4|mov|webm|mkv|m4v)$/i.test(f.name)
 export const isImageFile = (f: File) => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|avif)$/i.test(f.name)

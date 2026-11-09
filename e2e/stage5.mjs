@@ -24,7 +24,7 @@ const reset = (size = [1920, 1080]) =>
 const shape = (name, vals = {}, extra = {}) =>
   ev(({ name, vals, extra }) => {
     const S = window.__editor
-    S.getState().addClip(window.__project.newShapeClip(S.getState().project, 0, { name, duration: 6, ...extra }, vals))
+    S.getState().addClip(window.__project.newShapeClip(S.getState().project, 0, { name, duration: 6, tool3d: true, ...extra }, vals))
     return S.getState().selection.at(-1)
   }, { name, vals, extra })
 const light = (type, vals = {}, extra = {}) =>
@@ -86,6 +86,10 @@ const giz = (id, t = 0.6) =>
         }
       }
       return null
+    }
+    if (g.hasAttribute('data-dolly')) {
+      const circle = g.querySelector('circle')
+      return { x: box.left + Number(circle.getAttribute('cx')), y: box.top + Number(circle.getAttribute('cy')), dx: Math.SQRT1_2, dy: -Math.SQRT1_2 }
     }
     const p = g.querySelector('path')
     const [x0, y0, x1, y1] = p.getAttribute('d').match(/-?[\d.]+/g).map(Number)
@@ -314,18 +318,21 @@ section('Панель справа: видов два, над холстом н�
 section('Сцена только мышью: слои, группа, свет и ключи, без ввода чисел')
 await reset()
 {
-  // Слои — кнопками на панели таймлайна. Включать ничего не нужно
+  // Слои и инструмент — кнопками панели и инспектора.
   await page.locator('button[title^="Фигура"]').click()
   await page.waitForTimeout(120)
   const plate = await ev(() => window.__editor.getState().selection.at(-1))
+  await page.locator('[data-tool3d]').click()
   await page.locator('button[title^="Фигура"]').click()
   await page.waitForTimeout(120)
   const plate2 = await ev(() => window.__editor.getState().selection.at(-1))
+  await page.locator('[data-tool3d]').click()
   await page.locator('button[title^="Текст"]').click()
   await page.waitForTimeout(120)
   const title = await ev(() => window.__editor.getState().selection.at(-1))
-  // В камере — обычная рамка, как в монтажках, и тонкие кольца поворота
-  ok((await page.locator('[data-gizmo^="rotate"]').count()) === 3 && (await page.locator('[data-gizmo^="move"]').count()) === 0, 'в виде «Камера» только кольца, стрелок нет')
+  await page.locator('[data-tool3d]').click()
+  // В обоих видах включённый инструмент даёт стрелки и кольца.
+  ok((await page.locator('[data-gizmo^="rotate"]').count()) === 3 && (await page.locator('[data-gizmo^="move"]').count()) === 3, 'в виде «Камера» три кольца и три стрелки')
   ok((await page.locator('[data-selection-handle]').count()) === 4, 'и уголки размера')
   // Свободный вид: первый раз — общий план
   const before = await ev(() => JSON.stringify(window.__editor.getState().clips))
@@ -495,6 +502,7 @@ await reset()
   await page.waitForTimeout(150)
   const group = await ev(() => window.__editor.getState().selection.at(-1))
   ok((await clip(group)).kind === 'group', '⌘G: группа')
+  await page.locator('[data-tool3d]').click()
   const pa0 = await pivot(plate)
   h = await giz('rotate:1', 0.1)
   await drag(h.x, h.y, h.ex, h.ey)
@@ -620,7 +628,7 @@ section('Манипулятор: ось на зрителя, кольца реб
   }))
   await page.waitForTimeout(120)
   await shot('532-straight-gizmo')
-  const dolly = await page.locator('[data-gizmo="move:2"][data-dolly]').boundingBox()
+  const dolly = await page.locator('[data-gizmo="move:2"][data-dolly] circle:first-of-type').boundingBox()
   ok(!!dolly, 'ось Z смотрит на зрителя: своя круглая ручка')
   const cn = await worldToScreen([960, 540, 0])
   const at = await ev(({ x, y }) => {
@@ -639,7 +647,7 @@ section('Манипулятор: ось на зрителя, кольца реб
   })
   ok(near(c[2], 60 * wpp, 3) && c[0] === 960 && c[1] === 540, `вверх и вправо — дальше: Z ${c[2].toFixed(1)}, ожидалось ${(60 * wpp).toFixed(1)}`)
   await settle()
-  const dol2 = await page.locator('[data-gizmo="move:2"][data-dolly]').boundingBox()
+  const dol2 = await page.locator('[data-gizmo="move:2"][data-dolly] circle:first-of-type').boundingBox()
   await drag(dol2.x + dol2.width / 2, dol2.y + dol2.height / 2, dol2.x + dol2.width / 2 - 25, dol2.y + dol2.height / 2 + 12, { during: 'Shift' })
   const c2 = (await clip(id)).props.position.v
   ok(c2[2] < c[2] && near((c2[2] - c[2]) / 10, Math.round((c2[2] - c[2]) / 10), 1e-6), `вниз и влево — ближе, с Shift шагами: Z ${c[2].toFixed(1)} → ${c2[2].toFixed(1)}`)
@@ -665,9 +673,10 @@ section('Манипулятор: ось на зрителя, кольца реб
     return best
   }, rid)
   let rp = await ringPoint('rotate:0')
+  const ringRadius = Number(await page.locator('[data-gizmo-root]').getAttribute('data-gizmo-radius'))
   await drag(rp.x, rp.y, rp.x, rp.y + (rp.y < rp.cy ? 44 : -44))
   let cc = await clip(id)
-  const want = (44 / 88) * (180 / Math.PI)
+  const want = (44 / ringRadius) * (180 / Math.PI)
   ok(near(Math.abs(cc.props.rotation.v[0]), want, 2) && cc.props.rotation.v[1] === 0 && cc.props.rotation.v[2] === 0, `кольцо X ребром к зрителю: поворот по сдвигу вдоль линии: ${cc.props.rotation.v[0].toFixed(1)}° (ожидалось ${want.toFixed(1)}°)`)
   await settle()
   await ev((id) => window.__keys.writeProp(id, 'rotation', [0, 0, 0]), id)
@@ -689,7 +698,7 @@ section('Манипулятор: ось на зрителя, кольца реб
     window.__keys.writeProp(id, 'position', [960, 540, 0])
   }, id)
   await page.waitForTimeout(80)
-  const d3 = await page.locator('[data-gizmo="move:2"][data-dolly]').boundingBox()
+  const d3 = await page.locator('[data-gizmo="move:2"][data-dolly] circle:first-of-type').boundingBox()
   await drag(d3.x + d3.width / 2, d3.y + d3.height / 2, d3.x + d3.width / 2 - 1300, d3.y + d3.height / 2 + 950)
   c = (await clip(id)).props.position.v
   const eyeZ = await ev(() => window.__comp.view.pose.eye[2])
@@ -895,11 +904,13 @@ section('Попадание в пространстве, рамка выделе
   await select(rot)
   await page.waitForTimeout(80)
   const p0 = (await clip(rot)).props.position.v
-  const grabAt = await worldToScreen(await ev((id) => {
-    const s = window.__editor.getState()
-    const c = s.clips.find((x) => x.id === id)
-    return window.__transform.applyMat4(window.__transform.worldMat4(s.clips, c, 1e-6, 30), 200, 100, 0)
-  }, rot))
+  // Размер колец зависит от рамки: берём место, которое правда принадлежит рамке, между линиями.
+  const grabAt = await ev((id) => {
+    const p = document.querySelector(`[data-selection-frame="${id}"]`)
+    const b = p.getBoundingClientRect()
+    for (let y = b.top + 20; y < b.bottom - 20; y += 12) for (let x = b.left + 20; x < b.right - 20; x += 12) if (document.elementFromPoint(x, y) === p) return { x, y }
+    throw new Error('У рамки нет свободной точки')
+  }, rot)
   await drag(grabAt.x, grabAt.y, grabAt.x + 100, grabAt.y + 40)
   const p1 = (await clip(rot)).props.position.v
   ok(p1[0] !== p0[0] && p1[1] !== p0[1], `рамка тянет слой в плоскости экрана: ${p1.map((v) => v.toFixed(1))}`)

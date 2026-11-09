@@ -50,7 +50,7 @@ import { frameStart, toFrames } from '../lib/timecode'
 import { deleteClip, moveClipTime, settleClip, splitAt } from '../lib/cuts'
 import { commitClip, syncClipSubjects } from '../lib/engine'
 import { TimecodeInput } from './ui/TimecodeInput'
-import { deleteCutout, duplicateClip, openCutout, restoreBackground } from '../lib/edit'
+import { deleteCutout, duplicateClip, openCutout, restoreBackground, toggleTool3d } from '../lib/edit'
 import { ungroupSelection } from '../lib/groups'
 import { childLimits, descendants, effectiveLocked, growParents } from '../lib/tree'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../lib/audio'
@@ -351,20 +351,30 @@ function TransformFields({ clip }: { clip: Clip }) {
   }
   return (
     <>
-      {asset && (
-        <div className="flex gap-1.5">
+      <div className="flex gap-1.5">
+        {asset && <>
           <Button className="flex-1 !py-1.5 !text-[11px]" onClick={() => fit(1)} title="Целиком в холсте">
             <Minimize size={12} /> Вписать
           </Button>
           <Button className="flex-1 !py-1.5 !text-[11px]" onClick={() => fit(coverScale(asset, project))} title="Заполнить холст без полей">
             <Maximize size={12} /> Заполнить
           </Button>
-        </div>
-      )}
+        </>}
+        <button
+          type="button"
+          data-tool3d=""
+          aria-pressed={clip.tool3d}
+          title="Стрелки и кольца на холсте: двигать по осям и вращать в объёме. На картинку не влияет (3)"
+          onClick={() => toggleTool3d([clip.id])}
+          className={cx('flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-medium transition-colors', clip.tool3d ? 'bg-accent/15 text-accent ring-1 ring-accent/40' : 'bg-raised text-muted ring-1 ring-line hover:bg-hover hover:text-fg')}
+        >
+          <Box size={13} /> 3D
+        </button>
+      </div>
       <PropList clip={clip} section="Трансформ" />
       {clip.props.cropTop && <CropFields clip={clip} />}
       <p className="text-[10.5px] leading-snug text-dim">
-        Третье число позиции — глубина: больше — дальше. На холсте: тяни — двигать, уголки — размер, кольца — поворот, значок в центре — опорная точка (⌥ — без компенсации), ⌘+клик — слой под другим.
+        Третье число позиции — глубина: больше — дальше. На холсте: тяни — двигать, уголки — размер. Кнопка 3D показывает стрелки и кольца поворота. Значок в центре — опорная точка (⌥ — без компенсации), ⌘+клик — слой под другим.
       </p>
     </>
   )

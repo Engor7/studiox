@@ -1,5 +1,5 @@
 // Этап 00a: камера статична, кадр снимает одна постоянная камера. Строки и кнопки камеры нет, закрепления нет.
-// Слой в Z = 0 со 100% совпадает с исходником попиксельно. В виде «Камера» у выделенного слоя тонкие кольца поворота,
+// Слой в Z = 0 со 100% совпадает с исходником попиксельно. С этапа 05a кнопка 3D показывает стрелки и кольца,
 // которые не мешают рамке и уголкам. Свободный вид только показывает камеру. Экспорт совпадает с превью.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -22,7 +22,7 @@ const reset = (size = [1920, 1080]) =>
 const shape = (name, vals = {}, extra = {}) =>
   ev(({ name, vals, extra }) => {
     const S = window.__editor
-    S.getState().addClip(window.__project.newShapeClip(S.getState().project, 0, { name, duration: 6, ...extra }, vals))
+    S.getState().addClip(window.__project.newShapeClip(S.getState().project, 0, { name, duration: 6, tool3d: true, ...extra }, vals))
     return S.getState().selection.at(-1)
   }, { name, vals, extra })
 const select = async (id) => {
@@ -155,10 +155,10 @@ section('Кольца в виде «Камера»')
   await reset([1080, 1920])
   const id = await shape('Плашка', { size: [700, 450, 0], radius: 0, fill: [0.3, 0.7, 0.9, 1], position: [540, 960, 0] })
   await page.waitForTimeout(150)
-  ok((await rings()) === 3 && (await arrows()) === 0, 'у выделенного слоя три кольца, стрелок нет')
+  ok((await rings()) === 3 && (await arrows()) === 3, 'у выделенного слоя с 3D три кольца и три стрелки')
   ok((await page.locator('[data-selection-handle]').count()) === 4, 'и четыре уголка размера')
-  const sw = await ev(() => document.querySelector('[data-gizmo="rotate:2"] [data-ring]').getAttribute('stroke-width'))
-  ok(Number(sw) <= 1.5, `кольца тонкие: ${sw} px`)
+  const sw = await ev(() => document.querySelector('[data-gizmo="rotate:2"] [data-ring-half="front"] path:last-child').getAttribute('stroke-width'))
+  ok(Number(sw) === 1.75, `единая толщина колец: ${sw} px`)
   await shot('v2-00a-rings-9x16')
 
   // Кольцо Z: только поворот Z, на дугу в 55°
@@ -174,9 +174,9 @@ section('Кольца в виде «Камера»')
   await page.waitForTimeout(80)
   c = await clip(id)
   ok(c.props.rotation.v[2] === 0, '⌘Z отменяет поворот')
-  // Кольцо Y смотрит ребром, но берётся снаружи
+  // Кольцо Y наклонено, берётся по эллипсу
   h = await ring('rotate:1')
-  ok(!!h, 'кольцо ребром берётся мышью')
+  ok(!!h, 'наклонённое кольцо берётся мышью')
   await drag(h.x, h.y, h.ex, h.ey)
   c = await clip(id)
   ok(c.props.rotation.v[1] !== 0 && c.props.rotation.v[2] === 0, `кольцо Y: поворот ${c.props.rotation.v.map((v) => v.toFixed(1))}`)
@@ -205,13 +205,13 @@ section('Рамка и уголки работают как раньше')
   await page.waitForTimeout(150)
   const p = await pivotAt()
   ok((await hitAt(p.x, p.y)) === 'anchor', 'в центре опорная точка, кольца её не закрывают')
-  // Посередине слоя кольца ребром не мешают таскать: и на их линиях
-  const onLine = [[28, 0], [0, 28], [-40, 0], [0, -40]]
+  // Между наклонёнными линиями инструмента рамка остаётся доступна.
+  const onLine = [[25, 25], [35, 35], [-25, 25], [-35, 35]]
   const hits = []
   for (const [dx, dy] of onLine) hits.push(await hitAt(p.x + dx, p.y + dy))
   ok(hits.every((x) => x === 'frame'), `около центра берётся рамка: ${hits.join()}`)
   let c0 = await clip(id)
-  await drag(p.x + 28, p.y, p.x + 128, p.y + 40)
+  await drag(p.x + 25, p.y + 25, p.x + 125, p.y + 65)
   let c1 = await clip(id)
   ok(c1.props.position.v[0] !== c0.props.position.v[0] && c1.props.rotation.v.join() === '0,0,0', `за рамку двигается, а не вращается: ${c1.props.position.v.map((v) => v.toFixed(0))}`)
   await settle()
@@ -224,15 +224,24 @@ section('Рамка и уголки работают как раньше')
   // Уголок размера: даже когда кольцо идёт прямо через него
   await reset()
   const k = await page.locator('[data-stage-input]').boundingBox().then((b) => b.width / 1920)
-  // Половина диагонали на экране равна радиусу кольца, 88 px
-  const side = Math.round(((88 * 2) / Math.SQRT2) / k)
-  const small = await shape('Маленький', { size: [side, side, 0], radius: 0, fill: [0.9, 0.5, 0.2, 1], position: [960, 540, 0] })
+  // Правый нижний угол — точка кольца Z: S([R/√2, R/√2, 0]) в наклоне 28°/22°. R остаётся на нижней границе 60.
+  const yaw = 28 * Math.PI / 180, pitch = 22 * Math.PI / 180
+  const w = Math.round(2 * 60 / Math.SQRT2 * Math.cos(yaw) / k)
+  const h = Math.round(2 * 60 / Math.SQRT2 * (Math.cos(pitch) - Math.sin(yaw) * Math.sin(pitch)) / k)
+  const small = await shape('Маленький', { size: [w, h, 0], radius: 0, fill: [0.9, 0.5, 0.2, 1], position: [960, 540, 0] })
   await page.waitForTimeout(150)
   await shot('v2-00a-rings-small')
   const corner = await page.locator('[data-selection-handle="2"]').boundingBox()
   const cx = corner.x + corner.width / 2
   const cy = corner.y + corner.height / 2
-  ok((await hitAt(cx, cy)) === 'handle', 'кольцо через уголок: берётся уголок')
+  const distance = await ev(({ cx, cy }) => {
+    const p = document.querySelector('[data-gizmo="rotate:2"] [data-ring]')
+    const b = p.ownerSVGElement.getBoundingClientRect()
+    let min = Infinity
+    for (let i = 0; i <= 720; i++) { const q = p.getPointAtLength(p.getTotalLength() * i / 720); min = Math.min(min, Math.hypot(b.x + q.x - cx, b.y + q.y - cy)) }
+    return min
+  }, { cx, cy })
+  ok(distance <= 1 && (await hitAt(cx, cy)) === 'handle', `кольцо через уголок (мимо на ${distance.toFixed(2)} px): берётся уголок`)
   c0 = await clip(small)
   await drag(cx, cy, cx + 50, cy + 50)
   c1 = await clip(small)
@@ -297,7 +306,9 @@ section('Когда колец нет')
     window.__groups.groupSelection()
   }, id)
   await page.waitForTimeout(120)
-  ok((await rings()) === 3, 'у группы кольца есть')
+  await page.locator('[data-tool3d]').click()
+  await page.waitForTimeout(120)
+  ok((await rings()) === 3, 'у группы с включённым 3D кольца есть')
 }
 
 // ---------------------------------------------------------------------------------------------

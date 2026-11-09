@@ -163,6 +163,8 @@ section('Стек: добавить, выключить, сбросить, уд�
   await ev((id) => window.__editor.getState().select(id), id)
   await page.waitForTimeout(100)
   const dimId = c.effects[1].id
+  // Трансформ может быть выше окна: настоящей мышью берём только видимую ручку.
+  await page.locator(`[data-effect="${dimId}"] [data-effect-grip]`).scrollIntoViewIfNeeded()
   const grip = await page.locator(`[data-effect="${dimId}"] [data-effect-grip]`).boundingBox()
   const first = await page.locator(`[data-effect="${x}"]`).boundingBox()
   await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)

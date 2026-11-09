@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Download, Loader2, Plus } from 'lucide-react'
 import { notify, primaryId, useEditor } from './store/editor'
 import { playback } from './lib/playback'
-import { duplicateClip, importFiles } from './lib/edit'
+import { duplicateClip, importFiles, toggleTool3d } from './lib/edit'
 import { groupSelection, ungroupSelection } from './lib/groups'
 import * as cuts from './lib/cuts'
 import { initHistory, redo, undo } from './lib/history'
@@ -102,6 +102,9 @@ function useHotkeys() {
           return playback.toggle()
         case 'Digit1':
           if (e.shiftKey && s.space.mode === 'frame') act(zoomStage100)
+          return
+        case 'Digit3':
+          if (!e.repeat) return act(() => toggleTool3d())
           return
         case 'ArrowLeft':
           return act(() => playback.step(e.shiftKey ? -10 : -1))
@@ -261,6 +264,7 @@ const HOTKEYS: [string, string][] = [
   ['⌘ + клик по пути', 'на холсте: новый ключ позиции'],
   ['⌥ + тянуть по холсту', 'свободный вид: вращать; ⌥⇧ или средняя кнопка — двигать; ⌥ + правая или щипок — приблизить'],
   ['` (ё)', 'Камера ↔ Свободный'],
+  ['3', 'стрелки и кольца 3D у выделенных слоёв'],
   ['F', 'свободный вид: показать выделенное; без выделения — всю сцену'],
   ['L', 'оси манипулятора: слоя / мира (Shift — шагами)'],
   ['⌘D', 'дублировать слой'],

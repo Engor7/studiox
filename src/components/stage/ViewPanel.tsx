@@ -25,6 +25,7 @@ function Btn({ on, title, onClick, children, testId, grow }: { on?: boolean; tit
 export function ViewPanel() {
   const any = useEditor((s) => s.clips.some(isObject))
   const free = useEditor((s) => s.space.mode === 'free')
+  const tool3d = useEditor((s) => s.selection.length === 1 && s.clips.some((c) => c.id === s.selection[0] && isObject(c) && c.tool3d))
   const axes = useEditor((s) => s.gizmoSpace)
   const guides = useEditor((s) => s.showGuides)
   const scale = useEditor((s) => s.stageView.scale)
@@ -57,6 +58,10 @@ export function ViewPanel() {
         </>
       ) : (
         <div className="flex items-center justify-end gap-0.5">
+          {tool3d && <Btn testId="axes" title="Стрелки и кольца: по осям слоя или мира (L)" onClick={() => set({ gizmoSpace: axes === 'local' ? 'world' : 'local' })}>
+            {axes === 'local' ? 'Оси слоя' : 'Оси мира'}
+          </Btn>}
+          <span className="flex-1" />
           <Btn testId="zoom-fit" on={scale === null} title="Масштаб холста, клик — вписать (⌘0). Щипок или ⌘ + колесо — крупнее и мельче, Пробел + тянуть — двигать. В экспорт не попадает" onClick={fitStage}>
             <Maximize size={12} />
             <span className="tabular-nums">{pct}%</span>

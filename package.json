@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "library": "node scripts/build-library.mjs",
-    "e2e": "node e2e/stage1.mjs && node e2e/stage1-keys.mjs && node e2e/stage1-export.mjs && node e2e/stage2.mjs && node e2e/stage3.mjs && node e2e/stage4.mjs && node e2e/stage5.mjs && node e2e/stage6.mjs && node e2e/stage7.mjs && node e2e/stage8.mjs && node e2e/v2-00a-camera.mjs && node e2e/v2-00b-trail.mjs && node e2e/v2-01-autosave.mjs && node e2e/v2-02-folder.mjs && node e2e/v2-02-real-folder.mjs && node e2e/v2-03-blend.mjs && node e2e/v2-04-effects.mjs && node e2e/v2-05-color.mjs && node e2e/v2-p1-canvas.mjs && node e2e/v2-p2-quality.mjs && node e2e/v2-p3-export.mjs"
+    "e2e": "node e2e/stage1.mjs && node e2e/stage1-keys.mjs && node e2e/stage1-export.mjs && node e2e/stage2.mjs && node e2e/stage3.mjs && node e2e/stage4.mjs && node e2e/stage5.mjs && node e2e/stage6.mjs && node e2e/stage7.mjs && node e2e/stage8.mjs && node e2e/v2-00a-camera.mjs && node e2e/v2-00b-trail.mjs && node e2e/v2-01-autosave.mjs && node e2e/v2-02-folder.mjs && node e2e/v2-02-real-folder.mjs && node e2e/v2-03-blend.mjs && node e2e/v2-04-effects.mjs && node e2e/v2-05-color.mjs && node e2e/v2-p1-canvas.mjs && node e2e/v2-p2-quality.mjs && node e2e/v2-p3-export.mjs && node e2e/v2-05a-tool3d.mjs"
   },
   "dependencies": {
     "fflate": "^0.8.3",

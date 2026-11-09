@@ -16,7 +16,7 @@ import { isObject } from '../lib/props'
 import { rayAt, rayPlane, toScreen, v3, worldPerPixel, type CamPose } from '../lib/space'
 import { FIT_VIEW, PIXELATED_FROM, fitScale, frameBox, markHandUsed, panStage, scalePercent, scrollStage, setStageHover, setStageWindow, zoomStageAt } from '../lib/stageView'
 import { applyDir, applyMat4, invMat4, parentMat4, type Mat4 } from '../lib/transform'
-import { ancestors, effectiveLocked } from '../lib/tree'
+import { ancestors, effectiveLocked, isVisibleAt } from '../lib/tree'
 import type { Clip, Vec3 } from '../lib/types'
 import { Gizmo } from './stage/Gizmo'
 import { cx } from './ui/controls'
@@ -106,6 +106,8 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   const previewQuality = useEditor((s) => s.previewQuality)
   const output = outputSize(project)
   const selection = useEditor((s) => s.selection)
+  const selected = useEditor((s) => s.selection.length === 1 ? s.clips.find((c) => c.id === s.selection[0]) : undefined)
+  const time = useEditor((s) => s.time)
   const hasClips = useEditor((s) => s.clips.length > 0)
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -671,6 +673,9 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   const single = frames.length === 1 && selection.length === 1 ? frames[0] : null
   const qc = single ? [(single.quad[0][0] + single.quad[2][0]) / 2, (single.quad[0][1] + single.quad[2][1]) / 2] : [0, 0]
   const stagePass = { down: onSelectionDown, move: onPointerMove, up: onPointerUp, click: clickTop, dive }
+  // Пустая группа и свет рамки не имеют, но собственные оси у них есть.
+  const gizmo = viewInfo && selected && !playing && isVisibleAt(useEditor.getState().clips, selected, renderTime(time, project.fps || 30)) && (selected.tool3d && isObject(selected) || selected.kind === 'light' && free)
+    ? <Gizmo key={`${selected.id}:${free}`} camera={!free} quad={single?.quad} pose={viewInfo.pose} k={k} unit={unit} size={size} toProject={toProject} pass={stagePass} /> : null
 
   return (
     <div
@@ -721,8 +726,8 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
             ))}
           </svg>
         )}
-        {/* В виде «Камера» — обычная рамка, как в монтажках, и тонкие кольца. Порядок снизу вверх: рамка, кольца, уголки, опорная точка и путь */}
-        {viewInfo && !free && single && !playing && <Gizmo rings pose={viewInfo.pose} k={k} unit={unit} size={size} toProject={toProject} pass={stagePass} />}
+        {/* Порядок снизу вверх: рамка, инструмент, уголки, опорная точка и путь. */}
+        {!free && gizmo}
         {/* Уголки — размер. Со стороны размер не задают: для этого панель и строка свойства */}
         {single && !free && (
           <svg className="pointer-events-none absolute inset-0 touch-none overflow-visible" width={stage.w} height={stage.h}>
@@ -748,7 +753,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         <MotionOverlay boxes={boxes} k={k} unit={unit} toProject={toProject} pass={stagePass} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} />
         {viewInfo && <SceneOverlay view={viewInfo} k={k} width={stage.w} height={stage.h} toProject={toProject} />}
         {/* Со стороны — стрелки и кольца */}
-        {viewInfo && free && <Gizmo pose={viewInfo.pose} k={k} unit={unit} size={size} toProject={toProject} pass={stagePass} />}
+        {free && gizmo}
         </div>
         {band && (
           <div

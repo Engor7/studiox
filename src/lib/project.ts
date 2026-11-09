@@ -206,6 +206,7 @@ const common: Omit<ClipCommon, 'id' | 'name' | 'start' | 'duration' | 'props'> =
   locked: false,
   material: { receivesLight: true, castsShadow: true, receivesShadow: true },
   scaleLock: true,
+  tool3d: false,
   effects: [],
   fxOn: true,
   motionBlur: false,

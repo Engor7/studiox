@@ -5,9 +5,9 @@ import { Brackets, Check, ChevronRight, Copy, FolderMinus, FolderPlus, FoldHoriz
 import { notify, useEditor } from '../../store/editor'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../../lib/audio'
 import * as cuts from '../../lib/cuts'
-import { duplicateClip } from '../../lib/edit'
+import { duplicateClip, toggleTool3d } from '../../lib/edit'
 import { addEffect } from '../../lib/effects'
-import { hasImage } from '../../lib/props'
+import { hasImage, isObject } from '../../lib/props'
 import { EFFECTS } from '../../render/effects'
 import { EFFECT_CATEGORIES } from '../../render/effects/types'
 import { groupSelection, takeOutOfGroup, ungroupSelection } from '../../lib/groups'
@@ -85,6 +85,7 @@ export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Re
     { label: 'Вставить с плейхеда', hint: '⌘V', disabled: !cuts.hasClipboard(), onClick: () => cuts.paste() },
     { label: 'Дублировать', hint: '⌘D', onClick: () => duplicateClip(c.id) },
     ...(hasImage(c) ? [{ sep: true } as MenuItem, { label: 'Добавить эффект', icon: <Sparkles size={13} />, items: effectMenu(c.id) }] : []),
+    ...(isObject(c) ? [{ label: 'Инструмент 3D', hint: '3', icon: clips.filter((x) => many.includes(x.id) && isObject(x)).every((x) => x.tool3d) ? <Check size={13} /> : undefined, onClick: () => toggleTool3d(many) }] : []),
     { sep: true },
     { label: 'Отметить отрезок по клипу', hint: 'X', icon: <Brackets size={13} />, onClick: () => cuts.markClip(c.id) },
     { label: 'Обрезать начало до плейхеда', hint: 'Q', disabled: !(ph > c.start + EPS && ph < end - EPS), onClick: () => cuts.trimToPlayhead('start') },

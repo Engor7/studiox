@@ -211,6 +211,8 @@ export interface ClipCommon {
   material: LayerMaterial
   /** Замок пропорций масштаба */
   scaleLock: boolean
+  /** Стрелки и кольца на холсте. На изображение и значения не влияет */
+  tool3d: boolean
   /** Стек эффектов снизу вверх. Значения параметров — в props, по пути fx:тип:id.параметр */
   effects: Effect[]
   /** Общий выключатель эффектов слоя */

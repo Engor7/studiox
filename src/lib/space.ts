@@ -43,7 +43,7 @@ export function framePose(p: { width: number; height: number }): CamPose {
 }
 
 /** Оси свободного вида. */
-function orbitAxes(yaw: number, pitch: number): { right: Vec3; down: Vec3; forward: Vec3 } {
+export function orbitAxes(yaw: number, pitch: number): { right: Vec3; down: Vec3; forward: Vec3 } {
   const forward: Vec3 = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)]
   const right = norm(cross([0, 1, 0], forward))
   const down = norm(cross(forward, right))
