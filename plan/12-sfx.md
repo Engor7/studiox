@@ -2,7 +2,12 @@
 
 **Цель.** Удобный и быстрый инструмент для звуков: быстро прослушать десятки вариантов, бросить нужный на таймлайн. Плюс импорт музыки mp3 и wav, которого пока нет.
 
-**Читать перед началом:** `lib/library.ts`, `components/library/LibraryPanel.tsx`, `lib/edit.ts` (importFiles), `lib/audio.ts`, `lib/stream.ts` (`openMedia`), `lib/exporter.ts` (`mixAudio`), `lib/waveform.ts`, `lib/project.ts` (`hasSound`, `newAudioClip`), `lib/persist/*`, `components/timeline/Timeline.tsx` (бросок файлов).
+**Читать перед началом:** `lib/library.ts`, `components/library/LibraryPanel.tsx`, `lib/edit.ts` (importFiles), `lib/audio.ts`, `lib/stream.ts` (`openMedia`), `lib/exporter.ts` (`mixAudio`), `lib/waveform.ts`, `lib/project.ts` (`hasSound`, `newAudioClip`), `lib/persist/*`, `components/timeline/Timeline.tsx` (бросок файлов). `plan/NOTES.md`: разделы «Автосохранение», «Проект в папке», «Библиотеки и dev-сервер».
+
+**Известно с прошлых этапов**
+- Потерянный файл — ассет `kind: 'missing'` с тем же id. Касты `as VideoAsset` такой ассет не отсекают, новый `AudioAsset` тем более: проверять `kind`. `reviveAssets` в `lib/persist/doc.ts` сейчас принимает только `video` и `image`: добавить `audio`.
+- Новый кэш по id ассета сбрасывать в `lib/persist/session.ts`.
+- Сервер на :5174, запущенный до этапа 00, каталоги не видит: перезапустить.
 
 **Модель**
 ```ts

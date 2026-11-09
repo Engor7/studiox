@@ -2,7 +2,9 @@
 
 **Цель.** Новый слой «Линия»: путь по кривым Безье, прорисовка, волна, сужение, градиент. Красивый результат при любых закрутках. Инструменты рисования — этап 15.
 
-**Читать перед началом:** `lib/bezier.ts` (этап 06), `render/paint.ts` (этап 11b), `FrameRenderer.prepareShape` и `walkShapes`, `lib/enterExit.ts`, `lib/props.ts`, `lib/project.ts`.
+**Читать перед началом:** `lib/bezier.ts` (этап 06), `render/paint.ts` (этап 11b), `FrameRenderer.prepareShape` и `walkShapes`, `lib/enterExit.ts`, `lib/props.ts`, `lib/project.ts`. `plan/NOTES.md`: раздел «Рендер».
+
+**Известно с прошлых этапов.** Линия тоже даёт `LayerDraw.cover` (этап 06e): покрытие R. Поле `tool3d` (этап 05a) и эффекты на фон (`fxTarget`) действуют и на линию, потому что она `isObject`: проверить.
 
 **Модель**
 ```ts

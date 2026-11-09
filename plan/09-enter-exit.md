@@ -2,7 +2,9 @@
 
 **Цель.** На клипе два указателя, как в CapCut: сколько длится появление и сколько исчезновение. Тянешь указатель — меняется время анимации. Выбор пресета — один клик, всё настраивается.
 
-**Читать перед началом:** `lib/presets.ts`, `components/Inspector.tsx` (AnimationFields), `lib/transform.ts` (`evalTransform`), `render/motionBlur.ts`, `components/timeline/ClipBlock.tsx`, `lib/cuts.ts` (split и join, строка 83), `render/frame.ts`.
+**Читать перед началом:** `lib/presets.ts`, `components/Inspector.tsx` (AnimationFields), `lib/transform.ts` (`evalTransform`), `render/motionBlur.ts`, `components/timeline/ClipBlock.tsx`, `lib/cuts.ts` (split и join), `render/frame.ts`. `plan/NOTES.md`: разделы «Ключи и кривые», «Смаз», «Группы, камера, манипулятор».
+
+**Известно с прошлых этапов.** `ClipAnim.frames` — кадры: добавить в `lib/retime.ts` (этап P1), иначе при смене частоты анимация появления станет другой длины. Добавить такой случай в проверку. Корректирующий слой (`isObject` ложно) не имеет `position`, `scale`, `rotation`: `evalTransform` на него не вызывать. Анимация появления ему не нужна. Кнопка 3D (этап 05a) и инструмент на холсте от этапа не зависят.
 
 **Решения**
 - Появление и исчезновение — параметрический слой поверх ключей, а не записанные ключи. Иначе указатель пришлось бы переписывать ключи, а обрезка клипа ломала бы анимацию. Прежний принцип «пресеты — это ключи» осознанно отменяется.

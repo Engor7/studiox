@@ -2,7 +2,9 @@
 
 **Цель.** Любое числовое свойство, включая параметры эффектов, может жить само: повторять ключи, мерцать, дрожать, вращаться, срабатывать случайно. Ставится одной кнопкой, без выражений и без сотен ключей.
 
-**Читать перед началом:** `lib/anim.ts`, `lib/keys.ts`, `components/props/PropControls.tsx`, `lib/graph.ts`, `render/frame.ts`, `render/motionBlur.ts`, `lib/volume.ts`, `lib/path.ts`.
+**Читать перед началом:** `lib/anim.ts`, `lib/keys.ts`, `components/props/PropControls.tsx`, `lib/graph.ts`, `render/frame.ts`, `render/motionBlur.ts`, `lib/volume.ts`, `lib/path.ts`. `plan/NOTES.md`: разделы «Ключи и кривые», «Смаз».
+
+**Известно с прошлых этапов.** Эффекты получают значения через `valueAt` в `fxSteps`, у `EffectDef.animated` своё время (этап 06c), а изменившиеся значения сами меняют подпись кэша. Значит поведение на параметре шума, радиального размытия или ASCII (например, Лампочка на Силе, Хаос на Лучах) заработает без правок: проверить это явно, это красивое сочетание.
 
 **Модель**
 ```ts
@@ -35,7 +37,7 @@ interface Behavior { id; type: 'loop' | 'pulse' | 'flicker' | 'wiggle' | 'spin';
 
 **Важные места кода**
 - [ ] `toggleStopwatch`, `toggleKeyAt`, `removeKeys`, `joinProps` (`lib/anim.ts`) собирают `Prop` заново и потеряют `behaviors`: добавить `...p`.
-- [ ] Прямые проверки `keys.length`, которым теперь нужен учёт поведений: `render/frame.ts:41` (`isIsolated`), `FrameRenderer.ts:570` (`maxScale`), `render/motionBlur.ts:62`, `lib/project.ts:73` (`hasVolume`), `lib/volume.ts`, `lib/path.ts`. Ввести `isDynamic(prop)`.
+- [ ] Прямые проверки `keys.length`, которым теперь нужен учёт поведений: `isIsolated` в `render/frame.ts`, `maxScale` в `FrameRenderer.ts`, цикл по ключам в `render/motionBlur.ts`, `hasVolume` в `lib/project.ts`, `lib/volume.ts`, `lib/path.ts`. Найти все: `grep -n "keys.length" src/render src/lib`. Ввести `isDynamic(prop)`.
 - [ ] Разрез и копирование слоя: параметры `bh:` переносятся, id новые.
 - [ ] `render/text.ts` и эффекты: значения в подписи кэша, поэтому кэш сбрасывается сам, но проверить.
 

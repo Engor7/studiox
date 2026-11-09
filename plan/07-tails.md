@@ -17,7 +17,11 @@ Key.tail?: { kind: 'overshoot' | 'bounce' | 'anticipate'; amount: number; count:
 ```
 Для векторных свойств хвост идёт вдоль разницы, для цвета недоступен. Значения за пределами обрезаются при использовании, как и раньше.
 
-**Читать перед началом:** `lib/ease.ts`, `lib/anim.ts`, `lib/graph.ts`, `lib/curves.ts`, `components/props/EaseLibrary.tsx`, `components/timeline/GraphEditor.tsx`, `components/timeline/KeyLayer.tsx`, `lib/path.ts`, `render/motionBlur.ts` (строка 62, сегменты по ключам), `lib/volume.ts`.
+**Читать перед началом:** `lib/ease.ts`, `lib/anim.ts`, `lib/graph.ts`, `lib/curves.ts`, `components/props/EaseLibrary.tsx`, `components/timeline/GraphEditor.tsx`, `components/timeline/KeyLayer.tsx`, `lib/path.ts`, `render/motionBlur.ts` (сегменты по ключам: цикл по `keys`), `lib/volume.ts`. `plan/NOTES.md`: разделы «Ключи и кривые», «Смаз».
+
+**Известно с прошлых этапов.** `Key.tail.frames` — кадры: добавить в `lib/retime.ts` (этап P1), иначе при смене частоты хвост станет другой длины. Добавить такой случай в проверку. Движение смаза идёт через `worldMat4` на долях кадра, непрозрачность через `numAt`, то есть `valueAt`: поведения и хвосты подхватятся там сами, проверить. Значения за пределами сейчас хранятся в ключах и обрезаются при использовании. После этого этапа `valueAt` — это база плюс хвосты, поэтому места, где нужен итог, берут его, а не `evalProp`.
+
+**Проверка значения в готовом ролике:** новые параметры эффектов (`fx:`) тоже идут через `valueAt` в `fxSteps`, ключ с хвостом на параметре эффекта должен работать. Добавить такой случай.
 
 **Подпункты**
 - [ ] `lib/tails.ts`: форма хвоста от кадра. `valueAt` = база + хвосты. `evalProp` остаётся базой, поля ввода показывают и пишут базу.

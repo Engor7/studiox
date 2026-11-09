@@ -4,6 +4,8 @@
 
 **Читать перед началом:** `lib/stream.ts` (`AudioStream`), `lib/exporter.ts` (`mixAudio`), `lib/volume.ts`, `lib/playback.ts`, `components/Inspector.tsx` (AudioFields), `components/props/EffectsPanel.tsx`, `lib/props.ts` (`fxDef`), `render/frame.ts` (`activeEffects`), `components/timeline/ClipBlock.tsx` (VolumeLine).
 
+**Известно с прошлых этапов.** `EffectDef` описывает визуальный эффект: `render`, `category` из `EFFECT_CATEGORIES`, `canvas`, `animated`. Звуковым нужны свои поля: отдельный тип описания, общие только путь `fx:` и `params`. `effectMenu` в `components/timeline/menus.tsx` строит меню по `EFFECTS`: звуковые в него не должны попасть.
+
 **Решения**
 - **Одна цепочка на превью и экспорт.** `lib/audioChain.ts`: `buildChain(ctx, clip, at)` работает с `BaseAudioContext`. Его вызывают `AudioStream` и `mixAudio`, поэтому в экспорте то же самое, что в наушниках.
 - Порядок: источник → край (антищелчок + появление и затухание) → эффекты по стеку → панорама → громкость → мастер.
