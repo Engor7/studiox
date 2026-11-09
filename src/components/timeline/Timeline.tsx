@@ -1062,26 +1062,23 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     const g = over?.kind === 'track' && frac > 0.25 && frac < 0.75 ? over.row.clips.find(allowed) : undefined
     setLabelInto(g?.id ?? null)
     d.target = g ? { kind: 'into', group: g.id } : null
-    if (!g && over?.kind === 'track' && !d.ids.includes(over.track)) {
-      const ids = moving.map((c) => c.id)
-      const row = { kind: 'row' as const, track: over.track }
-      const res = resolveDrop(ids, row)
-      if (frac > 0.25 && frac < 0.75 && res.apply) {
-        d.target = row
-        if (res.row) setLabelInto(over.row.clips[0].id)
-      } else if (over.row.parent !== idx.rows.get(d.id)?.parent) {
-        const sibs = siblingRows(s.clips, over.track)
-        const i = sibs.findIndex((r) => r.id === over.track)
-        const b = lay.blocks.get(over.track)!
-        const below = frac > 0.75
-        const target: DropTarget = { kind: 'new', above: below ? sibs[i - 1]?.id ?? null : over.track, level: over.track, line: below ? b.top + b.height : b.top }
-        if (resolveDrop(ids, target).apply) d.target = target
-      }
+    // За название строки только переставляются и уходят в папку или на другой уровень. На чужую строку клипы
+    // кладут за блок: иначе слои при перестановке проваливались бы в строки, мимо которых их несут
+    if (!g && over?.kind === 'track' && !d.ids.includes(over.track) && over.row.parent !== idx.rows.get(d.id)?.parent) {
+      const sibs = siblingRows(s.clips, over.track)
+      const i = sibs.findIndex((r) => r.id === over.track)
+      const b = lay.blocks.get(over.track)!
+      const below = frac > 0.5
+      const target: DropTarget = { kind: 'new', above: below ? sibs[i - 1]?.id ?? null : over.track, level: over.track, line: below ? b.top + b.height : b.top }
+      if (resolveDrop(moving.map((c) => c.id), target).apply) d.target = target
     }
     const orderedIds = [...d.ids].sort((a, b) => (baseLay.blocks.get(a)?.top ?? 0) - (baseLay.blocks.get(b)?.top ?? 0))
     const height = (id: string) => baseLay.blocks.get(id)?.height ?? ROW_H
     const h = orderedIds.reduce((n, id) => n + height(id), 0)
-    let y = g && over ? over.top + over.height + 4 : Math.max(-h * 0.4, Math.min(lay.total - Math.min(h, ROW_H) * 0.6, py - d.grab))
+    // Схваченная строка остаётся под мышью там, где за неё взялись; остальные выделенные собираются вокруг неё
+    const above = orderedIds.slice(0, orderedIds.indexOf(d.id)).reduce((n, id) => n + height(id), 0)
+    const top = Math.max(-h * 0.4, Math.min(lay.total - Math.min(h, ROW_H) * 0.6, py - d.grab - above))
+    let y = g && over ? over.top + over.height + 4 : top
     setFloating(orderedIds.map((id) => {
       const out = { id, y }
       y += height(id)
@@ -1091,14 +1088,31 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
       const sibs = [...siblingRows(d.base, d.id)].reverse()
       const same = sibs.filter((row) => d.ids.includes(row.id))
       const rest = sibs.filter((row) => !d.ids.includes(row.id))
-      const movingH = same.reduce((n, row) => n + (baseLay.blocks.get(row.id)?.main ?? ROW_H), 0)
-      const center = py - Math.min(d.grab, (baseLay.blocks.get(d.id)?.main ?? ROW_H) / 2) + movingH / 2
       let k = 0
       for (const row of rest) {
         const b = baseLay.blocks.get(row.id)
         if (!b) continue
+        // Строка встаёт над стопкой, когда верх стопки прошёл её середину: в начале жеста никто не прыгает
         const removed = same.reduce((n, m) => n + ((baseLay.blocks.get(m.id)?.top ?? 0) < b.top ? height(m.id) : 0), 0)
-        if (b.top - removed + b.height / 2 < center) k++
+        if (b.top - removed + b.height / 2 < top) k++
+      }
+      // Папка, в которую можно положить, уступает место, только когда указатель прошёл её середину: иначе до неё не дотянуться
+      const now = [...siblingRows(s.clips, d.id)].reverse().findIndex((row) => d.ids.includes(row.id))
+      const holds = (row: (typeof rest)[number], up: boolean) => {
+        const b = lay.blocks.get(row.id)
+        return !!b && row.clips.some(allowed) && (up ? py > b.top + b.main * 0.25 : py < b.top + b.main * 0.75)
+      }
+      if (now >= 0) {
+        for (let j = now - 1; j >= k; j--) {
+          if (!holds(rest[j], true)) continue
+          k = j + 1
+          break
+        }
+        for (let j = now; j < k; j++) {
+          if (!holds(rest[j], false)) continue
+          k = j
+          break
+        }
       }
       useEditor.setState({ clips: moveTracks(d.base, d.ids, rest.length - k) })
     }

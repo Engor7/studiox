@@ -345,6 +345,22 @@ export function nudgeClips(ids: string[], frames: number) {
   })
 }
 
+/**
+ * [ и ] (как в AE): начало или конец каждого выделенного слоя — на кадр под плейхедом, у каждого своё.
+ * Конец встаёт после этого кадра: кадр под плейхедом остаётся последним кадром слоя. Наехавший уходит на новую строку.
+ */
+export function alignToPlayhead(ids: string[], edge: 'start' | 'end') {
+  const s = st()
+  const list = ids.map(clipById).filter((c): c is Clip => !!c && !effectiveLocked(s.clips, c))
+  const set = new Set(list.map((c) => c.id))
+  const tops = list.filter((c) => !ancestors(s.clips, c).some((a) => set.has(a.id)))
+  if (!tops.length) return false
+  const t = frameStart(s.time, fps())
+  for (const c of tops) moveClipTime(c.id, edge === 'start' ? t : t + frame() - c.duration)
+  for (const c of tops) settleClip(c.id)
+  return true
+}
+
 /** Если клип после правки времени наехал на соседа — переносим его на новую дорожку над своей. */
 export function settleClip(id: string) {
   const c = clipById(id)

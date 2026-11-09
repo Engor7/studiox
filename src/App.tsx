@@ -151,6 +151,10 @@ function useHotkeys() {
           return act(() => cuts.markOut())
         case 'KeyX':
           return act(() => (e.altKey ? cuts.clearRange() : cuts.markClip()))
+        case 'BracketLeft':
+        case 'BracketRight':
+          // [ и ] — как в AE: начало или конец выделенных слоёв на плейхед
+          return act(() => cuts.alignToPlayhead(s.selection, code === 'BracketLeft' ? 'start' : 'end') || notify('Выдели слои, которые поставить на плейхед'))
         case 'KeyQ':
           return act(() => cuts.trimToPlayhead('start') || notify('Плейхед не на клипе'))
         case 'KeyW':
@@ -250,6 +254,7 @@ const HOTKEYS: [string, string][] = [
   ['B', 'лезвие: клик по клипу — разрез'],
   ['⌘J', 'склеить части обратно'],
   ['Q / W', 'обрезать начало / конец до плейхеда'],
+  ['[ · ]', 'начало · конец выделенных слоёв на плейхед'],
   ['I / O', 'начало / конец отрезка (кадр входит)'],
   ['X · ⌥X', 'отрезок по клипу · убрать отрезок'],
   ['Del', 'удалить (клип или отрезок)'],

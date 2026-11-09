@@ -119,7 +119,8 @@ export function ClipBlock({
         // Заблокированный клип не отвечает на мышь: клик проходит сквозь него, как по пустому месту
         locked && 'pointer-events-none',
       )}
-      style={{ left, width, top: CLIP_PAD, height, background: `${color}38`, transform: viz?.dy ? `translateY(${viz.dy}px)` : undefined }}
+      // Поднятый клип непрозрачный: чужие клипы под ним не просвечивают и не кажутся сверху
+      style={{ left, width, top: CLIP_PAD, height, background: viz?.dy ? `linear-gradient(${color}38, ${color}38), var(--color-panel)` : `${color}38`, transform: viz?.dy ? `translateY(${viz.dy}px)` : undefined }}
       onPointerDown={onDown}
       onContextMenu={onMenu}
     >

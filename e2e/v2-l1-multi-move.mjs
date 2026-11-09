@@ -171,7 +171,56 @@ for (const left of [false, true]) for (const fits of [true, false]) {
   await drag(from, { x: from.x, y: to.y })
   r = await state()
   const a = r.find((c) => c.id === 'c0'), b = r.find((c) => c.id === 'c1')
-  ok((fits ? a.track === 't2' && b.track === 't2' : a.track !== b.track && a.track !== 't2' && b.track !== 't2' && r.indexOf(a) > r.findIndex((c) => c.id === 'c2') && r.indexOf(b) > r.findIndex((c) => c.id === 'c2')) && await validRows(), `чужая строка за ${left ? 'название' : 'блок'}: ${fits ? 'два свободных отрезка легли на неё' : 'два одновременных отрезка легли на отдельные строки над ней'}`)
+  // За название строки только переставляются (просьба пользователя 2026-11-09: слои проваливались в чужие строки); на чужую строку кладут за блок
+  if (left) ok(a.track === 't0' && b.track === 't1' && r.indexOf(a) > r.findIndex((c) => c.id === 'c2') && r.indexOf(b) > r.indexOf(a) && await validRows(), `за название над чужой строкой (${fits ? 'свободной' : 'занятой'}): строки переставились целиком, в неё не легли`)
+  else ok((fits ? a.track === 't2' && b.track === 't2' : a.track !== b.track && a.track !== 't2' && b.track !== 't2' && r.indexOf(a) > r.findIndex((c) => c.id === 'c2') && r.indexOf(b) > r.findIndex((c) => c.id === 'c2')) && await validRows(), `чужая строка за блок: ${fits ? 'два свободных отрезка легли на неё' : 'два одновременных отрезка легли на отдельные строки над ней'}`)
+}
+
+section('Без прыжков и провалов (просьба 2026-11-09)')
+// Схваченная строка остаётся под мышью; выделенная выше неё собирается к ней, соседи не меняются местами в начале жеста
+await scene()
+await select(['c4', 'c2'])
+// Высота строки: блок плюс поля по 5 px (CLIP_PAD)
+const ROW = (await block('c0').boundingBox()).height + 10
+{
+  const p = await point('c2', true)
+  const y0 = (await label('c2').boundingBox()).y
+  await page.mouse.move(p.x, p.y)
+  await page.mouse.down()
+  await page.mouse.move(p.x, p.y + 4, { steps: 4 })
+  await page.waitForTimeout(260)
+  const y1 = (await label('c2').boundingBox()).y
+  const order = (await state()).map((c) => c.id).join()
+  await page.mouse.move(p.x, p.y + 0.6 * ROW, { steps: 6 })
+  await page.waitForTimeout(260)
+  const order2 = (await state()).map((c) => c.id).join()
+  await page.mouse.up()
+  await settle()
+  ok(Math.abs(y1 - y0 - 4) <= 1, `схваченная строка под мышью: сдвиг ${(y1 - y0).toFixed(1)} px при 4 px`)
+  ok(order === 'c0,c1,c2,c4,c3,g' && order2 === 'c0,c2,c4,c1,c3,g', `соседи уступают место только после половины строки: ${order} → ${order2}`)
+}
+// Папка ниже: в неё за название сверху вниз, она не уезжает из-под указателя
+await scene()
+await ev(() => {
+  const S = window.__editor, all = S.getState().clips
+  S.setState({ clips: window.__tracks.moveTracks(all, ['tg'], 0), selection: ['c4'] })
+})
+await settle()
+await drag(await point('c4', true), await point('g', true))
+r = await state()
+ok(r.find((c) => c.id === 'c4').parent === 'g' && await validRows(), 'за название вниз в папку: строка легла внутрь')
+// Поднятый за блок клип непрозрачный: чужие клипы сквозь него не видны
+await scene()
+await select(['c4'])
+{
+  const p = await point('c4')
+  await page.mouse.move(p.x, p.y)
+  await page.mouse.down()
+  await page.mouse.move(p.x, p.y + 2.2 * ROW, { steps: 8 })
+  const bg = await ev(() => document.querySelector('[data-clip="c4"]').style.background)
+  await page.mouse.up()
+  await settle()
+  ok(bg.includes('var(--color-panel)'), `поднятый клип с непрозрачной подложкой: ${bg.slice(0, 60)}`)
 }
 
 section('Двойной клик и переименование')
