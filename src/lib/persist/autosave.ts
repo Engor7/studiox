@@ -9,7 +9,9 @@ import { playback } from '../playback'
 import { thumbs } from '../thumbs'
 import { waveforms } from '../waveform'
 import type { Asset, AssetMeta, ImageAsset, MissingAsset, Subject, VideoAsset } from '../types'
+import { lostAssets } from '../project'
 import { fromDoc, parseDoc, toDoc, type Doc, type DocUi } from './doc'
+import { forgetFolder, hasAccess, link, mediaInFolder, recallFolder, rememberFolder } from './handle'
 import * as disk from './opfs'
 import type { DocSlot } from './opfs'
 
@@ -49,7 +51,7 @@ function report(what: string, err: unknown) {
 
 // ---------------- документ ----------------
 
-const snapshot = () => toDoc(st(), ++seq, pendingWork())
+export const snapshot = () => toDoc(st(), ++seq, pendingWork(), link.media)
 
 function clearTimer() {
   if (timer) clearTimeout(timer)
@@ -82,6 +84,33 @@ function write() {
   if (!enabled || !dirty) return
   writeDoc(snapshot())
   if (settled()) void flushMasks()
+}
+
+// ---------------- есть ли что сохранять в папку ----------------
+
+/** Содержимое проекта по ссылкам: отмена возвращает те же объекты, поэтому дошла до сохранённого — точка гаснет. */
+export const contentRefs = () => {
+  const s = st()
+  return { name: s.projectName, project: s.project, clips: s.clips, subjects: s.subjects, assets: s.assets, masks: masks.revision }
+}
+export type ContentRefs = ReturnType<typeof contentRefs>
+
+/** Что лежит в папке. null — неизвестно, такого там нет: проект с правками, сделанными до перезагрузки. */
+let saved: ContentRefs | null = null
+
+function trackUnsaved() {
+  const s = st()
+  const unsaved = !saved || s.projectName !== saved.name || s.project !== saved.project || s.clips !== saved.clips || s.subjects !== saved.subjects || s.assets !== saved.assets || masks.revision !== saved.masks
+  if (unsaved !== s.unsaved) useEditor.setState({ unsaved })
+}
+
+/** Папка записана: refs — что было в проекте, когда запись началась. Правка во время записи остаётся несохранённой. */
+export function markSaved(refs: ContentRefs) {
+  saved = refs
+  trackUnsaved()
+  // Автосохранение тоже должно знать про папку
+  dirty = true
+  schedule()
 }
 
 // ---------------- хвост на случай закрытия вкладки ----------------
@@ -180,6 +209,16 @@ export function copyMedia(a: VideoAsset | ImageAsset) {
 
 // ---------------- запуск ----------------
 
+/** После восстановления: уборка и фоновые копии файлов. Копировать после уборки: она смотрит на список файлов. */
+function settle(kept: { keepMedia: Set<string>; keepSubjects: Set<string>; toCopy: (VideoAsset | ImageAsset)[] }, showLost: boolean) {
+  void disk
+    .sweep(kept.keepMedia, kept.keepSubjects)
+    .catch((err) => console.warn('Автосохранение: уборка', err))
+    .then(() => kept.toCopy.forEach(copyMedia))
+  const s = st()
+  if (showLost && lostAssets(s.clips, s.assets).length) useEditor.setState({ relinkOpen: true })
+}
+
 /** Один проект на браузер: вторая вкладка ждёт, пока первая закроется, иначе они затрут работу друг друга. */
 function takeLock(onWaiting: () => void) {
   if (!navigator.locks) return Promise.resolve()
@@ -225,12 +264,16 @@ async function readBest(): Promise<{ raw: Record<string, unknown>; seq: number }
 
 const missing = (m: AssetMeta): MissingAsset => ({ kind: 'missing', id: m.id, name: m.name, width: m.width, height: m.height, meta: m })
 
-/** Вернуть файл с тем же id. Что не вышло, становится заглушкой: остальной проект работает. */
-async function reviveAsset(m: AssetMeta): Promise<Asset> {
+/** Вернуть файл с тем же id: копия браузера, а если её ещё нет — файл из папки проекта. Что не вышло, становится заглушкой: остальной проект работает. */
+async function reviveAsset(m: AssetMeta, folder: FileSystemDirectoryHandle | null, toCopy: Set<string>): Promise<Asset> {
   try {
-    const onDisk = await disk.readMedia(m.id)
-    // Копия не доехала: страницу закрыли раньше
-    if (!onDisk || onDisk.size !== m.size) return missing(m)
+    let onDisk = await disk.readMedia(m.id)
+    // Копия не доехала: страницу закрыли раньше или проект только что открыт из папки
+    if (!onDisk || onDisk.size !== m.size) {
+      onDisk = folder ? await mediaInFolder(folder, m.id) : null
+      if (!onDisk || onDisk.size !== m.size) return missing(m)
+      toCopy.add(m.id)
+    }
     const file = new File([onDisk], m.name, { type: m.mime, lastModified: m.lastModified })
     if (m.kind === 'image') {
       const { size: _s, mime: _m, lastModified: _l, ...meta } = m
@@ -270,23 +313,31 @@ async function reviveMasks(subjects: Subject[], assets: Record<string, Asset>) {
   masks.touch()
 }
 
-function uiFromStore(): DocUi {
+export function uiFromStore(): DocUi {
   const s = st()
   return { ...s, keySelection: [...s.keySelection], graphFocus: s.graphFocus?.items ?? null }
 }
 
-async function restore(raw: Record<string, unknown>) {
+async function restore(raw: Record<string, unknown>, folder: FileSystemDirectoryHandle | null) {
   const doc = fromDoc(raw, uiFromStore())
   seq = Math.max(seq, doc.seq)
+  link.media = doc.media
   // Файлы только тех слоёв, что есть в проекте: отмены между запусками нет, остальные не нужны
   const used = new Set(doc.clips.flatMap((c) => ('assetId' in c ? [c.assetId] : [])))
   const metas = Object.values(doc.assets).filter((m) => used.has(m.id))
+  // Чего в браузере ещё нет: читается из папки, копируется в фоне
+  const fromFolder = new Set<string>()
   const assets: Record<string, Asset> = {}
-  for (const a of await Promise.all(metas.map(reviveAsset))) assets[a.id] = a
+  for (const a of await Promise.all(metas.map((m) => reviveAsset(m, folder, fromFolder)))) assets[a.id] = a
   await reviveMasks(doc.subjects, assets)
   const { ui } = doc
   const selection = ui.selection
+  // Папку забыли, а проект непустой: кроме браузера, он нигде не лежит
+  const unsaved = doc.unsaved || (!link.dir && doc.clips.length > 0)
   useEditor.setState({
+    projectName: doc.name,
+    unsaved,
+    projectFolder: link.dir?.name ?? null,
     project: doc.project,
     clips: doc.clips,
     assets,
@@ -317,14 +368,17 @@ async function restore(raw: Record<string, unknown>) {
   reviveSubjects(doc.subjects, doc.work)
   playback.syncClips()
   playback.seek(ui.time)
-  return { keepMedia: new Set(metas.map((m) => m.id)), keepSubjects: new Set(doc.subjects.map((s) => s.id)) }
+  saved = unsaved ? null : contentRefs()
+  const toCopy = Object.values(assets).filter((a): a is VideoAsset | ImageAsset => a.kind !== 'missing' && fromFolder.has(a.id))
+  return { keepMedia: new Set(metas.map((m) => m.id)), keepSubjects: new Set(doc.subjects.map((s) => s.id)), toCopy }
 }
 
-const WATCH = ['project', 'clips', 'subjects', 'assets', 'selection', 'keySelection', 'rowView', 'sectionOpen', 'zoom', 'timelineScroll', 'stageView', 'space', 'graphOpen', 'graphMode', 'graphFocus', 'labelWidth', 'range', 'snapping', 'gizmoSpace', 'showGuides'] as const
+const WATCH = ['projectName', 'unsaved', 'project', 'clips', 'subjects', 'assets', 'selection', 'keySelection', 'rowView', 'sectionOpen', 'zoom', 'timelineScroll', 'stageView', 'space', 'graphOpen', 'graphMode', 'graphFocus', 'labelWidth', 'range', 'snapping', 'gizmoSpace', 'showGuides'] as const
 
 function watch() {
   useEditor.subscribe((s, p) => {
     if (!enabled) return
+    trackUnsaved()
     if (WATCH.some((k) => s[k] !== p[k])) {
       dirty = true
       schedule()
@@ -368,6 +422,9 @@ export async function boot(onWaiting: () => void) {
   await takeLock(onWaiting)
   disk.requestPersist()
   enabled = true
+  saved = contentRefs()
+  link.dir = await recallFolder()
+  const readable = link.dir ? await hasAccess(link.dir).catch(() => false) : false
   try {
     const best = await readBest()
     if (best === 'broken') {
@@ -375,8 +432,9 @@ export async function boot(onWaiting: () => void) {
     } else {
       // Документа ещё нет: записать сразу. Проект из настроек прошлых версий читается только один раз
       if (!best) dirty = true
-      const kept = best ? await restore(best.raw) : { keepMedia: new Set<string>(), keepSubjects: new Set<string>() }
-      void disk.sweep(kept.keepMedia, kept.keepSubjects).catch((err) => console.warn('Автосохранение: уборка', err))
+      const kept = best ? await restore(best.raw, readable ? link.dir : null) : { keepMedia: new Set<string>(), keepSubjects: new Set<string>(), toCopy: [] }
+      // Браузер отзывает доступ к папке при перезагрузке. Копии нет: без вопроса файл из папки не прочитать
+      settle(kept, !!link.dir && !readable)
     }
   } catch (err) {
     console.error('Автосохранение: проект не восстановился', err)
@@ -386,14 +444,54 @@ export async function boot(onWaiting: () => void) {
   if (dirty) schedule()
 }
 
-/** Новый проект: всё сохранённое стирается, страница запускается заново. Настройки приложения остаются. */
-export async function newProject() {
+/** Стереть проект из браузера: дождаться начатой записи, новых не будет. */
+async function eraseProject() {
   enabled = false
   clearTimer()
   await chain
   await disk.wipe().catch((err) => console.warn('Автосохранение: очистка', err))
   localStorage.removeItem(TAIL_KEY)
+}
+
+/** Новый проект: всё сохранённое стирается, страница запускается заново. Настройки приложения остаются. */
+export async function newProject() {
+  await eraseProject()
+  await forgetFolder()
   location.reload()
+}
+
+/**
+ * Открыть проект из папки на этой же странице. Перезапускать её нельзя: браузер при этом отзывает доступ к папке,
+ * а файлы читаются из неё, пока копируются в браузер. Что снять со старого проекта и как положить маски нового, знает вызывающий.
+ */
+export async function replaceProject(raw: Record<string, unknown>, dir: FileSystemDirectoryHandle, steps: { detach: () => void; copyMasks: () => Promise<void> }) {
+  enabled = false
+  clearTimer()
+  await chain
+  steps.detach()
+  await eraseProject()
+  dirty = false
+  failed = false
+  flushedMasks.clear()
+  link.dir = dir
+  link.media = {}
+  await rememberFolder(dir)
+  try {
+    await steps.copyMasks()
+    await disk.writeDocText('a', JSON.stringify(raw))
+    slot = 'b'
+    const kept = await restore(raw, dir)
+    // Запись включается после: документ только что записан, а восстановление не правка
+    enabled = true
+    settle(kept, true)
+  } catch (err) {
+    console.error('Проект не открылся', err)
+    notify('Проект не открылся: начат новый')
+    saved = contentRefs()
+  } finally {
+    enabled = true
+    useEditor.setState({ opening: false })
+  }
 }
 
 /** Только для проверок. */
@@ -416,7 +514,8 @@ export const persistDebug = {
     clearTimer()
     await chain
     await disk.wipe()
+    await forgetFolder()
     localStorage.removeItem(TAIL_KEY)
   },
-  state: () => ({ seq, slot, dirty, failed, enabled }),
+  state: () => ({ seq, slot, dirty, failed, enabled, folder: link.dir?.name ?? null, media: link.media }),
 }

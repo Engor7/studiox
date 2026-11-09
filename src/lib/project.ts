@@ -10,6 +10,7 @@ import {
   type AudioClip,
   type Clip,
   type ClipCommon,
+  type MissingAsset,
   type GroupClip,
   type ImageAsset,
   type ImageClip,
@@ -24,6 +25,8 @@ import {
   type VideoAsset,
   type VideoClip,
 } from './types'
+
+export const DEFAULT_PROJECT_NAME = 'Без названия'
 
 export const DEFAULT_PROJECT: Project = { width: 1080, height: 1920, fps: 30, background: '#000000', motionBlur: true, shutterAngle: 360, trailFrames: 4, trailGain: 1 }
 
@@ -76,6 +79,15 @@ export function hasVolume(c: Clip) {
 /** Слой сейчас слышно: звук есть, не выключен и не скрыт (сам или через группу), громкость больше нуля. */
 export const audible = (clips: Clip[], c: Clip, assets: Record<string, Asset>): boolean =>
   hasSource(c) && hasSound(c, assets) && !effectiveMuted(clips, c) && !effectiveHidden(clips, c) && hasVolume(c)
+
+/** Потерянные файлы, которые нужны слоям. */
+export function lostAssets(clips: Clip[], assets: Record<string, Asset>): MissingAsset[] {
+  // Вызывается на каждое изменение стора: обычно потерянных нет, и считать слои незачем
+  const lost = Object.values(assets).filter((a): a is MissingAsset => a.kind === 'missing')
+  if (!lost.length) return lost
+  const used = new Set(clips.flatMap((c) => ('assetId' in c ? [c.assetId] : [])))
+  return lost.filter((a) => used.has(a.id))
+}
 
 /** Длина файла, с: у потерянного — из его описания. null — у файла нет длины. */
 export function sourceDuration(a: Asset | undefined): number | null {

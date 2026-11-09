@@ -578,7 +578,7 @@ section('Файл потерян: слой на месте с заглушкой
   ok(psnr > 34, `экспорт работает и совпадает с превью: PSNR ${psnr}`)
   await ev(() => window.__editor.getState().setExportOpen(true))
   await wait(150)
-  ok((await page.locator('text=Не найдено файлов: 1').count()) === 1, 'окно экспорта предупреждает о заглушке')
+  ok((await page.locator(':not([data-lost-files]):text("Не найдено файлов: 1")').count()) === 1, 'окно экспорта предупреждает о заглушке')
   await shot('v2-01-missing-export-dialog')
   await ev(() => window.__editor.getState().setExportOpen(false))
   await page.mouse.move(5, 5)
@@ -761,24 +761,29 @@ section('Вторая вкладка ждёт первую, проект не з
 }
 
 // ---------------------------------------------------------------------------------------------
-section('Новый проект: с подтверждением, стирает проект, настройки приложения остаются')
+section('Новый проект: с вопросом, стирает проект, настройки приложения остаются')
 {
+  const fileMenu = async (label) => {
+    await page.locator('header button:has-text("Файл")').click()
+    await page.locator(`body > div button:has-text("${label}")`).click()
+  }
   await page.waitForTimeout(150)
   await ev(() => window.__editor.setState({ labelWidth: 300 }))
   await ev(() => window.__persist.flush())
-  await page.locator('header button:has-text("Новый")').click()
+  await fileMenu('Новый')
   await page.waitForSelector('[role=dialog]')
   await page.waitForTimeout(120)
   await page.screenshot({ path: path.join(OUT, 'v2-01-new-dialog.png') })
-  await page.keyboard.press('Space')
+  const snap = await ev(() => window.__editor.getState().snapping)
+  await page.keyboard.press('KeyN')
   await wait(60)
-  ok((await ev(() => window.__editor.getState().playing)) === false, 'горячие клавиши не проходят сквозь вопрос')
+  ok((await ev(() => window.__editor.getState().snapping)) === snap, 'горячие клавиши не проходят сквозь вопрос')
   await page.keyboard.press('Escape')
   await wait(60)
   ok((await page.locator('[role=dialog]').count()) === 0, 'Esc закрывает без последствий')
   ok((await ev(() => window.__editor.getState().clips.length)) > 0, 'проект цел')
-  await page.locator('header button:has-text("Новый")').click()
-  await page.locator('[role=dialog] button:has-text("Удалить и начать новый")').click()
+  await fileMenu('Новый')
+  await page.locator('[role=dialog] button:has-text("Не сохранять")').click()
   await page.waitForFunction(() => !!window.__editor && !!window.__persist && window.__editor.getState().clips.length === 0, undefined, { timeout: 15000 })
   await ready()
   await wait(300)
@@ -792,8 +797,10 @@ section('Новый проект: с подтверждением, стирае�
   ok(!s.canUndo, 'отменять нечего')
   ok((await listDir('media') ?? []).length === 0 && (await listDir('masks') ?? []).length === 0, 'файлы и маски стёрты с диска')
   await page.screenshot({ path: path.join(OUT, 'v2-01-new-empty.png') })
-  // Кнопка у пустого проекта не нужна
-  ok(await page.locator('header button:has-text("Новый")').isDisabled(), 'у пустого проекта кнопка неактивна')
+  // Пункт у пустого проекта не нужен
+  await page.locator('header button:has-text("Файл")').click()
+  ok(await page.locator('body > div button:has-text("Новый")').isDisabled(), 'у пустого проекта пункт неактивен')
+  await page.keyboard.press('Escape')
   await importFile(page, image, 1)
   await copied()
   await ev(() => window.__persist.flush())

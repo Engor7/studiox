@@ -12,6 +12,9 @@ interface Media {
 
 const media = new Map<string, Promise<Media>>()
 
+/** Другой проект: те же id могут значить другие файлы. */
+export const closeMedia = () => media.clear()
+
 /** Дорожки файла (открываются один раз на видео). */
 function openMedia(asset: VideoAsset): Promise<Media> {
   let m = media.get(asset.id)

@@ -22,6 +22,18 @@ class Filmstrip {
   private listeners = new Set<() => void>()
   private version = 0
   private raf = 0
+  /** Растёт при сбросе: миниатюра, начатая раньше, в кэш не попадает */
+  private gen = 0
+
+  /** Другой проект: те же id могут значить другие файлы. Подписки остаются. */
+  reset() {
+    this.gen++
+    this.queue = []
+    this.inflight.clear()
+    for (const b of this.cache.values()) b.close()
+    this.cache.clear()
+    this.bump()
+  }
 
   constructor() {
     // Разложились новые кадры видео — можно дорисовать пустые миниатюры
@@ -59,9 +71,11 @@ class Filmstrip {
       const job = this.queue.pop()!
       if (this.cache.has(job.key) || this.inflight.has(job.key)) continue
       this.inflight.add(job.key)
+      const gen = this.gen
       job
         .make()
         .then((bmp) => {
+          if (gen !== this.gen) return bmp.close()
           this.cache.set(job.key, bmp)
           while (this.cache.size > CAPACITY) {
             const [k, old] = this.cache.entries().next().value!
@@ -72,7 +86,7 @@ class Filmstrip {
         })
         .catch(() => {})
         .finally(() => {
-          this.inflight.delete(job.key)
+          if (gen === this.gen) this.inflight.delete(job.key)
           this.pump()
         })
     }

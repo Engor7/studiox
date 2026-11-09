@@ -224,6 +224,17 @@ function startJob(job: Omit<JobInfo, 'id' | 'lastFwd' | 'lastBwd'>, req: (id: nu
 
 // ---------------- публичный API ----------------
 
+/** Другой проект: воркер со всеми видео и памятью трекера не нужен, новый создастся, когда понадобится. */
+export function resetEngine() {
+  worker?.terminate()
+  worker = null
+  jobs.clear()
+  current.clear()
+  latestPredict.clear()
+  runtimePatches.clear()
+  clipboardMasks.clear()
+}
+
 /** Новое видео в проекте — воркер открывает его у себя. */
 export function registerAsset(asset: VideoAsset) {
   send({ type: 'open', video: videoSpec(asset) })
@@ -233,6 +244,11 @@ export function registerAsset(asset: VideoAsset) {
 /** Трекер грузим заранее: к первому клику он уже будет готов. */
 export function warmTracker() {
   send({ type: 'warmup', tracker: st().tracker })
+}
+
+/** Файл привязан заново: уже запущенному воркеру надо его открыть. Незапущенный откроет сам при создании. */
+export function reopenAsset(asset: VideoAsset) {
+  worker?.postMessage({ type: 'open', video: videoSpec(asset) } satisfies WorkerRequest)
 }
 
 export function unregisterAsset(assetId: string) {

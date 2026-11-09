@@ -470,7 +470,8 @@ export class FrameRenderer {
     }
     const is = this.screenScale(n, kx, ky, base.w, base.h, it.w, it.h)
     this.applyMips(it, is < MIP_BELOW)
-    return { tex: it.tex, ...box, opaque: false, box, key: `i${asset.id}` }
+    // Ключ у заглушки свой: файл вернулся с тем же id, а результат эффектов считан по заглушке
+    return { tex: it.tex, ...box, opaque: false, box, key: `${asset.kind === 'missing' ? 'm' : 'i'}${asset.id}` }
   }
 
   private prepareText(n: FrameNode, c: TextClip, sc: Scene, kx: number, ky: number): LayerDraw | null {
@@ -793,7 +794,9 @@ export class FrameRenderer {
       }
     }
     for (const [id, im] of this.images) {
-      if (!sc.assets[id]) {
+      // Потерянное видео рисовалось заглушкой-картинкой: файл вернулся, текстура больше не нужна
+      const kind = sc.assets[id]?.kind
+      if (kind !== 'image' && kind !== 'missing') {
         gl.deleteTexture(im.raw)
         this.images.delete(id)
       }

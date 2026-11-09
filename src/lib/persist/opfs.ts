@@ -13,7 +13,7 @@ const root = () => navigator.storage.getDirectory()
 const dir = async (name: string) => (await root()).getDirectoryHandle(name, { create: true })
 
 /** Файл или null, если его нет. */
-async function fileIn(d: FileSystemDirectoryHandle, name: string): Promise<File | null> {
+export async function fileIn(d: FileSystemDirectoryHandle, name: string): Promise<File | null> {
   try {
     return await (await d.getFileHandle(name)).getFile()
   } catch {
@@ -21,7 +21,7 @@ async function fileIn(d: FileSystemDirectoryHandle, name: string): Promise<File 
   }
 }
 
-async function put(d: FileSystemDirectoryHandle, name: string, data: FileSystemWriteChunkType) {
+export async function put(d: FileSystemDirectoryHandle, name: string, data: FileSystemWriteChunkType) {
   const w = await (await d.getFileHandle(name, { create: true })).createWritable()
   try {
     await w.write(data)
@@ -99,7 +99,7 @@ const HEAD = 8
 const LEN_NONE = -1
 const LEN_GONE = -2
 
-function maskBlob(records: MaskRecord[]) {
+export function maskBlob(records: MaskRecord[]) {
   const parts: ArrayBuffer[] = []
   for (const r of records) {
     const head = new ArrayBuffer(HEAD)
@@ -131,6 +131,9 @@ export async function appendMasks(id: string, layer: MaskLayer, records: MaskRec
 
 /** Переписать журнал начисто: слишком много устаревших записей. */
 export const rewriteMasks = async (id: string, layer: MaskLayer, records: MaskRecord[]) => put(await subjectDir(id), `${layer}.bin`, maskBlob(records))
+
+/** Журнал масок готовым файлом: проект открывается из папки, формат там тот же. */
+export const putMaskFile = async (id: string, layer: MaskLayer, file: Blob) => put(await subjectDir(id), `${layer}.bin`, file)
 
 /** Прочитать журнал: у кадра действует последняя запись. Сломанный хвост отбрасывается. */
 export async function readMasks(id: string, layer: MaskLayer): Promise<{ frames: Map<number, Packed>; records: number }> {
@@ -166,7 +169,7 @@ export async function readMasks(id: string, layer: MaskLayer): Promise<{ frames:
 
 // ---------------- уборка ----------------
 
-async function names(d: FileSystemDirectoryHandle) {
+export async function names(d: FileSystemDirectoryHandle) {
   const out: string[] = []
   for await (const name of d.keys()) out.push(name)
   return out

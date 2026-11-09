@@ -1,0 +1,66 @@
+/// Снять редактор со старого проекта, не перезагружая страницу: перезагрузка отзывает доступ к папке.
+/// Здесь всё, что помнит проект по id файла или слоя. Новый кэш такого рода сбрасывается тоже здесь:
+/// иначе после повторного открытия того же проекта те же id покажут старое. Панели и холст создаются заново сами (session).
+import { useEditor } from '../../store/editor'
+import { clearClipboard } from '../cuts'
+import { resetEngine } from '../engine'
+import { filmstrip } from '../filmstrip'
+import { resetHistory } from '../history'
+import { clearKeyClipboard } from '../keys'
+import { masks } from '../masks'
+import { playback } from '../playback'
+import { closeMedia } from '../stream'
+import { thumbs } from '../thumbs'
+import { waveforms } from '../waveform'
+
+export function detachProject() {
+  playback.pause()
+  const old = useEditor.getState().assets
+  const init = useEditor.getInitialState()
+  useEditor.setState((s) => ({
+    session: s.session + 1,
+    opening: true,
+    project: init.project,
+    assets: {},
+    clips: [],
+    subjects: [],
+    runtime: {},
+    selection: init.selection,
+    keySelection: init.keySelection,
+    rowView: {},
+    sectionOpen: {},
+    graphOpen: false,
+    graphFocus: null,
+    time: 0,
+    range: null,
+    zoom: null,
+    timelineScroll: init.timelineScroll,
+    stageView: init.stageView,
+    tool: init.tool,
+    cut: init.cut,
+    exportOpen: false,
+    exportState: init.exportState,
+    modelLoad: {},
+    lastPredict: null,
+    importing: false,
+    importError: null,
+    notice: null,
+    askSave: false,
+    relinkOpen: false,
+  }))
+  // Слоёв больше нет: плееры уходят вместе с ними
+  playback.syncClips()
+  resetEngine()
+  masks.reset()
+  thumbs.reset()
+  waveforms.reset()
+  filmstrip.reset()
+  closeMedia()
+  clearClipboard()
+  clearKeyClipboard()
+  resetHistory()
+  for (const a of Object.values(old)) {
+    if (a.kind === 'video') URL.revokeObjectURL(a.url)
+    else if (a.kind === 'image') a.bitmap.close()
+  }
+}

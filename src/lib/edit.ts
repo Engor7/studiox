@@ -14,8 +14,8 @@ import type { Clip, ImageAsset, VideoClip } from './types'
 
 const st = () => useEditor.getState()
 
-const isVideoFile = (f: File) => f.type.startsWith('video/') || /\.(mp4|mov|webm|mkv|m4v)$/i.test(f.name)
-const isImageFile = (f: File) => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|avif)$/i.test(f.name)
+export const isVideoFile = (f: File) => f.type.startsWith('video/') || /\.(mp4|mov|webm|mkv|m4v)$/i.test(f.name)
+export const isImageFile = (f: File) => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|avif)$/i.test(f.name)
 
 /** Добавить файлы в проект: каждый — новым слоем с текущего момента. */
 export async function importFiles(files: File[]) {

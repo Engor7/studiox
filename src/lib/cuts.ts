@@ -453,6 +453,9 @@ let clipboard: { items: ClipboardItem[]; span: number } | null = null
 let clipTag = 0
 
 export const hasClipboard = () => !!clipboard
+export const clearClipboard = () => {
+  clipboard = null
+}
 
 function clipboardItem(c: Clip, offset: number, tag: string, root?: Clip): ClipboardItem {
   const clips = st().clips

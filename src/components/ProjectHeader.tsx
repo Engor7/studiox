@@ -1,0 +1,112 @@
+/// Шапка: меню «Файл», название проекта с точкой несохранённых изменений, напоминание о потерянных файлах.
+import { useEffect, useRef, useState } from 'react'
+import { AlertTriangle, FilePlus2, FolderOpen, Save, SaveAll } from 'lucide-react'
+import { hasUnsaved, useEditor } from '../store/editor'
+import { openProject, saveProject, saveProjectAs, startNewProject } from '../lib/persist/fileMenu'
+import { lostAssets } from '../lib/project'
+import { ContextMenu, type MenuItem } from './timeline/menus'
+import { cx } from './ui/controls'
+
+export function FileMenu() {
+  const canNew = useEditor((s) => s.clips.length > 0 || !!s.projectFolder)
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null)
+  // Меню закрывается по нажатию вне его: нажатие на саму кнопку не должно открыть его снова
+  const wasOpen = useRef(false)
+  const items: MenuItem[] = [
+    { label: 'Новый', icon: <FilePlus2 size={13} />, disabled: !canNew, onClick: () => void startNewProject() },
+    { label: 'Открыть…', hint: '⌘O', icon: <FolderOpen size={13} />, onClick: () => void openProject() },
+    { sep: true },
+    { label: 'Сохранить', hint: '⌘S', icon: <Save size={13} />, onClick: () => void saveProject() },
+    { label: 'Сохранить как…', hint: '⇧⌘S', icon: <SaveAll size={13} />, onClick: () => void saveProjectAs() },
+  ]
+  return (
+    <>
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={!!at}
+        onPointerDown={() => (wasOpen.current = !!at)}
+        onClick={(e) => {
+          if (wasOpen.current) return
+          const r = e.currentTarget.getBoundingClientRect()
+          setAt({ x: r.left, y: r.bottom + 4 })
+        }}
+        className={cx('rounded-md px-2 py-0.5 text-[13px] font-medium transition-colors hover:bg-raised hover:text-fg', at ? 'bg-raised text-fg' : 'text-muted')}
+      >
+        Файл
+      </button>
+      {at && <ContextMenu x={at.x} y={at.y} items={items} onClose={() => setAt(null)} />}
+    </>
+  )
+}
+
+export function ProjectTitle() {
+  const name = useEditor((s) => s.projectName)
+  const folder = useEditor((s) => s.projectFolder)
+  const dirty = useEditor(hasUnsaved)
+  const [draft, setDraft] = useState<string | null>(null)
+  const input = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (draft !== null) input.current?.select()
+    // Только при входе в правку: дальше выделение не трогаем
+  }, [draft === null])
+
+  useEffect(() => {
+    document.title = `${dirty ? '● ' : ''}${name} — StudioX`
+  }, [name, dirty])
+
+  const commit = () => {
+    const next = draft?.trim()
+    if (next) useEditor.setState({ projectName: next })
+    setDraft(null)
+  }
+
+  if (draft !== null) {
+    return (
+      // Поле по ширине текста: подложка с тем же текстом задаёт ширину колонки
+      <span className="inline-grid max-w-[320px] min-w-[80px] text-[13px] font-medium">
+        <span className="invisible col-start-1 row-start-1 truncate px-1.5 py-0.5 whitespace-pre">{draft || ' '}</span>
+        <input
+          ref={input}
+          aria-label="Название проекта"
+          // Своей ширины у поля нет: её задаёт подложка
+          size={1}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commit()
+            if (e.key === 'Escape') setDraft(null)
+          }}
+          className="col-start-1 row-start-1 w-full min-w-0 rounded bg-raised px-1.5 py-0.5 text-fg ring-1 ring-accent outline-none"
+        />
+      </span>
+    )
+  }
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <button
+        type="button"
+        data-project-name
+        onClick={() => setDraft(name)}
+        title={`${folder ? `Папка «${folder}». ` : ''}Клик — переименовать`}
+        className="max-w-[320px] truncate rounded px-1.5 py-0.5 text-[13px] font-medium text-fg transition-colors hover:bg-raised"
+      >
+        {name}
+      </button>
+      {dirty && <span data-unsaved-dot title={folder ? 'Есть несохранённые изменения: ⌘S' : 'Проект ещё не сохранён в папку: ⌘S'} className="h-[7px] w-[7px] shrink-0 rounded-full bg-accent" />}
+    </span>
+  )
+}
+
+/** Напоминание о потерянных файлах: окно с ними может быть закрыто, а проблема осталась. */
+export function LostFiles() {
+  const count = useEditor((s) => lostAssets(s.clips, s.assets).length)
+  if (!count) return null
+  return (
+    <button type="button" data-lost-files onClick={() => useEditor.setState({ relinkOpen: true })} className="flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[12px] whitespace-nowrap text-warn transition-colors hover:bg-warn/10">
+      <AlertTriangle size={13} /> Не найдено файлов: {count}
+    </button>
+  )
+}

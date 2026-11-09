@@ -20,6 +20,15 @@ class Waveforms {
   private listeners = new Set<() => void>()
   private version = 0
 
+  /** Другой проект: те же id могут значить другие файлы. Подписки остаются. */
+  reset() {
+    this.worker?.terminate()
+    this.worker = null
+    this.waves.clear()
+    this.version++
+    for (const fn of this.listeners) fn()
+  }
+
   private getWorker() {
     if (!this.worker) {
       this.worker = new Worker(new URL('../workers/waveform.worker.ts', import.meta.url), { type: 'module' })

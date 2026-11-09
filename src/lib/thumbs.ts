@@ -29,6 +29,20 @@ class Thumbs {
   private listeners = new Set<() => void>()
   private arrived = new Set<(assetId: string) => void>()
   private capacity = 120
+  /** Растёт при сбросе: распаковка, начатая раньше, результат не отдаёт */
+  private gen = 0
+
+  /** Другой проект: те же id могут значить другие файлы. Подписки остаются. */
+  reset() {
+    this.gen++
+    this.worker?.terminate()
+    this.worker = null
+    this.assets.clear()
+    this.queue = []
+    this.inflight.clear()
+    for (const b of this.bitmaps.values()) b.close()
+    this.bitmaps.clear()
+  }
 
   private getWorker() {
     if (!this.worker) {
@@ -132,8 +146,10 @@ class Thumbs {
       const blob = this.assets.get(assetId)?.blobs[frame]
       if (!blob) continue
       this.inflight.add(key)
+      const gen = this.gen
       void createImageBitmap(blob)
         .then((bmp) => {
+          if (gen !== this.gen) return bmp.close()
           this.bitmaps.set(key, bmp)
           while (this.bitmaps.size > this.capacity) {
             const [k, old] = this.bitmaps.entries().next().value!
@@ -144,7 +160,7 @@ class Thumbs {
         })
         .catch(() => {})
         .finally(() => {
-          this.inflight.delete(key)
+          if (gen === this.gen) this.inflight.delete(key)
           this.pump()
         })
     }

@@ -100,6 +100,16 @@ export function redo() {
   apply(next)
 }
 
+/** Другой проект: прошлого нет, шаг идёт от того, что открыто сейчас. */
+export function resetHistory() {
+  if (timer) clearTimeout(timer)
+  timer = null
+  undoStack = []
+  redoStack = []
+  base = now()
+  publish()
+}
+
 export function initHistory() {
   if (started) return
   started = true

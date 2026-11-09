@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Download, FilePlus2, Loader2, Plus } from 'lucide-react'
+import { Download, Loader2, Plus } from 'lucide-react'
 import { notify, primaryId, useEditor } from './store/editor'
 import { playback } from './lib/playback'
 import { duplicateClip, importFiles } from './lib/edit'
@@ -11,7 +11,7 @@ import { fitSelected, navZoom, setSpaceView } from './lib/nav'
 import { armHand, canHand, cancelHand, fitStage, releaseHand, zoomStage100, zoomStageStep } from './lib/stageView'
 import { zoomFit, zoomStep } from './lib/timelineView'
 import { projectDuration } from './lib/project'
-import { newProject } from './lib/persist/autosave'
+import { openProject, saveProject, saveProjectAs } from './lib/persist/fileMenu'
 import { Stage } from './components/Stage'
 import { Timeline } from './components/timeline/Timeline'
 import { Inspector } from './components/Inspector'
@@ -19,6 +19,8 @@ import { ViewPanel } from './components/stage/ViewPanel'
 import { isObject } from './lib/props'
 import { CutModal } from './components/cut/CutModal'
 import { ExportDialog } from './components/ExportDialog'
+import { FileMenu, LostFiles, ProjectTitle } from './components/ProjectHeader'
+import { OpeningOverlay, RelinkDialog, SaveAskDialog } from './components/ProjectDialogs'
 import { Button, cx } from './components/ui/controls'
 
 const isTyping = (el: EventTarget | null) =>
@@ -28,10 +30,19 @@ function useHotkeys() {
   useEffect(() => {
     initHistory()
     const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e.target)) return
       const s = useEditor.getState()
-      if (s.exportOpen || s.cut.clipId) return
+      const blocked = s.exportOpen || s.cut.clipId || s.askSave || s.relinkOpen || s.opening
       const mod = e.metaKey || e.ctrlKey
+      // ⌘S работает и из поля ввода, и браузеру никогда не достаётся: иначе он предложит сохранить страницу
+      if (mod && e.code === 'KeyS') {
+        e.preventDefault()
+        if (blocked) return
+        // Значение из поля должно попасть в сохранение
+        if (isTyping(e.target)) (e.target as HTMLElement).blur()
+        void (e.shiftKey ? saveProjectAs() : saveProject())
+        return
+      }
+      if (isTyping(e.target) || blocked) return
       // Буквы — по физической клавише (e.code): работает и на русской раскладке
       const code = e.code
       const act = (fn: () => unknown) => {
@@ -50,6 +61,7 @@ function useHotkeys() {
         if (code === 'Equal' || code === 'NumpadAdd') return act(() => (free ? navZoom(1.25) : zoomStageStep(1)))
         if (code === 'Minus' || code === 'NumpadSubtract') return act(() => (free ? navZoom(0.8) : zoomStageStep(-1)))
         if (code === 'Digit0' || code === 'Numpad0') return act(() => (free ? fitSelected() : fitStage()))
+        if (code === 'KeyO') return act(openProject)
         if (code === 'KeyZ') return act(() => (e.shiftKey ? redo() : undo()))
         if (code === 'KeyY') return act(redo)
         if (code === 'KeyD' && s.selection.length) return act(() => s.selection.forEach((id) => duplicateClip(id)))
@@ -210,6 +222,8 @@ function useFileDrop() {
 }
 
 const HOTKEYS: [string, string][] = [
+  ['⌘S · ⇧⌘S', 'сохранить проект в папку · в другую папку'],
+  ['⌘O', 'открыть проект из папки'],
   ['Пробел', 'play / pause'],
   ['← →', 'по кадру (Shift — по 10)'],
   ['↑ ↓', 'к прошлой / следующей склейке'],
@@ -272,52 +286,14 @@ function Hotkeys() {
   )
 }
 
-/** Новый проект: всё текущее стирается с диска, поэтому спрашиваем. */
-function NewProject() {
-  const empty = useEditor((s) => s.clips.length === 0)
-  const [open, setOpen] = useState(false)
-  useEffect(() => {
-    if (!open) return
-    // Пока открыт вопрос, горячие клавиши редактора не работают
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
-      else if (e.key === 'Enter') return
-      e.stopImmediatePropagation()
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [open])
-  return (
-    <>
-      <Button variant="ghost" disabled={empty} onClick={() => setOpen(true)} title="Начать новый проект">
-        <FilePlus2 size={14} /> Новый
-      </Button>
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6 backdrop-blur-sm" onMouseDown={() => setOpen(false)}>
-          <div className="w-full max-w-[380px] rounded-2xl bg-panel p-5 shadow-2xl ring-1 ring-line" role="dialog" aria-label="Новый проект" onMouseDown={(e) => e.stopPropagation()}>
-            <h2 className="text-[15px] font-semibold">Начать новый проект?</h2>
-            <p className="mt-2 text-[12.5px] leading-snug text-muted">Текущий проект и его файлы будут удалены из StudioX. Вернуть их нельзя. Исходные файлы на компьютере останутся.</p>
-            <div className="mt-5 flex justify-end gap-2">
-              <Button variant="ghost" autoFocus onClick={() => setOpen(false)}>
-                Отмена
-              </Button>
-              <Button variant="danger" onClick={() => void newProject()}>
-                Удалить и начать новый
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-    </>
-  )
-}
-
 export default function App() {
   const project = useEditor((s) => s.project)
   const clips = useEditor((s) => s.clips)
   const importing = useEditor((s) => s.importing)
   const importError = useEditor((s) => s.importError)
   const copying = useEditor((s) => s.mediaCopying > 0)
+  const saving = useEditor((s) => s.saving)
+  const session = useEditor((s) => s.session)
   const fileRef = useRef<HTMLInputElement>(null)
   const dragOver = useFileDrop()
   useHotkeys()
@@ -343,22 +319,30 @@ export default function App() {
           <div className="flex h-6 w-6 items-center justify-center rounded-md bg-accent text-[13px] font-black text-white">X</div>
           <span className="text-[14px] font-bold tracking-tight">StudioX</span>
         </div>
-        <div className="ml-3 text-[12px] text-muted">
+        <FileMenu />
+        <div className="h-5 w-px shrink-0 bg-line" />
+        <ProjectTitle />
+        <div className="shrink-0 text-[12px] whitespace-nowrap text-dim">
           {project.width}×{project.height} · {project.fps} к/с · {projectDuration(clips).toFixed(1)} с
         </div>
+        <LostFiles />
         {importing && (
           <span className="flex items-center gap-1.5 text-[12px] text-muted">
             <Loader2 size={13} className="animate-spin" /> Импорт…
           </span>
         )}
-        {copying && !importing && (
-          <span className="boot-quiet flex items-center gap-1.5 text-[12px] text-dim" title="Файл копируется в проект. Пока копия не готова, перезагрузка его потеряет">
-            <Loader2 size={13} className="animate-spin" /> Сохраняю файл…
+        {saving && (
+          <span className="boot-quiet flex shrink-0 items-center gap-1.5 text-[12px] whitespace-nowrap text-dim">
+            <Loader2 size={13} className="animate-spin" /> Сохраняю проект{saving.total > 0 ? `: файл ${Math.min(saving.done + 1, saving.total)} из ${saving.total}` : '…'}
+          </span>
+        )}
+        {copying && !importing && !saving && (
+          <span className="boot-quiet flex shrink-0 items-center gap-1.5 text-[12px] whitespace-nowrap text-dim" title="Файлы копируются в браузер: после этого перезагрузке не нужны ни исходники, ни разрешения">
+            <Loader2 size={13} className="animate-spin" /> Копирую файлы…
           </span>
         )}
         {importError && <span className="truncate text-[12px] text-accent">{importError}</span>}
-        <div className="ml-auto flex items-center gap-2">
-          <NewProject />
+        <div className="ml-auto flex shrink-0 items-center gap-2">
           <Button variant="ghost" onClick={pick}>
             <Plus size={14} /> Медиа
           </Button>
@@ -374,7 +358,7 @@ export default function App() {
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1">
+      <div key={session} className="flex min-h-0 flex-1">
         <main
           // Рамка большого слоя выходит за холст, но не на соседние панели: иначе перехватывала бы их клики
           className="flex min-w-0 flex-1 flex-col overflow-hidden bg-stage p-4"
@@ -397,6 +381,9 @@ export default function App() {
       </div>
       <CutModal />
       <ExportDialog />
+      <SaveAskDialog />
+      <RelinkDialog />
+      <OpeningOverlay />
     </div>
   )
 }

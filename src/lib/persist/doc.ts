@@ -1,6 +1,6 @@
 /// Документ проекта: то, что пишется на диск, и обратно. Снимок — только ссылки на неизменяемое состояние, поэтому дешёвый.
 /// Всё, что читается из документа, идёт через revive*: старый проект открывается, даже если полей тогда ещё не было.
-import { clipDefaults, DEFAULT_PROJECT, newId } from '../project'
+import { clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId } from '../project'
 import { defsOfKind, defValue, effectDefs, type PropDef } from '../props'
 import { DEFAULT_MATTE, type Asset, type AssetMeta, type Clip, type Project, type Prop, type Subject, type Value } from '../types'
 import { LABEL_W_MAX, LABEL_W_MIN, type GraphMode, type MarkRange, type RowView } from '../../store/editor'
@@ -37,6 +37,12 @@ export interface Doc {
   /** Растёт с каждой записью: при чтении побеждает самый свежий целый документ */
   seq: number
   savedAt: number
+  /** Название проекта */
+  name: string
+  /** Есть правки, которых нет в папке проекта */
+  unsaved: boolean
+  /** Имена файлов в media/ папки проекта по id файла */
+  media: Record<string, string>
   project: Project
   clips: Clip[]
   subjects: Subject[]
@@ -61,6 +67,8 @@ export function assetMeta(a: Asset): AssetMeta {
 }
 
 export interface DocSource extends Omit<DocUi, 'keySelection' | 'graphFocus'> {
+  projectName: string
+  unsaved: boolean
   project: Project
   clips: Clip[]
   subjects: Subject[]
@@ -69,13 +77,16 @@ export interface DocSource extends Omit<DocUi, 'keySelection' | 'graphFocus'> {
   graphFocus: { items: string[] } | null
 }
 
-export function toDoc(s: DocSource, seq: number, work: Doc['work']): Doc {
+export function toDoc(s: DocSource, seq: number, work: Doc['work'], media: Doc['media']): Doc {
   const assets: Record<string, AssetMeta> = {}
   for (const id in s.assets) assets[id] = assetMeta(s.assets[id])
   return {
     version: DOC_VERSION,
     seq,
     savedAt: Date.now(),
+    name: s.projectName,
+    unsaved: s.unsaved,
+    media,
     project: s.project,
     clips: s.clips,
     subjects: s.subjects,
@@ -214,10 +225,16 @@ export function fromDoc(input: Record<string, unknown>, cur: DocUi): Doc {
   ui.selection = ui.selection.filter((id) => ids.has(id))
   const wanted = new Set(ui.keySelection)
   ui.keySelection = clips.flatMap((c) => Object.values(c.props).flatMap((p) => p.keys.filter((k) => wanted.has(k.id)).map((k) => k.id)))
+  const media: Doc['media'] = {}
+  if (isObj(raw.media)) for (const id in raw.media) if (typeof raw.media[id] === 'string') media[id] = raw.media[id]
   return {
     version: DOC_VERSION,
     seq: num(raw.seq, 0),
     savedAt: num(raw.savedAt, 0),
+    name: typeof raw.name === 'string' && raw.name.trim() ? raw.name : DEFAULT_PROJECT_NAME,
+    // Документ времён, когда папок ещё не было: непустой проект нигде, кроме браузера, не лежит
+    unsaved: typeof raw.unsaved === 'boolean' ? raw.unsaved : clips.length > 0,
+    media,
     project,
     clips,
     subjects,

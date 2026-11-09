@@ -4,7 +4,7 @@ import { MODELS, type ModelId } from '../lib/models'
 import type { SpaceView } from '../lib/space'
 import type { StageView } from '../lib/stageView'
 import { TRACKERS, type TrackerId } from '../lib/trackers'
-import { DEFAULT_PROJECT, newId, newTextClip } from '../lib/project'
+import { DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId, newTextClip } from '../lib/project'
 import { pickColor } from '../lib/objectColors'
 import { frameStart } from '../lib/timecode'
 import { fits, moveTrack, normalize, siblingRows, toNewTrack, trackIds, trackIndex } from '../lib/tracks'
@@ -71,6 +71,22 @@ const NO_SELECTION: string[] = []
 export const IDLE_RUNTIME: SubjectRuntime = { phase: 'idle', dirtyFwd: null, dirtyBwd: null, done: 0, total: 0, error: null }
 
 interface EditorState {
+  /** Название проекта: не настройка кадра, поэтому не в project и не в отмене */
+  projectName: string
+  /** Есть правки, которых нет в папке проекта */
+  unsaved: boolean
+  /** Имя папки проекта; null — проект ещё не сохранялся */
+  projectFolder: string | null
+  /** Идёт сохранение в папку: сколько файлов скопировано из скольких */
+  saving: { done: number; total: number } | null
+  /** Растёт, когда открыт другой проект: панели и холст создаются заново, ничего не помнят о прошлом */
+  session: number
+  /** Проект открывается из папки */
+  opening: boolean
+  /** Открыт вопрос «сохранить изменения?» */
+  askSave: boolean
+  /** Открыто окно ненайденных файлов */
+  relinkOpen: boolean
   project: Project
   assets: Record<string, Asset>
   /** Слои снизу вверх: последний — поверх всех */
@@ -173,6 +189,14 @@ function rescalePositions(clips: Clip[], from: Project, to: Project): Clip[] {
 export const useEditor = create<EditorState>()(
   persist(
     (set, get) => ({
+      projectName: DEFAULT_PROJECT_NAME,
+      unsaved: false,
+      projectFolder: null,
+      saving: null,
+      session: 0,
+      opening: false,
+      askSave: false,
+      relinkOpen: false,
       project: DEFAULT_PROJECT,
       assets: {},
       clips: [],
@@ -324,6 +348,9 @@ export const useEditor = create<EditorState>()(
 
 /** Показать короткое сообщение над таймлайном. */
 export const notify = (text: string) => useEditor.setState({ notice: { text, at: Date.now() } })
+
+/** Есть ли что терять: пустой проект без папки терять нечего. */
+export const hasUnsaved = (s: Pick<EditorState, 'unsaved' | 'clips' | 'projectFolder'>) => s.unsaved && (s.clips.length > 0 || !!s.projectFolder)
 
 /** Главный из выделенных: последний выделенный. */
 export const primaryId = (s: { selection: string[] }) => s.selection[s.selection.length - 1] ?? null

@@ -8,17 +8,18 @@ import { isVisibleAt } from './tree'
 import { playback } from './playback'
 import { renderTime } from './timecode'
 
-let rig: { canvas: OffscreenCanvas; comp: FrameRenderer } | null = null
+let rig: { canvas: OffscreenCanvas; comp: FrameRenderer; session: number } | null = null
 
-/** Рендер в размере проекта. Сменился формат — новый холст и новый рендер. */
+/** Рендер в размере проекта. Сменился формат или открыт другой проект — новый холст и новый рендер. */
 function renderer(W: number, H: number) {
-  if (rig && (rig.canvas.width !== W || rig.canvas.height !== H)) {
+  const session = useEditor.getState().session
+  if (rig && (rig.canvas.width !== W || rig.canvas.height !== H || rig.session !== session)) {
     rig.comp.dispose()
     rig = null
   }
   if (!rig) {
     const canvas = new OffscreenCanvas(W, H)
-    rig = { canvas, comp: new FrameRenderer(canvas) }
+    rig = { canvas, comp: new FrameRenderer(canvas), session }
   }
   return rig.comp
 }

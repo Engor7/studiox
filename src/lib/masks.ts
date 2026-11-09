@@ -42,6 +42,8 @@ class MaskBank {
   private unions = new Map<string, { gen: number; px: MaskPixels | null }>()
   /** Меняется при любом изменении масок — рендерер по нему чистит кэш текстур. */
   generation = 0
+  /** Меняется, только когда поменялись сами маски: перерисовка и отмена его не трогают. По нему видно, есть ли что сохранять. */
+  revision = 0
 
   reset() {
     this.tracks.clear()
@@ -49,6 +51,7 @@ class MaskBank {
     this.decoded.clear()
     this.unions.clear()
     this.generation++
+    this.revision++
   }
 
   /** Объект и размер его сетки масок (сетка видео, которому он принадлежит). */
@@ -77,6 +80,7 @@ class MaskBank {
   absorb(into: string, from: string, a: number, b: number) {
     const src = this.tracks.get(from)
     if (!src) return
+    this.revision++
     const dst = this.track(into)
     for (const layer of ['coarse', 'fine'] as const) {
       for (const [f, d] of src[layer]) {
@@ -121,6 +125,7 @@ class MaskBank {
 
   set(id: string, frame: number, layer: MaskLayer, data: Packed) {
     const t = this.track(id)
+    this.revision++
     t[layer].set(frame, data)
     this.decoded.delete(`${id}|${layer}|${frame}`)
     if (layer === 'coarse') {
@@ -155,6 +160,7 @@ class MaskBank {
   }
 
   clearLayer(id: string, layer: MaskLayer) {
+    this.revision++
     this.track(id)[layer].clear()
     this.track(id).stash[layer].clear()
     for (const k of [...this.decoded.keys()]) if (k.startsWith(`${id}|${layer}|`)) this.decoded.delete(k)
