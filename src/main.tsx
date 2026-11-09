@@ -60,7 +60,9 @@ function installDebug() {
     import('./lib/persist/fileMenu'),
     import('./lib/persist/relink'),
     import('./lib/persist/handle'),
-  ]).then(([e, m, eng, p, ed, cp, th, cu, hi, au, wf, fs, tv, ke, an, pr, df, ex, gr, pj, tr, tk, te, ea, cv, gh, pa, sp, nv, fxl, mbl, fxr, sv, fo, fm, rl, hd]) => {
+    import('./lib/looks'),
+    import('./lib/toneCurve'),
+  ]).then(([e, m, eng, p, ed, cp, th, cu, hi, au, wf, fs, tv, ke, an, pr, df, ex, gr, pj, tr, tk, te, ea, cv, gh, pa, sp, nv, fxl, mbl, fxr, sv, fo, fm, rl, hd, lk, tc]) => {
     Object.assign(window, {
       __editor: e.useEditor,
       __masks: m.masks,
@@ -93,6 +95,8 @@ function installDebug() {
       __nav: nv,
       __effects: fxl,
       __fx: fxr,
+      __looks: lk,
+      __toneCurve: tc,
       __mb: mbl,
       __stageView: sv,
       __persist: persistDebug,

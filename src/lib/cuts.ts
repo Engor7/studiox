@@ -158,6 +158,7 @@ export function canJoin(a: Clip, b: Clip) {
   if (a.parent !== b.parent) return false
   // Разные стеки эффектов не склеить в один
   if (a.effects.map((e) => e.id).join() !== b.effects.map((e) => e.id).join()) return false
+  if (a.effects.some((e, i) => JSON.stringify(e.data) !== JSON.stringify(b.effects[i].data))) return false
   // И разные режимы наложения: картинка одной из частей изменилась бы
   if (a.blend !== b.blend) return false
   if (a.kind === 'video' && b.kind === 'video') {

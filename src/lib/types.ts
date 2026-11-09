@@ -160,6 +160,8 @@ export interface Effect {
   id: string
   type: string
   enabled: boolean
+  /** Настройки, которые не числа и не анимируются: точки кривых. Формат знает модуль эффекта */
+  data?: unknown
 }
 
 export interface LayerMaterial {

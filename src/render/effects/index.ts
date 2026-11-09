@@ -1,10 +1,14 @@
 /// Все эффекты. Новый эффект — модуль в этой папке и строка здесь.
+import { colorCorrect } from './colorCorrect'
+import { curves } from './curves'
 import { desaturate } from './desaturate'
 import { dim } from './dim'
 import { dropShadow } from './dropShadow'
 import { gaussBlur } from './gaussBlur'
+import { hsl } from './hsl'
+import { lut } from './lut'
 import type { EffectDef } from './types'
 
-export const EFFECTS: EffectDef[] = [gaussBlur, dropShadow, desaturate, dim]
+export const EFFECTS: EffectDef[] = [gaussBlur, colorCorrect, lut, curves, hsl, desaturate, dim, dropShadow]
 
 export const effectDef = (type: string) => EFFECTS.find((e) => e.type === type)

@@ -21,6 +21,8 @@ export interface EffectParam {
   options?: { value: number; label: string }[]
   /** Подзаголовок в карточке: параметры подряд с одной группой сворачиваются под ним */
   group?: string
+  /** Группа свёрнута, пока в ней всё по умолчанию */
+  closed?: boolean
   /** Показывать, только если. Значения без привязки к кадру: см. fxShownValues */
   when?: (v: FxValues) => boolean
 }
@@ -34,7 +36,12 @@ export interface FxImage {
   readonly height: number
 }
 
-export type FxUniform = number | boolean | number[] | FxImage
+/** Таблица цвета: создаёт и хранит FxRunner, в шейдер идёт как текстура. */
+export interface FxLut {
+  readonly size: number
+}
+
+export type FxUniform = number | boolean | number[] | FxImage | FxLut
 
 export interface FxContext {
   /** Пикселей цели на единицу слоя: параметры задаются в единицах слоя и растут вместе с ним */
@@ -55,6 +62,13 @@ export interface FxContext {
   blur(input: FxImage, sigma: number, fade?: boolean): FxImage
   /** Расширение по альфе на радиус в пикселях цели: круглое, на любую величину. */
   grow(input: FxImage, radius: number): FxImage
+  /**
+   * Кубическая таблица size³, RGBA, x — красный, z — синий: sampler3D с плавной выборкой. Отсчёт `(c·(N−1)+0,5)/N`.
+   * key определяет содержимое: с тем же ключом make не вызывается.
+   */
+  lut3d(key: string, size: number, make: () => Float32Array): FxLut
+  /** Таблица в строку size×1, RGBA: sampler2D с плавной выборкой. Отсчёт `(c·(N−1)+0,5)/N`, y = 0,5. */
+  lut1d(key: string, make: () => Float32Array): FxLut
 }
 
 /** Что эффекту важно знать о слое, когда его добавляют. */
@@ -72,5 +86,7 @@ export interface EffectDef {
   defaults?: (t: FxTarget) => Record<string, number>
   /** Запас вокруг слоя, единицы слоя: то, что эффект рисует за его краем */
   pad?: (v: FxValues) => number
-  render: (ctx: FxContext, input: FxImage, v: FxValues) => FxImage
+  /** Настройки, которые не числа: лежат в effect.data, ключей у них нет. init — новые, revive — прочитанные из файла */
+  data?: { init: () => unknown; revive: (raw: unknown) => unknown }
+  render: (ctx: FxContext, input: FxImage, v: FxValues, data: unknown) => FxImage
 }

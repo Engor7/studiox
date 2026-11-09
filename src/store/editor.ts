@@ -70,6 +70,12 @@ const NO_SELECTION: string[] = []
 
 export const IDLE_RUNTIME: SubjectRuntime = { phase: 'idle', dirtyFwd: null, dirtyBwd: null, done: 0, total: 0, error: null }
 
+export interface FxPreview {
+  clipId: string
+  path: string
+  value: Value
+}
+
 interface EditorState {
   /** Название проекта: не настройка кадра, поэтому не в project и не в отмене */
   projectName: string
@@ -107,6 +113,8 @@ interface EditorState {
   graphFocus: { selection: string[]; items: string[] } | null
   /** Свои кривые: хранятся между запусками */
   easePresets: EasePreset[]
+  /** Просмотр значения при наведении: только холст, в проект и отмену не попадает */
+  fxPreview: FxPreview | null
   /** Вид на холсте: только редактор, в историю и экспорт не попадает */
   space: SpaceView
   /** Оси манипулятора: слоя или мира */
@@ -209,6 +217,7 @@ export const useEditor = create<EditorState>()(
       graphMode: 'value',
       graphFocus: null,
       easePresets: [],
+      fxPreview: null,
       space: { mode: 'frame', orbit: { target: [540, 960, 0], dist: 2667, yaw: 0, pitch: 0, zoom: 2667 } },
       gizmoSpace: 'local',
       showGuides: true,

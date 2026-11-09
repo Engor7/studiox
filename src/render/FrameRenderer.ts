@@ -691,7 +691,7 @@ export class FrameRenderer {
         if (typeof v === 'number') values[key] = Math.min(d.max ?? Infinity, Math.max(d.min ?? -Infinity, v))
         else values[key] = d.type === 'color' ? (v as number[]).map((x) => Math.min(1, Math.max(0, x))) : v
       }
-      return [{ def, values: values as FxValues }]
+      return [{ def, values: values as FxValues, data: e.data }]
     })
   }
 
@@ -728,7 +728,7 @@ export class FrameRenderer {
     const b = scaleBucket(Math.max(...this.axisScale(n, kx, ky)))
     // Поворот в кадре — по оси X слоя в мире: одинаковый в любом виде редактора
     const rotation = (Math.atan2(n.m4[1], n.m4[0]) * 180) / Math.PI
-    const sig = `${d.key}|${d.x0}|${d.y0}|${d.x1}|${d.y1}|${b}|${rotation.toFixed(3)}|${crop}|${d.box.x0}|${d.box.y0}|${d.box.x1}|${d.box.y1}|${JSON.stringify(steps.map((s) => [s.def.type, s.values]))}`
+    const sig = `${d.key}|${d.x0}|${d.y0}|${d.x1}|${d.y1}|${b}|${rotation.toFixed(3)}|${crop}|${d.box.x0}|${d.box.y0}|${d.box.x1}|${d.box.y1}|${JSON.stringify(steps.map((s) => [s.def.type, s.values, s.data]))}`
     const r = this.fx.run(n.clip.id, sig, steps, { tex: d.tex, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, opaque: d.opaque, box: d.box, crop: crop ?? undefined }, b, b, rotation)
     d.tex = r.tex
     d.x0 = r.x0

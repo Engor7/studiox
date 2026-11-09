@@ -7,6 +7,7 @@ import { effectDef } from '../../render/effects'
 import type { Clip, Effect } from '../../lib/types'
 import { ContextMenu, effectMenu, type MenuItem } from '../timeline/menus'
 import { SubGroup, cx } from '../ui/controls'
+import { FX_BODY } from './ColorCards'
 import { PropLine } from './PropControls'
 
 function Tool({ title, onClick, children }: { title: string; onClick: () => void; children: React.ReactNode }) {
@@ -25,6 +26,12 @@ function ParamRows({ clip, defs }: { clip: Clip; defs: PropDef[] }) {
   ))
 }
 
+/** Значение отличается от начального или анимировано: такую группу не сворачивать. */
+function isChanged(clip: Clip, d: PropDef) {
+  const p = clip.props[d.path]
+  return !!p && (p.keys.length > 0 || JSON.stringify(p.v) !== JSON.stringify(d.def))
+}
+
 /** Параметры подряд с одной группой — под одним подзаголовком. */
 function groupParams(defs: PropDef[]) {
   const parts: { group?: string; defs: PropDef[] }[] = []
@@ -39,6 +46,7 @@ function groupParams(defs: PropDef[]) {
 function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Effect; onGrip: (e: RPointerEvent<HTMLElement>) => void; dragging: boolean }) {
   const [open, setOpen] = useState(true)
   const def = effectDef(effect.type)
+  const Body = FX_BODY[effect.type]
   return (
     <div data-effect={effect.id} className={cx('rounded-lg bg-raised/60 ring-1 ring-line', dragging && 'ring-accent/70', !effect.enabled && 'opacity-60')}>
       <div className="flex h-[30px] items-center gap-0.5 pr-1 pl-0.5">
@@ -61,14 +69,18 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
       </div>
       {open && (
         <div className="px-2 pb-1.5">
-          {groupParams(shownFxDefs(clip, effect)).map((part) =>
-            part.group ? (
-              <SubGroup key={part.group} title={part.group}>
-                <ParamRows clip={clip} defs={part.defs} />
-              </SubGroup>
-            ) : (
-              <ParamRows key={part.defs[0].path} clip={clip} defs={part.defs} />
-            ),
+          {Body ? (
+            <Body clip={clip} effect={effect} />
+          ) : (
+            groupParams(shownFxDefs(clip, effect)).map((part) =>
+              part.group ? (
+                <SubGroup key={part.group} title={part.group} defaultOpen={!part.defs[0].closed || part.defs.some((d) => isChanged(clip, d))}>
+                  <ParamRows clip={clip} defs={part.defs} />
+                </SubGroup>
+              ) : (
+                <ParamRows key={part.defs[0].path} clip={clip} defs={part.defs} />
+              ),
+            )
           )}
         </div>
       )}

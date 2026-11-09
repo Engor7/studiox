@@ -30,6 +30,8 @@ export interface MenuItem {
   title?: string
   /** Вложенное меню: раскрывается при наведении */
   items?: MenuItem[]
+  /** Указатель вошёл на пункт или ушёл с него */
+  onHover?: (on: boolean) => void
 }
 
 /** «Добавить эффект»: по разделам. */
@@ -175,7 +177,9 @@ function MenuPanel({ x, y, items, onClose, rootRef }: { x: number; y: number; it
             key={i}
             type="button"
             disabled={it.disabled}
+            onMouseLeave={() => it.onHover?.(false)}
             onMouseEnter={(e) => {
+              it.onHover?.(true)
               if (!it.items) return setSub(null)
               const r = e.currentTarget.getBoundingClientRect()
               setSub({ index: i, x: r.right + 2, y: r.top - 5 })

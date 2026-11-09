@@ -4,7 +4,8 @@ import { effectDef } from '../render/effects'
 import type { FxTarget } from '../render/effects/types'
 import { defValue, fxPath, type PropDef } from './props'
 import { newId } from './project'
-import type { Clip, Color, Prop, Value } from './types'
+import type { FxPreview } from '../store/editor'
+import type { Clip, Color, Effect, Prop, Value } from './types'
 
 const patch = (id: string, fn: (c: Clip) => Clip) => useEditor.setState((s) => ({ clips: s.clips.map((c) => (c.id === id ? fn(c) : c)) }))
 
@@ -56,7 +57,9 @@ export function resetValue(c: Clip, d: PropDef): Value {
 export function addEffect(clipId: string, type: string) {
   if (!effectDef(type)) return null
   const id = newId('x')
-  patch(clipId, (c) => ({ ...c, fxOn: true, effects: [...c.effects, { id, type, enabled: true }], props: { ...c.props, ...defaults(type, id, c) } }) as Clip)
+  const data = effectDef(type)?.data?.init()
+  const effect: Effect = data === undefined ? { id, type, enabled: true } : { id, type, enabled: true, data }
+  patch(clipId, (c) => ({ ...c, fxOn: true, effects: [...c.effects, effect], props: { ...c.props, ...defaults(type, id, c) } }) as Clip)
   return id
 }
 
@@ -93,6 +96,27 @@ export function setEffectEnabled(clipId: string, id: string, enabled: boolean) {
 export function resetEffect(clipId: string, id: string) {
   patch(clipId, (c) => {
     const e = c.effects.find((x) => x.id === id)
-    return e ? ({ ...c, props: { ...c.props, ...defaults(e.type, id, c) } } as Clip) : c
+    if (!e) return c
+    const init = effectDef(e.type)?.data?.init
+    const effects = init ? c.effects.map((x) => (x.id === id ? { ...x, data: init() } : x)) : c.effects
+    return { ...c, effects, props: { ...c.props, ...defaults(e.type, id, c) } } as Clip
   })
+}
+
+/** Настройки эффекта, которые не числа. */
+export function setEffectData(clipId: string, id: string, data: unknown) {
+  patch(clipId, (c) => ({ ...c, effects: c.effects.map((e) => (e.id === id ? { ...e, data } : e)) }) as Clip)
+}
+
+/** Значение свойства на время просмотра: на холсте видно, в проект и отмену не попадает. */
+export function setFxPreview(p: FxPreview | null) {
+  const cur = useEditor.getState().fxPreview
+  if (cur === p || (cur && p && cur.clipId === p.clipId && cur.path === p.path && cur.value === p.value)) return
+  useEditor.setState({ fxPreview: p })
+}
+
+/** Слои с подставленным просматриваемым значением. Только для холста: экспорт и отладочный рендер смотрят на проект как есть. */
+export function previewClips(clips: Clip[], p: FxPreview | null): Clip[] {
+  if (!p) return clips
+  return clips.map((c) => (c.id === p.clipId && c.props[p.path] ? ({ ...c, props: { ...c.props, [p.path]: { v: p.value, keys: [] } } } as Clip) : c))
 }

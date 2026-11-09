@@ -1,6 +1,6 @@
 /// Цепочка эффектов слоя: своя цель с запасом вокруг слоя, проходы на половинных числах, результат кэшируется, пока ничего не менялось.
 import * as THREE from 'three'
-import type { EffectDef, FxContext, FxImage, FxUniform, FxValues } from './effects/types'
+import type { EffectDef, FxContext, FxImage, FxLut, FxUniform, FxValues } from './effects/types'
 
 const VS = /* glsl */ `
 in vec3 position;
@@ -13,6 +13,7 @@ void main() {
 const PRELUDE = /* glsl */ `
 precision highp float;
 precision highp sampler2D;
+precision highp sampler3D;
 in vec2 vUv;
 out vec4 o;
 `
@@ -162,9 +163,25 @@ class Img implements FxImage {
   ) {}
 }
 
+class Lut implements FxLut {
+  frame = 0
+  constructor(
+    readonly tex: THREE.Texture,
+    readonly size: number,
+  ) {}
+}
+
+/** Половинные числа фильтруются всегда, в отличие от обычных плавающих. */
+function halves(data: Float32Array) {
+  const out = new Uint16Array(data.length)
+  for (let i = 0; i < data.length; i++) out[i] = THREE.DataUtils.toHalfFloat(data[i])
+  return out
+}
+
 export interface FxStep {
   def: EffectDef
   values: FxValues
+  data?: unknown
 }
 
 export interface FxSource {
@@ -207,6 +224,7 @@ export class FxRunner {
   private pool = new Map<string, Img[]>()
   private cache = new Map<string, Cached>()
   private live: Img[] = []
+  private luts = new Map<string, Lut>()
   private frame = 0
 
   constructor(private three: THREE.WebGLRenderer) {
@@ -258,12 +276,30 @@ export class FxRunner {
     const m = this.material(fragment, uniforms as Record<string, FxUniform>)
     for (const k in uniforms) {
       const v = uniforms[k]
-      m.uniforms[k].value = v instanceof Img ? v.rt.texture : v
+      m.uniforms[k].value = v instanceof Img ? v.rt.texture : v instanceof Lut ? v.tex : v
     }
     m.uniformsNeedUpdate = true
     this.mesh.material = m
     this.three.setRenderTarget(out.rt)
     this.three.render(this.scene, this.cam)
+  }
+
+  /** Таблица по ключу содержимого: создаётся один раз, освобождается, когда давно не нужна. */
+  private lut(key: string, size: number, make: () => THREE.Texture) {
+    let l = this.luts.get(key)
+    if (!l) {
+      const tex = make()
+      tex.format = THREE.RGBAFormat
+      tex.type = THREE.HalfFloatType
+      tex.colorSpace = THREE.NoColorSpace
+      tex.minFilter = THREE.LinearFilter
+      tex.magFilter = THREE.LinearFilter
+      tex.needsUpdate = true
+      l = new Lut(tex, size)
+      this.luts.set(key, l)
+    }
+    l.frame = this.frame
+    return l
   }
 
   /** Гаусс. Больше σ = 4 — на уменьшенной копии: дисперсию вносят и уменьшение, и увеличение, поэтому σ там чуть меньше и уровни сходятся без скачка. */
@@ -397,9 +433,15 @@ export class FxRunner {
       },
       blur: (input, sigma, fade) => this.blur(input as Img, sigma, fade),
       grow: (input, radius) => this.grow(input as Img, radius),
+      lut3d: (key, size, make) => this.lut(key, size, () => new THREE.Data3DTexture(halves(make()), size, size, size)),
+      lut1d: (key, make) =>
+        this.lut(key, 256, () => {
+          const data = make()
+          return new THREE.DataTexture(halves(data), data.length / 4, 1)
+        }),
     }
     let img: FxImage = first
-    for (const s of steps) img = s.def.render(ctx, img, s.values)
+    for (const s of steps) img = s.def.render(ctx, img, s.values, s.data)
     const result = img as Img
     // Всё, что появилось в этом запуске, кроме результата, — обратно в запас
     for (const m of [...this.live]) if (m !== result) this.release(m)
@@ -418,6 +460,11 @@ export class FxRunner {
       this.release(c.img)
       this.cache.delete(id)
     }
+    for (const [key, l] of this.luts) {
+      if (this.frame - l.frame < IDLE_FRAMES) continue
+      l.tex.dispose()
+      this.luts.delete(key)
+    }
     if (this.frame % 60) return
     for (const [key, list] of this.pool) {
       const keep = list.filter((m) => {
@@ -434,6 +481,7 @@ export class FxRunner {
     for (const c of this.cache.values()) c.img.rt.dispose()
     for (const list of this.pool.values()) for (const m of list) m.rt.dispose()
     for (const m of this.mats.values()) m.dispose()
+    for (const l of this.luts.values()) l.tex.dispose()
     this.mesh.geometry.dispose()
   }
 }

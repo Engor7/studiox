@@ -34,6 +34,7 @@ export interface PropDef {
   options?: EffectParam['options']
   /** Подзаголовок в карточке эффекта */
   group?: string
+  closed?: boolean
   /** Показывать, только если */
   when?: EffectParam['when']
   /** Редкое: на таймлайне строка только при ключах, в инспекторе своё место */
@@ -119,7 +120,7 @@ function fxDef(path: string): PropDef | undefined {
     const m = /^fx:([^:]+):([^.]+)\.(.+)$/.exec(path)
     const def = m && effectDef(m[1])
     const param = def?.params.find((p) => p.key === m![3])
-    d = def && param ? { path, label: param.label, section: 'Эффекты', type: param.type, min: param.min, max: param.max, step: param.step, digits: param.digits, unit: param.unit, def: param.def, fx: { id: m![2], type: m![1], name: def.name }, options: param.options, group: param.group, when: param.when } : null
+    d = def && param ? { path, label: param.label, section: 'Эффекты', type: param.type, min: param.min, max: param.max, step: param.step, digits: param.digits, unit: param.unit, def: param.def, fx: { id: m![2], type: m![1], name: def.name }, options: param.options, group: param.group, closed: param.closed, when: param.when } : null
     fxDefs.set(path, d)
   }
   return d ?? undefined

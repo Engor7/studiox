@@ -4,6 +4,7 @@ import { FrameRenderer, type ViewInfo } from '../render/FrameRenderer'
 import { MAX_SAMPLES } from '../render/motionBlur'
 import { useEditor } from '../store/editor'
 import { valueAt } from '../lib/anim'
+import { previewClips } from '../lib/effects'
 import { clearKeySelection, insertKeyOnCurve, writeProp } from '../lib/keys'
 import { buildPath, nearestPathFrame, type PathGeometry } from '../lib/path'
 import { playback } from '../lib/playback'
@@ -169,7 +170,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       lastAt = at
       const b = comp.render({
         project: s.project,
-        clips: s.clips,
+        clips: previewClips(s.clips, s.fxPreview),
         assets: s.assets,
         subjects: s.subjects,
         // Показываем кадры проекта, как в экспорте
@@ -203,6 +204,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       }
       if (
         s.clips !== prev.clips ||
+        s.fxPreview !== prev.fxPreview ||
         s.assets !== prev.assets ||
         s.subjects !== prev.subjects ||
         s.project !== prev.project ||
