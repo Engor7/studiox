@@ -224,10 +224,9 @@ section('Рамка и уголки работают как раньше')
   // Уголок размера: даже когда кольцо идёт прямо через него
   await reset()
   const k = await page.locator('[data-stage-input]').boundingBox().then((b) => b.width / 1920)
-  // Правый нижний угол — точка кольца Z: S([R/√2, R/√2, 0]) в наклоне 28°/22°. R остаётся на нижней границе 60.
-  const yaw = 28 * Math.PI / 180, pitch = 22 * Math.PI / 180
-  const w = Math.round(2 * 60 / Math.SQRT2 * Math.cos(yaw) / k)
-  const h = Math.round(2 * 60 / Math.SQRT2 * (Math.cos(pitch) - Math.sin(yaw) * Math.sin(pitch)) / k)
+  // Правый нижний угол — точка круглого кольца Z: [R/√2, R/√2]. R остаётся на нижней границе 60.
+  const w = Math.round(2 * 60 / Math.SQRT2 / k)
+  const h = w
   const small = await shape('Маленький', { size: [w, h, 0], radius: 0, fill: [0.9, 0.5, 0.2, 1], position: [960, 540, 0] })
   await page.waitForTimeout(150)
   await shot('v2-00a-rings-small')

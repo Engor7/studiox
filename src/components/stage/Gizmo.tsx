@@ -1,11 +1,11 @@
-/// Стрелки и кольца 3D: в свободном виде настоящая проекция, в «Камере» наклонённый ортогональный инструмент.
+/// Стрелки и кольца 3D: в свободном виде настоящая проекция, в «Камере» косая проекция с ровными осями X/Y.
 /// Размеры в экранных пикселях; правка через writeProp сохраняет ключи и один шаг отмены на весь жест.
 import { useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { useEditor } from '../../store/editor'
 import { vecAt } from '../../lib/anim'
 import { writeProp } from '../../lib/keys'
 import { formatNumber } from '../../lib/props'
-import { orbitAxes, rayAt, rayLine, rayPlane, toScreen, v3, worldPerPixel, type CamPose } from '../../lib/space'
+import { rayAt, rayLine, rayPlane, toScreen, v3, worldPerPixel, type CamPose } from '../../lib/space'
 import type { StagePass } from './MotionOverlay'
 import { renderTime } from '../../lib/timecode'
 import { applyDir, applyMat4, eulerOf, invMat4, parentMat4, rotation3, type Mat4 } from '../../lib/transform'
@@ -15,7 +15,8 @@ import type { Clip, Vec3 } from '../../lib/types'
 const AXIS_COLOR = ['#ff5f5f', '#52d66e', '#4f9bff']
 const AXIS_HOT = ['#ff9b9b', '#94eca6', '#9cc7ff']
 const LABEL = ['X', 'Y', 'Z']
-const TILT = orbitAxes(28 * Math.PI / 180, 22 * Math.PI / 180)
+// Косая проекция сохраняет X/Y ровными и круг Z круглым; глубина уходит влево вверх.
+const TILT = { right: [1, 0, -0.4] as Vec3, down: [0, 1, -0.35] as Vec3, forward: v3.norm([0.4, 0.35, 1]) }
 const ARM_FROM = 14
 /** Ось со стороны короче 20 px смотрит на зрителя: вместо неё круглая ручка глубины. */
 const AXIS_MIN = 20

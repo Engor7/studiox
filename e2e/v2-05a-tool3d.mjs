@@ -133,9 +133,11 @@ for (const mode of ['frame', 'free']) for (const sc of [0.15, 0.5, 1]) {
       const a = paths[0], b = paths[1]
       return Math.hypot(a[0] - b.at(-2), a[1] - b.at(-1)) <= 0.02 && Math.hypot(b[0] - a.at(-2), b[1] - a.at(-1)) <= 0.02
     })
-    return { long, R, rings, joins, labels: [...document.querySelectorAll('[data-gizmo^="move"] text')].map((x) => x.textContent).sort().join('') }
+    const axes = [0, 1].map((i) => document.querySelector(`[data-gizmo="move:${i}"] path`)?.getAttribute('d').match(/-?[\d.]+/g).map(Number))
+    const straight = axes.every(Boolean) && Math.abs(axes[0][3] - axes[0][1]) < 0.01 && Math.abs(axes[1][2] - axes[1][0]) < 0.01 && Math.abs(rings[2][0] - 2 * R) <= 0.02 && Math.abs(rings[2][1] - 2 * R) <= 0.02
+    return { long, R, rings, joins, straight, labels: [...document.querySelectorAll('[data-gizmo^="move"] text')].map((x) => x.textContent).sort().join('') }
   })
-  ok(near(geometry.R, Math.min(150, Math.max(60, 0.35 * geometry.long)), 0.001) && geometry.joins && geometry.labels === 'XYZ' && (mode !== 'frame' || geometry.rings.every(([w, h]) => w > 0.4 * geometry.R && h > 0.4 * geometry.R)), `${mode}, ${sc * 100}%: R ${geometry.R.toFixed(2)} по формуле, кольца объёмны, стыки непрерывны, буквы XYZ`)
+  ok(near(geometry.R, Math.min(150, Math.max(60, 0.35 * geometry.long)), 0.001) && geometry.joins && geometry.labels === 'XYZ' && (mode !== 'frame' || geometry.straight && geometry.rings.every(([w, h]) => w > 0.4 * geometry.R && h > 0.4 * geometry.R)), `${mode}, ${sc * 100}%: R ${geometry.R.toFixed(2)} по формуле, кольца объёмны, стыки непрерывны, буквы XYZ`)
   await shot(`v2-05a-${mode}-${sc * 100}`)
 }
 ok(await radius() === 150, 'большой слой достигает верхней границы 150 px')
@@ -221,8 +223,8 @@ id = await shape(0.8, { tool3d: true }, { rotation: [65, 0, 0] })
 await shot('v2-05a-tilted')
 await rotate(0)
 ok(near((await clip(id)).props.rotation.v[0], 120, 1), 'слой с X=65° вращается без скачка: 65+55=120°')
-// Ось X при Y=28° совпадает с ребром наклонённого инструмента. Сам X не меняет свою ось Эйлера.
-await neutralRot(id, [65, 28, 0])
+// Нормаль кольца X перпендикулярна направлению косой проекции [0.4, 0.35, 1].
+await neutralRot(id, [65, Math.atan(0.4) * 180 / Math.PI, 0])
 const edge = await grab('rotate:0')
 const b = await page.locator('[data-anchor]').first().boundingBox()
 const center = { x: b.x + b.width / 2, y: b.y + b.height / 2 }

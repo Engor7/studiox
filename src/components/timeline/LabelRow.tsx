@@ -1,8 +1,9 @@
 /// Левая колонка таймлайна: строка объекта, раздел свойств, строка свойства.
 import { useRef, useState, type PointerEvent as RPointerEvent } from 'react'
-import { AudioLines, ChevronRight, Contrast, Eye, EyeOff, Film, FolderOpen, Image as ImageIcon, Lightbulb, Lock, LockOpen, Scissors, Square, Type, Volume2, VolumeX } from 'lucide-react'
+import { AudioLines, Box, ChevronRight, Contrast, Eye, EyeOff, Film, FolderOpen, Image as ImageIcon, Lightbulb, Lock, LockOpen, Scissors, Square, Type, Volume2, VolumeX } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { graphData, graphPropColor } from '../../lib/graph'
+import { toggleTool3d } from '../../lib/edit'
 import { toggleExpanded, toggleSection } from '../../lib/keys'
 import { isObject } from '../../lib/props'
 import { clipLabel, hasSound, hasSource } from '../../lib/project'
@@ -28,11 +29,13 @@ export function MotionBlurIcon({ size = 12 }: { size?: number }) {
 }
 
 /** Кнопка-переключатель строки: фиксированное место, чтобы столбцы совпадали у всех строк. */
-function RowSwitch({ title, on, children, onClick }: { title: string; on?: boolean; children: React.ReactNode; onClick: () => void }) {
+function RowSwitch({ title, on, children, onClick, testId }: { title: string; on?: boolean; children: React.ReactNode; onClick: () => void; testId?: string }) {
   return (
     <button
       type="button"
       title={title}
+      data-row-switch={testId}
+      aria-pressed={on}
       className={cx('flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[3px] transition-colors', on ? 'text-accent hover:text-fg' : 'text-dim hover:text-fg')}
       onPointerDown={(e) => e.stopPropagation()}
       // Кнопка не берёт фокус: Пробел дальше — воспроизведение, а не повторное нажатие
@@ -47,7 +50,7 @@ function RowSwitch({ title, on, children, onClick }: { title: string; on?: boole
   )
 }
 
-/** Строка объекта: стрелка, цветовая метка, значок типа, название; справа — звук, глаз, замок. */
+/** Строка объекта: название и переключатели активного клипа. */
 export function TrackLabel({
   row,
   lifted,
@@ -159,6 +162,13 @@ export function TrackLabel({
       {show.effects.length > 0 ? (
         <RowSwitch title={show.fxOn ? 'Эффекты включены: выключить все' : 'Эффекты выключены: включить'} on={show.fxOn} onClick={() => useEditor.getState().updateClip(show.id, { fxOn: !show.fxOn })}>
           <span className="font-serif text-[11px] leading-none font-semibold italic">fx</span>
+        </RowSwitch>
+      ) : (
+        <span className="w-[18px] shrink-0" />
+      )}
+      {isObject(show) ? (
+        <RowSwitch testId="tool3d" title={show.tool3d ? 'Инструмент 3D: выключить стрелки и кольца (3)' : 'Инструмент 3D: включить стрелки и кольца (3)'} on={show.tool3d} onClick={() => toggleTool3d([show.id])}>
+          <Box size={12} />
         </RowSwitch>
       ) : (
         <span className="w-[18px] shrink-0" />
