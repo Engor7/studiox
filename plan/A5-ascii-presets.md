@@ -33,7 +33,7 @@
 | Моно | нет отличий |
 | Старый монитор | Палитра Консоль, Фон Чёрный, `bloom` 38, `scanlines` 35, `curvature` 20, `vignetteDark` 35, `grain` 14, `flicker` 10, `animate` |
 | Янтарь | Подробный, Палитра Янтарь, Чёрный, `bloom` 45, `scanlines` 25, `vignetteDark` 30, `grain` 10, `cols` 150 |
-| Цифровой дождь | Двоичный, Палитра Консоль, Чёрный, `bloom` 50, `shimmer` 70, `contrast` 25, `animate` |
+| Цифровой дождь | Двоичный, Палитра Консоль, Чёрный, `bloom` 50, `mFlicker` 70, `contrast` 25, `animate` |
 | Газета | Подробный, цвет `#14141A`, Бумага, `contrast` 20, `grain` 18, `cols` 150 |
 | Брайль | Брайль, Палитра Ледник, `bloom` 15, `cols` 110 |
 | Полутон | Точки, Чёрный, `contrast` 20, `cols` 90 |
