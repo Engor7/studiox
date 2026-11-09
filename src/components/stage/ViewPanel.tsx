@@ -29,9 +29,10 @@ export function ViewPanel() {
   const guides = useEditor((s) => s.showGuides)
   const scale = useEditor((s) => s.stageView.scale)
   const fit = useEditor((s) => s.stageFit)
+  const project = useEditor((s) => s.project)
   if (!any) return null
   const set = useEditor.setState
-  const pct = Math.round(scalePercent(scale ?? fit) * 100)
+  const pct = Math.round(scalePercent(scale ?? fit, project) * 100)
   return (
     <div data-view-panel="" className="shrink-0 space-y-1.5 border-b border-line px-4 py-2.5">
       <div className="flex items-center gap-0.5 rounded-lg bg-raised p-0.5 ring-1 ring-line">

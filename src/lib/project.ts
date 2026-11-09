@@ -29,7 +29,7 @@ import {
 
 export const DEFAULT_PROJECT_NAME = 'Без названия'
 
-export const DEFAULT_PROJECT: Project = { width: 1080, height: 1920, fps: 30, fpsAuto: true, background: '#000000', motionBlur: true, shutterAngle: 360, trailFrames: 4, trailGain: 1 }
+export const DEFAULT_PROJECT: Project = { width: 1080, height: 1920, quality: 1, fps: 30, fpsAuto: true, background: '#000000', motionBlur: true, shutterAngle: 360, trailFrames: 4, trailGain: 1 }
 
 export const PROJECT_PRESETS: { label: string; title: string; width: number; height: number }[] = [
   { label: '9:16', title: 'Рилсы, Shorts, TikTok — 1080×1920', width: 1080, height: 1920 },
@@ -49,6 +49,38 @@ export const CANVAS_MAX = 4096
 
 /** Сторона своего размера: чётная (H.264 4:2:0 требует чётных), вверх, в пределах. */
 export const evenSide = (v: number) => Math.min(CANVAS_MAX, Math.max(CANVAS_MIN, Math.ceil(v / 2) * 2))
+
+/** Качество относительно короткой стороны стандартного формата (1080 единиц). */
+export const QUALITY_OPTIONS = [
+  { label: 'HD', value: 2 / 3 },
+  { label: 'Full HD', value: 1 },
+  { label: '2K', value: 4 / 3 },
+  { label: '4K', value: 2 },
+]
+
+/** Кадр не выходит за 4K и сохраняет пропорции, в том числе у широких и своих форматов. */
+export function outputSize(p: Pick<Project, 'width' | 'height' | 'quality'>) {
+  const q = Math.min(p.quality ?? 1, CANVAS_MAX / Math.max(p.width, p.height))
+  return { width: evenSide(p.width * q), height: evenSide(p.height * q) }
+}
+
+/** Тот же формат — меняется только разрешение; другие пропорции задают новые логические единицы. */
+export function customSize(p: Project, width: number, height: number): Partial<Project> {
+  const w = evenSide(width)
+  const h = evenSide(height)
+  // Чётные стороны могут отличаться от точной пропорции не больше чем на пиксель
+  const q = w / p.width
+  return Math.abs(h - p.height * q) <= 1 ? { quality: q } : { width: w, height: h, quality: 1 }
+}
+
+/** Размер исходника: знакомый формат сохраняет логические единицы, остальные задают свой формат. */
+export function videoSize(width: number, height: number): Partial<Project> {
+  const k = Math.min(1, CANVAS_MAX / Math.max(width, height))
+  const w = evenSide(width * k)
+  const h = evenSide(height * k)
+  const preset = PROJECT_PRESETS.find((p) => p.width * h === p.height * w)
+  return preset ? { width: preset.width, height: preset.height, quality: w / preset.width } : { width: w, height: h, quality: 1 }
+}
 
 export const clipEnd = (c: Clip) => c.start + c.duration
 

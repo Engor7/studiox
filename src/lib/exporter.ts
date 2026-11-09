@@ -18,7 +18,7 @@ import {
 import { FrameRenderer } from '../render/FrameRenderer'
 import type { SceneVideo } from '../render/types'
 import { frameAt } from './frames'
-import { audible, projectDuration, srcTime } from './project'
+import { audible, outputSize, projectDuration, srcTime } from './project'
 import { effectiveWindow, isVisibleAt } from './tree'
 import { scheduleVolume, volumeNow, volumePoints } from './volume'
 import type { Asset, Clip, Project, SourceClip, Subject, VideoAsset, VideoClip } from './types'
@@ -96,8 +96,7 @@ export function startExport(opts: ExportOptions): ExportJob {
   const promise = (async () => {
     const { project, clips, assets, subjects } = opts
     const alpha = opts.format === 'webm-alpha'
-    const W = project.width
-    const H = project.height
+    const { width: W, height: H } = outputSize(project)
     const fps = project.fps || 30
     const duration = projectDuration(clips)
     if (duration <= 0) throw new Error('Проект пуст')

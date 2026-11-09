@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { Download, Film, SquareDashed, X, AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { useEditor } from '../store/editor'
 import { startExport, type ExportJob, type ExportFormat } from '../lib/exporter'
-import { projectDuration } from '../lib/project'
+import { outputSize, projectDuration } from '../lib/project'
 import { Button, ProgressBar, Segmented, cx } from './ui/controls'
 
 const KINDS: { kind: ExportFormat; title: string; desc: string; icon: typeof Film }[] = [
@@ -30,6 +30,7 @@ export function ExportDialog() {
   const job = useRef<ExportJob | null>(null)
 
   if (!open) return null
+  const size = outputSize(project)
   const running = ex.status === 'running'
   const pending = subjects.filter((x) => {
     const rt = runtime[x.id]
@@ -82,7 +83,7 @@ export function ExportDialog() {
         <div className="mb-4 flex items-center">
           <h2 className="text-[15px] font-semibold">Экспорт</h2>
           <span className="ml-2 text-[12px] text-muted">
-            {project.width}×{project.height} · {project.fps} к/с · {projectDuration(clips).toFixed(1)} с
+            {size.width}×{size.height} · {project.fps} к/с · {projectDuration(clips).toFixed(1)} с
           </span>
           <button type="button" onClick={close} disabled={running} className="ml-auto text-muted hover:text-fg disabled:opacity-30">
             <X size={18} />

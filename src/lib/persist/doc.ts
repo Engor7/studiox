@@ -29,6 +29,7 @@ export interface DocUi {
   labelWidth: number
   range: MarkRange | null
   snapping: boolean
+  previewQuality: 1 | 0.5 | 0.25
   gizmoSpace: 'local' | 'world'
   showGuides: boolean
 }
@@ -109,6 +110,7 @@ export function toDoc(s: DocSource, seq: number, work: Doc['work'], media: Doc['
       labelWidth: s.labelWidth,
       range: s.range,
       snapping: s.snapping,
+      previewQuality: s.previewQuality,
       gizmoSpace: s.gizmoSpace,
       showGuides: s.showGuides,
     },
@@ -203,6 +205,7 @@ function reviveUi(raw: unknown, cur: DocUi): DocUi {
     labelWidth: Math.min(LABEL_W_MAX, Math.max(LABEL_W_MIN, num(u.labelWidth, cur.labelWidth))),
     range: r && typeof r.a === 'number' && typeof r.b === 'number' ? { a: r.a, b: r.b } : null,
     snapping: typeof u.snapping === 'boolean' ? u.snapping : cur.snapping,
+    previewQuality: u.previewQuality === 0.5 || u.previewQuality === 0.25 ? u.previewQuality : 1,
     gizmoSpace: u.gizmoSpace === 'world' ? 'world' : 'local',
     showGuides: typeof u.showGuides === 'boolean' ? u.showGuides : cur.showGuides,
   }

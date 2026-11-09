@@ -118,6 +118,8 @@ interface EditorState {
   fxPreview: FxPreview | null
   /** Вид на холсте: только редактор, в историю и экспорт не попадает */
   space: SpaceView
+  /** Доля разрешения рендера только на холсте */
+  previewQuality: 1 | 0.5 | 0.25
   /** Оси манипулятора: слоя или мира */
   gizmoSpace: 'local' | 'world'
   /** Сетка пола и значок осей */
@@ -223,6 +225,7 @@ export const useEditor = create<EditorState>()(
       easePresets: [],
       fxPreview: null,
       space: { mode: 'frame', orbit: { target: [540, 960, 0], dist: 2667, yaw: 0, pitch: 0, zoom: 2667 } },
+      previewQuality: 1,
       gizmoSpace: 'local',
       showGuides: true,
       stageView: { scale: null, ox: 0, oy: 0 },

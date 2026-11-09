@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { Frame } from 'lucide-react'
 import { useEditor } from '../store/editor'
 import { changeFps } from '../lib/edit'
-import { CANVAS_MAX, CANVAS_MIN, FPS_OPTIONS, PROJECT_PRESETS, evenSide } from '../lib/project'
+import { CANVAS_MAX, CANVAS_MIN, FPS_OPTIONS, PROJECT_PRESETS, QUALITY_OPTIONS, customSize, outputSize, videoSize } from '../lib/project'
 import { MAX_SHUTTER, MAX_TRAIL_FRAMES } from '../lib/types'
 import { NumberField } from './props/PropControls'
 import { ColorField, Segmented, SubGroup, cx } from './ui/controls'
@@ -13,8 +13,8 @@ const BG_COLORS = ['#000000', '#ffffff', '#101014', '#ff4d6d', '#ffd60a', '#3ddc
 const CUSTOM = 'custom'
 
 export function CanvasButton() {
-  const width = useEditor((s) => s.project.width)
-  const height = useEditor((s) => s.project.height)
+  const project = useEditor((s) => s.project)
+  const { width, height } = outputSize(project)
   const fps = useEditor((s) => s.project.fps)
   const [open, setOpen] = useState(false)
   const btn = useRef<HTMLButtonElement>(null)
@@ -83,7 +83,10 @@ function CanvasPanel({ anchor, onClose }: { anchor: RefObject<HTMLButtonElement 
       style={{ left: at.left, top: at.top, maxHeight: `calc(100vh - ${at.top + 8}px)` }}
     >
       <FormatRow />
+      <QualityRow />
+      <PreviewRow />
       <FpsRow />
+      <MatchVideo />
       <BackgroundRow />
       <MotionBlur />
     </div>,
@@ -101,11 +104,11 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function FormatRow() {
-  const width = useEditor((s) => s.project.width)
-  const height = useEditor((s) => s.project.height)
+  const project = useEditor((s) => s.project)
+  const { width, height } = outputSize(project)
   const setProject = useEditor((s) => s.setProject)
   const [custom, setCustom] = useState(false)
-  const preset = PROJECT_PRESETS.find((p) => p.width === width && p.height === height)
+  const preset = PROJECT_PRESETS.find((p) => p.width === project.width && p.height === project.height)
   const own = custom || !preset
   return (
     <Row label="Формат">
@@ -126,11 +129,11 @@ function FormatRow() {
           {own ? (
             <>
               <span data-canvas-w="">
-                <NumberField value={width} min={CANVAS_MIN} max={CANVAS_MAX} step={2} digits={0} onChange={(v) => setProject({ width: evenSide(v) })} />
+                <NumberField value={width} min={CANVAS_MIN} max={CANVAS_MAX} step={2} digits={0} onChange={(v) => setProject(customSize(project, v, height))} />
               </span>
               ×
               <span data-canvas-h="">
-                <NumberField value={height} min={CANVAS_MIN} max={CANVAS_MAX} step={2} digits={0} onChange={(v) => setProject({ height: evenSide(v) })} />
+                <NumberField value={height} min={CANVAS_MIN} max={CANVAS_MAX} step={2} digits={0} onChange={(v) => setProject(customSize(project, width, v))} />
               </span>
             </>
           ) : (
@@ -139,6 +142,67 @@ function FormatRow() {
         </div>
       </div>
     </Row>
+  )
+}
+
+function QualityRow() {
+  const quality = useEditor((s) => s.project.quality)
+  return (
+    <Row label="Качество">
+      <div data-canvas-quality="">
+        <Segmented
+          size="sm"
+          value={String(quality)}
+          onChange={(v) => useEditor.getState().setProject({ quality: Number(v) })}
+          options={QUALITY_OPTIONS.map((q) => ({ value: String(q.value), label: q.label }))}
+        />
+      </div>
+    </Row>
+  )
+}
+
+function PreviewRow() {
+  const quality = useEditor((s) => s.previewQuality)
+  return (
+    <Row label="Превью">
+      <div data-canvas-preview="">
+        <Segmented
+          size="sm"
+          value={String(quality)}
+          onChange={(v) => useEditor.setState({ previewQuality: Number(v) as 1 | 0.5 | 0.25 })}
+          options={[{ value: '1', label: 'Полное' }, { value: '0.5', label: '½' }, { value: '0.25', label: '¼' }]}
+        />
+      </div>
+    </Row>
+  )
+}
+
+function MatchVideo() {
+  const project = useEditor((s) => s.project)
+  const clips = useEditor((s) => s.clips)
+  const assets = useEditor((s) => s.assets)
+  const first = clips.find((c) => c.kind === 'video' && assets[c.assetId]?.kind === 'video')
+  const a = first?.kind === 'video' ? assets[first.assetId] : null
+  if (a?.kind !== 'video') return null
+  const size = outputSize(project)
+  const target = outputSize({ ...project, ...videoSize(a.width, a.height) })
+  const fps = Math.min(120, Math.max(1, Math.round(a.fps)))
+  if (size.width === target.width && size.height === target.height && project.fps === fps) return null
+  return (
+    <div className="pl-[68px]">
+      <button
+        type="button"
+        data-canvas-match=""
+        className="text-[12px] text-muted hover:text-fg"
+        title={`${target.width}×${target.height} · ${fps} к/с`}
+        onClick={() => {
+          useEditor.getState().setProject(videoSize(a.width, a.height))
+          changeFps(fps)
+        }}
+      >
+        Как у видео
+      </button>
+    </div>
   )
 }
 

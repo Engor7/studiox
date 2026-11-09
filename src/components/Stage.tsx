@@ -9,7 +9,7 @@ import { clearKeySelection, insertKeyOnCurve, writeProp } from '../lib/keys'
 import { buildPath, nearestPathFrame, type PathGeometry } from '../lib/path'
 import { playback } from '../lib/playback'
 import { ensureFonts } from '../lib/text'
-import { boxQuad, type ClipBox } from '../lib/project'
+import { boxQuad, outputSize, type ClipBox } from '../lib/project'
 import { renderTime } from '../lib/timecode'
 import { navOrbit, navPan, navZoom, setViewport } from '../lib/nav'
 import { isObject } from '../lib/props'
@@ -103,6 +103,8 @@ function spatialHit(b: ClipBox, pose: CamPose, size: { width: number; height: nu
 /** Холст проекта: все слои, выделение и перетаскивание мышью. */
 export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   const project = useEditor((s) => s.project)
+  const previewQuality = useEditor((s) => s.previewQuality)
+  const output = outputSize(project)
   const selection = useEditor((s) => s.selection)
   const hasClips = useEditor((s) => s.clips.length > 0)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -281,9 +283,9 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   useEffect(() => {
     if (!stage.w) return
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
-    // Рендер растёт вместе с масштабом, но не выше размера проекта
-    const W = Math.min(Math.round(size.width), Math.round(stage.w * dpr))
-    const next = { W, H: Math.round((W * size.height) / size.width), view: size }
+    // В камере предел — пиксели кадра, в свободном виде — прежний логический размер
+    const W = Math.max(1, Math.round(Math.min(free ? Math.round(size.width) : output.width, Math.round(stage.w * dpr)) * previewQuality))
+    const next = { W, H: Math.max(1, Math.round(W * (free ? size.height / size.width : output.height / output.width))), view: size }
     const cur = sizeRef.current
     const sameView = cur.view.width === size.width && cur.view.height === size.height
     if (sameView && cur.W === next.W && cur.H === next.H) return
@@ -299,7 +301,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     const id = setTimeout(apply, ZOOM_SETTLE)
     return () => clearTimeout(id)
     // Размер окна — по значению: объект новый на каждую отрисовку
-  }, [stage.w, stage.h, size.width, size.height])
+  }, [stage.w, stage.h, size.width, size.height, free, output.width, output.height, previewQuality])
 
   /** Пиксели проекта на экранный пиксель */
   const unit = stage.w ? size.width / stage.w : 1
@@ -766,7 +768,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
             <div className="text-[15px] font-semibold">Перетащи видео или картинки</div>
             <div className="text-[12px] text-muted">или нажми, чтобы выбрать файлы · каждый файл станет слоем</div>
             <div className="mt-2 flex items-center gap-1.5 text-[11px] text-dim">
-              <Film size={12} /> Холст {project.width}×{project.height}
+              <Film size={12} /> Холст {output.width}×{output.height}
             </div>
           </button>
         )}

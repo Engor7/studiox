@@ -29,9 +29,11 @@ export const MAX_SHUTTER = 1440
 export const MAX_TRAIL_FRAMES = 12
 
 export interface Project {
-  /** Размер холста, px */
+  /** Логический размер холста, единицы проекта */
   width: number
   height: number
+  /** Множитель разрешения кадра; значения слоёв остаются логическими */
+  quality: number
   fps: number
   /** Частоту ещё не выбирали руками: её задаст первое видео */
   fpsAuto: boolean

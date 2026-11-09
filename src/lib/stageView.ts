@@ -1,6 +1,8 @@
 /// Масштаб холста в виде «Камера»: только вид редактора. В историю и экспорт не попадает, кадр рендера не меняется.
 /// Кадр лежит в окне: у вписанного вокруг поля, увеличенный занимает окно до краёв и обрезается им, а не панелями.
 import { useEditor } from '../store/editor'
+import { outputSize } from './project'
+import type { Project } from './types'
 import { isObject } from './props'
 
 /** scale — экранные (CSS) пиксели на пиксель проекта, null — вписать; ox, oy — сдвиг центра кадра от центра окна. */
@@ -31,8 +33,9 @@ interface Size {
 
 const st = () => useEditor.getState()
 const dpr = () => window.devicePixelRatio || 1
+const quality = (p: Project = st().project) => outputSize(p).width / p.width
 /** Экранные пиксели на пиксель кадра → проценты */
-export const scalePercent = (scale: number) => scale * dpr()
+export const scalePercent = (scale: number, p: Project = st().project) => scale * dpr() / quality(p)
 
 let windowEl: HTMLElement | null = null
 export const setStageWindow = (el: HTMLElement | null) => {
@@ -79,7 +82,8 @@ function zoomTo(next: number, ax?: number, ay?: number) {
   // Окно меньше полей: кадра ещё нет
   if (!box.w || !box.h) return
   const d = dpr()
-  const k = Math.max(ZOOM_MIN / d, Math.min(ZOOM_MAX / d, next))
+  const q = quality()
+  const k = Math.max(ZOOM_MIN * q / d, Math.min(ZOOM_MAX * q / d, next))
   // Размеры кадра целые: опора считается по настоящим, иначе точка уезжает. Центр — без округления к пикселю экрана: при щипке ошибка копилась бы
   const p = s.project
   const cx = r.width / 2 + clampPan(v.ox, r.width, box.w)
@@ -105,11 +109,11 @@ export const zoomStageAt = (f: number, x: number, y: number) => zoomTo(currentSc
 export function zoomStageStep(dir: 1 | -1) {
   const pct = scalePercent(currentScale())
   const next = dir > 0 ? STOPS.find((p) => p > pct * 1.001) : [...STOPS].reverse().find((p) => p < pct * 0.999)
-  zoomTo((next ?? (dir > 0 ? ZOOM_MAX : ZOOM_MIN)) / dpr())
+  zoomTo((next ?? (dir > 0 ? ZOOM_MAX : ZOOM_MIN)) * quality() / dpr())
 }
 
 /** ⇧1: настоящие пиксели. */
-export const zoomStage100 = () => zoomTo(1 / dpr())
+export const zoomStage100 = () => zoomTo(quality() / dpr())
 
 /** ⌘0: вписать. */
 export const fitStage = () => set(FIT_VIEW)

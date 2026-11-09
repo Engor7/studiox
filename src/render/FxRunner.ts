@@ -212,7 +212,6 @@ interface Cached extends FxResult {
 
 /** Размер цели кратен этому: при анимации запаса цели не пересоздаются на каждом кадре. */
 const SIZE_STEP = 64
-const MAX_SIDE = 4096
 /** Цель, не нужная столько кадров, освобождается */
 const IDLE_FRAMES = 240
 
@@ -395,6 +394,7 @@ export class FxRunner {
       const half = (a: number, c: number) => Math.ceil((Math.ceil((Math.max(Math.abs(a), Math.abs(c)) + pad) * scale) + 1) / (SIZE_STEP / 2)) * (SIZE_STEP / 2)
       let hw = half(src.x0, src.x1)
       let hh = half(src.y0, src.y1)
+      const MAX_SIDE = Math.min(8192, this.three.capabilities.maxTextureSize)
       if (hw * 2 > MAX_SIDE || hh * 2 > MAX_SIDE) {
         scale *= Math.min(MAX_SIDE / (hw * 2), MAX_SIDE / (hh * 2))
         hw = Math.floor(MAX_SIDE / 2)

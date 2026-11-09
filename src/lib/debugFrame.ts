@@ -3,7 +3,7 @@
 import { FrameRenderer } from '../render/FrameRenderer'
 import { useEditor } from '../store/editor'
 import { frameAt } from './frames'
-import { srcTime } from './project'
+import { outputSize, srcTime } from './project'
 import { isVisibleAt } from './tree'
 import { playback } from './playback'
 import { renderTime } from './timecode'
@@ -47,7 +47,7 @@ export async function framePixels(n: number) {
   const until = performance.now() + 8000
   while (!videosReady(t) && performance.now() < until) await new Promise((r) => setTimeout(r, 20))
   const s = useEditor.getState()
-  const { width: W, height: H } = s.project
+  const { width: W, height: H } = outputSize(s.project)
   const comp = renderer(W, H)
   comp.render({ project: s.project, clips: s.clips, assets: s.assets, subjects: s.subjects, time: t, W, H, video: (c) => playback.source(c) })
   const gl = comp.gl
