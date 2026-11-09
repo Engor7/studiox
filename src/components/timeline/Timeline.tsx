@@ -1136,6 +1136,14 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
 
   const floatingOf = (r: DisplayRow) => floating.find((f) => r.track === f.id || isInsideBlock(r, f.id))
 
+  // Поднятый за блок клип въезжает в соседнюю строку: строка, из которой он едет, лежит над той, куда въезжает.
+  // Одинаковый уровень у всех поднятых строк обрезал клипы следующей поднятой строкой
+  const liftZ = new Map<string, number>()
+  if (moveViz) {
+    const rows = ordered.filter((r) => r.kind === 'track' && r.row.clips.some((c) => moveViz.ids.includes(c.id))).sort((a, b) => a.top - b.top)
+    rows.forEach((r, i) => liftZ.set(r.key, 25 + (moveViz.dy > 0 ? rows.length - 1 - i : i)))
+  }
+
   /** Плавно расходятся только оставшиеся строки; поднятая стопка следует за мышью. */
   const rowStyle = (r: DisplayRow) => {
     const lifted = floatingOf(r)
@@ -1145,7 +1153,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
       height: r.height,
       transform: `translate3d(0, ${y}px, 0)`,
       transition: lifted || !floating.length ? 'none' : EASE,
-      zIndex: lifted ? 20 : moveViz && r.kind === 'track' && r.row.clips.some((c) => moveViz.ids.includes(c.id)) ? 25 : 1,
+      zIndex: lifted ? 20 : (liftZ.get(r.key) ?? 1),
     }
   }
 
@@ -1355,9 +1363,10 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                     />
                   </div>
                 )}
+                {/* Строки со своими уровнями живут внутри: плейхед и линейка всегда над ними */}
                 {!graphOpen && <div
                   ref={tracksRef}
-                  className="relative"
+                  className="relative isolate"
                   style={{ height: L.total }}
                   onPointerDownCapture={onTracksDownCapture}
                   onContextMenuCapture={onTracksMenuCapture}

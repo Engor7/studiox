@@ -87,7 +87,7 @@ export function PlayheadLine({ pps, frameW, scrollRef, viewW }: { pps: number; f
   return (
     <>
       {frameW >= 6 && <div className="pointer-events-none absolute top-0 bottom-0 z-[4] bg-fg/[0.06]" style={{ left: T_PAD + frameStart(time, fps) * pps, width: frameW }} />}
-      <div className="pointer-events-none absolute top-0 bottom-0 z-10 -ml-px w-0.5 bg-fg" style={{ left: T_PAD + time * pps }} />
+      <div data-playhead="" className="pointer-events-none absolute top-0 bottom-0 z-10 -ml-px w-0.5 bg-fg" style={{ left: T_PAD + time * pps }} />
     </>
   )
 }

@@ -223,6 +223,77 @@ await select(['c4'])
   ok(bg.includes('var(--color-panel)'), `поднятый клип с непрозрачной подложкой: ${bg.slice(0, 60)}`)
 }
 
+// Пять клипов на соседних строках вниз на полстроки (снимок пользователя 21:28): ни один не обрезан следующей поднятой строкой,
+// линия плейхеда видна поверх поднятых строк и за блок, и за название
+const brightAt = async (x, y) => {
+  const png = await page.screenshot({ clip: { x: x - 0.5, y: y - 0.5, width: 1, height: 1 } })
+  return ev(async (b64) => {
+    const img = new Image()
+    img.src = `data:image/png;base64,${b64}`
+    await img.decode()
+    const cv = document.createElement('canvas')
+    cv.width = img.width
+    cv.height = img.height
+    const g = cv.getContext('2d')
+    g.drawImage(img, 0, 0)
+    const d = g.getImageData(Math.floor(img.width / 2), Math.floor(img.height / 2), 1, 1).data
+    return Math.min(d[0], d[1], d[2])
+  }, png.toString('base64'))
+}
+const tall = async (h) => {
+  await ev((h) => (h ? localStorage.setItem('studiox-timeline-h', h) : localStorage.removeItem('studiox-timeline-h')), h)
+  await page.reload()
+  await page.waitForFunction(() => !!window.__editor && !!window.__frame)
+  await page.waitForTimeout(500)
+}
+// Все строки на виду: иначе нижний клип уходит под полосу прокрутки и проверять нечего
+await tall('600')
+for (const [left, up] of [[false, false], [false, true], [true, false]]) {
+  // Пустой таймлайн, затем строки: порядок в документе — сверху вниз, как на экране
+  await ev(() => window.__editor.setState({ clips: [] }))
+  await settle()
+  await scene(6)
+  await ev(() => {
+    const S = window.__editor
+    S.setState({ clips: S.getState().clips.map((c, i) => (c.kind === 'group' ? c : { ...c, start: 0.5 + i * 0.6, duration: 3 })), selection: ['c1', 'c2', 'c3', 'c4', 'c5'], zoom: 120 })
+    window.__playback.seek(2.2)
+  })
+  await settle()
+  // Строки переставили: порядок в документе прежний, на экране обратный. Вниз клип въезжает в строку, которая позже
+  // в документе, вверх — после перестановки тоже; у старого кода с одинаковым уровнем она его и закрывала
+  if (up) {
+    await ev(() => {
+      const S = window.__editor
+      S.setState({ clips: window.__tracks.normalize(S.getState().clips, ['tg', 't5', 't4', 't3', 't2', 't1', 't0']) })
+    })
+    await settle()
+  }
+  const ys = {}
+  for (const id of ['c1', 'c2', 'c3', 'c4', 'c5']) ys[id] = (await block(id).boundingBox()).y
+  const byY = Object.keys(ys).sort((a, b) => ys[a] - ys[b])
+  // За блок — у правого конца: подсказка у мыши не закрывает плейхед
+  const p = left ? await point(up ? byY[4] : byY[0], true) : await block(up ? byY[4] : byY[0]).boundingBox().then((b) => ({ x: b.x + b.width - 20, y: b.y + b.height / 2 }))
+  await page.mouse.move(p.x, p.y)
+  await page.mouse.down()
+  // На 0,8 строки: указатель уже в соседней строке, появляется цель «новая дорожка» и клипы едут по вертикали
+  await page.mouse.move(p.x, p.y + ROW * (up ? -0.8 : 0.8), { steps: 6 })
+  await page.waitForTimeout(260)
+  const line = await page.locator('[data-playhead]').boundingBox()
+  const dy = left ? 1 : await ev(() => document.querySelector('[data-clip="c3"]').style.transform)
+  const rows = []
+  for (const id of up ? byY.slice(1) : byY.slice(0, 4)) {
+    const b = await block(id).boundingBox()
+    // Край блока уже в соседней строке (вниз — нижний, вверх — верхний): сверху должен быть сам клип
+    const own = await ev(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-clip]')?.dataset.clip, { x: b.x + Math.min(b.width - 6, 30), y: b.y + b.height * (up ? 0.15 : 0.85) })
+    rows.push([id, own, await brightAt(line.x + line.width / 2, b.y + b.height / 2)])
+  }
+  await page.mouse.up()
+  await settle()
+  if (!left) ok(dy !== 0 && rows.every(([id, own]) => own === id), `за блок ${up ? 'вверх' : 'вниз'}: край каждого поднятого клипа виден (${dy}): ${rows.map(([id, own]) => `${id}→${own}`).join(' ')}`)
+  ok(rows.every(([, , v]) => v > 200), `за ${left ? 'название' : 'блок'} ${up ? 'вверх' : 'вниз'}: плейхед поверх поднятых строк, яркость ${rows.map(([, , v]) => v).join('/')}`)
+}
+await tall(null)
+
 section('Двойной клик и переименование')
 await scene()
 await ev(() => window.__groups.moveIntoGroup(['c0'], 'g'))
