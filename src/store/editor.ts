@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { ExportProgress, ExportResult } from '../lib/exporter'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { MODELS, type ModelId } from '../lib/models'
 import type { SpaceView } from '../lib/space'
@@ -18,6 +19,9 @@ export interface ExportState {
   error: string | null
   url: string | null
   fileName: string | null
+  detail?: ExportProgress | null
+  result?: Omit<ExportResult, 'blob'> | null
+  inMemory?: boolean
 }
 
 export interface ModelLoad {

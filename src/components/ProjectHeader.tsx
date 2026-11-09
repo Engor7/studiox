@@ -44,6 +44,8 @@ export function ProjectTitle() {
   const name = useEditor((s) => s.projectName)
   const folder = useEditor((s) => s.projectFolder)
   const dirty = useEditor(hasUnsaved)
+  const exporting = useEditor((s) => s.exportState.status === 'running')
+  const progress = useEditor((s) => s.exportState.progress)
   const [draft, setDraft] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
 
@@ -53,8 +55,8 @@ export function ProjectTitle() {
   }, [draft === null])
 
   useEffect(() => {
-    document.title = `${dirty ? '● ' : ''}${name} — StudioX`
-  }, [name, dirty])
+    document.title = exporting ? `${Math.floor(progress * 100)}% · Экспорт` : `${dirty ? '● ' : ''}${name} — StudioX`
+  }, [name, dirty, exporting, progress])
 
   const commit = () => {
     const next = draft?.trim()

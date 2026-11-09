@@ -23,6 +23,8 @@ export interface Scene {
   W: number
   H: number
   video: (clip: VideoClip) => SceneVideo | null
+  /** Экспорт до 2K: собрать вдвое крупнее, усреднить до вывода */
+  supersample?: boolean
   /** Вид редактора. Не задан — кадр, как в экспорте */
   view?: SpaceView
   /** Размер окна свободного вида в пикселях проекта: оно шире кадра */

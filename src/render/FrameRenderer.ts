@@ -744,8 +744,10 @@ export class FrameRenderer {
   render(sc: Scene): ClipBox[] {
     const gl = this.gl
     if (gl.isContextLost()) return []
+    const outputW = sc.W, outputH = sc.H
+    if (sc.supersample) sc = { ...sc, W: outputW * 2, H: outputH * 2 }
     const { W, H, project: p } = sc
-    if (W !== this.W || H !== this.H) this.resize(W, H)
+    if (W !== this.W || H !== this.H || this.canvas.width !== outputW || this.canvas.height !== outputH) this.resize(W, H, outputW, outputH)
     this.stats.frames++
     const editing = !!sc.view && sc.view.mode !== 'frame'
     const size = editing ? (sc.viewSize ?? p) : p
@@ -884,10 +886,10 @@ export class FrameRenderer {
     return collectBoxes(tree, draws, pose, size, batches)
   }
 
-  private resize(W: number, H: number) {
+  private resize(W: number, H: number, outputW: number, outputH: number) {
     this.W = W
     this.H = H
-    this.three.setSize(W, H, false)
+    this.three.setSize(outputW, outputH, false)
     this.cam.left = 0
     this.cam.right = W
     // y = 0 попадает на строку 0 цели: цели хранятся сверху вниз
