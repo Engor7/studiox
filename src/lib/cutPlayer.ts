@@ -1,17 +1,17 @@
 /// Плеер окна «Вырезать объект»: один исходник, только в пределах слоя.
 import { useEditor } from '../store/editor'
 import { frameAt, seekTime } from './frames'
-import { clipFrameRange } from './project'
-import type { VideoAsset, VideoClip } from './types'
+import { canCut, clipFrameRange } from './project'
+import type { CutClip } from './types'
 
 const st = () => useEditor.getState()
 
 export function cutContext() {
   const s = st()
-  const clip = s.clips.find((c): c is VideoClip => c.id === s.cut.clipId && c.kind === 'video')
-  const asset = clip ? (s.assets[clip.assetId] as VideoAsset | undefined) : undefined
-  if (!clip || !asset) return null
-  const [f0, f1] = clipFrameRange(clip, asset)
+  const clip = s.clips.find((c): c is CutClip => c.id === s.cut.clipId && canCut(c))
+  const asset = clip ? s.assets[clip.assetId] : undefined
+  if (!clip || !asset || asset.kind === 'missing') return null
+  const [f0, f1] = clip.kind === 'video' && asset.kind === 'video' ? clipFrameRange(clip, asset) : [0, 0]
   return { clip, asset, f0, f1 }
 }
 
@@ -29,7 +29,7 @@ export const cutPlayer = {
   toggle() {
     const el = this.el
     const c = cutContext()
-    if (!el || !c) return
+    if (!el || !c || c.asset.kind !== 'video') return
     if (el.paused) {
       const f = frameAt(c.asset.frameTimes, el.currentTime)
       if (f >= c.f1 || f < c.f0) this.seekFrame(c.f0)
@@ -44,7 +44,7 @@ export const cutPlayer = {
   seekFrame(f: number) {
     const el = this.el
     const c = cutContext()
-    if (!el || !c) return
+    if (!el || !c || c.asset.kind !== 'video') return
     const k = Math.min(c.f1, Math.max(c.f0, f))
     const t = seekTime(c.asset.frameTimes, k, c.asset.fps)
     // Плейхед и кадр из кэша — сразу, точный кадр оригинала подтянется, когда найдётся
@@ -56,19 +56,19 @@ export const cutPlayer = {
 
   seek(srcT: number) {
     const c = cutContext()
-    if (!c) return
+    if (!c || c.asset.kind !== 'video') return
     this.seekFrame(frameAt(c.asset.frameTimes, srcT))
   },
 
   step(dir: number) {
     const c = cutContext()
-    if (!c) return
+    if (!c || c.asset.kind !== 'video') return
     this.pause()
     this.seekFrame(frameAt(c.asset.frameTimes, st().cut.srcTime) + dir)
   },
 
   frame() {
     const c = cutContext()
-    return c ? Math.min(c.f1, Math.max(c.f0, frameAt(c.asset.frameTimes, st().cut.srcTime))) : 0
+    return c?.asset.kind === 'video' ? Math.min(c.f1, Math.max(c.f0, frameAt(c.asset.frameTimes, st().cut.srcTime))) : 0
   },
 }

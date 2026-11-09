@@ -36,7 +36,7 @@ import {
   undoPrompt,
   updateSubject,
 } from '../../lib/engine'
-import type { Subject, SubjectRuntime, VideoClip } from '../../lib/types'
+import type { Subject, SubjectRuntime, CutClip } from '../../lib/types'
 import { EdgesPanel } from '../panels/EdgesPanel'
 import { Button, Dots, ProgressBar, Section, Segmented, Slider, Toggle, cx } from '../ui/controls'
 
@@ -55,7 +55,7 @@ function statusText(s: Subject, rt: SubjectRuntime) {
 }
 
 /** Правая колонка окна «Вырезать объект». */
-export function CutPanel({ clip }: { clip: VideoClip }) {
+export function CutPanel({ clip }: { clip: CutClip }) {
   const allSubjects = useEditor((s) => s.subjects)
   const runtime = useEditor((s) => s.runtime)
   const selectedId = useEditor((s) => s.cut.subjectId)
@@ -145,7 +145,7 @@ export function CutPanel({ clip }: { clip: VideoClip }) {
             </div>
           </>
         )}
-        {selected && <SubjectEditor key={selected.id} s={selected} />}
+        {selected && <SubjectEditor key={selected.id} s={selected} still={clip.kind === 'image'} />}
       </Section>
       {clip.cutout && <EdgesPanel matte={clip.cutout.matte} onChange={(matte) => updateClip(clip.id, { cutout: { ...clip.cutout!, matte } })} />}
       <div className="p-4">
@@ -155,7 +155,7 @@ export function CutPanel({ clip }: { clip: VideoClip }) {
   )
 }
 
-function SubjectEditor({ s }: { s: Subject }) {
+function SubjectEditor({ s, still }: { s: Subject; still: boolean }) {
   const rt = useEditor((x) => x.runtime[s.id] ?? IDLE_RUNTIME)
   const editing = useEditor((x) => x.cut.editing)
   const tool = useEditor((x) => x.cut.tool)
@@ -263,7 +263,7 @@ function SubjectEditor({ s }: { s: Subject }) {
                 <Square size={12} fill="currentColor" /> Стоп
               </Button>
             </div>
-          ) : (
+          ) : !still && (
             <Button
               variant="primary"
               className="w-full"
@@ -284,16 +284,16 @@ function SubjectEditor({ s }: { s: Subject }) {
             </Button>
           )}
           {rt.phase === 'error' && rt.error && <p className="rounded-lg bg-accent-soft p-2 text-[11.5px] text-accent">{rt.error}</p>}
-          <p className="text-[10.5px] leading-snug text-dim">
+          {!still && <p className="text-[10.5px] leading-snug text-dim">
             Ошибка на каком-то кадре — встань на него и добавь точку: пересчитается только часть дальше.
-          </p>
+          </p>}
 
           <div className="space-y-2 border-t border-line pt-3">
             <Toggle
               checked={s.detail}
               onChange={(detail) => updateSubject(s.id, { detail })}
               label="Детали краёв (волосы)"
-              hint={`После отслеживания сеть ${MODELS[useEditor.getState().matting].name} уточняет контур. ~1 с на кадр.`}
+              hint={`${still ? 'При применении' : 'После отслеживания'} сеть ${MODELS[useEditor.getState().matting].name} уточняет контур. ~1 с на кадр.`}
             />
             {s.detail && (
               <Slider

@@ -6,7 +6,7 @@ import { clampToWindow, evalProp, visibleKeys } from '../../lib/anim'
 import { filmstrip } from '../../lib/filmstrip'
 import { frameAt } from '../../lib/frames'
 import { writePropAtFrame } from '../../lib/keys'
-import { VOLUME_MAX, clipLabel, hasSource, volumeProp } from '../../lib/project'
+import { VOLUME_MAX, canCut, clipLabel, hasSource, volumeProp } from '../../lib/project'
 import { formatTC } from '../../lib/timecode'
 import { waveLevel, waveforms } from '../../lib/waveform'
 import type { Asset, Clip, Prop, SourceClip } from '../../lib/types'
@@ -85,7 +85,7 @@ export function ClipBlock({
   onTip: (text: string | null, x: number, y: number) => void
 }) {
   const color = KIND_COLOR[c.kind]
-  const applied = c.kind === 'video' && c.cutout?.applied
+  const applied = canCut(c) && c.cutout?.applied
   const locked = c.locked
   const handle = Math.max(3, Math.min(8, width / 4))
   const showDur = width > 120

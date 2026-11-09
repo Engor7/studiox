@@ -257,7 +257,10 @@ export type SourceClip = VideoClip | AudioClip
 export interface ImageClip extends ClipCommon {
   kind: 'image'
   assetId: string
+  cutout: Cutout | null
 }
+
+export type CutClip = VideoClip | ImageClip
 
 export interface TextClip extends ClipCommon {
   kind: 'text'

@@ -11,6 +11,7 @@ import {
   type AudioClip,
   type Clip,
   type ClipCommon,
+  type CutClip,
   type MissingAsset,
   type GroupClip,
   type ImageAsset,
@@ -26,6 +27,8 @@ import {
   type VideoAsset,
   type VideoClip,
 } from './types'
+
+export const canCut = (c: Clip): c is CutClip => c.kind === 'video' || c.kind === 'image'
 
 export const DEFAULT_PROJECT_NAME = 'Без названия'
 
@@ -219,7 +222,7 @@ type KindFields = { [K in Clip['kind']]: Omit<Extract<Clip, { kind: K }>, keyof 
 const KIND_FIELDS: KindFields = {
   video: { srcIn: 0, muted: false, noAudio: false, cutout: null },
   audio: { srcIn: 0, muted: false },
-  image: {},
+  image: { cutout: null },
   text: { text: 'ТЕКСТ', fontFamily: 'Montserrat', fontWeight: 900, italic: false, align: 'center', uppercase: true },
   shape: {},
   group: { muted: false },
@@ -269,6 +272,7 @@ export function newImageClip(project: Project, asset: ImageAsset, start: number,
     ...common,
     id: newId('i'),
     kind: 'image',
+    ...KIND_FIELDS.image,
     name: asset.name.replace(/\.[^.]+$/, ''),
     assetId: asset.id,
     start,

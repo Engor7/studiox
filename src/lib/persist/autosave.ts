@@ -300,8 +300,9 @@ async function reviveMasks(subjects: Subject[], assets: Record<string, Asset>) {
       const a = assets[s.assetId]
       // У потерянного файла сетка масок та же: маски пригодятся, когда файл вернётся
       const grid = a?.kind === 'missing' ? a.meta : a
-      if (grid?.kind !== 'video') return
-      masks.register(s.id, grid.maskW, grid.maskH)
+      if (!grid) return
+      const dims = grid.kind === 'video' ? grid : maskGrid(grid.width, grid.height)
+      masks.register(s.id, dims.maskW, dims.maskH)
       for (const layer of LAYERS) {
         const { frames, records } = await disk.readMasks(s.id, layer)
         for (const [f, d] of frames) masks.set(s.id, f, layer, d)

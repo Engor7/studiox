@@ -6,7 +6,7 @@ import { graphData, graphPropColor } from '../../lib/graph'
 import { toggleTool3d } from '../../lib/edit'
 import { toggleExpanded, toggleSection } from '../../lib/keys'
 import { isObject } from '../../lib/props'
-import { clipLabel, hasSound, hasSource } from '../../lib/project'
+import { canCut, clipLabel, hasSound, hasSource } from '../../lib/project'
 import type { TrackRow } from '../../lib/tracks'
 import { descendants, effectiveHidden, effectiveLocked, effectiveMuted, withDescendants } from '../../lib/tree'
 import type { Clip, GroupClip, SourceClip } from '../../lib/types'
@@ -89,7 +89,7 @@ export function TrackLabel({
   const ownHidden = row.clips.every((c) => c.hidden)
   const allLocked = row.clips.every((c) => effectiveLocked(clips, c))
   const ownLocked = row.clips.every((c) => c.locked)
-  const cutApplied = row.clips.some((c) => c.kind === 'video' && c.cutout?.applied)
+  const cutApplied = row.clips.some((c) => canCut(c) && c.cutout?.applied)
   // Звук есть у самой строки или внутри группы
   const groups = row.clips.filter((c) => c.kind === 'group')
   const inner = groups.flatMap((g) => descendants(clips, g.id))

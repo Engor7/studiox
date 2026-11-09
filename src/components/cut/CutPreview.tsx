@@ -6,7 +6,7 @@ import { frameAt } from '../../lib/frames'
 import { cutContext, cutPlayer } from '../../lib/cutPlayer'
 import { thumbs } from '../../lib/thumbs'
 import { addPoint, addPoints, removePoint, setBox } from '../../lib/engine'
-import { DEFAULT_MATTE, type PromptBox, type PromptPoint, type Subject, type VideoAsset, type VideoClip } from '../../lib/types'
+import { DEFAULT_MATTE, type PromptBox, type PromptPoint, type Subject, type VideoAsset, type ImageAsset, type CutClip } from '../../lib/types'
 
 function hexToRgb(hex: string): [number, number, number] {
   const n = parseInt(hex.replace('#', ''), 16)
@@ -36,7 +36,7 @@ function paintMask(mask: Uint8Array, w: number, h: number, color: string, fill: 
 }
 
 /** Превью исходника в окне выреза: режимы маски + подсказки нейросети кликами. */
-export function CutPreview({ clip, asset }: { clip: VideoClip; asset: VideoAsset }) {
+export function CutPreview({ clip, asset }: { clip: CutClip; asset: VideoAsset | ImageAsset }) {
   const cut = useEditor((s) => s.cut)
   const allSubjects = useEditor((s) => s.subjects)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -52,7 +52,7 @@ export function CutPreview({ clip, asset }: { clip: VideoClip; asset: VideoAsset
 
   useEffect(() => {
     const canvas = canvasRef.current!
-    const v = videoRef.current!
+    const v = videoRef.current
     const overlay = overlayRef.current!
     const renderer = new Renderer(canvas)
     const ovCtx = overlay.getContext('2d')!
@@ -61,7 +61,7 @@ export function CutPreview({ clip, asset }: { clip: VideoClip; asset: VideoAsset
     let ovImage: ImageData | null = null
     let ovKey = ''
     let srcKey = 0
-    let hasFrame = false
+    let hasFrame = asset.kind === 'image'
     let mediaTime = 0
     let raf = 0
     cutPlayer.attach(v)
@@ -71,10 +71,10 @@ export function CutPreview({ clip, asset }: { clip: VideoClip; asset: VideoAsset
       raf = 0
       const c = cutContext()
       if (!c || !hasFrame) return
-      if (src === v && v.readyState < 2) return
+      if (v && src === v && v.readyState < 2) return
       const s = useEditor.getState()
       const subjects = s.subjects.filter((x) => x.clipId === c.clip.id)
-      const frame = Math.min(c.f1, Math.max(c.f0, frameAt(c.asset.frameTimes, mediaTime)))
+      const frame = c.asset.kind === 'video' ? Math.min(c.f1, Math.max(c.f0, frameAt(c.asset.frameTimes, mediaTime))) : 0
       const getMask = (i: number) => masks.union(subjects, i)
       const { W, H } = sizeRef.current
       renderer.render({
@@ -136,7 +136,7 @@ export function CutPreview({ clip, asset }: { clip: VideoClip; asset: VideoAsset
     let thumbFrame: number | null = null
     const showThumb = () => {
       const c = cutContext()
-      if (thumbFrame === null || !c || !v.seeking) return
+      if (thumbFrame === null || !c || c.asset.kind !== 'video' || !v?.seeking) return
       thumbs.focus(c.asset.id, thumbFrame)
       const exact = thumbs.get(c.asset.id, thumbFrame)
       const near = exact ? { frame: thumbFrame, bmp: exact } : thumbs.nearest(c.asset.id, thumbFrame, 12)
@@ -160,15 +160,16 @@ export function CutPreview({ clip, asset }: { clip: VideoClip; asset: VideoAsset
       useEditor.getState().setCut({ srcTime: meta.mediaTime })
       // Воспроизведение — по кругу в пределах слоя
       const c = cutContext()
-      if (c && !v.paused && frameAt(c.asset.frameTimes, meta.mediaTime) >= c.f1) cutPlayer.seekFrame(c.f0)
-      handle = v.requestVideoFrameCallback(onFrame)
+      if (c?.asset.kind === 'video' && v && !v.paused && frameAt(c.asset.frameTimes, meta.mediaTime) >= c.f1) cutPlayer.seekFrame(c.f0)
+      handle = v?.requestVideoFrameCallback(onFrame) ?? 0
     }
-    handle = v.requestVideoFrameCallback(onFrame)
+    handle = v?.requestVideoFrameCallback(onFrame) ?? 0
     const onLoaded = () => {
       cutPlayer.seek(useEditor.getState().cut.srcTime)
-      newFrame(v.currentTime)
+      if (v) newFrame(v.currentTime)
     }
     const onSeeked = () => {
+      if (!v) return
       // Пока искали кадр, плейхед утащили дальше — сразу ищем следующий
       if (cutPlayer.pending !== null) {
         const next = cutPlayer.pending
@@ -181,23 +182,27 @@ export function CutPreview({ clip, asset }: { clip: VideoClip; asset: VideoAsset
       if (v.paused) newFrame(v.currentTime)
       useEditor.getState().setCut({ srcTime: v.currentTime })
     }
-    v.addEventListener('loadeddata', onLoaded)
-    v.addEventListener('seeked', onSeeked)
+    v?.addEventListener('loadeddata', onLoaded)
+    v?.addEventListener('seeked', onSeeked)
     const unsub = useEditor.subscribe((s, prev) => {
       if (s.maskVersion !== prev.maskVersion || s.subjects !== prev.subjects || s.clips !== prev.clips || s.cut.view !== prev.cut.view || s.cut.subjectId !== prev.cut.subjectId || s.cut.editing !== prev.cut.editing) request()
     })
+    if (asset.kind === 'image') {
+      srcKey++
+      render(asset.bitmap)
+    }
     return () => {
       cancelAnimationFrame(raf)
-      v.cancelVideoFrameCallback(handle)
-      v.removeEventListener('loadeddata', onLoaded)
-      v.removeEventListener('seeked', onSeeked)
+      v?.cancelVideoFrameCallback(handle)
+      v?.removeEventListener('loadeddata', onLoaded)
+      v?.removeEventListener('seeked', onSeeked)
       unsub()
       offThumbs()
       cutPlayer.onSeek = null
       cutPlayer.attach(null)
       renderer.dispose()
     }
-  }, [asset.url])
+  }, [asset])
 
   useEffect(() => {
     const el = wrapRef.current!
@@ -330,11 +335,12 @@ export function CutPreview({ clip, asset }: { clip: VideoClip; asset: VideoAsset
   return (
     <div ref={wrapRef} className="relative flex min-h-0 flex-1 items-center justify-center">
       <div className="relative overflow-hidden rounded-lg bg-black ring-1 ring-line" style={{ width: stage.w, height: stage.h }}>
-        <video ref={videoRef} src={asset.url} className="absolute inset-0 h-full w-full opacity-0" playsInline muted preload="auto" />
+        {asset.kind === 'video' && <video ref={videoRef} src={asset.url} className="absolute inset-0 h-full w-full opacity-0" playsInline muted preload="auto" />}
         <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
         <canvas ref={overlayRef} className="pointer-events-none absolute inset-0 h-full w-full" />
         <div
           className="absolute inset-0 touch-none select-none"
+          data-cut-preview
           style={{ cursor }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}

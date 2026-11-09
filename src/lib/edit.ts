@@ -1,7 +1,7 @@
 /// Действия над проектом, затрагивающие сразу несколько систем (слои, медиа, объекты выреза).
 import { notify, useEditor } from '../store/editor'
 import { probeVideo } from './media'
-import { audible, clipDefaults, clipEnd, cloneClip, hasSound, hasSource, newCutout, newId, newImageClip, newVideoClip } from './project'
+import { audible, canCut, clipDefaults, clipEnd, cloneClip, hasSound, hasSource, newCutout, newId, newImageClip, newVideoClip } from './project'
 import { commitClip, copySubjects, createSubject, moveSubjects, registerAsset, removeClipSubjects, removeSubject, syncClipSubjects, trackSubject, warmTracker } from './engine'
 import { copyMedia } from './persist/autosave'
 import { playback } from './playback'
@@ -16,7 +16,7 @@ import { valueAt } from './anim'
 import { captureFrame } from './stillFrame'
 import { shiftAfter, splitClip } from './cuts'
 import { checkpoint } from './history'
-import type { Clip, ImageAsset, ImageClip, VideoClip } from './types'
+import type { Clip, CutClip, ImageAsset, ImageClip, VideoClip } from './types'
 
 const st = () => useEditor.getState()
 
@@ -51,7 +51,7 @@ export async function freezeFrame(clipId: string, mode: 'cut' | 'copy') {
     }
     const image: ImageAsset = { kind: 'image', id: newId('a'), file, name: file.name, bitmap, width: bitmap.width, height: bitmap.height }
     const inherited = Object.fromEntries(Object.keys(clipDefaults('image')).map((k) => [k, clip[k as keyof VideoClip]])) as Partial<ImageClip>
-    const layer = newImageClip(s.project, image, t, { ...inherited, name: file.name.replace(/\.png$/, ''), start: t, duration: 3, animIn: 0 })
+    const layer = newImageClip(s.project, image, t, { ...inherited, name: file.name.replace(/\.png$/, ''), start: t, duration: 3, animIn: 0, cutout: null })
     for (const path of Object.keys(clip.props)) {
       if (path in layer.props || path.startsWith('fx:')) layer.props[path] = { v: structuredClone(valueAt(clip, path, renderTime(t, fps), fps)), keys: [] }
     }
@@ -150,7 +150,7 @@ export function removeClip(id: string) {
   const ids = new Set(list.map((c) => c.id))
   for (const c of list) {
     if (st().cut.clipId === c.id) closeCutout()
-    if (c.kind === 'video') removeClipSubjects(c.id)
+    if (canCut(c)) removeClipSubjects(c.id)
   }
   useEditor.setState((s) => ({ clips: s.clips.filter((c) => !ids.has(c.id)), selection: s.selection.some((x) => ids.has(x)) ? s.selection.filter((x) => !ids.has(x)) : s.selection }))
   playback.syncClips()
@@ -180,7 +180,7 @@ export function duplicateClip(id: string, say = true): string | null {
     const copy = cloneClip<Clip>(src, { name })
     st().select(id)
     st().addClip(copy)
-    if (src.kind === 'video' && src.cutout) copySubjects(id, copy.id)
+    if (canCut(src) && src.cutout) copySubjects(id, copy.id)
     muteIfOverlaps(copy.id, say)
     playback.syncClips()
     return copy.id
@@ -191,7 +191,7 @@ export function duplicateClip(id: string, say = true): string | null {
   const { clips: list, ids } = cloneTree(s.clips, src, { track, name })
   const rank = siblingRows(s.clips, src.track).flatMap((r) => (r.id === src.track ? [r.id, track] : [r.id]))
   useEditor.setState({ clips: normalize([...s.clips, ...list], rank), selection: [ids.get(id)!], keySelection: new Set() })
-  for (const c of withDescendants(s.clips, src)) if (c.kind === 'video' && c.cutout) copySubjects(c.id, ids.get(c.id)!)
+  for (const c of withDescendants(s.clips, src)) if (canCut(c) && c.cutout) copySubjects(c.id, ids.get(c.id)!)
   playback.syncClips()
   return ids.get(id)!
 }
@@ -199,9 +199,9 @@ export function duplicateClip(id: string, say = true): string | null {
 // ---------------- окно «Вырезать объект» ----------------
 
 export function openCutout(clipId: string) {
-  const clip = st().clips.find((c): c is VideoClip => c.id === clipId && c.kind === 'video')
+  const clip = st().clips.find((c): c is CutClip => c.id === clipId && canCut(c))
   if (!clip) return
-  if (st().assets[clip.assetId]?.kind !== 'video') {
+  if (st().assets[clip.assetId]?.kind !== clip.kind) {
     notify('Файл этого слоя не найден: вырезать не из чего')
     return
   }
@@ -218,7 +218,7 @@ export function openCutout(clipId: string) {
     editing: subjects.length === 0,
     tool: 'add',
     view: 'overlay',
-    srcTime: inside ? clip.srcIn + (t - clip.start) : clip.srcIn,
+    srcTime: clip.kind === 'image' ? 0 : inside ? clip.srcIn + (t - clip.start) : clip.srcIn,
   })
   // Первый объект сразу — можно кликать по человеку без лишних шагов
   if (subjects.length === 0) createSubject(clipId, 'tracked')
@@ -227,7 +227,7 @@ export function openCutout(clipId: string) {
 export function closeCutout() {
   const { clipId } = st().cut
   if (clipId) {
-    const clip = st().clips.find((c): c is VideoClip => c.id === clipId && c.kind === 'video')
+    const clip = st().clips.find((c): c is CutClip => c.id === clipId && canCut(c))
     const hasSubjects = st().subjects.some((s) => s.clipId === clipId)
     // Пустой неприменённый вырез не храним
     if (clip?.cutout && !clip.cutout.applied && !hasSubjects) st().updateClip(clipId, { cutout: null })
@@ -241,17 +241,17 @@ export function closeCutout() {
  */
 export function applyCutout(mode: 'apply' | 'layer') {
   const { clipId } = st().cut
-  const clip = st().clips.find((c): c is VideoClip => c.id === clipId && c.kind === 'video')
+  const clip = st().clips.find((c): c is CutClip => c.id === clipId && canCut(c))
   if (!clip || !clip.cutout) return
   let layerId = clip.id
   if (mode === 'apply') {
     st().updateClip(clip.id, { cutout: { ...clip.cutout, applied: true } })
   } else {
-    layerId = newId('v')
-    const layer: VideoClip = cloneClip(clip, {
+    layerId = newId(clip.kind[0])
+    const layer = cloneClip<CutClip>(clip, {
       id: layerId,
       name: `${clip.name} · вырез`,
-      muted: true,
+      ...(clip.kind === 'video' ? { muted: true } : {}),
       cutout: { ...clip.cutout, applied: true },
     })
     st().select(clip.id)
@@ -267,7 +267,7 @@ export function applyCutout(mode: 'apply' | 'layer') {
 
 /** Вернуть фон слою. Объекты и маски остаются — вырез можно снова применить. */
 export function restoreBackground(clipId: string) {
-  const clip = st().clips.find((c): c is VideoClip => c.id === clipId && c.kind === 'video')
+  const clip = st().clips.find((c): c is CutClip => c.id === clipId && canCut(c))
   if (clip?.cutout) st().updateClip(clipId, { cutout: { ...clip.cutout, applied: false } })
 }
 

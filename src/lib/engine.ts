@@ -1,10 +1,11 @@
-/// Движок вырезания на главном потоке: объекты внутри видеослоёв, подсказки, очередь расчётов в воркере.
+/// Движок вырезания на главном потоке: объекты внутри видео и фото, подсказки, очередь расчётов в воркере.
 /// Принцип — считать только то, что нужно: объект живёт на отрезке своего слоя, а после правки
 /// пересчитывается только часть от изменённого кадра в сторону от опорного.
 import { useEditor, IDLE_RUNTIME } from '../store/editor'
 import { masks, type Packed } from './masks'
-import { clipFrameRange } from './project'
-import type { Keyframe, PromptBox, PromptPoint, Subject, SubjectRuntime, VideoAsset, VideoClip } from './types'
+import { canCut, clipFrameRange } from './project'
+import { maskGrid } from './media'
+import type { Keyframe, PromptBox, PromptPoint, Subject, SubjectRuntime, ImageAsset, VideoAsset, CutClip } from './types'
 import type { SubjectSpec, WorkerRequest, WorkerResponse } from '../workers/protocol'
 
 let worker: Worker | null = null
@@ -46,7 +47,7 @@ function getWorker() {
       getWorker()
     }
     // Воркер с нейросетями создаётся только когда нужен, поэтому всё, что он должен знать о проекте, получает здесь
-    for (const a of Object.values(st().assets)) if (a.kind === 'video') worker.postMessage({ type: 'open', video: videoSpec(a) } satisfies WorkerRequest)
+    for (const a of Object.values(st().assets)) if (a.kind === 'video' || (a.kind === 'image' && st().subjects.some((s) => s.assetId === a.id))) worker.postMessage({ type: 'open', video: videoSpec(a) } satisfies WorkerRequest)
     for (const s of st().subjects) seedWorker(s.id)
   }
   return worker
@@ -54,14 +55,14 @@ function getWorker() {
 
 const send = (msg: WorkerRequest) => getWorker().postMessage(msg)
 
-const videoSpec = (v: VideoAsset) => ({
+const videoSpec = (v: VideoAsset | ImageAsset) => ({
+  kind: v.kind,
   assetId: v.id,
   file: v.file,
-  frameTimes: v.frameTimes,
+  frameTimes: v.kind === 'video' ? v.frameTimes : new Float64Array([0]),
   width: v.width,
   height: v.height,
-  maskW: v.maskW,
-  maskH: v.maskH,
+  ...(v.kind === 'video' ? { maskW: v.maskW, maskH: v.maskH } : maskGrid(v.width, v.height)),
 })
 
 function spec(s: Subject): SubjectSpec {
@@ -247,7 +248,8 @@ export function warmTracker() {
 }
 
 /** Файл привязан заново: уже запущенному воркеру надо его открыть. Незапущенный откроет сам при создании. */
-export function reopenAsset(asset: VideoAsset) {
+export function reopenAsset(asset: VideoAsset | ImageAsset) {
+  if (asset.kind === 'image' && !st().subjects.some((s) => s.assetId === asset.id)) return
   worker?.postMessage({ type: 'open', video: videoSpec(asset) } satisfies WorkerRequest)
 }
 
@@ -257,18 +259,19 @@ export function unregisterAsset(assetId: string) {
 
 const COLORS = ['#ff4d6d', '#4cc9f0', '#ffd60a', '#3ddc97', '#c77dff', '#f77f00']
 
-const clipOf = (id: string) => st().clips.find((c): c is VideoClip => c.id === id && c.kind === 'video')
+const clipOf = (id: string) => st().clips.find((c): c is CutClip => c.id === id && canCut(c))
 const assetOf = (id: string) => {
   const a = st().assets[id]
-  return a?.kind === 'video' ? a : undefined
+  return a?.kind === 'video' || a?.kind === 'image' ? a : undefined
 }
 
-/** Новый объект в видеослое. Отрезок — весь слой. */
+/** Новый объект в слое. У фото один кадр, у видео — весь отрезок. */
 export function createSubject(clipId: string, kind: Subject['kind']): Subject | null {
   const clip = clipOf(clipId)
   const asset = clip && assetOf(clip.assetId)
   if (!clip || !asset) return null
-  const [start, end] = clipFrameRange(clip, asset)
+  const [start, end] = clip.kind === 'video' && asset.kind === 'video' ? clipFrameRange(clip, asset) : [0, 0]
+  if (asset.kind === 'image') send({ type: 'open', video: videoSpec(asset) })
   const siblings = st().subjects.filter((x) => x.clipId === clipId)
   const subject: Subject = {
     id: `s${Date.now().toString(36)}${siblings.length}`,
@@ -285,7 +288,8 @@ export function createSubject(clipId: string, kind: Subject['kind']): Subject | 
     edge: 0.5,
     enabled: true,
   }
-  masks.register(subject.id, asset.maskW, asset.maskH)
+  const grid = videoSpec(asset)
+  masks.register(subject.id, grid.maskW, grid.maskH)
   useEditor.setState((x) => ({
     subjects: [...x.subjects, subject],
     runtime: { ...x.runtime, [subject.id]: IDLE_RUNTIME },
@@ -555,7 +559,7 @@ export function syncClipSubjects(clipId: string) {
   const clip = clipOf(clipId)
   const asset = clip && assetOf(clip.assetId)
   if (!clip || !asset) return
-  const [a, b] = clipFrameRange(clip, asset)
+  const [a, b] = clip.kind === 'video' && asset.kind === 'video' ? clipFrameRange(clip, asset) : [0, 0]
   for (const s of st().subjects) if (s.clipId === clipId) setSubjectRange(s.id, a, b)
 }
 
@@ -705,7 +709,10 @@ export function restoreSubjects(snap: Subject[]) {
     if (!c) {
       if (!masks.restore(s.id)) {
         const a = assetOf(s.assetId)
-        if (a) masks.register(s.id, a.maskW, a.maskH)
+        if (a) {
+          const grid = videoSpec(a)
+          masks.register(s.id, grid.maskW, grid.maskH)
+        }
       }
       runtime[s.id] = IDLE_RUNTIME
       touched.push(s.id)

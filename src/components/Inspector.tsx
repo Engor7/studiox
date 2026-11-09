@@ -39,7 +39,7 @@ import {
 } from 'lucide-react'
 import { selectedClip, useEditor } from '../store/editor'
 import { FONTS, fontDef } from '../lib/text'
-import { clipEnd, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
+import { canCut, clipEnd, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
 import { clipDefs, colorToHex, hasImage, hexToColor, isObject, type SectionName } from '../lib/props'
 import { EffectsPanel } from './props/EffectsPanel'
 import { evalProp, editFrame } from '../lib/anim'
@@ -55,7 +55,7 @@ import { ContextMenu, freezeMenu } from './timeline/menus'
 import { ungroupSelection } from '../lib/groups'
 import { childLimits, descendants, effectiveLocked, growParents } from '../lib/tree'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../lib/audio'
-import { BLEND_MODES, type BlendMode, type Clip, type Color, type GroupClip, type LightClip, type LightType, type SourceClip, type TextClip, type VideoClip, type Value } from '../lib/types'
+import { BLEND_MODES, type BlendMode, type Clip, type Color, type CutClip, type GroupClip, type LightClip, type LightType, type SourceClip, type TextClip, type Value } from '../lib/types'
 import { Button, Section, Segmented, SubGroup, Toggle, cx } from './ui/controls'
 import { NumberField, PropLine } from './props/PropControls'
 import { EaseSection } from './props/EaseLibrary'
@@ -154,7 +154,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
           <PropList clip={clip} section="Фигура" />
         </Section>
       )}
-      {clip.kind === 'video' && <CutoutCard clip={clip} />}
+      {canCut(clip) && <CutoutCard clip={clip} />}
       {clip.kind === 'text' && (
         <Section title="Текст" icon={<Type size={14} />}>
           <TextFields l={clip} />
@@ -244,7 +244,7 @@ function MaterialFields({ clip }: { clip: Clip }) {
   )
 }
 
-function CutoutCard({ clip }: { clip: VideoClip }) {
+function CutoutCard({ clip }: { clip: CutClip }) {
   const allSubjects = useEditor((s) => s.subjects)
   const subjects = allSubjects.filter((x) => x.clipId === clip.id)
   const applied = !!clip.cutout?.applied

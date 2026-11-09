@@ -214,14 +214,15 @@ try {
   photo = await selected()
   await ev((id) => window.__editor.setState((s) => ({ clips: s.clips.filter((c) => c.id !== id) })), id)
   delta = await diff('mask', 60)
+  // M2 добавляет cutout всем фото; у запечённого стоп-кадра он пуст, без повторной маски.
   const alpha = await ev(async () => {
     const s = window.__editor.getState(), p = s.clips[0], a = s.assets[p.assetId]
     const cv = new OffscreenCanvas(a.width, a.height), ctx = cv.getContext('2d')
     ctx.drawImage(a.bitmap, 0, 0)
     const d = ctx.getImageData(0, 0, a.width, a.height).data
-    return [d[3], d[(Math.floor(a.height / 2) * a.width + Math.floor(a.width / 2)) * 4 + 3], 'cutout' in p]
+    return [d[3], d[(Math.floor(a.height / 2) * a.width + Math.floor(a.width / 2)) * 4 + 3], p.cutout === null]
   })
-  ok(delta.max <= 2 && alpha.join() === '0,255,false', `вырез запечён, снаружи alpha 0, внутри 255: max ${delta.max}`)
+  ok(delta.max <= 2 && alpha.join() === '0,255,true', `вырез запечён, снаружи alpha 0, внутри 255: max ${delta.max}`)
   await shot('v2-m1-cutout')
   // Слой без маски на выбранном кадре: ни PNG, ни монтажа.
   await ev((id) => {

@@ -9,11 +9,11 @@ import { Renderer } from '../gl/Renderer'
 import { Target, createImageTexture, formats } from '../gl/core'
 import { colorAt, numAt, valueAt, vecAt } from '../lib/anim'
 import { masks } from '../lib/masks'
-import { baseSize, type ClipBox } from '../lib/project'
+import { baseSize, canCut, type ClipBox } from '../lib/project'
 import { effectDefs } from '../lib/props'
 import { framePose, toScreen, viewPose, type CamPose } from '../lib/space'
 import { applyMat4, invMat4 } from '../lib/transform'
-import { BLEND_MODES, type BlendMode, type ShapeClip, type TextClip, type Value, type Vec3, type VideoClip } from '../lib/types'
+import { BLEND_MODES, type BlendMode, type CutClip, type ShapeClip, type TextClip, type Value, type Vec3, type VideoClip } from '../lib/types'
 import { effectDef } from './effects'
 import type { FxValues } from './effects/types'
 import { activeEffects, evalFrame, type FrameNode } from './frame'
@@ -260,7 +260,7 @@ export class FrameRenderer {
   /** Что показывает холст */
   view: ViewInfo | null = null
   /** Для отладки: сколько раз видеослой не удалось показать (нет ни нового, ни прошлого кадра). */
-  readonly stats = { frames: 0, missing: 0, held: 0, uploads: 0, textRasters: 0, shapeRasters: 0 }
+  readonly stats = { frames: 0, missing: 0, held: 0, uploads: 0, textRasters: 0, shapeRasters: 0, cutoutRasters: 0 }
 
   constructor(
     readonly canvas: HTMLCanvasElement | OffscreenCanvas,
@@ -544,6 +544,11 @@ export class FrameRenderer {
     if (asset?.kind !== 'image' && asset?.kind !== 'missing') return null
     const base = baseSize(asset, sc.project)
     const box = { x0: -base.w / 2, y0: -base.h / 2, x1: base.w / 2, y1: base.h / 2 }
+    if (asset.kind === 'image' && canCut(n.clip) && n.clip.cutout?.applied) {
+      const c = n.clip
+      const raw = this.renderCutout(c, { image: asset.bitmap, key: asset.id, frame: 0, width: asset.width, height: asset.height }, sc, base.w * this.maxScale(c) * kx)
+      return { tex: raw.tex, ...box, opaque: false, box, key: this.cutouts.get(c.id)!.key }
+    }
     // Вместо потерянного файла — заглушка: слой виден на холсте и в экспорте, его можно выделить и двигать
     const bitmap = asset.kind === 'image' ? asset.bitmap : missingBitmap(asset)
     let it = this.images.get(asset.id)
@@ -597,14 +602,14 @@ export class FrameRenderer {
   }
 
   /** Самый большой масштаб слоя за весь клип (по ключам): вырез не пересоздаёт текстуры каждый кадр. */
-  private maxScale(c: VideoClip) {
+  private maxScale(c: CutClip) {
     const p = c.props.scale
     const of = (v: unknown) => Math.max(Math.abs((v as number[])[0]), Math.abs((v as number[])[1]))
     return p.keys.length ? Math.max(...p.keys.map((k) => of(k.v))) : of(p.v)
   }
 
   /** Вырез: пайплайн маски в текстуру размера, близкого к размеру на холсте. */
-  private renderCutout(c: VideoClip, v: SceneVideo, sc: Scene, shownW: number): RawTex {
+  private renderCutout(c: CutClip, v: SceneVideo, sc: Scene, shownW: number): RawTex {
     const subjects = sc.subjects.filter((s) => s.clipId === c.id)
     const getMask = (i: number) => masks.union(subjects, i)
     const k = Math.min(1, Math.max(0.05, shownW / v.width))
@@ -615,12 +620,15 @@ export class FrameRenderer {
       m = { r: new Renderer(this.canvas, { gl: this.gl }), out: null, raw: null, key: '' }
       this.cutouts.set(c.id, m)
     }
+    const key = `c${v.key}|${masks.generation}|${JSON.stringify(c.cutout!.matte)}|${lw}`
+    if (c.kind === 'image' && m.key === key && m.raw) return m.raw
     if (!m.out || m.out.w !== lw || m.out.h !== lh) {
       m.out?.dispose()
       m.out = new Target(this.gl, lw, lh, [this.fmt.rgba8])
       // Своя текстура выреза идёт в Three.js без копии
       m.raw = { raw: m.out.t, tex: new THREE.ExternalTexture(m.out.t), w: lw, h: lh, mips: false, minMips: false }
     }
+    this.stats.cutoutRasters++
     m.r.render(
       {
         source: v.image,
@@ -638,7 +646,7 @@ export class FrameRenderer {
       },
       m.out,
     )
-    m.key = `c${v.key}|${masks.generation}|${JSON.stringify(c.cutout!.matte)}|${lw}`
+    m.key = key
     return m.raw!
   }
 
@@ -924,7 +932,7 @@ export class FrameRenderer {
     }
     for (const [id, m] of this.cutouts) {
       const c = sc.clips.find((x) => x.id === id)
-      if (!c || c.kind !== 'video' || !c.cutout?.applied) {
+      if (!c || !canCut(c) || !c.cutout?.applied) {
         m.r.dispose()
         m.out?.dispose()
         this.cutouts.delete(id)

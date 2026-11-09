@@ -30,22 +30,42 @@ const MAX_RECENT = 15
 
 // ---------------- видео ----------------
 
+type Sample = Pick<VideoSample, 'drawWithFit' | 'close'>
+interface SampleSource {
+  getSample(t: number): Promise<Sample | null>
+  samplesAtTimestamps(ts: number[]): AsyncIterable<Sample | null>
+}
 interface OpenVideo {
   spec: VideoSpec
-  input: Input
-  sink: VideoSampleSink
+  dispose(): void
+  sink: SampleSource
   /** Отдельный декодер для произвольного доступа (клики по кадру), чтобы не мешать трекингу */
-  randomSink: VideoSampleSink
+  randomSink: SampleSource
 }
 const videos = new Map<string, Promise<OpenVideo>>()
 
 function openVideo(spec: VideoSpec) {
   if (videos.has(spec.assetId)) return videos.get(spec.assetId)!
   const p = (async () => {
+    if (spec.kind === 'image') {
+      const bitmap = await createImageBitmap(spec.file)
+      const sample: Sample = {
+        drawWithFit: (ctx, { crop }) => {
+          const { left = 0, top = 0, width = bitmap.width, height = bitmap.height } = crop ?? {}
+          ctx.drawImage(bitmap, left, top, width, height, 0, 0, ctx.canvas.width, ctx.canvas.height)
+        },
+        close() {},
+      }
+      const sink: SampleSource = {
+        getSample: async () => sample,
+        async *samplesAtTimestamps(ts) { for (const _t of ts) yield sample },
+      }
+      return { spec, dispose: () => bitmap.close(), sink, randomSink: sink }
+    }
     const input = new Input({ source: new BlobSource(spec.file), formats: ALL_FORMATS })
     const track = await input.getPrimaryVideoTrack()
     if (!track) throw new Error('В файле нет видеодорожки')
-    return { spec, input, sink: new VideoSampleSink(track), randomSink: new VideoSampleSink(track) }
+    return { spec, dispose: () => input.dispose(), sink: new VideoSampleSink(track), randomSink: new VideoSampleSink(track) }
   })()
   videos.set(spec.assetId, p)
   return p
@@ -54,31 +74,31 @@ function openVideo(spec: VideoSpec) {
 function closeVideo(assetId: string) {
   const p = videos.get(assetId)
   videos.delete(assetId)
-  void p?.then((v) => v.input.dispose()).catch(() => {})
+  void p?.then((v) => v.dispose()).catch(() => {})
   if (held?.assetId === assetId) held = null
 }
 
 function needVideo(assetId: string) {
   const v = videos.get(assetId)
-  if (!v) throw new Error('Видео не открыто')
+  if (!v) throw new Error('Источник не открыт')
   return v
 }
 
 const ts = (v: OpenVideo, f: number) => v.spec.frameTimes[f] + 1e-4
-const fullFrame = (s: VideoSample): Draw => (ctx) => s.drawWithFit(ctx, { fit: 'fill' })
+const fullFrame = (s: Sample): Draw => (ctx) => s.drawWithFit(ctx, { fit: 'fill' })
 
 /** Кадры по возрастанию — одним проходом декодера. */
-async function* forwardSamples(v: OpenVideo, frames: number[]): AsyncGenerator<[number, VideoSample | null]> {
+async function* forwardSamples(v: OpenVideo, frames: number[]): AsyncGenerator<[number, Sample | null]> {
   let i = 0
   for await (const s of v.sink.samplesAtTimestamps(frames.map((f) => ts(v, f)))) yield [frames[i++], s]
 }
 
 /** Кадры по убыванию: читаем пачками в прямом порядке и отдаём задом наперёд. */
-async function* backwardSamples(v: OpenVideo, frames: number[]): AsyncGenerator<[number, VideoSample | null]> {
+async function* backwardSamples(v: OpenVideo, frames: number[]): AsyncGenerator<[number, Sample | null]> {
   const BATCH = 12
   for (let i = 0; i < frames.length; i += BATCH) {
     const asc = frames.slice(i, i + BATCH).reverse()
-    const got: (VideoSample | null)[] = []
+    const got: (Sample | null)[] = []
     for await (const s of v.sink.samplesAtTimestamps(asc.map((f) => ts(v, f)))) got.push(s)
     try {
       for (let k = got.length - 1; k >= 0; k--) {
@@ -103,8 +123,11 @@ function getTracker(id: TrackerId) {
   const def = TRACKERS[id]
   const promise = (async () => {
     if (prev) await prev.promise.then((t) => gpu(() => t.release())).catch(() => {})
-    // Память объектов привязана к модели
-    mems.clear()
+    // Память привязана к модели, а загруженные с диска маски нужны матированию уже сейчас.
+    for (const m of mems.values()) {
+      m.frames.clear()
+      m.version++
+    }
     held = null
     const t = await SamTracker.load(def, (loaded, total) =>
       post({ type: 'model-progress', kind: 'tracker', name: def.model, loaded, total }),

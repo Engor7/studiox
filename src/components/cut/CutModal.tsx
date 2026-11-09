@@ -5,7 +5,8 @@ import { masks } from '../../lib/masks'
 import { applyCutout, closeCutout } from '../../lib/edit'
 import { cutPlayer } from '../../lib/cutPlayer'
 import { trackSubject, undoPrompt } from '../../lib/engine'
-import type { VideoAsset, VideoClip, ViewMode } from '../../lib/types'
+import { canCut } from '../../lib/project'
+import type { CutClip, ViewMode } from '../../lib/types'
 import { Button, Segmented } from '../ui/controls'
 import { CutPreview } from './CutPreview'
 import { CutScrubber } from './CutScrubber'
@@ -15,17 +16,17 @@ const VIEWS: { value: ViewMode; label: string; title: string }[] = [
   { value: 'overlay', label: 'Подсветка', title: 'Фон подсвечен — видно, что вырезано (1)' },
   { value: 'cutout', label: 'Вырез', title: 'Только объекты, фон прозрачный (2)' },
   { value: 'matte', label: 'Маска', title: 'Ч/б маска (3)' },
-  { value: 'original', label: 'Оригинал', title: 'Исходное видео (4)' },
+  { value: 'original', label: 'Оригинал', title: 'Исходник (4)' },
 ]
 
 const isTyping = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
 
-/** Окно «Вырезать объект»: выделить объекты в видеослое, прогнать, проверить и применить. */
+/** Окно «Вырезать объект»: выделить объекты в видео или фото, проверить и применить. */
 export function CutModal() {
   const clipId = useEditor((s) => s.cut.clipId)
-  const clip = useEditor((s) => s.clips.find((c): c is VideoClip => c.id === clipId && c.kind === 'video'))
-  const asset = useEditor((s) => (clip ? (s.assets[clip.assetId] as VideoAsset | undefined) : undefined))
+  const clip = useEditor((s) => s.clips.find((c): c is CutClip => c.id === clipId && canCut(c)))
+  const asset = useEditor((s) => (clip ? s.assets[clip.assetId] : undefined))
   const view = useEditor((s) => s.cut.view)
   const allSubjects = useEditor((s) => s.subjects)
   const runtime = useEditor((s) => s.runtime)
@@ -71,7 +72,7 @@ export function CutModal() {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [clipId])
 
-  if (!clip || !asset) return null
+  if (!clip || !asset || asset.kind === 'missing') return null
   const subjects = allSubjects.filter((s) => s.clipId === clip.id)
   const enabled = subjects.filter((s) => s.enabled)
   const busy = subjects.some((s) => ['tracking', 'refining', 'queued'].includes((runtime[s.id] ?? IDLE_RUNTIME).phase))
@@ -89,7 +90,7 @@ export function CutModal() {
           <Scissors size={15} className="text-accent" />
           <span className="text-[14px] font-semibold">Вырезать объект</span>
           <span className="truncate text-[12px] text-muted">
-            {clip.name} · {asset.width}×{asset.height} · {clip.duration.toFixed(1)} с
+            {clip.name} · {asset.width}×{asset.height}{clip.kind === 'video' && ` · ${clip.duration.toFixed(1)} с`}
           </span>
           <div className="mx-auto w-[400px]">
             <Segmented size="sm" value={view} onChange={(v) => useEditor.getState().setCut({ view: v })} options={VIEWS} />
@@ -102,7 +103,7 @@ export function CutModal() {
         <div className="flex min-h-0 flex-1">
           <main className="flex min-w-0 flex-1 flex-col p-4">
             <CutPreview clip={clip} asset={asset} />
-            <CutScrubber clip={clip} asset={asset} />
+            {clip.kind === 'video' && asset.kind === 'video' && <CutScrubber clip={clip} asset={asset} />}
           </main>
           <aside className="scroll-thin w-[340px] shrink-0 overflow-y-auto border-l border-line bg-panel">
             <CutPanel clip={clip} />
@@ -115,7 +116,7 @@ export function CutModal() {
               ? 'Кликни по человеку, предмету или животному на кадре — он подсветится.'
               : busy
                 ? 'Идёт расчёт — можно применять: вырез досчитается в фоне.'
-                : incomplete
+                : incomplete && clip.kind === 'video'
                   ? 'Проверь выделение и нажми «Прогнать по всему слою» — или сразу «Применить»: досчитается в фоне.'
                   : 'Проверь результат в режимах «Вырез» и «Маска», затем примени.'}
           </p>

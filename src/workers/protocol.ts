@@ -15,6 +15,7 @@ export interface SubjectSpec {
 }
 
 export interface VideoSpec {
+  kind: 'video' | 'image'
   assetId: string
   file: File
   frameTimes: Float64Array

@@ -38,6 +38,10 @@ async function realAsset(id: string, picked: File, meta: AssetMeta): Promise<Vid
   } catch {
     throw new ProjectError('Этот файл не открывается как картинка')
   }
+  if (st().subjects.some((s) => s.assetId === id) && (bitmap.width !== meta.width || bitmap.height !== meta.height)) {
+    bitmap.close()
+    throw new ProjectError(`Другой размер картинки: нужен ${meta.width}×${meta.height}, чтобы подошёл вырез`)
+  }
   return { kind: 'image', id, file: picked, name: picked.name, bitmap, width: bitmap.width, height: bitmap.height }
 }
 
@@ -48,8 +52,8 @@ export async function relinkAsset(id: string, picked: File) {
   const real = await realAsset(id, picked, lost.meta)
   useEditor.setState((s) => ({ assets: { ...s.assets, [id]: real } }))
   copyMedia(real)
+  reopenAsset(real)
   if (real.kind === 'video') {
-    reopenAsset(real)
     thumbs.build(real)
     waveforms.build(real)
   }

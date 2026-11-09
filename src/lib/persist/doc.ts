@@ -1,6 +1,6 @@
 /// Документ проекта: то, что пишется на диск, и обратно. Снимок — только ссылки на неизменяемое состояние, поэтому дешёвый.
 /// Всё, что читается из документа, идёт через revive*: старый проект открывается, даже если полей тогда ещё не было.
-import { clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId } from '../project'
+import { canCut, clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId } from '../project'
 import { defsOfKind, defValue, effectDefs, type PropDef } from '../props'
 import { BLEND_MODES, DEFAULT_MATTE, type Asset, type AssetMeta, type Clip, type Effect, type Project, type Prop, type Subject, type Value } from '../types'
 import { effectDef } from '../../render/effects'
@@ -159,7 +159,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   const defs = [...defsOfKind(kind), ...clip.effects.flatMap((e) => effectDefs(e.type, e.id))]
   for (const d of defs) props[d.path] = reviveProp(props[d.path], d, project)
   clip.props = props as Clip['props']
-  if (clip.kind === 'video' && clip.cutout) clip.cutout = { applied: !!clip.cutout.applied, matte: { ...DEFAULT_MATTE, ...clip.cutout.matte } }
+  if (canCut(clip) && clip.cutout) clip.cutout = { applied: !!clip.cutout.applied, matte: { ...DEFAULT_MATTE, ...clip.cutout.matte } }
   return clip
 }
 
@@ -230,7 +230,7 @@ export function fromDoc(input: Record<string, unknown>, cur: DocUi): Doc {
   const subjects = (Array.isArray(raw.subjects) ? raw.subjects : []).flatMap((s) => reviveSubject(s) ?? []).filter((s) => ids.has(s.clipId))
   for (const c of clips) {
     // Окно выреза закрылось вместе со страницей: пустой неприменённый вырез не храним
-    if (c.kind === 'video' && c.cutout && !c.cutout.applied && !subjects.some((s) => s.clipId === c.id)) c.cutout = null
+    if (canCut(c) && c.cutout && !c.cutout.applied && !subjects.some((s) => s.clipId === c.id)) c.cutout = null
   }
   const ui = reviveUi(raw.ui, cur)
   ui.selection = ui.selection.filter((id) => ids.has(id))

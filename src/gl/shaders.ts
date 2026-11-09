@@ -288,7 +288,8 @@ vec3 adjust(vec3 c) {
 
 void main() {
   vec2 uv = uFlipY ? vec2(vUv.x, 1.0 - vUv.y) : vUv;
-  vec3 I = texture(uSrc, uv).rgb;
+  vec4 src = texture(uSrc, uv);
+  vec3 I = src.rgb;
   float a = texture(uAlpha, uv).r;
   vec3 F = uUseFg ? texture(uFg, uv).rgb : I;
 
@@ -296,12 +297,13 @@ void main() {
   if (uView == 1) {
     res = vec4(vec3(a), 1.0);
   } else if (uView == 2) {
-    res = vec4(F * a, a);
+    float alpha = a * src.a;
+    res = vec4(F * alpha, alpha);
   } else if (uView == 3) {
     vec3 tint = vec3(1.0, 0.18, 0.36);
-    res = vec4(mix(I, mix(I, tint, 0.65), (1.0 - a) * 0.75), 1.0);
+    res = vec4(mix(I, mix(I, tint, 0.65), (1.0 - a) * 0.75) * src.a, src.a);
   } else if (uView == 4) {
-    res = vec4(I, 1.0);
+    res = vec4(I * src.a, src.a);
   } else {
     vec4 bg;
     if (uBgMode == 0) {

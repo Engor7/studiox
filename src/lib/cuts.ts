@@ -7,7 +7,7 @@ import { cloneTree, shiftTrees } from './groups'
 import { clearKeyClipboard } from './keys'
 import { retimeClip } from './retime'
 import { pickColor } from './objectColors'
-import { clipEnd, hasSource, newId, projectDuration } from './project'
+import { canCut, clipEnd, hasSource, newId, projectDuration } from './project'
 import { ancestors, childLimits, effectiveLocked, growParents, withDescendants } from './tree'
 import { EPS, fits, neighbors, normalize, siblingRows, toNewTrack, trackIds, trackIndex } from './tracks'
 import { frameStart, snapToFrame } from './timecode'
@@ -51,7 +51,7 @@ function finish(ids: Iterable<string>) {
     const c = clipById(id)
     if (!c) continue
     for (const x of withDescendants(clips, c)) {
-      if (x.kind !== 'video' || done.has(x.id)) continue
+      if (!canCut(x) || done.has(x.id)) continue
       done.add(x.id)
       commitClip(x.id)
     }
@@ -61,7 +61,7 @@ function finish(ids: Iterable<string>) {
 /** Заменить клип его изменённой версией (время), объекты выреза подгоняются. */
 function replaceClip(p: Clip) {
   useEditor.setState((s) => ({ clips: normalize(s.clips.map((c) => (c.id === p.id ? p : c))) }))
-  if (p.kind === 'video') syncClipSubjects(p.id)
+  if (canCut(p)) syncClipSubjects(p.id)
 }
 
 /** Сдвинуть клипы дорожек tracks (null — всех), начинающиеся не раньше t, на d секунд. Дорожки с замком стоят на месте. */
@@ -108,7 +108,7 @@ export function splitClip(id: string, t: number): string | null {
     } else if (k.start >= t - EPS) moveToParent(k.id, right.id)
   }
   useEditor.setState((s) => ({ clips: normalize(s.clips) }))
-  if (c.kind === 'video') forkSubjects(id, right.id)
+  if (canCut(c)) forkSubjects(id, right.id)
   return right.id
 }
 
@@ -196,7 +196,7 @@ export function joinPair(aId: string, bId: string) {
   if (!a || !b || !canJoin(a, b)) return false
   // Ключи левой части до стыка плюс ключи правой от стыка: запас каждой части снова становится видимым у другой
   const merged = { ...a, duration: q(clipEnd(b) - a.start), props: joinProps(a, b, fps()) } as Clip
-  if (a.kind === 'video') joinSubjects(a.id, b.id)
+  if (canCut(a)) joinSubjects(a.id, b.id)
   useEditor.setState((s) => ({
     // Содержимое правой части группы переходит к левой
     clips: s.clips.filter((c) => c.id !== b.id).map((c) => (c.id === a.id ? merged : c.parent === b.id ? { ...c, parent: a.id } : c)),
@@ -212,7 +212,7 @@ export function joinPair(aId: string, bId: string) {
       if (y) joinPair(x.id, y.id)
     }
   }
-  if (a.kind === 'video') syncClipSubjects(a.id)
+  if (canCut(a)) syncClipSubjects(a.id)
   finish([a.id])
   return true
 }
@@ -469,7 +469,7 @@ function clipboardItem(c: Clip, offset: number, tag: string, root?: Clip): Clipb
   const list = withDescendants(clips, original)
   const subjects = new Map<string, SubjectsCopy>()
   for (const x of list) {
-    if (x.kind !== 'video') continue
+    if (!canCut(x)) continue
     const sub = copyForClipboard(x.id, tag)
     if (sub) subjects.set(x.id, sub)
   }

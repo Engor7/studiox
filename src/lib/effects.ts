@@ -31,7 +31,7 @@ function targetOf(c: Clip): FxTarget {
   if (c.kind === 'video') return { solid: !c.cutout?.applied }
   if (c.kind === 'image') {
     const a = useEditor.getState().assets[c.assetId]
-    return { solid: a?.kind === 'image' && isOpaque(a.bitmap) }
+    return { solid: !c.cutout?.applied && a?.kind === 'image' && isOpaque(a.bitmap) }
   }
   return { solid: false }
 }
