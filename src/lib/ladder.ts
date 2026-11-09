@@ -102,16 +102,10 @@ export function regularStep(base: Clip[], index: Map<string, number>, edge: Ladd
   return v.every((x, i) => i === 0 || x - v[i - 1] === s) ? s : null
 }
 
-const plural = (n: number) => {
-  const a = n % 10
-  const b = n % 100
-  return a === 1 && b !== 11 ? 'слой' : a >= 2 && a <= 4 && (b < 12 || b > 14) ? 'слоя' : 'слоёв'
-}
-
 const sec = (t: number) => `${Math.abs(t).toFixed(2).replace('.', ',')} с`
 
-/** Подсказка у мыши. step — показываемый шаг в кадрах: итоговый у ровной лесенки, иначе прибавка. */
+/** Подсказка у мыши: шаг · весь разброс · слоёв. step — показываемый шаг в кадрах: итоговый у ровной лесенки, иначе прибавка. */
 export function ladderHint(step: number, count: number, fps: number, limited: boolean) {
   const sign = step > 0 ? '+' : step < 0 ? '−' : ''
-  return `лесенка · шаг ${sign}${sec(step / fps)} (${Math.abs(step)} к) · всего ${sec((step * (count - 1)) / fps)} · ${count} ${plural(count)}${limited ? ' · предел' : ''}`
+  return `${sign}${sec(step / fps)} · ${sec((step * (count - 1)) / fps)} · ${count}L${limited ? ' · предел' : ''}`
 }
