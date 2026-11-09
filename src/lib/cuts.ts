@@ -158,6 +158,8 @@ export function canJoin(a: Clip, b: Clip) {
   if (a.parent !== b.parent) return false
   // Разные стеки эффектов не склеить в один
   if (a.effects.map((e) => e.id).join() !== b.effects.map((e) => e.id).join()) return false
+  // И разные режимы наложения: картинка одной из частей изменилась бы
+  if (a.blend !== b.blend) return false
   if (a.kind === 'video' && b.kind === 'video') {
     // Звук у частей должен быть одинаково на месте (или одинаково убран)
     return a.assetId === b.assetId && a.noAudio === b.noAudio && Math.abs(a.srcIn + a.duration - b.srcIn) < frame() / 2
@@ -169,6 +171,7 @@ export function canJoin(a: Clip, b: Clip) {
   if (a.kind === 'shape' && b.kind === 'shape') return a.color === b.color && a.name === b.name
   if (a.kind === 'group' && b.kind === 'group') return a.color === b.color && a.name === b.name
   if (a.kind === 'light' && b.kind === 'light') return a.color === b.color && a.name === b.name && a.lightType === b.lightType
+  if (a.kind === 'adjust' && b.kind === 'adjust') return a.color === b.color && a.name === b.name
   return false
 }
 

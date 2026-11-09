@@ -13,7 +13,7 @@ import { baseSize, type ClipBox } from '../lib/project'
 import { effectDefs } from '../lib/props'
 import { framePose, toScreen, viewPose, type CamPose } from '../lib/space'
 import { applyMat4, invMat4 } from '../lib/transform'
-import type { ShapeClip, TextClip, Value, Vec3, VideoClip } from '../lib/types'
+import { BLEND_MODES, type BlendMode, type ShapeClip, type TextClip, type Value, type Vec3, type VideoClip } from '../lib/types'
 import { effectDef } from './effects'
 import type { FxValues } from './effects/types'
 import { activeEffects, evalFrame, type FrameNode } from './frame'
@@ -118,6 +118,54 @@ void main() {
   o = c;
 }`
 
+/**
+ * Слой поверх кадра с доступом к фону, формула W3C: Cs' = (1−αb)·Cs + αb·B(Cb, Cs), дальше обычное «поверх».
+ * Значения как в кадре, без перевода в линейное пространство: так считает Photoshop.
+ * uReplace — корректирующий слой: его картинка заменяет кадр, а не ложится сверху. Альфа у неё та же, что у кадра, и «поверх» уплотнило бы полупрозрачные места.
+ */
+const BLEND_FS = /* glsl */ `
+precision highp float;
+precision highp sampler2D;
+uniform sampler2D uBase, uTop;
+uniform int uMode;
+uniform float uOpacity;
+uniform bool uFlip, uReplace;
+out vec4 o;
+vec3 softD(vec3 b) {
+  return mix(((16.0 * b - 12.0) * b + 4.0) * b, sqrt(b), step(0.25, b));
+}
+vec3 blend(vec3 b, vec3 s) {
+  switch (uMode) {
+    case 1: return b * s;
+    case 2: return b + s - b * s;
+    case 3: return mix(2.0 * b * s, 1.0 - 2.0 * (1.0 - b) * (1.0 - s), step(0.5, b));
+    case 4: return mix(b - (1.0 - 2.0 * s) * b * (1.0 - b), b + (2.0 * s - 1.0) * (softD(b) - b), step(0.5, s));
+    case 5: return min(b + s, vec3(1.0));
+    case 6: return min(b, s);
+    case 7: return max(b, s);
+    case 8: return abs(b - s);
+    case 9: return b + s - 2.0 * b * s;
+  }
+  return s;
+}
+vec3 straight(vec4 c) {
+  return c.a > 0.0 ? clamp(c.rgb / c.a, 0.0, 1.0) : vec3(0.0);
+}
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec4 base = texelFetch(uBase, p, 0);
+  // Цель сцены снизу вверх, остальные сверху вниз
+  vec4 top = texelFetch(uTop, uFlip ? ivec2(p.x, textureSize(uTop, 0).y - 1 - p.y) : p, 0);
+  vec3 cs = straight(top);
+  vec3 mixed = (1.0 - base.a) * cs + base.a * blend(straight(base), cs);
+  if (uReplace) {
+    o = mix(base, vec4(mixed * top.a, top.a), uOpacity);
+    return;
+  }
+  float a = top.a * uOpacity;
+  o = vec4(mixed * a + base.rgb * (1.0 - a), a + base.a * (1.0 - a));
+}`
+
 function parseColor(c: string): [number, number, number, number] {
   if (c === 'transparent') return [0, 0, 0, 0]
   const n = parseInt(c.replace('#', ''), 16)
@@ -195,6 +243,7 @@ export class FrameRenderer {
   private quadMat: THREE.RawShaderMaterial
   private outMat: THREE.RawShaderMaterial
   private shapeMat: THREE.RawShaderMaterial
+  private blendMat: THREE.RawShaderMaterial
   private camFull = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1)
   /** Свободные цели этого кадра */
   private freeTargets: THREE.WebGLRenderTarget[] = []
@@ -301,6 +350,27 @@ export class FrameRenderer {
       side: THREE.DoubleSide,
       blending: THREE.NoBlending,
     })
+    this.blendMat = new THREE.RawShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      vertexShader: /* glsl */ `
+        in vec3 position;
+        void main() {
+          gl_Position = vec4(position.xy * 2.0 - 1.0, 0.0, 1.0);
+        }`,
+      fragmentShader: BLEND_FS,
+      uniforms: {
+        uBase: { value: null },
+        uTop: { value: null },
+        uMode: { value: 0 },
+        uOpacity: { value: 1 },
+        uFlip: { value: false },
+        uReplace: { value: false },
+      },
+      depthTest: false,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.NoBlending,
+    })
     this.mesh = new THREE.Mesh(geo, this.quadMat)
     this.mesh.frustumCulled = false
     this.mesh.matrixAutoUpdate = false
@@ -356,6 +426,21 @@ export class FrameRenderer {
     u.uOpacity.value = opacity
     u.uOpaque.value = false
     this.pass(this.quadMat, target)
+  }
+
+  /** Картинка на кадр с режимом наложения. Кадр при этом читается, поэтому результат идёт в новую цель, а старая освобождается. */
+  private blendOnto(target: THREE.WebGLRenderTarget, top: THREE.Texture, mode: BlendMode, opacity: number, opts: { flip?: boolean; replace?: boolean } = {}) {
+    const out = this.acquire()
+    const u = this.blendMat.uniforms
+    u.uBase.value = target.texture
+    u.uTop.value = top
+    u.uMode.value = BLEND_MODES.findIndex((m) => m.id === mode)
+    u.uOpacity.value = opacity
+    u.uFlip.value = !!opts.flip
+    u.uReplace.value = !!opts.replace
+    this.pass(this.blendMat, out, this.camFull)
+    this.freeTargets.push(target)
+    return out
   }
 
   // ---------------- текстуры слоёв ----------------
@@ -681,7 +766,7 @@ export class FrameRenderer {
     walkFx(tree)
 
     // Сборка стопки
-    const frame = this.acquire()
+    let frame = this.acquire()
     const [r, g, b, a] = editing ? parseColor('#17171d') : parseColor(p.background)
     this.clear(frame, r, g, b, a)
     const batches = new Map<FrameNode, number>()
@@ -689,13 +774,15 @@ export class FrameRenderer {
     // Со стороны смотрят, как всё устроено: смаз только в камере и экспорте
     const blurOn = !editing && p.motionBlur && (p.shutterAngle > 0 || (p.trailFrames > 0 && p.trailGain > 0))
     const planOf = (n: FrameNode, d: LayerDraw) => (blurOn && n.blur && d.tex ? blurPlan({ clips: sc.clips, clip: n.clip, project: p, W, H, t: sc.time, rect: d }) : null)
-    const drawNodes = (nodes: FrameNode[], target: THREE.WebGLRenderTarget, root = true) => {
+    const spaceCtx = (grid: boolean) => ({ pose, project: p, size, W, H, clips: sc.clips, time: sc.time, active: ev.lights, grid, blurMax: sc.blurMax })
+    /** Возвращает цель с результатом: режим наложения её подменяет. */
+    const drawNodes = (nodes: FrameNode[], target: THREE.WebGLRenderTarget, root = true): THREE.WebGLRenderTarget => {
       // Подряд идущие слои, сквозь неизолированные группы, — одна сцена; группа-картинка разделяет её
       let batch: SpaceItem[] = []
       let grid = root && !!sc.grid && editing
       const flush = () => {
         if (!batch.length && !grid) return
-        const rt = this.space.render(batch, { pose, project: p, size, W, H, clips: sc.clips, time: sc.time, active: ev.lights, grid, blurMax: sc.blurMax })
+        const rt = this.space.render(batch, spaceCtx(grid))
         grid = false
         batch = []
         batchId++
@@ -713,31 +800,55 @@ export class FrameRenderer {
             if (n.tf.opacity <= 0.001) continue
             flush()
             // Группа-картинка: содержимое в свою цель размером с кадр, в тех же экранных координатах, потом непрозрачность к картинке целиком
-            const rt = this.acquire()
-            this.clear(rt)
-            drawNodes(n.children, rt, false)
+            const blank = this.acquire()
+            this.clear(blank)
+            const rt = drawNodes(n.children, blank, false)
             // Эффекты группы — к собранной картинке, в экранных координатах
             const steps = this.fxSteps(n.clip, sc.time, fps)
-            if (steps.length) {
-              const scale = Math.max(...this.axisScale(n, kx, ky))
-              // Содержимое рисовалось только что: кэш здесь ни к чему
-              const r = this.fx.run(`${n.clip.id}:group`, `${this.stats.frames}:${batchId}`, steps, { tex: rt.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false }, 1, scale, 0, { width: W, height: H })
-              this.drawQuad(target, { tex: r.tex, x0: 0, y0: 0, x1: W, y1: H }, n.tf.opacity)
-            } else this.drawQuad(target, { tex: rt.texture, x0: 0, y0: 0, x1: W, y1: H }, n.tf.opacity)
+            // Содержимое рисовалось только что: кэш здесь ни к чему
+            const tex = steps.length ? this.fx.run(`${n.clip.id}:group`, `${this.stats.frames}:${batchId}`, steps, { tex: rt.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false }, 1, Math.max(...this.axisScale(n, kx, ky)), 0, { width: W, height: H }).tex : rt.texture
+            if (n.clip.blend === 'normal') this.drawQuad(target, { tex, x0: 0, y0: 0, x1: W, y1: H }, n.tf.opacity)
+            else target = this.blendOnto(target, tex, n.clip.blend, n.tf.opacity)
             this.freeTargets.push(rt)
+            continue
+          }
+          if (n.clip.kind === 'adjust') {
+            // В свободном виде кадра нет: действовать не на что
+            if (editing || n.tf.opacity <= 0.001) continue
+            const steps = this.fxSteps(n.clip, sc.time, fps)
+            // Без эффектов режим наложения работает с самим кадром: «Экран» осветляет, «Умножение» затемняет
+            if (!steps.length && n.clip.blend === 'normal') continue
+            flush()
+            const tex = steps.length ? this.fx.run(n.clip.id, `${this.stats.frames}:${batchId}`, steps, { tex: target.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false }, 1, kx, 0, { width: W, height: H }).tex : target.texture
+            target = this.blendOnto(target, tex, n.clip.blend, n.tf.opacity, { replace: true })
             continue
           }
           const d = draws.get(n)
           if (!d) continue
           const plan = planOf(n, d)
+          const visible = d.tex && (n.tf.opacity > 0.001 || plan)
+          // Режиму нужен готовый фон: слой выходит из общей сцены и рисуется один
+          const blended = visible && n.clip.blend !== 'normal'
+          if (blended) flush()
           batches.set(n, batchId)
-          if (d.tex && (n.tf.opacity > 0.001 || plan)) batch.push({ clip: n.clip, tex: d.tex, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: plan })
+          if (!visible) continue
+          const item: SpaceItem = { clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: plan }
+          if (!blended) {
+            batch.push(item)
+            continue
+          }
+          const rt = this.space.render([item], spaceCtx(false))
+          // Цель сцены — снизу вверх. Непрозрачность уже в картинке: смаз считает её сам
+          target = this.blendOnto(target, rt.texture, n.clip.blend, 1, { flip: true })
+          this.space.release(rt)
+          batchId++
         }
       }
       walk(nodes)
       flush()
+      return target
     }
-    drawNodes(tree, frame)
+    frame = drawNodes(tree, frame)
 
     // На холст
     this.outMat.uniforms.uTex.value = frame.texture
@@ -825,6 +936,7 @@ export class FrameRenderer {
     this.quadMat.dispose()
     this.outMat.dispose()
     this.shapeMat.dispose()
+    this.blendMat.dispose()
     this.mesh.geometry.dispose()
     this.three.dispose()
     // Контекст своего холста освобождаем сразу: браузер держит их ограниченное число.

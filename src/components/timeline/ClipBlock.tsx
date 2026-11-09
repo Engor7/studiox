@@ -1,6 +1,6 @@
 /// Клип на дорожке: подпись, кадры, волна звука, линия громкости, края для обрезки.
 import { useEffect, useRef, useSyncExternalStore, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
-import { AudioLines, FolderOpen, Lightbulb, Lock, Scissors, Square, VolumeX } from 'lucide-react'
+import { AudioLines, Contrast, FolderOpen, Lightbulb, Lock, Scissors, Square, VolumeX } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { clampToWindow, evalProp, visibleKeys } from '../../lib/anim'
 import { filmstrip } from '../../lib/filmstrip'
@@ -13,7 +13,7 @@ import type { Asset, Clip, Prop, SourceClip } from '../../lib/types'
 import { cx } from '../ui/controls'
 import { CLIP_PAD, WAVE_H } from './layout'
 
-export const KIND_COLOR: Record<Clip['kind'], string> = { video: '#4c8dff', image: '#3ddc97', text: '#a78bfa', audio: '#ff9f43', shape: '#f472b6', group: '#94a3b8', light: '#fde047' }
+export const KIND_COLOR: Record<Clip['kind'], string> = { video: '#4c8dff', image: '#3ddc97', text: '#a78bfa', audio: '#ff9f43', shape: '#f472b6', group: '#94a3b8', light: '#fde047', adjust: '#22d3ee' }
 /** Волна: фон и столбики */
 const WAVE_BG: Record<'video' | 'audio', string> = { video: '#0d1830', audio: '#2a1a0a' }
 const WAVE_FG: Record<'video' | 'audio', string> = { video: '#8fb6ff', audio: '#ffbf80' }
@@ -127,6 +127,7 @@ export function ClipBlock({
           {c.kind === 'group' && <FolderOpen size={10} className="shrink-0" style={{ color }} />}
           {c.kind === 'light' && <Lightbulb size={10} className="shrink-0" style={{ color }} />}
           {c.kind === 'shape' && <Square size={10} className="shrink-0" style={{ color }} />}
+          {c.kind === 'adjust' && <Contrast size={10} className="shrink-0" style={{ color }} />}
           <span className="truncate">{clipLabel(c)}</span>
           {asset?.kind === 'missing' && <span className="shrink-0 text-warn" title={`Файл «${asset.name}» не найден`}>· файл не найден</span>}
         </span>

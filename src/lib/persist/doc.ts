@@ -2,7 +2,7 @@
 /// Всё, что читается из документа, идёт через revive*: старый проект открывается, даже если полей тогда ещё не было.
 import { clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId } from '../project'
 import { defsOfKind, defValue, effectDefs, type PropDef } from '../props'
-import { DEFAULT_MATTE, type Asset, type AssetMeta, type Clip, type Project, type Prop, type Subject, type Value } from '../types'
+import { BLEND_MODES, DEFAULT_MATTE, type Asset, type AssetMeta, type Clip, type Project, type Prop, type Subject, type Value } from '../types'
 import { LABEL_W_MAX, LABEL_W_MIN, type GraphMode, type MarkRange, type RowView } from '../../store/editor'
 import type { SubjectWork } from '../engine'
 import type { SpaceView } from '../space'
@@ -133,7 +133,7 @@ function reviveProp(raw: unknown, d: PropDef, project: Project): Prop {
 }
 
 const hasAsset = (kind: string) => kind === 'video' || kind === 'audio' || kind === 'image'
-const KINDS = new Set<string>(['video', 'audio', 'image', 'text', 'shape', 'group', 'light'])
+const KINDS = new Set<string>(['video', 'audio', 'image', 'text', 'shape', 'group', 'light', 'adjust'])
 
 /** Слой из документа: значения по умолчанию для всего, чего нет. null — слой не прочитать. */
 export function reviveClip(raw: unknown, project: Project): Clip | null {
@@ -143,6 +143,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   const base = clipDefaults(kind)
   const clip = { ...base, ...raw, material: { ...base.material, ...(isObj(raw.material) ? raw.material : null) } } as Clip
   if (!Array.isArray(clip.effects)) clip.effects = []
+  if (!BLEND_MODES.some((m) => m.id === clip.blend)) clip.blend = 'normal'
   if (!clip.track) clip.track = newId('k')
   const props: Record<string, unknown> = isObj(raw.props) ? { ...raw.props } : {}
   // Свойства из реестра и параметры эффектов. Чужие не трогаем: они могли появиться в более новой версии

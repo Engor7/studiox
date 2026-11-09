@@ -1,6 +1,6 @@
 /// Левая колонка таймлайна: строка объекта, раздел свойств, строка свойства.
 import { useRef, useState, type PointerEvent as RPointerEvent } from 'react'
-import { AudioLines, ChevronRight, Eye, EyeOff, Film, FolderOpen, Image as ImageIcon, Lightbulb, Lock, LockOpen, Scissors, Square, Type, Volume2, VolumeX } from 'lucide-react'
+import { AudioLines, ChevronRight, Contrast, Eye, EyeOff, Film, FolderOpen, Image as ImageIcon, Lightbulb, Lock, LockOpen, Scissors, Square, Type, Volume2, VolumeX } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { graphData, graphPropColor } from '../../lib/graph'
 import { toggleExpanded, toggleSection } from '../../lib/keys'
@@ -14,7 +14,7 @@ import { cx } from '../ui/controls'
 import { KIND_COLOR } from './ClipBlock'
 import { DEPTH_STEP, activeClip } from './layout'
 
-const KIND_ICON = { video: Film, image: ImageIcon, audio: AudioLines, text: Type, shape: Square, group: FolderOpen, light: Lightbulb } as const
+const KIND_ICON = { video: Film, image: ImageIcon, audio: AudioLines, text: Type, shape: Square, group: FolderOpen, light: Lightbulb, adjust: Contrast } as const
 
 /** Значок размытия в движении: круг со следом. */
 export function MotionBlurIcon({ size = 12 }: { size?: number }) {

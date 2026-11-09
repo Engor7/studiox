@@ -1,6 +1,6 @@
 /// Панель инструментов таймлайна, полоса отрезка I/O, масштаб, время.
 import { useEffect, useState, type CSSProperties } from 'react'
-import { Brackets, ChartSpline, ChevronsLeftRight, Copy, FolderPlus, FoldHorizontal, Lightbulb, Link2, Magnet, MousePointer2, Pause, Play, Plus, Redo2, Scissors, Square, SquareSplitHorizontal, StepBack, StepForward, Trash2, Type, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { Brackets, ChartSpline, ChevronsLeftRight, Contrast, Copy, FolderPlus, FoldHorizontal, Lightbulb, Link2, Magnet, MousePointer2, Pause, Play, Plus, Redo2, Scissors, Square, SquareSplitHorizontal, StepBack, StepForward, Trash2, Type, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { notify, useEditor } from '../../store/editor'
 import * as cuts from '../../lib/cuts'
 import { redo, undo } from '../../lib/history'
@@ -9,7 +9,7 @@ import { addEmptyLayer } from '../../lib/groups'
 import { addLight } from '../../lib/nav'
 import { MotionBlurIcon } from './LabelRow'
 import { toggleGraph } from '../../lib/keys'
-import { clipLabel, newShapeClip } from '../../lib/project'
+import { clipLabel, newAdjustClip, newShapeClip } from '../../lib/project'
 import { formatSpan, formatTC, frameStart } from '../../lib/timecode'
 import { zoomFit, zoomStep, zoomTo } from '../../lib/timelineView'
 import { TimecodeInput } from '../ui/TimecodeInput'
@@ -131,6 +131,15 @@ export function Toolbar({
         </AddBtn>
         <AddBtn onClick={addEmptyLayer} title="Пустой слой — группа без содержимого: перетащи в него объекты на таймлайне. Группа из выделенного — ⌘G">
           <FolderPlus size={13} />
+        </AddBtn>
+        <AddBtn
+          onClick={() => {
+            const s = useEditor.getState()
+            s.addClip(newAdjustClip(s.project, frameStart(s.time, s.project.fps || 30)))
+          }}
+          title="Корректирующий слой — его эффекты действуют на всё, что под ним"
+        >
+          <Contrast size={13} />
         </AddBtn>
         <AddBtn
           onClick={(e) => {

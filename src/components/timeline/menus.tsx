@@ -7,7 +7,7 @@ import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '.
 import * as cuts from '../../lib/cuts'
 import { duplicateClip } from '../../lib/edit'
 import { addEffect } from '../../lib/effects'
-import { isObject } from '../../lib/props'
+import { hasImage } from '../../lib/props'
 import { EFFECTS } from '../../render/effects'
 import { groupSelection, takeOutOfGroup, ungroupSelection } from '../../lib/groups'
 import { copySelectedKeys, deleteSelectedKeys, findKeys, selectedShape, setKeyType, straightenPaths } from '../../lib/keys'
@@ -70,7 +70,7 @@ export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Re
     { label: 'Вырезать', hint: '⌘X', onClick: () => cuts.copyClips(many) && cuts.deleteClips(many, false) },
     { label: 'Вставить с плейхеда', hint: '⌘V', disabled: !cuts.hasClipboard(), onClick: () => cuts.paste() },
     { label: 'Дублировать', hint: '⌘D', onClick: () => duplicateClip(c.id) },
-    ...(isObject(c) ? [{ sep: true } as MenuItem, ...EFFECTS.map((d): MenuItem => ({ label: `Добавить эффект: ${d.name}`, icon: <Sparkles size={13} />, onClick: () => addEffect(c.id, d.type) }))] : []),
+    ...(hasImage(c) ? [{ sep: true } as MenuItem, ...EFFECTS.map((d): MenuItem => ({ label: `Добавить эффект: ${d.name}`, icon: <Sparkles size={13} />, onClick: () => addEffect(c.id, d.type) }))] : []),
     { sep: true },
     { label: 'Отметить отрезок по клипу', hint: 'X', icon: <Brackets size={13} />, onClick: () => cuts.markClip(c.id) },
     { label: 'Обрезать начало до плейхеда', hint: 'Q', disabled: !(ph > c.start + EPS && ph < end - EPS), onClick: () => cuts.trimToPlayhead('start') },

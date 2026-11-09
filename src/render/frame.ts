@@ -1,9 +1,12 @@
 /// Оценка кадра — чистые функции: какие слои видны, в каком порядке, с какими матрицами, какой свет.
 /// Без рендера: этими же данными пользуются попадание на холсте и выделение.
+import { numAt } from '../lib/anim'
 import { isActive } from '../lib/project'
 import { evalTransform, localMat4, mulMat4, IDENT4, type LayerTransform, type Mat4 } from '../lib/transform'
 import { trackIndex, type TrackRow } from '../lib/tracks'
 import type { Clip, LightClip, Project } from '../lib/types'
+
+const NO_TRANSFORM: LayerTransform = { anchor: [0, 0, 0], position: [0, 0, 0], scale: [1, 1, 1], rotX: 0, rotY: 0, rotZ: 0, opacity: 1 }
 
 export interface FrameNode {
   clip: Clip
@@ -29,10 +32,10 @@ export interface FrameEval {
 /** Эффекты слоя, которые сейчас работают. */
 export const activeEffects = (c: Clip) => (c.fxOn ? c.effects.filter((e) => e.enabled) : [])
 
-/** Группа собирается в картинку, если есть эффекты, непрозрачность не 100% или анимирована. Решается на весь клип, чтобы ничего не прыгало. */
+/** Группа собирается в картинку, если есть эффекты, режим наложения, непрозрачность не 100% или анимирована. Решается на весь клип, чтобы ничего не прыгало. */
 export function isIsolated(c: Clip) {
   const p = c.props.opacity
-  return p.keys.length > 0 || (p.v as number) !== 1 || activeEffects(c).length > 0
+  return p.keys.length > 0 || (p.v as number) !== 1 || activeEffects(c).length > 0 || c.blend !== 'normal'
 }
 
 export function evalFrame(clips: Clip[], project: Project, t: number): FrameEval {
@@ -47,6 +50,11 @@ export function evalFrame(clips: Clip[], project: Project, t: number): FrameEval
       if (!c || c.kind === 'audio') continue
       if (c.kind === 'light') {
         lights.push(c)
+        continue
+      }
+      if (c.kind === 'adjust') {
+        // Трансформа нет: действует на весь кадр и в рамках и попадании не участвует
+        out.push({ clip: c, tf: { ...NO_TRANSFORM, opacity: Math.min(1, Math.max(0, numAt(c, 'opacity', t, fps, 1))) }, m4: IDENT4, path, blur: false })
         continue
       }
       const tf = evalTransform(c, t, fps)

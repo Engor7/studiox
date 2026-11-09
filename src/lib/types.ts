@@ -168,6 +168,22 @@ export interface LayerMaterial {
   receivesShadow: boolean
 }
 
+/** Режимы наложения. Порядок — номера в шейдере смешивания: новый режим только в конец. */
+export const BLEND_MODES = [
+  { id: 'normal', label: 'Обычный' },
+  { id: 'multiply', label: 'Умножение' },
+  { id: 'screen', label: 'Экран' },
+  { id: 'overlay', label: 'Перекрытие' },
+  { id: 'softLight', label: 'Мягкий свет' },
+  { id: 'add', label: 'Добавление' },
+  { id: 'darken', label: 'Темнее' },
+  { id: 'lighten', label: 'Светлее' },
+  { id: 'difference', label: 'Разница' },
+  { id: 'exclusion', label: 'Исключение' },
+] as const
+
+export type BlendMode = (typeof BLEND_MODES)[number]['id']
+
 export interface ClipCommon {
   id: string
   name: string
@@ -195,6 +211,8 @@ export interface ClipCommon {
   fxOn: boolean
   /** Размытие в движении: на группе — всему содержимому */
   motionBlur: boolean
+  /** Режим наложения. Не анимируется */
+  blend: BlendMode
   /** Все числовые и цветовые свойства — по реестру lib/props.ts */
   props: Record<string, Prop>
 }
@@ -258,6 +276,11 @@ export interface GroupClip extends ClipCommon {
   muted: boolean
 }
 
+/** Корректирующий слой: своей картинки и трансформа нет, его эффекты действуют на всё, что под ним. */
+export interface AdjustClip extends ClipCommon {
+  kind: 'adjust'
+}
+
 export type LightType = 'ambient' | 'directional' | 'point' | 'spot'
 
 /** Свет — слой, влияет на все объекты. */
@@ -267,7 +290,7 @@ export interface LightClip extends ClipCommon {
   castShadow: boolean
 }
 
-export type Clip = VideoClip | ImageClip | TextClip | AudioClip | ShapeClip | GroupClip | LightClip
+export type Clip = VideoClip | ImageClip | TextClip | AudioClip | ShapeClip | GroupClip | LightClip | AdjustClip
 
 // ---------------- объекты внутри видеослоя (что вырезаем) ----------------
 

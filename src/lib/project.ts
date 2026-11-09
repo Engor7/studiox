@@ -6,6 +6,7 @@ import { makeProps } from './props'
 import type { Mat4 } from './transform'
 import {
   DEFAULT_MATTE,
+  type AdjustClip,
   type Asset,
   type AudioClip,
   type Clip,
@@ -164,6 +165,7 @@ const common: Omit<ClipCommon, 'id' | 'name' | 'start' | 'duration' | 'props'> =
   effects: [],
   fxOn: true,
   motionBlur: false,
+  blend: 'normal',
 }
 
 type KindFields = { [K in Clip['kind']]: Omit<Extract<Clip, { kind: K }>, keyof ClipCommon | 'kind' | 'assetId'> }
@@ -177,6 +179,7 @@ const KIND_FIELDS: KindFields = {
   shape: {},
   group: { muted: false },
   light: { lightType: 'point', castShadow: false },
+  adjust: {},
 }
 
 /** Значения по умолчанию для полей слоя, кроме свойств: для открытия сохранённого проекта. */
@@ -256,6 +259,20 @@ export function newGroupClip(project: Project, start: number, partial: Partial<G
     start,
     duration: 5,
     props: makeProps('group', project, values),
+    ...partial,
+  }
+}
+
+/** Корректирующий слой: занимает весь кадр, поэтому свойство одно — непрозрачность. */
+export function newAdjustClip(project: Project, start: number, partial: Partial<AdjustClip> = {}): AdjustClip {
+  return {
+    ...common,
+    id: newId('a'),
+    kind: 'adjust',
+    name: 'Корректирующий слой',
+    start,
+    duration: 5,
+    props: makeProps('adjust', project),
     ...partial,
   }
 }

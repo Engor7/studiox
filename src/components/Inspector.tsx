@@ -1,10 +1,12 @@
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import {
   AlignCenter,
   AlignLeft,
   AlignRight,
   ArrowDown,
   ArrowUp,
+  Blend,
+  ChevronDown,
   ChevronsDown,
   ChevronsUp,
   Copy,
@@ -23,6 +25,7 @@ import {
   Volume2,
   VolumeX,
   Clock,
+  Contrast,
   Frame,
   ArrowRightToLine,
   SquareSplitHorizontal,
@@ -38,7 +41,7 @@ import {
 import { selectedClip, useEditor } from '../store/editor'
 import { FONTS, fontDef } from '../lib/text'
 import { PROJECT_PRESETS, clipEnd, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
-import { clipDefs, colorToHex, hexToColor, isObject, type SectionName } from '../lib/props'
+import { clipDefs, colorToHex, hasImage, hexToColor, isObject, type SectionName } from '../lib/props'
 import { EffectsPanel } from './props/EffectsPanel'
 import { evalProp, editFrame } from '../lib/anim'
 import { writeProp } from '../lib/keys'
@@ -50,9 +53,9 @@ import { commitClip, syncClipSubjects } from '../lib/engine'
 import { TimecodeInput } from './ui/TimecodeInput'
 import { deleteCutout, duplicateClip, openCutout, restoreBackground } from '../lib/edit'
 import { ungroupSelection } from '../lib/groups'
-import { childLimits, descendants, growParents } from '../lib/tree'
+import { childLimits, descendants, effectiveLocked, growParents } from '../lib/tree'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../lib/audio'
-import { MAX_SHUTTER, MAX_TRAIL_FRAMES, type Clip, type Color, type GroupClip, type LightClip, type LightType, type SourceClip, type TextClip, type VideoClip, type Value } from '../lib/types'
+import { BLEND_MODES, MAX_SHUTTER, MAX_TRAIL_FRAMES, type BlendMode, type Clip, type Color, type GroupClip, type LightClip, type LightType, type SourceClip, type TextClip, type VideoClip, type Value } from '../lib/types'
 import { Button, ColorField, Section, Segmented, Toggle, cx } from './ui/controls'
 import { NumberField, PropLine } from './props/PropControls'
 import { EaseSection } from './props/EaseLibrary'
@@ -197,7 +200,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
   const top = index >= count - 1 && !shared
   const bottom = index <= 0 && !shared
   const icon =
-    clip.kind === 'video' ? <Film size={14} /> : clip.kind === 'image' ? <ImageIcon size={14} /> : clip.kind === 'audio' ? <AudioLines size={14} /> : clip.kind === 'shape' ? <Square size={14} /> : clip.kind === 'group' ? <FolderOpen size={14} /> : clip.kind === 'light' ? <Lightbulb size={14} /> : <Type size={14} />
+    clip.kind === 'video' ? <Film size={14} /> : clip.kind === 'image' ? <ImageIcon size={14} /> : clip.kind === 'audio' ? <AudioLines size={14} /> : clip.kind === 'shape' ? <Square size={14} /> : clip.kind === 'group' ? <FolderOpen size={14} /> : clip.kind === 'light' ? <Lightbulb size={14} /> : clip.kind === 'adjust' ? <Contrast size={14} /> : <Type size={14} />
   return (
     <>
       <div className="flex items-center gap-2 border-b border-line px-4 py-3">
@@ -205,7 +208,8 @@ function ClipInspector({ clip }: { clip: Clip }) {
         <input
           value={clip.name}
           onChange={(e) => update(clip.id, { name: e.target.value })}
-          className="min-w-0 flex-1 rounded-md bg-transparent px-1 py-0.5 text-[13px] font-semibold outline-none hover:bg-raised focus:bg-raised"
+          title={clip.name}
+          className="min-w-0 flex-1 truncate rounded-md bg-transparent px-1 py-0.5 text-[13px] font-semibold outline-none hover:bg-raised focus:bg-raised"
         />
         <div className="flex shrink-0 items-center">
         <IconBtn title="На передний план (⌘⇧])" disabled={top} onClick={() => moveClipTo(clip.id, Infinity)}>
@@ -252,6 +256,12 @@ function ClipInspector({ clip }: { clip: Clip }) {
           <LightFields clip={clip} />
         </Section>
       )}
+      {clip.kind === 'adjust' && (
+        <Section title="Наложение" icon={<Blend size={14} />}>
+          <PropList clip={clip} section="Наложение" />
+          <p className="text-[10.5px] leading-snug text-dim">Эффекты этого слоя действуют на всё, что под ним. В свободном виде не применяются.</p>
+        </Section>
+      )}
       {isObject(clip) && (
         <Section title="Трансформ" icon={<SlidersHorizontal size={14} />}>
           <TransformFields clip={clip} />
@@ -262,7 +272,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
           <MaterialFields clip={clip} />
         </Section>
       )}
-      {isObject(clip) && (
+      {hasImage(clip) && (
         <Section title="Эффекты" icon={<Sparkles size={14} />}>
           <EffectsPanel clip={clip} />
         </Section>
@@ -372,10 +382,44 @@ function PropList({ clip, section }: { clip: Clip; section: SectionName }) {
       {clipDefs(clip)
         .filter((d) => d.section === section)
         .map((d) => (
-          <div key={d.path} className="h-[28px]">
-            <PropLine clipId={clip.id} path={d.path} variant="inspector" />
-          </div>
+          <Fragment key={d.path}>
+            {d.path === 'opacity' && hasImage(clip) && <BlendRow clip={clip} />}
+            <div className="h-[28px]">
+              <PropLine clipId={clip.id} path={d.path} variant="inspector" />
+            </div>
+          </Fragment>
         ))}
+    </div>
+  )
+}
+
+/** Режим наложения: поле слоя, не свойство. Секундомера нет, отступы как у строк свойств. */
+function BlendRow({ clip }: { clip: Clip }) {
+  const update = useEditor((s) => s.updateClip)
+  const locked = useEditor((s) => effectiveLocked(s.clips, clip))
+  return (
+    <div data-blend="" className="flex h-[28px] min-w-0 items-center gap-1 text-[12px]">
+      <span className="w-[15px] shrink-0" />
+      <label htmlFor={`blend-${clip.id}`} className="min-w-0 flex-1 truncate text-fg/90 select-none">
+        {clip.kind === 'adjust' ? 'Режим' : 'Наложение'}
+      </label>
+      <div className="relative mr-0.5 shrink-0">
+        <select
+          id={`blend-${clip.id}`}
+          value={clip.blend}
+          disabled={locked}
+          onChange={(e) => update(clip.id, { blend: e.target.value as BlendMode })}
+          className="block h-[22px] w-[108px] appearance-none rounded-md bg-bg pr-5 pl-1.5 text-[11.5px] ring-1 ring-line outline-none hover:ring-line-strong focus:ring-accent/60 disabled:opacity-40"
+        >
+          {BLEND_MODES.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label}
+            </option>
+          ))}
+        </select>
+        <ChevronDown size={12} className="pointer-events-none absolute top-1/2 right-1 -translate-y-1/2 text-dim" />
+      </div>
+      <span className="w-[45px] shrink-0" />
     </div>
   )
 }

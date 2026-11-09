@@ -4,7 +4,7 @@ import { effectDef } from '../render/effects'
 import type { Clip, Color, LightClip, Project, Prop, Value, Vec3 } from './types'
 
 export type PropType = 'number' | 'angle' | 'percent' | 'vec3' | 'color' | 'toggle'
-export type SectionName = 'Текст' | 'Фигура' | 'Свет' | 'Трансформ' | 'Эффекты' | 'Звук'
+export type SectionName = 'Текст' | 'Фигура' | 'Свет' | 'Наложение' | 'Трансформ' | 'Эффекты' | 'Звук'
 
 export interface PropDef {
   path: string
@@ -40,6 +40,9 @@ const TRANSFORM: PropDef[] = [
   { path: 'rotation', label: 'Поворот', section: 'Трансформ', type: 'vec3', step: 0.5, digits: 1, unit: '°', def: [0, 0, 0] },
   { path: 'opacity', label: 'Непрозрачность', section: 'Трансформ', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1 },
 ]
+
+/** У корректирующего слоя трансформа нет: только непрозрачность, своим разделом. */
+const ADJUST: PropDef[] = TRANSFORM.filter((d) => d.path === 'opacity').map((d) => ({ ...d, section: 'Наложение' }))
 
 const VOLUME: PropDef = { path: 'volume', label: 'Громкость', section: 'Звук', type: 'percent', min: 0, max: 2, step: 0.005, digits: 0, def: 1 }
 
@@ -82,9 +85,10 @@ const DEFS: Record<Clip['kind'], PropDef[]> = {
   shape: [...SHAPE, ...TRANSFORM],
   group: TRANSFORM,
   light: LIGHT,
+  adjust: ADJUST,
 }
 
-export const SECTIONS_OPEN: Record<SectionName, boolean> = { Текст: false, Фигура: true, Свет: true, Трансформ: true, Эффекты: true, Звук: true }
+export const SECTIONS_OPEN: Record<SectionName, boolean> = { Текст: false, Фигура: true, Свет: true, Наложение: true, Трансформ: true, Эффекты: true, Звук: true }
 
 export const defsOfKind = (kind: Clip['kind']) => DEFS[kind]
 
@@ -148,8 +152,11 @@ export function defVisible(d: PropDef, c: Clip) {
 /** Какие числа vec3 показаны. */
 export const vecAxes = (d: PropDef): number[] => (d.dims === 2 ? [0, 1] : [0, 1, 2])
 
-/** Слой с картинкой или группа: то, что двигают и вращают. Свет устроен иначе, у звука трансформа нет. */
-export const isObject = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light'
+/** Слой с картинкой или группа: то, что двигают и вращают. Свет устроен иначе, у звука и корректирующего трансформа нет. */
+export const isObject = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light' && c.kind !== 'adjust'
+
+/** Слой влияет на картинку кадра: у него есть режим наложения и эффекты. */
+export const hasImage = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light'
 
 /** Свойства, которые есть у этого слоя (в порядке показа). */
 export const clipDefs = (c: Clip) => [...DEFS[c.kind].filter((d) => defVisible(d, c)), ...c.effects.flatMap((e) => effectDefs(e.type, e.id))]
