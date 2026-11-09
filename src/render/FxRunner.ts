@@ -31,6 +31,27 @@ void main() {
   o = c * cov.x * cov.y;
 }`
 
+/** Обрезка слоя: первый шаг цепочки. Край сглажен покрытием, как в SOURCE. uCrop — x0, y0, x1, y1 в долях цели. */
+const CROP = /* glsl */ `
+uniform sampler2D uInput;
+uniform vec4 uCrop;
+void main() {
+  vec2 s = vec2(textureSize(uInput, 0));
+  vec2 lo = clamp((vUv - uCrop.xy) * s + 0.5, 0.0, 1.0);
+  vec2 hi = clamp((uCrop.zw - vUv) * s + 0.5, 0.0, 1.0);
+  o = texture(uInput, vUv) * lo.x * lo.y * hi.x * hi.y;
+}`
+
+/** Сдвиг на целое число пикселей между целями разного размера. За краем источника пусто. */
+const SHIFT = /* glsl */ `
+uniform sampler2D uInput;
+uniform float uBy;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy) - ivec2(uBy);
+  ivec2 s = textureSize(uInput, 0);
+  o = p.x < 0 || p.y < 0 || p.x >= s.x || p.y >= s.y ? vec4(0.0) : texelFetch(uInput, p, 0);
+}`
+
 /** 2×2 за один отсчёт: точка попадает между четырьмя текселями. */
 const DOWN = /* glsl */ `
 uniform sampler2D uInput;
@@ -45,7 +66,8 @@ void main() {
   float k = -0.5 / (uSigma * uSigma);
   vec4 sum = texture(uInput, vUv);
   float total = 1.0;
-  int n = int(ceil(uSigma * 3.0));
+  // До 4σ: обрезка на 3σ занижает σ на 1,3%, и на смене уровня пирамиды это заметный скачок
+  int n = int(ceil(uSigma * 4.0));
   for (int i = 1; i <= n; i += 2) {
     float a = float(i);
     float wa = exp(k * a * a);
@@ -152,6 +174,10 @@ export interface FxSource {
   x1: number
   y1: number
   opaque: boolean
+  /** Рамка самого слоя, если она не совпадает с картинкой: у текста и фигуры картинка шире на обводку */
+  box?: { x0: number; y0: number; x1: number; y1: number }
+  /** Обрезка: что оставить, в единицах слоя */
+  crop?: [number, number, number, number]
 }
 
 export interface FxResult {
@@ -241,8 +267,9 @@ export class FxRunner {
   }
 
   /** Гаусс. Больше σ = 4 — на уменьшенной копии: дисперсию вносят и уменьшение, и увеличение, поэтому σ там чуть меньше и уровни сходятся без скачка. */
-  private blur(input: Img, sigma: number): Img {
+  private blur(input: Img, sigma: number, fade = false): Img {
     if (sigma < 0.2) return input
+    if (fade) return this.blurFading(input, sigma)
     let level = 0
     while (sigma / 2 ** level > 4 && level < 8 && Math.min(input.width, input.height) / 2 ** (level + 1) >= 8) level++
     const made: Img[] = []
@@ -267,6 +294,22 @@ export class FxRunner {
       this.release(v)
     }
     for (const m of made) this.release(m)
+    return out
+  }
+
+  /**
+   * Гаусс, у которого за краем картинки пусто. Считается на цели с прозрачным запасом 3σ: чтение за её краем прижато к пустоте.
+   * Запас кратен шагу цели, чтобы при анимации σ цели не пересоздавались.
+   */
+  private blurFading(input: Img, sigma: number): Img {
+    const margin = Math.ceil(Math.ceil(sigma * 3) / SIZE_STEP) * SIZE_STEP
+    const wide = this.acquire(input.width + margin * 2, input.height + margin * 2)
+    this.draw(SHIFT, { uInput: input, uBy: margin }, wide)
+    const blurred = this.blur(wide, sigma)
+    this.release(wide)
+    const out = this.acquire(input.width, input.height)
+    this.draw(SHIFT, { uInput: blurred, uBy: -margin }, out)
+    this.release(blurred)
     return out
   }
 
@@ -330,22 +373,29 @@ export class FxRunner {
       w = hw * 2
       h = hh * 2
     }
-    const first = this.acquire(w, h)
-    const rx = (src.x0 - x0) / (x1 - x0)
-    const ry = (src.y0 - y0) / (y1 - y0)
-    this.draw(SOURCE, { uTex: src.tex, uRect: [rx, ry, (src.x1 - src.x0) / (x1 - x0), (src.y1 - src.y0) / (y1 - y0)], uOpaque: src.opaque }, first)
+    const fx = (v: number) => (v - x0) / (x1 - x0)
+    const fy = (v: number) => (v - y0) / (y1 - y0)
+    let first = this.acquire(w, h)
+    this.draw(SOURCE, { uTex: src.tex, uRect: [fx(src.x0), fy(src.y0), (src.x1 - src.x0) / (x1 - x0), (src.y1 - src.y0) / (y1 - y0)], uOpaque: src.opaque }, first)
+    if (src.crop) {
+      const cropped = this.acquire(w, h)
+      this.draw(CROP, { uInput: first, uCrop: [fx(src.crop[0]), fy(src.crop[1]), fx(src.crop[2]), fy(src.crop[3])] }, cropped)
+      first = cropped
+    }
 
+    const box = src.box ?? src
     const px = pxPerUnit * (scale / b)
     const ctx: FxContext = {
       pxPerUnit: px,
       rotation,
+      rect: [fx(box.x0), fy(box.y0), (box.x1 - box.x0) / (x1 - x0), (box.y1 - box.y0) / (y1 - y0)],
       pass: (fragment, uniforms) => {
         const base = Object.values(uniforms).find((v): v is Img => v instanceof Img) ?? first
         const out = this.acquire(base.width, base.height)
         this.draw(fragment, uniforms, out)
         return out
       },
-      blur: (input, sigma) => this.blur(input as Img, sigma),
+      blur: (input, sigma, fade) => this.blur(input as Img, sigma, fade),
       grow: (input, radius) => this.grow(input as Img, radius),
     }
     let img: FxImage = first

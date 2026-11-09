@@ -56,7 +56,7 @@ import { ungroupSelection } from '../lib/groups'
 import { childLimits, descendants, effectiveLocked, growParents } from '../lib/tree'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../lib/audio'
 import { BLEND_MODES, MAX_SHUTTER, MAX_TRAIL_FRAMES, type BlendMode, type Clip, type Color, type GroupClip, type LightClip, type LightType, type SourceClip, type TextClip, type VideoClip, type Value } from '../lib/types'
-import { Button, ColorField, Section, Segmented, Toggle, cx } from './ui/controls'
+import { Button, ColorField, Section, Segmented, SubGroup, Toggle, cx } from './ui/controls'
 import { NumberField, PropLine } from './props/PropControls'
 import { EaseSection } from './props/EaseLibrary'
 
@@ -380,7 +380,7 @@ function PropList({ clip, section }: { clip: Clip; section: SectionName }) {
   return (
     <div className="-mx-0.5">
       {clipDefs(clip)
-        .filter((d) => d.section === section)
+        .filter((d) => d.section === section && !d.rare)
         .map((d) => (
           <Fragment key={d.path}>
             {d.path === 'opacity' && hasImage(clip) && <BlendRow clip={clip} />}
@@ -449,10 +449,36 @@ function TransformFields({ clip }: { clip: Clip }) {
         </div>
       )}
       <PropList clip={clip} section="Трансформ" />
+      {clip.props.cropTop && <CropFields clip={clip} />}
       <p className="text-[10.5px] leading-snug text-dim">
         Третье число позиции — глубина: больше — дальше. На холсте: тяни — двигать, уголки — размер, кольца — поворот, значок в центре — опорная точка (⌥ — без компенсации), ⌘+клик — слой под другим.
       </p>
     </>
+  )
+}
+
+const CROP_CELLS = [
+  { path: 'cropTop', label: 'Сверху' },
+  { path: 'cropRight', label: 'Справа' },
+  { path: 'cropBottom', label: 'Снизу' },
+  { path: 'cropLeft', label: 'Слева' },
+]
+
+/** Обрезка: сетка 2×2. Свёрнута, пока не используется. */
+function CropFields({ clip }: { clip: Clip }) {
+  const used = CROP_CELLS.some(({ path }) => clip.props[path].keys.length > 0 || (clip.props[path].v as number) > 0)
+  return (
+    <div className="-mx-0.5" data-crop="">
+      <SubGroup title="Обрезка" defaultOpen={used}>
+        <div className="grid grid-cols-2 gap-x-2">
+          {CROP_CELLS.map(({ path, label }) => (
+            <div key={path} className="h-[28px] min-w-0">
+              <PropLine clipId={clip.id} path={path} variant="inspector" label={label} compact />
+            </div>
+          ))}
+        </div>
+      </SubGroup>
+    </div>
   )
 }
 

@@ -695,17 +695,41 @@ export class FrameRenderer {
     })
   }
 
-  /** Эффекты слоя: в его пространстве, до трансформа. Дальше слой — обычный квад с другой текстурой и прямоугольником. */
+  /**
+   * Обрезка: что оставить, в единицах слоя. Рамка выделения следует за ней. Доли берутся от нарисованной картинки, а не от рамки:
+   * у фигуры с обводкой и у текста картинка шире рамки, и при первом же проценте вылезающее за рамку не исчезает скачком.
+   */
+  private applyCrop(c: FrameNode['clip'], d: LayerDraw, t: number, fps: number): [number, number, number, number] | null {
+    if (!c.props.cropTop) return null
+    const at = (path: string) => Math.min(1, Math.max(0, numAt(c, path, t, fps)))
+    const top = at('cropTop')
+    const right = at('cropRight')
+    const bottom = at('cropBottom')
+    const left = at('cropLeft')
+    if (top <= 0 && right <= 0 && bottom <= 0 && left <= 0) return null
+    const w = d.x1 - d.x0
+    const h = d.y1 - d.y0
+    const crop: [number, number, number, number] = [d.x0 + left * w, d.y0 + top * h, d.x1 - right * w, d.y1 - bottom * h]
+    const b = d.box
+    const x0 = Math.min(b.x1, Math.max(b.x0, crop[0]))
+    const y0 = Math.min(b.y1, Math.max(b.y0, crop[1]))
+    d.box = { x0, y0, x1: Math.max(x0, Math.min(b.x1, crop[2])), y1: Math.max(y0, Math.min(b.y1, crop[3])) }
+    return crop
+  }
+
+  /** Обрезка и эффекты слоя: в его пространстве, до трансформа. Дальше слой — обычный квад с другой текстурой и прямоугольником. */
   private applyEffects(n: FrameNode, d: LayerDraw, sc: Scene, kx: number, ky: number) {
-    if (!d.tex) return
     const fps = sc.project.fps || 30
+    const crop = this.applyCrop(n.clip, d, sc.time, fps)
+    if (crop && (crop[2] <= crop[0] || crop[3] <= crop[1])) d.tex = null
+    if (!d.tex) return
     const steps = this.fxSteps(n.clip, sc.time, fps)
-    if (!steps.length) return
+    if (!steps.length && !crop) return
     const b = scaleBucket(Math.max(...this.axisScale(n, kx, ky)))
     // Поворот в кадре — по оси X слоя в мире: одинаковый в любом виде редактора
     const rotation = (Math.atan2(n.m4[1], n.m4[0]) * 180) / Math.PI
-    const sig = `${d.key}|${d.x0}|${d.y0}|${d.x1}|${d.y1}|${b}|${rotation.toFixed(3)}|${JSON.stringify(steps.map((s) => [s.def.type, s.values]))}`
-    const r = this.fx.run(n.clip.id, sig, steps, { tex: d.tex, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, opaque: d.opaque }, b, b, rotation)
+    const sig = `${d.key}|${d.x0}|${d.y0}|${d.x1}|${d.y1}|${b}|${rotation.toFixed(3)}|${crop}|${d.box.x0}|${d.box.y0}|${d.box.x1}|${d.box.y1}|${JSON.stringify(steps.map((s) => [s.def.type, s.values]))}`
+    const r = this.fx.run(n.clip.id, sig, steps, { tex: d.tex, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, opaque: d.opaque, box: d.box, crop: crop ?? undefined }, b, b, rotation)
     d.tex = r.tex
     d.x0 = r.x0
     d.y0 = r.y0

@@ -10,7 +10,7 @@ import { thumbs } from '../thumbs'
 import { waveforms } from '../waveform'
 import type { Asset, AssetMeta, ImageAsset, MissingAsset, Subject, VideoAsset } from '../types'
 import { lostAssets } from '../project'
-import { fromDoc, parseDoc, toDoc, type Doc, type DocUi } from './doc'
+import { fromDoc, parseDoc, toDoc, type Doc, type DocUi, reviveClip } from './doc'
 import { forgetFolder, hasAccess, link, mediaInFolder, recallFolder, rememberFolder } from './handle'
 import * as disk from './opfs'
 import type { DocSlot } from './opfs'
@@ -496,6 +496,8 @@ export async function replaceProject(raw: Record<string, unknown>, dir: FileSyst
 
 /** Только для проверок. */
 export const persistDebug = {
+  /** Слой из документа: для сверки старых проектов */
+  reviveClip,
   /** Запись выключена: можно править диск руками и перезагружать */
   pause: async () => {
     enabled = false

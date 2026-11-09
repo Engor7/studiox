@@ -5,6 +5,20 @@ export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(' ')
 }
 
+/** Подзаголовок внутри раздела или карточки: редкие настройки сворачиваются на месте. */
+export function SubGroup({ title, defaultOpen = true, children }: { title: string; defaultOpen?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen)
+  return (
+    <div data-subgroup={title}>
+      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen(!open)} aria-expanded={open} className="flex h-[24px] w-full items-center gap-1 text-left text-[11px] text-muted select-none hover:text-fg">
+        <ChevronDown size={12} className={cx('shrink-0 text-dim transition-transform duration-100', !open && '-rotate-90')} />
+        {title}
+      </button>
+      {open && children}
+    </div>
+  )
+}
+
 export function Section({
   title,
   icon,

@@ -1,9 +1,10 @@
 /// Реестр свойств: по нему строятся инспектор, строки таймлайна, поля значений и ключи.
 /// Новое свойство — одна запись здесь.
 import { effectDef } from '../render/effects'
-import type { Clip, Color, LightClip, Project, Prop, Value, Vec3 } from './types'
+import type { EffectParam, FxValues } from '../render/effects/types'
+import type { Clip, Color, Effect, LightClip, Project, Prop, Value, Vec3 } from './types'
 
-export type PropType = 'number' | 'angle' | 'percent' | 'vec3' | 'color' | 'toggle'
+export type PropType = 'number' | 'angle' | 'percent' | 'vec3' | 'color' | 'toggle' | 'select'
 export type SectionName = 'Текст' | 'Фигура' | 'Свет' | 'Наложение' | 'Трансформ' | 'Эффекты' | 'Звук'
 
 export interface PropDef {
@@ -29,6 +30,14 @@ export interface PropDef {
   letters?: string
   /** Параметр эффекта: какого */
   fx?: { id: string; type: string; name: string }
+  /** Пункты списка у select */
+  options?: EffectParam['options']
+  /** Подзаголовок в карточке эффекта */
+  group?: string
+  /** Показывать, только если */
+  when?: EffectParam['when']
+  /** Редкое: на таймлайне строка только при ключах, в инспекторе своё место */
+  rare?: boolean
 }
 
 const center = (p: Project): Vec3 => [p.width / 2, p.height / 2, 0]
@@ -43,6 +52,11 @@ const TRANSFORM: PropDef[] = [
 
 /** У корректирующего слоя трансформа нет: только непрозрачность, своим разделом. */
 const ADJUST: PropDef[] = TRANSFORM.filter((d) => d.path === 'opacity').map((d) => ({ ...d, section: 'Наложение' }))
+
+const cropDef = (path: string, label: string): PropDef => ({ path, label, section: 'Трансформ', type: 'percent', min: 0, max: 1, step: 0.005, digits: 1, def: 0, rare: true })
+
+/** Обрезка: доля нарисованной картинки слоя с каждой стороны. */
+const CROP: PropDef[] = [cropDef('cropTop', 'Обрезка сверху'), cropDef('cropRight', 'Обрезка справа'), cropDef('cropBottom', 'Обрезка снизу'), cropDef('cropLeft', 'Обрезка слева')]
 
 const VOLUME: PropDef = { path: 'volume', label: 'Громкость', section: 'Звук', type: 'percent', min: 0, max: 2, step: 0.005, digits: 0, def: 1 }
 
@@ -78,11 +92,11 @@ const LIGHT: PropDef[] = [
 ]
 
 const DEFS: Record<Clip['kind'], PropDef[]> = {
-  video: [...TRANSFORM, VOLUME],
-  image: TRANSFORM,
-  text: [...TEXT, ...TRANSFORM],
+  video: [...TRANSFORM, ...CROP, VOLUME],
+  image: [...TRANSFORM, ...CROP],
+  text: [...TEXT, ...TRANSFORM, ...CROP],
   audio: [VOLUME],
-  shape: [...SHAPE, ...TRANSFORM],
+  shape: [...SHAPE, ...TRANSFORM, ...CROP],
   group: TRANSFORM,
   light: LIGHT,
   adjust: ADJUST,
@@ -105,7 +119,7 @@ function fxDef(path: string): PropDef | undefined {
     const m = /^fx:([^:]+):([^.]+)\.(.+)$/.exec(path)
     const def = m && effectDef(m[1])
     const param = def?.params.find((p) => p.key === m![3])
-    d = def && param ? { path, label: param.label, section: 'Эффекты', type: param.type, min: param.min, max: param.max, step: param.step, digits: param.digits, unit: param.unit, def: param.def, fx: { id: m![2], type: m![1], name: def.name } } : null
+    d = def && param ? { path, label: param.label, section: 'Эффекты', type: param.type, min: param.min, max: param.max, step: param.step, digits: param.digits, unit: param.unit, def: param.def, fx: { id: m![2], type: m![1], name: def.name }, options: param.options, group: param.group, when: param.when } : null
     fxDefs.set(path, d)
   }
   return d ?? undefined
@@ -114,6 +128,22 @@ function fxDef(path: string): PropDef | undefined {
 /** Описания параметров одного эффекта слоя. */
 export function effectDefs(type: string, id: string): PropDef[] {
   return (effectDef(type)?.params ?? []).map((p) => fxDef(fxPath(type, id, p.key))!)
+}
+
+/**
+ * Параметры эффекта, которые сейчас показываются. Условия смотрят не на кадр, а на всё сразу: у анимированного берётся
+ * наибольшее из ключей, поэтому строки не прыгают при перемотке. Параметр с ключами виден всегда: иначе ключи не убрать.
+ */
+export function shownFxDefs(c: Clip, e: Effect): PropDef[] {
+  const defs = effectDefs(e.type, e.id)
+  const values: Record<string, unknown> = {}
+  for (const d of defs) {
+    const p = c.props[d.path]
+    if (!p) continue
+    const key = d.path.slice(d.path.lastIndexOf('.') + 1)
+    values[key] = typeof p.v === 'number' && p.keys.length ? Math.max(...p.keys.map((k) => k.v as number)) : p.v
+  }
+  return defs.filter((d) => !d.when || d.when(values as FxValues) || !!c.props[d.path]?.keys.length)
 }
 
 /** Название для списков без разделов: «Тень · Мягкость». */

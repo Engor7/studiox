@@ -1,7 +1,7 @@
 /// Контекстные меню таймлайна: само меню и пункты для клипа, дорожки, линейки и ключей.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Brackets, Check, Copy, FolderMinus, FolderPlus, FoldHorizontal, Link2, Scissors, SquareSplitHorizontal, Trash2, Unlink, Volume2, VolumeX, Sparkles } from 'lucide-react'
+import { Brackets, Check, ChevronRight, Copy, FolderMinus, FolderPlus, FoldHorizontal, Link2, Scissors, SquareSplitHorizontal, Trash2, Unlink, Volume2, VolumeX, Sparkles } from 'lucide-react'
 import { notify, useEditor } from '../../store/editor'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../../lib/audio'
 import * as cuts from '../../lib/cuts'
@@ -9,6 +9,7 @@ import { duplicateClip } from '../../lib/edit'
 import { addEffect } from '../../lib/effects'
 import { hasImage } from '../../lib/props'
 import { EFFECTS } from '../../render/effects'
+import { EFFECT_CATEGORIES } from '../../render/effects/types'
 import { groupSelection, takeOutOfGroup, ungroupSelection } from '../../lib/groups'
 import { copySelectedKeys, deleteSelectedKeys, findKeys, selectedShape, setKeyType, straightenPaths } from '../../lib/keys'
 import { clipEnd, hasSound } from '../../lib/project'
@@ -25,7 +26,18 @@ export interface MenuItem {
   disabled?: boolean
   danger?: boolean
   sep?: boolean
+  /** Подпись раздела: не нажимается */
+  title?: string
+  /** Вложенное меню: раскрывается при наведении */
+  items?: MenuItem[]
 }
+
+/** «Добавить эффект»: по разделам. */
+export const effectMenu = (clipId: string): MenuItem[] =>
+  EFFECT_CATEGORIES.flatMap((title) => {
+    const list = EFFECTS.filter((d) => d.category === title)
+    return list.length ? [{ title }, ...list.map((d): MenuItem => ({ label: d.name, onClick: () => addEffect(clipId, d.type) }))] : []
+  })
 
 /** Пункты меню про звук клипа: отделить / удалить / соединить. */
 function soundMenu(c: Clip, assets: Record<string, Asset>): MenuItem[] {
@@ -70,7 +82,7 @@ export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Re
     { label: 'Вырезать', hint: '⌘X', onClick: () => cuts.copyClips(many) && cuts.deleteClips(many, false) },
     { label: 'Вставить с плейхеда', hint: '⌘V', disabled: !cuts.hasClipboard(), onClick: () => cuts.paste() },
     { label: 'Дублировать', hint: '⌘D', onClick: () => duplicateClip(c.id) },
-    ...(hasImage(c) ? [{ sep: true } as MenuItem, ...EFFECTS.map((d): MenuItem => ({ label: `Добавить эффект: ${d.name}`, icon: <Sparkles size={13} />, onClick: () => addEffect(c.id, d.type) }))] : []),
+    ...(hasImage(c) ? [{ sep: true } as MenuItem, { label: 'Добавить эффект', icon: <Sparkles size={13} />, items: effectMenu(c.id) }] : []),
     { sep: true },
     { label: 'Отметить отрезок по клипу', hint: 'X', icon: <Brackets size={13} />, onClick: () => cuts.markClip(c.id) },
     { label: 'Обрезать начало до плейхеда', hint: 'Q', disabled: !(ph > c.start + EPS && ph < end - EPS), onClick: () => cuts.trimToPlayhead('start') },
@@ -130,14 +142,73 @@ export function keyMenu(): MenuItem[] {
   ]
 }
 
-export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null)
+/** Панель меню. Вложенная лежит внутри родительской в DOM: щелчок по ней не считается щелчком снаружи. */
+function MenuPanel({ x, y, items, onClose, rootRef }: { x: number; y: number; items: MenuItem[]; onClose: () => void; rootRef?: { current: HTMLDivElement | null } }) {
+  const own = useRef<HTMLDivElement | null>(null)
   const [pos, setPos] = useState({ x, y })
+  const [sub, setSub] = useState<{ index: number; x: number; y: number } | null>(null)
   useLayoutEffect(() => {
-    const el = ref.current
+    const el = own.current
     if (!el) return
     setPos({ x: Math.max(8, Math.min(x, innerWidth - el.offsetWidth - 8)), y: Math.max(8, Math.min(y, innerHeight - el.offsetHeight - 8)) })
   }, [x, y])
+  const open = sub && items[sub.index]?.items
+  return (
+    <div
+      ref={(el) => {
+        own.current = el
+        if (rootRef) rootRef.current = el
+      }}
+      className="fixed z-[60] max-h-[calc(100vh-16px)] min-w-[236px] overflow-y-auto rounded-lg bg-raised p-1 shadow-[0_16px_40px_-8px_#000] ring-1 ring-line-strong"
+      style={{ left: pos.x, top: pos.y }}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {items.map((it, i) =>
+        it.sep ? (
+          <div key={i} className="my-1 h-px bg-line" />
+        ) : it.title ? (
+          <div key={i} className="px-2 pt-2 pb-1 text-[10.5px] font-semibold tracking-[0.06em] text-dim uppercase select-none first:pt-1">
+            {it.title}
+          </div>
+        ) : (
+          <button
+            key={i}
+            type="button"
+            disabled={it.disabled}
+            onMouseEnter={(e) => {
+              if (!it.items) return setSub(null)
+              const r = e.currentTarget.getBoundingClientRect()
+              setSub({ index: i, x: r.right + 2, y: r.top - 5 })
+            }}
+            onClick={(e) => {
+              if (it.items) {
+                const r = e.currentTarget.getBoundingClientRect()
+                setSub({ index: i, x: r.right + 2, y: r.top - 5 })
+                return
+              }
+              onClose()
+              it.onClick?.()
+            }}
+            className={cx(
+              'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] transition-colors hover:bg-hover disabled:opacity-35 disabled:hover:bg-transparent',
+              it.danger ? 'text-fg hover:text-accent' : 'text-fg',
+              sub?.index === i && 'bg-hover',
+            )}
+          >
+            <span className="flex w-4 justify-center text-muted">{it.icon}</span>
+            <span className="flex-1">{it.label}</span>
+            {it.hint && <span className="font-mono text-[10.5px] text-dim">{it.hint}</span>}
+            {it.items && <ChevronRight size={12} className="text-dim" />}
+          </button>
+        ),
+      )}
+      {open && sub && <MenuPanel key={sub.index} x={sub.x} y={sub.y} items={open} onClose={onClose} />}
+    </div>
+  )
+}
+
+export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     const down = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node)) onClose()
@@ -156,37 +227,5 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
       window.removeEventListener('resize', onClose)
     }
   }, [onClose])
-  return createPortal(
-    <div
-      ref={ref}
-      className="fixed z-[60] min-w-[236px] rounded-lg bg-raised p-1 shadow-[0_16px_40px_-8px_#000] ring-1 ring-line-strong"
-      style={{ left: pos.x, top: pos.y }}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      {items.map((it, i) =>
-        it.sep ? (
-          <div key={i} className="my-1 h-px bg-line" />
-        ) : (
-          <button
-            key={i}
-            type="button"
-            disabled={it.disabled}
-            onClick={() => {
-              onClose()
-              it.onClick?.()
-            }}
-            className={cx(
-              'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] transition-colors hover:bg-hover disabled:opacity-35 disabled:hover:bg-transparent',
-              it.danger ? 'text-fg hover:text-accent' : 'text-fg',
-            )}
-          >
-            <span className="flex w-4 justify-center text-muted">{it.icon}</span>
-            <span className="flex-1">{it.label}</span>
-            {it.hint && <span className="font-mono text-[10.5px] text-dim">{it.hint}</span>}
-          </button>
-        ),
-      )}
-    </div>,
-    document.body,
-  )
+  return createPortal(<MenuPanel x={x} y={y} items={items} onClose={onClose} rootRef={ref} />, document.body)
 }

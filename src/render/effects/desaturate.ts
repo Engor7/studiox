@@ -13,6 +13,7 @@ void main() {
 export const desaturate: EffectDef = {
   type: 'desaturate',
   name: 'Обесцветить',
+  category: 'Цвет',
   params: [{ key: 'amount', label: 'Сила', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1 }],
   render: (ctx, input, v) => ctx.pass(FRAGMENT, { uInput: input, uAmount: v.amount }),
 }

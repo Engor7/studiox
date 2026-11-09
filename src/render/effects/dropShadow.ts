@@ -21,6 +21,7 @@ void main() {
 export const dropShadow: EffectDef = {
   type: 'dropShadow',
   name: 'Тень',
+  category: 'Стилизация',
   params: [
     { key: 'color', label: 'Цвет', type: 'color', def: [0, 0, 0, 1] },
     { key: 'opacity', label: 'Непрозрачность', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.75 },

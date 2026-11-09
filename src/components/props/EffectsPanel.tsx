@@ -1,12 +1,12 @@
 /// Эффекты слоя в инспекторе: стек, порядок перетаскиванием, вкл/выкл, сброс, удаление, параметры с секундомерами. Всё строится из описания эффекта.
 import { useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { ChevronRight, Eye, EyeOff, GripVertical, Plus, RotateCcw, Trash2 } from 'lucide-react'
-import { addEffect, moveEffect, removeEffect, resetEffect, setEffectEnabled } from '../../lib/effects'
-import { effectDefs } from '../../lib/props'
-import { EFFECTS, effectDef } from '../../render/effects'
+import { moveEffect, removeEffect, resetEffect, setEffectEnabled } from '../../lib/effects'
+import { shownFxDefs, type PropDef } from '../../lib/props'
+import { effectDef } from '../../render/effects'
 import type { Clip, Effect } from '../../lib/types'
-import { ContextMenu, type MenuItem } from '../timeline/menus'
-import { cx } from '../ui/controls'
+import { ContextMenu, effectMenu, type MenuItem } from '../timeline/menus'
+import { SubGroup, cx } from '../ui/controls'
 import { PropLine } from './PropControls'
 
 function Tool({ title, onClick, children }: { title: string; onClick: () => void; children: React.ReactNode }) {
@@ -15,6 +15,25 @@ function Tool({ title, onClick, children }: { title: string; onClick: () => void
       {children}
     </button>
   )
+}
+
+function ParamRows({ clip, defs }: { clip: Clip; defs: PropDef[] }) {
+  return defs.map((d) => (
+    <div key={d.path} className="h-[28px]">
+      <PropLine clipId={clip.id} path={d.path} variant="inspector" />
+    </div>
+  ))
+}
+
+/** Параметры подряд с одной группой — под одним подзаголовком. */
+function groupParams(defs: PropDef[]) {
+  const parts: { group?: string; defs: PropDef[] }[] = []
+  for (const d of defs) {
+    const last = parts[parts.length - 1]
+    if (last && last.group === d.group) last.defs.push(d)
+    else parts.push({ group: d.group, defs: [d] })
+  }
+  return parts
 }
 
 function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Effect; onGrip: (e: RPointerEvent<HTMLElement>) => void; dragging: boolean }) {
@@ -42,11 +61,15 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
       </div>
       {open && (
         <div className="px-2 pb-1.5">
-          {effectDefs(effect.type, effect.id).map((d) => (
-            <div key={d.path} className="h-[28px]">
-              <PropLine clipId={clip.id} path={d.path} variant="inspector" />
-            </div>
-          ))}
+          {groupParams(shownFxDefs(clip, effect)).map((part) =>
+            part.group ? (
+              <SubGroup key={part.group} title={part.group}>
+                <ParamRows clip={clip} defs={part.defs} />
+              </SubGroup>
+            ) : (
+              <ParamRows key={part.defs[0].path} clip={clip} defs={part.defs} />
+            ),
+          )}
         </div>
       )}
     </div>
@@ -105,7 +128,7 @@ export function EffectsPanel({ clip }: { clip: Clip }) {
         onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect()
-          setMenu({ x: r.left, y: r.bottom + 4, items: EFFECTS.map((d) => ({ label: d.name, onClick: () => addEffect(clip.id, d.type) })) })
+          setMenu({ x: r.left, y: r.bottom + 4, items: effectMenu(clip.id) })
         }}
         className="flex h-[30px] w-full items-center justify-center gap-1.5 rounded-lg text-[12px] font-medium text-muted ring-1 ring-line transition-colors hover:bg-hover hover:text-fg"
       >

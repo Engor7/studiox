@@ -54,12 +54,13 @@ function installDebug() {
     import('./lib/nav'),
     import('./lib/effects'),
     import('./render/motionBlur'),
+    import('./render/effects'),
     import('./lib/stageView'),
     import('./lib/persist/folder'),
     import('./lib/persist/fileMenu'),
     import('./lib/persist/relink'),
     import('./lib/persist/handle'),
-  ]).then(([e, m, eng, p, ed, cp, th, cu, hi, au, wf, fs, tv, ke, an, pr, df, ex, gr, pj, tr, tk, te, ea, cv, gh, pa, sp, nv, fxl, mbl, sv, fo, fm, rl, hd]) => {
+  ]).then(([e, m, eng, p, ed, cp, th, cu, hi, au, wf, fs, tv, ke, an, pr, df, ex, gr, pj, tr, tk, te, ea, cv, gh, pa, sp, nv, fxl, mbl, fxr, sv, fo, fm, rl, hd]) => {
     Object.assign(window, {
       __editor: e.useEditor,
       __masks: m.masks,
@@ -91,6 +92,7 @@ function installDebug() {
       __space: sp,
       __nav: nv,
       __effects: fxl,
+      __fx: fxr,
       __mb: mbl,
       __stageView: sv,
       __persist: persistDebug,

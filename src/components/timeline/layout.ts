@@ -3,7 +3,7 @@
 import type { RowView } from '../../store/editor'
 import { hasSound } from '../../lib/project'
 import { animatedPaths, clipPaths } from '../../lib/keys'
-import { SECTIONS_OPEN, clipDefs } from '../../lib/props'
+import { SECTIONS_OPEN, clipDefs, shownFxDefs } from '../../lib/props'
 import { trackIndex, tracksOf, type TrackRow } from '../../lib/tracks'
 import type { Asset, Clip } from '../../lib/types'
 
@@ -97,6 +97,9 @@ export interface LayoutOptions {
   active: Map<string, string>
 }
 
+/** У эффекта с большим числом параметров на таймлайне только анимированные: иначе строка раздуется на два десятка рядов. */
+const MANY_FX_PARAMS = 8
+
 type Push = (x: Record<string, unknown> & { kind: DisplayRow['kind']; key: string; height: number }) => void
 
 /** Плоский список: выбранные или анимированные свойства, в порядке реестра. owner — под свёрнутой группой. */
@@ -141,11 +144,15 @@ function subRows(r: TrackRow, view: RowView, o: LayoutOptions, push: Push, depth
           const own = inSection.filter((d) => d.fx?.id === e.id)
           push({ kind: 'section', key: `s:${kk}`, track: r.id, depth, height: SECTION_H, section: name, label: own[0]?.fx?.name, sub: true, open: open2, paths: own.map((d) => d.path), clips: r.clips })
           if (!open2) continue
-          for (const d of own) push({ kind: 'prop', key: `p:${r.id}:${d.path}`, track: r.id, depth, height: PROP_H, path: d.path, clipId: active.id, label: d.label, flat: false, sub: true, clips: r.clips })
+          for (const d of shownFxDefs(active, e)) {
+            if (d.type === 'select' || (own.length > MANY_FX_PARAMS && !active.props[d.path]?.keys.length)) continue
+            push({ kind: 'prop', key: `p:${r.id}:${d.path}`, track: r.id, depth, height: PROP_H, path: d.path, clipId: active.id, label: d.label, flat: false, sub: true, clips: r.clips })
+          }
         }
         continue
       }
       for (const d of inSection) {
+        if (d.rare && !active.props[d.path]?.keys.length) continue
         push({ kind: 'prop', key: `p:${r.id}:${d.path}`, track: r.id, depth, height: PROP_H, path: d.path, clipId: active.id, label: d.label, flat: false, clips: r.clips })
       }
     }
