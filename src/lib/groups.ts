@@ -4,15 +4,23 @@ import { useEditor } from '../store/editor'
 import { vecAt } from './anim'
 import { measureText, textParams } from '../render/text'
 import { pickColor } from './objectColors'
-import { baseSize, clipEnd, cloneClip, newGroupClip, newId } from './project'
-import { IDENT4, applyDir, applyMat4, eulerOf, invMat4, mulMat4, parentMat4, rotation3, worldMat4, type Mat4 } from './transform'
+import { baseSize, clipEnd, cloneClip, newGroupClip, newNullClip, newId, projectDuration } from './project'
+import { IDENT4, applyDir, applyMat4, canLink, canTransform, eulerOf, evalTransform, invMat4, localMat4, mulMat4, parentMat4, rotation3, sanitizeLinks, transformAncestors, transformParent, worldMat4, type Mat4 } from './transform'
 import { normalize, rehome, siblingRows, trackIds, trackIndex } from './tracks'
 import { ancestors, effectiveLocked, growParents, withDescendants } from './tree'
 import { frameStart } from './timecode'
+import { checkpoint } from './history'
 import type { Clip, Prop, Vec3 } from './types'
 
 const st = () => useEditor.getState()
 const fps = () => st().project.fps || 30
+
+export { canLink } from './transform'
+
+export function linkTargets(clips: Clip[], ids: string[]): Clip[] {
+  const picked = clips.filter((c) => ids.includes(c.id) && canTransform(c) && !effectiveLocked(clips, c))
+  return picked.length ? clips.filter((p) => picked.every((c) => canLink(clips, c, p))).sort((a, b) => Number(b.kind === 'null') - Number(a.kind === 'null')) : []
+}
 
 // ---------------- компенсация трансформа ----------------
 
@@ -40,7 +48,7 @@ function compensate(c: Clip, D: Mat4, t: number): Clip {
     props.scale = { v: scaled(p.v as Vec3), keys: p.keys.map((k) => ({ ...k, v: scaled(k.v as Vec3) })) }
   }
   const rot = c.props.rotation
-  if (rot) {
+  if (rot && Math.min(sx, sy, sz) > 1e-14) {
     // Поворот D без масштаба
     const d3 = [D[0] / sx, D[1] / sx, D[2] / sx, D[4] / sy, D[5] / sy, D[6] / sy, D[8] / sz, D[9] / sz, D[10] / sz]
     const same = d3.every((v, i) => Math.abs(v - (i % 4 === 0 ? 1 : 0)) < 1e-9)
@@ -65,6 +73,7 @@ function compensate(c: Clip, D: Mat4, t: number): Clip {
 
 /** Сменить родителя с компенсацией: на текущем кадре слой остаётся там же, где был. Анимация родителя не запекается. */
 function withParent(clips: Clip[], c: Clip, parent: string | null, track: string, t: number): Clip {
+  if (c.link) return { ...c, parent, track }
   const f = fps()
   const oldP = parentMat4(clips, c, t, f)
   const np = parent ? clips.find((x) => x.id === parent) : undefined
@@ -117,6 +126,7 @@ export function cloneTree(all: Clip[], root: Clip, opts: { start?: number; track
       start: c.start + dt,
       track,
       parent: isRoot ? (opts.parent === undefined ? root.parent : opts.parent) : (ids.get(c.parent!) ?? null),
+      link: c.link ? ids.get(c.link) ?? c.link : null,
       color,
       name: isRoot && opts.name ? opts.name : c.name,
     } as Partial<Clip>)
@@ -128,14 +138,101 @@ export function cloneTree(all: Clip[], root: Clip, opts: { start?: number; track
 
 // ---------------- собрать и разобрать ----------------
 
-/** Новый пустой слой: группа без содержимого, над выделенным (или поверх всех). */
+/** Папка без содержимого, над выделенным (или поверх всех). */
 export function addEmptyLayer() {
   const s = st()
   const f = fps()
   const start = frameStart(s.time, f)
-  const g = newGroupClip(s.project, start, { name: 'Пустой слой' })
+  const g = newGroupClip(s.project, start)
   s.addClip(g)
   return g.id
+}
+
+const nullName = (clips: Clip[]) => {
+  let n = 1
+  while (clips.some((c) => c.name === `Null ${n}`)) n++
+  return `Null ${n}`
+}
+
+export function addNull() {
+  const s = st()
+  const c = newNullClip(s.project, 0, { name: nullName(s.clips), duration: Math.max(1 / fps(), projectDuration(s.clips) || 5) })
+  const selected = s.clips.find((x) => x.id === s.selection.at(-1))
+  const parent = selected?.parent ? s.clips.find((x) => x.id === selected.parent) : undefined
+  const inv = parent ? invMat4(worldMat4(s.clips, parent, s.time, fps())) : null
+  if (inv) c.props.position = { v: applyMat4(inv, s.project.width / 2, s.project.height / 2, 0), keys: [] }
+  s.addClip(c)
+  return c.id
+}
+
+/** Один снимок родителей для всего набора, включая удаление заблокированного родителя. */
+export function relinkClips(clips: Clip[], ids: string[], target: string | null, t: number): Clip[] {
+  const set = new Set(ids)
+  const p = target ? clips.find((c) => c.id === target) : null
+  if (target && !p) return clips
+  return clips.map((c) => {
+    if (!set.has(c.id) || c.link === target || !canLink(clips, c, p ?? null)) return c
+    const oldP = parentMat4(clips, c, t, fps())
+    const next = { ...c, link: target }
+    const inv = invMat4(parentMat4(clips, next, t, fps()))
+    return inv ? compensate(next, mulMat4(inv, oldP), t) : next
+  })
+}
+
+export function setLink(ids: string[], target: string | null, t = frameStart(st().time, fps()) + 1e-6): boolean {
+  const s = st()
+  const picked = ids.filter((id) => {
+    const c = s.clips.find((x) => x.id === id)
+    return c && !effectiveLocked(s.clips, c)
+  })
+  const clips = relinkClips(s.clips, picked, target, t)
+  if (clips.every((c, i) => c === s.clips[i])) return false
+  useEditor.setState({ clips })
+  return true
+}
+
+/** После снятия привязки снова действует папка: это может замкнуть другую, прежде допустимую связь. */
+export function detachRemoved(clips: Clip[], removed: Set<string>, t: number): Clip[] {
+  const next = sanitizeLinks(clips.filter((c) => !removed.has(c.id)).map((c) => c.link && removed.has(c.link) ? { ...c, link: null } : c))
+  const old = trackIndex(clips).byId
+  const solved = new Map<string, { clip: Clip; world: Mat4 }>()
+  const resolve = (c: Clip): { clip: Clip; world: Mat4 } => {
+    const saved = solved.get(c.id)
+    if (saved) return saved
+    const p = transformParent(next, c)
+    const pm = p ? resolve(p).world : IDENT4
+    const before = old.get(c.id)!
+    const inv = c.link !== before.link ? invMat4(pm) : null
+    const clip = inv ? compensate(c, mulMat4(inv, parentMat4(clips, before, t, fps())), t) : c
+    const result = { clip, world: canTransform(clip) ? mulMat4(pm, localMat4(evalTransform(clip, t, fps()))) : IDENT4 }
+    solved.set(c.id, result)
+    return result
+  }
+  return next.map((c) => resolve(c).clip)
+}
+
+/** Общая ось над выбранными строками: порядок и папки остаются на месте. */
+export function attachToNewNull(ids = st().selection): string | null {
+  const s = st()
+  const picked = s.clips.filter((c) => ids.includes(c.id) && canTransform(c) && !effectiveLocked(s.clips, c))
+  if (!picked.length) return null
+  const top = picked.at(-1)!
+  const t = frameStart(s.time, fps()) + 1e-6
+  const parent = top.parent
+  const start = Math.min(...picked.map((c) => c.start))
+  const end = Math.max(...picked.map(clipEnd))
+  const c = newNullClip(s.project, start, { name: nullName(s.clips), duration: end - start, track: newId('k'), parent, color: pickColor(s.clips, picked) }, { position: contentCenter(s.clips, picked, parent, t) })
+  // Если выделенные лежат на разных уровнях, ось не должна зависеть от них через папку.
+  if (parent && transformAncestors([...s.clips, c], c).some((a) => picked.some((x) => x.id === a.id))) {
+    c.parent = null
+    c.props.position = { v: contentCenter(s.clips, picked, null, t), keys: [] }
+  }
+  const rank = trackIds(s.clips).flatMap((id) => id === top.track ? [id, c.track] : [id])
+  const clips = relinkClips([...s.clips, c], picked.map((x) => x.id), c.id, t)
+  checkpoint()
+  useEditor.setState({ clips: normalize(clips, rank), selection: [c.id], keySelection: new Set() })
+  checkpoint()
+  return c.id
 }
 
 /** Размер слоя при масштабе 100% в момент t, пиксели проекта. */
@@ -171,11 +268,19 @@ function contentCenter(clips: Clip[], list: Clip[], parent: string | null, t: nu
   }
   const walk = (c: Clip) => {
     if (c.kind === 'group') {
-      for (const k of trackIndex(clips).kids.get(c.id) ?? []) walk(k)
+      for (const k of trackIndex(clips).kids.get(c.id) ?? []) if (k.kind !== 'null') walk(k)
       return
     }
     const sz = layerSize(c, t)
-    if (!sz) return
+    if (!sz) {
+      if (canTransform(c)) {
+        const v = vecAt(c, 'position', t, f)
+        const w = applyMat4(parentMat4(clips, c, t, f), ...v)
+        const l = applyMat4(inv, ...w)
+        for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], l[i]); hi[i] = Math.max(hi[i], l[i]) }
+      }
+      return
+    }
     const m = worldMat4(clips, c, t, f)
     add(m, -sz.w / 2, -sz.h / 2)
     add(m, sz.w / 2, -sz.h / 2)
@@ -207,7 +312,7 @@ export function groupSelection(): string | null {
   const end = Math.max(...tops.map(clipEnd))
   // Строка группы — новая, сразу над строкой верхнего объекта
   const groupTrack = newId('k')
-  const group = newGroupClip(s.project, start, { duration: end - start, track: groupTrack, parent, name: 'Группа', color: pickColor(s.clips, s.clips.filter((c) => c.track === top.track)) }, { position: center })
+  const group = newGroupClip(s.project, start, { duration: end - start, track: groupTrack, parent, color: pickColor(s.clips, s.clips.filter((c) => c.track === top.track)) }, { position: center })
   // Строки содержимого: строка, целиком ушедшая в группу, остаётся той же; иначе ушедшие объекты получают новую
   const trackOf = new Map<string, string>()
   const newTrack = (old: string) => {
@@ -268,6 +373,7 @@ export function reparentClips(ids: string[], parent: string | null | ((c: Clip) 
     const p = parentOf(c), track = tracks.get(c.track)!
     return p === c.parent ? { ...c, track } : withParent(s.clips, c, p, track, t)
   })
+  if (out.some((c) => canTransform(c) && !canLink(out, c, c.link ? out.find((p) => p.id === c.link) ?? null : null))) return false
   for (const c of tops) if (c.kind === 'group') out = rehome(out, c.id)
   if ('above' in place) {
     const order = trackIds(s.clips)
@@ -316,7 +422,7 @@ export function ungroupSelection(): boolean {
     const sibs = siblingRows(clips, g.track).map((r) => r.id)
     const keep = parts.length > 1
     const rank = sibs.flatMap((id) => (id === g.track ? [...tracks.values(), ...(keep ? [id] : [])] : [id]))
-    clips = clips.filter((c) => c.id !== g.id).map((c) => moved.get(c.id) ?? c)
+    clips = detachRemoved(clips.map((c) => moved.get(c.id) ?? c), new Set([g.id]), t)
     clips = normalize(clips, rank)
   }
   useEditor.setState({ clips, selection: selected, keySelection: new Set() })

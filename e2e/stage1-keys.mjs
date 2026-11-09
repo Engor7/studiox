@@ -182,8 +182,10 @@ ok((await order()) === 'Верхний,Средний,Нижний', `поряд
   const names = await ev(() => [...document.querySelectorAll('[data-timeline-scroll] .sticky.left-0 [data-tl-row^="t:"]')].map((e) => e.innerText.trim()))
   log('  строки:', names)
   const low = await ev(() => {
-    const el = [...document.querySelectorAll('[data-timeline-scroll] .sticky.left-0 [data-tl-row^="t:"]')].find((e) => e.innerText.includes('Нижний')).getBoundingClientRect()
-    return { x: el.left + 180, y: el.top + el.height / 2 }
+    const row = [...document.querySelectorAll('[data-timeline-scroll] .sticky.left-0 [data-tl-row^="t:"]')].find((e) => e.innerText.includes('Нижний'))
+    const el = row.querySelector('[data-layer-name]').getBoundingClientRect()
+    // В прежнем свободном месте теперь кнопка привязки; строку тянем за её название.
+    return { x: el.left + el.width / 2, y: el.top + el.height / 2 }
   })
   await page.mouse.move(low.x, low.y)
   await page.mouse.down()

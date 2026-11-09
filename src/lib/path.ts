@@ -3,7 +3,7 @@
 import { evalProp, keyTime, keyWindow, setPropValue, vecAt, withProp } from './anim'
 import { keyShape, type KeyShape } from './ease'
 import { toScreen, type CamPose } from './space'
-import { IDENT4, applyDir, applyMat4, evalTransform, invMat4, localMat4, parentMat4, type Mat4 } from './transform'
+import { applyDir, applyMat4, evalTransform, invMat4, localMat4, parentMat4, type Mat4 } from './transform'
 import { effectiveWindow } from './tree'
 import type { Clip, Key, Prop, Vec3 } from './types'
 
@@ -75,7 +75,7 @@ export function buildPath(clips: Clip[], c: Clip, fps: number, sel: ReadonlySet<
   const p = c.props.position as Prop<Vec3> | undefined
   if (!p || p.keys.length < 2) return null
   const keys = p.keys as Key<Vec3>[]
-  const pw = (f: number): Mat4 => (c.parent ? parentMat4(clips, c, keyTime(c, f, fps), fps) : IDENT4)
+  const pw = (f: number): Mat4 => parentMat4(clips, c, keyTime(c, f, fps), fps)
   const shown = (w: Vec3): [number, number] => {
     const q = toScreen(view.pose, w, view.project)
     return [q.x, q.y]

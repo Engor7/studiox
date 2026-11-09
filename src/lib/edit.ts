@@ -8,7 +8,8 @@ import { playback } from './playback'
 import { isObject } from './props'
 import { thumbs } from './thumbs'
 import { waveforms } from './waveform'
-import { cloneTree } from './groups'
+import { cloneTree, detachRemoved } from './groups'
+import { sanitizeLinks } from './transform'
 import { normalize, siblingRows } from './tracks'
 import { childLimits, effectiveLocked, growParents, withDescendants } from './tree'
 import { frameStart, renderTime } from './timecode'
@@ -148,11 +149,12 @@ export function removeClip(id: string) {
   if (!root) return
   const list = withDescendants(st().clips, root)
   const ids = new Set(list.map((c) => c.id))
+  const clips = detachRemoved(st().clips, ids, renderTime(st().time, st().project.fps))
   for (const c of list) {
     if (st().cut.clipId === c.id) closeCutout()
     if (canCut(c)) removeClipSubjects(c.id)
   }
-  useEditor.setState((s) => ({ clips: s.clips.filter((c) => !ids.has(c.id)), selection: s.selection.some((x) => ids.has(x)) ? s.selection.filter((x) => !ids.has(x)) : s.selection }))
+  useEditor.setState((s) => ({ clips, selection: s.selection.some((x) => ids.has(x)) ? s.selection.filter((x) => !ids.has(x)) : s.selection }))
   playback.syncClips()
 }
 
@@ -172,12 +174,13 @@ export function muteIfOverlaps(id: string, say = true) {
 }
 
 /** Дубль слоя прямо над ним (с готовым вырезом, если он есть); группа копируется со всем содержимым. */
-export function duplicateClip(id: string, say = true): string | null {
+export function duplicateClip(id: string, say = true, copies?: Map<string, string>): string | null {
   const src = st().clips.find((c) => c.id === id)
   if (!src) return null
   const name = src.name.endsWith(' копия') ? src.name : `${src.name} копия`
   if (src.kind !== 'group') {
     const copy = cloneClip<Clip>(src, { name })
+    copies?.set(id, copy.id)
     st().select(id)
     st().addClip(copy)
     if (canCut(src) && src.cutout) copySubjects(id, copy.id)
@@ -189,11 +192,24 @@ export function duplicateClip(id: string, say = true): string | null {
   const s = st()
   const track = newId('k')
   const { clips: list, ids } = cloneTree(s.clips, src, { track, name })
+  for (const [from, to] of ids) copies?.set(from, to)
   const rank = siblingRows(s.clips, src.track).flatMap((r) => (r.id === src.track ? [r.id, track] : [r.id]))
   useEditor.setState({ clips: normalize([...s.clips, ...list], rank), selection: [ids.get(id)!], keySelection: new Set() })
   for (const c of withDescendants(s.clips, src)) if (canCut(c) && c.cutout) copySubjects(c.id, ids.get(c.id)!)
   playback.syncClips()
   return ids.get(id)!
+}
+
+/** Общая карта копий нужна для привязок между разными выбранными строками. */
+export function duplicateClips(ids = st().selection): string[] {
+  const s = st()
+  const roots = s.clips.filter((c) => ids.includes(c.id) && !effectiveLocked(s.clips, c) && !s.clips.some((g) => ids.includes(g.id) && g.kind === 'group' && withDescendants(s.clips, g).some((x) => x.id === c.id && x.id !== g.id)))
+  const copies = new Map<string, string>()
+  const selected = roots.flatMap((c) => duplicateClip(c.id, true, copies) ?? [])
+  const added = new Set(copies.values())
+  const clips = st().clips.map((c) => added.has(c.id) && c.link && copies.has(c.link) ? { ...c, link: copies.get(c.link)! } : c)
+  useEditor.setState({ clips: sanitizeLinks(clips), selection: selected, keySelection: new Set() })
+  return selected
 }
 
 // ---------------- окно «Вырезать объект» ----------------

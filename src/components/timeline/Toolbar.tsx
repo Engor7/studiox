@@ -5,7 +5,7 @@ import { notify, useEditor } from '../../store/editor'
 import * as cuts from '../../lib/cuts'
 import { redo, undo } from '../../lib/history'
 import { playback } from '../../lib/playback'
-import { addEmptyLayer } from '../../lib/groups'
+import { addEmptyLayer, addNull } from '../../lib/groups'
 import { addLight } from '../../lib/nav'
 import { MotionBlurIcon } from './LabelRow'
 import { toggleGraph } from '../../lib/keys'
@@ -129,8 +129,11 @@ export function Toolbar({
         >
           <Square size={13} />
         </AddBtn>
-        <AddBtn onClick={addEmptyLayer} title="Пустой слой — группа без содержимого: перетащи в него объекты на таймлайне. Группа из выделенного — ⌘G">
-          <FolderPlus size={13} />
+        <AddBtn onClick={addEmptyLayer} title="Папка — перетащи в неё слои. Сгруппировать выделенное — ⌘G">
+          <FolderPlus size={13} /> Папка
+        </AddBtn>
+        <AddBtn onClick={addNull} title="Null — общая ось движения: прикрепи слои значком привязки">
+          <Plus size={13} /> Null
         </AddBtn>
         <AddBtn
           onClick={() => {

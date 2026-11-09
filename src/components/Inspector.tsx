@@ -51,7 +51,7 @@ import { deleteClip, moveClipTime, settleClip, splitAt } from '../lib/cuts'
 import { commitClip, syncClipSubjects } from '../lib/engine'
 import { TimecodeInput } from './ui/TimecodeInput'
 import { canFreezeFrame, deleteCutout, duplicateClip, openCutout, restoreBackground, toggleTool3d } from '../lib/edit'
-import { ContextMenu, freezeMenu } from './timeline/menus'
+import { ContextMenu, freezeMenu, parentMenu } from './timeline/menus'
 import { ungroupSelection } from '../lib/groups'
 import { childLimits, descendants, effectiveLocked, growParents } from '../lib/tree'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../lib/audio'
@@ -79,7 +79,7 @@ function GroupCard({ clip }: { clip: GroupClip }) {
     <div className="space-y-2 border-b border-line p-4">
       <div className="flex items-center gap-2 text-[12.5px]">
         <FolderOpen size={14} className="text-muted" />
-        <span className="font-semibold">{count ? `Объектов внутри: ${count}` : 'Пустой слой'}</span>
+        <span className="font-semibold">{count ? `Объектов внутри: ${count}` : 'Пустая папка'}</span>
         <span className="ml-auto font-mono text-[10.5px] text-dim">{toFrames(clip.duration, fps)} к</span>
       </div>
       {count > 0 ? (
@@ -94,7 +94,7 @@ function GroupCard({ clip }: { clip: GroupClip }) {
           <FolderMinus size={13} /> Разгруппировать
         </Button>
       ) : (
-        <p className="text-[11px] leading-snug text-dim">Перетащи на него объекты на таймлайне: они будут следовать за его трансформом.</p>
+        <p className="text-[11px] leading-snug text-dim">Перетащи в папку слои на таймлайне.</p>
       )}
     </div>
   )
@@ -114,7 +114,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
   const top = index >= count - 1 && !shared
   const bottom = index <= 0 && !shared
   const icon =
-    clip.kind === 'video' ? <Film size={14} /> : clip.kind === 'image' ? <ImageIcon size={14} /> : clip.kind === 'audio' ? <AudioLines size={14} /> : clip.kind === 'shape' ? <Square size={14} /> : clip.kind === 'group' ? <FolderOpen size={14} /> : clip.kind === 'light' ? <Lightbulb size={14} /> : clip.kind === 'adjust' ? <Contrast size={14} /> : <Type size={14} />
+    clip.kind === 'video' ? <Film size={14} /> : clip.kind === 'image' ? <ImageIcon size={14} /> : clip.kind === 'audio' ? <AudioLines size={14} /> : clip.kind === 'shape' ? <Square size={14} /> : clip.kind === 'group' ? <FolderOpen size={14} /> : clip.kind === 'light' ? <Lightbulb size={14} /> : clip.kind === 'adjust' ? <Contrast size={14} /> : clip.kind === 'null' ? <Crosshair size={14} /> : <Type size={14} />
   return (
     <>
       <div className="flex items-center gap-2 border-b border-line px-4 py-3">
@@ -181,7 +181,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
           <TransformFields clip={clip} />
         </Section>
       )}
-      {isObject(clip) && lit && (
+      {isObject(clip) && clip.kind !== 'null' && lit && (
         <Section title="Материал" icon={<Box size={14} />}>
           <MaterialFields clip={clip} />
         </Section>
@@ -196,7 +196,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
           <AudioFields clip={clip} />
         </Section>
       )}
-      {isObject(clip) && (
+      {isObject(clip) && clip.kind !== 'null' && (
         <Section title="Анимация" icon={<Sparkles size={14} />}>
           <AnimationFields l={clip} />
         </Section>
@@ -227,6 +227,7 @@ function LightFields({ clip }: { clip: LightClip }) {
       />
       {clip.lightType !== 'ambient' && <Toggle checked={clip.castShadow} onChange={(castShadow) => update(clip.id, { castShadow } as Partial<LightClip>)} label="Тени" />}
       <PropList clip={clip} section="Свет" />
+      {clip.props.position && <ParentField clip={clip} />}
       <p className="text-[10.5px] leading-snug text-dim">Свет действует на все объекты. Глаз на строке выключает источник.</p>
     </>
   )
@@ -338,10 +339,22 @@ function BlendRow({ clip }: { clip: Clip }) {
   )
 }
 
+function ParentField({ clip }: { clip: Clip }) {
+  const parent = useEditor((s) => s.clips.find((c) => c.id === clip.link))
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  return <div className="flex h-7 items-center gap-2 text-[11px]" data-parent-field="">
+    <span className="text-muted">Родитель</span>
+    <button type="button" data-parent-picker="" className="ml-auto flex min-w-0 max-w-[190px] items-center gap-1.5 rounded bg-raised px-2 py-1 text-muted ring-1 ring-line hover:text-fg" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4 }) }}>
+      <Link2 size={12} style={{ color: parent?.color }} /><span className="truncate">{parent?.name ?? 'Нет'}</span><ChevronDown size={11} className="shrink-0" />
+    </button>
+    {menu && <ContextMenu x={menu.x} y={menu.y} items={parentMenu([clip.id])} onClose={() => setMenu(null)} />}
+  </div>
+}
+
 function TransformFields({ clip }: { clip: Clip }) {
   const project = useEditor((s) => s.project)
   // Вписать и заполнить — для слоя прямо на холсте: в группе координаты свои
-  const asset = useEditor((s) => (!clip.parent && (clip.kind === 'video' || clip.kind === 'image') ? s.assets[clip.assetId] : undefined))
+  const asset = useEditor((s) => (!clip.parent && !clip.link && (clip.kind === 'video' || clip.kind === 'image') ? s.assets[clip.assetId] : undefined))
   const center: Value = [project.width / 2, project.height / 2, 0]
   // Вписать и Заполнить — обычная правка значений: с включённым секундомером ставят ключи
   const fit = (k: number) => {
@@ -373,9 +386,12 @@ function TransformFields({ clip }: { clip: Clip }) {
         </button>
       </div>
       <PropList clip={clip} section="Трансформ" />
+      <ParentField clip={clip} />
       {clip.props.cropTop && <CropFields clip={clip} />}
       <p className="text-[10.5px] leading-snug text-dim">
-        Третье число позиции — глубина: больше — дальше. На холсте: тяни — двигать, уголки — размер. Кнопка 3D показывает стрелки и кольца поворота. Значок в центре — опорная точка (⌥ — без компенсации), ⌘+клик — слой под другим.
+        {clip.kind === 'null'
+          ? 'Тяни значок на холсте — двигать Null. Масштаб и поворот — числами, кнопка 3D показывает стрелки и кольца. Третье число позиции — глубина: больше — дальше.'
+          : 'Третье число позиции — глубина: больше — дальше. На холсте: тяни — двигать, уголки — размер. Кнопка 3D показывает стрелки и кольца поворота. Значок в центре — опорная точка (⌥ — без компенсации), ⌘+клик — слой под другим.'}
       </p>
     </>
   )
@@ -721,7 +737,7 @@ function TimingFields({ l }: { l: Clip }) {
         )}
       </div>
       <div className="grid grid-cols-2 gap-1.5">
-        <Button className="!py-1.5 !text-[11px]" disabled={!inside} onClick={() => splitAt(ph, l.id)} title="Разрезать клип по плейхеду (⌘B)">
+        <Button className="!py-1.5 !text-[11px]" disabled={!inside || l.kind === 'null'} onClick={() => splitAt(ph, l.id)} title="Разрезать клип по плейхеду (⌘B)">
           <SquareSplitHorizontal size={12} /> Разрезать
         </Button>
         <Button className="!py-1.5 !text-[11px]" onClick={() => move(ph)} title="Сдвинуть клип: начало — на плейхед">

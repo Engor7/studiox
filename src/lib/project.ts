@@ -18,6 +18,7 @@ import {
   type ImageClip,
   type LightClip,
   type LightType,
+  type NullClip,
   type Project,
   type Prop,
   type ShapeClip,
@@ -203,6 +204,7 @@ const common: Omit<ClipCommon, 'id' | 'name' | 'start' | 'duration' | 'props'> =
   /** Дорожку и цвет назначает addClip */
   track: '',
   parent: null,
+  link: null,
   color: '',
   animIn: 0,
   hidden: false,
@@ -228,6 +230,7 @@ const KIND_FIELDS: KindFields = {
   group: { muted: false },
   light: { lightType: 'point', castShadow: false },
   adjust: {},
+  null: {},
 }
 
 /** Значения по умолчанию для полей слоя, кроме свойств: для открытия сохранённого проекта. */
@@ -297,19 +300,23 @@ export function newShapeClip(project: Project, start: number, partial: Partial<S
   }
 }
 
-/** Группа; без содержимого — это пустой слой. */
+/** Папка для слоёв. */
 export function newGroupClip(project: Project, start: number, partial: Partial<GroupClip> = {}, values: Record<string, Value> = {}): GroupClip {
   return {
     ...common,
     id: newId('g'),
     kind: 'group',
-    name: 'Группа',
+    name: 'Папка',
     ...KIND_FIELDS.group,
     start,
     duration: 5,
     props: makeProps('group', project, values),
     ...partial,
   }
+}
+
+export function newNullClip(project: Project, start: number, partial: Partial<NullClip> = {}, values: Record<string, Value> = {}): NullClip {
+  return { ...common, ...KIND_FIELDS.null, id: newId('n'), kind: 'null', name: 'Null', start, duration: 5, props: makeProps('null', project, values), ...partial }
 }
 
 /** Корректирующий слой: занимает весь кадр, поэтому свойство одно — непрозрачность. */

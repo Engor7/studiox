@@ -11,6 +11,7 @@ import { canCut, clipEnd, hasSource, newId, projectDuration } from './project'
 import { ancestors, childLimits, effectiveLocked, growParents, withDescendants } from './tree'
 import { EPS, fits, neighbors, normalize, siblingRows, toNewTrack, trackIds, trackIndex } from './tracks'
 import { frameStart, snapToFrame } from './timecode'
+import { sanitizeLinks } from './transform'
 import {
   clearClipboardMasks,
   commitClip,
@@ -39,7 +40,7 @@ const crossing = (t: number) => {
   const clips = st().clips
   const across = (c: Clip) => c.start < t - EPS && clipEnd(c) > t + EPS
   // Содержимое режется вместе со своей группой
-  return clips.filter((c) => across(c) && !effectiveLocked(clips, c) && !ancestors(clips, c).some(across))
+  return clips.filter((c) => c.kind !== 'null' && across(c) && !effectiveLocked(clips, c) && !ancestors(clips, c).some(across))
 }
 
 /** Видеослоям — досчитать вырез на новых кадрах; всем — обновить <video> под слои. */
@@ -91,7 +92,7 @@ export function piece<T extends Clip>(c: T, a: number, b: number, id: string = c
 /** Разрезать клип в момент t (по границе кадра). Возвращает id правой части или null. */
 export function splitClip(id: string, t: number): string | null {
   const c = clipById(id)
-  if (!c) return null
+  if (!c || c.kind === 'null') return null
   t = q(t)
   if (t <= c.start + frame() / 2 || t >= clipEnd(c) - frame() / 2) return null
   if (effectiveLocked(st().clips, c)) return null
@@ -156,7 +157,7 @@ export function splitAt(t: number, clipId: string | null, all = false) {
 export function canJoin(a: Clip, b: Clip) {
   if (a.id === b.id || a.track !== b.track || Math.abs(clipEnd(a) - b.start) > frame() / 2) return false
   // Содержимое разных частей группы склеивается вместе с самой группой, а не отдельно: иначе ушло бы за окно части
-  if (a.parent !== b.parent) return false
+  if (a.parent !== b.parent || a.link !== b.link) return false
   // Разные стеки эффектов не склеить в один
   if (a.effects.map((e) => e.id).join() !== b.effects.map((e) => e.id).join()) return false
   if (a.effects.some((e, i) => JSON.stringify(e.data) !== JSON.stringify(b.effects[i].data))) return false
@@ -199,7 +200,10 @@ export function joinPair(aId: string, bId: string) {
   if (canCut(a)) joinSubjects(a.id, b.id)
   useEditor.setState((s) => ({
     // Содержимое правой части группы переходит к левой
-    clips: s.clips.filter((c) => c.id !== b.id).map((c) => (c.id === a.id ? merged : c.parent === b.id ? { ...c, parent: a.id } : c)),
+    clips: s.clips.filter((c) => c.id !== b.id).map((c) => {
+      const x = c.id === a.id ? merged : c
+      return x.parent === b.id || x.link === b.id ? { ...x, parent: x.parent === b.id ? a.id : x.parent, link: x.link === b.id ? a.id : x.link } : x
+    }),
     selection: [...new Set(s.selection.map((x) => (x === b.id ? a.id : x)))],
   }))
   if (a.kind === 'group') {
@@ -430,7 +434,7 @@ export function removeRange(ripple: boolean) {
   const touched = new Set<string>()
   // Группы — целиком: содержимое идёт вместе с ними
   const clips = st().clips
-  const ids = clips.filter((c) => !effectiveLocked(clips, c) && (tracks ? tracks.has(c.track) : !c.parent) && c.start < b - EPS && clipEnd(c) > a + EPS).map((c) => c.id)
+  const ids = clips.filter((c) => c.kind !== 'null' && !effectiveLocked(clips, c) && (tracks ? tracks.has(c.track) : !c.parent) && c.start < b - EPS && clipEnd(c) > a + EPS).map((c) => c.id)
   for (const id of ids) {
     const c = clipById(id)
     if (!c) continue
@@ -578,6 +582,7 @@ export function paste(insert = false, at?: { t: number; track: string }) {
   }
   const pasted: string[] = []
   const finishIds: string[] = []
+  const copies = new Map<string, string>()
   for (const [from, items] of groups) {
     const clips = st().clips
     const pref = cb.items.length === 1 && sel ? sel.track : from
@@ -594,6 +599,7 @@ export function paste(insert = false, at?: { t: number; track: string }) {
       const start = q(t + it.offset)
       const tree = it.tree.map((c) => (c.id === treeRoot.id ? ({ ...it.clip, id: c.id } as Clip) : c))
       const { clips: list, ids } = cloneTree(tree, tree[tree.length - 1], { start, track, parent })
+      for (const [fromId, toId] of ids) copies.set(fromId, toId)
       for (const c of list) {
         const near = pool.filter((x) => x.track === c.track)
         if (near.some((x) => x.color === c.color)) c.color = pickColor(pool, near)
@@ -613,7 +619,9 @@ export function paste(insert = false, at?: { t: number; track: string }) {
     useEditor.setState({ clips: normalize([...clips, ...placed], free || exists ? rank : [...rank, track]) })
   }
   if (pasted.length) {
-    useEditor.setState({ selection: pasted, keySelection: new Set() })
+    const added = new Set(copies.values())
+    const clips = st().clips.map((c) => added.has(c.id) && c.link && copies.has(c.link) ? { ...c, link: copies.get(c.link)! } : c)
+    useEditor.setState({ clips: sanitizeLinks(clips), selection: pasted, keySelection: new Set() })
     // Внутри группы копия растит группу
     useEditor.setState((s) => {
       let out = s.clips

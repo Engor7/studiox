@@ -8,6 +8,7 @@ import { LABEL_W_MAX, LABEL_W_MIN, type GraphMode, type MarkRange, type RowView 
 import type { SubjectWork } from '../engine'
 import type { SpaceView } from '../space'
 import type { StageView } from '../stageView'
+import { sanitizeLinks } from '../transform'
 
 export const DOC_VERSION = 1
 
@@ -136,7 +137,7 @@ function reviveProp(raw: unknown, d: PropDef, project: Project): Prop {
 }
 
 const hasAsset = (kind: string) => kind === 'video' || kind === 'audio' || kind === 'image'
-const KINDS = new Set<string>(['video', 'audio', 'image', 'text', 'shape', 'group', 'light', 'adjust'])
+const KINDS = new Set<string>(['video', 'audio', 'image', 'text', 'shape', 'group', 'light', 'adjust', 'null'])
 
 /** Настройки эффекта приводит в порядок его модуль. Неизвестный тип не трогаем: он мог появиться в более новой версии. */
 function reviveEffect(e: Effect): Effect {
@@ -223,10 +224,11 @@ export function fromDoc(input: Record<string, unknown>, cur: DocUi): Doc {
   let raw = input
   for (let v = num(raw.version, 1); v < DOC_VERSION; v++) raw = MIGRATIONS[v]?.(raw) ?? raw
   const project = reviveProject(raw.project)
-  const clips = (raw.clips as unknown[]).flatMap((c) => reviveClip(c, project) ?? [])
+  let clips = (raw.clips as unknown[]).flatMap((c) => reviveClip(c, project) ?? [])
   const ids = new Set(clips.map((c) => c.id))
   // Слой без своей группы выходит на верхний уровень, а не пропадает
   for (const c of clips) if (c.parent && !ids.has(c.parent)) c.parent = null
+  clips = sanitizeLinks(clips)
   const subjects = (Array.isArray(raw.subjects) ? raw.subjects : []).flatMap((s) => reviveSubject(s) ?? []).filter((s) => ids.has(s.clipId))
   for (const c of clips) {
     // Окно выреза закрылось вместе со страницей: пустой неприменённый вырез не храним

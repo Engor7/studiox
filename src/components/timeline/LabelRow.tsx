@@ -1,6 +1,7 @@
 /// Левая колонка таймлайна: строка объекта, раздел свойств, строка свойства.
 import { useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
-import { AudioLines, Box, ChevronRight, Contrast, Eye, EyeOff, Film, FolderOpen, Image as ImageIcon, Lightbulb, Lock, LockOpen, Scissors, Square, Type, Volume2, VolumeX } from 'lucide-react'
+import { AudioLines, Box, ChevronRight, Contrast, Crosshair, Eye, EyeOff, Film, FolderOpen, Image as ImageIcon, Lightbulb, Link2, Lock, LockOpen, Scissors, Square, Type, Volume2, VolumeX } from 'lucide-react'
+import { canTransform } from '../../lib/transform'
 import { useEditor } from '../../store/editor'
 import { graphData, graphPropColor } from '../../lib/graph'
 import { toggleTool3d } from '../../lib/edit'
@@ -15,7 +16,7 @@ import { cx } from '../ui/controls'
 import { KIND_COLOR } from './ClipBlock'
 import { DEPTH_STEP, activeClip } from './layout'
 
-const KIND_ICON = { video: Film, image: ImageIcon, audio: AudioLines, text: Type, shape: Square, group: FolderOpen, light: Lightbulb, adjust: Contrast } as const
+const KIND_ICON = { video: Film, image: ImageIcon, audio: AudioLines, text: Type, shape: Square, group: FolderOpen, light: Lightbulb, adjust: Contrast, null: Crosshair } as const
 
 /** Значок размытия в движении: круг со следом. */
 export function MotionBlurIcon({ size = 12 }: { size?: number }) {
@@ -61,6 +62,9 @@ export function TrackLabel({
   onMove,
   onUp,
   onMenu,
+  onLinkDown,
+  onLinkMove,
+  onLinkUp,
 }: {
   row: TrackRow
   lifted: boolean
@@ -72,6 +76,9 @@ export function TrackLabel({
   onMove: (e: RPointerEvent<HTMLDivElement>) => void
   onUp: () => void
   onMenu: (e: RMouseEvent, show: Clip) => void
+  onLinkDown: (e: RPointerEvent<HTMLButtonElement>, show: Clip) => void
+  onLinkMove: (e: RPointerEvent<HTMLButtonElement>) => void
+  onLinkUp: () => void
 }) {
   const assets = useEditor((s) => s.assets)
   const clips = useEditor((s) => s.clips)
@@ -124,7 +131,7 @@ export function TrackLabel({
       }}
       title="Перетащи вверх или вниз — поменять порядок слоёв"
       className={cx(
-        'group flex h-full cursor-grab touch-none items-center gap-1 border-b border-line/60 pr-1.5 pl-1 text-[11.5px] select-none active:cursor-grabbing',
+        'group flex h-full cursor-grab touch-none items-center gap-0.5 border-b border-line/60 pr-1.5 pl-1 text-[11.5px] select-none active:cursor-grabbing',
         lifted ? 'rounded-md bg-raised shadow-[0_10px_30px_-6px_#000] ring-1 ring-accent/70' : into ? 'bg-accent/25 ring-1 ring-accent ring-inset' : selected ? 'bg-accent-soft' : 'bg-panel hover:bg-raised',
       )}
       style={{ paddingLeft: 4 + depth * DEPTH_STEP }}
@@ -170,6 +177,11 @@ export function TrackLabel({
         </span>
       )}
       {cutApplied && <Scissors size={11} className="shrink-0 text-accent" />}
+      {canTransform(show) ? <button type="button" data-link={show.id} title={show.link ? `Следует за: ${clips.find((c) => c.id === show.link)?.name ?? 'Нет'}` : 'Привязка: потяни на родителя или нажми для выбора'}
+        className={cx('flex h-[18px] w-[18px] shrink-0 touch-none items-center justify-center rounded-[3px] hover:bg-hover', !show.link && 'opacity-0 group-hover:opacity-100 focus:opacity-100')}
+        style={{ color: show.link ? clips.find((c) => c.id === show.link)?.color : undefined }}
+        onPointerDown={(e) => { e.stopPropagation(); onLinkDown(e, show) }} onPointerMove={onLinkMove} onPointerUp={(e) => { e.stopPropagation(); onLinkUp() }} onPointerCancel={onLinkUp}
+        onDoubleClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.preventDefault()} onClick={(e) => e.stopPropagation()}><Link2 size={12} /></button> : <span className="w-[18px] shrink-0" />}
       {/* Переключатели относятся к активному объекту строки */}
       {show.effects.length > 0 ? (
         <RowSwitch title={show.fxOn ? 'Эффекты включены: выключить все' : 'Эффекты выключены: включить'} on={show.fxOn} onClick={() => useEditor.getState().updateClip(show.id, { fxOn: !show.fxOn })}>
@@ -185,7 +197,7 @@ export function TrackLabel({
       ) : (
         <span className="w-[18px] shrink-0" />
       )}
-      {isObject(show) ? (
+      {isObject(show) && show.kind !== 'null' ? (
         <RowSwitch title={`Размытие в движении — имитирует выдержку затвора: ${show.motionBlur ? 'включено' : 'выключено'}`} on={show.motionBlur} onClick={() => useEditor.getState().updateClip(show.id, { motionBlur: !show.motionBlur })}>
           <MotionBlurIcon />
         </RowSwitch>
@@ -199,10 +211,10 @@ export function TrackLabel({
       ) : (
         <span className="w-[18px] shrink-0" />
       )}
-      <RowSwitch title={ownHidden ? 'Показать на холсте и в экспорте' : allHidden ? 'Скрыто группой' : 'Скрыть на холсте и в экспорте'} onClick={() => patchRow((c) => ({ ...c, hidden: !ownHidden }))}>
+      <RowSwitch title={ownHidden ? 'Показать на холсте и в экспорте' : allHidden ? 'Скрыто папкой' : 'Скрыть на холсте и в экспорте'} onClick={() => patchRow((c) => ({ ...c, hidden: !ownHidden }))}>
         {allHidden ? <EyeOff size={12} /> : <Eye size={12} />}
       </RowSwitch>
-      <RowSwitch title={ownLocked ? 'Снять замок' : allLocked ? 'Заблокировано группой' : 'Замок: нельзя выделить, сдвинуть или изменить'} on={allLocked} onClick={toggleLock}>
+      <RowSwitch title={ownLocked ? 'Снять замок' : allLocked ? 'Заблокировано папкой' : 'Замок: нельзя выделить, сдвинуть или изменить'} on={allLocked} onClick={toggleLock}>
         {allLocked ? <Lock size={12} /> : <LockOpen size={12} className="opacity-0 transition-opacity group-hover:opacity-100" />}
       </RowSwitch>
     </div>

@@ -4,7 +4,7 @@
 import { keyTime, numAt } from '../lib/anim'
 import { clipEnd } from '../lib/project'
 import { framePose, v3, type CamPose } from '../lib/space'
-import { applyMat4, worldMat4 } from '../lib/transform'
+import { applyMat4, transformAncestors, worldMat4 } from '../lib/transform'
 import { ancestors } from '../lib/tree'
 import { MAX_SHUTTER, MAX_TRAIL_FRAMES, type Clip, type Project, type Vec3 } from '../lib/types'
 
@@ -85,12 +85,15 @@ export function exposure(clips: Clip[], c: Clip, p: Project, t: number): MotionW
   let a = s.from
   let b = s.to
   const chain = [c, ...ancestors(clips, c)]
-  for (const x of chain) {
+  for (const x of chain.filter((x) => x.kind !== 'null')) {
     a = Math.max(a, x.start)
     b = Math.min(b, clipEnd(x))
   }
-  for (const x of chain) {
+  const opacityIds = new Set(chain.map((x) => x.id))
+  for (const x of [c, ...transformAncestors(clips, c)]) {
     for (const path of MOTION_PROPS) {
+      // Непрозрачность передаётся папками, но не привязкой движения.
+      if (path === 'opacity' && !opacityIds.has(x.id)) continue
       const keys = x.props[path]?.keys
       if (!keys) continue
       for (let i = 0; i + 1 < keys.length; i++) {

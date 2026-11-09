@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Download, Loader2, Plus } from 'lucide-react'
 import { notify, primaryId, useEditor } from './store/editor'
 import { playback } from './lib/playback'
-import { duplicateClip, importFiles, toggleTool3d } from './lib/edit'
+import { duplicateClips, importFiles, toggleTool3d } from './lib/edit'
 import { groupSelection, ungroupSelection } from './lib/groups'
 import { effectiveLocked } from './lib/tree'
 import { tracksOf } from './lib/tracks'
@@ -67,7 +67,7 @@ function useHotkeys() {
         if (code === 'KeyO') return act(openProject)
         if (code === 'KeyZ') return act(() => (e.shiftKey ? redo() : undo()))
         if (code === 'KeyY') return act(redo)
-        if (code === 'KeyD' && s.selection.length) return act(() => s.selection.forEach((id) => duplicateClip(id)))
+        if (code === 'KeyD' && s.selection.length) return act(() => duplicateClips(s.selection))
         // ⌘A — все слои верхнего уровня сверху вниз по стопке: в этом порядке пойдёт и лесенка
         if (code === 'KeyA') {
           return act(() => {
@@ -75,7 +75,7 @@ function useHotkeys() {
             clearKeySelection()
           })
         }
-        if (code === 'KeyG') return act(() => (e.shiftKey ? ungroupSelection() || notify('Выдели группу') : groupSelection() || notify('Выдели объекты, которые объединить')))
+        if (code === 'KeyG') return act(() => (e.shiftKey ? ungroupSelection() || notify('Выдели папку') : groupSelection() || notify('Выдели объекты, которые объединить')))
         if (code === 'KeyB') return act(() => cuts.splitAtPlayhead(e.shiftKey) || notify('Плейхед не на клипе — нечего резать'))
         if (code === 'KeyJ') return act(() => cuts.joinSelected() || notify('Нечего склеивать: выдели часть, рядом с которой стык'))
         // Сначала выделенные ключи, потом как раньше

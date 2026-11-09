@@ -5,8 +5,10 @@ import { vecAt } from '../../lib/anim'
 import { rayAt, rayPlane, toScreen, v3, type CamPose } from '../../lib/space'
 import { writeProp } from '../../lib/keys'
 import { isActive } from '../../lib/project'
+import { effectiveLocked, isVisibleAt } from '../../lib/tree'
 import { renderTime } from '../../lib/timecode'
 import { applyMat4, invMat4, parentMat4 } from '../../lib/transform'
+import type { StagePass } from './MotionOverlay'
 import type { Clip, LightClip, Vec3 } from '../../lib/types'
 import type { ViewInfo } from '../../render/FrameRenderer'
 
@@ -34,7 +36,7 @@ function frameCorners(p: CamPose, size: { width: number; height: number }): Vec3
   return [at(-w, -h), at(w, -h), at(w, h), at(-w, h)]
 }
 
-export function SceneOverlay({ view, k, width, height, toProject }: { view: ViewInfo; k: number; width: number; height: number; toProject: (e: { clientX: number; clientY: number }) => { x: number; y: number } }) {
+export function SceneOverlay({ view, k, width, height, toProject, pass }: { view: ViewInfo; k: number; width: number; height: number; toProject: (e: { clientX: number; clientY: number }) => { x: number; y: number }; pass: StagePass }) {
   const clips = useEditor((s) => s.clips)
   const selection = useEditor((s) => s.selection)
   const time = useEditor((s) => s.time)
@@ -82,6 +84,33 @@ export function SceneOverlay({ view, k, width, height, toProject }: { view: View
   const lights = clips.filter((c): c is LightClip => c.kind === 'light' && c.lightType !== 'ambient' && isActive(c, t) && (free || selection.includes(c.id)))
 
   const parts: React.ReactNode[] = []
+  for (const c of clips) {
+    if (!c.link || !isVisibleAt(clips, c, t) || !c.props.position || (!selection.includes(c.id) && !selection.includes(c.link))) continue
+    const p = clips.find((x) => x.id === c.link)
+    if (!p?.props.position) continue
+    const a = P(worldOf(p, 'position')), b = P(worldOf(c, 'position'))
+    if (!a.behind && !b.behind) parts.push(<line key={`${c.id}:link`} data-parent-line={c.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={p.color} strokeWidth={1} strokeDasharray="3 4" strokeOpacity={0.65} />)
+  }
+  for (const c of clips) {
+    if (c.kind !== 'null' || !isVisibleAt(clips, c, t)) continue
+    const p = P(worldOf(c, 'position'))
+    if (p.behind) continue
+    const sel = selection.includes(c.id)
+    parts.push(<g key={c.id} data-null={c.id} transform={`translate(${p.x} ${p.y})`} pointerEvents="all" style={{ cursor: effectiveLocked(clips, c) ? 'default' : 'grab' }}
+      onPointerDown={(e) => {
+        e.stopPropagation()
+        if (e.button !== 0 || effectiveLocked(clips, c)) return
+        const s = useEditor.getState()
+        if (e.shiftKey) s.toggleSelect(c.id)
+        else if (!s.selection.includes(c.id)) s.select(c.id)
+        if (!e.shiftKey) pass.down(e)
+      }} onPointerMove={pass.move} onPointerUp={pass.up} onPointerCancel={pass.up}>
+      <title>{`${c.name}: тяни — позиция`}</title>
+      <rect x={-11} y={-11} width={22} height={22} fill="#17171d" fillOpacity={0.75} stroke="#09090d" strokeWidth={4} />
+      <rect x={-11} y={-11} width={22} height={22} fill="none" stroke={c.color} strokeWidth={sel ? 2 : 1.5} />
+      <path d="M-5 0H5M0-5V5" stroke={c.color} strokeWidth={1.5} />
+    </g>)
+  }
   if (free) {
     // Рамка кадра и камера, из которой он снят: только показать, за них не тянут
     const fr = frameCorners(view.framePose, project).map(P)

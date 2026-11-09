@@ -15,8 +15,8 @@ import { navOrbit, navPan, navZoom, setViewport } from '../lib/nav'
 import { isObject } from '../lib/props'
 import { rayAt, rayPlane, toScreen, v3, worldPerPixel, type CamPose } from '../lib/space'
 import { FIT_VIEW, PIXELATED_FROM, fitScale, frameBox, markHandUsed, panStage, scalePercent, scrollStage, setStageHover, setStageWindow, zoomStageAt } from '../lib/stageView'
-import { applyDir, applyMat4, invMat4, parentMat4, type Mat4 } from '../lib/transform'
-import { ancestors, effectiveLocked, isVisibleAt } from '../lib/tree'
+import { applyDir, applyMat4, invMat4, parentMat4, transformAncestors, type Mat4 } from '../lib/transform'
+import { effectiveLocked, isVisibleAt } from '../lib/tree'
 import type { Clip, Vec3 } from '../lib/types'
 import { Gizmo } from './stage/Gizmo'
 import { cx } from './ui/controls'
@@ -351,7 +351,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     const out: MoveItem[] = []
     for (const id of s.selection) {
       const c = s.clips.find((x) => x.id === id)
-      if (!c || !c.props.position || effectiveLocked(s.clips, c) || ancestors(s.clips, c).some((a) => set.has(a.id))) continue
+      if (!c || !c.props.position || effectiveLocked(s.clips, c) || transformAncestors(s.clips, c).some((a) => set.has(a.id))) continue
       const o = current<Vec3>(c, 'position')
       const pm = parentMat4(s.clips, c, s.time, f)
       const inv = invMat4(pm)
@@ -539,7 +539,9 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   }
 
   /** Просто клик: выбираем то, что видно сверху под курсором (например, картинку над большим видео). */
-  const clickTop = (e: { clientX: number; clientY: number }) => {
+  const clickTop = (e: { clientX: number; clientY: number; target?: EventTarget | null }) => {
+    const nullId = e.target instanceof Element ? e.target.closest('[data-null]')?.getAttribute('data-null') : null
+    if (nullId) { useEditor.getState().select(nullId); return }
     const { x, y } = toProject(e)
     const top = hits(x, y)[0]
     const s = useEditor.getState()
@@ -721,7 +723,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
                 onDoubleClick={dive}
                 {...moveHandlers}
               >
-                <title>Тяни — двигать выбранный слой · клик — выбрать верхний под курсором · уголки — размер · ⌘+клик — слой под ним · двойной клик — внутрь группы</title>
+                <title>Тяни — двигать выбранный слой · клик — выбрать верхний под курсором · уголки — размер · ⌘+клик — слой под ним · двойной клик — внутрь папки</title>
               </polygon>
             ))}
           </svg>
@@ -751,7 +753,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
           </svg>
         )}
         <MotionOverlay boxes={boxes} k={k} unit={unit} toProject={toProject} pass={stagePass} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} />
-        {viewInfo && <SceneOverlay view={viewInfo} k={k} width={stage.w} height={stage.h} toProject={toProject} />}
+        {viewInfo && <SceneOverlay view={viewInfo} k={k} width={stage.w} height={stage.h} toProject={toProject} pass={stagePass} />}
         {/* Со стороны — стрелки и кольца */}
         {free && gizmo}
         </div>

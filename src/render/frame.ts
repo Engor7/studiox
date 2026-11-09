@@ -2,7 +2,7 @@
 /// Без рендера: этими же данными пользуются попадание на холсте и выделение.
 import { numAt } from '../lib/anim'
 import { isActive } from '../lib/project'
-import { evalTransform, localMat4, mulMat4, IDENT4, type LayerTransform, type Mat4 } from '../lib/transform'
+import { evalTransform, localMat4, mulMat4, parentMat4, IDENT4, type LayerTransform, type Mat4 } from '../lib/transform'
 import { trackIndex, type TrackRow } from '../lib/tracks'
 import type { Clip, LightClip, Project } from '../lib/types'
 
@@ -47,7 +47,7 @@ export function evalFrame(clips: Clip[], project: Project, t: number): FrameEval
     for (const r of rows) {
       // На строке в момент t активен максимум один клип; у частей группы строки содержимого общие
       const c = r.clips.find((x) => (parent ? x.parent === parent.id : true) && isActive(x, t))
-      if (!c || c.kind === 'audio') continue
+      if (!c || c.kind === 'audio' || c.kind === 'null') continue
       if (c.kind === 'light') {
         lights.push(c)
         continue
@@ -58,7 +58,7 @@ export function evalFrame(clips: Clip[], project: Project, t: number): FrameEval
         continue
       }
       const tf = evalTransform(c, t, fps)
-      const m4 = mulMat4(pm, localMat4(tf))
+      const m4 = mulMat4(c.link ? parentMat4(clips, c, t, fps) : pm, localMat4(tf))
       const blur = parentBlur || c.motionBlur
       const node: FrameNode = { clip: c, tf, m4, path, blur }
       if (c.kind === 'group') {

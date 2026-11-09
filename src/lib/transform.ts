@@ -20,7 +20,7 @@ export function evalTransform(c: Clip, t: number, fps: number): LayerTransform {
   return {
     anchor: vecAt(c, 'anchor', t, fps),
     position: vecAt(c, 'position', t, fps),
-    scale: vecAt(c, 'scale', t, fps),
+    scale: c.props.scale ? vecAt(c, 'scale', t, fps) : [1, 1, 1],
     rotX: r[0],
     rotY: r[1],
     rotZ: r[2],
@@ -128,15 +128,50 @@ export const applyMat4 = (m: Mat4, x: number, y: number, z: number): Vec3 => [m[
 /** Направление через матрицу: без сдвига. */
 export const applyDir = (m: Mat4, x: number, y: number, z: number): Vec3 => [m[0] * x + m[4] * y + m[8] * z, m[1] * x + m[5] * y + m[9] * z, m[2] * x + m[6] * y + m[10] * z]
 
-/** Матрица всех групп над слоем. */
-export function parentMat4(clips: Clip[], c: Clip, t: number, fps: number): Mat4 {
+/** Папка задаёт движение, только пока у слоя нет отдельной привязки. */
+export function transformParent(clips: Clip[], c: Clip): Clip | undefined {
   const { byId } = trackIndex(clips)
-  const chain: Clip[] = []
-  let p = c.parent ? byId.get(c.parent) : undefined
+  return (c.link ? byId.get(c.link) : undefined) ?? (c.parent ? byId.get(c.parent) : undefined)
+}
+
+export const canTransform = (c: Clip) => c.kind !== 'audio' && c.kind !== 'adjust' && !!c.props.position
+
+/** Проверяем и цепочку папок: папку нельзя вести за её непривязанным содержимым. */
+export function canLink(clips: Clip[], child: Clip, target: Clip | null): boolean {
+  if (!canTransform(child) || (target && !canTransform(target))) return false
+  const seen = new Set([child.id])
+  let p = target ?? transformParent(clips, { ...child, link: null })
   while (p) {
-    chain.push(p)
-    p = p.parent ? byId.get(p.parent) : undefined
+    if (seen.has(p.id)) return false
+    seen.add(p.id)
+    p = transformParent(clips, p)
   }
+  return true
+}
+
+/** Чужой документ или буфер не должны оставлять висячие ссылки и циклы. */
+export function sanitizeLinks(clips: Clip[]): Clip[] {
+  const { byId } = trackIndex(clips)
+  const bad = new Set(clips.filter((c) => c.link && (!byId.has(c.link) || !canLink(clips, c, byId.get(c.link)!))).map((c) => c.id))
+  return bad.size ? clips.map((c) => bad.has(c.id) ? { ...c, link: null } : c) : clips
+}
+
+/** Родители движения от ближайшего к дальнему. Защита нужна и во время чтения повреждённых документов. */
+export function transformAncestors(clips: Clip[], c: Clip): Clip[] {
+  const chain: Clip[] = []
+  const seen = new Set([c.id])
+  let p = transformParent(clips, c)
+  while (p && !seen.has(p.id)) {
+    seen.add(p.id)
+    chain.push(p)
+    p = transformParent(clips, p)
+  }
+  return chain
+}
+
+/** Матрица всех родителей движения над слоем. */
+export function parentMat4(clips: Clip[], c: Clip, t: number, fps: number): Mat4 {
+  const chain = transformAncestors(clips, c)
   let m = IDENT4
   for (let i = chain.length - 1; i >= 0; i--) m = mulMat4(m, localMat4(evalTransform(chain[i], t, fps)))
   return m

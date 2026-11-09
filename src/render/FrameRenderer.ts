@@ -12,7 +12,7 @@ import { masks } from '../lib/masks'
 import { baseSize, canCut, type ClipBox } from '../lib/project'
 import { effectDefs } from '../lib/props'
 import { framePose, toScreen, viewPose, type CamPose } from '../lib/space'
-import { applyMat4, invMat4 } from '../lib/transform'
+import { applyMat4, invMat4, parentMat4, transformAncestors } from '../lib/transform'
 import { BLEND_MODES, type BlendMode, type CutClip, type ShapeClip, type TextClip, type Value, type Vec3, type VideoClip } from '../lib/types'
 import { effectDef } from './effects'
 import type { FxValues } from './effects/types'
@@ -511,7 +511,7 @@ export class FrameRenderer {
     const v = sc.video(c)
     if (!v) this.stats.held++
     if (c.cutout?.applied) {
-      const raw = v ? this.renderCutout(c, v, sc, base.w * this.maxScale(c) * kx) : (this.cutouts.get(c.id)?.raw ?? null)
+      const raw = v ? this.renderCutout(c, v, sc, base.w * this.maxScale(c, sc) * kx) : (this.cutouts.get(c.id)?.raw ?? null)
       if (!raw) {
         this.stats.missing++
         return { tex: null, ...box, opaque: false, box, key: '' }
@@ -546,7 +546,7 @@ export class FrameRenderer {
     const box = { x0: -base.w / 2, y0: -base.h / 2, x1: base.w / 2, y1: base.h / 2 }
     if (asset.kind === 'image' && canCut(n.clip) && n.clip.cutout?.applied) {
       const c = n.clip
-      const raw = this.renderCutout(c, { image: asset.bitmap, key: asset.id, frame: 0, width: asset.width, height: asset.height }, sc, base.w * this.maxScale(c) * kx)
+      const raw = this.renderCutout(c, { image: asset.bitmap, key: asset.id, frame: 0, width: asset.width, height: asset.height }, sc, base.w * this.maxScale(c, sc) * kx)
       return { tex: raw.tex, ...box, opaque: false, box, key: this.cutouts.get(c.id)!.key }
     }
     // Вместо потерянного файла — заглушка: слой виден на холсте и в экспорте, его можно выделить и двигать
@@ -602,10 +602,13 @@ export class FrameRenderer {
   }
 
   /** Самый большой масштаб слоя за весь клип (по ключам): вырез не пересоздаёт текстуры каждый кадр. */
-  private maxScale(c: CutClip) {
+  private maxScale(c: CutClip, sc: Scene) {
     const p = c.props.scale
     const of = (v: unknown) => Math.max(Math.abs((v as number[])[0]), Math.abs((v as number[])[1]))
-    return p.keys.length ? Math.max(...p.keys.map((k) => of(k.v))) : of(p.v)
+    const own = p.keys.length ? Math.max(...p.keys.map((k) => of(k.v))) : of(p.v)
+    if (![c, ...transformAncestors(sc.clips, c)].some((x) => x.link)) return own
+    const m = parentMat4(sc.clips, c, sc.time, sc.project.fps || 30)
+    return own * Math.max(Math.hypot(m[0], m[1], m[2]), Math.hypot(m[4], m[5], m[6]), Math.hypot(m[8], m[9], m[10]))
   }
 
   /** Вырез: пайплайн маски в текстуру размера, близкого к размеру на холсте. */

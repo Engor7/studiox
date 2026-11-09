@@ -13,7 +13,7 @@ import type { Asset, Clip, Prop, SourceClip } from '../../lib/types'
 import { cx } from '../ui/controls'
 import { CLIP_PAD, WAVE_H } from './layout'
 
-export const KIND_COLOR: Record<Clip['kind'], string> = { video: '#4c8dff', image: '#3ddc97', text: '#a78bfa', audio: '#ff9f43', shape: '#f472b6', group: '#94a3b8', light: '#fde047', adjust: '#22d3ee' }
+export const KIND_COLOR: Record<Clip['kind'], string> = { video: '#4c8dff', image: '#3ddc97', text: '#a78bfa', audio: '#ff9f43', shape: '#f472b6', group: '#94a3b8', light: '#fde047', adjust: '#22d3ee', null: '#fca5a5' }
 /** Волна: фон и столбики */
 const WAVE_BG: Record<'video' | 'audio', string> = { video: '#0d1830', audio: '#2a1a0a' }
 const WAVE_FG: Record<'video' | 'audio', string> = { video: '#8fb6ff', audio: '#ffbf80' }
@@ -155,8 +155,8 @@ export function ClipBlock({
         {showDur && <span className={cx('font-mono text-[9.5px]', media ? 'rounded-[4px] bg-black/75 px-1 leading-[15px] text-fg/70' : 'text-fg/45')}>{formatTC(c.duration, fps)}</span>}
       </div>
       {status?.busy && <div className="shimmer pointer-events-none absolute inset-0 z-[2]" />}
-      {hiddenSpan && hiddenSpan.left > 0 && <div className="pointer-events-none absolute inset-y-0 left-0 z-[3] bg-black/60" style={{ width: hiddenSpan.left }} title="За окном группы: не видно" />}
-      {hiddenSpan && hiddenSpan.right > 0 && <div className="pointer-events-none absolute inset-y-0 right-0 z-[3] bg-black/60" style={{ width: hiddenSpan.right }} title="За окном группы: не видно" />}
+      {hiddenSpan && hiddenSpan.left > 0 && <div className="pointer-events-none absolute inset-y-0 left-0 z-[3] bg-black/60" style={{ width: hiddenSpan.left }} title="За окном папки: не видно" />}
+      {hiddenSpan && hiddenSpan.right > 0 && <div className="pointer-events-none absolute inset-y-0 right-0 z-[3] bg-black/60" style={{ width: hiddenSpan.right }} title="За окном папки: не видно" />}
       {src && waveH > 0 && (
         <>
           {src.muted ? (

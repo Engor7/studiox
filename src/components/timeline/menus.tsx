@@ -5,12 +5,13 @@ import { Brackets, Check, ChevronRight, Copy, FolderMinus, FolderPlus, FoldHoriz
 import { notify, useEditor } from '../../store/editor'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../../lib/audio'
 import * as cuts from '../../lib/cuts'
-import { canFreezeFrame, duplicateClip, freezeFrame, toggleTool3d } from '../../lib/edit'
+import { canFreezeFrame, duplicateClips, freezeFrame, toggleTool3d } from '../../lib/edit'
 import { addEffect } from '../../lib/effects'
 import { hasImage, isObject } from '../../lib/props'
 import { EFFECTS } from '../../render/effects'
 import { EFFECT_CATEGORIES } from '../../render/effects/types'
-import { groupSelection, takeOutOfGroup, ungroupSelection } from '../../lib/groups'
+import { attachToNewNull, groupSelection, linkTargets, setLink, takeOutOfGroup, ungroupSelection } from '../../lib/groups'
+import { canTransform } from '../../lib/transform'
 import { copySelectedKeys, deleteSelectedKeys, findKeys, selectedShape, setKeyType, straightenPaths } from '../../lib/keys'
 import { clipEnd, hasSound } from '../../lib/project'
 import { formatSpan, formatTC } from '../../lib/timecode'
@@ -47,6 +48,14 @@ export const freezeMenu = (clipId: string): MenuItem[] => [
   { label: 'Копией сверху', onClick: () => void freezeFrame(clipId, 'copy') },
 ]
 
+export function parentMenu(ids: string[]): MenuItem[] {
+  const s = useEditor.getState()
+  return [
+    { label: 'Нет', onClick: () => setLink(ids, null) },
+    ...linkTargets(s.clips, ids).map((p) => ({ label: p.name, icon: <span className="h-2 w-2 rounded-sm" style={{ background: p.color }} />, onClick: () => setLink(ids, p.id) })),
+  ]
+}
+
 /** Пункты меню про звук клипа: отделить / удалить / соединить. */
 function soundMenu(c: Clip, assets: Record<string, Asset>): MenuItem[] {
   if (c.kind === 'audio') {
@@ -81,8 +90,8 @@ export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Re
   const partner = cuts.joinPartner(c.id)
   const shared = clips.some((x) => x.track === c.track && x.id !== c.id)
   return [
-    { label: 'Разрезать по плейхеду', hint: '⌘B', icon: <SquareSplitHorizontal size={13} />, disabled: !(ph > c.start + EPS && ph < end - EPS), onClick: () => cuts.splitAt(ph, c.id) },
-    { label: 'Разрезать здесь', hint: formatTC(t, fps), icon: <Scissors size={13} />, disabled: !(t > c.start + EPS && t < end - EPS), onClick: () => cuts.splitAt(t, c.id) },
+    { label: 'Разрезать по плейхеду', hint: '⌘B', icon: <SquareSplitHorizontal size={13} />, disabled: c.kind === 'null' || !(ph > c.start + EPS && ph < end - EPS), onClick: () => cuts.splitAt(ph, c.id) },
+    { label: 'Разрезать здесь', hint: formatTC(t, fps), icon: <Scissors size={13} />, disabled: c.kind === 'null' || !(t > c.start + EPS && t < end - EPS), onClick: () => cuts.splitAt(t, c.id) },
     ...(c.kind === 'video' ? [{ label: 'Стоп-кадр', disabled: !canFreezeFrame(c, ph, clips, assets), items: freezeMenu(c.id) }] : []),
     { label: 'Склеить с соседним', hint: '⌘J', icon: <Link2 size={13} />, disabled: !partner, onClick: () => partner && cuts.joinPair(partner[0].id, partner[1].id) },
     ...soundMenu(c, assets),
@@ -90,10 +99,11 @@ export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Re
     { label: 'Копировать', hint: '⌘C', icon: <Copy size={13} />, onClick: () => cuts.copyClips(many) && notify(many.length > 1 ? 'Клипы скопированы — ⌘V вставит их с плейхеда' : 'Клип скопирован — ⌘V вставит его с плейхеда') },
     { label: 'Вырезать', hint: '⌘X', onClick: () => cuts.copyClips(many) && cuts.deleteClips(many, false) },
     { label: 'Вставить с плейхеда', hint: '⌘V', disabled: !cuts.hasClipboard(), onClick: () => cuts.paste() },
-    { label: 'Дублировать', hint: '⌘D', onClick: () => duplicateClip(c.id) },
+    { label: 'Дублировать', hint: '⌘D', onClick: () => duplicateClips(many) },
     { label: 'Переименовать', hint: 'Enter', disabled: effectiveLocked(clips, c), onClick: () => useEditor.setState({ renamingId: c.id }) },
     ...(hasImage(c) ? [{ sep: true } as MenuItem, { label: 'Добавить эффект', icon: <Sparkles size={13} />, items: effectMenu(c.id) }] : []),
     ...(isObject(c) ? [{ label: 'Инструмент 3D', hint: '3', icon: clips.filter((x) => many.includes(x.id) && isObject(x)).every((x) => x.tool3d) ? <Check size={13} /> : undefined, onClick: () => toggleTool3d(many) }] : []),
+    ...(canTransform(c) ? [{ label: 'Прикрепить к новому Null', icon: <Link2 size={13} />, onClick: () => attachToNewNull(many) }] : []),
     { sep: true },
     { label: 'Отметить отрезок по клипу', hint: 'X', icon: <Brackets size={13} />, onClick: () => cuts.markClip(c.id) },
     { label: 'Обрезать начало до плейхеда', hint: 'Q', disabled: !(ph > c.start + EPS && ph < end - EPS), onClick: () => cuts.trimToPlayhead('start') },
@@ -108,7 +118,7 @@ export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Re
       useEditor.getState().setSelection(many)
       ungroupSelection()
     } },
-    ...(c.parent ? [{ label: 'Вынуть из группы', icon: <FolderMinus size={13} />, onClick: () => takeOutOfGroup(many) }] : []),
+    ...(c.parent ? [{ label: 'Вынуть из папки', icon: <FolderMinus size={13} />, onClick: () => takeOutOfGroup(many) }] : []),
     { sep: true },
     { label: 'Удалить', hint: 'Del', icon: <Trash2 size={13} />, danger: true, onClick: () => cuts.deleteClips(many, false) },
     { label: 'Удалить и сомкнуть', hint: '⇧Del', icon: <FoldHorizontal size={13} />, danger: true, onClick: () => cuts.deleteClips(many, true) },

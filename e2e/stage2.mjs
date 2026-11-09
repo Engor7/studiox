@@ -293,7 +293,7 @@ section('Группы: ⌘G, ⇧⌘G, картинка на месте, насл
   ok(!diff.length, `⌘G: кадры те же${diff.length ? ` (${diff.join('; ')})` : ''}`)
   // Порядок в стопке: содержимое подряд, внутренний порядок сохранён
   const order = (await state()).clips.map((c) => c.name)
-  ok(order.indexOf('Низ') < order.indexOf('Верх') && order.indexOf('Верх') < order.indexOf('Группа'), `порядок: ${order}`)
+  ok(order.indexOf('Низ') < order.indexOf('Верх') && order.indexOf('Верх') < order.indexOf('Папка'), `порядок: ${order}`)
   await shot('24-group-collapsed', true)
 
   // Анимируем группу: дети следуют, их анимация работает относительно группы

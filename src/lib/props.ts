@@ -101,6 +101,7 @@ const DEFS: Record<Clip['kind'], PropDef[]> = {
   group: TRANSFORM,
   light: LIGHT,
   adjust: ADJUST,
+  null: TRANSFORM.filter((d) => d.path !== 'opacity'),
 }
 
 export const SECTIONS_OPEN: Record<SectionName, boolean> = { Текст: false, Фигура: true, Свет: true, Наложение: true, Трансформ: true, Эффекты: true, Звук: true }
@@ -187,7 +188,7 @@ export const vecAxes = (d: PropDef): number[] => (d.dims === 2 ? [0, 1] : [0, 1,
 export const isObject = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light' && c.kind !== 'adjust'
 
 /** Слой влияет на картинку кадра: у него есть режим наложения и эффекты. */
-export const hasImage = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light'
+export const hasImage = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light' && c.kind !== 'null'
 
 /** Свойства, которые есть у этого слоя (в порядке показа). */
 export const clipDefs = (c: Clip) => [...DEFS[c.kind].filter((d) => defVisible(d, c)), ...c.effects.flatMap((e) => effectDefs(e.type, e.id))]

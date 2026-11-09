@@ -197,6 +197,8 @@ export interface ClipCommon {
   track: string
   /** Группа, в которой лежит слой; null — верхний уровень */
   parent: string | null
+  /** Родитель движения, независимо от папки и порядка слоёв */
+  link: string | null
   /** Начало на таймлайне, с (на границе кадра) */
   start: number
   /** Длительность на таймлайне, с */
@@ -292,6 +294,11 @@ export interface AdjustClip extends ClipCommon {
   kind: 'adjust'
 }
 
+/** Null передаёт движение по привязкам, своей картинки и содержимого нет. */
+export interface NullClip extends ClipCommon {
+  kind: 'null'
+}
+
 export type LightType = 'ambient' | 'directional' | 'point' | 'spot'
 
 /** Свет — слой, влияет на все объекты. */
@@ -301,7 +308,7 @@ export interface LightClip extends ClipCommon {
   castShadow: boolean
 }
 
-export type Clip = VideoClip | ImageClip | TextClip | AudioClip | ShapeClip | GroupClip | LightClip | AdjustClip
+export type Clip = VideoClip | ImageClip | TextClip | AudioClip | ShapeClip | GroupClip | LightClip | AdjustClip | NullClip
 
 // ---------------- объекты внутри видеослоя (что вырезаем) ----------------
 
