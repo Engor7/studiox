@@ -24,7 +24,7 @@ import {
   type VideoClip,
 } from './types'
 
-export const DEFAULT_PROJECT: Project = { width: 1080, height: 1920, fps: 30, background: '#000000', motionBlur: true, shutterAngle: 180, shutterPhase: -90 }
+export const DEFAULT_PROJECT: Project = { width: 1080, height: 1920, fps: 30, background: '#000000', motionBlur: true, shutterAngle: 360, trailFrames: 4, trailGain: 1 }
 
 export const PROJECT_PRESETS: { label: string; title: string; width: number; height: number }[] = [
   { label: '9:16', title: 'Рилсы, Shorts, TikTok — 1080×1920', width: 1080, height: 1920 },

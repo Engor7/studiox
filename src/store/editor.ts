@@ -289,10 +289,15 @@ export const useEditor = create<EditorState>()(
     }),
     {
       name: 'studiox-settings',
-      version: 4,
+      version: 5,
       storage: createJSONStorage(() => localStorage),
-      // Старые версии настроек просто сливаем с текущими (см. merge)
-      migrate: (persisted) => persisted as EditorState,
+      // Старые версии настроек просто сливаем с текущими (см. merge). До версии 5 размытие было другим: прежний угол и фаза иначе перебьют новые значения по умолчанию
+      migrate: (persisted, version) => {
+        const p = persisted as EditorState
+        if (version >= 5 || !p?.project) return p
+        const { shutterAngle: _a, shutterPhase: _b, ...project } = p.project as Project & { shutterPhase?: number }
+        return { ...p, project: project as Project }
+      },
       partialize: (s) => ({ matting: s.matting, tracker: s.tracker, project: s.project, labelWidth: s.labelWidth, easePresets: s.easePresets }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<EditorState> & { modelId?: ModelId }

@@ -14,7 +14,7 @@ const reset = (size = [1920, 1080], background = '#000000') =>
   ev(({ size, background }) => {
     const S = window.__editor
     S.setState({ clips: [], subjects: [], rowView: {}, sectionOpen: {}, selection: [], keySelection: new Set(), graphOpen: false, graphFocus: null, range: null })
-    S.getState().setProject({ width: size[0], height: size[1], fps: 30, background, motionBlur: true, shutterAngle: 180, shutterPhase: -90 })
+    S.getState().setProject({ width: size[0], height: size[1], fps: 30, background, motionBlur: true, shutterAngle: 180, trailFrames: 0, trailGain: 1 })
     window.__keys.clearKeyClipboard()
     window.__playback.seek(0)
   }, { size, background })
@@ -126,8 +126,8 @@ section('Переключатели: у слоя, у группы, на весь
   // Настройки проекта
   await ev(() => window.__editor.getState().select(null))
   await page.waitForTimeout(100)
-  ok((await page.locator('[data-shutter="angle"] [data-numfield]').innerText()) === '180°', 'угол затвора: 180° по умолчанию')
-  ok((await page.locator('[data-shutter="phase"] [data-numfield]').innerText()) === '−90°', 'фаза затвора: −90° по умолчанию')
+  ok((await page.locator('[data-motion="blur"] [data-numfield]').innerText()) === '50%', 'размытие в процентах: 180° это 50%')
+  ok((await page.locator('[data-motion="trail"] [data-numfield]').innerText()) === '0 к', 'след в кадрах')
   await shot('701-project-panel')
   // На свете и звуке переключателя нет
   await ev(() => window.__nav.addLight('ambient'))
@@ -228,30 +228,26 @@ section('Выдержка: длина смаза по формуле')
   let across = 0
   for (let x = 800; x < 820; x++) across = Math.max(across, Math.abs(one[x] - next[x]))
   ok(across <= 2, `узора между строками нет: ${across} уровня`)
-  await project({ shutterAngle: 360, shutterPhase: -180 })
+  await project({ shutterAngle: 360 })
   await page.waitForTimeout(60)
   w = await worstAgainst(-0.5, 0.5)
-  ok(w.worst < 6, `360°, −180°: выдержка на весь кадр: ${w.worst.toFixed(1)}`)
-  await project({ shutterAngle: 180, shutterPhase: -180 })
-  await page.waitForTimeout(60)
-  w = await worstAgainst(-0.5, 0)
-  ok(w.worst < 6, `180°, −180°: выдержка до кадра: ${w.worst.toFixed(1)}`)
-  await project({ shutterAngle: 180, shutterPhase: 0 })
-  await page.waitForTimeout(60)
-  w = await worstAgainst(0, 0.5)
-  ok(w.worst < 6, `180°, 0°: выдержка после кадра: ${w.worst.toFixed(1)}`)
-  await project({ shutterAngle: 720, shutterPhase: -360 })
+  ok(w.worst < 6, `360°: выдержка на весь кадр: ${w.worst.toFixed(1)}`)
+  await project({ shutterAngle: 720 })
   await page.waitForTimeout(60)
   w = await worstAgainst(-1, 1)
-  ok(w.worst < 6, `720°, −360°: два кадра: ${w.worst.toFixed(1)}`)
-  await project({ shutterAngle: 0, shutterPhase: -90 })
+  ok(w.worst < 6, `720°: два кадра: ${w.worst.toFixed(1)}`)
+  await project({ shutterAngle: 1440 })
+  await page.waitForTimeout(60)
+  w = await worstAgainst(-2, 2)
+  ok(w.worst < 6, `1440°, предел: четыре кадра: ${w.worst.toFixed(1)}`)
+  await project({ shutterAngle: 0 })
   await page.waitForTimeout(60)
   await setBlur(id, false)
   await snap('sharp', [15])
   await setBlur(id, true)
   await page.waitForTimeout(60)
   ok((await diff('sharp', [15])).cnt === 0, 'угол 0° — без размытия')
-  await project({ shutterAngle: 180, shutterPhase: -90 })
+  await project({ shutterAngle: 180 })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1044,6 +1040,13 @@ section('Плавное воспроизведение: 60 fps с размыти
   const best = runs.reduce((a, b) => (b.fps > a.fps ? b : a))
   log(`  попытки: ${runs.map((x) => x.fps.toFixed(1)).join(', ')} к/с; рендер кадра p50 ${best.p50.toFixed(1)} мс, p95 ${best.p95.toFixed(1)} мс`)
   ok(best.fps >= 55, `60 fps: 9 слоёв со смазом, движение сцены: ${best.fps.toFixed(1)}`)
+  // То же при значениях по умолчанию: размытие и след длиннее, на воспроизведении сэмплы убавляются сами
+  await ev(() => window.__editor.getState().setProject({ shutterAngle: 360, trailFrames: 4 }))
+  const runsD = []
+  for (let i = 0; i < 3 && !(runsD.at(-1)?.fps >= 55); i++) runsD.push(await measure())
+  const bestD = runsD.reduce((a, b) => (b.fps > a.fps ? b : a))
+  log(`  со следом: ${runsD.map((x) => x.fps.toFixed(1)).join(', ')} к/с; рендер кадра p50 ${bestD.p50.toFixed(1)} мс, p95 ${bestD.p95.toFixed(1)} мс`)
+  ok(bestD.fps >= 55, `60 fps: те же слои, размытие 100% и след 4 кадра: ${bestD.fps.toFixed(1)}`)
   await ev(() => window.__editor.getState().setProject({ fps: 30 }))
 }
 

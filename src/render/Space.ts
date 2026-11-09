@@ -274,6 +274,10 @@ export class SpaceRenderer {
         uRow: { value: new Float32Array(MAX_KEYS * 3) },
         uOp: { value: new Float32Array(MAX_KEYS) },
         uK: { value: 2 },
+        uKT: { value: 0 },
+        uNow: { value: 1 },
+        uTau: { value: new THREE.Vector2() },
+        uDensity: { value: 1 },
         uMax: { value: MAX_SAMPLES },
         uPx: { value: new THREE.Vector2() },
         uDepthAB: { value: new THREE.Vector2() },
@@ -305,7 +309,7 @@ export class SpaceRenderer {
 
   /**
    * Перед главным проходом, если что-то смазывается: глубина непрозрачного (заодно обновляется карта теней)
-   * и освещённый вид каждой смазанной плоскости на центре выдержки: смаз потом идёт по этой текстуре.
+   * и освещённый вид каждой смазанной плоскости на момент кадра: и размытие, и след потом идут по этой текстуре.
    */
   private beforeBlur(blurred: SpaceItem[], cam: THREE.Camera, W: number, H: number, lit: boolean) {
     const r = this.three
@@ -631,6 +635,10 @@ export class SpaceRenderer {
         bu.uOp.value = it.blur.opacity
         bu.uOpMean.value = it.blur.opMean
         bu.uK.value = it.blur.keys
+        bu.uKT.value = it.blur.trailKeys
+        bu.uNow.value = it.blur.now
+        ;(bu.uTau.value as THREE.Vector2).set(it.blur.tau[0], it.blur.tau[1])
+        bu.uDensity.value = it.blur.density
         bu.uMax.value = ctx.blurMax ?? MAX_SAMPLES
         ;(bu.uPx.value as THREE.Vector2).set(it.blur.px[0], it.blur.px[1])
         bu.uBias.value = i * STACK_BIAS

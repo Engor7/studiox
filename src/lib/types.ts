@@ -25,6 +25,9 @@ export type ViewMode = 'cutout' | 'overlay' | 'matte' | 'original'
 
 // ---------------- проект ----------------
 
+export const MAX_SHUTTER = 1440
+export const MAX_TRAIL_FRAMES = 12
+
 export interface Project {
   /** Размер холста, px */
   width: number
@@ -34,10 +37,12 @@ export interface Project {
   background: string
   /** Общий выключатель размытия в движении */
   motionBlur: boolean
-  /** Угол затвора, 0..720°: выдержка = угол / 360 длительности кадра */
+  /** Размытие, угол затвора 0..1440°: выдержка = угол / 360 длительности кадра, по центру кадра. В интерфейсе проценты: 360° = 100% */
   shutterAngle: number
-  /** Фаза затвора: −90° при 180° — выдержка по центру кадра */
-  shutterPhase: number
+  /** След за объектом, кадры 0..12. 0 — следа нет */
+  trailFrames: number
+  /** Яркость следа, 0..2 */
+  trailGain: number
 }
 
 // ---------------- медиа ----------------

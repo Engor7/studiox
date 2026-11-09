@@ -52,7 +52,7 @@ import { deleteCutout, duplicateClip, openCutout, restoreBackground } from '../l
 import { ungroupSelection } from '../lib/groups'
 import { childLimits, descendants, growParents } from '../lib/tree'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../lib/audio'
-import type { Clip, Color, GroupClip, LightClip, LightType, SourceClip, TextClip, VideoClip, Value } from '../lib/types'
+import { MAX_SHUTTER, MAX_TRAIL_FRAMES, type Clip, type Color, type GroupClip, type LightClip, type LightType, type SourceClip, type TextClip, type VideoClip, type Value } from '../lib/types'
 import { Button, ColorField, Section, Segmented, Toggle, cx } from './ui/controls'
 import { NumberField, PropLine } from './props/PropControls'
 import { EaseSection } from './props/EaseLibrary'
@@ -119,18 +119,26 @@ function ProjectPanel() {
         <div className="space-y-1">
           <span className="text-[12px] text-fg/90">Размытие в движении</span>
           <div className="flex h-[24px] items-center justify-between text-[12px] text-fg/80">
-            Угол затвора
-            <span data-shutter="angle">
-              <NumberField value={project.shutterAngle} min={0} max={720} step={1} digits={0} unit="°" onChange={(shutterAngle) => setProject({ shutterAngle })} />
+            Размытие
+            <span data-motion="blur">
+              <NumberField value={project.shutterAngle} mul={100 / 360} min={0} max={MAX_SHUTTER} step={3.6} digits={0} unit="%" onChange={(shutterAngle) => setProject({ shutterAngle })} />
             </span>
           </div>
           <div className="flex h-[24px] items-center justify-between text-[12px] text-fg/80">
-            Фаза затвора
-            <span data-shutter="phase">
-              <NumberField value={project.shutterPhase} min={-360} max={360} step={1} digits={0} unit="°" onChange={(shutterPhase) => setProject({ shutterPhase })} />
+            След
+            <span data-motion="trail">
+              <NumberField value={project.trailFrames} min={0} max={MAX_TRAIL_FRAMES} step={1} digits={0} unit=" к" onChange={(trailFrames) => setProject({ trailFrames: Math.round(trailFrames) })} />
             </span>
           </div>
-          <p className="text-[10.5px] leading-snug text-dim">Выдержка — угол / 360 длительности кадра. 180° и −90° — выдержка по центру кадра. Размытие включается у слоя на его строке.</p>
+          {project.trailFrames > 0 && (
+            <div className="flex h-[24px] items-center justify-between text-[12px] text-fg/80">
+              Яркость следа
+              <span data-motion="gain">
+                <NumberField value={project.trailGain} mul={100} min={0} max={2} step={0.01} digits={0} unit="%" onChange={(trailGain) => setProject({ trailGain })} />
+              </span>
+            </div>
+          )}
+          <p className="text-[10.5px] leading-snug text-dim">Размытие 100% — выдержка в один кадр. След тянется позади объекта, длина в кадрах. Включается у слоя на его строке.</p>
         </div>
       </Section>
       <div className="space-y-2 px-4 py-4 text-[11.5px] leading-relaxed text-dim">

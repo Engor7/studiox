@@ -682,7 +682,7 @@ export class FrameRenderer {
     const batches = new Map<FrameNode, number>()
     let batchId = 0
     // Со стороны смотрят, как всё устроено: смаз только в камере и экспорте
-    const blurOn = !editing && p.motionBlur && p.shutterAngle > 0
+    const blurOn = !editing && p.motionBlur && (p.shutterAngle > 0 || (p.trailFrames > 0 && p.trailGain > 0))
     const planOf = (n: FrameNode, d: LayerDraw) => (blurOn && n.blur && d.tex ? blurPlan({ clips: sc.clips, clip: n.clip, project: p, W, H, t: sc.time, rect: d }) : null)
     const drawNodes = (nodes: FrameNode[], target: THREE.WebGLRenderTarget, root = true) => {
       // Подряд идущие слои, сквозь неизолированные группы, — одна сцена; группа-картинка разделяет её
