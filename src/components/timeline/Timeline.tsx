@@ -267,7 +267,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   /** Группа, в которую ляжет перетаскиваемая за название строка */
   const [labelInto, setLabelInto] = useState<string | null>(null)
   const [labelLine, setLabelLine] = useState<number | null>(null)
-  const linkDrag = useRef<{ ids: string[]; x0: number; y0: number; x: number; y: number; moved: boolean; target: string | null } | null>(null)
+  const linkDrag = useRef<{ ids: string[]; x0: number; y0: number; x: number; y: number; moved: boolean; target: string | null; menu: boolean } | null>(null)
   const [linkViz, setLinkViz] = useState<{ x0: number; y0: number; x: number; y: number; target: string | null } | null>(null)
   const stableRef = useRef<string[]>([])
   const panel = useResizableHeight()
@@ -445,31 +445,41 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     const r = labelsRef.current!.getBoundingClientRect()
     const over = d.x >= sc.left && d.x <= sc.right && d.y >= sc.top + RULER_H && d.y <= sc.bottom
       ? displayRowAt(layoutOf(s).L, d.y - r.top) : null
-    const c = over?.kind === 'track' ? activeClip(over.row.clips, s.selection, s.time) : undefined
+    const hit = document.elementFromPoint(d.x, d.y)?.closest('[data-clip]')?.getAttribute('data-clip')
+    const c = over?.kind === 'track' ? over.row.clips.find((c) => c.id === hit) ?? activeClip(over.row.clips, s.selection, s.time) : undefined
     d.target = c && linkTargets(s.clips, d.ids).some((p) => p.id === c.id) ? c.id : null
     setLinkViz({ x0: d.x0, y0: d.y0, x: d.x, y: d.y, target: d.target })
   }
-  const onLinkDown = (e: RPointerEvent<HTMLButtonElement>, c: Clip) => {
-    if (e.button !== 0 || effectiveLocked(clips, c)) return
+  const onLinkDown = (e: RPointerEvent, c: Clip, menu = true) => {
     const s = useEditor.getState()
+    if (e.button !== 0 || !canTransform(c) || effectiveLocked(s.clips, c)) return
+    e.preventDefault()
+    e.stopPropagation()
+    setMenu(null)
+    setPopover(null)
+    if (!menu) {
+      if (!s.selection.includes(c.id)) s.select(c.id)
+      clearKeySelection()
+    }
     const ids = s.selection.includes(c.id) ? s.selection.filter((id) => s.clips.some((x) => x.id === id && canTransform(x) && !effectiveLocked(s.clips, x))) : [c.id]
     e.currentTarget.setPointerCapture(e.pointerId)
-    linkDrag.current = { ids, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, target: null }
+    linkDrag.current = { ids, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, target: null, menu }
   }
-  const onLinkMove = (e: RPointerEvent<HTMLButtonElement>) => {
+  const onLinkMove = (e: RPointerEvent) => {
     const d = linkDrag.current
     if (!d) return
+    e.stopPropagation()
     d.x = e.clientX
     d.y = e.clientY
     d.moved ||= Math.hypot(d.x - d.x0, d.y - d.y0) > 3
     updateLink()
   }
-  const onLinkUp = () => {
+  const onLinkUp = (e?: RPointerEvent) => {
     const d = linkDrag.current
     linkDrag.current = null
     setLinkViz(null)
-    if (!d) return
-    if (!d.moved) setMenu({ x: d.x, y: d.y, items: parentMenu(d.ids) })
+    if (!d || e?.type === 'pointercancel') return
+    if (!d.moved && d.menu) setMenu({ x: d.x, y: d.y, items: parentMenu(d.ids) })
     else if (d.target) setLink(d.ids, d.target)
   }
   useEffect(() => {
@@ -483,8 +493,16 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
       if (sc.scrollTop !== top) updateLink()
       raf = requestAnimationFrame(tick)
     }
+    const cancel = () => { linkDrag.current = null; setLinkViz(null) }
+    const escape = (e: KeyboardEvent) => { if (e.code === 'Escape') { e.preventDefault(); cancel() } }
+    window.addEventListener('keydown', escape)
+    window.addEventListener('blur', cancel)
     raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener('keydown', escape)
+      window.removeEventListener('blur', cancel)
+    }
   }, [linkViz !== null])
 
   // ---------- ключи: попадание, выделение, перетаскивание ----------
@@ -671,6 +689,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   }
 
   const onTracksMenuCapture = (e: RMouseEvent) => {
+    if (linkDrag.current) { e.preventDefault(); e.stopPropagation(); return }
     const hit = hitKey(e.clientX, e.clientY)
     if (!hit) return
     e.preventDefault()
@@ -821,6 +840,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     }
     // Раньше ⌥: иначе это стало бы копией
     if (beginLadder(e, c, 'body')) return
+    if (!e.altKey && (e.metaKey || e.ctrlKey)) { onLinkDown(e, c, false); return }
     if (e.shiftKey && !e.altKey) {
       // Shift + клик — добавить к выделению или убрать из него
       useEditor.getState().toggleSelect(c.id)
@@ -887,6 +907,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   const bladeTime = (clientX: number) => Math.max(0, q(snapT(timeAt(clientX), null)))
 
   const onMove = (e: RPointerEvent) => {
+    if (linkDrag.current) { onLinkMove(e); return }
     const d = drag.current
     if (!d) {
       if (useEditor.getState().tool === 'blade' && tracksRef.current) {
@@ -1012,6 +1033,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   }
 
   const onUp = (e: RPointerEvent) => {
+    if (linkDrag.current) { onLinkUp(e); return }
     const d = drag.current
     drag.current = null
     setHint(null)
@@ -1065,6 +1087,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     setMenu(null)
     const s = useEditor.getState()
     if (effectiveLocked(s.clips, show)) return
+    if (!e.altKey && (e.metaKey || e.ctrlKey)) { onLinkDown(e, show, false); return }
     if (e.shiftKey) {
       s.toggleSelect(show.id)
       clearKeySelection()
@@ -1097,6 +1120,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   }
 
   const onLabelMove = (e: RPointerEvent<HTMLDivElement>) => {
+    if (linkDrag.current) { onLinkMove(e); return }
     const d = rowDrag.current
     if (!d) return
     if (!d.active && Math.abs(e.clientY - d.startY) < 3) return
@@ -1173,7 +1197,8 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     autoScroll(NaN, e.clientY)
   }
 
-  const onLabelUp = () => {
+  const onLabelUp = (e?: RPointerEvent) => {
+    if (linkDrag.current) { onLinkUp(e); return }
     const d = rowDrag.current
     rowDrag.current = null
     setFloating([])
@@ -1238,6 +1263,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   const openClipMenu = (e: RMouseEvent, c: Clip) => {
     e.preventDefault()
     e.stopPropagation()
+    if (linkDrag.current) return
     const s = useEditor.getState()
     if (!s.selection.includes(c.id)) s.select(c.id)
     const now = useEditor.getState()
@@ -1323,7 +1349,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                   {ordered.map((r) => (
                     <div key={r.key} data-tl-row={r.key} className="absolute inset-x-0 top-0" style={rowStyle(r)}>
                       {r.kind === 'track' ? (
-                        <TrackLabel row={r.row} depth={r.depth} lifted={floating.some((f) => f.id === r.track)} into={r.row.clips.some((c) => c.id === labelInto || c.id === moveViz?.into || c.id === linkViz?.target)} onDown={(e, show) => onLabelDown(e, r.track, show)} onMove={onLabelMove} onUp={onLabelUp} onMenu={openClipMenu} onLinkDown={onLinkDown} onLinkMove={onLinkMove} onLinkUp={onLinkUp} />
+                        <TrackLabel row={r.row} depth={r.depth} lifted={floating.some((f) => f.id === r.track)} into={r.row.clips.some((c) => c.id === labelInto || c.id === moveViz?.into)} linkColor={r.row.clips.find((c) => c.id === linkViz?.target)?.color} onDown={(e, show) => onLabelDown(e, r.track, show)} onMove={onLabelMove} onUp={onLabelUp} onMenu={openClipMenu} onLinkDown={onLinkDown} onLinkMove={onLinkMove} onLinkUp={onLinkUp} />
                       ) : r.kind === 'section' ? (
                         <SectionLabel track={r.track} section={r.section} label={r.label} open={r.open} depth={r.depth} sub={r.sub} />
                       ) : (
@@ -1464,6 +1490,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                             ladder={ladderKeys && multiSelected && selection.includes(c.id)}
                             step={ladderViz?.get(c.id)}
                             into={c.id === labelInto || c.id === moveViz?.into}
+                            linkColor={c.id === linkViz?.target ? c.color : undefined}
                             hiddenSpan={hiddenSpan(c)}
                             blade={tool === 'blade'}
                             viz={moveViz?.ids.includes(c.id) ? moveViz : null}

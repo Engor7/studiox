@@ -52,6 +52,7 @@ export function ClipBlock({
   ladder,
   step,
   into,
+  linkColor,
   hiddenSpan,
   blade,
   viz,
@@ -80,6 +81,8 @@ export function ClipBlock({
   step?: number
   /** Сюда положат перетаскиваемое */
   into?: boolean
+  /** Доступный родитель движения под указателем */
+  linkColor?: string
   /** Часть клипа за окном группы: там он не виден */
   hiddenSpan?: { left: number; right: number } | null
   blade: boolean
@@ -110,6 +113,7 @@ export function ClipBlock({
   return (
     <div
       data-clip={c.id}
+      data-link-highlight={linkColor ? '' : undefined}
       className={cx(
         'group/clip absolute overflow-hidden rounded-md ring-1',
         blade ? '' : ladder ? 'cursor-ew-resize' : 'cursor-grab active:cursor-grabbing',
@@ -120,7 +124,7 @@ export function ClipBlock({
         locked && 'pointer-events-none',
       )}
       // Поднятый клип непрозрачный: чужие клипы под ним не просвечивают и не кажутся сверху
-      style={{ left, width, top: CLIP_PAD, height, background: viz?.dy ? `linear-gradient(${color}38, ${color}38), var(--color-panel)` : `${color}38`, transform: viz?.dy ? `translateY(${viz.dy}px)` : undefined }}
+      style={{ left, width, top: CLIP_PAD, height, background: linkColor ? `${linkColor}38` : viz?.dy ? `linear-gradient(${color}38, ${color}38), var(--color-panel)` : `${color}38`, boxShadow: linkColor ? `0 0 0 2px ${linkColor}` : undefined, transform: viz?.dy ? `translateY(${viz.dy}px)` : undefined }}
       onPointerDown={onDown}
       onContextMenu={onMenu}
     >
