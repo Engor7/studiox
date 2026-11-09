@@ -7,7 +7,7 @@ import { IDLE_RUNTIME, LABEL_W_MAX, LABEL_W_MIN, useEditor } from '../../store/e
 import { playback } from '../../lib/playback'
 import { formatTime } from '../../lib/media'
 import { masks } from '../../lib/masks'
-import { clipEnd, hasSound, hasSource, projectDuration } from '../../lib/project'
+import { clipEnd, hasSound, hasSource, projectDuration, sourceDuration } from '../../lib/project'
 import { commitClip, syncClipSubjects } from '../../lib/engine'
 import { EPS, fits, moveTrack, neighbors, siblingRows, toNewTrack, toTrack, trackIndex, tracksOf } from '../../lib/tracks'
 import { ancestors, childLimits, effectiveHidden, effectiveLocked, effectiveWindow, growParents, withDescendants } from '../../lib/tree'
@@ -17,7 +17,7 @@ import * as cuts from '../../lib/cuts'
 import { view, zoomTo } from '../../lib/timelineView'
 import { clearKeySelection, clipPaths, globalFrame, moveKeys, stretchKeys } from '../../lib/keys'
 import { pickColor } from '../../lib/objectColors'
-import type { Asset, Clip, Subject, SubjectRuntime, VideoAsset } from '../../lib/types'
+import type { Asset, Clip, Subject, SubjectRuntime } from '../../lib/types'
 import { cx } from '../ui/controls'
 import { ClipBlock, type ClipViz } from './ClipBlock'
 import { KeyCanvas, KEY_HIT_PX, clipBands, hitMark, rowMarks, type KeyMark, type KeyPart } from './KeyLayer'
@@ -275,6 +275,17 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     })
     ro.observe(el)
     return () => ro.disconnect()
+  }, [])
+
+  // После перезагрузки — на то же место. Только при появлении: дальше прокруткой управляет пользователь
+  useLayoutEffect(() => {
+    const sc = scrollRef.current
+    const { x, y } = useEditor.getState().timelineScroll
+    if (!sc || (!x && !y)) return
+    sc.scrollLeft = x
+    sc.scrollTop = y
+    scrollXRef.current = sc.scrollLeft
+    setScrollX(sc.scrollLeft)
   }, [])
 
   // Смена масштаба: точка под курсором (или плейхед) остаётся на месте
@@ -736,8 +747,8 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
       min = c.start + fr
       max = Math.min(lim.max, next ? next.start : Infinity)
       if (hasSource(c)) {
-        const a = assets[c.assetId] as VideoAsset | undefined
-        if (a) max = Math.min(max, c.start + (a.duration - c.srcIn))
+        const d = sourceDuration(assets[c.assetId])
+        if (d !== null) max = Math.min(max, c.start + (d - c.srcIn))
       }
     }
     capture(e)
@@ -1100,6 +1111,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
               scrollXRef.current = x
               setScrollX(x)
               setMenu(null)
+              useEditor.setState({ timelineScroll: { x, y: e.currentTarget.scrollTop } })
             }}
           >
             {/* Вылезающее за край дорожек (подписи делений, тени) не растягивает прокрутку */}

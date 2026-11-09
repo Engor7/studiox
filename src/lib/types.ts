@@ -71,13 +71,34 @@ export interface VideoAsset {
 export interface ImageAsset {
   kind: 'image'
   id: string
+  file: File
   name: string
   bitmap: ImageBitmap
   width: number
   height: number
 }
 
-export type Asset = VideoAsset | ImageAsset
+/** Описание файла для документа проекта: всё, кроме самого файла и того, что из него получено. */
+export type VideoMeta = Omit<VideoAsset, 'file' | 'url' | 'frameTimes'>
+export type ImageMeta = Omit<ImageAsset, 'file' | 'bitmap'>
+export type AssetMeta = (VideoMeta | ImageMeta) & {
+  /** По размеру видно, докопировался ли файл */
+  size: number
+  mime: string
+  lastModified: number
+}
+
+/** Файла на диске нет: слой на месте, на холсте заглушка. Описание хранится, файл можно будет вернуть. */
+export interface MissingAsset {
+  kind: 'missing'
+  id: string
+  name: string
+  width: number
+  height: number
+  meta: AssetMeta
+}
+
+export type Asset = VideoAsset | ImageAsset | MissingAsset
 
 // ---------------- анимация: свойства и ключи ----------------
 

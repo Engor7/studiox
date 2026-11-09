@@ -1,0 +1,228 @@
+/// Документ проекта: то, что пишется на диск, и обратно. Снимок — только ссылки на неизменяемое состояние, поэтому дешёвый.
+/// Всё, что читается из документа, идёт через revive*: старый проект открывается, даже если полей тогда ещё не было.
+import { clipDefaults, DEFAULT_PROJECT, newId } from '../project'
+import { defsOfKind, defValue, effectDefs, type PropDef } from '../props'
+import { DEFAULT_MATTE, type Asset, type AssetMeta, type Clip, type Project, type Prop, type Subject, type Value } from '../types'
+import { LABEL_W_MAX, LABEL_W_MIN, type GraphMode, type MarkRange, type RowView } from '../../store/editor'
+import type { SubjectWork } from '../engine'
+import type { SpaceView } from '../space'
+import type { StageView } from '../stageView'
+
+export const DOC_VERSION = 1
+
+/** Вид редактора: с него и продолжается работа. В отмену не попадает. */
+export interface DocUi {
+  time: number
+  selection: string[]
+  keySelection: string[]
+  rowView: Record<string, RowView>
+  sectionOpen: Record<string, boolean>
+  zoom: number | null
+  timelineScroll: { x: number; y: number }
+  stageView: StageView
+  space: SpaceView
+  graphOpen: boolean
+  graphMode: GraphMode
+  /** Свойства, выбранные для графиков */
+  graphFocus: string[] | null
+  labelWidth: number
+  range: MarkRange | null
+  snapping: boolean
+  gizmoSpace: 'local' | 'world'
+  showGuides: boolean
+}
+
+export interface Doc {
+  version: number
+  /** Растёт с каждой записью: при чтении побеждает самый свежий целый документ */
+  seq: number
+  savedAt: number
+  project: Project
+  clips: Clip[]
+  subjects: Subject[]
+  /** Что объектам осталось пересчитать */
+  work: Record<string, SubjectWork>
+  assets: Record<string, AssetMeta>
+  ui: DocUi
+}
+
+// ---------------- запись ----------------
+
+/** Описание файла без самого файла. У потерянного описание уже есть. */
+export function assetMeta(a: Asset): AssetMeta {
+  if (a.kind === 'missing') return a.meta
+  const file = { size: a.file.size, mime: a.file.type, lastModified: a.file.lastModified }
+  if (a.kind === 'image') {
+    const { file: _f, bitmap: _b, ...meta } = a
+    return { ...meta, ...file }
+  }
+  const { file: _f, url: _u, frameTimes: _t, ...meta } = a
+  return { ...meta, ...file }
+}
+
+export interface DocSource extends Omit<DocUi, 'keySelection' | 'graphFocus'> {
+  project: Project
+  clips: Clip[]
+  subjects: Subject[]
+  assets: Record<string, Asset>
+  keySelection: ReadonlySet<string>
+  graphFocus: { items: string[] } | null
+}
+
+export function toDoc(s: DocSource, seq: number, work: Doc['work']): Doc {
+  const assets: Record<string, AssetMeta> = {}
+  for (const id in s.assets) assets[id] = assetMeta(s.assets[id])
+  return {
+    version: DOC_VERSION,
+    seq,
+    savedAt: Date.now(),
+    project: s.project,
+    clips: s.clips,
+    subjects: s.subjects,
+    work,
+    assets,
+    ui: {
+      time: s.time,
+      selection: s.selection,
+      keySelection: [...s.keySelection],
+      rowView: s.rowView,
+      sectionOpen: s.sectionOpen,
+      zoom: s.zoom,
+      timelineScroll: s.timelineScroll,
+      stageView: s.stageView,
+      space: s.space,
+      graphOpen: s.graphOpen,
+      graphMode: s.graphMode,
+      graphFocus: s.graphFocus?.items ?? null,
+      labelWidth: s.labelWidth,
+      range: s.range,
+      snapping: s.snapping,
+      gizmoSpace: s.gizmoSpace,
+      showGuides: s.showGuides,
+    },
+  }
+}
+
+// ---------------- чтение ----------------
+
+/** Переход документа на следующую версию: ключ — с какой версии. Новых версий пока не было. */
+const MIGRATIONS: Record<number, (doc: Record<string, unknown>) => Record<string, unknown>> = {}
+
+const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
+const num = (x: unknown, d: number) => (typeof x === 'number' && Number.isFinite(x) ? x : d)
+
+function reviveProp(raw: unknown, d: PropDef, project: Project): Prop {
+  const fallback = (): Value => {
+    const v = defValue(d, project)
+    return Array.isArray(v) ? ([...v] as Value) : v
+  }
+  if (!isObj(raw)) return { v: fallback(), keys: [] }
+  const keys = Array.isArray(raw.keys) ? raw.keys.filter((k) => isObj(k) && typeof k.f === 'number' && k.v !== undefined && k.v !== null).map((k) => ({ ...k, id: typeof k.id === 'string' ? k.id : newId('e'), ease: isObj(k.ease) ? k.ease : { kind: 'linear' } })) : []
+  return { ...raw, v: raw.v === undefined || raw.v === null ? fallback() : raw.v, keys } as Prop
+}
+
+const hasAsset = (kind: string) => kind === 'video' || kind === 'audio' || kind === 'image'
+const KINDS = new Set<string>(['video', 'audio', 'image', 'text', 'shape', 'group', 'light'])
+
+/** Слой из документа: значения по умолчанию для всего, чего нет. null — слой не прочитать. */
+export function reviveClip(raw: unknown, project: Project): Clip | null {
+  if (!isObj(raw) || typeof raw.id !== 'string' || typeof raw.kind !== 'string' || !KINDS.has(raw.kind)) return null
+  const kind = raw.kind as Clip['kind']
+  if (hasAsset(kind) && typeof raw.assetId !== 'string') return null
+  const base = clipDefaults(kind)
+  const clip = { ...base, ...raw, material: { ...base.material, ...(isObj(raw.material) ? raw.material : null) } } as Clip
+  if (!Array.isArray(clip.effects)) clip.effects = []
+  if (!clip.track) clip.track = newId('k')
+  const props: Record<string, unknown> = isObj(raw.props) ? { ...raw.props } : {}
+  // Свойства из реестра и параметры эффектов. Чужие не трогаем: они могли появиться в более новой версии
+  const defs = [...defsOfKind(kind), ...clip.effects.flatMap((e) => effectDefs(e.type, e.id))]
+  for (const d of defs) props[d.path] = reviveProp(props[d.path], d, project)
+  clip.props = props as Clip['props']
+  if (clip.kind === 'video' && clip.cutout) clip.cutout = { applied: !!clip.cutout.applied, matte: { ...DEFAULT_MATTE, ...clip.cutout.matte } }
+  return clip
+}
+
+export function reviveSubject(raw: unknown): Subject | null {
+  if (!isObj(raw) || typeof raw.id !== 'string' || typeof raw.clipId !== 'string' || typeof raw.assetId !== 'string') return null
+  return { name: 'Объект', color: '#ff4d6d', kind: 'tracked', start: 0, end: 0, keyframes: [], anchor: -1, detail: true, edge: 0.5, enabled: true, ...raw } as unknown as Subject
+}
+
+export const reviveProject = (raw: unknown): Project => ({ ...DEFAULT_PROJECT, ...(isObj(raw) ? raw : null) })
+
+function reviveAssets(raw: unknown): Record<string, AssetMeta> {
+  const out: Record<string, AssetMeta> = {}
+  if (!isObj(raw)) return out
+  for (const id in raw) {
+    const a = raw[id]
+    if (isObj(a) && (a.kind === 'video' || a.kind === 'image') && a.id === id && num(a.width, 0) > 0 && num(a.height, 0) > 0) out[id] = a as unknown as AssetMeta
+  }
+  return out
+}
+
+/** Вид редактора: непонятное заменяется значением из стора, ничего не падает. */
+function reviveUi(raw: unknown, cur: DocUi): DocUi {
+  const u = isObj(raw) ? raw : {}
+  const strings = (x: unknown) => (Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string') : [])
+  const nullableNum = (x: unknown, d: number | null) => (x === null ? null : typeof x === 'number' && Number.isFinite(x) ? x : d)
+  const scroll = isObj(u.timelineScroll) ? u.timelineScroll : {}
+  const sv = isObj(u.stageView) ? u.stageView : {}
+  const sp = isObj(u.space) ? u.space : {}
+  const r = isObj(u.range) ? u.range : null
+  return {
+    time: Math.max(0, num(u.time, cur.time)),
+    selection: strings(u.selection),
+    keySelection: strings(u.keySelection),
+    rowView: isObj(u.rowView) ? (u.rowView as DocUi['rowView']) : cur.rowView,
+    sectionOpen: isObj(u.sectionOpen) ? (u.sectionOpen as DocUi['sectionOpen']) : cur.sectionOpen,
+    zoom: nullableNum(u.zoom, cur.zoom),
+    timelineScroll: { x: num(scroll.x, 0), y: num(scroll.y, 0) },
+    stageView: { scale: nullableNum(sv.scale, null), ox: num(sv.ox, 0), oy: num(sv.oy, 0) },
+    space: sp.mode === 'frame' || sp.mode === 'free' ? ({ ...cur.space, ...sp } as SpaceView) : cur.space,
+    graphOpen: u.graphOpen === true,
+    graphMode: u.graphMode === 'speed' ? 'speed' : 'value',
+    graphFocus: Array.isArray(u.graphFocus) ? strings(u.graphFocus) : null,
+    labelWidth: Math.min(LABEL_W_MAX, Math.max(LABEL_W_MIN, num(u.labelWidth, cur.labelWidth))),
+    range: r && typeof r.a === 'number' && typeof r.b === 'number' ? { a: r.a, b: r.b } : null,
+    snapping: typeof u.snapping === 'boolean' ? u.snapping : cur.snapping,
+    gizmoSpace: u.gizmoSpace === 'world' ? 'world' : 'local',
+    showGuides: typeof u.showGuides === 'boolean' ? u.showGuides : cur.showGuides,
+  }
+}
+
+/** Разобрать текст документа. Бросает ошибку, если это не документ: тогда берём второй. */
+export function parseDoc(text: string): { seq: number; raw: Record<string, unknown> } {
+  const raw = JSON.parse(text) as unknown
+  if (!isObj(raw) || typeof raw.seq !== 'number' || typeof raw.version !== 'number' || !Array.isArray(raw.clips)) throw new Error('Это не документ проекта')
+  return { seq: raw.seq, raw }
+}
+
+/** Документ из разобранного текста: миграции по версии, затем значения по умолчанию. */
+export function fromDoc(input: Record<string, unknown>, cur: DocUi): Doc {
+  let raw = input
+  for (let v = num(raw.version, 1); v < DOC_VERSION; v++) raw = MIGRATIONS[v]?.(raw) ?? raw
+  const project = reviveProject(raw.project)
+  const clips = (raw.clips as unknown[]).flatMap((c) => reviveClip(c, project) ?? [])
+  const ids = new Set(clips.map((c) => c.id))
+  // Слой без своей группы выходит на верхний уровень, а не пропадает
+  for (const c of clips) if (c.parent && !ids.has(c.parent)) c.parent = null
+  const subjects = (Array.isArray(raw.subjects) ? raw.subjects : []).flatMap((s) => reviveSubject(s) ?? []).filter((s) => ids.has(s.clipId))
+  for (const c of clips) {
+    // Окно выреза закрылось вместе со страницей: пустой неприменённый вырез не храним
+    if (c.kind === 'video' && c.cutout && !c.cutout.applied && !subjects.some((s) => s.clipId === c.id)) c.cutout = null
+  }
+  const ui = reviveUi(raw.ui, cur)
+  ui.selection = ui.selection.filter((id) => ids.has(id))
+  const wanted = new Set(ui.keySelection)
+  ui.keySelection = clips.flatMap((c) => Object.values(c.props).flatMap((p) => p.keys.filter((k) => wanted.has(k.id)).map((k) => k.id)))
+  return {
+    version: DOC_VERSION,
+    seq: num(raw.seq, 0),
+    savedAt: num(raw.savedAt, 0),
+    project,
+    clips,
+    subjects,
+    work: isObj(raw.work) ? (raw.work as Doc['work']) : {},
+    assets: reviveAssets(raw.assets),
+    ui,
+  }
+}

@@ -38,6 +38,19 @@ body {
   overflow: hidden;
 }
 
+/* Короткая запись не мелькает: индикатор появляется, только если она затянулась */
+.boot-quiet {
+  animation: quiet-in 0.2s 0.8s both;
+}
+@keyframes quiet-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 /* ---------- range ---------- */
 input[type='range'].range {
   -webkit-appearance: none;

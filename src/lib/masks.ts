@@ -95,6 +95,12 @@ class MaskBank {
     this.unions.clear()
   }
 
+  /** Все маски слоя, вместе с запасом: для записи на диск. Буферы неизменяемы, по ним видно, что поменялось. */
+  packedAll(id: string, layer: MaskLayer): Map<number, Packed> {
+    const t = this.tracks.get(id)
+    return t ? new Map([...t.stash[layer], ...t[layer]]) : new Map()
+  }
+
   /** Сжатая маска кадра как есть (для передачи в воркер). */
   packed(id: string, frame: number, layer: MaskLayer): Packed | undefined {
     return this.tracks.get(id)?.[layer].get(frame)

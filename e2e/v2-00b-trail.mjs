@@ -168,6 +168,8 @@ section('Значения по умолчанию и поля в инспект�
 // ---------------------------------------------------------------------------------------------
 section('Сохранённые настройки: прежние угол и фаза не перебивают новые значения')
 {
+  // Настройки прошлых версий читаются, только пока нет автосохранения
+  await ev(() => window.__persist.wipe())
   await ev(() => {
     localStorage.setItem('studiox-settings', JSON.stringify({ version: 4, state: { project: { width: 720, height: 1280, fps: 25, background: '#112233', motionBlur: false, shutterAngle: 180, shutterPhase: -90 }, labelWidth: 210 } }))
   })
@@ -184,7 +186,7 @@ section('Сохранённые настройки: прежние угол и �
   await page.waitForFunction(() => !!window.__editor && !!window.__frame)
   await wait(300)
   const q = await ev(() => window.__editor.getState().project)
-  ok(q.width === 1920 && q.shutterAngle === 360 && q.motionBlur === true, 'новая версия настроек сохраняется и читается как есть')
+  ok(q.width === 1920 && q.shutterAngle === 360 && q.motionBlur === true, 'дальше проект живёт в автосохранении и читается как есть')
 }
 
 // ---------------------------------------------------------------------------------------------

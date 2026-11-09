@@ -13,11 +13,12 @@ import { baseSize, type ClipBox } from '../lib/project'
 import { effectDefs } from '../lib/props'
 import { framePose, toScreen, viewPose, type CamPose } from '../lib/space'
 import { applyMat4, invMat4 } from '../lib/transform'
-import type { ImageAsset, ShapeClip, TextClip, Value, Vec3, VideoAsset, VideoClip } from '../lib/types'
+import type { ShapeClip, TextClip, Value, Vec3, VideoClip } from '../lib/types'
 import { effectDef } from './effects'
 import type { FxValues } from './effects/types'
 import { activeEffects, evalFrame, type FrameNode } from './frame'
 import { FxRunner, type FxStep } from './FxRunner'
+import { missingBitmap } from './missing'
 import { blurPlan } from './motionBlur'
 import { SpaceRenderer, type SpaceItem } from './Space'
 import { rasterText, measureText, scaleBucket, textParams, textSig } from './text'
@@ -415,8 +416,9 @@ export class FrameRenderer {
   }
 
   private prepareVideo(n: FrameNode, c: VideoClip, sc: Scene, kx: number, ky: number): LayerDraw | null {
-    const asset = sc.assets[c.assetId] as VideoAsset | undefined
-    if (!asset) return null
+    const asset = sc.assets[c.assetId]
+    if (asset?.kind === 'missing') return this.prepareImage(n, c.assetId, sc, kx, ky)
+    if (asset?.kind !== 'video') return null
     const base = baseSize(asset, sc.project)
     const box = { x0: -base.w / 2, y0: -base.h / 2, x1: base.w / 2, y1: base.h / 2 }
     // Кадра может временно не быть (видео ищет кадр при перемотке или раскачивается при старте).
@@ -453,15 +455,17 @@ export class FrameRenderer {
   }
 
   private prepareImage(n: FrameNode, assetId: string, sc: Scene, kx: number, ky: number): LayerDraw | null {
-    const asset = sc.assets[assetId] as ImageAsset | undefined
-    if (!asset) return null
+    const asset = sc.assets[assetId]
+    if (asset?.kind !== 'image' && asset?.kind !== 'missing') return null
     const base = baseSize(asset, sc.project)
     const box = { x0: -base.w / 2, y0: -base.h / 2, x1: base.w / 2, y1: base.h / 2 }
+    // Вместо потерянного файла — заглушка: слой виден на холсте и в экспорте, его можно выделить и двигать
+    const bitmap = asset.kind === 'image' ? asset.bitmap : missingBitmap(asset)
     let it = this.images.get(asset.id)
-    if (!it || it.bitmap !== asset.bitmap) {
-      it ??= { ...this.newRaw(), bitmap: asset.bitmap }
-      it.bitmap = asset.bitmap
-      this.upload(it, asset.bitmap, asset.width, asset.height, true)
+    if (!it || it.bitmap !== bitmap) {
+      it ??= { ...this.newRaw(), bitmap }
+      it.bitmap = bitmap
+      this.upload(it, bitmap, bitmap.width, bitmap.height, true)
       this.images.set(asset.id, it)
     }
     const is = this.screenScale(n, kx, ky, base.w, base.h, it.w, it.h)

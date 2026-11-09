@@ -131,8 +131,8 @@ export function startExport(opts: ExportOptions): ExportJob {
       return out
     }
     for (const c of videoClips) {
-      const asset = assets[c.assetId] as VideoAsset | undefined
-      if (!asset) continue
+      const asset = assets[c.assetId]
+      if (asset?.kind !== 'video') continue
       let input = inputs.get(asset.id)
       if (!input) {
         input = new Input({ source: new BlobSource(asset.file), formats: ALL_FORMATS })
@@ -162,8 +162,8 @@ export function startExport(opts: ExportOptions): ExportJob {
         }
         const source = (c: VideoClip): SceneVideo | null => {
           const r = readers.get(c.id)
-          const asset = assets[c.assetId] as VideoAsset | undefined
-          if (!r?.cur || !asset) return null
+          const asset = assets[c.assetId]
+          if (!r?.cur || asset?.kind !== 'video') return null
           const img = r.cur.toCanvasImageSource()
           return {
             image: img,

@@ -169,6 +169,7 @@ export function Button({
   className,
   title,
   type = 'button',
+  autoFocus,
 }: {
   children: ReactNode
   onClick?: () => void
@@ -177,11 +178,13 @@ export function Button({
   className?: string
   title?: string
   type?: 'button' | 'submit'
+  autoFocus?: boolean
 }) {
   return (
     <button
       type={type}
       title={title}
+      autoFocus={autoFocus}
       disabled={disabled}
       onClick={onClick}
       className={cx(

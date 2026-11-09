@@ -24,6 +24,7 @@ export function ExportDialog() {
   const clips = useEditor((s) => s.clips)
   const runtime = useEditor((s) => s.runtime)
   const subjects = useEditor((s) => s.subjects)
+  const assets = useEditor((s) => s.assets)
   const [kind, setKind] = useState<ExportFormat>('mp4')
   const [quality, setQuality] = useState<'high' | 'max'>('max')
   const job = useRef<ExportJob | null>(null)
@@ -34,6 +35,8 @@ export function ExportDialog() {
     const rt = runtime[x.id]
     return rt && (rt.phase === 'tracking' || rt.phase === 'refining' || rt.phase === 'queued' || rt.dirtyFwd !== null || rt.dirtyBwd !== null)
   })
+
+  const lost = new Set(clips.flatMap((c) => ('assetId' in c && assets[c.assetId]?.kind === 'missing' ? [c.assetId] : []))).size
 
   const setEx = (p: Partial<typeof ex>) => useEditor.setState((s) => ({ exportState: { ...s.exportState, ...p } }))
 
@@ -126,6 +129,13 @@ export function ExportDialog() {
           <p className="mt-3 flex items-start gap-2 rounded-lg bg-warn/10 p-2.5 text-[12px] text-warn">
             <AlertTriangle size={14} className="mt-0.5 shrink-0" />
             Вырез досчитан не везде ({pending.map((x) => x.name).join(', ')}). Где маски нет, вырезанный слой будет пустым.
+          </p>
+        )}
+
+        {lost > 0 && (
+          <p className="mt-3 flex items-start gap-2 rounded-lg bg-warn/10 p-2.5 text-[12px] text-warn">
+            <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+            Не найдено файлов: {lost}. Вместо них в ролик попадёт заглушка.
           </p>
         )}
 

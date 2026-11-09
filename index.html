@@ -13,8 +13,19 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400..900&family=Montserrat:ital,wght@0,400..900;1,400..900&family=Unbounded:wght@400..900&family=Oswald:wght@400..700&family=Rubik:wght@400..900&family=Manrope:wght@400..800&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Dela+Gothic+One&family=Russo+One&family=Comfortaa:wght@400..700&family=Caveat:wght@400..700&family=Lobster&family=Bebas+Neue&family=Anton&display=swap"
     />
   </head>
-  <body>
-    <div id="root"></div>
+  <body style="margin: 0; background: #09090c">
+    <div id="root">
+      <!-- Заставка на время восстановления проекта: быстрый запуск её не покажет -->
+      <style>
+        #boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #8b8b9a; font: 13px Inter, system-ui, sans-serif; animation: boot-in 0.3s 0.25s both; }
+        #boot-mark { width: 28px; height: 28px; border-radius: 8px; background: #ff4d6d; color: #fff; font: 900 15px/28px Inter, system-ui, sans-serif; text-align: center; }
+        @keyframes boot-in { from { opacity: 0; } to { opacity: 1; } }
+      </style>
+      <div id="boot">
+        <div id="boot-mark">X</div>
+        <div id="boot-note"></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

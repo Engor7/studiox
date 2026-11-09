@@ -1,0 +1,194 @@
+/// Диск проекта: приватная папка браузера (OPFS). Только чтение и запись, без знания о сторе.
+///   autosave/doc-a.json, doc-b.json — документ, пишутся по очереди
+///   media/<assetId>                  — копия файла, media/<assetId>.times — времена кадров видео
+///   masks/<subjectId>/<coarse|fine>.bin — маски выреза, журнал записей
+/// createWritable пишет во временный файл и подменяет целевой при close: оборванная запись старое содержимое не портит.
+import type { MaskLayer, Packed } from '../masks'
+
+export type DocSlot = 'a' | 'b'
+
+export const opfsAvailable = () => typeof navigator !== 'undefined' && !!navigator.storage?.getDirectory
+
+const root = () => navigator.storage.getDirectory()
+const dir = async (name: string) => (await root()).getDirectoryHandle(name, { create: true })
+
+/** Файл или null, если его нет. */
+async function fileIn(d: FileSystemDirectoryHandle, name: string): Promise<File | null> {
+  try {
+    return await (await d.getFileHandle(name)).getFile()
+  } catch {
+    return null
+  }
+}
+
+async function put(d: FileSystemDirectoryHandle, name: string, data: FileSystemWriteChunkType) {
+  const w = await (await d.getFileHandle(name, { create: true })).createWritable()
+  try {
+    await w.write(data)
+    await w.close()
+  } catch (err) {
+    await w.abort().catch(() => {})
+    throw err
+  }
+}
+
+/** Просить браузер не вытеснять данные при нехватке места. */
+export function requestPersist() {
+  void navigator.storage?.persist?.().catch(() => {})
+}
+
+// ---------------- документ ----------------
+
+const docName = (slot: DocSlot) => `doc-${slot}.json`
+
+export async function readDocText(slot: DocSlot): Promise<string | null> {
+  const f = await fileIn(await dir('autosave'), docName(slot))
+  return f ? f.text() : null
+}
+
+export const writeDocText = async (slot: DocSlot, text: string) => put(await dir('autosave'), docName(slot), text)
+
+// ---------------- медиа ----------------
+
+/** Идущие копии файлов: новый проект их обрывает. */
+const copies = new Set<{ abort: () => void; done: Promise<unknown> }>()
+
+/** Копия файла. Читает его потоком, в память целиком не грузит. */
+export function saveMedia(id: string, file: Blob): Promise<void> {
+  let stopped = false
+  let writer: FileSystemWritableFileStream | null = null
+  const job = (async () => {
+    const d = await dir('media')
+    writer = await (await d.getFileHandle(id, { create: true })).createWritable()
+    if (stopped) throw new DOMException('Копия файла прервана', 'AbortError')
+    await writer.write(file)
+    await writer.close()
+    writer = null
+  })()
+  const entry = {
+    abort: () => {
+      stopped = true
+      void writer?.abort().catch(() => {})
+    },
+    done: job.catch(() => {}),
+  }
+  copies.add(entry)
+  void entry.done.finally(() => copies.delete(entry))
+  return job
+}
+
+export const readMedia = async (id: string) => fileIn(await dir('media'), id)
+
+export const saveTimes = async (id: string, times: Float64Array<ArrayBuffer>) => put(await dir('media'), `${id}.times`, times)
+
+export async function readTimes(id: string): Promise<Float64Array | null> {
+  const f = await fileIn(await dir('media'), `${id}.times`)
+  if (!f || f.size % 8) return null
+  return new Float64Array(await f.arrayBuffer())
+}
+
+// ---------------- маски ----------------
+
+/** data: кадр посчитан (null — объекта на нём нет); undefined — кадра больше нет. */
+export interface MaskRecord {
+  frame: number
+  data: Packed | undefined
+}
+
+const HEAD = 8
+const LEN_NONE = -1
+const LEN_GONE = -2
+
+function maskBlob(records: MaskRecord[]) {
+  const parts: ArrayBuffer[] = []
+  for (const r of records) {
+    const head = new ArrayBuffer(HEAD)
+    const v = new DataView(head)
+    v.setInt32(0, r.frame, true)
+    v.setInt32(4, r.data === undefined ? LEN_GONE : r.data === null ? LEN_NONE : r.data.byteLength, true)
+    parts.push(head)
+    if (r.data) parts.push(r.data)
+  }
+  return new Blob(parts)
+}
+
+const subjectDir = async (id: string) => (await dir('masks')).getDirectoryHandle(id, { create: true })
+
+/** Дописать записи в конец журнала. Весь файл читается заново только при следующем запуске. */
+export async function appendMasks(id: string, layer: MaskLayer, records: MaskRecord[]) {
+  const h = await (await subjectDir(id)).getFileHandle(`${layer}.bin`, { create: true })
+  const size = (await h.getFile()).size
+  const w = await h.createWritable({ keepExistingData: true })
+  try {
+    await w.seek(size)
+    await w.write(maskBlob(records))
+    await w.close()
+  } catch (err) {
+    await w.abort().catch(() => {})
+    throw err
+  }
+}
+
+/** Переписать журнал начисто: слишком много устаревших записей. */
+export const rewriteMasks = async (id: string, layer: MaskLayer, records: MaskRecord[]) => put(await subjectDir(id), `${layer}.bin`, maskBlob(records))
+
+/** Прочитать журнал: у кадра действует последняя запись. Сломанный хвост отбрасывается. */
+export async function readMasks(id: string, layer: MaskLayer): Promise<{ frames: Map<number, Packed>; records: number }> {
+  const frames = new Map<number, Packed>()
+  let records = 0
+  let d: FileSystemDirectoryHandle
+  try {
+    d = await (await dir('masks')).getDirectoryHandle(id)
+  } catch {
+    return { frames, records }
+  }
+  const f = await fileIn(d, `${layer}.bin`)
+  if (!f) return { frames, records }
+  const buf = await f.arrayBuffer()
+  const v = new DataView(buf)
+  let o = 0
+  while (o + HEAD <= buf.byteLength) {
+    const frame = v.getInt32(o, true)
+    const len = v.getInt32(o + 4, true)
+    o += HEAD
+    if (len >= 0 && o + len > buf.byteLength) break
+    if (len < LEN_GONE) break
+    records++
+    if (len === LEN_GONE) frames.delete(frame)
+    else if (len === LEN_NONE) frames.set(frame, null)
+    else {
+      frames.set(frame, buf.slice(o, o + len))
+      o += len
+    }
+  }
+  return { frames, records }
+}
+
+// ---------------- уборка ----------------
+
+async function names(d: FileSystemDirectoryHandle) {
+  const out: string[] = []
+  for await (const name of d.keys()) out.push(name)
+  return out
+}
+
+/** Убрать всё, на что документ больше не ссылается. Только при запуске: отмены между запусками нет. */
+export async function sweep(keepMedia: Set<string>, keepSubjects: Set<string>) {
+  const media = await dir('media')
+  for (const name of await names(media)) {
+    if (keepMedia.has(name.replace(/\.times$/, ''))) continue
+    await media.removeEntry(name).catch(() => {})
+  }
+  const masks = await dir('masks')
+  for (const name of await names(masks)) {
+    if (!keepSubjects.has(name)) await masks.removeEntry(name, { recursive: true }).catch(() => {})
+  }
+}
+
+/** Очистить всё: новый проект. Что не удалось удалить, уберёт sweep при запуске. */
+export async function wipe() {
+  for (const c of copies) c.abort()
+  await Promise.all([...copies].map((c) => c.done))
+  const r = await root()
+  for (const name of ['autosave', 'media', 'masks']) await r.removeEntry(name, { recursive: true }).catch(() => {})
+}

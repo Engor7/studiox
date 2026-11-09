@@ -2,7 +2,8 @@
 import { notify, useEditor } from '../store/editor'
 import { probeVideo } from './media'
 import { audible, clipEnd, cloneClip, hasSound, hasSource, newCutout, newId, newImageClip, newVideoClip } from './project'
-import { copySubjects, createSubject, moveSubjects, registerAsset, removeClipSubjects, removeSubject, trackSubject } from './engine'
+import { copySubjects, createSubject, moveSubjects, registerAsset, removeClipSubjects, removeSubject, trackSubject, warmTracker } from './engine'
+import { copyMedia } from './persist/autosave'
 import { playback } from './playback'
 import { thumbs } from './thumbs'
 import { waveforms } from './waveform'
@@ -28,6 +29,7 @@ export async function importFiles(files: File[]) {
       if (isVideoFile(f)) {
         const asset = await probeVideo(f, newId('a'))
         useEditor.setState((s) => ({ assets: { ...s.assets, [asset.id]: asset } }))
+        copyMedia(asset)
         registerAsset(asset)
         thumbs.build(asset)
         waveforms.build(asset)
@@ -35,8 +37,9 @@ export async function importFiles(files: File[]) {
         st().addClip(newVideoClip(st().project, asset, start))
       } else {
         const bitmap = await createImageBitmap(f)
-        const asset: ImageAsset = { kind: 'image', id: newId('a'), name: f.name, bitmap, width: bitmap.width, height: bitmap.height }
+        const asset: ImageAsset = { kind: 'image', id: newId('a'), file: f, name: f.name, bitmap, width: bitmap.width, height: bitmap.height }
         useEditor.setState((s) => ({ assets: { ...s.assets, [asset.id]: asset } }))
+        copyMedia(asset)
         st().addClip(
           empty
             ? newImageClip(st().project, asset, 0, { duration: 5 }, { scale: [1, 1, 1] })
@@ -111,7 +114,12 @@ export function duplicateClip(id: string, say = true): string | null {
 export function openCutout(clipId: string) {
   const clip = st().clips.find((c): c is VideoClip => c.id === clipId && c.kind === 'video')
   if (!clip) return
+  if (st().assets[clip.assetId]?.kind !== 'video') {
+    notify('Файл этого слоя не найден: вырезать не из чего')
+    return
+  }
   playback.pause()
+  warmTracker()
   if (!clip.cutout) st().updateClip(clipId, { cutout: newCutout() })
   const subjects = st().subjects.filter((s) => s.clipId === clipId)
   // Начинаем с кадра под плейхедом (если он внутри слоя) — так проще кликнуть по нужному моменту

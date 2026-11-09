@@ -42,8 +42,12 @@ function getWorker() {
       jobs.clear()
       worker?.terminate()
       worker = null
-      for (const a of Object.values(st().assets)) if (a.kind === 'video') send({ type: 'open', video: videoSpec(a) })
+      // Воркер нужен дальше: новый откроет все видео сам
+      getWorker()
     }
+    // Воркер с нейросетями создаётся только когда нужен, поэтому всё, что он должен знать о проекте, получает здесь
+    for (const a of Object.values(st().assets)) if (a.kind === 'video') worker.postMessage({ type: 'open', video: videoSpec(a) } satisfies WorkerRequest)
+    for (const s of st().subjects) seedWorker(s.id)
   }
   return worker
 }
@@ -179,12 +183,9 @@ function onMessage(msg: WorkerResponse) {
   }
 }
 
-/** Задача трекинга прервана — помечаем к пересчёту то, что она не успела. */
-function restoreDirty(job: JobInfo) {
-  const s = subjectById(job.subjectId)
-  if (!s) return
-  const rt = runtimeOf(s.id)
-  let { dirtyFwd, dirtyBwd } = rt
+/** Что останется пересчитать, если задача трекинга оборвётся сейчас. */
+function dirtyAfter(job: JobInfo, s: Subject) {
+  let { dirtyFwd, dirtyBwd } = runtimeOf(s.id)
   if (job.fwdFrom !== null) {
     const resume = job.lastFwd === null ? job.fwdFrom : job.lastFwd + 1
     if (resume <= s.end) dirtyFwd = Math.min(dirtyFwd ?? Infinity, resume)
@@ -193,7 +194,13 @@ function restoreDirty(job: JobInfo) {
     const resume = job.lastBwd === null ? job.bwdFrom : job.lastBwd - 1
     if (resume >= s.start) dirtyBwd = Math.max(dirtyBwd ?? -Infinity, resume)
   }
-  patchRuntime(s.id, { dirtyFwd, dirtyBwd })
+  return { dirtyFwd, dirtyBwd }
+}
+
+/** Задача трекинга прервана — помечаем к пересчёту то, что она не успела. */
+function restoreDirty(job: JobInfo) {
+  const s = subjectById(job.subjectId)
+  if (s) patchRuntime(s.id, dirtyAfter(job, s))
 }
 
 function cancelJob(subjectId: string) {
@@ -220,7 +227,11 @@ function startJob(job: Omit<JobInfo, 'id' | 'lastFwd' | 'lastBwd'>, req: (id: nu
 /** Новое видео в проекте — воркер открывает его у себя. */
 export function registerAsset(asset: VideoAsset) {
   send({ type: 'open', video: videoSpec(asset) })
-  // Трекер грузим заранее: к первому клику он уже будет готов
+  warmTracker()
+}
+
+/** Трекер грузим заранее: к первому клику он уже будет готов. */
+export function warmTracker() {
   send({ type: 'warmup', tracker: st().tracker })
 }
 
@@ -699,6 +710,39 @@ export function restoreSubjects(snap: Subject[]) {
     commitRange(id)
   }
   scheduleFlush()
+}
+
+/** Что объект должен ещё посчитать: для сохранения. running — расчёт шёл в момент записи. */
+export interface SubjectWork {
+  fwd: number | null
+  bwd: number | null
+  running?: boolean
+}
+
+/** Что объектам осталось пересчитать, с учётом идущих расчётов. Пустые записи не нужны. */
+export function pendingWork(): Record<string, SubjectWork> {
+  const out: Record<string, SubjectWork> = {}
+  for (const s of st().subjects) {
+    const id = current.get(s.id)
+    const job = id === undefined ? undefined : jobs.get(id)
+    const { dirtyFwd: fwd, dirtyBwd: bwd } = job?.kind === 'track' ? dirtyAfter(job, s) : runtimeOf(s.id)
+    if (job) out[s.id] = { fwd, bwd, running: true }
+    else if (fwd !== null || bwd !== null) out[s.id] = { fwd, bwd }
+  }
+  return out
+}
+
+/**
+ * Запуск: объекты из сохранённого проекта, их маски уже в банке. Память трекера не сохраняется, правка соберёт её от опорного кадра.
+ * Шедший расчёт продолжается в фоне. Всё остальное ждёт, как и до перезагрузки: загружать нейросети при запуске незачем.
+ */
+export function reviveSubjects(list: Subject[], work: Record<string, SubjectWork>) {
+  const runtime: Record<string, SubjectRuntime> = {}
+  for (const s of list) runtime[s.id] = { ...IDLE_RUNTIME, dirtyFwd: work[s.id]?.fwd ?? null, dirtyBwd: work[s.id]?.bwd ?? null }
+  useEditor.setState({ subjects: list, runtime })
+  for (const s of list) {
+    if (work[s.id]?.running && assetOf(s.assetId) && (s.kind === 'auto' || s.anchor >= 0)) trackSubject(s.id)
+  }
 }
 
 /** Объекты слоя для буфера обмена: метаданные + копии масок под служебными id. */

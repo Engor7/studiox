@@ -128,6 +128,7 @@ export function ClipBlock({
           {c.kind === 'light' && <Lightbulb size={10} className="shrink-0" style={{ color }} />}
           {c.kind === 'shape' && <Square size={10} className="shrink-0" style={{ color }} />}
           <span className="truncate">{clipLabel(c)}</span>
+          {asset?.kind === 'missing' && <span className="shrink-0 text-warn" title={`Файл «${asset.name}» не найден`}>· файл не найден</span>}
         </span>
       </div>
       <div className="pointer-events-none absolute top-0 right-1.5 z-[3] flex items-center gap-1" style={{ height: labelH }}>
@@ -216,7 +217,9 @@ function drawFilm(ctx: CanvasRenderingContext2D, asset: Asset, srcIn: number, x0
   const i1 = Math.ceil(x1 / tw)
   const tilePx = Math.ceil(tw * dpr)
   ctx.fillStyle = '#ffffff0d'
-  if (asset.kind === 'image') {
+  if (asset.kind === 'missing') {
+    for (let i = i0; i < i1; i++) ctx.fillRect(Math.round((i * tw - x0) * dpr) + 1, 1, tilePx - 2, th - 2)
+  } else if (asset.kind === 'image') {
     const bmp = filmstrip.image(asset, th)
     for (let i = i0; i < i1; i++) {
       const x = Math.round((i * tw - x0) * dpr)

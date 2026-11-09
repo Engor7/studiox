@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Download, Loader2, Plus } from 'lucide-react'
+import { Download, FilePlus2, Loader2, Plus } from 'lucide-react'
 import { notify, primaryId, useEditor } from './store/editor'
 import { playback } from './lib/playback'
 import { duplicateClip, importFiles } from './lib/edit'
@@ -11,6 +11,7 @@ import { fitSelected, navZoom, setSpaceView } from './lib/nav'
 import { armHand, canHand, cancelHand, fitStage, releaseHand, zoomStage100, zoomStageStep } from './lib/stageView'
 import { zoomFit, zoomStep } from './lib/timelineView'
 import { projectDuration } from './lib/project'
+import { newProject } from './lib/persist/autosave'
 import { Stage } from './components/Stage'
 import { Timeline } from './components/timeline/Timeline'
 import { Inspector } from './components/Inspector'
@@ -271,11 +272,52 @@ function Hotkeys() {
   )
 }
 
+/** Новый проект: всё текущее стирается с диска, поэтому спрашиваем. */
+function NewProject() {
+  const empty = useEditor((s) => s.clips.length === 0)
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    // Пока открыт вопрос, горячие клавиши редактора не работают
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+      else if (e.key === 'Enter') return
+      e.stopImmediatePropagation()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [open])
+  return (
+    <>
+      <Button variant="ghost" disabled={empty} onClick={() => setOpen(true)} title="Начать новый проект">
+        <FilePlus2 size={14} /> Новый
+      </Button>
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6 backdrop-blur-sm" onMouseDown={() => setOpen(false)}>
+          <div className="w-full max-w-[380px] rounded-2xl bg-panel p-5 shadow-2xl ring-1 ring-line" role="dialog" aria-label="Новый проект" onMouseDown={(e) => e.stopPropagation()}>
+            <h2 className="text-[15px] font-semibold">Начать новый проект?</h2>
+            <p className="mt-2 text-[12.5px] leading-snug text-muted">Текущий проект и его файлы будут удалены из StudioX. Вернуть их нельзя. Исходные файлы на компьютере останутся.</p>
+            <div className="mt-5 flex justify-end gap-2">
+              <Button variant="ghost" autoFocus onClick={() => setOpen(false)}>
+                Отмена
+              </Button>
+              <Button variant="danger" onClick={() => void newProject()}>
+                Удалить и начать новый
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
 export default function App() {
   const project = useEditor((s) => s.project)
   const clips = useEditor((s) => s.clips)
   const importing = useEditor((s) => s.importing)
   const importError = useEditor((s) => s.importError)
+  const copying = useEditor((s) => s.mediaCopying > 0)
   const fileRef = useRef<HTMLInputElement>(null)
   const dragOver = useFileDrop()
   useHotkeys()
@@ -309,8 +351,14 @@ export default function App() {
             <Loader2 size={13} className="animate-spin" /> Импорт…
           </span>
         )}
+        {copying && !importing && (
+          <span className="boot-quiet flex items-center gap-1.5 text-[12px] text-dim" title="Файл копируется в проект. Пока копия не готова, перезагрузка его потеряет">
+            <Loader2 size={13} className="animate-spin" /> Сохраняю файл…
+          </span>
+        )}
         {importError && <span className="truncate text-[12px] text-accent">{importError}</span>}
         <div className="ml-auto flex items-center gap-2">
+          <NewProject />
           <Button variant="ghost" onClick={pick}>
             <Plus size={14} /> Медиа
           </Button>

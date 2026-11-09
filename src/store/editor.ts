@@ -127,6 +127,10 @@ interface EditorState {
   range: MarkRange | null
   snapping: boolean
   zoom: number | null
+  /** Прокрутка таймлайна: только чтобы вернуться на то же место после перезагрузки */
+  timelineScroll: { x: number; y: number }
+  /** Сколько файлов ещё копируется на диск проекта */
+  mediaCopying: number
   canUndo: boolean
   canRedo: boolean
   /** Короткое сообщение над таймлайном («Скопировано», «Плейхед не на клипе»…) */
@@ -205,6 +209,8 @@ export const useEditor = create<EditorState>()(
       range: null,
       snapping: true,
       zoom: null,
+      timelineScroll: { x: 0, y: 0 },
+      mediaCopying: 0,
       canUndo: false,
       canRedo: false,
       notice: null,
@@ -291,6 +297,7 @@ export const useEditor = create<EditorState>()(
       name: 'studiox-settings',
       version: 5,
       storage: createJSONStorage(() => localStorage),
+      // Настройки приложения. Проект живёт в автосохранении (lib/persist); project здесь только в старых версиях, он читается один раз.
       // Старые версии настроек просто сливаем с текущими (см. merge). До версии 5 размытие было другим: прежний угол и фаза иначе перебьют новые значения по умолчанию
       migrate: (persisted, version) => {
         const p = persisted as EditorState
@@ -298,7 +305,7 @@ export const useEditor = create<EditorState>()(
         const { shutterAngle: _a, shutterPhase: _b, ...project } = p.project as Project & { shutterPhase?: number }
         return { ...p, project: project as Project }
       },
-      partialize: (s) => ({ matting: s.matting, tracker: s.tracker, project: s.project, labelWidth: s.labelWidth, easePresets: s.easePresets }),
+      partialize: (s) => ({ matting: s.matting, tracker: s.tracker, labelWidth: s.labelWidth, easePresets: s.easePresets }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<EditorState> & { modelId?: ModelId }
         const matting = p.matting ?? p.modelId

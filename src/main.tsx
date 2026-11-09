@@ -2,14 +2,25 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App'
+import { boot, persistDebug } from './lib/persist/autosave'
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+/** Проект восстанавливается до первого показа: пока идёт запуск, на экране заставка из index.html. */
+async function start() {
+  await boot(() => {
+    const note = document.getElementById('boot-note')
+    if (note) note.textContent = 'StudioX уже открыт в другой вкладке. Закрой её, и проект откроется здесь.'
+  })
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  )
+  if (import.meta.env.DEV) installDebug()
+}
 
-if (import.meta.env.DEV) {
+void start()
+
+function installDebug() {
   // Отладочный доступ из консоли / e2e-тестов
   void Promise.all([
     import('./store/editor'),
@@ -78,6 +89,7 @@ if (import.meta.env.DEV) {
       __effects: fxl,
       __mb: mbl,
       __stageView: sv,
+      __persist: persistDebug,
     })
   })
 }

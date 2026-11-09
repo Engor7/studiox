@@ -9,6 +9,7 @@ import {
   type Asset,
   type AudioClip,
   type Clip,
+  type ClipCommon,
   type GroupClip,
   type ImageAsset,
   type ImageClip,
@@ -57,7 +58,7 @@ export const VOLUME_MAX = 2
 
 /** У слоя есть звук (может быть выключен): звуковой слой или видео со звуком, который не убран. */
 export function hasSound(c: Clip, assets: Record<string, Asset>): boolean {
-  if (c.kind === 'audio') return true
+  if (c.kind === 'audio') return assets[c.assetId]?.kind === 'video'
   if (c.kind !== 'video' || c.noAudio) return false
   const a = assets[c.assetId]
   return a?.kind === 'video' && a.hasAudio
@@ -75,6 +76,12 @@ export function hasVolume(c: Clip) {
 /** Слой сейчас слышно: звук есть, не выключен и не скрыт (сам или через группу), громкость больше нуля. */
 export const audible = (clips: Clip[], c: Clip, assets: Record<string, Asset>): boolean =>
   hasSource(c) && hasSound(c, assets) && !effectiveMuted(clips, c) && !effectiveHidden(clips, c) && hasVolume(c)
+
+/** Длина файла, с: у потерянного — из его описания. null — у файла нет длины. */
+export function sourceDuration(a: Asset | undefined): number | null {
+  if (a?.kind === 'video') return a.duration
+  return a?.kind === 'missing' && a.meta.kind === 'video' ? a.meta.duration : null
+}
 
 /** Отрезок кадров исходника, который занимает видеослой. */
 export function clipFrameRange(c: VideoClip, a: VideoAsset): [number, number] {
@@ -132,7 +139,7 @@ export const boxQuad = (b: ClipBox): [number, number][] => b.quad
 let counter = 0
 export const newId = (p: string) => `${p}${Date.now().toString(36)}${(++counter).toString(36)}`
 
-const common = {
+const common: Omit<ClipCommon, 'id' | 'name' | 'start' | 'duration' | 'props'> = {
   /** Дорожку и цвет назначает addClip */
   track: '',
   parent: null,
@@ -147,6 +154,22 @@ const common = {
   motionBlur: false,
 }
 
+type KindFields = { [K in Clip['kind']]: Omit<Extract<Clip, { kind: K }>, keyof ClipCommon | 'kind' | 'assetId'> }
+
+/** Поля, которые есть только у этого типа слоя. По этим значениям слой и создаётся, и открывается из старого проекта. */
+const KIND_FIELDS: KindFields = {
+  video: { srcIn: 0, muted: false, noAudio: false, cutout: null },
+  audio: { srcIn: 0, muted: false },
+  image: {},
+  text: { text: 'ТЕКСТ', fontFamily: 'Montserrat', fontWeight: 900, italic: false, align: 'center', uppercase: true },
+  shape: {},
+  group: { muted: false },
+  light: { lightType: 'point', castShadow: false },
+}
+
+/** Значения по умолчанию для полей слоя, кроме свойств: для открытия сохранённого проекта. */
+export const clipDefaults = (kind: Clip['kind']) => ({ ...common, name: '', start: 0, duration: 3, ...KIND_FIELDS[kind] })
+
 export function newVideoClip(project: Project, asset: VideoAsset, start: number, partial: Partial<VideoClip> = {}, values: Record<string, Value> = {}): VideoClip {
   return {
     ...common,
@@ -156,10 +179,7 @@ export function newVideoClip(project: Project, asset: VideoAsset, start: number,
     assetId: asset.id,
     start,
     duration: asset.duration,
-    srcIn: 0,
-    muted: false,
-    noAudio: false,
-    cutout: null,
+    ...KIND_FIELDS.video,
     props: makeProps('video', project, values),
     ...partial,
   }
@@ -220,7 +240,7 @@ export function newGroupClip(project: Project, start: number, partial: Partial<G
     id: newId('g'),
     kind: 'group',
     name: 'Группа',
-    muted: false,
+    ...KIND_FIELDS.group,
     start,
     duration: 5,
     props: makeProps('group', project, values),
@@ -260,12 +280,7 @@ export function newTextClip(project: Project, start: number, partial: Partial<Te
     name: textName(partial.text ?? 'ТЕКСТ'),
     start,
     duration: 3,
-    text: 'ТЕКСТ',
-    fontFamily: 'Montserrat',
-    fontWeight: 900,
-    italic: false,
-    align: 'center',
-    uppercase: true,
+    ...KIND_FIELDS.text,
     props: makeProps('text', project, { position: [project.width / 2, project.height * 0.3, 0], fontSize: size, ...values }),
     ...partial,
   }

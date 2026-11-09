@@ -221,6 +221,10 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     document.fonts.addEventListener('loadingdone', onFonts)
     playback.syncClips()
     request()
+    // Проект мог восстановиться до появления холста: шрифты его слоёв никто ещё не просил
+    void ensureFonts(useEditor.getState().clips).then((loaded) => {
+      if (loaded && compRef.current === comp) onFonts()
+    })
     return () => {
       cancelAnimationFrame(raf)
       offFrame()
@@ -259,8 +263,12 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     useEditor.setState({ stageFit: fit })
   }, [fit])
 
-  // Другой формат — снова вписать
+  // Другой формат — снова вписать. При запуске формат не менялся: масштаб мог восстановиться из автосохранения
+  const shownFormat = useRef(`${project.width}×${project.height}`)
   useEffect(() => {
+    const format = `${project.width}×${project.height}`
+    if (shownFormat.current === format) return
+    shownFormat.current = format
     useEditor.setState({ stageView: FIT_VIEW })
   }, [project.width, project.height])
 

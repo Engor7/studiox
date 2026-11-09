@@ -324,6 +324,8 @@ function CutoutCard({ clip }: { clip: VideoClip }) {
   const allSubjects = useEditor((s) => s.subjects)
   const subjects = allSubjects.filter((x) => x.clipId === clip.id)
   const applied = !!clip.cutout?.applied
+  const lost = useEditor((s) => s.assets[clip.assetId]?.kind === 'missing')
+  if (lost) return null
   return (
     <div className="border-b border-line p-4">
       {applied ? (
@@ -419,6 +421,8 @@ function AudioFields({ clip }: { clip: SourceClip }) {
   })
   // Есть ли с чем соединить (звук и видео одного файла) — флажок, а не объект: без лишних перерисовок
   const canJoin = useEditor((s) => !!rejoinPlan(clip.id, s.clips))
+  const lost = useEditor((s) => s.assets[clip.assetId]?.kind === 'missing')
+  if (lost) return <p className="text-[11.5px] text-dim">Файл не найден, звука нет.</p>
   if (!fileHasAudio) return <p className="text-[11.5px] text-dim">В этом видео нет звуковой дорожки.</p>
   if (clip.kind === 'video' && !sound) {
     return (
