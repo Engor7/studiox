@@ -109,6 +109,8 @@ export interface EffectDef {
   pad?: (v: FxValues, box: { width: number; height: number }) => number
   /** Картинка зависит от времени и при тех же значениях: кэш слоя живёт один кадр */
   animated?: (v: FxValues) => boolean
+  /** Шаг точно тождественен: можно пропустить и подготовку цели. Иначе одна только пересэмплировка SOURCE меняет округление цвета */
+  neutral?: (v: FxValues) => boolean
   /** Настройки, которые не числа: лежат в effect.data, ключей у них нет. init — новые, revive — прочитанные из файла */
   data?: { init: () => unknown; revive: (raw: unknown) => unknown }
   render: (ctx: FxContext, input: FxImage, v: FxValues, data: unknown) => FxImage

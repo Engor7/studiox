@@ -751,6 +751,7 @@ export class FrameRenderer {
         const d = effectDefs(e.type, e.id)[i]
         values[`${p.key}Phase`] = p.when && !p.when(values as FxValues) ? 0 : phaseAt(c, d.path, time, fps, d.def as number, d.min, d.max)
       })
+      if (def.neutral?.(values as FxValues)) return []
       const masks = maskSteps(c, e.masks, time, fps)
       return [masks.length ? { def, values: values as FxValues, data: e.data, masks } : { def, values: values as FxValues, data: e.data }]
     })

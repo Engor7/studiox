@@ -1,21 +1,7 @@
 /// «Размытие по Гауссу». Значение параметра — σ в единицах слоя: растёт вместе со слоем.
 import type { EffectDef } from './types'
+import { CLIP, EXTEND } from './edges'
 import { VIGNETTE_GLSL, VIGNETTE_PARAMS, vignetteOn, vignetteUniforms } from './vignette'
-
-/** Растянуть края слоя наружу. Крайний пиксель частично покрыт сглаживанием: читаем не ближе полутора пикселей к краю. */
-const EXTEND = /* glsl */ `
-uniform sampler2D uInput;
-uniform vec4 uRect;
-void main() {
-  vec2 inset = 1.5 / vec2(textureSize(uInput, 0));
-  vec2 mid = uRect.xy + uRect.zw * 0.5;
-  o = texture(uInput, clamp(vUv, min(uRect.xy + inset, mid), max(uRect.xy + uRect.zw - inset, mid)));
-}`
-
-/** Результат не выходит за исходную альфу: края остаются чёткими. */
-const CLIP = /* glsl */ `
-uniform sampler2D uInput, uBlur;
-void main() { o = texture(uBlur, vUv) * texture(uInput, vUv).a; }`
 
 /** Размыто по краям, в середине чётко. */
 const MIX = /* glsl */ `
