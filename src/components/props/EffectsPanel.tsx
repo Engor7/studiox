@@ -47,6 +47,18 @@ function groupParams(defs: PropDef[]) {
   return parts
 }
 
+function EffectParams({ clip, effect }: { clip: Clip; effect: Effect }) {
+  return groupParams(shownFxDefs(clip, effect)).map((part) =>
+    part.group ? (
+      <SubGroup key={part.group} title={part.group} defaultOpen={!part.defs[0].closed || part.defs.some((d) => isChanged(clip, d))}>
+        {part.group === 'Форма виньетки' && <VignetteLink clip={clip} effect={effect} />}
+        {part.group === 'Движение' && <MotionPresets clip={clip} effect={effect} />}
+        <ParamRows clip={clip} defs={part.defs} />
+      </SubGroup>
+    ) : <ParamRows key={part.defs[0].path} clip={clip} defs={part.defs} />,
+  )
+}
+
 function VignetteLink({ clip, effect }: { clip: Clip; effect: Effect }) {
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
   const candidates = clip.effects.filter((e) => effectDef(e.type)?.canvas?.vignette)
@@ -135,21 +147,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
       {open && (
         <div className="px-2 pb-1.5">
           <FxPresets clip={clip} effect={effect} />
-          {Body ? (
-            <Body clip={clip} effect={effect} />
-          ) : (
-            groupParams(shownFxDefs(clip, effect)).map((part) =>
-              part.group ? (
-                <SubGroup key={part.group} title={part.group} defaultOpen={!part.defs[0].closed || part.defs.some((d) => isChanged(clip, d))}>
-                  {part.group === 'Форма виньетки' && <VignetteLink clip={clip} effect={effect} />}
-                  {part.group === 'Движение' && <MotionPresets clip={clip} effect={effect} />}
-                  <ParamRows clip={clip} defs={part.defs} />
-                </SubGroup>
-              ) : (
-                <ParamRows key={part.defs[0].path} clip={clip} defs={part.defs} />
-              ),
-            )
-          )}
+          {Body ? <Body clip={clip} effect={effect}><EffectParams clip={clip} effect={effect} /></Body> : <EffectParams clip={clip} effect={effect} />}
           {effect.vignetteFrom && <SubGroup title="Форма виньетки"><VignetteLink clip={clip} effect={effect} /></SubGroup>}
         </div>
       )}

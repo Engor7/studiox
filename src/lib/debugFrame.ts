@@ -6,6 +6,7 @@ import { frameAt } from './frames'
 import { outputSize, srcTime } from './project'
 import { isVisibleAt } from './tree'
 import { playback } from './playback'
+import { ensureFonts } from './text'
 import { renderTime } from './timecode'
 
 let rig: { canvas: OffscreenCanvas; comp: FrameRenderer; session: number } | null = null
@@ -48,7 +49,9 @@ export async function framePixels(n: number) {
   while (!videosReady(t) && performance.now() < until) await new Promise((r) => setTimeout(r, 20))
   const s = useEditor.getState()
   const { width: W, height: H } = outputSize(s.project)
+  const loaded = await ensureFonts(s.clips)
   const comp = renderer(W, H)
+  if (loaded) comp.invalidate()
   comp.render({ project: s.project, clips: s.clips, assets: s.assets, subjects: s.subjects, time: t, W, H, video: (c) => playback.source(c) })
   const gl = comp.gl
   gl.bindFramebuffer(gl.FRAMEBUFFER, null)

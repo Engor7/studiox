@@ -88,6 +88,8 @@ export interface FxContext {
   lut3d(key: string, size: number, make: () => Float32Array): FxLut
   /** Таблица в строку size×1, RGBA: sampler2D с плавной выборкой. Отсчёт `(c·(N−1)+0,5)/N`, y = 0,5. */
   lut1d(key: string, make: () => Float32Array): FxLut
+  /** Атлас символов из Canvas: 8 бит, мипмапы, линейная выборка. Кэш по содержимому, живёт как таблицы цвета. */
+  atlas(key: string, make: () => OffscreenCanvas): FxLut
 }
 
 /** Что эффекту важно знать о слое, когда его добавляют. */

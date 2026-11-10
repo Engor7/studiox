@@ -402,15 +402,19 @@ export class FxRunner {
   }
 
   /** Таблица по ключу содержимого: создаётся один раз, освобождается, когда давно не нужна. */
-  private lut(key: string, size: number, make: () => THREE.Texture) {
+  private lut(key: string, size: number, make: () => THREE.Texture, atlas = false) {
     let l = this.luts.get(key)
     if (!l) {
       const tex = make()
       tex.format = THREE.RGBAFormat
-      tex.type = THREE.HalfFloatType
+      tex.type = atlas ? THREE.UnsignedByteType : THREE.HalfFloatType
       tex.colorSpace = THREE.NoColorSpace
-      tex.minFilter = THREE.LinearFilter
+      tex.minFilter = atlas ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter
       tex.magFilter = THREE.LinearFilter
+      if (atlas) {
+        tex.flipY = false
+        tex.generateMipmaps = true
+      }
       tex.needsUpdate = true
       l = new Lut(tex, size)
       this.luts.set(key, l)
@@ -727,6 +731,7 @@ export class FxRunner {
           const data = make()
           return new THREE.DataTexture(halves(data), data.length / 4, 1)
         }),
+      atlas: (key, make) => this.lut(`atlas:${key}`, 64, () => new THREE.CanvasTexture(make()), true),
     }
     let img: FxImage = first
     for (const s of steps) {

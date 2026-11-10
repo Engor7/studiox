@@ -1,4 +1,5 @@
 /// Стек эффектов слоя: добавить, убрать, переставить, выключить, сбросить. Всё — обычные правки клипа: история работает сама.
+import { ensureAsciiFont } from '../render/effects/ascii/atlas'
 import { useEditor } from '../store/editor'
 import { colorAt, numAt, setPropValue } from './anim'
 import { isOpaque } from './opaque'
@@ -80,6 +81,7 @@ export function resetValue(c: Clip, d: PropDef): Value {
 /** Новый эффект — наверх стека. Возвращает его id. */
 export function addEffect(clipId: string, type: string) {
   if (!effectDef(type)) return null
+  if (type === 'ascii') void ensureAsciiFont()
   const id = newId('x')
   const data = effectDef(type)?.data?.init()
   const effect: Effect = data === undefined ? { id, type, enabled: true } : { id, type, enabled: true, data }

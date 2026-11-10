@@ -1,3 +1,4 @@
+import { ensureAsciiFont } from '../render/effects/ascii/atlas'
 import type { Clip, TextClip } from './types'
 
 export interface FontDef {
@@ -33,7 +34,7 @@ export function fontSpec(l: TextClip, px: number) {
 
 /** Подгружает нужные начертания. Возвращает true, если что-то догрузилось. */
 export async function ensureFonts(layers: Clip[]) {
-  let loadedNew = false
+  let loadedNew = layers.some((l) => l.effects.some((e) => e.type === 'ascii')) ? await ensureAsciiFont() : false
   await Promise.all(
     layers.map(async (l) => {
       if (l.kind !== 'text') return
