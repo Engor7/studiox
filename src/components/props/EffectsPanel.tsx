@@ -1,7 +1,7 @@
 /// Эффекты слоя в инспекторе: стек, порядок перетаскиванием, вкл/выкл, сброс, удаление, параметры с секундомерами. Всё строится из описания эффекта.
 import { useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { ChevronDown, ChevronRight, Eye, EyeOff, GripVertical, Plus, RotateCcw, Scan, Trash2 } from 'lucide-react'
-import { moveEffect, removeEffect, resetEffect, setEffectEnabled, setFxEdit, setVignetteLink } from '../../lib/effects'
+import { applyFxPreset, fxPresetIndex, moveEffect, removeEffect, resetEffect, setEffectEnabled, setFxEdit, setVignetteLink } from '../../lib/effects'
 import { fxPath, shownFxDefs, type PropDef } from '../../lib/props'
 import { useEditor } from '../../store/editor'
 import { effectiveLocked } from '../../lib/tree'
@@ -64,6 +64,28 @@ function VignetteLink({ clip, effect }: { clip: Clip; effect: Effect }) {
   )
 }
 
+/** Готовые виды эффекта: строка сверху карточки. Своих данных нет — выбранный вид узнаётся по значениям. */
+function FxPresets({ clip, effect }: { clip: Clip; effect: Effect }) {
+  const locked = useEditor((s) => effectiveLocked(s.clips, clip))
+  const presets = effectDef(effect.type)?.presets
+  if (!presets) return null
+  const current = fxPresetIndex(clip, effect)
+  return (
+    <div className="flex h-[28px] min-w-0 items-center gap-1 text-[12px]">
+      <span className="w-[15px] shrink-0" />
+      <span className="min-w-0 flex-1 truncate text-fg/90 select-none">Пресет</span>
+      <div className="relative mr-0.5 w-[140px] shrink-0">
+        <select data-fx-preset={effect.id} aria-label="Пресет" title="Готовый вид: ставит параметры разом, дальше их можно менять" value={current} disabled={locked} onChange={(e) => applyFxPreset(clip.id, effect.id, Number(e.target.value))} className="h-[22px] w-full appearance-none truncate rounded-md bg-bg pr-5 pl-1.5 text-[11.5px] ring-1 ring-line outline-none hover:ring-line-strong focus:ring-accent/60 disabled:opacity-40">
+          {current < 0 && <option value={-1} disabled>Свой</option>}
+          {presets.map((p, i) => <option key={p.label} value={i}>{p.label}</option>)}
+        </select>
+        <ChevronDown size={12} className="pointer-events-none absolute top-1/2 right-1 -translate-y-1/2 text-dim" />
+      </div>
+      <span className="w-[45px] shrink-0" />
+    </div>
+  )
+}
+
 function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Effect; onGrip: (e: RPointerEvent<HTMLElement>) => void; dragging: boolean }) {
   const [open, setOpen] = useState(true)
   const masked = !!effect.masks?.length
@@ -111,6 +133,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
       )}
       {open && (
         <div className="px-2 pb-1.5">
+          <FxPresets clip={clip} effect={effect} />
           {Body ? (
             <Body clip={clip} effect={effect} />
           ) : (

@@ -126,6 +126,35 @@ export function resetEffect(clipId: string, id: string) {
   if (edit?.clipId === clipId && edit.effectId === id) useEditor.setState({ fxEdit: null })
 }
 
+/** Значения, которые ставит готовый вид: всё, что названо хотя бы в одном виде эффекта. */
+function presetValues(c: Clip, e: Effect, index: number): Record<string, Prop> | null {
+  const presets = effectDef(e.type)?.presets
+  if (!presets?.[index]) return null
+  const base = defaults(e.type, e.id, c)
+  const out: Record<string, Prop> = {}
+  for (const key of new Set(presets.flatMap((p) => Object.keys(p.values)))) {
+    const path = fxPath(e.type, e.id, key)
+    const v = presets[index].values[key]
+    if (base[path]) out[path] = v === undefined ? base[path] : { v: (Array.isArray(v) ? [...v] : v) as Value, keys: [] }
+  }
+  return out
+}
+
+/** Какой готовый вид сейчас стоит: −1 — значения свои или с ключами. */
+export function fxPresetIndex(c: Clip, e: Effect) {
+  const presets = effectDef(e.type)?.presets ?? []
+  return presets.findIndex((_, i) => Object.entries(presetValues(c, e, i) ?? {}).every(([path, want]) => !c.props[path]?.keys.length && JSON.stringify(c.props[path]?.v) === JSON.stringify(want.v)))
+}
+
+/** Поставить готовый вид одним шагом истории. Ключи на его параметрах снимаются, как при сбросе. */
+export function applyFxPreset(clipId: string, id: string, index: number) {
+  patch(clipId, (c) => {
+    const e = c.effects.find((x) => x.id === id)
+    const values = e && presetValues(c, e, index)
+    return values ? ({ ...c, props: { ...c.props, ...values } } as Clip) : c
+  })
+}
+
 /** Связь формы в пределах слоя. Зависимые нового связанного эффекта переходят прямо к его источнику. */
 export function setVignetteLink(clipId: string, effectId: string, from: string | null) {
   patch(clipId, (c) => {

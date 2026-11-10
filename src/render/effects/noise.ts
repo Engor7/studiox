@@ -122,6 +122,15 @@ const PARAMS: EffectParam[] = [
   ...VIGNETTE_PARAMS,
 ]
 
+const PRESETS: EffectDef['presets'] = [
+  { label: 'Обычный', values: {} },
+  { label: 'Плёночное зерно', values: { amount: 0.35, size: 1.5, soft: 0.5, shadows: 0.6, lights: 0.4 } },
+  { label: 'Дымка', values: { amount: 0.6, size: 90, soft: 1, detail: 3, blend: modeIndex('softLight') } },
+  { label: 'Пылинки', values: { amount: 0.9, size: 4, soft: 1, density: 0.02, blend: modeIndex('screen'), color: 2, c1: [1, 0.97, 0.9, 1] } },
+  { label: 'Штрихи', values: { amount: 0.5, size: 3, soft: 0.5, stretch: 0.8, angle: 90 } },
+  { label: 'Цветной', values: { amount: 0.5, size: 2, color: 1 } },
+]
+
 /** Номер смены рисунка. Запас 1e-6 — чтобы кадр, стоящий ровно на смене, не остался в прошлой из-за округления деления. */
 const tick = (ctx: FxContext, v: FxValues) => Math.floor(ctx.time * v.speed + 1e-6)
 
@@ -131,6 +140,7 @@ export const noise: EffectDef = {
   category: 'Стилизация',
   canvas: { vignette: true },
   params: PARAMS,
+  presets: PRESETS,
   animated: (v) => v.amount > 0 && v.speed > 0,
   render(ctx, input, v) {
     if (v.amount <= 0) return input

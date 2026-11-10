@@ -92,6 +92,8 @@ export interface EffectDef {
   canvas?: { vignette?: boolean; center?: { x: string; y: string; r?: string } }
   /** Значения по умолчанию, зависящие от слоя: поверх def у параметров */
   defaults?: (t: FxTarget) => Record<string, number>
+  /** Готовые виды, список сверху карточки. Первый — как у нового эффекта. Параметр, не названный в виде, берёт значение по умолчанию; параметры, которых нет ни в одном виде, не трогаются */
+  presets?: { label: string; values: Record<string, number | Color> }[]
   /** Запас вокруг слоя, единицы слоя: то, что эффект рисует за его краем. box — размер прямоугольника слоя в тех же единицах */
   pad?: (v: FxValues, box: { width: number; height: number }) => number
   /** Картинка зависит от времени и при тех же значениях: кэш слоя живёт один кадр */
