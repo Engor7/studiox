@@ -21,6 +21,8 @@ import type { Clip, Vec3 } from '../lib/types'
 import { Gizmo } from './stage/Gizmo'
 import { cx } from './ui/controls'
 import { MotionOverlay } from './stage/MotionOverlay'
+import { MaskOverlay } from './stage/MaskOverlay'
+import { rememberBoxes } from '../lib/layerOverlay'
 import { SceneOverlay } from './stage/SceneOverlay'
 
 /** Прилипание к центру холста, в долях его размера */
@@ -121,6 +123,8 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   const playing = useEditor((s) => s.playing)
   const [panning, setPanning] = useState(false)
   const [boxes, setBoxes] = useState<ClipBox[]>([])
+  /** Правится маска выбранного слоя: уголки размера слоя прячутся, чтобы не спорить с ручками маски */
+  const maskOn = useEditor((s) => !!s.maskSel && s.selection[s.selection.length - 1] === s.maskSel.clipId)
   const [viewInfo, setViewInfo] = useState<ViewInfo | null>(null)
   const viewRef = useRef<ViewInfo | null>(null)
   const navDrag = useRef<{ kind: 'orbit' | 'pan' | 'zoom' | 'canvas'; x: number; y: number } | null>(null)
@@ -188,6 +192,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         blurMax: s.playing ? blurMax : undefined,
       })
       setBoxes(b)
+      rememberBoxes(b)
       viewRef.current = comp.view
       setViewInfo(comp.view)
     }
@@ -407,6 +412,8 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   // Клик по холсту: выбранный слой не перехватывается верхними — его рамка обрабатывает клики сама
   const onPointerDown = (e: RPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return
+    // Клик мимо выбранной маски заканчивает её правку
+    if (useEditor.getState().maskSel) useEditor.setState({ maskSel: null })
     if ((e.metaKey || e.ctrlKey) && pathKeyAt(e)) return
     clearKeySelection()
     if (e.metaKey || e.ctrlKey) return deepSelect(e)
@@ -431,6 +438,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   const onSelectionDown = (e: RPointerEvent<SVGElement>) => {
     if (e.button !== 0) return
     e.stopPropagation()
+    if (useEditor.getState().maskSel) useEditor.setState({ maskSel: null })
     if ((e.metaKey || e.ctrlKey) && pathKeyAt(e)) return
     clearKeySelection()
     if (e.metaKey || e.ctrlKey) return deepSelect(e)
@@ -731,7 +739,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         {/* Порядок снизу вверх: рамка, инструмент, уголки, опорная точка и путь. */}
         {!free && gizmo}
         {/* Уголки — размер. Со стороны размер не задают: для этого панель и строка свойства */}
-        {single && !free && (
+        {single && !free && !maskOn && (
           <svg className="pointer-events-none absolute inset-0 touch-none overflow-visible" width={stage.w} height={stage.h}>
             {single.quad.map(([x, y], i) => (
               <rect
@@ -754,6 +762,8 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         )}
         <MotionOverlay boxes={boxes} k={k} unit={unit} toProject={toProject} pass={stagePass} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} />
         {viewInfo && <SceneOverlay view={viewInfo} k={k} width={stage.w} height={stage.h} toProject={toProject} pass={stagePass} />}
+        {/* Выбранная маска — поверх значков слоя: её ручки внутри рамки */}
+        <MaskOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} free={free} />
         {/* Со стороны — стрелки и кольца */}
         {free && gizmo}
         </div>

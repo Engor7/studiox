@@ -8,6 +8,7 @@ import type { Clip, Effect } from '../../lib/types'
 import { ContextMenu, effectMenu, type MenuItem } from '../timeline/menus'
 import { SubGroup, cx } from '../ui/controls'
 import { FX_BODY } from './ColorCards'
+import { MaskGlyph, MaskList, MaskTools } from './MasksPanel'
 import { PropLine } from './PropControls'
 
 function Tool({ title, onClick, children }: { title: string; onClick: () => void; children: React.ReactNode }) {
@@ -45,6 +46,8 @@ function groupParams(defs: PropDef[]) {
 
 function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Effect; onGrip: (e: RPointerEvent<HTMLElement>) => void; dragging: boolean }) {
   const [open, setOpen] = useState(true)
+  const masked = !!effect.masks?.length
+  const [masksOpen, setMasksOpen] = useState(masked)
   const def = effectDef(effect.type)
   const Body = FX_BODY[effect.type]
   return (
@@ -57,6 +60,12 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
           <ChevronRight size={12} className={cx('shrink-0 text-dim transition-transform duration-100', open && 'rotate-90')} />
           <span className="truncate">{def?.name ?? effect.type}</span>
         </button>
+        <span className="relative" data-effect-masks="">
+          <Tool title={masked ? 'Маски эффекта: действует только внутри' : 'Маска эффекта: действовать только в части слоя'} onClick={() => setMasksOpen(!masksOpen)}>
+            <MaskGlyph size={13} />
+          </Tool>
+          {masked && <span data-effect-mask-dot="" className="pointer-events-none absolute top-[3px] right-[3px] h-[5px] w-[5px] rounded-full bg-accent" />}
+        </span>
         <Tool title={effect.enabled ? 'Выключить эффект' : 'Включить эффект'} onClick={() => setEffectEnabled(clip.id, effect.id, !effect.enabled)}>
           {effect.enabled ? <Eye size={13} /> : <EyeOff size={13} />}
         </Tool>
@@ -67,6 +76,15 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
           <Trash2 size={13} />
         </Tool>
       </div>
+      {masksOpen && (
+        <div className="mx-2 mb-1.5 space-y-1 rounded-md bg-bg/40 p-1.5 ring-1 ring-line" data-effect-mask-panel="">
+          <div className="flex h-[22px] items-center gap-1 pl-1 text-[11px] text-muted select-none">
+            <span className="flex-1">Где действует</span>
+            <MaskTools clip={clip} effectId={effect.id} />
+          </div>
+          <MaskList clip={clip} effectId={effect.id} />
+        </div>
+      )}
       {open && (
         <div className="px-2 pb-1.5">
           {Body ? (

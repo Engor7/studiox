@@ -62,7 +62,10 @@ function installDebug() {
     import('./lib/persist/handle'),
     import('./lib/looks'),
     import('./lib/toneCurve'),
-  ]).then(([e, m, eng, p, ed, cp, th, cu, hi, au, wf, fs, tv, ke, an, pr, df, ex, gr, pj, tr, tk, te, ea, cv, gh, pa, sp, nv, fxl, mbl, fxr, sv, fo, fm, rl, hd, lk, tc]) => {
+    import('./lib/maskEdit'),
+    import('./lib/layerMasks'),
+    import('./lib/bezier'),
+  ]).then(([e, m, eng, p, ed, cp, th, cu, hi, au, wf, fs, tv, ke, an, pr, df, ex, gr, pj, tr, tk, te, ea, cv, gh, pa, sp, nv, fxl, mbl, fxr, sv, fo, fm, rl, hd, lk, tc, me, lm, bz]) => {
     Object.assign(window, {
       __editor: e.useEditor,
       __masks: m.masks,
@@ -97,6 +100,7 @@ function installDebug() {
       __fx: fxr,
       __looks: lk,
       __toneCurve: tc,
+      __layerMasks: { ...me, ...lm, bezier: bz },
       __mb: mbl,
       __stageView: sv,
       __persist: persistDebug,

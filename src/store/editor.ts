@@ -122,6 +122,8 @@ interface EditorState {
   easePresets: EasePreset[]
   /** Просмотр значения при наведении: только холст, в проект и отмену не попадает */
   fxPreview: FxPreview | null
+  /** Маска, которая правится на холсте: только интерфейс. Действует, пока её слой — главный в выделении */
+  maskSel: { clipId: string; maskId: string } | null
   /** Вид на холсте: только редактор, в историю и экспорт не попадает */
   space: SpaceView
   /** Доля разрешения рендера только на холсте */
@@ -231,6 +233,7 @@ export const useEditor = create<EditorState>()(
       graphFocus: null,
       easePresets: [],
       fxPreview: null,
+      maskSel: null,
       space: { mode: 'frame', orbit: { target: [540, 960, 0], dist: 2667, yaw: 0, pitch: 0, zoom: 2667 } },
       previewQuality: 1,
       gizmoSpace: 'local',

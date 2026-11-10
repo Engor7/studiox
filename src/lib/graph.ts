@@ -98,7 +98,8 @@ export function graphData(s: GraphInput): GraphData {
   for (const c of list) {
     for (const path of animatedPaths(c, s.assets, fps)) {
       const def = propDef(path, c.kind)
-      if (!def) continue
+      // Контур маски — не число: кривой у него нет
+      if (!def || def.type === 'path') continue
       props.push({ id: `${c.id}:${path}`, clip: c, path, def, label: many ? `${c.name} · ${propTitle(def)}` : propTitle(def) })
     }
   }

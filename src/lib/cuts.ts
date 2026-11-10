@@ -161,6 +161,8 @@ export function canJoin(a: Clip, b: Clip) {
   // Разные стеки эффектов не склеить в один
   if (a.effects.map((e) => e.id).join() !== b.effects.map((e) => e.id).join()) return false
   if (a.effects.some((e, i) => JSON.stringify(e.data) !== JSON.stringify(b.effects[i].data))) return false
+  // И разные маски: их числа склеиваются как свойства, а сам список — нет
+  if (JSON.stringify([a.masks, a.effects.map((e) => e.masks)]) !== JSON.stringify([b.masks, b.effects.map((e) => e.masks)])) return false
   // И разные режимы наложения: картинка одной из частей изменилась бы
   if (a.blend !== b.blend) return false
   if (a.kind === 'video' && b.kind === 'video') {

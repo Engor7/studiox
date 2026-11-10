@@ -1,0 +1,218 @@
+/// Маски в инспекторе: у слоя — свой раздел, у эффекта — в его карточке. Кнопки видов, строка маски (глаз, режим, инверсия, удалить),
+/// числа свёрнуты, порядок перетаскиванием: от него зависит вычитание и пересечение. Клик по имени — править маску на холсте.
+import { useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
+import { ChevronDown, ChevronRight, Eye, EyeOff, GripVertical, PenTool, Trash2 } from 'lucide-react'
+import { useEditor } from '../../store/editor'
+import { MODE_NAMES, maskName } from '../../lib/layerMasks'
+import { layerSize } from '../../lib/layerOverlay'
+import { addMask, moveMask, removeMask, selectMask, updateMask } from '../../lib/maskEdit'
+import { maskDefs, maskPath } from '../../lib/props'
+import { effectiveLocked } from '../../lib/tree'
+import type { Clip, LayerMask, MaskKind, MaskMode } from '../../lib/types'
+import { cx } from '../ui/controls'
+import { KeyNav, PropLine, Stopwatch } from './PropControls'
+
+const EMPTY: LayerMask[] = []
+
+/** Значки видов: рисунок самой маски. */
+export function MaskIcon({ kind, size = 14 }: { kind: MaskKind; size?: number }) {
+  if (kind === 'path') return <PenTool size={size - 1} />
+  return (
+    <svg width={size} height={size} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth={1.4}>
+      {kind === 'rect' && <rect x={2} y={3} width={10} height={8} rx={1} />}
+      {kind === 'ellipse' && <ellipse cx={7} cy={7} rx={5} ry={4.2} />}
+      {kind === 'linear' && (
+        <>
+          <defs>
+            <linearGradient id="mask-linear-icon" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="currentColor" stopOpacity={0} />
+              <stop offset="1" stopColor="currentColor" stopOpacity={0.9} />
+            </linearGradient>
+          </defs>
+          <rect x={2} y={2} width={10} height={10} rx={1} fill="url(#mask-linear-icon)" />
+        </>
+      )}
+    </svg>
+  )
+}
+
+/** Маска, как её рисуют монтажки: кадр с окном. invert — наоборот, видно снаружи. */
+export function MaskGlyph({ size = 14, invert = false }: { size?: number; invert?: boolean }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth={1.4}>
+      {invert ? (
+        <>
+          <path d="M3 1.7h8A1.3 1.3 0 0 1 12.3 3v8A1.3 1.3 0 0 1 11 12.3H3A1.3 1.3 0 0 1 1.7 11V3A1.3 1.3 0 0 1 3 1.7ZM7 4.2a2.8 2.8 0 1 0 0 5.6a2.8 2.8 0 1 0 0-5.6Z" fill="currentColor" fillRule="evenodd" stroke="none" />
+        </>
+      ) : (
+        <>
+          <rect x={1.7} y={1.7} width={10.6} height={10.6} rx={1.5} />
+          <circle cx={7} cy={7} r={2.8} fill="currentColor" stroke="none" />
+        </>
+      )}
+    </svg>
+  )
+}
+
+const KINDS: { kind: MaskKind; title: string }[] = [
+  { kind: 'rect', title: 'Прямоугольная маска' },
+  { kind: 'ellipse', title: 'Эллиптическая маска' },
+  { kind: 'linear', title: 'Линейная маска: плавный переход, шторка' },
+  { kind: 'path', title: 'Контур пером: клик — точка, тяни — ручки, клик по первой точке замыкает' },
+]
+
+function Tool({ title, onClick, children, active, disabled, data }: { title: string; onClick: () => void; children: ReactNode; active?: boolean; disabled?: boolean; data?: Record<string, string> }) {
+  return (
+    <button
+      type="button"
+      title={title}
+      disabled={disabled}
+      onMouseDown={(e) => e.preventDefault()}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={onClick}
+      {...data}
+      className={cx('flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[4px] transition-colors disabled:opacity-30', active ? 'text-accent' : 'text-dim enabled:hover:bg-hover enabled:hover:text-fg')}
+    >
+      {children}
+    </button>
+  )
+}
+
+/** Четыре кнопки видов: маска появляется по центру слоя и сразу выбрана. */
+export function MaskTools({ clip, effectId = null }: { clip: Clip; effectId?: string | null }) {
+  const project = useEditor((s) => s.project)
+  const locked = useEditor((s) => effectiveLocked(s.clips, clip))
+  return (
+    <div className="flex items-center gap-0.5" data-mask-tools={effectId ?? 'layer'}>
+      {KINDS.map(({ kind, title }) => (
+        <Tool key={kind} title={title} disabled={locked} data={{ 'data-mask-add': kind }} onClick={() => addMask(clip.id, kind, layerSize(clip, project), effectId)}>
+          <MaskIcon kind={kind} />
+        </Tool>
+      ))}
+    </div>
+  )
+}
+
+function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask; onGrip: (e: RPointerEvent<HTMLElement>) => void; dragging: boolean }) {
+  const selected = useEditor((s) => s.maskSel?.maskId === mask.id && s.maskSel.clipId === clip.id)
+  const locked = useEditor((s) => effectiveLocked(s.clips, clip))
+  const [open, setOpen] = useState(selected)
+  const path = maskPath(mask.id, 'path')
+  const drawing = mask.kind === 'path' && !mask.closed
+  return (
+    <div data-mask={mask.id} className={cx('rounded-md ring-1 transition-colors', selected ? 'bg-accent/[0.07] ring-accent/50' : 'ring-line', dragging && 'ring-accent/70', !mask.enabled && 'opacity-60')}>
+      <div className="flex h-[28px] items-center gap-0.5 pr-0.5">
+        <span data-mask-grip="" title="Тяни — порядок масок" className="flex h-full w-[16px] shrink-0 cursor-grab touch-none items-center justify-center text-dim hover:text-fg active:cursor-grabbing" onPointerDown={onGrip}>
+          <GripVertical size={12} />
+        </span>
+        {mask.kind === 'path' && <Stopwatch clip={clip} path={path} disabled={locked} />}
+        {/* Выбор на холсте и числа — одним кликом: правишь маску — видишь её числа */}
+        <button
+          type="button"
+          data-mask-name=""
+          aria-expanded={open}
+          title={selected ? 'Снять выбор и свернуть' : 'Править маску на холсте, показать числа'}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            selectMask(clip.id, selected ? null : mask.id)
+            setOpen(!selected)
+          }}
+          className={cx('flex min-w-0 flex-1 items-center gap-1 text-left text-[11.5px] select-none', selected ? 'text-fg' : 'text-fg/85 hover:text-fg')}
+        >
+          <ChevronRight size={12} className={cx('shrink-0 text-dim transition-transform duration-100', open && 'rotate-90')} />
+          <span className={cx('shrink-0', selected ? 'text-accent' : 'text-dim')}>
+            <MaskIcon kind={mask.kind} size={13} />
+          </span>
+          <span className="truncate">{maskName(clip, mask)}</span>
+          {drawing && <span className="shrink-0 text-[10px] text-accent">рисуется</span>}
+        </button>
+        {mask.kind === 'path' && <KeyNav clip={clip} path={path} disabled={locked} compact />}
+        <div className="relative shrink-0">
+          <select
+            value={mask.mode}
+            disabled={locked}
+            aria-label="Как маска складывается с остальными"
+            title="Как маска складывается с теми, что выше"
+            data-mask-mode=""
+            onPointerDown={(e) => e.stopPropagation()}
+            onChange={(e) => updateMask(clip.id, mask.id, { mode: e.target.value as MaskMode })}
+            className="block h-[20px] w-[76px] appearance-none rounded-[5px] bg-bg pr-4 pl-1.5 text-[11px] ring-1 ring-line outline-none hover:ring-line-strong focus:ring-accent/60 disabled:opacity-40"
+          >
+            {(Object.keys(MODE_NAMES) as MaskMode[]).map((m) => (
+              <option key={m} value={m}>
+                {MODE_NAMES[m]}
+              </option>
+            ))}
+          </select>
+          <ChevronDown size={11} className="pointer-events-none absolute top-1/2 right-1 -translate-y-1/2 text-dim" />
+        </div>
+        <Tool title={mask.invert ? 'Инверсия включена: видно снаружи' : 'Инверсия: видно снаружи маски'} active={mask.invert} disabled={locked} data={{ 'data-mask-invert': '' }} onClick={() => updateMask(clip.id, mask.id, { invert: !mask.invert })}>
+          <MaskGlyph size={13} invert />
+        </Tool>
+        <Tool title={mask.enabled ? 'Выключить маску' : 'Включить маску'} disabled={locked} data={{ 'data-mask-eye': '' }} onClick={() => updateMask(clip.id, mask.id, { enabled: !mask.enabled })}>
+          {mask.enabled ? <Eye size={13} /> : <EyeOff size={13} />}
+        </Tool>
+        <Tool title="Удалить маску" disabled={locked} data={{ 'data-mask-delete': '' }} onClick={() => removeMask(clip.id, mask.id)}>
+          <Trash2 size={13} />
+        </Tool>
+      </div>
+      {open && (
+        <div className="pr-0.5 pb-1 pl-[18px]">
+          {maskDefs(mask)
+            .filter((d) => d.type !== 'path')
+            .map((d) => (
+              <div key={d.path} className="h-[28px]">
+                <PropLine clipId={clip.id} path={d.path} variant="inspector" />
+              </div>
+            ))}
+          {mask.kind === 'path' && <p className="py-1 text-[10.5px] leading-snug text-dim">{drawing ? 'Клик — точка, тяни — ручки, клик по первой точке замыкает. Enter или Esc — закончить.' : 'На холсте: тяни точки и ручки, ⇧ — несколько точек, клик по линии — новая точка, Delete — убрать, ⌥ — ручки отдельно.'}</p>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Список масок слоя или эффекта. Порядок сверху вниз — порядок сложения. */
+export function MaskList({ clip, effectId = null }: { clip: Clip; effectId?: string | null }) {
+  const list = (effectId ? clip.effects.find((e) => e.id === effectId)?.masks : clip.masks) ?? EMPTY
+  const [held, setHeld] = useState<string | null>(null)
+  const ref = useRef<HTMLDivElement>(null)
+
+  const grip = (e: RPointerEvent<HTMLElement>, id: string) => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    setHeld(id)
+    const move = (ev: PointerEvent) => {
+      const rows = [...(ref.current?.querySelectorAll<HTMLElement>(':scope > [data-mask]') ?? [])]
+      let index = rows.length - 1
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i].getBoundingClientRect()
+        if (ev.clientY < r.top + r.height / 2) {
+          index = i
+          break
+        }
+      }
+      moveMask(clip.id, id, index)
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      setHeld(null)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+  }
+
+  if (!list.length) return null
+  return (
+    <div ref={ref} className="space-y-1" data-mask-list={effectId ?? 'layer'}>
+      {list.map((m) => (
+        <MaskRow key={m.id} clip={clip} mask={m} dragging={held === m.id} onGrip={(e) => grip(e, m.id)} />
+      ))}
+    </div>
+  )
+}

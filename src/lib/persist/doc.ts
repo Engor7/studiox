@@ -1,8 +1,9 @@
 /// Документ проекта: то, что пишется на диск, и обратно. Снимок — только ссылки на неизменяемое состояние, поэтому дешёвый.
 /// Всё, что читается из документа, идёт через revive*: старый проект открывается, даже если полей тогда ещё не было.
 import { canCut, clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId } from '../project'
-import { defsOfKind, defValue, effectDefs, type PropDef } from '../props'
-import { BLEND_MODES, DEFAULT_MATTE, type Asset, type AssetMeta, type Clip, type Effect, type Project, type Prop, type Subject, type Value } from '../types'
+import { isPathValue } from '../bezier'
+import { allMasks, defsOfKind, defValue, effectDefs, maskDefs, type PropDef } from '../props'
+import { BLEND_MODES, DEFAULT_MATTE, type Asset, type AssetMeta, type Clip, type Effect, type LayerMask, type Project, type Prop, type Subject, type Value } from '../types'
 import { effectDef } from '../../render/effects'
 import { LABEL_W_MAX, LABEL_W_MIN, type GraphMode, type MarkRange, type RowView } from '../../store/editor'
 import type { SubjectWork } from '../engine'
@@ -132,8 +133,31 @@ function reviveProp(raw: unknown, d: PropDef, project: Project): Prop {
     return Array.isArray(v) ? ([...v] as Value) : v
   }
   if (!isObj(raw)) return { v: fallback(), keys: [] }
+  if (d.type === 'path') return revivePath(raw)
   const keys = Array.isArray(raw.keys) ? raw.keys.filter((k) => isObj(k) && typeof k.f === 'number' && k.v !== undefined && k.v !== null).map((k) => ({ ...k, id: typeof k.id === 'string' ? k.id : newId('e'), ease: isObj(k.ease) ? k.ease : { kind: 'linear' } })) : []
   return { ...raw, v: raw.v === undefined || raw.v === null ? fallback() : raw.v, keys } as Prop
+}
+
+/** Контур: длина кратна точке и одна у значения и всех ключей. Иначе ключи убираются, значение остаётся, если оно цело. */
+function revivePath(raw: Record<string, unknown>): Prop {
+  const v = isPathValue(raw.v) ? raw.v : []
+  const list = Array.isArray(raw.keys) ? raw.keys : []
+  const ok = list.every((k) => isObj(k) && typeof k.f === 'number' && isPathValue(k.v) && k.v.length === v.length)
+  const keys = ok ? list.map((k) => ({ ...k, id: typeof k.id === 'string' ? k.id : newId('e'), ease: isObj(k.ease) ? k.ease : { kind: 'linear' } })) : []
+  return { v, keys } as Prop
+}
+
+const MASK_KINDS = new Set(['rect', 'ellipse', 'linear', 'path'])
+const MASK_MODES = new Set(['add', 'subtract', 'intersect'])
+
+/** Маски: непонятные пропускаются, поля по умолчанию. */
+function reviveMasks(raw: unknown): LayerMask[] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((m) => {
+    if (!isObj(m) || typeof m.id !== 'string' || !MASK_KINDS.has(m.kind as string)) return []
+    const mask: LayerMask = { id: m.id, kind: m.kind as LayerMask['kind'], mode: MASK_MODES.has(m.mode as string) ? (m.mode as LayerMask['mode']) : 'add', invert: m.invert === true, enabled: m.enabled !== false }
+    return [m.kind === 'path' ? { ...mask, closed: m.closed === true } : mask]
+  })
 }
 
 const hasAsset = (kind: string) => kind === 'video' || kind === 'audio' || kind === 'image'
@@ -142,7 +166,9 @@ const KINDS = new Set<string>(['video', 'audio', 'image', 'text', 'shape', 'grou
 /** Настройки эффекта приводит в порядок его модуль. Неизвестный тип не трогаем: он мог появиться в более новой версии. */
 function reviveEffect(e: Effect): Effect {
   const data = effectDef(e.type)?.data
-  return data ? { ...e, data: data.revive(e.data) } : e
+  const out = data ? { ...e, data: data.revive(e.data) } : { ...e }
+  if (e.masks !== undefined) out.masks = reviveMasks(e.masks)
+  return out
 }
 
 /** Слой из документа: значения по умолчанию для всего, чего нет. null — слой не прочитать. */
@@ -153,11 +179,12 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   const base = clipDefaults(kind)
   const clip = { ...base, ...raw, material: { ...base.material, ...(isObj(raw.material) ? raw.material : null) } } as Clip
   clip.effects = Array.isArray(clip.effects) ? clip.effects.map(reviveEffect) : []
+  clip.masks = reviveMasks(clip.masks)
   if (!BLEND_MODES.some((m) => m.id === clip.blend)) clip.blend = 'normal'
   if (!clip.track) clip.track = newId('k')
   const props: Record<string, unknown> = isObj(raw.props) ? { ...raw.props } : {}
   // Свойства из реестра и параметры эффектов. Чужие не трогаем: они могли появиться в более новой версии
-  const defs = [...defsOfKind(kind), ...clip.effects.flatMap((e) => effectDefs(e.type, e.id))]
+  const defs = [...defsOfKind(kind), ...allMasks(clip).flatMap(maskDefs), ...clip.effects.flatMap((e) => effectDefs(e.type, e.id))]
   for (const d of defs) props[d.path] = reviveProp(props[d.path], d, project)
   clip.props = props as Clip['props']
   if (canCut(clip) && clip.cutout) clip.cutout = { applied: !!clip.cutout.applied, matte: { ...DEFAULT_MATTE, ...clip.cutout.matte } }

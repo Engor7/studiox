@@ -21,6 +21,12 @@
 - Цель недоступна в момент кадра (строка пуста, слой скрыт): эффект просто не применяется. Строка удалена: в списке `Слой удалён`, эффект не применяется.
 - В свободном виде не применяется, как и сейчас: «кадра нет».
 
+## Известно с прошлых этапов
+
+- Этап 06: маски корректирующего уже работают в координатах кадра (пиксели проекта от центра кадра): `FrameRenderer.frameMask` → `FxRunner.frameMask(id, list, space, W, H)` (кэш по подписи значений) → `blendOnto(..., { replace: true, mask })`, где покрытие умножает непрозрачность (`uMasked`); без маски кадр до байта прежний. Общий шаг смеси `mix(вход, выход, маска)` — шейдер `MASK_MIX` в `FxRunner.ts` (маска эффекта) и та же формула в `BLEND_FS` при `uReplace`.
+- Значения на кадр — `maskSteps(clip, list, t, fps)` из `lib/layerMasks.ts`: пропускает выключенные, маску `area` рендерит как обычную (так и нужно: тот же рендер). Новая маска — `addMask(clipId, kind, {w, h}, effectId)` из `lib/maskEdit.ts`; список в инспекторе — `MaskList`, его нужно научить скрывать `area`. Чтение документа — `reviveMasks` в `persist/doc.ts`: поле `area` туда добавить.
+- `MaskOverlay` показывает маску, выбранную в `maskSel` (интерфейс, не история) и только у главного выделенного слоя.
+
 ## Читать перед началом
 
 `render/FrameRenderer.ts`: `render`, `drawNodes`, `blendOnto`, `fxSteps`. `render/frame.ts` целиком. `lib/project.ts` (`AdjustClip`, `newAdjustClip`, `KIND_FIELDS`). `components/Inspector.tsx` (раздел для `adjust`, `BlendRow`). `components/timeline/ClipBlock.tsx`. Из этапа 06: `render/FxRunner.ts` (`mask`), `components/stage/MaskOverlay.tsx`. `lib/groups.ts` (меняется ли `track` при группировке: `withParent`). `plan/NOTES.md`: разделы «Режимы наложения и корректирующий слой», «Основа эффектов и обрезка», «Рендер».

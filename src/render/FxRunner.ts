@@ -1,5 +1,7 @@
 /// Цепочка эффектов слоя: своя цель с запасом вокруг слоя, проходы на половинных числах, результат кэшируется, пока ничего не менялось.
 import * as THREE from 'three'
+import { toPath2D } from '../lib/bezier'
+import type { MaskStep } from '../lib/layerMasks'
 import type { EffectDef, FxContext, FxImage, FxLut, FxUniform, FxValues } from './effects/types'
 
 const VS = /* glsl */ `
@@ -154,6 +156,74 @@ void main() {
   o = vec4(0.0, 0.0, 0.0, f.a < 0.5 ? a : max(a, clamp(uRadius - d + 0.5, 0.0, 1.0)));
 }`
 
+/**
+ * Одна маска поверх суммы предыдущих. Покрытие хранится в альфе. d — расстояние до края со знаком, внутри меньше нуля,
+ * переход шириной в растушёвку по центру края; без растушёвки — в пиксель, поэтому край сглажен и деления на ноль нет.
+ * Сумма: сложить — объединение a + m − a·m, вычесть — a·(1 − m), пересечь — a·m: на резком крае это ровно AE, на мягком без изломов.
+ */
+const MASK = /* glsl */ `
+uniform sampler2D uAcc, uShape;
+uniform int uKind, uMode;
+uniform bool uFirst, uInvert;
+uniform float uStart;
+uniform vec4 uBox;
+uniform vec2 uCenter, uHalf;
+uniform float uCos, uSin, uRound, uFeather, uExpand, uOpacity, uPx;
+float rectD(vec2 q) {
+  vec2 e = abs(q) - uHalf + uRound;
+  return length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - uRound;
+}
+// Расстояние до эллипса первого порядка: точное у окружности и у самого края, в центре — меньшая полуось
+float ellipseD(vec2 q) {
+  vec2 r = max(uHalf, vec2(1e-3));
+  float k0 = length(q / r);
+  float k1 = length(q / (r * r));
+  return k1 < 1e-9 ? -min(r.x, r.y) : k0 * (k0 - 1.0) / k1;
+}
+void main() {
+  vec2 p = mix(uBox.xy, uBox.zw, vUv) - uCenter;
+  vec2 q = vec2(uCos * p.x + uSin * p.y, -uSin * p.x + uCos * p.y);
+  float m;
+  if (uKind == 3) m = texture(uShape, vUv).a;
+  else {
+    float d = uKind == 0 ? rectD(q) : uKind == 1 ? ellipseD(q) : -q.x;
+    float t = clamp(-(d - uExpand) / max(uFeather, uPx) + 0.5, 0.0, 1.0);
+    m = t * t * (3.0 - 2.0 * t);
+  }
+  if (uInvert) m = 1.0 - m;
+  m *= uOpacity;
+  float a = uFirst ? uStart : texture(uAcc, vUv).a;
+  o = vec4(uMode == 0 ? a + m - a * m : uMode == 1 ? a * (1.0 - m) : a * m);
+}`
+
+/** Растр контура из Canvas: покрытие — в альфу. */
+const COVERAGE = /* glsl */ `
+uniform sampler2D uTex;
+void main() { o = vec4(texture(uTex, vUv).a); }`
+
+const INVERT = /* glsl */ `
+uniform sampler2D uInput;
+void main() { o = vec4(1.0 - texture(uInput, vUv).a); }`
+
+/** Маска слоя: премультиплированный цвет умножается на покрытие. */
+const MASK_APPLY = /* glsl */ `
+uniform sampler2D uInput, uMask;
+void main() { o = texture(uInput, vUv) * texture(uMask, vUv).a; }`
+
+/** Смесь с маской: внутри — результат, снаружи — то, что было до шага. Общий шаг для маски эффекта и корректирующего. */
+const MASK_MIX = /* glsl */ `
+uniform sampler2D uFrom, uTo, uMask;
+void main() { o = mix(texture(uFrom, vUv), texture(uTo, vUv), texture(uMask, vUv).a); }`
+
+const MASK_KINDS = ['rect', 'ellipse', 'linear', 'path']
+const MASK_MODES = ['add', 'subtract', 'intersect']
+
+/** Где лежит маска относительно цели: координаты маски у краёв цели и пикселей цели на единицу маски. */
+export interface MaskSpace {
+  box: [number, number, number, number]
+  px: number
+}
+
 class Img implements FxImage {
   frame = 0
   constructor(
@@ -182,6 +252,8 @@ export interface FxStep {
   def: EffectDef
   values: FxValues
   data?: unknown
+  /** Где действует эффект */
+  masks?: MaskStep[]
 }
 
 export interface FxSource {
@@ -195,6 +267,10 @@ export interface FxSource {
   box?: { x0: number; y0: number; x1: number; y1: number }
   /** Обрезка: что оставить, в единицах слоя */
   crop?: [number, number, number, number]
+  /** Маски слоя: после обрезки, до эффектов, как в AE */
+  masks?: MaskStep[]
+  /** Координаты масок, если это не единицы слоя: у корректирующего и группы — пиксели проекта от центра кадра */
+  space?: MaskSpace
 }
 
 export interface FxResult {
@@ -224,6 +300,13 @@ export class FxRunner {
   private cache = new Map<string, Cached>()
   private live: Img[] = []
   private luts = new Map<string, Lut>()
+  /** Растры контуров по маске: заново, только если контур или цель изменились */
+  private rasters = new Map<string, { sig: string; img: Img }>()
+  /** Готовые маски кадра для корректирующего и группы */
+  private frameMasks = new Map<string, { sig: string; img: Img }>()
+  private canvas: OffscreenCanvas | null = null
+  /** Подставляется в неиспользуемый вход шейдера: цель, в которую пишем, читать нельзя */
+  private blank: Img | null = null
   private frame = 0
 
   constructor(private three: THREE.WebGLRenderer) {
@@ -367,6 +450,121 @@ export class FxRunner {
     return out
   }
 
+  /** Цель вне запаса одного запуска: живёт в кэше, пока нужна. */
+  private keep(img: Img) {
+    const i = this.live.indexOf(img)
+    if (i >= 0) this.live.splice(i, 1)
+    return img
+  }
+
+  /**
+   * Контур в растр размером с цель: Path2D в Canvas, потом в цель. При растушёвке шире пары пикселей — в половинном размере:
+   * размытие всё равно убирает подробности, а растр и размытие вчетверо дешевле.
+   */
+  private pathImg(key: string, m: MaskStep, sp: MaskSpace, w: number, h: number, half: boolean): Img {
+    const k = half ? 0.5 : 1
+    const rw = Math.max(1, Math.ceil(w * k))
+    const rh = Math.max(1, Math.ceil(h * k))
+    const [x0, y0, x1, y1] = sp.box
+    const sig = `${rw}x${rh}|${sp.box}|${m.path}`
+    const hit = this.rasters.get(key)
+    if (hit && hit.sig === sig) {
+      hit.img.frame = this.frame
+      return hit.img
+    }
+    if (hit) this.release(hit.img)
+    const canvas = (this.canvas ??= new OffscreenCanvas(rw, rh))
+    if (canvas.width !== rw || canvas.height !== rh) [canvas.width, canvas.height] = [rw, rh]
+    const ctx = canvas.getContext('2d')!
+    ctx.clearRect(0, 0, rw, rh)
+    ctx.fillStyle = '#fff'
+    ctx.fill(toPath2D(m.path!, true, (x, y) => [((x - x0) / (x1 - x0)) * rw, ((y - y0) / (y1 - y0)) * rh]))
+    // Свой Texture на каждый растр: у одного Texture смена размера оставила бы старый кадр
+    const tex = new THREE.CanvasTexture(canvas)
+    tex.flipY = false
+    tex.colorSpace = THREE.NoColorSpace
+    tex.generateMipmaps = false
+    tex.minFilter = THREE.LinearFilter
+    const img = this.keep(this.acquire(rw, rh))
+    this.draw(COVERAGE, { uTex: tex }, img)
+    tex.dispose()
+    this.rasters.set(key, { sig, img })
+    return img
+  }
+
+  /** Форма контура с расширением и растушёвкой, покрытие в альфе. Результат — временная цель запуска. */
+  private pathShape(key: string, m: MaskStep, sp: MaskSpace, w: number, h: number): Img {
+    // Растушёвка как у фигур: σ перехода smoothstep шириной f равна f/√20
+    const sigma = (m.feather / Math.sqrt(20)) * sp.px
+    const half = sigma > 2
+    const k = half ? 0.5 : 1
+    let img = this.pathImg(key, m, sp, w, h, half)
+    const grow = m.expand * sp.px * k
+    if (grow >= 0.25) img = this.grow(img, grow)
+    else if (grow <= -0.25) {
+      const inv = this.acquire(img.width, img.height)
+      this.draw(INVERT, { uInput: img }, inv)
+      const grown = this.grow(inv, -grow)
+      img = this.acquire(img.width, img.height)
+      this.draw(INVERT, { uInput: grown }, img)
+    }
+    return this.blur(img, sigma * k)
+  }
+
+  /** Картинка-маска размером с цель, покрытие в альфе. key — чей список: растры контуров кэшируются по нему и маске. */
+  private mask(key: string, list: MaskStep[], sp: MaskSpace, w: number, h: number): Img {
+    // Первая маска «Вычесть» или «Пересечь» действует на целый слой, как в AE
+    const start = list[0].mode === 'add' ? 0 : 1
+    const blank = (this.blank ??= this.keep(this.acquire(1, 1)))
+    let acc: Img | null = null
+    for (const m of list) {
+      const out = this.acquire(w, h)
+      const shape = m.kind === 'path' ? this.pathShape(`${key}:${m.id}`, m, sp, w, h) : null
+      this.draw(
+        MASK,
+        {
+          uAcc: acc ?? blank,
+          uShape: shape ?? blank,
+          uKind: MASK_KINDS.indexOf(m.kind),
+          uMode: MASK_MODES.indexOf(m.mode),
+          uFirst: !acc,
+          uInvert: m.invert,
+          uStart: start,
+          uBox: sp.box,
+          uCenter: m.center,
+          uHalf: m.half,
+          uCos: Math.cos(m.rot),
+          uSin: Math.sin(m.rot),
+          uRound: m.round,
+          uFeather: m.feather,
+          uExpand: m.expand,
+          uOpacity: m.opacity,
+          uPx: 1 / sp.px,
+        },
+        out,
+      )
+      acc = out
+    }
+    return acc!
+  }
+
+  /** Маска кадра для корректирующего слоя и группы: размером с кадр, кэш по подписи значений. */
+  frameMask(id: string, list: MaskStep[], sp: MaskSpace, w: number, h: number): THREE.Texture {
+    const sig = `${w}x${h}|${sp.box}|${sp.px}|${JSON.stringify(list)}`
+    const hit = this.frameMasks.get(id)
+    if (hit && hit.sig === sig) {
+      hit.img.frame = this.frame
+      return hit.img.rt.texture
+    }
+    const img = this.mask(id, list, sp, w, h)
+    this.keep(img)
+    for (const m of [...this.live]) this.release(m)
+    this.live.length = 0
+    if (hit) this.release(hit.img)
+    this.frameMasks.set(id, { sig, img })
+    return img.rt.texture
+  }
+
   /**
    * Прогнать слой через эффекты. rect — куда лечь в единицах слоя: не задан — вокруг слоя с запасом.
    * b — пикселей цели на единицу слоя, pxPerUnit — то же для параметров: у группы-картинки они разные.
@@ -418,6 +616,12 @@ export class FxRunner {
       this.draw(CROP, { uInput: first, uCrop: [fx(src.crop[0]), fy(src.crop[1]), fx(src.crop[2]), fy(src.crop[3])] }, cropped)
       first = cropped
     }
+    const space: MaskSpace = src.space ?? { box: [x0, y0, x1, y1], px: scale }
+    if (src.masks?.length) {
+      const masked = this.acquire(w, h)
+      this.draw(MASK_APPLY, { uInput: first, uMask: this.mask(id, src.masks, space, w, h) }, masked)
+      first = masked
+    }
 
     const box = src.box ?? src
     const px = pxPerUnit * (scale / b)
@@ -441,7 +645,16 @@ export class FxRunner {
         }),
     }
     let img: FxImage = first
-    for (const s of steps) img = s.def.render(ctx, img, s.values, s.data)
+    for (const s of steps) {
+      const out = s.def.render(ctx, img, s.values, s.data)
+      if (!s.masks?.length) {
+        img = out
+        continue
+      }
+      const mixed = this.acquire(w, h)
+      this.draw(MASK_MIX, { uFrom: img as Img, uTo: out as Img, uMask: this.mask(id, s.masks, space, w, h) }, mixed)
+      img = mixed
+    }
     const result = img as Img
     // Всё, что появилось в этом запуске, кроме результата, — обратно в запас
     for (const m of [...this.live]) if (m !== result) this.release(m)
@@ -465,6 +678,13 @@ export class FxRunner {
       l.tex.dispose()
       this.luts.delete(key)
     }
+    for (const map of [this.rasters, this.frameMasks]) {
+      for (const [key, r] of map) {
+        if (this.frame - r.img.frame < IDLE_FRAMES) continue
+        this.release(r.img)
+        map.delete(key)
+      }
+    }
     if (this.frame % 60) return
     for (const [key, list] of this.pool) {
       const keep = list.filter((m) => {
@@ -479,6 +699,8 @@ export class FxRunner {
 
   dispose() {
     for (const c of this.cache.values()) c.img.rt.dispose()
+    for (const map of [this.rasters, this.frameMasks]) for (const r of map.values()) r.img.rt.dispose()
+    this.blank?.rt.dispose()
     for (const list of this.pool.values()) for (const m of list) m.rt.dispose()
     for (const m of this.mats.values()) m.dispose()
     for (const l of this.luts.values()) l.tex.dispose()

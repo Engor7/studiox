@@ -8,6 +8,7 @@ import * as THREE from 'three'
 import { Renderer } from '../gl/Renderer'
 import { Target, createImageTexture, formats } from '../gl/core'
 import { colorAt, numAt, valueAt, vecAt } from '../lib/anim'
+import { maskSteps } from '../lib/layerMasks'
 import { masks } from '../lib/masks'
 import { baseSize, canCut, type ClipBox } from '../lib/project'
 import { effectDefs } from '../lib/props'
@@ -17,7 +18,7 @@ import { BLEND_MODES, type BlendMode, type CutClip, type ShapeClip, type TextCli
 import { effectDef } from './effects'
 import type { FxValues } from './effects/types'
 import { activeEffects, evalFrame, type FrameNode } from './frame'
-import { FxRunner, type FxStep } from './FxRunner'
+import { FxRunner, type FxStep, type MaskSpace } from './FxRunner'
 import { missingBitmap } from './missing'
 import { blurPlan } from './motionBlur'
 import { SpaceRenderer, type SpaceItem } from './Space'
@@ -128,8 +129,9 @@ precision highp float;
 precision highp sampler2D;
 uniform sampler2D uBase, uTop;
 uniform int uMode;
+uniform sampler2D uMask;
 uniform float uOpacity;
-uniform bool uFlip, uReplace;
+uniform bool uFlip, uReplace, uMasked;
 out vec4 o;
 vec3 softD(vec3 b) {
   return mix(((16.0 * b - 12.0) * b + 4.0) * b, sqrt(b), step(0.25, b));
@@ -158,11 +160,13 @@ void main() {
   vec4 top = texelFetch(uTop, uFlip ? ivec2(p.x, textureSize(uTop, 0).y - 1 - p.y) : p, 0);
   vec3 cs = straight(top);
   vec3 mixed = (1.0 - base.a) * cs + base.a * blend(straight(base), cs);
+  // Маска кадра сверху вниз, как цели эффектов
+  float op = uMasked ? uOpacity * texelFetch(uMask, p, 0).a : uOpacity;
   if (uReplace) {
-    o = mix(base, vec4(mixed * top.a, top.a), uOpacity);
+    o = mix(base, vec4(mixed * top.a, top.a), op);
     return;
   }
-  float a = top.a * uOpacity;
+  float a = top.a * op;
   o = vec4(mixed * a + base.rgb * (1.0 - a), a + base.a * (1.0 - a));
 }`
 
@@ -365,6 +369,8 @@ export class FrameRenderer {
         uOpacity: { value: 1 },
         uFlip: { value: false },
         uReplace: { value: false },
+        uMask: { value: null },
+        uMasked: { value: false },
       },
       depthTest: false,
       depthWrite: false,
@@ -429,7 +435,7 @@ export class FrameRenderer {
   }
 
   /** Картинка на кадр с режимом наложения. Кадр при этом читается, поэтому результат идёт в новую цель, а старая освобождается. */
-  private blendOnto(target: THREE.WebGLRenderTarget, top: THREE.Texture, mode: BlendMode, opacity: number, opts: { flip?: boolean; replace?: boolean } = {}) {
+  private blendOnto(target: THREE.WebGLRenderTarget, top: THREE.Texture, mode: BlendMode, opacity: number, opts: { flip?: boolean; replace?: boolean; mask?: THREE.Texture | null } = {}) {
     const out = this.acquire()
     const u = this.blendMat.uniforms
     u.uBase.value = target.texture
@@ -438,6 +444,9 @@ export class FrameRenderer {
     u.uOpacity.value = opacity
     u.uFlip.value = !!opts.flip
     u.uReplace.value = !!opts.replace
+    // Маска корректирующего и группы: где её нет, кадр остаётся до байта
+    u.uMasked.value = !!opts.mask
+    u.uMask.value = opts.mask ?? target.texture
     this.pass(this.blendMat, out, this.camFull)
     this.freeTargets.push(target)
     return out
@@ -702,8 +711,20 @@ export class FrameRenderer {
         if (typeof v === 'number') values[key] = Math.min(d.max ?? Infinity, Math.max(d.min ?? -Infinity, v))
         else values[key] = d.type === 'color' ? (v as number[]).map((x) => Math.min(1, Math.max(0, x))) : v
       }
-      return [{ def, values: values as FxValues, data: e.data }]
+      const masks = maskSteps(c, e.masks, time, fps)
+      return [masks.length ? { def, values: values as FxValues, data: e.data, masks } : { def, values: values as FxValues, data: e.data }]
     })
+  }
+
+  /** Координаты масок корректирующего слоя и группы: пиксели проекта от центра кадра. */
+  private frameSpace(sc: Scene, W: number): MaskSpace {
+    const { width: pw, height: ph } = sc.project
+    return { box: [-pw / 2, -ph / 2, pw / 2, ph / 2], px: W / pw }
+  }
+
+  private frameMask(n: FrameNode, sc: Scene, W: number, H: number) {
+    const list = maskSteps(n.clip, n.clip.masks, sc.time, sc.project.fps || 30)
+    return list.length ? this.fx.frameMask(`${n.clip.id}:frame`, list, this.frameSpace(sc, W), W, H) : null
   }
 
   /**
@@ -735,12 +756,13 @@ export class FrameRenderer {
     if (crop && (crop[2] <= crop[0] || crop[3] <= crop[1])) d.tex = null
     if (!d.tex) return
     const steps = this.fxSteps(n.clip, sc.time, fps)
-    if (!steps.length && !crop) return
+    const masks = maskSteps(n.clip, n.clip.masks, sc.time, fps)
+    if (!steps.length && !crop && !masks.length) return
     const b = scaleBucket(Math.max(...this.axisScale(n, kx, ky)))
     // Поворот в кадре — по оси X слоя в мире: одинаковый в любом виде редактора
     const rotation = (Math.atan2(n.m4[1], n.m4[0]) * 180) / Math.PI
-    const sig = `${d.key}|${d.x0}|${d.y0}|${d.x1}|${d.y1}|${b}|${rotation.toFixed(3)}|${crop}|${d.box.x0}|${d.box.y0}|${d.box.x1}|${d.box.y1}|${JSON.stringify(steps.map((s) => [s.def.type, s.values, s.data]))}`
-    const r = this.fx.run(n.clip.id, sig, steps, { tex: d.tex, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, opaque: d.opaque, box: d.box, crop: crop ?? undefined }, b, b, rotation)
+    const sig = `${d.key}|${d.x0}|${d.y0}|${d.x1}|${d.y1}|${b}|${rotation.toFixed(3)}|${crop}|${d.box.x0}|${d.box.y0}|${d.box.x1}|${d.box.y1}|${JSON.stringify(steps.map((s) => [s.def.type, s.values, s.data, s.masks]))}|${JSON.stringify(masks)}`
+    const r = this.fx.run(n.clip.id, sig, steps, { tex: d.tex, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, opaque: d.opaque, box: d.box, crop: crop ?? undefined, masks: masks.length ? masks : undefined }, b, b, rotation)
     d.tex = r.tex
     d.x0 = r.x0
     d.y0 = r.y0
@@ -841,11 +863,13 @@ export class FrameRenderer {
             this.clear(blank)
             const rt = drawNodes(n.children, blank, false)
             // Эффекты группы — к собранной картинке, в экранных координатах
-            const steps = this.fxSteps(n.clip, sc.time, fps)
+            // Маски группы — в координатах кадра: со стороны кадра нет, как и для корректирующего
+            const steps = this.fxSteps(n.clip, sc.time, fps).map((s) => (editing && s.masks ? { ...s, masks: undefined } : s))
             // Содержимое рисовалось только что: кэш здесь ни к чему
-            const tex = steps.length ? this.fx.run(`${n.clip.id}:group`, `${this.stats.frames}:${batchId}`, steps, { tex: rt.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false }, 1, Math.max(...this.axisScale(n, kx, ky)), 0, { width: W, height: H }).tex : rt.texture
-            if (n.clip.blend === 'normal') this.drawQuad(target, { tex, x0: 0, y0: 0, x1: W, y1: H }, n.tf.opacity)
-            else target = this.blendOnto(target, tex, n.clip.blend, n.tf.opacity)
+            const tex = steps.length ? this.fx.run(`${n.clip.id}:group`, `${this.stats.frames}:${batchId}`, steps, { tex: rt.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false, space: this.frameSpace(sc, W) }, 1, Math.max(...this.axisScale(n, kx, ky)), 0, { width: W, height: H }).tex : rt.texture
+            const mask = editing ? null : this.frameMask(n, sc, W, H)
+            if (n.clip.blend === 'normal' && !mask) this.drawQuad(target, { tex, x0: 0, y0: 0, x1: W, y1: H }, n.tf.opacity)
+            else target = this.blendOnto(target, tex, n.clip.blend, n.tf.opacity, { mask })
             this.freeTargets.push(rt)
             continue
           }
@@ -856,8 +880,8 @@ export class FrameRenderer {
             // Без эффектов режим наложения работает с самим кадром: «Экран» осветляет, «Умножение» затемняет
             if (!steps.length && n.clip.blend === 'normal') continue
             flush()
-            const tex = steps.length ? this.fx.run(n.clip.id, `${this.stats.frames}:${batchId}`, steps, { tex: target.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false }, 1, kx, 0, { width: W, height: H }).tex : target.texture
-            target = this.blendOnto(target, tex, n.clip.blend, n.tf.opacity, { replace: true })
+            const tex = steps.length ? this.fx.run(n.clip.id, `${this.stats.frames}:${batchId}`, steps, { tex: target.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false, space: this.frameSpace(sc, W) }, 1, kx, 0, { width: W, height: H }).tex : target.texture
+            target = this.blendOnto(target, tex, n.clip.blend, n.tf.opacity, { replace: true, mask: this.frameMask(n, sc, W, H) })
             continue
           }
           const d = draws.get(n)

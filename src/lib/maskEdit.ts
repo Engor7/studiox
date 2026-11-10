@@ -1,0 +1,81 @@
+/// Действия над масками слоя и эффекта. Всё — обычные правки клипа: отмена и перезагрузка работают сами.
+import { useEditor } from '../store/editor'
+import { insertPoint, removePoint } from './bezier'
+import { maskOwner, maskProps, mapPath, newMaskValues, withMasks, dropMaskProps } from './layerMasks'
+import { newId } from './project'
+import { effectiveLocked } from './tree'
+import type { Clip, LayerMask, MaskKind, PathValue } from './types'
+
+const patch = (id: string, fn: (c: Clip) => Clip) =>
+  useEditor.setState((s) => ({ clips: s.clips.map((c) => (c.id === id && !effectiveLocked(s.clips, c) ? fn(c) : c)) }))
+
+/** Новая маска — в конец списка слоя или эффекта, сразу выбрана. Контур начинается пустым и открытым: точки ставит перо. */
+export function addMask(clipId: string, kind: MaskKind, size: { w: number; h: number }, effectId: string | null = null) {
+  const id = newId('m')
+  const mask: LayerMask = kind === 'path' ? { id, kind, mode: 'add', invert: false, enabled: true, closed: false } : { id, kind, mode: 'add', invert: false, enabled: true }
+  patch(clipId, (c) => {
+    const list = effectId ? (c.effects.find((e) => e.id === effectId)?.masks ?? []) : c.masks
+    return { ...withMasks(c, effectId, [...list, mask]), props: { ...c.props, ...maskProps(mask, newMaskValues(kind, size.w, size.h)) } } as Clip
+  })
+  useEditor.setState({ maskSel: { clipId, maskId: id } })
+  return id
+}
+
+export function removeMask(clipId: string, maskId: string) {
+  const s = useEditor.getState()
+  const c = s.clips.find((x) => x.id === clipId)
+  const own = c && maskOwner(c, maskId)
+  if (!c || !own) return
+  const prefix = `mask:${maskId}.`
+  const gone = new Set(Object.entries(c.props).flatMap(([path, p]) => (path.startsWith(prefix) ? p.keys.map((k) => k.id) : [])))
+  useEditor.setState({ keySelection: new Set([...s.keySelection].filter((k) => !gone.has(k))), maskSel: s.maskSel?.maskId === maskId ? null : s.maskSel })
+  patch(clipId, (x) => ({ ...withMasks(x, own.effectId, own.list.filter((m) => m.id !== maskId)), props: dropMaskProps(x.props, [maskId]) }) as Clip)
+}
+
+export function updateMask(clipId: string, maskId: string, p: Partial<Omit<LayerMask, 'id' | 'kind'>>) {
+  patch(clipId, (c) => {
+    const own = maskOwner(c, maskId)
+    return own ? withMasks(c, own.effectId, own.list.map((m) => (m.id === maskId ? { ...m, ...p } : m))) : c
+  })
+}
+
+/** Переставить маску в её списке: от порядка зависит вычитание и пересечение. */
+export function moveMask(clipId: string, maskId: string, index: number) {
+  patch(clipId, (c) => {
+    const own = maskOwner(c, maskId)
+    if (!own) return c
+    const from = own.list.findIndex((m) => m.id === maskId)
+    if (from === index) return c
+    const list = [...own.list]
+    const [m] = list.splice(from, 1)
+    list.splice(Math.max(0, Math.min(list.length, index)), 0, m)
+    return withMasks(c, own.effectId, list)
+  })
+}
+
+export const selectMask = (clipId: string, maskId: string | null) => useEditor.setState({ maskSel: maskId ? { clipId, maskId } : null })
+
+/** Выбранная маска, если её слой — главный в выделении. */
+export function selectedMask(s: { maskSel: { clipId: string; maskId: string } | null; selection: string[]; clips: Clip[] }) {
+  const sel = s.maskSel
+  if (!sel || s.selection[s.selection.length - 1] !== sel.clipId) return null
+  const clip = s.clips.find((c) => c.id === sel.clipId)
+  const own = clip && maskOwner(clip, sel.maskId)
+  return clip && own ? { clip, ...own } : null
+}
+
+// ---------------- точки контура: во всех ключах сразу ----------------
+
+/** Новая точка на отрезке s в доле u: у всех ключей одна и та же, форма на них не меняется. */
+export const insertPathPoint = (clipId: string, maskId: string, s: number, u: number) => patch(clipId, (c) => mapPath(c, maskId, (v) => insertPoint(v, s, u)))
+
+/** Убрать точки контура из всех ключей. Меньше двух — контур не действует, но остаётся. */
+export function removePathPoints(clipId: string, maskId: string, indices: number[]) {
+  const order = [...new Set(indices)].sort((a, b) => b - a)
+  patch(clipId, (c) => mapPath(c, maskId, (v) => order.reduce((acc, i) => removePoint(acc, i), v)))
+}
+
+/** Точка в конец открытого контура, пока рисует перо. У анимированного — во все ключи на том же месте. */
+export function appendPathPoint(clipId: string, maskId: string, x: number, y: number) {
+  patch(clipId, (c) => mapPath(c, maskId, (v: PathValue) => [...v, x, y, 0, 0, 0, 0]))
+}

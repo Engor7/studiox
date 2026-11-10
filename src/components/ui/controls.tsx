@@ -43,11 +43,17 @@ export function Section({
         >
           {icon && <span className="text-accent">{icon}</span>}
           {title}
-          <ChevronDown size={14} className={cx('ml-auto transition-transform', !open && '-rotate-90')} />
+          {!right && <ChevronDown size={14} className={cx('ml-auto transition-transform', !open && '-rotate-90')} />}
         </button>
+        {/* Кнопки раздела — между названием и стрелкой: стрелка у всех разделов на одном месте */}
         {right}
+        {right && (
+          <button type="button" onClick={() => setOpen(!open)} aria-label={open ? 'Свернуть' : 'Развернуть'} className="text-muted hover:text-fg">
+            <ChevronDown size={14} className={cx('transition-transform', !open && '-rotate-90')} />
+          </button>
+        )}
       </div>
-      {open && <div className="space-y-3 px-4 pb-4">{children}</div>}
+      {open && children && <div className="space-y-3 px-4 pb-4">{children}</div>}
     </section>
   )
 }

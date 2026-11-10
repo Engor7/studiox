@@ -214,6 +214,7 @@ const common: Omit<ClipCommon, 'id' | 'name' | 'start' | 'duration' | 'props'> =
   tool3d: false,
   effects: [],
   fxOn: true,
+  masks: [],
   motionBlur: false,
   blend: 'normal',
 }

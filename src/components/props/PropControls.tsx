@@ -154,6 +154,8 @@ export function ColorValue({ value, onChange, disabled, showHex }: { value: Colo
 /** Поля значения по типу свойства. */
 export function ValueFields({ d, clip, value, onChange, disabled, showHex, autoEdit }: { d: PropDef; clip: Clip; value: Value; onChange: (v: Value) => void; disabled?: boolean; showHex?: boolean; autoEdit?: boolean }) {
   const { mul, unit, digits } = displayOf(d)
+  // Контур правится на холсте пером
+  if (d.type === 'path') return null
   if (d.type === 'color') return <ColorValue value={value as Color} onChange={onChange} disabled={disabled} showHex={showHex} />
   if (d.type === 'toggle') {
     const on = (value as number) >= 0.5
@@ -308,7 +310,7 @@ function PropLineBody({ clip, path, variant, indent, owner, titled, label, compa
         className={cx('min-w-0 flex-1 truncate select-none', variant === 'inspector' ? 'text-fg/90' : 'cursor-default text-fg/75 hover:text-fg')}
         title={variant === 'timeline' ? `${d.label} — клик выделяет все ключи свойства (Shift — добавить) · двойной клик — сбросить` : 'Двойной клик — сбросить'}
         onClick={variant === 'timeline' ? (e) => selectPropKeys(clip.id, path, e.shiftKey) : undefined}
-        onDoubleClick={() => !locked && resetProp(clip.id, path, resetValue(clip, d))}
+        onDoubleClick={() => !locked && d.type !== 'path' && resetProp(clip.id, path, resetValue(clip, d))}
       >
         {owner && <span className="text-muted">{owner} · </span>}
         {label ?? (titled ? propTitle(d) : d.label)}

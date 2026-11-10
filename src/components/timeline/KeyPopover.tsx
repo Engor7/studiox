@@ -10,7 +10,8 @@ export function KeyPopover({ ids, x, y, onClose }: { ids: string[]; x: number; y
   const ref = useRef<HTMLDivElement>(null)
   const clips = useEditor((s) => s.clips)
   useDismiss(ref, onClose)
-  const items = findKeys(new Set(ids), clips)
+  // Контур точным значением не вводится: точки правятся на холсте
+  const items = findKeys(new Set(ids), clips).filter(({ clip, path }) => propDef(path, clip.kind)?.type !== 'path')
   if (!items.length) return null
   const left = Math.max(8, Math.min(x - 120, innerWidth - 268))
   const top = Math.max(8, Math.min(y - 12 - 30 * items.length - 28, innerHeight - 40 - 30 * items.length))

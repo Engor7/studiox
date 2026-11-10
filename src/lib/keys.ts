@@ -22,7 +22,7 @@ import { applyEase, deltaOf, easeSegments, retypeKeys, type KeyType } from './cu
 import { keyShape, sameEase, type KeyShape } from './ease'
 import { hasSound, newId } from './project'
 import { effectiveLocked, withDescendants } from './tree'
-import { clipDefs, hotkeyPaths } from './props'
+import { clipDefs, hotkeyPaths, propDef } from './props'
 import { playback } from './playback'
 import type { Asset, Clip, Ease, Key, Prop, Value, Vec3 } from './types'
 
@@ -60,7 +60,8 @@ export function writePropAtFrame(id: string, path: string, f: number, value: Val
 export function setKeyValue(clipId: string, path: string, keyId: string, value: Value) {
   patchClip(clipId, (c) => {
     const p = c.props[path]
-    if (!p) return c
+    // У контура число точек одно у всех ключей: чужой массив его сломал бы
+    if (!p || propDef(path, c.kind)?.type === 'path') return c
     return withProp(c, path, { ...p, keys: p.keys.map((k) => (k.id === keyId ? { ...k, v: value } : k)) })
   })
 }

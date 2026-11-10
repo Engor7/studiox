@@ -3,7 +3,8 @@
 import type { RowView } from '../../store/editor'
 import { hasSound } from '../../lib/project'
 import { animatedPaths, clipPaths } from '../../lib/keys'
-import { SECTIONS_OPEN, clipDefs, shownFxDefs } from '../../lib/props'
+import { SECTIONS_OPEN, allMasks, clipDefs, shownFxDefs } from '../../lib/props'
+import { maskName } from '../../lib/layerMasks'
 import { trackIndex, tracksOf, type TrackRow } from '../../lib/tracks'
 import type { Asset, Clip } from '../../lib/types'
 
@@ -127,7 +128,8 @@ function subRows(r: TrackRow, view: RowView, o: LayoutOptions, push: Push, depth
   if (view.mode === 'all') {
     const active = r.clips.find((c) => c.id === o.active.get(r.id)) ?? r.clips[0]
     const paths = new Set(clipPaths(active, o.assets))
-    const defs = clipDefs(active).filter((d) => paths.has(d.path))
+    // Числа масок на таймлайне — только с ключами: иначе каждая маска добавляла бы по семь строк
+    const defs = clipDefs(active).filter((d) => paths.has(d.path) && (!d.mask || !!active.props[d.path]?.keys.length))
     const sections = [...new Set(defs.map((d) => d.section))]
     for (const section of sections) {
       const k = `${r.id}:${section}`
@@ -135,6 +137,19 @@ function subRows(r: TrackRow, view: RowView, o: LayoutOptions, push: Push, depth
       const inSection = defs.filter((d) => d.section === section)
       push({ kind: 'section', key: `s:${k}`, track: r.id, depth, height: SECTION_H, section, open, paths: inSection.map((d) => d.path), clips: r.clips })
       if (!open) continue
+      // Маски → «Эллипс» → анимированные числа. Неанимированные числа маски правятся в инспекторе
+      if (section === 'Маски') {
+        for (const m of allMasks(active)) {
+          const own = inSection.filter((d) => d.mask === m.id && active.props[d.path]?.keys.length)
+          if (!own.length) continue
+          const kk = `${r.id}:mask:${m.id}`
+          const open2 = o.sectionOpen[kk] ?? true
+          push({ kind: 'section', key: `s:${kk}`, track: r.id, depth, height: SECTION_H, section: `mask:${m.id}`, label: maskName(active, m, true), sub: true, open: open2, paths: own.map((d) => d.path), clips: r.clips })
+          if (!open2) continue
+          for (const d of own) push({ kind: 'prop', key: `p:${r.id}:${d.path}`, track: r.id, depth, height: PROP_H, path: d.path, clipId: active.id, label: d.label, flat: false, sub: true, clips: r.clips })
+        }
+        continue
+      }
       // Эффекты → Тень → параметры
       if (section === 'Эффекты') {
         for (const e of active.effects) {

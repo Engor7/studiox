@@ -42,6 +42,7 @@ import { FONTS, fontDef } from '../lib/text'
 import { canCut, clipEnd, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
 import { clipDefs, colorToHex, hasImage, hexToColor, isObject, type SectionName } from '../lib/props'
 import { EffectsPanel } from './props/EffectsPanel'
+import { MaskGlyph, MaskList, MaskTools } from './props/MasksPanel'
 import { evalProp, editFrame } from '../lib/anim'
 import { writeProp } from '../lib/keys'
 import { applyPreset, type PresetId } from '../lib/presets'
@@ -184,6 +185,11 @@ function ClipInspector({ clip }: { clip: Clip }) {
       {isObject(clip) && clip.kind !== 'null' && lit && (
         <Section title="Материал" icon={<Box size={14} />}>
           <MaterialFields clip={clip} />
+        </Section>
+      )}
+      {hasImage(clip) && (
+        <Section title="Маски" icon={<MaskGlyph />} right={<MaskTools clip={clip} />}>
+          {clip.masks.length ? <MaskList clip={clip} /> : null}
         </Section>
       )}
       {hasImage(clip) && (

@@ -69,10 +69,14 @@ export function removeEffect(clipId: string, id: string) {
   const e = c?.effects.find((x) => x.id === id)
   if (!c || !e) return
   const prefix = fxPath(e.type, id, '')
-  const props = Object.fromEntries(Object.entries(c.props).filter(([path]) => !path.startsWith(prefix)))
+  // Маски эффекта уходят вместе с ним
+  const masks = (e.masks ?? []).map((m) => `mask:${m.id}.`)
+  const mine = (path: string) => path.startsWith(prefix) || masks.some((m) => path.startsWith(m))
+  const props = Object.fromEntries(Object.entries(c.props).filter(([path]) => !mine(path)))
   // Выделенные ключи удалённого эффекта больше не выделены
-  const gone = new Set(Object.entries(c.props).flatMap(([path, p]) => (path.startsWith(prefix) ? p.keys.map((k) => k.id) : [])))
-  useEditor.setState({ keySelection: new Set([...s.keySelection].filter((k) => !gone.has(k))) })
+  const gone = new Set(Object.entries(c.props).flatMap(([path, p]) => (mine(path) ? p.keys.map((k) => k.id) : [])))
+  const sel = s.maskSel && e.masks?.some((m) => m.id === s.maskSel!.maskId) ? null : s.maskSel
+  useEditor.setState({ keySelection: new Set([...s.keySelection].filter((k) => !gone.has(k))), maskSel: sel })
   patch(clipId, (x) => ({ ...x, effects: x.effects.filter((f) => f.id !== id), props }) as Clip)
 }
 

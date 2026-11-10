@@ -32,10 +32,10 @@ export interface FrameEval {
 /** Эффекты слоя, которые сейчас работают. */
 export const activeEffects = (c: Clip) => (c.fxOn ? c.effects.filter((e) => e.enabled) : [])
 
-/** Группа собирается в картинку, если есть эффекты, режим наложения, непрозрачность не 100% или анимирована. Решается на весь клип, чтобы ничего не прыгало. */
+/** Группа собирается в картинку, если есть эффекты, маски, режим наложения, непрозрачность не 100% или анимирована. Решается на весь клип, чтобы ничего не прыгало. */
 export function isIsolated(c: Clip) {
   const p = c.props.opacity
-  return p.keys.length > 0 || (p.v as number) !== 1 || activeEffects(c).length > 0 || c.blend !== 'normal'
+  return p.keys.length > 0 || (p.v as number) !== 1 || activeEffects(c).length > 0 || c.blend !== 'normal' || c.masks.some((m) => m.enabled)
 }
 
 export function evalFrame(clips: Clip[], project: Project, t: number): FrameEval {

@@ -109,7 +109,9 @@ export type Asset = VideoAsset | ImageAsset | MissingAsset
 export type Vec3 = [number, number, number]
 /** sRGB 0..1, интерполируется в sRGB, как в AE */
 export type Color = [number, number, number, number]
-export type Value = number | Vec3 | Color
+/** Контур маски: плоский массив [px, py, ix, iy, ox, oy, …], ручки относительно точки. Число точек у всех ключей одно */
+export type PathValue = number[]
+export type Value = number | Vec3 | Color | PathValue
 
 /** Точные функции easing: Back / Elastic / Bounce кривой Безье не выразить. */
 export type EaseFn =
@@ -166,6 +168,25 @@ export interface Effect {
   enabled: boolean
   /** Настройки, которые не числа и не анимируются: точки кривых. Формат знает модуль эффекта */
   data?: unknown
+  /** Где действует эффект: снаружи масок слой остаётся каким был до эффекта */
+  masks?: LayerMask[]
+}
+
+export type MaskKind = 'rect' | 'ellipse' | 'linear' | 'path'
+export type MaskMode = 'add' | 'subtract' | 'intersect'
+
+/**
+ * Маска слоя или эффекта. Числа — обычные свойства слоя с ключами, путь mask:<id>.<параметр>.
+ * Координаты — единицы слоя, (0, 0) — его центр; у корректирующего и группы-картинки — пиксели проекта от центра кадра.
+ */
+export interface LayerMask {
+  id: string
+  kind: MaskKind
+  mode: MaskMode
+  invert: boolean
+  enabled: boolean
+  /** Контур замкнут. Пока перо рисует, он открыт и не действует, как в AE */
+  closed?: boolean
 }
 
 export interface LayerMaterial {
@@ -219,6 +240,8 @@ export interface ClipCommon {
   effects: Effect[]
   /** Общий выключатель эффектов слоя */
   fxOn: boolean
+  /** Маски всего слоя: сверху вниз, порядок важен для вычитания и пересечения */
+  masks: LayerMask[]
   /** Размытие в движении: на группе — всему содержимому */
   motionBlur: boolean
   /** Режим наложения. Не анимируется */

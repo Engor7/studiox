@@ -15,6 +15,12 @@
 - Удаление источника: форма **запекается** в зависимые (значения и ключи копируются), связь снимается. Вид не меняется.
 - Выключить связь: снова свои числа, те, что были до связи (их значения и ключи не трогаем, пока связь включена).
 
+## Известно с прошлых этапов
+
+- Этап 06: `lib/layerOverlay.ts` — `frameOf(clip, boxes, project)` даёт плоскость слоя (`m4` и края в единицах слоя после обрезки), у корректирующего и папки — кадр (`inFrame`); `toStage`/`fromStage` переводят точку слоя ↔ пиксели проекта на холсте с перспективой, `stageScale` — пикселей холста на единицу слоя около точки. Образец оверлея — `components/stage/MaskOverlay.tsx`: рамки (`boxes`), `k`, `toProject`, `view` приходят из `Stage.tsx`, запись через `writeProp`, тёмная подложка под линиями, `MASK_COLOR`. Уголки размера слоя прячутся, пока правится маска (`maskOn` в `Stage.tsx`): так же сделать для `fxEdit`.
+- Клавиши оверлея — один слушатель на window в фазе захвата; порядок двух таких слушателей зависит от порядка монтирования (см. NOTES, «Маски»).
+- `Section` с `right`: кнопки раздела между названием и стрелкой.
+
 ## Читать перед началом
 
 `render/effects/vignette.ts`, `render/effects/gaussBlur.ts`, `render/effects/dim.ts`, `lib/effects.ts`, `lib/props.ts` (`shownFxDefs`, `fxDef`), `components/props/EffectsPanel.tsx`, `render/FrameRenderer.ts` (`fxSteps`), `lib/cuts.ts` (`canJoin`, строка с `effects.map`), общий модуль геометрии из этапа 06 (`lib/layerOverlay.ts`) и `components/stage/MaskOverlay.tsx` как образец. `plan/NOTES.md`: разделы про эффекты и этап 04.

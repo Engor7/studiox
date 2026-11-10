@@ -2,10 +2,11 @@
 /// Новое свойство — одна запись здесь.
 import { effectDef } from '../render/effects'
 import type { EffectParam, FxValues } from '../render/effects/types'
-import type { Clip, Color, Effect, LightClip, Project, Prop, Value, Vec3 } from './types'
+import type { Clip, Color, Effect, LayerMask, LightClip, MaskKind, Project, Prop, Value, Vec3 } from './types'
 
-export type PropType = 'number' | 'angle' | 'percent' | 'vec3' | 'color' | 'toggle' | 'select'
-export type SectionName = 'Текст' | 'Фигура' | 'Свет' | 'Наложение' | 'Трансформ' | 'Эффекты' | 'Звук'
+/** path — контур маски: не число, полей ввода и графика у него нет, ключи на таймлайне есть */
+export type PropType = 'number' | 'angle' | 'percent' | 'vec3' | 'color' | 'toggle' | 'select' | 'path'
+export type SectionName = 'Текст' | 'Фигура' | 'Свет' | 'Наложение' | 'Трансформ' | 'Маски' | 'Эффекты' | 'Звук'
 
 export interface PropDef {
   path: string
@@ -39,6 +40,8 @@ export interface PropDef {
   when?: EffectParam['when']
   /** Редкое: на таймлайне строка только при ключах, в инспекторе своё место */
   rare?: boolean
+  /** Число маски: какой */
+  mask?: string
 }
 
 const center = (p: Project): Vec3 => [p.width / 2, p.height / 2, 0]
@@ -104,7 +107,7 @@ const DEFS: Record<Clip['kind'], PropDef[]> = {
   null: TRANSFORM.filter((d) => d.path !== 'opacity'),
 }
 
-export const SECTIONS_OPEN: Record<SectionName, boolean> = { Текст: false, Фигура: true, Свет: true, Наложение: true, Трансформ: true, Эффекты: true, Звук: true }
+export const SECTIONS_OPEN: Record<SectionName, boolean> = { Текст: false, Фигура: true, Свет: true, Наложение: true, Трансформ: true, Маски: true, Эффекты: true, Звук: true }
 
 export const defsOfKind = (kind: Clip['kind']) => DEFS[kind]
 
@@ -148,12 +151,61 @@ export function shownFxDefs(c: Clip, e: Effect): PropDef[] {
   return defs.filter((d) => !d.when || d.when(values as FxValues) || !!c.props[d.path]?.keys.length)
 }
 
+// ---------------- числа масок ----------------
+
+/** Адрес числа маски. Описание одно на все виды масок: какие числа есть у вида, решает MASK_KEYS. */
+export const maskPath = (id: string, key: string) => `mask:${id}.${key}`
+
+type MaskParam = Omit<PropDef, 'path' | 'section' | 'mask'> & { key: string }
+
+const MASK_PARAMS: MaskParam[] = [
+  { key: 'path', label: 'Контур', type: 'path', def: [] },
+  { key: 'center', label: 'Центр', type: 'vec3', dims: 2, step: 1, digits: 1, def: [0, 0, 0] },
+  { key: 'size', label: 'Размер', type: 'vec3', dims: 2, letters: 'ШВ', min: 0, step: 1, digits: 1, def: [400, 400, 0] },
+  { key: 'roundness', label: 'Скругление', type: 'number', min: 0, step: 1, digits: 1, def: 0 },
+  { key: 'rotation', label: 'Поворот', type: 'angle', step: 0.5, digits: 1, def: 0 },
+  // Предела сверху нет: широкая растушёвка — это градиентная маска, она может быть больше слоя
+  { key: 'feather', label: 'Растушёвка', type: 'number', min: 0, step: 1, digits: 1, def: 0 },
+  { key: 'expand', label: 'Расширение', type: 'number', step: 0.5, digits: 1, def: 0 },
+  { key: 'opacity', label: 'Непрозрачность', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1 },
+]
+
+/** Какие числа у какого вида маски, в порядке показа. */
+export const MASK_KEYS: Record<MaskKind, string[]> = {
+  rect: ['center', 'size', 'roundness', 'rotation', 'feather', 'expand', 'opacity'],
+  ellipse: ['center', 'size', 'rotation', 'feather', 'expand', 'opacity'],
+  linear: ['center', 'rotation', 'feather', 'expand', 'opacity'],
+  path: ['path', 'feather', 'expand', 'opacity'],
+}
+
+const maskDefCache = new Map<string, PropDef | null>()
+
+function maskDef(path: string): PropDef | undefined {
+  let d = maskDefCache.get(path)
+  if (d === undefined) {
+    const m = /^mask:([^.]+)\.(.+)$/.exec(path)
+    const p = m && MASK_PARAMS.find((x) => x.key === m[2])
+    if (p) {
+      const { key: _k, ...rest } = p
+      d = { ...rest, path, section: 'Маски', mask: m![1], rare: true }
+    } else d = null
+    maskDefCache.set(path, d)
+  }
+  return d ?? undefined
+}
+
+export const maskDefs = (m: LayerMask): PropDef[] => MASK_KEYS[m.kind].map((k) => maskDef(maskPath(m.id, k))!)
+
+/** Все маски слоя: свои и эффектов. */
+export const allMasks = (c: Clip): LayerMask[] => [...c.masks, ...c.effects.flatMap((e) => e.masks ?? [])]
+
 /** Название для списков без разделов: «Тень · Мягкость». */
-export const propTitle = (d: PropDef) => (d.fx ? `${d.fx.name} · ${d.label}` : d.label)
+export const propTitle = (d: PropDef) => (d.fx ? `${d.fx.name} · ${d.label}` : d.mask ? `Маска · ${d.label}` : d.label)
 
 /** Описание свойства. У разных типов слоёв одно и то же свойство описано одинаково. */
 export function propDef(path: string, kind?: Clip['kind']): PropDef | undefined {
   if (path.startsWith('fx:')) return fxDef(path)
+  if (path.startsWith('mask:')) return maskDef(path)
   if (kind) return DEFS[kind].find((d) => d.path === path)
   for (const k of Object.keys(DEFS) as Clip['kind'][]) {
     const d = DEFS[k].find((x) => x.path === path)
@@ -191,7 +243,7 @@ export const isObject = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light' &&
 export const hasImage = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light' && c.kind !== 'null'
 
 /** Свойства, которые есть у этого слоя (в порядке показа). */
-export const clipDefs = (c: Clip) => [...DEFS[c.kind].filter((d) => defVisible(d, c)), ...c.effects.flatMap((e) => effectDefs(e.type, e.id))]
+export const clipDefs = (c: Clip) => [...DEFS[c.kind].filter((d) => defVisible(d, c)), ...allMasks(c).flatMap(maskDefs), ...c.effects.flatMap((e) => effectDefs(e.type, e.id))]
 
 /** Какие свойства открывает горячая клавиша. */
 export function hotkeyPaths(code: 'KeyA' | 'KeyP' | 'KeyS' | 'KeyR' | 'KeyT', c: Clip): string[] {
