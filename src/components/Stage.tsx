@@ -9,7 +9,7 @@ import { clearKeySelection, insertKeyOnCurve, writeProp } from '../lib/keys'
 import { buildPath, nearestPathFrame, type PathGeometry } from '../lib/path'
 import { playback } from '../lib/playback'
 import { ensureFonts } from '../lib/text'
-import { boxQuad, outputSize, type ClipBox } from '../lib/project'
+import { baseSize, boxQuad, outputSize, type ClipBox } from '../lib/project'
 import { renderTime } from '../lib/timecode'
 import { navOrbit, navPan, navZoom, setViewport } from '../lib/nav'
 import { isObject } from '../lib/props'
@@ -79,10 +79,17 @@ type Drag =
   /** Нажали внутри рамки выбранного слоя: потянули — двигаем его, просто кликнули — выбираем верхний слой под курсором */
   | { kind: 'press'; items: MoveItem[]; sx: number; sy: number; px: number; py: number }
   | { kind: 'scale'; id: string; cx: number; cy: number; d0: number; s0: Vec3 }
+  /** Растянуть видео или картинку: масштаб по осям вокруг опорной точки. ax, ay — какие оси меняются */
+  | { kind: 'stretch'; id: string; frame: LayerFrame; view: OverlayView; s0: Vec3; anchor: [number, number]; l0: [number, number]; ax: boolean; ay: boolean }
+  /** Обрезка за край: края картинки в единицах слоя и обрезка на момент нажатия, по сторонам */
+  | { kind: 'crop'; id: string; frame: LayerFrame; view: OverlayView; full: [number, number, number, number]; c0: [number, number, number, number]; l0: [number, number]; sx: number; sy: number }
   /** Размер фигуры: оси и плоскость слоя на момент нажатия, sx и sy — какой угол или сторона (−1, 0, 1) */
   | { kind: 'size'; id: string; frame: LayerFrame; view: OverlayView; s0: Vec3; p0: Vec3; axes: Mat4; sx: number; sy: number; l0: [number, number] }
   /** Рамка с пустого места */
   | { kind: 'band'; x0: number; y0: number; base: string[]; moved: boolean }
+
+/** Обрезка по сторонам в порядке top, right, bottom, left. */
+const CROP_SIDES = ['cropTop', 'cropRight', 'cropBottom', 'cropLeft']
 
 /** Уголки рамки по часовой от левого верхнего, как `ClipBox.quad`. */
 const CORNERS = ['-1,-1', '1,-1', '1,1', '-1,1']
@@ -482,6 +489,35 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     e.currentTarget.setPointerCapture(e.pointerId)
   }
 
+  /**
+   * Ручки видео и картинки. Уголок — пропорциональный масштаб, как всегда; ⇧ + уголок и стороны — растянуть по осям;
+   * Ctrl или ⌘ — обрезать: край срезается, картинка не двигается и не искажается.
+   */
+  const onMediaDown = (e: RPointerEvent<SVGElement>, id: string, sx: number, sy: number) => {
+    if (e.button !== 0 || !viewInfo) return
+    const s = useEditor.getState()
+    const clip = s.clips.find((c) => c.id === id)
+    if (!clip || (clip.kind !== 'video' && clip.kind !== 'image')) return
+    const crop = e.ctrlKey || e.metaKey
+    if (!crop && sx && sy && !e.shiftKey) return onHandleDown(e, id)
+    e.stopPropagation()
+    const frame = layerFrame(clip, boxes, project)
+    const view = { pose: viewInfo.pose, project: size }
+    const q = toProject(e)
+    const l0 = frame && fromStage(frame, view, q.x, q.y)
+    const asset = s.assets[clip.assetId]
+    if (!frame || !l0 || !asset) return
+    if (crop) {
+      const { w, h } = baseSize(asset, s.project)
+      const c0 = CROP_SIDES.map((p) => valueAt<number>(clip, p, s.time, s.project.fps || 30, 0)) as [number, number, number, number]
+      drag.current = { kind: 'crop', id, frame, view, full: [-w / 2, -h / 2, w / 2, h / 2], c0, l0, sx, sy }
+    } else {
+      const a = current(clip, 'anchor')
+      drag.current = { kind: 'stretch', id, frame, view, s0: current(clip, 'scale'), anchor: [a[0], a[1]], l0, ax: !!sx, ay: !!sy }
+    }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+
   /** Уголок или сторона фигуры: меняется «Размер», противоположный край стоит на месте. */
   const onSizeDown = (e: RPointerEvent<SVGElement>, id: string, sx: number, sy: number) => {
     e.stopPropagation()
@@ -502,6 +538,37 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   const onPointerMove = (e: RPointerEvent<Element>) => {
     let d = drag.current
     if (!d) return
+    if (d.kind === 'stretch') {
+      const q = toProject(e)
+      const l = fromStage(d.frame, d.view, q.x, q.y)
+      if (!l) return
+      // Взятая точка идёт за указателем: anchor + f·(l₀ − anchor) = l, по каждой оси отдельно
+      const { anchor, l0, s0 } = d
+      const f = (i: 0 | 1) => {
+        const r = (l[i] - anchor[i]) / (l0[i] - anchor[i] || 1e-9)
+        return Math.max(0.02 / Math.max(1e-6, Math.abs(s0[i])), Math.min(20, r))
+      }
+      writeProp(d.id, 'scale', [d.ax ? s0[0] * f(0) : s0[0], d.ay ? s0[1] * f(1) : s0[1], s0[2]])
+      return
+    }
+    if (d.kind === 'crop') {
+      const q = toProject(e)
+      const l = fromStage(d.frame, d.view, q.x, q.y)
+      if (!l) return
+      const [x0, y0, x1, y1] = d.full
+      const W = x1 - x0
+      const H = y1 - y0
+      const [top, right, bottom, left] = d.c0
+      // Между краями остаётся хотя бы процент картинки
+      const gap = 0.01
+      const dx = (l[0] - d.l0[0]) / W
+      const dy = (l[1] - d.l0[1]) / H
+      if (d.sx < 0) writeProp(d.id, 'cropLeft', Math.max(0, Math.min(1 - right - gap, left + dx)))
+      if (d.sx > 0) writeProp(d.id, 'cropRight', Math.max(0, Math.min(1 - left - gap, right - dx)))
+      if (d.sy < 0) writeProp(d.id, 'cropTop', Math.max(0, Math.min(1 - bottom - gap, top + dy)))
+      if (d.sy > 0) writeProp(d.id, 'cropBottom', Math.max(0, Math.min(1 - top - gap, bottom - dy)))
+      return
+    }
     if (d.kind === 'size') {
       const q = toProject(e)
       const l = fromStage(d.frame, d.view, q.x, q.y)
@@ -738,9 +805,11 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   })
   const single = frames.length === 1 && selection.length === 1 ? frames[0] : null
   const qc = single ? [(single.quad[0][0] + single.quad[2][0]) / 2, (single.quad[0][1] + single.quad[2][1]) / 2] : [0, 0]
-  // У фигуры уголки и стороны меняют её размер: обводка и скругление не растягиваются. У остальных уголки — масштаб, как в монтажках
+  // У фигуры уголки и стороны меняют её размер: обводка и скругление не растягиваются. У видео и картинки стороны растягивают,
+  // а с Ctrl или ⌘ ручки обрезают. У остальных уголки — масштаб, как в монтажках
+  const media = selected?.kind === 'video' || selected?.kind === 'image'
   const sizeHandles = (() => {
-    if (!single || !viewInfo || selected?.kind !== 'shape') return null
+    if (!single || !viewInfo || !selected || (selected.kind !== 'shape' && !media)) return null
     const f = layerFrame(selected, boxes, project)
     if (!f) return null
     const view = { pose: viewInfo.pose, project: size }
@@ -770,7 +839,8 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       onPointerCancelCapture={onNavUp}
       onPointerEnter={() => setStageHover(true)}
       onPointerLeave={() => setStageHover(false)}
-      onContextMenu={(e) => e.altKey && e.preventDefault()}
+      // Ctrl + клик на Mac открывает меню браузера: пока обрезаем, оно не нужно
+      onContextMenu={(e) => (e.altKey || drag.current?.kind === 'crop') && e.preventDefault()}
     >
       <div ref={stageRef} className="absolute" style={{ left: stagePos.left, top: stagePos.top, width: stage.w, height: stage.h }}>
         <div className="absolute inset-0 overflow-hidden" style={{ background: checker ? 'repeating-conic-gradient(#2b2b33 0 25%, #1d1d24 0 50%) 0 0 / 20px 20px' : '#000' }}>
@@ -825,10 +895,11 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
                 stroke="var(--color-accent)"
                 pointerEvents="all"
                 style={{ cursor: cornerCursor(qc[0], qc[1], x, y) }}
-                onPointerDown={(e) => onSizeDown(e, single.id, sx, sy)}
+                onPointerDown={(e) => (media ? onMediaDown(e, single.id, sx, sy) : onSizeDown(e, single.id, sx, sy))}
+                onContextMenu={(e) => e.preventDefault()}
                 {...moveHandlers}
               >
-                <title>Тяни — размер фигуры (⇧ — пропорции, ⌥ — от центра)</title>
+                <title>{media ? (sx && sy ? 'Тяни — масштаб (⇧ — без пропорций) · Ctrl или ⌘ — обрезать' : 'Тяни — растянуть · Ctrl или ⌘ — обрезать') : 'Тяни — размер фигуры (⇧ — пропорции, ⌥ — от центра)'}</title>
               </rect>
             ))}
           </svg>

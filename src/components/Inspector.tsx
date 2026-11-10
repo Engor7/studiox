@@ -39,7 +39,7 @@ import {
 } from 'lucide-react'
 import { selectedClip, useEditor } from '../store/editor'
 import { FONTS, fontDef } from '../lib/text'
-import { canCut, clipEnd, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
+import { baseSize, canCut, clipEnd, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
 import { clipDefs, colorToHex, hasImage, hexToColor, isObject, type SectionName } from '../lib/props'
 import { EffectsPanel } from './props/EffectsPanel'
 import { MaskGlyph, MaskList, MaskTools, MatteRow } from './props/MasksPanel'
@@ -57,9 +57,9 @@ import { ContextMenu, freezeMenu, parentMenu } from './timeline/menus'
 import { ungroupSelection } from '../lib/groups'
 import { childLimits, descendants, effectiveLocked, growParents } from '../lib/tree'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../lib/audio'
-import { BLEND_MODES, type BlendMode, type Clip, type Color, type CutClip, type GroupClip, type LightClip, type LightType, type SourceClip, type TextClip, type Value } from '../lib/types'
+import { BLEND_MODES, type BlendMode, type Clip, type Color, type CutClip, type GroupClip, type LightClip, type LightType, type SourceClip, type TextClip, type Value, type Vec3 } from '../lib/types'
 import { Button, Section, Segmented, SubGroup, Toggle, cx } from './ui/controls'
-import { NumberField, PropLine } from './props/PropControls'
+import { NumberField, PropLine, usePropValue } from './props/PropControls'
 import { EaseSection } from './props/EaseLibrary'
 
 const COLORS = ['#ffffff', '#111111', '#ff4d6d', '#ffd60a', '#3ddc97', '#4cc9f0', '#b5179e', '#f77f00']
@@ -314,8 +314,45 @@ function PropList({ clip, section }: { clip: Clip; section: SectionName }) {
             <div className="h-[28px]">
               <PropLine clipId={clip.id} path={d.path} variant="inspector" />
             </div>
+            {d.path === 'scale' && (clip.kind === 'video' || clip.kind === 'image') && <PixelSizeRow clip={clip} />}
           </Fragment>
         ))}
+    </div>
+  )
+}
+
+/**
+ * Итоговый размер видео или картинки в кадре, пиксели проекта: размер с обрезкой × масштаб. Ввод меняет масштаб,
+ * с замком пропорций — по обеим осям. Ключи ставит, как и сам масштаб.
+ */
+function PixelSizeRow({ clip }: { clip: Clip & { assetId: string } }) {
+  const project = useEditor((s) => s.project)
+  const asset = useEditor((s) => s.assets[clip.assetId])
+  const locked = useEditor((s) => effectiveLocked(s.clips, clip))
+  const scale = usePropValue(clip, 'scale') as Vec3
+  const top = usePropValue(clip, 'cropTop') as number
+  const right = usePropValue(clip, 'cropRight') as number
+  const bottom = usePropValue(clip, 'cropBottom') as number
+  const left = usePropValue(clip, 'cropLeft') as number
+  if (!asset) return null
+  const { w, h } = baseSize(asset, project)
+  const vis = [w * Math.max(0, 1 - left - right), h * Math.max(0, 1 - top - bottom)]
+  const set = (axis: 0 | 1, px: number) => {
+    const k = px / Math.max(1e-6, vis[axis] * Math.abs(scale[axis]))
+    if (!Number.isFinite(k) || k <= 0) return
+    const next: Vec3 = clip.scaleLock ? [scale[0] * k, scale[1] * k, scale[2]] : axis === 0 ? [scale[0] * k, scale[1], scale[2]] : [scale[0], scale[1] * k, scale[2]]
+    writeProp(clip.id, 'scale', next)
+  }
+  return (
+    <div data-pixel-size="" className="flex h-[28px] min-w-0 items-center gap-1 text-[12px]" title="Размер в кадре, пиксели: масштаб × размер с обрезкой. На холсте: стороны — растянуть, Ctrl или ⌘ — обрезать">
+      <span className="w-[15px] shrink-0" />
+      <span className="min-w-0 flex-1 truncate text-fg/90 select-none">Размер, пкс</span>
+      <div className="flex shrink-0 items-center gap-1">
+        {([0, 1] as const).map((axis) => (
+          <NumberField key={axis} value={vis[axis] * Math.abs(scale[axis])} step={1} digits={0} min={1} disabled={locked} title={`${axis ? 'Высота' : 'Ширина'} в кадре — тяни или введи число`} onChange={(v) => set(axis, v)} />
+        ))}
+      </div>
+      <span className="w-[45px] shrink-0" />
     </div>
   )
 }
@@ -403,7 +440,7 @@ function TransformFields({ clip }: { clip: Clip }) {
       <p className="text-[10.5px] leading-snug text-dim">
         {clip.kind === 'null'
           ? 'Тяни значок на холсте — двигать Null. Масштаб и поворот — числами, кнопка 3D показывает стрелки и кольца. Третье число позиции — глубина: больше — дальше.'
-          : 'Третье число позиции — глубина: больше — дальше. На холсте: тяни — двигать, уголки — размер. Кнопка 3D показывает стрелки и кольца поворота. Значок в центре — опорная точка (⌥ — без компенсации), ⌘+клик — слой под другим.'}
+          : `Третье число позиции — глубина: больше — дальше. На холсте: тяни — двигать, ${clip.kind === 'shape' ? 'уголки и стороны — размер фигуры (⇧ — пропорции, ⌥ — от центра)' : clip.kind === 'video' || clip.kind === 'image' ? 'уголки — масштаб, стороны и ⇧ + уголок — растянуть, Ctrl или ⌘ + ручка — обрезать' : 'уголки — размер'}. Кнопка 3D показывает стрелки и кольца поворота. Значок в центре — опорная точка (⌥ — без компенсации), ⌘+клик — слой под другим.`}
       </p>
     </>
   )

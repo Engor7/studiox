@@ -1,5 +1,6 @@
 // Дополнение 06f по просьбе пользователя: уголки и стороны фигуры меняют её «Размер», а не масштаб. Противоположный край на месте,
-// ⇧ — пропорции, ⌥ — от центра, поворот, 3D, папка с масштабом, ключи, отмена. У картинки уголки — масштаб; слой «Маска» — ручки его маски.
+// ⇧ — пропорции, ⌥ — от центра, поворот, 3D, папка с масштабом, ключи, отмена. У картинки уголки — масштаб, стороны и ⇧ — растянуть,
+// Ctrl или ⌘ — обрезать, размер в пикселях в инспекторе; слой «Маска» — ручки его маски.
 import { finish, fixtures, importFile, ok, open, section } from './lib.mjs'
 
 const app = await open({ viewport: { width: 1512, height: 1100 } })
@@ -229,7 +230,7 @@ section('Картинка — масштаб, слой «Маска» — руч
   const img = await ev(() => window.__editor.getState().clips.find((c) => c.kind === 'image').id)
   await select(img)
   await wait(200)
-  ok((await page.locator('[data-size-handle]').count()) === 0 && (await page.locator('[data-selection-handle]').count()) === 4, 'у картинки четыре уголка масштаба')
+  ok((await page.locator('[data-selection-handle]').count()) === 4, 'у картинки четыре уголка масштаба (и стороны — растянуть)')
   const s0 = await v(img, 'scale')
   await dragBy(await centerOf('[data-selection-handle="2"]'), 30, 30)
   ok((await v(img, 'scale'))[0] > s0[0], 'уголок картинки меняет масштаб, как раньше')
@@ -247,6 +248,76 @@ section('Картинка — масштаб, слой «Маска» — руч
   const sz0 = await v(ml, mp(m, 'size'))
   await dragBy(await centerOf('[data-mask-handle="1,1"]'), 30, 20)
   ok((await v(ml, mp(m, 'size')))[0] > sz0[0] && (await v(ml, 'scale')).join() === '1,1,1', 'уголок меняет размер маски, масштаб слоя не тронут')
+}
+
+section('Видео и картинка: растянуть, обрезать, размер в пикселях')
+{
+  // Картинка 640×640 в кадре 1280×720 вписана как 720×720 по центру, масштаб 100%
+  await reset([1280, 720])
+  await importFile(page, fixtures().image, 1)
+  const img = await ev(() => window.__editor.getState().clips.find((c) => c.kind === 'image').id)
+  await select(img)
+  await wait(200)
+  ok((await page.locator('[data-size-handle]').count()) === 8 && (await page.locator('[data-selection-handle]').count()) === 4, 'у картинки уголки и стороны')
+  const k = await kOf()
+  ok((await page.locator('[data-pixel-size]').count()) === 1 && (await page.locator('[data-pixel-size]').textContent()).replace(/\s/g, '').includes('720720'), `в инспекторе размер в пикселях: ${(await page.locator('[data-pixel-size]').textContent()).trim()}`)
+  // Сторона — растянуть по одной оси вокруг опорной точки
+  await settle()
+  await dragBy(await centerOf('[data-size-handle="1,0"]'), 72 * k, 0)
+  let sc = await v(img, 'scale')
+  ok(Math.abs(sc[0] - 1.2) < 0.01 && sc[1] === 1, `правая сторона растягивает по X: ${sc.slice(0, 2).map((x) => x.toFixed(3))}`)
+  ok((await page.locator('[data-pixel-size]').textContent()).replace(/\s/g, '').includes('864720'), 'размер в пикселях следует: 864 × 720')
+  await settle()
+  await ev(() => window.__history.undo())
+  ok((await v(img, 'scale')).join() === '1,1,1', 'растяжение отменяется одним шагом')
+  // ⇧ + уголок — без пропорций
+  await dragBy(await centerOf('[data-size-handle="1,1"]'), 36 * k, 72 * k, ['Shift'])
+  sc = await v(img, 'scale')
+  ok(Math.abs(sc[0] - 1.1) < 0.01 && Math.abs(sc[1] - 1.2) < 0.01, `⇧ + уголок: ${sc.slice(0, 2).map((x) => x.toFixed(3))}`)
+  // Уголок без клавиш — как раньше, пропорционально
+  await ev((img) => window.__keys.writeProp(img, 'scale', [1, 1, 1]), img)
+  await wait(120)
+  await dragBy(await centerOf('[data-size-handle="1,1"]'), 36 * k, 10 * k)
+  sc = await v(img, 'scale')
+  ok(sc[0] > 1 && Math.abs(sc[0] - sc[1]) < 1e-9, `уголок без клавиш — пропорциональный масштаб: ${sc[0].toFixed(3)}`)
+  await ev((img) => window.__keys.writeProp(img, 'scale', [1, 1, 1]), img)
+  await wait(120)
+  // Ctrl + сторона — обрезка: край срезается, картинка на месте
+  const keep0 = await pixel(0, 500, 300)
+  await settle()
+  await dragBy(await centerOf('[data-size-handle="1,0"]'), -72 * k, 0, ['Control'])
+  let c = await clipOf(img)
+  ok(Math.abs(c.props.cropRight.v - 0.1) < 0.002 && c.props.scale.v.join() === '1,1,1', `Ctrl + правая сторона: обрезка справа ${(c.props.cropRight.v * 100).toFixed(1)}%, масштаб не тронут`)
+  const [cut, keep1] = await pixels(0, [[990, 300], [500, 300]])
+  ok(R(cut) === 0 && keep1.join() === keep0.join(), `срезанный край пуст, остальное на месте: ${R(cut)}, ${keep1}`)
+  await settle()
+  await ev(() => window.__history.undo())
+  ok((await v(img, 'cropRight')) === 0, 'обрезка отменяется одним шагом')
+  // ⌘ + уголок — две стороны сразу
+  await dragBy(await centerOf('[data-size-handle="-1,-1"]'), 72 * k, 36 * k, ['Meta'])
+  c = await clipOf(img)
+  ok(Math.abs(c.props.cropLeft.v - 0.1) < 0.002 && Math.abs(c.props.cropTop.v - 0.05) < 0.002, `⌘ + уголок: слева ${(c.props.cropLeft.v * 100).toFixed(1)}%, сверху ${(c.props.cropTop.v * 100).toFixed(1)}%`)
+  ok((await page.locator('[data-pixel-size]').textContent()).replace(/\s/g, '').includes('648684'), `размер в пикселях с обрезкой: ${(await page.locator('[data-pixel-size]').textContent()).trim()}`)
+  // Повёрнутая картинка: обрезка не двигает содержимое
+  await ev((img) => { window.__keys.writeProp(img, 'rotation', [0, 0, 20]); window.__keys.writeProp(img, 'cropLeft', 0); window.__keys.writeProp(img, 'cropTop', 0) }, img)
+  await wait(150)
+  const r0 = await pixel(0, 640, 360)
+  await dragBy(await centerOf('[data-size-handle="0,1"]'), 0, -60 * k, ['Control'])
+  const r1 = await pixel(0, 640, 360)
+  ok((await v(img, 'cropBottom')) > 0.03 && r1.join() === r0.join(), `повёрнутая: обрезка снизу ${((await v(img, 'cropBottom')) * 100).toFixed(1)}%, центр картинки не сдвинулся`)
+  // Ввод размера в пикселях меняет масштаб
+  await ev((img) => { window.__keys.writeProp(img, 'rotation', [0, 0, 0]); window.__keys.writeProp(img, 'cropBottom', 0) }, img)
+  await ev((img) => window.__editor.getState().updateClip(img, { scaleLock: false }), img)
+  await wait(150)
+  const field = page.locator('[data-pixel-size] [title^="Ширина"]')
+  await field.click()
+  await page.keyboard.press('Meta+A')
+  await page.keyboard.type('1080')
+  await page.keyboard.press('Enter')
+  await wait(120)
+  sc = await v(img, 'scale')
+  ok(Math.abs(sc[0] - 1.5) < 1e-6 && sc[1] === 1, `ширина 1080 пикс без замка: масштаб ${sc.slice(0, 2)}`)
+  await shot('v2-06f-media-handles')
 }
 
 ok(errors.length === 0, `нет ошибок в консоли${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`)
