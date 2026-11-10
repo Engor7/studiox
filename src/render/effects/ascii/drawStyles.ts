@@ -1,4 +1,6 @@
 /// Рисунок внутри ячейки. Производные приходят от непрерывной сетки, до floor и ветвлений.
+import { COLOR_GLSL } from './common'
+
 export const STYLE_GLSL = /* glsl */ `
 uniform int uKind, uDither, uTileInk;
 uniform float uTileGap, uTileSoft, uTileAccent, uTileFlip;
@@ -18,19 +20,7 @@ float boxD(vec2 q, float halfSize, float radius) {
   return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - radius;
 }
 vec4 table(sampler2D tex, ivec2 p) { return texelFetch(tex, clamp(p, ivec2(0), textureSize(tex, 0) - 1), 0); }
-vec3 cellColor(vec4 cell, float tone) {
-  if (uColor == 1) {
-    vec3 c = cell.a > 0.0 ? cell.rgb / cell.a : vec3(0.0);
-    float l = dot(c, vec3(0.299, 0.587, 0.114));
-    return clamp(mix(vec3(l), c, 1.0 + uBoost), 0.0, 1.0);
-  }
-  if (uColor == 2) {
-    float h = clamp(tone, 0.0, 1.0) * 3.0;
-    int i = min(2, int(floor(h)));
-    return mix(uPalette[i], uPalette[i + 1], h - float(i));
-  }
-  return uMono;
-}
+${COLOR_GLSL}
 float blocks(vec2 local, float y, vec2 w) {
   float level = min(4.0, floor(y * 5.0));
   // Точная площадь пересечения пикселя с 16 подъячеек: даже дробный шаг не даёт муара.

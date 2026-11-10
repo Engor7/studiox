@@ -1,8 +1,8 @@
 /// Редкие настройки свёрнуты, числа и цвета — обычные свойства.
-import type { EffectParam } from '../types'
+import type { EffectParam, FxValues } from '../types'
 import { MOTION_PARAMS } from '../motion'
 import { VIGNETTE_PARAMS } from '../vignette'
-import { hasOutlines, STYLES } from './styles'
+import { hasOutlines, isParticles, STYLES } from './styles'
 import { PALETTES, rgb } from './palettes'
 
 const tone = { group: 'Тон', closed: true }
@@ -12,11 +12,12 @@ const tiles = { group: 'Плитки', closed: true, when: (v: Record<string, nu
 const edges = { group: 'Контуры', closed: true, when: (v: Record<string, number>) => hasOutlines(v.style) }
 const edgeValues = { ...edges, when: (v: Record<string, number>) => hasOutlines(v.style) && v.edges >= 0.5 }
 const finish = { group: 'Отделка', closed: true }
+const particles = { group: 'Частицы', when: (v: Record<string, number>) => isParticles(v.style) }
 const select = (labels: string[]) => labels.map((label, value) => ({ value, label }))
 export const PARAMS: EffectParam[] = [
   { key: 'style', label: 'Стиль', type: 'select', def: 0, options: select(STYLES.map((s) => s.label)) },
   { key: 'mix', label: 'Сила', type: 'percent', min: 0, max: 1, digits: 0, def: 1 },
-  { key: 'cols', label: 'Колонки', type: 'number', min: 20, max: 400, step: 1, digits: 0, def: 130 },
+  { key: 'cols', label: 'Колонки', type: 'number', min: 20, max: 400, step: 1, digits: 0, def: 130, when: (v) => !isParticles(v.style) },
   { key: 'spacing', label: 'Расстояние', type: 'number', min: 0.4, max: 0.9, step: 0.005, digits: 2, def: 0.5, when: (v) => v.style < 4.5 },
   { key: 'font', label: 'Шрифт', type: 'select', def: 0, options: select(['Geist Mono', 'Системный']), group: 'Сетка', closed: true, when: (v) => v.style < 4.5 || Math.round(v.style) === 10 },
   { key: 'dither', label: 'Дизеринг', type: 'select', def: 0, options: select(['Байер 4', 'Байер 8', 'Шум']), when: (v) => Math.round(v.style) === 8 },
@@ -25,6 +26,17 @@ export const PARAMS: EffectParam[] = [
   { key: 'tileInk', label: 'Цвет букв', type: 'select', def: 0, options: select(['Авто', 'Белый', 'Чёрный']), ...tiles },
   { key: 'tileAccent', label: 'Цветные буквы', type: 'percent', min: 0, max: 1, def: 1, ...tiles },
   { key: 'tileFlip', label: 'Обратные буквы', type: 'percent', min: 0, max: 1, def: 1, ...tiles },
+  { key: 'pAmount', label: 'Количество', type: 'percent', min: 0.02, max: 1, def: 1, ...particles },
+  { key: 'pDrift', label: 'Дыхание', type: 'percent', min: 0, max: 1, def: 0.35, ...particles },
+  { key: 'pSplash', label: 'Искры', type: 'percent', min: 0, max: 1, def: 0.55, ...particles },
+  { key: 'pGather', label: 'Форма', type: 'percent', min: 0, max: 1, def: 0.7, ...particles },
+  { key: 'pDepth', label: 'Глубина', type: 'percent', min: 0, max: 1, def: 0.5, ...particles },
+  { key: 'pMelt', label: 'Стекание', type: 'toggle', def: 0, ...particles },
+  { key: 'pAngle', label: 'Направление искр', type: 'angle', min: 0, max: 360, step: 1, digits: 0, def: 0, ...particles },
+  { key: 'pSpeed', label: 'Скорость', type: 'percent', min: 0, max: 3, def: 1, rate: true, ...particles },
+  { key: 'pSize', label: 'Размер точек', type: 'percent', min: 0.25, max: 3, def: 1, ...particles },
+  { key: 'pDisperse', label: 'Распад', type: 'percent', min: 0, max: 1, def: 0, ...particles },
+  { key: 'pSeed', label: 'Зерно', type: 'number', min: 0, max: 9999, step: 1, digits: 0, def: 1, ...particles },
   { key: 'overlay', label: 'Поверх картинки', type: 'toggle', def: 0, ...over },
   { key: 'underlay', label: 'Видимость картинки', type: 'percent', min: 0, max: 1, def: 1, ...over, when: (v) => v.overlay >= 0.5 },
   { key: 'glyphOp', label: 'Непрозрачность символов', type: 'percent', min: 0, max: 1, def: 0.7, ...over, when: (v) => v.overlay >= 0.5 },
@@ -55,5 +67,5 @@ export const PARAMS: EffectParam[] = [
   { key: 'grain', label: 'Зерно', type: 'percent', min: 0, max: 1, def: 0, ...finish },
   { key: 'flicker', label: 'Мерцание экрана', type: 'percent', min: 0, max: 1, def: 0, ...finish },
   ...VIGNETTE_PARAMS,
-  ...MOTION_PARAMS,
+  ...MOTION_PARAMS.map(p => ({ ...p, when: (v: FxValues) => !isParticles(v.style) && (p.when?.(v) ?? true) })),
 ]

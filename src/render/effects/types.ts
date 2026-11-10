@@ -67,6 +67,8 @@ export interface FxContext {
   pass(fragment: string, uniforms: Record<string, FxUniform>): FxImage
   /** Тот же проход в цель заданного размера: таблицы по ячейкам, уменьшенные копии. */
   passTo(fragment: string, uniforms: Record<string, FxUniform>, width: number, height: number): FxImage
+  /** Точки из gl_VertexID, премультиплированное сложение в прозрачную цель размером с base. */
+  points(vertex: string, fragment: string, uniforms: Record<string, FxUniform>, count: number, base: FxImage): FxImage
   /**
    * Честное среднее пирамидой: половинами 2×2, пока следующая половина не станет меньше width×height. Каждый тексел — точное
    * среднее своего квадрата, за краем — прозрачно. Дальше среднее по ячейке считается по площади из этого уровня.
@@ -111,6 +113,8 @@ export interface EffectDef {
   presets?: { label: string; values: Record<string, number | Color> }[]
   /** Запас вокруг слоя, единицы слоя: то, что эффект рисует за его краем. box — размер прямоугольника слоя в тех же единицах */
   pad?: (v: FxValues, box: { width: number; height: number }) => number
+  /** Ширина входа для выборки при мелком превью, до родной плотности слоя; цепочка с масками сохраняет прежнюю фильтрацию. */
+  sampleWidth?: (v: FxValues) => number
   /** Картинка зависит от времени и при тех же значениях: кэш слоя живёт один кадр */
   animated?: (v: FxValues) => boolean
   /** Шаг точно тождественен: можно пропустить и подготовку цели. Иначе одна только пересэмплировка SOURCE меняет округление цвета */

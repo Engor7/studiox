@@ -2,7 +2,8 @@
 export const CLASSIC = ' .:-=+*#%@'
 export const OUTLINES = '-/|\\'
 export const hasOutlines = (style: number) => [0, 1, 2, 4].includes(Math.round(style))
-export const KINDS = ['ramp', 'blocks', 'braille', 'dots', 'dither', 'bricks', 'tiles'] as const
+export const isParticles = (style: number) => Math.round(style) === 11
+export const KINDS = ['ramp', 'blocks', 'braille', 'dots', 'dither', 'bricks', 'tiles', 'particles'] as const
 export const STYLES: { label: string; kind: typeof KINDS[number]; ramp: string; aspect?: number }[] = [
   { label: 'Классика', kind: 'ramp', ramp: CLASSIC },
   { label: 'Подробный', kind: 'ramp', ramp: ' .\'`^",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$' },
@@ -15,6 +16,7 @@ export const STYLES: { label: string; kind: typeof KINDS[number]; ramp: string; 
   { label: 'Дизеринг', kind: 'dither', ramp: '', aspect: 1 },
   { label: 'Кирпичики', kind: 'bricks', ramp: '', aspect: 1 },
   { label: 'Плитки', kind: 'tiles', ramp: ' :;t%SX8#@', aspect: 0.69 },
+  { label: 'Частицы', kind: 'particles', ramp: '', aspect: 1 },
 ]
 
 export interface AsciiData { ramp: string }

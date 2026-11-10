@@ -321,6 +321,10 @@ export class FxRunner {
   private cam = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1)
   private mesh: THREE.Mesh
   private mats = new Map<string, THREE.RawShaderMaterial>()
+  private pointScene = new THREE.Scene()
+  private pointMesh: THREE.Points | null = null
+  private pointMats = new Map<string, THREE.RawShaderMaterial>()
+  private pointRange?: number[]
   private pool = new Map<string, Img[]>()
   private cache = new Map<string, Cached>()
   private live: Img[] = []
@@ -399,6 +403,47 @@ export class FxRunner {
     this.mesh.material = m
     this.three.setRenderTarget(out.rt)
     this.three.render(this.scene, this.cam)
+  }
+
+  private points(vertex: string, fragment: string, uniforms: Record<string, FxUniform>, count: number, base: FxImage) {
+    const key = vertex + fragment
+    let mat = this.pointMats.get(key)
+    if (!mat) {
+      const precision = 'precision highp float;\nprecision highp int;\nprecision highp sampler2D;\n'
+      mat = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: precision + vertex, fragmentShader: precision + fragment,
+        uniforms: { ...Object.fromEntries(Object.keys(uniforms).map(k => [k, { value: null }])), uPointRange: { value: this.pointRange ??= Array.from(this.three.getContext().getParameter(this.three.getContext().ALIASED_POINT_SIZE_RANGE)) } },
+        depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending,
+        blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor })
+      this.pointMats.set(key, mat)
+    }
+    if (!this.pointMesh || this.pointMesh.geometry.getAttribute('position').count < count) {
+      if (this.pointMesh) {
+        this.pointScene.remove(this.pointMesh)
+        this.pointMesh.geometry.dispose()
+      }
+      const geo = new THREE.BufferGeometry()
+      geo.setAttribute('position', new THREE.BufferAttribute(new Uint8Array(count), 1))
+      // Three.js считает центр для сортировки даже при frustumCulled=false. Данные атрибута — заглушка.
+      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1)
+      this.pointMesh = new THREE.Points(geo, mat)
+      this.pointMesh.frustumCulled = false
+      this.pointScene.add(this.pointMesh)
+    }
+    this.pointMesh.geometry.setDrawRange(0, count)
+    this.pointMesh.material = mat
+    for (const k in uniforms) {
+      const v = uniforms[k]
+      mat.uniforms[k].value = v instanceof Img ? v.rt.texture : v instanceof Lut ? v.tex : v
+    }
+    mat.uniformsNeedUpdate = true
+    const out = this.acquire(base.width, base.height)
+    this.three.setRenderTarget(out.rt)
+    const color = this.three.getClearColor(new THREE.Color()), alpha = this.three.getClearAlpha()
+    this.three.setClearColor(0, 0)
+    this.three.clear()
+    this.three.render(this.pointScene, this.cam)
+    this.three.setClearColor(color, alpha)
+    return out
   }
 
   /** Таблица по ключу содержимого: создаётся один раз, освобождается, когда давно не нужна. */
@@ -713,6 +758,7 @@ export class FxRunner {
         this.draw(fragment, uniforms, out)
         return out
       },
+      points: (vertex, fragment, uniforms, count, base) => this.points(vertex, fragment, uniforms, count, base),
       boxDown: (input, width, height) => {
         let img = input as Img
         while (Math.ceil(img.width / 2) >= width && Math.ceil(img.height / 2) >= height && (img.width > 1 || img.height > 1)) {
@@ -798,6 +844,8 @@ export class FxRunner {
     this.blank?.rt.dispose()
     for (const list of this.pool.values()) for (const m of list) m.rt.dispose()
     for (const m of this.mats.values()) m.dispose()
+    for (const m of this.pointMats.values()) m.dispose()
+    this.pointMesh?.geometry.dispose()
     for (const l of this.luts.values()) l.tex.dispose()
     for (const f of this.pathFields.values()) f.image.tex.dispose()
     this.mesh.geometry.dispose()

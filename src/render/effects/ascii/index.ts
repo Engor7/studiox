@@ -7,10 +7,12 @@ import { VIGNETTE_GLSL, vignetteOn, vignetteUniforms } from '../vignette'
 import { fontLoaded, makeAtlas } from './atlas'
 import { BACKGROUNDS, BRICKS, PALETTES, rgb } from './palettes'
 import { PARAMS } from './params'
-import { hasOutlines, initAscii, KINDS, reviveAscii, STYLES } from './styles'
+import { hasOutlines, initAscii, isParticles, KINDS, reviveAscii, STYLES } from './styles'
 import { STYLE_GLSL } from './drawStyles'
 import { outlineTone } from './edges'
 import { finishAscii, hasFinish } from './finish'
+import { TONE_GLSL } from './common'
+import { drawParticles, PARTICLE_SIDE, particlePad } from './particles'
 
 const CELLS = /* glsl */ `
 uniform sampler2D uInput;
@@ -52,21 +54,17 @@ void main() {
 
 const TONE = /* glsl */ `
 ${HASH_GLSL}
-uniform sampler2D uCells, uLevels;
-uniform bool uAuto, uInvert, uPaper;
-uniform float uBrightness, uContrast, uGamma, uScatter, uCutoff;
+uniform sampler2D uCells;
+uniform bool uPaper;
+uniform float uCutoff;
+${TONE_GLSL}
 ${MOTION_GLSL}
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   ivec2 cell = p - 1 - uMI;
   vec4 c = texelFetch(uCells, p, 0);
-  float y = c.a > 0.0 ? dot(c.rgb / c.a, vec3(0.299, 0.587, 0.114)) : 0.0;
-  if (uAuto) { vec2 l = texelFetch(uLevels, ivec2(0), 0).rg; y = clamp((y - l.x) / l.y, 0.0, 1.0); }
-  y = clamp((y - 0.5) * exp2(uContrast / 50.0) + 0.5 + uBrightness / 200.0, 0.0, 1.0);
-  y = pow(y, 1.0 / uGamma);
-  if (uInvert) y = 1.0 - y;
   float rnd = hash01(pcg(uvec3(uint(cell.x), uint(cell.y), uMSeed + 9187u)).x);
-  y = clamp(y * (1.0 + (rnd - 0.5) * uScatter * 1.8), 0.0, 1.0);
+  float y = asciiTone(c, rnd);
   if (uMFlicker > 0.0) y = clamp(y + uMFlicker * 0.36 * (2.0 * cellFlicker(cell, 17u) - 1.0), 0.0, 1.0);
   o = vec4(y, c.a, rnd, (uPaper ? 1.0 - y : y) >= uCutoff ? 1.0 : 0.0);
 }`
@@ -176,11 +174,18 @@ export const ascii: EffectDef = {
   params: PARAMS, canvas: { vignette: true },
   data: { init: initAscii, revive: reviveAscii },
   neutral: (v) => v.mix <= 0 || (!hasFinish(v) && v.overlay >= 0.5 && v.glyphOp <= 0 && v.underlay === 1),
-  animated: (v) => v.mix > 0 && (v.animate >= 0.5 || motionAnimated(v)),
+  animated: (v) => v.mix > 0 && (v.animate >= 0.5 || (!isParticles(v.style) && motionAnimated(v))),
+  pad: (v, box) => isParticles(v.style) && v.mix > 0 ? particlePad(v, box) : 0,
+  sampleWidth: (v) => isParticles(v.style) ? PARTICLE_SIDE : 0,
   render(ctx, input, v, data) {
     if (v.mix <= 0 || (!hasFinish(v) && v.overlay >= 0.5 && v.glyphOp <= 0 && v.underlay === 1)) return input
     const cols = Math.round(v.cols)
     const style = STYLES[Math.round(v.style)] ?? STYLES[0]
+    if (style.kind === 'particles') {
+      const cells = v.autoLevels >= 0.5 ? ctx.passTo(CELLS, { uInput: input, uRect: ctx.rect, uGrid: [32,32], uShift: [0,0], uSamples: 4 }, 34, 34) : input
+      const levels = v.autoLevels >= 0.5 ? ctx.passTo(LEVELS, { uCells: cells }, 1, 1) : input
+      return drawParticles(ctx, input, levels, v)
+    }
     const kind = KINDS.indexOf(style.kind)
     const [rx, ry, rw, rh] = ctx.rect
     const rows = Math.max(1, Math.round(cols * rh * input.height / (rw * input.width) * (style.aspect ?? v.spacing)))

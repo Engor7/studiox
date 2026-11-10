@@ -856,7 +856,9 @@ export class FrameRenderer {
     if (back) d.cover ??= d.tex
     const masks = maskSteps(n.clip, n.clip.masks, sc.time, fps)
     if (!steps.length && !crop && !masks.length) return
-    const b = scaleBucket(Math.max(...this.axisScale(n, kx, ky)))
+    // С маской фильтрация входа снаружи должна остаться прежней. Выше родной плотности лишняя пересэмплировка тоже размывает вход.
+    const sampleWidth = steps.some(s => s.masks?.length) ? 0 : Math.max(0, ...steps.map(s => s.def.sampleWidth?.(s.values) ?? 0))
+    const b = scaleBucket(Math.max(...this.axisScale(n, kx, ky), Math.min(1, sampleWidth / Math.max(1, d.box.x1 - d.box.x0))))
     // Поворот в кадре — по оси X слоя в мире: одинаковый в любом виде редактора
     const rotation = (Math.atan2(n.m4[1], n.m4[0]) * 180) / Math.PI
     const at = this.fxTime(sc)
