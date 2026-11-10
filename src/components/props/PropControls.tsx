@@ -132,22 +132,25 @@ export function NumberField({
 }
 
 /** Цвет: образец, клик — системная палитра. Прозрачность цвета при выборе сохраняется. */
-export function ColorValue({ value, onChange, disabled, showHex }: { value: Color; onChange: (c: Color) => void; disabled?: boolean; showHex?: boolean }) {
+export function ColorValue({ value, onChange, disabled, showHex, alpha }: { value: Color; onChange: (c: Color) => void; disabled?: boolean; showHex?: boolean; alpha?: boolean }) {
   const hex = colorToHex(value)
   return (
-    <label className={cx('flex items-center gap-1.5', disabled ? 'pointer-events-none opacity-50' : 'cursor-pointer')} title="Выбрать цвет">
-      <input
-        type="color"
-        className="swatch-sm"
-        // Горячие клавиши работают и после выбора цвета, пока фокус ещё на образце
-        data-hotkeys=""
-        value={hex}
-        disabled={disabled}
-        onChange={(e) => onChange(hexToColor(e.target.value, value[3]))}
-        onPointerDown={(e) => e.stopPropagation()}
-      />
-      {showHex && <span className="font-mono text-[10.5px] text-muted uppercase">{hex}</span>}
-    </label>
+    <div className="flex items-center gap-1.5">
+      <label className={cx('flex items-center gap-1.5', disabled ? 'pointer-events-none opacity-50' : 'cursor-pointer')} title="Выбрать цвет">
+        <input
+          type="color"
+          className="swatch-sm"
+          // Горячие клавиши работают и после выбора цвета, пока фокус ещё на образце
+          data-hotkeys=""
+          value={hex}
+          disabled={disabled}
+          onChange={(e) => onChange(hexToColor(e.target.value, value[3]))}
+          onPointerDown={(e) => e.stopPropagation()}
+        />
+        {showHex && <span className="font-mono text-[10.5px] text-muted uppercase">{hex}</span>}
+      </label>
+      {alpha && <span data-color-alpha=""><NumberField value={value[3]} min={0} max={1} step={0.005} mul={100} unit="%" digits={0} disabled={disabled} title="Непрозрачность цвета · тяни или введи процент" onChange={(a) => onChange([value[0], value[1], value[2], a])} /></span>}
+    </div>
   )
 }
 
@@ -156,7 +159,7 @@ export function ValueFields({ d, clip, value, onChange, disabled, showHex, autoE
   const { mul, unit, digits } = displayOf(d)
   // Контур правится на холсте пером
   if (d.type === 'path') return null
-  if (d.type === 'color') return <ColorValue value={value as Color} onChange={onChange} disabled={disabled} showHex={showHex} />
+  if (d.type === 'color') return <ColorValue value={value as Color} onChange={onChange} disabled={disabled} showHex={showHex} alpha={d.alpha} />
   if (d.type === 'toggle') {
     const on = (value as number) >= 0.5
     return (

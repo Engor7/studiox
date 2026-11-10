@@ -14,6 +14,8 @@ export interface PropDef {
   label: string
   section: SectionName
   type: PropType
+  /** Процент непрозрачности рядом с образцом цвета */
+  alpha?: true
   min?: number
   max?: number
   /** Шаг значения на пиксель при перетаскивании числа */
@@ -67,19 +69,19 @@ const VOLUME: PropDef = { path: 'volume', label: 'Громкость', section: 
 
 const TEXT: PropDef[] = [
   { path: 'fontSize', label: 'Размер', section: 'Текст', type: 'number', min: 1, max: 4000, step: 1, digits: 1, def: 220 },
-  { path: 'textColor', label: 'Цвет', section: 'Текст', type: 'color', def: [1, 1, 1, 1] },
+  { path: 'textColor', label: 'Цвет', section: 'Текст', type: 'color', alpha: true, def: [1, 1, 1, 1] },
   { path: 'letterSpacing', label: 'Межбуквенный', section: 'Текст', type: 'number', min: -500, max: 2000, step: 0.5, digits: 1, def: 0 },
   { path: 'lineHeight', label: 'Межстрочный', section: 'Текст', type: 'number', min: 0.1, max: 8, step: 0.01, digits: 2, def: 0.95 },
   { path: 'strokeWidth', label: 'Обводка', section: 'Текст', type: 'number', min: 0, max: 500, step: 0.5, digits: 1, def: 0 },
-  { path: 'strokeColor', label: 'Цвет обводки', section: 'Текст', type: 'color', def: [0, 0, 0, 1] },
+  { path: 'strokeColor', label: 'Цвет обводки', section: 'Текст', type: 'color', alpha: true, def: [0, 0, 0, 1] },
 ]
 
 const SHAPE: PropDef[] = [
   { path: 'size', label: 'Размер', section: 'Фигура', type: 'vec3', dims: 2, letters: 'ШВ', min: 0, step: 1, digits: 1, def: [540, 320, 0] },
   { path: 'radius', label: 'Скругление', section: 'Фигура', type: 'number', min: 0, step: 1, digits: 1, def: 32 },
-  { path: 'fill', label: 'Заливка', section: 'Фигура', type: 'color', def: [1, 1, 1, 1] },
+  { path: 'fill', label: 'Заливка', section: 'Фигура', type: 'color', alpha: true, def: [1, 1, 1, 1] },
   { path: 'strokeWidth', label: 'Обводка', section: 'Фигура', type: 'number', min: 0, max: 2000, step: 0.5, digits: 1, def: 0 },
-  { path: 'stroke', label: 'Цвет обводки', section: 'Фигура', type: 'color', def: [0, 0, 0, 1] },
+  { path: 'stroke', label: 'Цвет обводки', section: 'Фигура', type: 'color', alpha: true, def: [0, 0, 0, 1] },
 ]
 
 /** Расстояние камеры, 50 мм: слой в Z = 0 и с масштабом 100% виден пиксель в пиксель при любом размере проекта. */

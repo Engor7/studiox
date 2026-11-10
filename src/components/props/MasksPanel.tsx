@@ -86,7 +86,7 @@ export function MaskTools({ clip, effectId = null }: { clip: Clip; effectId?: st
   return (
     <div className="flex items-center gap-0.5" data-mask-tools={effectId ?? 'layer'}>
       {KINDS.map(({ kind, title }) => (
-        <Tool key={kind} title={title} disabled={locked} data={{ 'data-mask-add': kind }} onClick={() => addMask(clip.id, kind, layerSize(clip, project), effectId)}>
+        <Tool key={kind} title={title} disabled={locked} data={{ 'data-mask-add': kind }} onClick={() => addMask(clip.id, kind, layerSize(clip, project, !!effectId), effectId)}>
           <MaskIcon kind={kind} />
         </Tool>
       ))}

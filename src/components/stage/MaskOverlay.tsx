@@ -84,7 +84,7 @@ export function MaskOverlay({ boxes, k, toProject, view, free, area = false }: {
   const playing = useEditor((s) => s.playing)
   const areaMask = area && clip?.kind === 'adjust' && clip.area ? clip.masks.find((m) => m.area && m.enabled) : null
   const own = clip && mainId === clip.id ? maskOwner(clip, area ? areaMask?.id ?? '' : maskSel?.maskId ?? '') : null
-  const frame = clip && own && view && !(free && inFrame(clip)) ? frameOf(clip, boxes, project) : null
+  const frame = clip && own && view && !(free && inFrame(clip, !!own.effectId)) ? frameOf(clip, boxes, project, !!own.effectId) : null
   const drag = useRef<Drag | null>(null)
   const live = useRef({ clip, mask: own?.mask })
   live.current = { clip, mask: own?.mask }

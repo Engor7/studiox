@@ -22,10 +22,10 @@ export interface LayerFrame {
 }
 
 /** Маски корректирующего слоя и группы — в координатах кадра. */
-export const inFrame = (c: Clip) => c.kind === 'adjust' || c.kind === 'group'
+export const inFrame = (c: Clip, effect = false) => c.kind === 'adjust' || c.kind === 'group' || (effect && c.fxTarget === 'back')
 
-export function frameOf(c: Clip, boxes: ClipBox[], project: { width: number; height: number }): LayerFrame | null {
-  if (inFrame(c)) {
+export function frameOf(c: Clip, boxes: ClipBox[], project: { width: number; height: number }, effect = false): LayerFrame | null {
+  if (inFrame(c, effect)) {
     const w = project.width / 2
     const h = project.height / 2
     return { m4: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, w, h, 0, 1], x0: -w, y0: -h, x1: w, y1: h }
@@ -68,7 +68,7 @@ export const rememberBoxes = (b: ClipBox[]) => {
 }
 
 /** Размер слоя в его единицах. Слоя нет на холсте — четверть кадра. */
-export function layerSize(c: Clip, project: { width: number; height: number }) {
-  const f = frameOf(c, last, project)
+export function layerSize(c: Clip, project: { width: number; height: number }, effect = false) {
+  const f = frameOf(c, last, project, effect)
   return f ? { w: f.x1 - f.x0, h: f.y1 - f.y0 } : { w: project.width / 2, h: project.height / 2 }
 }

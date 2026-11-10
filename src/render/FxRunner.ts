@@ -286,6 +286,8 @@ export interface FxSource {
   solid?: boolean
   /** Уже собранная картинка размера frame: скопировать пиксели без нового сглаживания границы */
   frameSource?: boolean
+  /** Покрытие подложки в координатах готового кадра */
+  cover?: THREE.Texture
   /** Рамка самого слоя, если она не совпадает с картинкой: у текста и фигуры картинка шире на обводку */
   box?: { x0: number; y0: number; x1: number; y1: number }
   /** Обрезка: что оставить, в единицах слоя */
@@ -686,12 +688,15 @@ export class FxRunner {
     const box = src.box ?? src
     const px = pxPerUnit * (scale / b)
     let fieldIndex = 0
+    const cover = src.cover ? this.acquire(w, h) : undefined
+    if (cover) this.draw(FRAME_SOURCE, { uTex: src.cover! }, cover)
     const ctx: FxContext = {
       pxPerUnit: px,
       rotation,
       time: at.time,
       frame: at.frame,
       solid: !!src.solid || !!frame,
+      cover,
       rect: [fx(box.x0), fy(box.y0), (box.x1 - box.x0) / (x1 - x0), (box.y1 - box.y0) / (y1 - y0)],
       pass: (fragment, uniforms) => {
         const base = Object.values(uniforms).find((v): v is Img => v instanceof Img) ?? first

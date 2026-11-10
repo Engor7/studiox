@@ -1,5 +1,6 @@
 /// Стек эффектов слоя: добавить, убрать, переставить, выключить, сбросить. Всё — обычные правки клипа: история работает сама.
 import { useEditor } from '../store/editor'
+import { colorAt, numAt, setPropValue } from './anim'
 import { isOpaque } from './opaque'
 import { effectDef } from '../render/effects'
 import type { FxTarget } from '../render/effects/types'
@@ -13,6 +14,7 @@ import type { Clip, Effect, Prop, Value } from './types'
 const patch = (id: string, fn: (c: Clip) => Clip) => useEditor.setState((s) => ({ clips: s.clips.map((c) => (c.id === id ? fn(c) : c)) }))
 
 function targetOf(c: Clip): FxTarget {
+  if (c.fxTarget === 'back') return { solid: true }
   if (c.kind === 'adjust') return { solid: true }
   if (c.kind === 'video') return { solid: !c.cutout?.applied }
   if (c.kind === 'image') {
@@ -20,6 +22,42 @@ function targetOf(c: Clip): FxTarget {
     return { solid: !c.cutout?.applied && a?.kind === 'image' && isOpaque(a.bitmap) }
   }
   return { solid: false }
+}
+
+export const canBackdrop = (c: Clip) => c.kind === 'shape' || c.kind === 'text' || c.kind === 'image' || c.kind === 'video'
+
+/** Непрозрачная заливка спрятала бы результат фона. Запись вместе с переключателем — одна отмена */
+export function setFxTarget(id: string, target: Clip['fxTarget']) {
+  const s = useEditor.getState()
+  patch(id, (c) => {
+    if (!canBackdrop(c) || c.fxTarget === target || effectiveLocked(s.clips, c)) return c
+    let next = { ...c, fxTarget: target } as Clip
+    if (target === 'back' && c.kind === 'shape') {
+      const fill = colorAt(c, 'fill', s.time, s.project.fps)
+      if (fill[3] >= 1) next = setPropValue(next, 'fill', [fill[0], fill[1], fill[2], 0.15], s.time, s.project.fps)
+    }
+    return next
+  })
+}
+
+/** Готовая подложка одной правкой клипа, в том числе при анимированных свойствах */
+export function makeBackdrop(id: string) {
+  const s = useEditor.getState(), fps = s.project.fps
+  patch(id, (c) => {
+    if (c.kind !== 'shape' || effectiveLocked(s.clips, c)) return c
+    let next: Clip = { ...c, fxTarget: 'back', fxOn: true }
+    const fill = colorAt(c, 'fill', s.time, fps)
+    next = setPropValue(next, 'fill', [fill[0], fill[1], fill[2], 0.15], s.time, fps)
+    if (numAt(c, 'radius', s.time, fps) === 0) next = setPropValue(next, 'radius', 32, s.time, fps)
+    const existing = c.effects.find((e) => e.type === 'gaussBlur')
+    const blur = existing ?? { id: newId('x'), type: 'gaussBlur', enabled: true }
+    next = {
+      ...next,
+      effects: existing ? c.effects.map((e) => e.id === blur.id ? { ...e, enabled: true } : e) : [...c.effects, blur],
+      props: existing ? next.props : { ...next.props, ...defaults('gaussBlur', blur.id, next) },
+    }
+    return setPropValue(next, fxPath('gaussBlur', blur.id, 'amount'), 24, s.time, fps)
+  })
 }
 
 const defaults = (type: string, id: string, c: Clip): Record<string, Prop> => {

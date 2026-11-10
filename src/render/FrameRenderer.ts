@@ -180,6 +180,20 @@ void main() {
   o = vec4(uInvert ? 1.0 - m : m);
 }`
 
+/** Фон заменяется только в силуэте слоя. Покрытие уже содержит его непрозрачность и смаз */
+const BACKDROP_FS = /* glsl */ `
+precision highp float;
+precision highp sampler2D;
+uniform sampler2D uBase, uFx, uCover, uMatte;
+uniform bool uMatted;
+out vec4 o;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  float a = texelFetch(uCover, p, 0).a;
+  if (uMatted) a *= texelFetch(uMatte, p, 0).a;
+  o = mix(texelFetch(uBase, p, 0), texelFetch(uFx, p, 0), a);
+}`
+
 function parseColor(c: string): [number, number, number, number] {
   if (c === 'transparent') return [0, 0, 0, 0]
   const n = parseInt(c.replace('#', ''), 16)
@@ -216,6 +230,8 @@ interface TextRes extends RawTex {
 
 interface ShapeRes {
   rt: THREE.WebGLRenderTarget
+  cover?: THREE.WebGLRenderTarget
+  coverSig?: string
   sig: string
   halfW: number
   halfH: number
@@ -233,6 +249,8 @@ interface CutoutRes {
 interface LayerDraw {
   /** null — рисовать нечего (нет кадра, пустой текст), но рамка есть */
   tex: THREE.Texture | null
+  /** Силуэт независимо от непрозрачности заливки и обводки фигуры */
+  cover?: THREE.Texture
   x0: number
   y0: number
   x1: number
@@ -259,6 +277,7 @@ export class FrameRenderer {
   private shapeMat: THREE.RawShaderMaterial
   private blendMat: THREE.RawShaderMaterial
   private matteMat: THREE.RawShaderMaterial
+  private backdropMat: THREE.RawShaderMaterial
   /** Картинка слоя «Маска»: белый пиксель, растянутый на кадр */
   private white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
   private camFull = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1)
@@ -407,6 +426,13 @@ export class FrameRenderer {
       blending: THREE.NoBlending,
     })
     this.white.needsUpdate = true
+    this.backdropMat = new THREE.RawShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      vertexShader: this.blendMat.vertexShader,
+      fragmentShader: BACKDROP_FS,
+      uniforms: { uBase: { value: null }, uFx: { value: null }, uCover: { value: null }, uMatte: { value: null }, uMatted: { value: false } },
+      depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NoBlending,
+    })
     this.mesh = new THREE.Mesh(geo, this.quadMat)
     this.mesh.frustumCulled = false
     this.mesh.matrixAutoUpdate = false
@@ -480,6 +506,18 @@ export class FrameRenderer {
     u.uMatted.value = !!opts.matte
     u.uMatte.value = opts.matte ?? target.texture
     this.pass(this.blendMat, out, this.camFull)
+    this.freeTargets.push(target)
+    return out
+  }
+
+  private mixOnto(target: THREE.WebGLRenderTarget, tex: THREE.Texture, cover: THREE.Texture, matte?: THREE.Texture) {
+    const out = this.acquire(), u = this.backdropMat.uniforms
+    u.uBase.value = target.texture
+    u.uFx.value = tex
+    u.uCover.value = cover
+    u.uMatte.value = matte ?? cover
+    u.uMatted.value = !!matte
+    this.pass(this.backdropMat, out, this.camFull)
     this.freeTargets.push(target)
     return out
   }
@@ -707,7 +745,9 @@ export class FrameRenderer {
     const stroke = Math.max(0, numAt(c, 'strokeWidth', sc.time, fps))
     const fill = colorAt(c, 'fill', sc.time, fps)
     const sColor = colorAt(c, 'stroke', sc.time, fps)
-    const sig = `${w}|${h}|${radius}|${stroke}|${fill}|${sColor}|${b}`
+    const back = c.fxTarget === 'back'
+    const coverSig = `${w}|${h}|${radius}|${stroke}|${b}`
+    const sig = `${coverSig}|${fill}|${sColor}|${back}`
     let s = this.shapes.get(c.id)
     if (!s || s.sig !== sig) {
       // Половины — целые: центр слоя попадает на границу текселя
@@ -723,11 +763,22 @@ export class FrameRenderer {
       ;(u.uFill.value as THREE.Vector4).set(fill[0], fill[1], fill[2], fill[3])
       ;(u.uStrokeColor.value as THREE.Vector4).set(sColor[0], sColor[1], sColor[2], sColor[3])
       this.pass(this.shapeMat, rt, this.camFull)
-      s = { rt, sig, halfW: halfW / b, halfH: halfH / b }
+      let cover = s?.cover
+      if (back && s?.coverSig !== coverSig) {
+        cover ??= rt.clone()
+        if (cover.width !== rt.width || cover.height !== rt.height) cover.setSize(rt.width, rt.height)
+        ;(u.uFill.value as THREE.Vector4).set(1, 1, 1, 1)
+        ;(u.uStrokeColor.value as THREE.Vector4).set(1, 1, 1, 1)
+        this.pass(this.shapeMat, cover, this.camFull)
+      } else if (!back) {
+        cover?.dispose()
+        cover = undefined
+      }
+      s = { rt, cover, coverSig: back ? coverSig : undefined, sig, halfW: halfW / b, halfH: halfH / b }
       this.shapes.set(c.id, s)
       this.stats.shapeRasters++
     }
-    return { tex: s.rt.texture, x0: -s.halfW, y0: -s.halfH, x1: s.halfW, y1: s.halfH, opaque: false, box, key: sig }
+    return { tex: s.rt.texture, cover: s.cover?.texture, x0: -s.halfW, y0: -s.halfH, x1: s.halfW, y1: s.halfH, opaque: false, box, key: sig }
   }
 
   /** Значения параметров работающих эффектов слоя в момент кадра. */
@@ -800,7 +851,9 @@ export class FrameRenderer {
     const crop = this.applyCrop(n.clip, d, sc.time, fps)
     if (crop && (crop[2] <= crop[0] || crop[3] <= crop[1])) d.tex = null
     if (!d.tex) return
-    const steps = this.fxSteps(n.clip, sc.time, fps)
+    const back = n.clip.fxTarget === 'back'
+    const steps = back ? [] : this.fxSteps(n.clip, sc.time, fps)
+    if (back) d.cover ??= d.tex
     const masks = maskSteps(n.clip, n.clip.masks, sc.time, fps)
     if (!steps.length && !crop && !masks.length) return
     const b = scaleBucket(Math.max(...this.axisScale(n, kx, ky)))
@@ -813,7 +866,9 @@ export class FrameRenderer {
     const c = n.clip
     const asset = c.kind === 'image' ? sc.assets[c.assetId] : undefined
     const solid = (d.opaque && !(c.kind === 'video' && c.cutout?.applied)) || (asset?.kind === 'image' && !(c.kind === 'image' && c.cutout?.applied) && isOpaque(asset.bitmap))
-    const r = this.fx.run(n.clip.id, sig, steps, { tex: d.tex, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, opaque: d.opaque, solid, box: d.box, crop: crop ?? undefined, masks: masks.length ? masks : undefined }, b, b, rotation, at)
+    const src = { tex: d.tex, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, opaque: d.opaque, solid, box: d.box, crop: crop ?? undefined, masks: masks.length ? masks : undefined }
+    const r = this.fx.run(n.clip.id, sig, steps, src, b, b, rotation, at)
+    if (back && d.cover) d.cover = this.fx.run(`${n.clip.id}:cover`, sig, [], { ...src, tex: d.cover, opaque: false }, b, b, rotation, at).tex
     d.tex = r.tex
     d.x0 = r.x0
     d.y0 = r.y0
@@ -1039,6 +1094,21 @@ export class FrameRenderer {
           batches.set(n, batchId)
           if (!visible || matte === null) continue
           const item: SpaceItem = { clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: plan }
+          const backSteps = !editing && n.clip.fxTarget === 'back' ? this.fxSteps(n.clip, sc.time, fps) : []
+          if (backSteps.length) {
+            flush()
+            batches.set(n, batchId)
+            // Силуэт в кадре: та же проекция, обрезка, маски и смаз, но без освещения
+            const coverItem = { ...item, tex: d.cover ?? d.tex!, opaque: false, clip: { ...item.clip, material: { receivesLight: false, castsShadow: false, receivesShadow: false } } }
+            const rt = this.space.render([coverItem], spaceCtx(false))
+            const cover = this.acquire()
+            this.clear(cover)
+            this.drawQuad(cover, { tex: rt.texture, x0: 0, y0: H, x1: W, y1: 0 }, 1)
+            this.space.release(rt)
+            const tex = this.fx.run(`${n.clip.id}:back`, `${this.stats.frames}:${batchId}`, backSteps, { tex: target.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false, solid: true, frameSource: true, space: this.frameSpace(sc, W), cover: cover.texture }, 1, kx, 0, this.fxTime(sc), { width: W, height: H }).tex
+            target = this.mixOnto(target, tex, cover.texture, matte ?? undefined)
+            this.freeTargets.push(cover)
+          }
           if (!blended) {
             batch.push(item)
             continue
@@ -1127,6 +1197,7 @@ export class FrameRenderer {
     for (const [id, s] of this.shapes) {
       if (!ids.has(id)) {
         s.rt.dispose()
+        s.cover?.dispose()
         this.shapes.delete(id)
       }
     }
@@ -1159,7 +1230,10 @@ export class FrameRenderer {
     for (const v of this.videos.values()) gl.deleteTexture(v.raw)
     for (const t of this.texts.values()) gl.deleteTexture(t.raw)
     for (const im of this.images.values()) gl.deleteTexture(im.raw)
-    for (const s of this.shapes.values()) s.rt.dispose()
+    for (const s of this.shapes.values()) {
+      s.rt.dispose()
+      s.cover?.dispose()
+    }
     for (const m of this.cutouts.values()) {
       m.r.dispose()
       m.out?.dispose()
@@ -1171,6 +1245,8 @@ export class FrameRenderer {
     this.outMat.dispose()
     this.shapeMat.dispose()
     this.blendMat.dispose()
+    this.matteMat.dispose()
+    this.backdropMat.dispose()
     this.mesh.geometry.dispose()
     this.three.dispose()
     // Контекст своего холста освобождаем сразу: браузер держит их ограниченное число.

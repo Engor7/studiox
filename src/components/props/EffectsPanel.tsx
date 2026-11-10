@@ -1,7 +1,7 @@
 /// Эффекты слоя в инспекторе: стек, порядок перетаскиванием, вкл/выкл, сброс, удаление, параметры с секундомерами. Всё строится из описания эффекта.
 import { useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { ChevronDown, ChevronRight, Eye, EyeOff, GripVertical, Plus, RotateCcw, Scan, Trash2 } from 'lucide-react'
-import { applyFxPreset, fxPresetIndex, moveEffect, removeEffect, resetEffect, setEffectEnabled, setFxEdit, setVignetteLink } from '../../lib/effects'
+import { applyFxPreset, canBackdrop, fxPresetIndex, moveEffect, removeEffect, resetEffect, setEffectEnabled, setFxEdit, setFxTarget, setVignetteLink } from '../../lib/effects'
 import { fxPath, shownFxDefs, type PropDef } from '../../lib/props'
 import { useEditor } from '../../store/editor'
 import { effectiveLocked } from '../../lib/tree'
@@ -158,6 +158,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
 }
 
 export function EffectsPanel({ clip }: { clip: Clip }) {
+  const locked = useEditor((s) => effectiveLocked(s.clips, clip))
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const [held, setHeld] = useState<string | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -195,6 +196,14 @@ export function EffectsPanel({ clip }: { clip: Clip }) {
 
   return (
     <div className="space-y-2">
+      {clip.effects.length > 0 && canBackdrop(clip) && (
+        <div className="flex h-[28px] items-center justify-between gap-2 text-[12px]">
+          <span className="text-muted">Применять к</span>
+          <div className="flex rounded-md bg-bg p-0.5 ring-1 ring-line">
+            {(['self', 'back'] as const).map((target) => <button key={target} type="button" data-fx-target={target} aria-pressed={clip.fxTarget === target} disabled={locked} onMouseDown={(e) => e.preventDefault()} onClick={() => setFxTarget(clip.id, target)} className={cx('h-[22px] rounded px-3 text-[11.5px] transition-colors disabled:opacity-40', clip.fxTarget === target ? 'bg-hover text-fg' : 'text-dim hover:text-fg')}>{target === 'self' ? 'Слою' : 'Фону'}</button>)}
+          </div>
+        </div>
+      )}
       {clip.effects.length > 0 && (
         <div ref={listRef} className="space-y-1.5">
           {clip.effects.map((e) => (

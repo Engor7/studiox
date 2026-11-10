@@ -42,6 +42,7 @@ import { FONTS, fontDef } from '../lib/text'
 import { baseSize, canCut, clipEnd, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
 import { clipDefs, colorToHex, hasImage, hexToColor, isObject, type SectionName } from '../lib/props'
 import { EffectsPanel } from './props/EffectsPanel'
+import { makeBackdrop } from '../lib/effects'
 import { AdjustFields } from './props/AdjustFields'
 import { MaskGlyph, MaskList, MaskTools, MatteRow } from './props/MasksPanel'
 import { canHaveMatte } from '../lib/matte'
@@ -104,6 +105,7 @@ function GroupCard({ clip }: { clip: GroupClip }) {
 }
 
 function ClipInspector({ clip }: { clip: Clip }) {
+  const locked = useEditor((s) => effectiveLocked(s.clips, clip))
   const update = useEditor((s) => s.updateClip)
   const selected = useEditor((s) => s.selection.length)
   // Материал важен, только когда в сцене есть свет
@@ -163,6 +165,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
       {clip.kind === 'shape' && (
         <Section title="Фигура" icon={<Square size={14} />}>
           <PropList clip={clip} section="Фигура" />
+          <button type="button" data-make-backdrop="" disabled={locked} onMouseDown={(e) => e.preventDefault()} onClick={() => makeBackdrop(clip.id)} className="mt-2 flex h-[30px] w-full items-center justify-center gap-1.5 rounded-lg text-[12px] font-medium text-muted ring-1 ring-line transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-40"><Sparkles size={13} />Подложка</button>
         </Section>
       )}
       {canCut(clip) && <CutoutCard clip={clip} />}

@@ -52,7 +52,7 @@ export function FxOverlay({ boxes, k, toProject, view, free }: { boxes: ClipBox[
   }, [active, custom])
   useEffect(() => { drag.current = null }, [edit, active, playing, free, locked])
 
-  const frame = clip && frameOf(clip, boxes, project)
+  const frame = clip && frameOf(clip, boxes, project, true)
   const [start, end] = windowOf.split(':').map(Number)
   if (!active || !clip || !effect || !source || !frame || !view || free || playing || locked || time < start || time >= end) return null
   if (effectDef(effect.type)?.canvas?.center) return <CenterFxOverlay key={effect.id} clip={clip} effect={effect} frame={frame} view={view} k={k} toProject={toProject} time={time} fps={project.fps || 30} />

@@ -181,6 +181,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   const base = clipDefaults(kind)
   const clip = { ...base, ...raw, material: { ...base.material, ...(isObj(raw.material) ? raw.material : null) } } as Clip
   clip.effects = Array.isArray(clip.effects) ? clip.effects.map(reviveEffect) : []
+  clip.fxTarget = clip.fxTarget === 'back' ? 'back' : 'self'
   clip.masks = reviveMasks(clip.masks)
   if (clip.kind === 'adjust') {
     if (!['all', 'below', 'track'].includes(clip.scope)) clip.scope = 'all'
