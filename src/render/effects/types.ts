@@ -61,6 +61,13 @@ export interface FxContext {
    * Объявления `in vec2 vUv; out vec4 o;` и точность уже есть.
    */
   pass(fragment: string, uniforms: Record<string, FxUniform>): FxImage
+  /** Тот же проход в цель заданного размера: таблицы по ячейкам, уменьшенные копии. */
+  passTo(fragment: string, uniforms: Record<string, FxUniform>, width: number, height: number): FxImage
+  /**
+   * Честное среднее пирамидой: половинами 2×2, пока следующая половина не станет меньше width×height. Каждый тексел — точное
+   * среднее своего квадрата, за краем — прозрачно. Дальше среднее по ячейке считается по площади из этого уровня.
+   */
+  boxDown(input: FxImage, width: number, height: number): FxImage
   /**
    * Гауссово размытие: σ в пикселях цели. Любой размер, без ступеней при плавной смене σ.
    * За краем цели чтение прижато к крайнему пикселю; fade — там пусто, край уходит в прозрачность. Нужно цели без запаса вокруг слоя.

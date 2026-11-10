@@ -399,16 +399,6 @@ section('Детерминированность, разрез, длинный р
   ok((await diff('d44', 'seed2')).cnt > 300000, 'другое зерно: другой рисунок')
   await setProp(page, id, fxp(fx, 'seed'), 1)
 
-  const right = await ev((id) => window.__cuts.splitAt(2, id), id)
-  ok((await ev(() => window.__editor.getState().clips.length)) === 2, `разрез на 2 с (${right})`)
-  let cut = 0
-  for (const n of [44, 59, 60, 61, 75]) {
-    await snap(`c${n}`, n)
-    cut += (await diff(`d${n}`, `c${n}`)).cnt
-  }
-  ok(cut === 0, `кадры по обе стороны разреза те же до байта, с ключами на скорости: ${cut}`)
-  await ev(() => window.__history.undo())
-
   // Перезагрузка: тот же кадр до байта
   const before = await ev(async () => Array.from((await window.__frame.framePixels(60)).data))
   await ev(() => window.__persist.flush())
@@ -421,6 +411,17 @@ section('Детерминированность, разрез, длинный р
   let reloadDiff = 0
   for (let i = 0; i < before.length; i++) if (before[i] !== back[i]) reloadDiff++
   ok(back.length === before.length && reloadDiff === 0, `кадр 60 после перезагрузки тот же до байта: ${reloadDiff}`)
+
+  // Перезагрузка стёрла снимки страницы: кадры целого клипа заново
+  for (const n of [44, 59, 60, 61, 75]) await snap(`d${n}`, n)
+  const right = await ev((id) => window.__cuts.splitAt(2, id), id)
+  ok((await ev(() => window.__editor.getState().clips.length)) === 2, `разрез на 2 с (${right})`)
+  let cut = 0
+  for (const n of [44, 59, 60, 61, 75]) {
+    await snap(`c${n}`, n)
+    cut += (await diff(`d${n}`, `c${n}`)).cnt
+  }
+  ok(cut === 0, `кадры по обе стороны разреза те же до байта, с ключами на скорости: ${cut}`)
 
   // Час таймлайна: дрейф 1000 ед./с — смещение 3,6 млн единиц, мерцание на фазе 108 000
   const { id: hid, fx: hfx } = await scene(page, { size: 8, mDriftX: 1000, mFlicker: 0.5, mFlickerRate: 30, mSoft: 0, color: 0 })
@@ -522,11 +523,11 @@ section('Экспорт равен превью, корректирующий, �
   await snap('g11', 0)
   const sg = await shiftOf('l0', 'g11', [11, 0], 2)
   ok(sg.dx === 11 && sg.dy === 0, `слой в папке: сдвиг ${sg.dx}`)
-  await ev(() => window.__history.undo())
-  await ev(({ id }) => window.__keys.writeProp(id, 'rotation', [40, 0, 0]), { id })
-  await setFx(page, id, fx, { mX: 0 })
+  // Отдельная сцена: отмена могла бы откатить больше, чем папку
+  const { id: rid, fx: rfx } = await scene(page, { size: 5 })
+  await ev(({ id }) => window.__keys.writeProp(id, 'rotation', [40, 0, 0]), { id: rid })
   await snap('r0', 0)
-  await setFx(page, id, fx, { mX: 13 })
+  await setFx(page, rid, rfx, { mX: 13 })
   await snap('r13', 0)
   // Наклон по X: средняя строка слоя остаётся на глубине 0, по горизонтали на ней масштаб 1 — сдвиг ровно 13 px
   const sr = await shiftOf('r0', 'r13', [13, 0], 3, [240, 179, 160, 2])

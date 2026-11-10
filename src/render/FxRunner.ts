@@ -213,6 +213,18 @@ uniform sampler2D uInput;
 void main() { o = vec4(1.0 - texture(uInput, vUv).a); }`
 
 /** Маска слоя: премультиплированный цвет умножается на покрытие. */
+/** Половина: каждый тексел — среднее четырёх, за краем — пусто. Нечётная сторона: последний тексел наполовину из пустоты. */
+const HALVE = /* glsl */ `
+uniform sampler2D uInput;
+vec4 at(ivec2 p, ivec2 n) {
+  return p.x < n.x && p.y < n.y ? texelFetch(uInput, p, 0) : vec4(0.0);
+}
+void main() {
+  ivec2 n = textureSize(uInput, 0);
+  ivec2 p = ivec2(gl_FragCoord.xy) * 2;
+  o = (at(p, n) + at(p + ivec2(1, 0), n) + at(p + ivec2(0, 1), n) + at(p + ivec2(1, 1), n)) * 0.25;
+}`
+
 const MASK_APPLY = /* glsl */ `
 uniform sampler2D uInput, uMask;
 void main() { o = texture(uInput, vUv) * texture(uMask, vUv).a; }`
@@ -683,6 +695,20 @@ export class FxRunner {
         const out = this.acquire(base.width, base.height)
         this.draw(fragment, uniforms, out, !!src.frameSource)
         return out
+      },
+      passTo: (fragment, uniforms, width, height) => {
+        const out = this.acquire(width, height)
+        this.draw(fragment, uniforms, out)
+        return out
+      },
+      boxDown: (input, width, height) => {
+        let img = input as Img
+        while (Math.ceil(img.width / 2) >= width && Math.ceil(img.height / 2) >= height && (img.width > 1 || img.height > 1)) {
+          const out = this.acquire(Math.ceil(img.width / 2), Math.ceil(img.height / 2))
+          this.draw(HALVE, { uInput: img }, out)
+          img = out
+        }
+        return img
       },
       blur: (input, sigma, fade) => this.blur(input as Img, sigma, fade),
       grow: (input, radius) => this.grow(input as Img, radius),
