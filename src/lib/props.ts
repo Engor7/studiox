@@ -126,7 +126,9 @@ function fxDef(path: string): PropDef | undefined {
     const m = /^fx:([^:]+):([^.]+)\.(.+)$/.exec(path)
     const def = m && effectDef(m[1])
     const param = def?.params.find((p) => p.key === m![3])
-    d = def && param ? { path, label: param.label, section: 'Эффекты', type: param.type, min: param.min, max: param.max, step: param.step, digits: param.digits, unit: param.unit, def: param.def, fx: { id: m![2], type: m![1], name: def.name }, options: param.options, group: param.group, closed: param.closed, when: param.when } : null
+    // Без шага поле берёт 1: у процентов это сразу 100 процентных пунктов на пиксель.
+    const step = param?.step ?? (param?.type === 'percent' ? 0.005 : undefined)
+    d = def && param ? { path, label: param.label, section: 'Эффекты', type: param.type, min: param.min, max: param.max, step, digits: param.digits, unit: param.unit, def: param.def, fx: { id: m![2], type: m![1], name: def.name }, options: param.options, group: param.group, closed: param.closed, when: param.when } : null
     fxDefs.set(path, d)
   }
   return d ?? undefined

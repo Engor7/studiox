@@ -77,9 +77,14 @@ export const radialBlur: EffectDef = {
   name: 'Радиальное размытие',
   category: 'Размытие',
   canvas: { center: { x: 'cx', y: 'cy', r: 'clear' } },
+  presets: [
+    { label: 'Лучи', values: { zoom: 0.3, spin: 0 } },
+    { label: 'По кругу', values: { zoom: 0, spin: 60 } },
+    { label: 'Спираль', values: { zoom: 0.3, spin: 30 } },
+  ],
   params: [
     { key: 'zoom', label: 'Лучи', type: 'percent', min: 0, max: 1, def: 0.3 },
-    { key: 'spin', label: 'Вращение', type: 'angle', min: -180, max: 180, def: 0 },
+    { key: 'spin', label: 'Вращение', type: 'angle', min: -360, max: 360, step: 0.5, def: 0 },
     { key: 'cx', label: 'Центр X', type: 'percent', min: -1, max: 2, def: 0.5 },
     { key: 'cy', label: 'Центр Y', type: 'percent', min: -1, max: 2, def: 0.5 },
     { key: 'dir', label: 'Направление', type: 'select', min: 0, max: 2, def: 0, options: [{ value: 0, label: 'В обе стороны' }, { value: 1, label: 'Наружу' }, { value: 2, label: 'Внутрь' }] },
@@ -96,7 +101,9 @@ export const radialBlur: EffectDef = {
   pad(v, box) {
     if (v.repeat >= 0.5 || (!v.zoom && !v.spin)) return 0
     const r = Math.hypot(Math.max(v.cx, 1 - v.cx) * box.width, Math.max(v.cy, 1 - v.cy) * box.height)
-    return r * ((1 + v.zoom) * Math.exp(v.zoom * v.chroma * 0.15) - 1 + 2 * Math.sin(Math.abs(v.spin) * Math.PI / 360)) + 2
+    // Полный круг проходит и через противоположную точку, хотя концы дуги совпадают.
+    const arc = Math.min(Math.PI, Math.abs(v.spin) * Math.PI / 180)
+    return r * ((1 + v.zoom) * Math.exp(v.zoom * v.chroma * 0.15) - 1 + 2 * Math.sin(arc / 2)) + 2
   },
   render(ctx, input, v) {
     if (!v.zoom && !v.spin && !v.glow) return input
