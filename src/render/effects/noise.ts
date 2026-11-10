@@ -2,14 +2,15 @@
 /// Случайность только от целочисленного хэша ячейки, номера смены, зерна и октавы: кадр не зависит от того, как к нему пришли.
 import { BLEND_MODES, type BlendMode } from '../../lib/types'
 import { BLEND_GLSL } from '../blendGlsl'
-import type { EffectDef, EffectParam, FxContext, FxValues } from './types'
+import { MOTION_GLSL, MOTION_PARAMS, motionAnimated, motionOffset, motionUniforms } from './motion'
+import { HASH_GLSL } from './noiseGlsl'
+import type { EffectDef, EffectParam, FxValues } from './types'
 import { VIGNETTE_GLSL, VIGNETTE_PARAMS, vignetteOn, vignetteUniforms } from './vignette'
 
 const OCTAVES = 5
 
 const FRAGMENT = /* glsl */ `
-// Без этого целые в шейдере — средней точности, а хэшу нужны все 32 бита
-precision highp int;
+${HASH_GLSL}
 uniform sampler2D uInput;
 uniform vec4 uRect;
 uniform float uPx, uAmount, uSize, uSoft, uDetail, uDensity, uShadows, uLights, uShift;
@@ -20,42 +21,40 @@ uniform vec3 uC1, uC2;
 uniform bool uVignette, uTall;
 ${BLEND_GLSL}
 ${VIGNETTE_GLSL}
-// PCG: целые числа одинаковы на любой видеокарте, хэш через sin на Metal даёт узоры
-uvec3 pcg(uvec3 v) {
-  v = v * 1664525u + 1013904223u;
-  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
-  v ^= v >> 16u;
-  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
-  return v;
-}
-// Ячейка: случайный цвет и «живая ли». Цвет умножен на покрытие, чтобы пустые соседи не подмешивали свой
-vec4 cell(int along, int row, uvec3 salt) {
+${MOTION_GLSL}
+// Ячейка: случайный цвет и «живая ли». Цвет умножен на покрытие, чтобы пустые соседи не подмешивали свой.
+// Номер ячейки — с учётом движения рисунка: along и row уже сложены со смещением в целых
+vec4 cell(int along, int row, uvec3 salt, uint level) {
   ivec2 c = uTall ? ivec2(row, along) : ivec2(along, row);
   vec3 v = vec3(pcg(uvec3(uint(c.x), uint(c.y), salt.x))) / 4294967296.0;
   float alive = uDensity >= 1.0 || float(pcg(uvec3(uint(c.x), uint(c.y), salt.y)).x) / 4294967296.0 < uDensity ? 1.0 : 0.0;
+  // Мерцание: рисунок тот же, разброс ячейки живёт своей фазой. Множитель в среднем 1, поэтому средняя сила шума не меняется
+  if (uMFlicker > 0.0) v = clamp(0.5 + (v - 0.5) * mix(1.0, 2.0 * cellFlicker(c, level), uMFlicker), 0.0, 1.0);
   return vec4(v * alive, alive);
 }
 float ease(float f) {
   return f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
 }
 // Ряд ячеек вдоль вытягивания. У каждого ряда свой сдвиг: иначе штрихи начинаются и кончаются на общих линиях, и видна сетка
-vec4 line(float x, int row, uvec3 salt) {
-  if (uShift > 0.0) x += uShift * float(pcg(uvec3(uint(row), salt.z, 2654435769u)).x) / 4294967296.0;
-  vec4 hard = cell(int(floor(x)), row, salt);
+// x и row — от остатка смещения, base — его целая часть
+vec4 line(float x, int row, ivec2 base, uvec3 salt, uint level) {
+  int r = row + base.y;
+  if (uShift > 0.0) x += uShift * float(pcg(uvec3(uint(r), salt.z, 2654435769u)).x) / 4294967296.0;
+  vec4 hard = cell(int(floor(x)) + base.x, r, salt, level);
   if (uSoft <= 0.0) return hard;
   // Значения стоят в серединах ячеек: при любой мягкости пятно остаётся на месте своей крупинки
   float h = x - 0.5;
-  int i = int(floor(h));
-  return mix(hard, mix(cell(i, row, salt), cell(i + 1, row, salt), ease(h - floor(h))), uSoft);
+  int i = int(floor(h)) + base.x;
+  return mix(hard, mix(cell(i, r, salt, level), cell(i + 1, r, salt, level), ease(h - floor(h))), uSoft);
 }
-vec4 octave(vec2 g, uvec3 salt) {
-  if (uTall) g = g.yx;
+vec4 octave(vec2 g, ivec2 base, uvec3 salt, uint level) {
+  if (uTall) { g = g.yx; base = base.yx; }
   int row = int(floor(g.y));
-  if (uSoft <= 0.0) return line(g.x, row, salt);
+  if (uSoft <= 0.0) return line(g.x, row, base, salt, level);
   float h = g.y - 0.5;
   int j = int(floor(h));
-  vec4 a = line(g.x, j, salt);
-  vec4 b = line(g.x, j + 1, salt);
+  vec4 a = line(g.x, j, base, salt, level);
+  vec4 b = line(g.x, j + 1, base, salt, level);
   return mix(row == j ? a : b, mix(a, b, ease(h - floor(h))), uSoft);
 }
 void main() {
@@ -69,7 +68,7 @@ void main() {
   for (int k = 0; k < ${OCTAVES}; k++) {
     float w = clamp(uDetail - float(k), 0.0, 1.0) / scale;
     if (w <= 0.0) break;
-    vec4 n = octave(q * scale, pcg(uvec3(uTick, uSeed, uint(k))));
+    vec4 n = octave(q * scale - motionFrac(k), -motionBase(k), pcg(uvec3(uTick, uSeed, uint(k))), uint(k));
     // Ячейка мельче пикселя цели: в пиксель попало бы несколько ячеек, и разброс их среднего меньше в корень из их числа.
     // Иначе уменьшенное превью зернистее экспорта. У вытянутой ячейки стороны разные, считаются отдельно
     vec2 side = min(vec2(1.0), uSize * uPx / (uStretch * scale));
@@ -111,7 +110,7 @@ const PARAMS: EffectParam[] = [
   { key: 'color', label: 'Цвет', type: 'select', min: 0, max: 3, def: 0, options: [{ value: 0, label: 'Серый' }, { value: 1, label: 'Цветной' }, { value: 2, label: 'Один цвет' }, { value: 3, label: 'Два цвета' }] },
   { key: 'c1', label: 'Цвет 1', type: 'color', def: [1, 1, 1, 1], when: (v) => v.color >= 1.5 },
   { key: 'c2', label: 'Цвет 2', type: 'color', def: [0, 0, 0, 1], when: (v) => v.color >= 2.5 },
-  { key: 'speed', label: 'Смена в секунду', type: 'number', min: 0, max: 60, step: 1, digits: 1, def: 24 },
+  { key: 'speed', label: 'Смена в секунду', type: 'number', min: 0, max: 60, step: 1, digits: 1, def: 24, rate: true },
   { key: 'seed', label: 'Зерно', type: 'number', min: 0, max: 9999, step: 1, digits: 0, def: 1 },
   { key: 'detail', label: 'Детализация', type: 'number', min: 1, max: OCTAVES, step: 1, digits: 0, def: 1, ...form },
   { key: 'density', label: 'Плотность', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1, ...form },
@@ -120,6 +119,7 @@ const PARAMS: EffectParam[] = [
   { key: 'shadows', label: 'В тенях', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1, ...where },
   { key: 'lights', label: 'В светах', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1, ...where },
   ...VIGNETTE_PARAMS,
+  ...MOTION_PARAMS,
 ]
 
 const PRESETS: EffectDef['presets'] = [
@@ -131,8 +131,8 @@ const PRESETS: EffectDef['presets'] = [
   { label: 'Цветной', values: { amount: 0.5, size: 2, color: 1 } },
 ]
 
-/** Номер смены рисунка. Запас 1e-6 — чтобы кадр, стоящий ровно на смене, не остался в прошлой из-за округления деления. */
-const tick = (ctx: FxContext, v: FxValues) => Math.floor(ctx.time * v.speed + 1e-6)
+/** Номер смены рисунка — по накопленной фазе скорости. Запас 1e-6 — чтобы кадр, стоящий ровно на смене, не остался в прошлой из-за округления деления. */
+const tick = (v: FxValues) => Math.floor(v.speedPhase + 1e-6)
 
 export const noise: EffectDef = {
   type: 'noise',
@@ -141,11 +141,14 @@ export const noise: EffectDef = {
   canvas: { vignette: true },
   params: PARAMS,
   presets: PRESETS,
-  animated: (v) => v.amount > 0 && v.speed > 0,
+  animated: (v) => v.amount > 0 && (v.speed > 0 || motionAnimated(v)),
   render(ctx, input, v) {
     if (v.amount <= 0) return input
     const a = (v.angle * Math.PI) / 180
     const k = 2 ** (v.stretch * 3)
+    // Смещение — в ячейки той же сетки, что в шейдере: поворот, вытягивание, размер
+    const [ox, oy] = motionOffset(v)
+    const cells: [number, number] = [((ox * Math.cos(a) + oy * Math.sin(a)) / k) / v.size, ((-ox * Math.sin(a) + oy * Math.cos(a)) * k) / v.size]
     return ctx.pass(FRAGMENT, {
       uInput: input,
       uRect: ctx.rect,
@@ -165,13 +168,14 @@ export const noise: EffectDef = {
       uShift: Math.min(1, Math.abs(v.stretch) * 4),
       uMode: Math.round(v.blend),
       uColor: Math.round(v.color),
-      uTick: tick(ctx, v),
+      uTick: tick(v),
       uSeed: Math.floor(v.seed),
       uC1: [v.c1[0], v.c1[1], v.c1[2]],
       uC2: [v.c2[0], v.c2[1], v.c2[2]],
       uVignette: vignetteOn(v),
       // Выключенной виньетке поле произвольного контура не нужно
       ...vignetteUniforms(ctx, vignetteOn(v) ? v : Object.assign({}, v, { vShape: 0 }), input),
+      ...motionUniforms(v, cells),
     })
   },
 }

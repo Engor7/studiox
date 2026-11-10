@@ -11,6 +11,7 @@ import { ContextMenu, effectMenu, type MenuItem } from '../timeline/menus'
 import { SubGroup, cx } from '../ui/controls'
 import { FX_BODY } from './ColorCards'
 import { MaskGlyph, MaskList, MaskTools } from './MasksPanel'
+import { MotionPresets } from './MotionPresets'
 import { PropLine, usePropValue } from './PropControls'
 
 function Tool({ title, onClick, children }: { title: string; onClick: () => void; children: React.ReactNode }) {
@@ -141,6 +142,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
               part.group ? (
                 <SubGroup key={part.group} title={part.group} defaultOpen={!part.defs[0].closed || part.defs.some((d) => isChanged(clip, d))}>
                   {part.group === 'Форма виньетки' && <VignetteLink clip={clip} effect={effect} />}
+                  {part.group === 'Движение' && <MotionPresets clip={clip} effect={effect} />}
                   <ParamRows clip={clip} defs={part.defs} />
                 </SubGroup>
               ) : (

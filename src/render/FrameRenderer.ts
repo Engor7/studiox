@@ -8,6 +8,7 @@ import * as THREE from 'three'
 import { Renderer } from '../gl/Renderer'
 import { Target, createImageTexture, formats } from '../gl/core'
 import { colorAt, numAt, valueAt, vecAt } from '../lib/anim'
+import { phaseAt } from '../lib/fxClock'
 import { adjustTrack, canAdjust } from '../lib/adjustScope'
 import { maskSteps } from '../lib/layerMasks'
 import { masks } from '../lib/masks'
@@ -743,6 +744,12 @@ export class FrameRenderer {
         if (typeof v === 'number') values[key] = Math.min(d.max ?? Infinity, Math.max(d.min ?? -Infinity, v))
         else values[key] = d.type === 'color' ? (v as number[]).map((x) => Math.min(1, Math.max(0, x))) : v
       }
+      // Фаза скорости, которая сейчас не действует (частота дрожания без дрожания), — ноль: иначе подпись кэша менялась бы каждый кадр
+      def.params.forEach((p, i) => {
+        if (!p.rate) return
+        const d = effectDefs(e.type, e.id)[i]
+        values[`${p.key}Phase`] = p.when && !p.when(values as FxValues) ? 0 : phaseAt(c, d.path, time, fps, d.def as number, d.min, d.max)
+      })
       const masks = maskSteps(c, e.masks, time, fps)
       return [masks.length ? { def, values: values as FxValues, data: e.data, masks } : { def, values: values as FxValues, data: e.data }]
     })
