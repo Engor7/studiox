@@ -8,6 +8,7 @@ import * as THREE from 'three'
 import { Renderer } from '../gl/Renderer'
 import { Target, createImageTexture, formats } from '../gl/core'
 import { colorAt, numAt, valueAt, vecAt } from '../lib/anim'
+import { adjustTrack, canAdjust } from '../lib/adjustScope'
 import { maskSteps } from '../lib/layerMasks'
 import { masks } from '../lib/masks'
 import { baseSize, canCut, type ClipBox } from '../lib/project'
@@ -950,6 +951,25 @@ export class FrameRenderer {
         this.space.release(rt)
       }
       const walk = (list: FrameNode[]) => {
+        const scoped = new Map<FrameNode, FrameNode[]>()
+        if (!editing) for (const a of list) {
+          if (a.clip.kind !== 'adjust' || a.clip.scope === 'all' || a.tf.opacity <= 0.001) continue
+          if (!this.fxSteps(a.clip, sc.time, fps).length && a.clip.blend === 'normal') continue
+          const track = adjustTrack(sc.clips, a.clip)
+          const node = list.find((n) => n.clip.track === track && canAdjust(n.clip))
+          if (node) scoped.set(node, [...(scoped.get(node) ?? []), a])
+        }
+        const applyScoped = (n: FrameNode, input: THREE.WebGLRenderTarget) => {
+          let up = input
+          for (const a of scoped.get(n) ?? []) {
+            const matte = matteOf(a)
+            if (matte === null) continue
+            const steps = this.fxSteps(a.clip, sc.time, fps)
+            const tex = steps.length ? this.fx.run(a.clip.id, `${this.stats.frames}:${batchId}`, steps, { tex: up.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false, frameSource: true, space: this.frameSpace(sc, W) }, 1, kx, 0, { width: W, height: H }).tex : up.texture
+            up = this.blendOnto(up, tex, a.clip.blend, a.tf.opacity, { replace: true, mask: this.frameMask(a, sc, W, H), matte })
+          }
+          return up
+        }
         for (const n of list) {
           // Слой «Маска» в кадре не виден никогда, источник маски по слою — пока маска действует. Рамка и попадание остаются
           if (n.clip.kind === 'mask' || matteUse?.sources.has(n.clip.track)) {
@@ -957,7 +977,7 @@ export class FrameRenderer {
             continue
           }
           if (n.children) {
-            if (!n.isolate) {
+            if (!n.isolate && !scoped.has(n)) {
               walk(n.children)
               continue
             }
@@ -974,6 +994,17 @@ export class FrameRenderer {
             const steps = this.fxSteps(n.clip, sc.time, fps).map((s) => (editing && s.masks ? { ...s, masks: undefined } : s))
             // Содержимое рисовалось только что: кэш здесь ни к чему
             const tex = steps.length ? this.fx.run(`${n.clip.id}:group`, `${this.stats.frames}:${batchId}`, steps, { tex: rt.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false, space: this.frameSpace(sc, W) }, 1, Math.max(...this.axisScale(n, kx, ky)), 0, { width: W, height: H }).tex : rt.texture
+            if (scoped.has(n)) {
+              // Собственные эффекты, маски и непрозрачность папки входят во вход коррекции
+              const up = this.acquire()
+              this.clear(up)
+              const mask = this.frameMask(n, sc, W, H)
+              const masked = this.blendOnto(up, tex, 'normal', n.tf.opacity, { mask, matte: groupMatte })
+              const out = applyScoped(n, masked)
+              target = this.blendOnto(target, out.texture, n.clip.blend, 1)
+              this.freeTargets.push(rt, out)
+              continue
+            }
             const mask = editing ? null : this.frameMask(n, sc, W, H)
             if (n.clip.blend === 'normal' && !mask && !groupMatte) this.drawQuad(target, { tex, x0: 0, y0: 0, x1: W, y1: H }, n.tf.opacity)
             else target = this.blendOnto(target, tex, n.clip.blend, n.tf.opacity, { mask, matte: groupMatte })
@@ -982,7 +1013,7 @@ export class FrameRenderer {
           }
           if (n.clip.kind === 'adjust') {
             // В свободном виде кадра нет: действовать не на что
-            if (editing || n.tf.opacity <= 0.001) continue
+            if (editing || n.tf.opacity <= 0.001 || n.clip.scope !== 'all') continue
             const steps = this.fxSteps(n.clip, sc.time, fps)
             // Без эффектов режим наложения работает с самим кадром: «Экран» осветляет, «Умножение» затемняет
             if (!steps.length && n.clip.blend === 'normal') continue
@@ -999,7 +1030,7 @@ export class FrameRenderer {
           const visible = d.tex && (n.tf.opacity > 0.001 || plan)
           const matte = visible ? matteOf(n) : undefined
           // Режиму и маске по слою нужен готовый фон: слой выходит из общей сцены и рисуется один
-          const blended = visible && matte !== null && (n.clip.blend !== 'normal' || !!matte)
+          const blended = visible && matte !== null && (n.clip.blend !== 'normal' || !!matte || scoped.has(n))
           if (blended) flush()
           batches.set(n, batchId)
           if (!visible || matte === null) continue
@@ -1009,6 +1040,32 @@ export class FrameRenderer {
             continue
           }
           const rt = this.space.render([item], spaceCtx(false))
+          if (scoped.has(n)) {
+            const blank = this.acquire()
+            this.clear(blank)
+            // texelFetch переворачивает без лишнего пересэмплирования сглаженного края
+            const up = this.blendOnto(blank, rt.texture, 'normal', 1, { flip: true })
+            this.space.release(rt)
+            let masked = up
+            if (matte) {
+              const blank = this.acquire()
+              this.clear(blank)
+              masked = this.blendOnto(blank, up.texture, 'normal', 1, { matte })
+              this.freeTargets.push(up)
+            }
+            const out = applyScoped(n, masked)
+            if (n.clip.blend === 'normal') {
+              const blank = this.acquire()
+              this.clear(blank)
+              const flipped = this.blendOnto(blank, out.texture, 'normal', 1, { flip: true })
+              // Та же геометрия вывода, что у обычной сцены: направление прямоугольника меняет округление покрытия края
+              this.drawQuad(target, { tex: flipped.texture, x0: 0, y0: H, x1: W, y1: 0 }, 1)
+              this.freeTargets.push(flipped)
+            } else target = this.blendOnto(target, out.texture, n.clip.blend, 1)
+            this.freeTargets.push(out)
+            batchId++
+            continue
+          }
           // Цель сцены — снизу вверх. Непрозрачность уже в картинке: смаз считает её сам
           target = this.blendOnto(target, rt.texture, n.clip.blend, 1, { flip: true, matte })
           this.space.release(rt)

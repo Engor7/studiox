@@ -13,6 +13,7 @@ import { EPS, fits, neighbors, normalize, siblingRows, toNewTrack, trackIds, tra
 import { frameStart, snapToFrame } from './timecode'
 import { sanitizeLinks } from './transform'
 import { remapMattes } from './matte'
+import { remapAdjustScopes } from './adjustScope'
 import {
   clearClipboardMasks,
   commitClip,
@@ -177,7 +178,7 @@ export function canJoin(a: Clip, b: Clip) {
   if (a.kind === 'shape' && b.kind === 'shape') return a.color === b.color && a.name === b.name
   if (a.kind === 'group' && b.kind === 'group') return a.color === b.color && a.name === b.name
   if (a.kind === 'light' && b.kind === 'light') return a.color === b.color && a.name === b.name && a.lightType === b.lightType
-  if (a.kind === 'adjust' && b.kind === 'adjust') return a.color === b.color && a.name === b.name
+  if (a.kind === 'adjust' && b.kind === 'adjust') return a.color === b.color && a.name === b.name && a.scope === b.scope && a.scopeTrack === b.scopeTrack && a.area === b.area
   if (a.kind === 'mask' && b.kind === 'mask') return a.color === b.color && a.name === b.name
   return false
 }
@@ -625,7 +626,7 @@ export function paste(insert = false, at?: { t: number; track: string }) {
   if (pasted.length) {
     const added = new Set(copies.values())
     const clips = st().clips.map((c) => added.has(c.id) && c.link && copies.has(c.link) ? { ...c, link: copies.get(c.link)! } : c)
-    useEditor.setState({ clips: remapMattes(sanitizeLinks(clips), copies), selection: pasted, keySelection: new Set() })
+    useEditor.setState({ clips: remapAdjustScopes(remapMattes(sanitizeLinks(clips), copies), copies), selection: pasted, keySelection: new Set() })
     // Внутри группы копия растит группу
     useEditor.setState((s) => {
       let out = s.clips

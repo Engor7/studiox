@@ -11,6 +11,7 @@ import { waveforms } from './waveform'
 import { cloneTree, detachRemoved } from './groups'
 import { sanitizeLinks } from './transform'
 import { remapMattes } from './matte'
+import { remapAdjustScopes } from './adjustScope'
 import { normalize, siblingRows } from './tracks'
 import { childLimits, effectiveLocked, growParents, withDescendants } from './tree'
 import { frameStart, renderTime } from './timecode'
@@ -209,7 +210,7 @@ export function duplicateClips(ids = st().selection): string[] {
   const selected = roots.flatMap((c) => duplicateClip(c.id, true, copies) ?? [])
   const added = new Set(copies.values())
   const clips = st().clips.map((c) => added.has(c.id) && c.link && copies.has(c.link) ? { ...c, link: copies.get(c.link)! } : c)
-  useEditor.setState({ clips: remapMattes(sanitizeLinks(clips), copies), selection: selected, keySelection: new Set() })
+  useEditor.setState({ clips: remapAdjustScopes(remapMattes(sanitizeLinks(clips), copies), copies), selection: selected, keySelection: new Set() })
   return selected
 }
 

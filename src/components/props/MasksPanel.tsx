@@ -175,7 +175,7 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
 
 /** Список масок слоя или эффекта. Порядок сверху вниз — порядок сложения. */
 export function MaskList({ clip, effectId = null }: { clip: Clip; effectId?: string | null }) {
-  const list = (effectId ? clip.effects.find((e) => e.id === effectId)?.masks : clip.masks) ?? EMPTY
+  const list = ((effectId ? clip.effects.find((e) => e.id === effectId)?.masks : clip.masks) ?? EMPTY).filter((m) => !m.area)
   const [held, setHeld] = useState<string | null>(null)
   const ref = useRef<HTMLDivElement>(null)
 

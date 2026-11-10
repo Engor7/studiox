@@ -2,6 +2,7 @@
 import { useEffect, useRef, useSyncExternalStore, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
 import { AudioLines, Contrast, FolderOpen, Lightbulb, Lock, Scissors, Square, VolumeX } from 'lucide-react'
 import { useEditor } from '../../store/editor'
+import { adjustLabel } from '../../lib/adjustScope'
 import { clampToWindow, evalProp, visibleKeys } from '../../lib/anim'
 import { filmstrip } from '../../lib/filmstrip'
 import { frameAt } from '../../lib/frames'
@@ -94,6 +95,7 @@ export function ClipBlock({
   onTip: (text: string | null, x: number, y: number) => void
 }) {
   const color = KIND_COLOR[c.kind]
+  const scope = useEditor((s) => c.kind === 'adjust' && c.scope !== 'all' ? adjustLabel(s.clips, c) : null)
   const applied = canCut(c) && c.cutout?.applied
   const locked = c.locked
   const handle = Math.max(3, Math.min(8, width / 4))
@@ -147,6 +149,7 @@ export function ClipBlock({
           {c.kind === 'shape' && <Square size={10} className="shrink-0" style={{ color }} />}
           {c.kind === 'adjust' && <Contrast size={10} className="shrink-0" style={{ color }} />}
           <span className="truncate">{clipLabel(c)}</span>
+          {scope && <span data-adjust-target="" className="max-w-[65%] shrink-0 truncate text-[9.5px] text-fg/55">→ {scope}</span>}
           {asset?.kind === 'missing' && <span className="shrink-0 text-warn" title={`Файл «${asset.name}» не найден`}>· файл не найден</span>}
         </span>
       </div>

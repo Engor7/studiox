@@ -42,6 +42,7 @@ import { FONTS, fontDef } from '../lib/text'
 import { baseSize, canCut, clipEnd, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
 import { clipDefs, colorToHex, hasImage, hexToColor, isObject, type SectionName } from '../lib/props'
 import { EffectsPanel } from './props/EffectsPanel'
+import { AdjustFields } from './props/AdjustFields'
 import { MaskGlyph, MaskList, MaskTools, MatteRow } from './props/MasksPanel'
 import { canHaveMatte } from '../lib/matte'
 import { evalProp, editFrame } from '../lib/anim'
@@ -183,7 +184,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
       {clip.kind === 'adjust' && (
         <Section title="Наложение" icon={<Blend size={14} />}>
           <PropList clip={clip} section="Наложение" />
-          <p className="text-[10.5px] leading-snug text-dim">Эффекты этого слоя действуют на всё, что под ним. В свободном виде не применяются.</p>
+          <AdjustFields clip={clip} />
         </Section>
       )}
       {clip.kind === 'mask' && masks}

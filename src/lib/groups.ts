@@ -133,7 +133,7 @@ export function cloneTree(all: Clip[], root: Clip, opts: { start?: number; track
     out.push(copy)
     pool.push(copy)
   }
-  return { clips: out, ids }
+  return { clips: out.map((c) => c.kind === 'adjust' && c.scopeTrack && tracks.has(c.scopeTrack) ? { ...c, scopeTrack: tracks.get(c.scopeTrack)! } : c), ids }
 }
 
 // ---------------- собрать и разобрать ----------------
@@ -327,7 +327,13 @@ export function groupSelection(): string | null {
   const withG = [...s.clips, group]
   const moved = new Map<string, Clip>()
   for (const c of tops) moved.set(c.id, withParent(withG, c, group.id, newTrack(c.track), t))
-  const mapped = withG.map((c) => moved.get(c.id) ?? c)
+  const mapped = withG.map((c) => {
+    const next = moved.get(c.id) ?? c
+    if (next.kind !== 'adjust' || next.scope !== 'track' || !next.scopeTrack || !trackOf.has(next.scopeTrack)) return next
+    // Внутри новой папки следуем за строкой; снаружи — за целиком перенесённой строкой к папке
+    if (moved.has(c.id)) return { ...next, scopeTrack: trackOf.get(next.scopeTrack)! }
+    return s.clips.filter((x) => x.track === next.scopeTrack).every((x) => set.has(x.id)) && c.parent === parent ? { ...next, scopeTrack: groupTrack } : next
+  })
   // Порядок строк верхнего уровня: группа — там, где была строка верхнего объекта
   const sibs = siblingRows(s.clips, top.track).map((r) => r.id)
   const rank = sibs.flatMap((id) => (id === top.track ? [id, groupTrack] : [id]))
@@ -372,6 +378,11 @@ export function reparentClips(ids: string[], parent: string | null | ((c: Clip) 
     if (!moving.has(c.id)) return c
     const p = parentOf(c), track = tracks.get(c.track)!
     return p === c.parent ? { ...c, track } : withParent(s.clips, c, p, track, t)
+  })
+  out = out.map((c) => {
+    if (c.kind !== 'adjust' || !moving.has(c.id) || !c.scopeTrack || !tracks.has(c.scopeTrack)) return c
+    const target = out.find((x) => x.track === tracks.get(c.scopeTrack!) && x.parent === c.parent)
+    return target ? { ...c, scopeTrack: target.track } : c
   })
   if (out.some((c) => canTransform(c) && !canLink(out, c, c.link ? out.find((p) => p.id === c.link) ?? null : null))) return false
   for (const c of tops) if (c.kind === 'group') out = rehome(out, c.id)

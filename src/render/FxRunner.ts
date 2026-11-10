@@ -36,6 +36,11 @@ void main() {
   o = c * cov.x * cov.y;
 }`
 
+/** Готовый кадр уже сглажен. Повторное покрытие SOURCE подъедает его край даже при нейтральном эффекте. */
+const FRAME_SOURCE = /* glsl */ `
+uniform sampler2D uTex;
+void main() { o = texelFetch(uTex, ivec2(gl_FragCoord.xy), 0); }`
+
 /** Обрезка слоя: первый шаг цепочки. Край сглажен покрытием, как в SOURCE. uCrop — x0, y0, x1, y1 в долях цели. */
 const CROP = /* glsl */ `
 uniform sampler2D uInput;
@@ -265,6 +270,8 @@ export interface FxSource {
   x1: number
   y1: number
   opaque: boolean
+  /** Уже собранная картинка размера frame: скопировать пиксели без нового сглаживания границы */
+  frameSource?: boolean
   /** Рамка самого слоя, если она не совпадает с картинкой: у текста и фигуры картинка шире на обводку */
   box?: { x0: number; y0: number; x1: number; y1: number }
   /** Обрезка: что оставить, в единицах слоя */
@@ -358,7 +365,13 @@ export class FxRunner {
     return m
   }
 
-  private draw(fragment: string, uniforms: Record<string, FxUniform | THREE.Texture>, out: Img) {
+  private draw(fragment: string, uniforms: Record<string, FxUniform | THREE.Texture>, out: Img, roundHalf = false) {
+    // Metal пишет в RGBA16F с округлением к нулю: даже 1 − 0.00001 превращается в 0.99951.
+    // Явное округление к ближайшему half сохраняет нейтральность готового кадра и не зависит от силы эффекта
+    if (roundHalf) fragment = `#define main effectMain\n${fragment}\n#undef main\nvoid main() {
+      effectMain();
+      o = vec4(unpackHalf2x16(packHalf2x16(o.rg)), unpackHalf2x16(packHalf2x16(o.ba)));
+    }`
     const m = this.material(fragment, uniforms as Record<string, FxUniform>)
     for (const k in uniforms) {
       const v = uniforms[k]
@@ -636,7 +649,8 @@ export class FxRunner {
     const fx = (v: number) => (v - x0) / (x1 - x0)
     const fy = (v: number) => (v - y0) / (y1 - y0)
     let first = this.acquire(w, h)
-    this.draw(SOURCE, { uTex: src.tex, uRect: [fx(src.x0), fy(src.y0), (src.x1 - src.x0) / (x1 - x0), (src.y1 - src.y0) / (y1 - y0)], uOpaque: src.opaque }, first)
+    if (frame && src.frameSource) this.draw(FRAME_SOURCE, { uTex: src.tex }, first)
+    else this.draw(SOURCE, { uTex: src.tex, uRect: [fx(src.x0), fy(src.y0), (src.x1 - src.x0) / (x1 - x0), (src.y1 - src.y0) / (y1 - y0)], uOpaque: src.opaque }, first)
     if (src.crop) {
       const cropped = this.acquire(w, h)
       this.draw(CROP, { uInput: first, uCrop: [fx(src.crop[0]), fy(src.crop[1]), fx(src.crop[2]), fy(src.crop[3])] }, cropped)
@@ -659,7 +673,7 @@ export class FxRunner {
       pass: (fragment, uniforms) => {
         const base = Object.values(uniforms).find((v): v is Img => v instanceof Img) ?? first
         const out = this.acquire(base.width, base.height)
-        this.draw(fragment, uniforms, out)
+        this.draw(fragment, uniforms, out, !!src.frameSource)
         return out
       },
       blur: (input, sigma, fade) => this.blur(input as Img, sigma, fade),

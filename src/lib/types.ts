@@ -196,6 +196,8 @@ export interface LayerMask {
   enabled: boolean
   /** Контур замкнут. Пока перо рисует, он открыт и не действует, как в AE */
   closed?: boolean
+  /** Собственная область корректирующего: в инспекторе заменяется тумблером */
+  area?: boolean
 }
 
 export interface LayerMaterial {
@@ -326,6 +328,9 @@ export interface GroupClip extends ClipCommon {
 /** Корректирующий слой: своей картинки и трансформа нет, его эффекты действуют на всё, что под ним. */
 export interface AdjustClip extends ClipCommon {
   kind: 'adjust'
+  scope: 'all' | 'below' | 'track'
+  scopeTrack: string | null
+  area: boolean
 }
 
 /** Слой «Маска»: в кадре не виден, его картинка — белый прямоугольник размером с кадр, ограниченный его масками. Источник маски по слою. */

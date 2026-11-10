@@ -931,6 +931,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         <FxOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} free={free} />
         {viewInfo && <SceneOverlay view={viewInfo} k={k} width={stage.w} height={stage.h} toProject={toProject} pass={stagePass} />}
         {/* Выбранная маска — поверх значков слоя: её ручки внутри рамки */}
+        <MaskOverlay area boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} free={free} />
         <MaskOutlines boxes={boxes} k={k} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} free={free} />
         <MaskOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} free={free} />
         {/* Со стороны — стрелки и кольца */}

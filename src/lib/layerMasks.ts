@@ -42,7 +42,8 @@ export const pathReady = (m: LayerMask, v: PathValue) => !!m.closed && pointCoun
 export function maskSteps(c: Clip, list: LayerMask[] | undefined, t: number, fps: number): MaskStep[] {
   if (!list?.length) return []
   const out: MaskStep[] = []
-  for (const m of list) {
+  // Своя область ограничивает итог всех обычных масок, в том числе добавленных позже неё
+  for (const m of [...list.filter((m) => !m.area), ...list.filter((m) => m.area)]) {
     if (!m.enabled) continue
     const at = <V extends Value>(key: string) => valueAt<V>(c, maskPath(m.id, key), t, fps, maskDefault(key) as V)
     const path = m.kind === 'path' ? at<PathValue>('path') : undefined
@@ -53,7 +54,7 @@ export function maskSteps(c: Clip, list: LayerMask[] | undefined, t: number, fps
     out.push({
       id: m.id,
       kind: m.kind,
-      mode: m.mode,
+      mode: m.area ? 'intersect' : m.mode,
       invert: m.invert,
       center: [center[0], center[1]],
       half,

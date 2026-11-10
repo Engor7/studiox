@@ -10,6 +10,19 @@ import type { Clip, LayerMask, MaskKind, MatteFrom, PathValue } from './types'
 const patch = (id: string, fn: (c: Clip) => Clip) =>
   useEditor.setState((s) => ({ clips: s.clips.map((c) => (c.id === id && !effectiveLocked(s.clips, c) ? fn(c) : c)) }))
 
+/** Выключенная область хранит свои числа и ключи, повторное включение возвращает их. */
+export function setAdjustArea(clipId: string, enabled: boolean) {
+  const { project } = useEditor.getState()
+  patch(clipId, (c) => {
+    if (c.kind !== 'adjust') return c
+    const area = c.masks.find((m) => m.area)
+    if (area) return { ...c, area: enabled, masks: c.masks.map((m) => m.area ? { ...m, enabled } : m) }
+    if (!enabled) return c
+    const mask: LayerMask = { id: newId('m'), kind: 'rect', mode: 'intersect', invert: false, enabled: true, area: true }
+    return { ...c, area: true, masks: [...c.masks, mask], props: { ...c.props, ...maskProps(mask, { ...newMaskValues('rect', project.width, project.height), size: [project.width * 0.6, project.height * 0.6, 0] }) } }
+  })
+}
+
 /** Новая маска — в конец списка слоя или эффекта, сразу выбрана. Контур начинается пустым и открытым: точки ставит перо. */
 export function addMask(clipId: string, kind: MaskKind, size: { w: number; h: number }, effectId: string | null = null) {
   const id = newId('m')
@@ -27,6 +40,7 @@ export function removeMask(clipId: string, maskId: string) {
   const c = s.clips.find((x) => x.id === clipId)
   const own = c && maskOwner(c, maskId)
   if (!c || !own) return
+  if (own.mask.area) { setAdjustArea(clipId, false); return }
   const prefix = `mask:${maskId}.`
   const gone = new Set(Object.entries(c.props).flatMap(([path, p]) => (path.startsWith(prefix) ? p.keys.map((k) => k.id) : [])))
   useEditor.setState({ keySelection: new Set([...s.keySelection].filter((k) => !gone.has(k))), maskSel: s.maskSel?.maskId === maskId ? null : s.maskSel })

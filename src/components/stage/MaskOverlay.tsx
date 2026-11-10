@@ -73,23 +73,24 @@ function clipLine(b: P2, t: P2, f: LayerFrame): [number, number] | null {
   return lo < hi ? [lo, hi] : null
 }
 
-export function MaskOverlay({ boxes, k, toProject, view, free }: { boxes: ClipBox[]; k: number; toProject: (e: { clientX: number; clientY: number }) => { x: number; y: number }; view: OverlayView | null; free: boolean }) {
+export function MaskOverlay({ boxes, k, toProject, view, free, area = false }: { boxes: ClipBox[]; k: number; toProject: (e: { clientX: number; clientY: number }) => { x: number; y: number }; view: OverlayView | null; free: boolean; area?: boolean }) {
   const maskSel = useEditor((s) => s.maskSel)
   const mainId = useEditor((s) => s.selection[s.selection.length - 1])
-  const clip = useEditor((s) => (s.maskSel ? s.clips.find((c) => c.id === s.maskSel!.clipId) : undefined))
+  const clip = useEditor((s) => s.clips.find((c) => c.id === (area ? s.selection[s.selection.length - 1] : s.maskSel?.clipId)))
   const locked = useEditor((s) => !!clip && effectiveLocked(s.clips, clip))
   const time = useEditor((s) => s.time)
   const fps = useEditor((s) => s.project.fps) || 30
   const project = useEditor((s) => s.project)
   const playing = useEditor((s) => s.playing)
-  const own = clip && maskSel && mainId === clip.id ? maskOwner(clip, maskSel.maskId) : null
+  const areaMask = area && clip?.kind === 'adjust' && clip.area ? clip.masks.find((m) => m.area && m.enabled) : null
+  const own = clip && mainId === clip.id ? maskOwner(clip, area ? areaMask?.id ?? '' : maskSel?.maskId ?? '') : null
   const frame = clip && own && view && !(free && inFrame(clip)) ? frameOf(clip, boxes, project) : null
   const drag = useRef<Drag | null>(null)
   const live = useRef({ clip, mask: own?.mask })
   live.current = { clip, mask: own?.mask }
 
   // Esc — закончить правку маски, Delete — удалить её, а не слой. У контура клавиши свои, в пере
-  const keys = !!own && own.mask.kind !== 'path'
+  const keys = !area && !!own && own.mask.kind !== 'path'
   useEffect(() => {
     if (!keys) return
     const key = (e: KeyboardEvent) => {
@@ -297,7 +298,7 @@ export function MaskOverlay({ boxes, k, toProject, view, free }: { boxes: ClipBo
     return a < 45 ? 'ew-resize' : a < 90 ? 'nwse-resize' : a < 135 ? 'ns-resize' : 'nesw-resize'
   }
   return (
-    <svg className="pointer-events-none absolute inset-0 touch-none overflow-visible" width="100%" height="100%" data-mask-overlay={mask.kind}>
+    <svg className="pointer-events-none absolute inset-0 touch-none overflow-visible" width="100%" height="100%" data-mask-overlay={mask.kind} data-area-overlay={area ? '' : undefined}>
       {feather > 0 && (
         <g pointerEvents="none" fill="none" stroke={MASK_COLOR} strokeWidth={1} strokeDasharray="5 4" strokeOpacity={0.85}>
           <path d={ring(expand + feather / 2)} />
@@ -306,7 +307,7 @@ export function MaskOverlay({ boxes, k, toProject, view, free }: { boxes: ClipBo
       )}
       <path d={edge} fill="none" stroke="#000" strokeOpacity={0.55} strokeWidth={3} />
       <path data-mask-body="" d={edge} fill="transparent" stroke={MASK_COLOR} strokeWidth={1.5} pointerEvents="all" style={{ cursor: 'move' }} onPointerDown={(e) => startMove(e)} {...handlers}>
-        <title>Тяни — двигать маску · Esc — закончить · Delete — удалить маску</title>
+        <title>{area ? 'Тяни — двигать область' : 'Тяни — двигать маску · Esc — закончить · Delete — удалить маску'}</title>
       </path>
       {stemA && stemB && (
         <g>
@@ -425,7 +426,7 @@ export function MaskOutlines({ boxes, k, view, free }: { boxes: ClipBox[]; k: nu
     return q ? [q[0] * k, q[1] * k] : null
   }
   const own = !(free && inFrame(clip)) ? frameOf(clip, boxes, project) : null
-  const others = own ? clip.masks.filter((m) => m.enabled && m.id !== (maskSel?.clipId === clip.id ? maskSel.maskId : null)) : []
+  const others = own ? clip.masks.filter((m) => !m.area && m.enabled && m.id !== (maskSel?.clipId === clip.id ? maskSel.maskId : null)) : []
   // Источник маски по слою: у слоя «Маска» — его маски, у остальных — рамка
   const m = !free && clip.matteFrom
   const src = m ? clips.find((c) => c.track === m.track && t >= c.start && t < c.start + c.duration) : undefined

@@ -232,7 +232,7 @@ const KIND_FIELDS: KindFields = {
   shape: {},
   group: { muted: false },
   light: { lightType: 'point', castShadow: false },
-  adjust: {},
+  adjust: { scope: 'all', scopeTrack: null, area: false },
   null: {},
   mask: {},
 }
@@ -332,6 +332,7 @@ export function newMaskLayerClip(project: Project, start: number, partial: Parti
 export function newAdjustClip(project: Project, start: number, partial: Partial<AdjustClip> = {}): AdjustClip {
   return {
     ...common,
+    ...KIND_FIELDS.adjust,
     id: newId('a'),
     kind: 'adjust',
     name: 'Корректирующий слой',

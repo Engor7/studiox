@@ -157,6 +157,7 @@ function reviveMasks(raw: unknown): LayerMask[] {
   return raw.flatMap((m) => {
     if (!isObj(m) || typeof m.id !== 'string' || !MASK_KINDS.has(m.kind as string)) return []
     const mask: LayerMask = { id: m.id, kind: m.kind as LayerMask['kind'], mode: MASK_MODES.has(m.mode as string) ? (m.mode as LayerMask['mode']) : 'add', invert: m.invert === true, enabled: m.enabled !== false }
+    if (m.area === true && m.kind === 'rect') mask.area = true
     return [m.kind === 'path' ? { ...mask, closed: m.closed === true } : mask]
   })
 }
@@ -181,6 +182,12 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   const clip = { ...base, ...raw, material: { ...base.material, ...(isObj(raw.material) ? raw.material : null) } } as Clip
   clip.effects = Array.isArray(clip.effects) ? clip.effects.map(reviveEffect) : []
   clip.masks = reviveMasks(clip.masks)
+  if (clip.kind === 'adjust') {
+    if (!['all', 'below', 'track'].includes(clip.scope)) clip.scope = 'all'
+    if (typeof clip.scopeTrack !== 'string') clip.scopeTrack = null
+    clip.area = clip.area === true
+    clip.masks = clip.masks.map((m) => m.area ? { ...m, enabled: clip.area } : m)
+  }
   const mf = clip.matteFrom as unknown
   clip.matteFrom = isObj(mf) && typeof mf.track === 'string' ? { track: mf.track, mode: mf.mode === 'luma' ? 'luma' : 'alpha', invert: mf.invert === true } : null
   if (!BLEND_MODES.some((m) => m.id === clip.blend)) clip.blend = 'normal'
