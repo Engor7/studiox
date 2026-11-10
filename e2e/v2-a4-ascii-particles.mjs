@@ -36,7 +36,7 @@ const setup=()=>ev(async()=>{
  let serial=0
  window.__a4={renderer,runner,def,frames:{},pcg,hash01,
  run(name,values={},config={}){
-  const {W=960,H=540,pattern='square',frame=0,pointMask=0,unitPoints=false,px=1,rect=[0,0,1,1],measure=false}=config
+  const {W=960,H=540,pattern='square',frame=0,pointMask=0,unitPoints=false,positionProbe=false,px=1,rect=[0,0,1,1],measure=false}=config
   const bytes=new Uint8Array(W*H*4)
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
    const q=x/W,r=y/H;let v=1,a=1
@@ -48,9 +48,13 @@ const setup=()=>ev(async()=>{
    const i=(y*W+x)*4;bytes[i]=bytes[i+1]=bytes[i+2]=Math.round(v*255);bytes[i+3]=Math.round(a*255)
   }
   const tex=new T.DataTexture(bytes,W,H);tex.minFilter=tex.magFilter=T.LinearFilter;tex.needsUpdate=true
-  const v={...defaults,style:11,autoLevels:0,cutoff:0,boost:0,bgMode:4,colorMode:0,mono:[1,1,1,1],pDrift:0,pGather:1,pSplash:0,animate:1,pSpeedPhase:frame/30,...values}
+  const v={...defaults,style:11,pAmount:1,autoLevels:0,cutoff:0,boost:0,bgMode:4,colorMode:0,mono:[1,1,1,1],pDrift:0,pGather:1,pSplash:0,animate:1,pSpeedPhase:frame/30,...values}
   const impl={...def,render(ctx,input,v,data){
    return def.render({...ctx,rect,points(vertex,fragment,uniforms,count,base){
+    if(positionProbe){
+     vertex=`#define main originalMain\n${vertex}\n#undef main\nvoid main(){originalMain();if(gl_VertexID>=8192||vColor.a<=0.0){gl_Position=vec4(2.,2.,0.,1.);return;}vColor=vec4(gl_Position.xy,0.,1.);vec2 p=vec2(gl_VertexID%int(uSize.x),gl_VertexID/int(uSize.x));gl_Position=vec4((p+0.5)/uSize*2.-1.,0.,1.);gl_PointSize=1.;}`
+     fragment='in vec4 vColor;out vec4 o;void main(){o=vColor;}'
+    }
     if(pointMask||unitPoints)vertex=`#define main originalMain\n${vertex}\n#undef main\nvoid main(){originalMain();${pointMask?`if(gl_VertexID%${pointMask}!=0)gl_Position=vec4(2.,2.,0.,1.);`:''}${unitPoints?'gl_PointSize=1.0;vColor=vec4(1.0);':''}}`
     const img=ctx.points(vertex,fragment,uniforms,count,base);window.__a4.lastPoints=img
     return img
@@ -62,7 +66,7 @@ const setup=()=>ev(async()=>{
   let ms
   if(measure){const gl=renderer.getContext();gl.finish();const start=performance.now();run();gl.finish();ms=performance.now()-start}
   const read=img=>{const raw=new Uint16Array(img.width*img.height*4);renderer.readRenderTargetPixels(img.rt,0,0,img.width,img.height,raw);return Float32Array.from(raw,T.DataUtils.fromHalfFloat)}
-  this.frames[name]={W,H,data:read(runner.cache.get('a4').img)}
+  this.frames[name]={W,H,data:read(positionProbe?this.lastPoints:runner.cache.get('a4').img)}
   tex.dispose();runner.endFrame(()=>true);return ms
  },
  delta(a,b){const A=this.frames[a].data,B=this.frames[b].data;let max=0;for(let i=0;i<A.length;i++)max=Math.max(max,Math.abs(A[i]-B[i]));return max},
@@ -85,7 +89,7 @@ const setup=()=>ev(async()=>{
 const gpu=(name,values={},config={})=>ev(({name,values,config})=>window.__a4.run(name,values,config),{name,values,config})
 const delta=(a,b)=>ev(([a,b])=>window.__a4.delta(a,b),[a,b])
 const stats=name=>ev(name=>window.__a4.stats(name),name)
-const live={style:11,bgMode:1,bloom:.2,animate:1}
+const live={style:11,bgMode:1,animate:1}
 const captureExport=frames=>ev(async frames=>{
  const proto=Object.getPrototypeOf(window.__comp),orig=proto.render,fps=window.__editor.getState().project.fps,got=new Map()
  proto.render=function(sc){const r=orig.call(this,sc),n=Math.round(sc.time*fps);if(this!==window.__comp&&frames.includes(n)&&sc.supersample!==undefined){const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,null);const data=new Uint8Array(sc.W*sc.H*4);gl.readPixels(0,0,sc.W,sc.H,gl.RGBA,gl.UNSIGNED_BYTE,data);this.three.resetState();got.set(n,data)}return r}
@@ -113,11 +117,13 @@ try{
  const areas=await ev(()=>window.__a4.components('depth'))
  ok(areas.every(a=>a.count>20)&&areas.every((a,i)=>!i||a.median>areas[i-1].median),`размер связных областей растёт с яркостью: ${JSON.stringify(areas)}`)
  await gpu('still60',{}, {frame:60});ok(await delta('square','still60')===0,'дыхание 0 и искры 0: кадры 0 и 60 совпадают до half-бита')
- await gpu('drift0',{pDrift:1});await gpu('drift60',{pDrift:1},{frame:60})
- const d0=await stats('drift0'),d60=await stats('drift60')
- ok(await delta('drift0','drift60')>0&&Math.hypot(d0.x-d60.x,d0.y-d60.y)<.3,'дыхание двигает точки, центр роя остаётся на месте (±0,3 px)')
- for(const [name,angle]of[['right',0],['down',90],['left',180]])await gpu(name,{pSplash:1,pAngle:angle},{frame:60})
- await gpu('melt',{pSplash:1,pMelt:1,pAngle:180},{frame:60})
+ // У вылетающих точек меняется альфа рождения/затухания. Центр движения измеряем по вершинам без весов альфы.
+ await gpu('drift0',{pDrift:1,pSplash:1,pReach:0},{frame:0,pattern:'white',W:1024,H:512,positionProbe:true})
+ await gpu('drift60',{pDrift:1,pSplash:1,pReach:0},{frame:60,pattern:'white',W:1024,H:512,positionProbe:true})
+ const drift=await ev(()=>{const f=window.__a4.frames,out=[];for(const name of['drift0','drift60']){const d=f[name].data;let x=0,y=0,count=0;for(let i=0;i<8192*4;i+=4)if(d[i+3]){x+=d[i]*512;y+=d[i+1]*256;count++}out.push({x:x/count,y:y/count,count})}return out})
+ ok(await delta('drift0','drift60')>0&&drift.every(v=>v.count===8192)&&Math.hypot(drift[0].x-drift[1].x,drift[0].y-drift[1].y)<.3,`дыхание двигает вылетающие точки, среднее положение на месте ±0,3 px: ${JSON.stringify(drift)}`)
+ for(const [name,angle]of[['right',0],['down',90],['left',180]])await gpu(name,{pSplash:1,pAngle:angle,pSpread:0},{frame:60})
+ await gpu('melt',{pSplash:1,pMelt:1,pAngle:180,pSpread:0},{frame:60})
  // Поперечный разброс по формуле ненулевой; основная энергия конуса должна превосходить его боковую ширину.
  const sparks=await Promise.all(['right','down','left','melt'].map(stats))
  ok(sparks.every((s,i)=>s.out[i===3?1:i]>20&&s.out.filter((_,j)=>j!==(i===3?1:i)).every(n=>s.out[i===3?1:i]>n*20)),`искры вправо/вниз/влево, стекание вниз: ${JSON.stringify(sparks.map(s=>s.out))}`)
@@ -145,15 +151,15 @@ try{
  await gpu('fullHd',{}, {pattern:'white',W:1920,H:1080});await gpu('fourK',{}, {pattern:'white',W:3840,H:2160})
  const quality=await Promise.all(['fullHd','fourK'].map(stats))
  ok(Math.abs((quality[1].sum/(3840*2160))/(quality[0].sum/(1920*1080))-1)<.05,`Full HD/4K: средняя яркость ±5%: ${quality.map((s,i)=>s.sum/([1920*1080,3840*2160][i]))}`)
- const perf=await gpu('perf',{pSplash:.55,pDrift:.35,pGather:.7,bloom:.2},{W:1080,H:1920,pattern:'white',measure:true})
- console.log(' A4: 524176 точек, 1080×1920, полная цепочка и bloom 20%:',perf,'мс')
+ const perf=await gpu('perf',{pSplash:.55,pDrift:.35,pGather:.7},{W:1080,H:1920,pattern:'white',measure:true})
+ console.log(' A4: 524176 точек, 1080×1920, полная цепочка без постобработки:',perf,'мс')
  ok(perf<12,`один замер полной цепочки <12 мс: ${perf.toFixed(2)} мс`)
  const freed=await ev(()=>{const a=window.__a4;a.runner.dispose();const m={...a.renderer.info.memory};a.renderer.dispose();delete window.__a4;return m})
  ok(freed.geometries===0&&freed.textures===0,`точки, материалы и RGBA16F освобождены: ${JSON.stringify(freed)}`)
 
  section('Настоящие слои, время, ключи, история и сохранение')
  await reset();let id=await rect([.8,.4,1,1],[230,200]),fx=await addFx(id)
- await setFx(id,fx,{...live,bgMode:4,bloom:0})
+ await setFx(id,fx,{...live,bgMode:4})
  await snap('direct60',60)
  for(let n=0;n<60;n++)await ev(n=>window.__frame.framePixels(n).then(()=>{}),n)
  await snap('after60',60);await snap('back20',20);await snap('jump60',60);await snap('back20Again',20)
@@ -181,9 +187,9 @@ try{
  await field.scrollIntoViewIfNeeded();await snap('uiBefore');await wait()
  await field.locator('[data-numfield]').click();await field.locator('input').fill('80');await field.locator('input').press('Enter');await wait();await snap('uiAfter')
  await page.keyboard.press('Meta+KeyZ');await snap('uiUndo')
- ok((await diff('uiBefore','uiAfter')).cnt>0&&(await diff('uiBefore','uiUndo')).cnt===0,'поле Искры настоящей мышью, одна отмена возвращает кадр до байта')
+ ok((await diff('uiBefore','uiAfter')).cnt>0&&(await diff('uiBefore','uiUndo')).cnt===0,'поле Вылетает настоящей мышью, одна отмена возвращает кадр до байта')
  ok(await page.locator(`[data-prop="${fxp(fx,'cols')}"]`).count()===0&&await page.getByRole('button',{name:'Движение',exact:true}).count()===0,'у частиц скрыты колонки и общая группа Движение')
- await setFx(id,fx,{bloom:.2});await setProp(id,fxp(fx,'pDisperse'),0,[[0,0],[90,1]])
+ await setFx(id,fx,{pBehavior:0});await setProp(id,fxp(fx,'pDisperse'),0,[[0,0],[90,1]])
  const keyMeans=await ev(async()=>{const means=[];for(const n of[0,15,30,45,60,75,90]){const{data}=await window.__frame.framePixels(n);let sum=0;for(let i=0;i<data.length;i+=4)sum+=data[i];means.push(sum)}return means})
  ok(keyMeans.every((x,i)=>!i||x<keyMeans[i-1]),`настоящие ключи Распада монотонно убирают свет: ${keyMeans}`)
  await setProp(id,fxp(fx,'pDisperse'),0);await snap('copyBefore',20)
@@ -208,7 +214,7 @@ try{
  for(const n of[0,10,20,30])await hookPng(page,n,path.join(OUT,`v2-a4-photo-${n}.png`))
  await ev(id=>window.__editor.getState().setSelection([id]),id);await wait();await shot('v2-a4-photo-ui')
  await setProp(id,'rotation',[16,28,7]);const photoExport=await captureExport([0,10,20])
- ok(photoExport.every(v=>!v.missing&&v.cnt===0),'фото, свечение и поворот 3D: экспорт равен превью до байта')
+ ok(photoExport.every(v=>!v.missing&&v.cnt===0),'фото и поворот 3D: экспорт равен превью до байта')
  await hookPng(page,20,path.join(OUT,'v2-a4-photo-3d.png'))
  const rocket=await ev(()=>{
   const canvas=new OffscreenCanvas(700,720),c=canvas.getContext('2d');c.fillStyle='#000';c.fillRect(0,0,700,720)
@@ -245,7 +251,7 @@ try{
  ok(fs.statSync(movie).size>1000,'короткий настоящий MP4 с частицами записан, извлечены четыре последовательных кадра')
  await reset([540,960]);await importFile(page,fixtures().video,1)
  id=await ev(()=>window.__editor.getState().clips[0].id);fx=await addFx(id);await setFx(id,fx,live)
- const vidExport=await captureExport([3,20,61]);ok(vidExport.every(v=>!v.missing&&v.cnt===0),'настоящее видео с частицами и свечением: три кадра экспорта равны превью')
+ const vidExport=await captureExport([3,20,61]);ok(vidExport.every(v=>!v.missing&&v.cnt===0),'настоящее видео с частицами: три кадра экспорта равны превью')
  await hookPng(page,20,path.join(OUT,'v2-a4-video.png'))
  await ev(({id,fx})=>window.__layerMasks.addMask(id,'rect',{w:540,h:960},fx),{id,fx})
  await hookPng(page,20,path.join(OUT,'v2-a4-mask.png'));const masked=await captureExport([3,20,61])

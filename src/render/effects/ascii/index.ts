@@ -10,7 +10,6 @@ import { PARAMS } from './params'
 import { hasOutlines, initAscii, isParticles, KINDS, reviveAscii, STYLES } from './styles'
 import { STYLE_GLSL } from './drawStyles'
 import { outlineTone } from './edges'
-import { finishAscii, hasFinish } from './finish'
 import { TONE_GLSL } from './common'
 import { drawParticles, PARTICLE_SIDE, particlePad } from './particles'
 
@@ -173,12 +172,12 @@ export const ascii: EffectDef = {
   type: 'ascii', name: 'ASCII', category: 'Стилизация',
   params: PARAMS, canvas: { vignette: true },
   data: { init: initAscii, revive: reviveAscii },
-  neutral: (v) => v.mix <= 0 || (!hasFinish(v) && v.overlay >= 0.5 && v.glyphOp <= 0 && v.underlay === 1),
-  animated: (v) => v.mix > 0 && (v.animate >= 0.5 || (!isParticles(v.style) && motionAnimated(v))),
+  neutral: (v) => v.mix <= 0 || (v.overlay >= 0.5 && v.glyphOp <= 0 && v.underlay === 1),
+  animated: (v) => v.mix > 0 && (isParticles(v.style) ? v.animate >= 0.5 : motionAnimated(v)),
   pad: (v, box) => isParticles(v.style) && v.mix > 0 ? particlePad(v, box) : 0,
   sampleWidth: (v) => isParticles(v.style) ? PARTICLE_SIDE : 0,
   render(ctx, input, v, data) {
-    if (v.mix <= 0 || (!hasFinish(v) && v.overlay >= 0.5 && v.glyphOp <= 0 && v.underlay === 1)) return input
+    if (v.mix <= 0 || (v.overlay >= 0.5 && v.glyphOp <= 0 && v.underlay === 1)) return input
     const cols = Math.round(v.cols)
     const style = STYLES[Math.round(v.style)] ?? STYLES[0]
     if (style.kind === 'particles') {
@@ -205,7 +204,6 @@ export const ascii: EffectDef = {
     const edges = v.edges >= 0.5 && v.edgeStrength > 0 && hasOutlines(v.style)
     const outlined = edges ? outlineTone(ctx, cells, tone, v, shift) : tone
     const atlas = ctx.atlas(`ascii:${system}|${ramp}|${system || fontLoaded()}|${edges}`, () => makeAtlas(ramp, system, edges))
-    const finishing = hasFinish(v)
 
     const drawn = ctx.pass(DRAW, {
       uInput: input, uCells: cells, uTone: outlined, uAtlas: atlas, uEdges: edges,
@@ -213,13 +211,13 @@ export const ascii: EffectDef = {
       uTileGap: v.tileGap, uTileSoft: v.tileSoft, uTileInk: Math.round(v.tileInk), uTileAccent: v.tileAccent, uTileFlip: v.tileFlip,
       uBricks: BRICKS.flatMap(rgb),
       uRect: ctx.rect, uGrid: [cols, rows], uShift: shift, uAspect: aspect, uCount: Array.from(ramp).length,
-      uMix: finishing ? 1 : v.mix, uOverlay: v.overlay >= 0.5, uUnderlay: v.underlay, uGlyphOp: v.glyphOp, uGlyphFade: v.glyphFade,
+      uMix: v.mix, uOverlay: v.overlay >= 0.5, uUnderlay: v.underlay, uGlyphOp: v.glyphOp, uGlyphFade: v.glyphFade,
       uBlend: [0, 3, 4, 2, 1][Math.round(v.blend)] ?? 0,
       uColor: Math.round(v.colorMode), uMono: v.mono.slice(0, 3), uBoost: v.boost,
       uPalette: (PALETTES[Math.round(v.palette)] ?? PALETTES[0]).colors.flatMap(rgb),
       uBg: bg, uTransparent: v.bgMode >= 3.5, uLight: light,
-      uVignette: !finishing && vignetteOn(v), ...vignetteUniforms(ctx, v, input),
+      uVignette: vignetteOn(v), ...vignetteUniforms(ctx, v, input),
     })
-    return finishing ? finishAscii(ctx, drawn, input, v, rows) : drawn
+    return drawn
   },
 }

@@ -3,6 +3,7 @@ export const CLASSIC = ' .:-=+*#%@'
 export const OUTLINES = '-/|\\'
 export const hasOutlines = (style: number) => [0, 1, 2, 4].includes(Math.round(style))
 export const isParticles = (style: number) => Math.round(style) === 11
+export const REMOVED_FINISH = ['bloom', 'scanlines', 'curvature', 'chroma', 'vignetteDark', 'grain', 'flicker']
 export const KINDS = ['ramp', 'blocks', 'braille', 'dots', 'dither', 'bricks', 'tiles', 'particles'] as const
 export const STYLES: { label: string; kind: typeof KINDS[number]; ramp: string; aspect?: number }[] = [
   { label: 'Классика', kind: 'ramp', ramp: CLASSIC },
