@@ -21,7 +21,7 @@ import type { Clip, Vec3 } from '../lib/types'
 import { Gizmo } from './stage/Gizmo'
 import { cx } from './ui/controls'
 import { MotionOverlay } from './stage/MotionOverlay'
-import { MaskOverlay } from './stage/MaskOverlay'
+import { MaskOutlines, MaskOverlay } from './stage/MaskOverlay'
 import { rememberBoxes } from '../lib/layerOverlay'
 import { SceneOverlay } from './stage/SceneOverlay'
 
@@ -335,7 +335,8 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       const b = boxes[i]
       if (b.group) continue
       const c = clips.find((k) => k.id === b.id)
-      if (!c || effectiveLocked(clips, c)) continue
+      // Слой «Маска» размером с кадр и невидим: он перехватывал бы любой клик. Выбирается на таймлайне
+      if (!c || c.kind === 'mask' || effectiveLocked(clips, c)) continue
       const depth = spatialHit(b, viewInfo.pose, size, x, y, margin)
       if (depth === null) continue
       if (b.batch !== runBatch) {
@@ -763,6 +764,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         <MotionOverlay boxes={boxes} k={k} unit={unit} toProject={toProject} pass={stagePass} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} />
         {viewInfo && <SceneOverlay view={viewInfo} k={k} width={stage.w} height={stage.h} toProject={toProject} pass={stagePass} />}
         {/* Выбранная маска — поверх значков слоя: её ручки внутри рамки */}
+        <MaskOutlines boxes={boxes} k={k} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} free={free} />
         <MaskOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} free={free} />
         {/* Со стороны — стрелки и кольца */}
         {free && gizmo}

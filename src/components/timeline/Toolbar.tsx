@@ -6,6 +6,8 @@ import * as cuts from '../../lib/cuts'
 import { redo, undo } from '../../lib/history'
 import { playback } from '../../lib/playback'
 import { addEmptyLayer, addNull } from '../../lib/groups'
+import { addMaskLayer } from '../../lib/maskEdit'
+import { MaskGlyph } from '../props/MasksPanel'
 import { addLight } from '../../lib/nav'
 import { MotionBlurIcon } from './LabelRow'
 import { toggleGraph } from '../../lib/keys'
@@ -134,6 +136,9 @@ export function Toolbar({
         </AddBtn>
         <AddBtn onClick={addNull} title="Null — общая ось движения: прикрепи слои значком привязки">
           <Plus size={13} /> Null
+        </AddBtn>
+        <AddBtn onClick={addMaskLayer} title="Маска — отдельный слой с масками: привяжи к нему слои значком привязки (или ⌘ + потянуть), они будут видны только внутри">
+          <MaskGlyph size={13} />
         </AddBtn>
         <AddBtn
           onClick={() => {

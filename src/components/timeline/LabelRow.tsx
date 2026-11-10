@@ -15,8 +15,9 @@ import { PropLine } from '../props/PropControls'
 import { cx } from '../ui/controls'
 import { KIND_COLOR } from './ClipBlock'
 import { DEPTH_STEP, activeClip } from './layout'
+import { MaskGlyph } from '../props/MasksPanel'
 
-const KIND_ICON = { video: Film, image: ImageIcon, audio: AudioLines, text: Type, shape: Square, group: FolderOpen, light: Lightbulb, adjust: Contrast, null: Crosshair } as const
+const KIND_ICON = { video: Film, image: ImageIcon, audio: AudioLines, text: Type, shape: Square, group: FolderOpen, light: Lightbulb, adjust: Contrast, null: Crosshair, mask: MaskGlyph } as const
 
 /** Значок размытия в движении: круг со следом. */
 export function MotionBlurIcon({ size = 12 }: { size?: number }) {
@@ -108,6 +109,9 @@ export function TrackLabel({
   const switching = [...sounding, ...groups] as (SourceClip | GroupClip)[]
   const allMuted = hasAudio && switching.every((c) => effectiveMuted(clips, c))
   const Icon = KIND_ICON[show.kind]
+  // Источник маски по слою и слой «Маска» в кадре не видны: имя приглушено, в подсказке — кого они ограничивают
+  const matteUsers = clips.filter((c) => c.matteFrom?.track === row.id)
+  const matteSource = show.matteFrom ? clips.find((c) => c.track === show.matteFrom!.track) : undefined
   const patchRow = (fn: (c: Clip) => Clip) => {
     const ids = new Set(row.clips.map((c) => c.id))
     useEditor.setState((s) => ({ clips: s.clips.map((c) => (ids.has(c.id) ? fn(c) : c)) }))
@@ -163,9 +167,9 @@ export function TrackLabel({
         <RenameInput clip={show} onDone={() => setRenaming(false)} />
       ) : (
         <span
-          className={cx('min-w-0 flex-1 truncate', allHidden && 'text-dim line-through')}
+          className={cx('min-w-0 flex-1 truncate', allHidden && 'text-dim line-through', !allHidden && (matteUsers.length > 0 || show.kind === 'mask') && 'text-muted')}
           data-layer-name={show.id}
-          title={groups.length ? 'Двойной клик — открыть или закрыть папку. Enter — переименовать' : 'Двойной клик — переименовать'}
+          title={matteUsers.length ? `Маска для: ${matteUsers.map((c) => c.name).join(', ')}. В кадре не видна` : show.kind === 'mask' ? 'Слой «Маска»: привяжи к нему слои значком привязки. В кадре не виден' : groups.length ? 'Двойной клик — открыть или закрыть папку. Enter — переименовать' : 'Двойной клик — переименовать'}
           onDoubleClick={(e) => {
             if (groups.length) return
             e.stopPropagation()
@@ -181,6 +185,11 @@ export function TrackLabel({
         </span>
       )}
       {cutApplied && <Scissors size={11} className="shrink-0 text-accent" />}
+      {show.matteFrom && (
+        <span data-matte-badge={show.id} className="shrink-0" style={{ color: matteSource?.color }} title={matteSource ? `Виден только внутри: ${matteSource.name}` : 'Маска по слою: слой удалён'}>
+          <MaskGlyph size={11} />
+        </span>
+      )}
       {canTransform(show) ? <button type="button" data-link={show.id} title={show.link ? `Следует за: ${clips.find((c) => c.id === show.link)?.name ?? 'Нет'}` : 'Привязка: потяни на родителя или нажми для выбора'}
         className={cx('flex h-[18px] w-[18px] shrink-0 touch-none items-center justify-center rounded-[3px] hover:bg-hover', !show.link && 'opacity-0 group-hover:opacity-100 focus:opacity-100')}
         style={{ color: show.link ? clips.find((c) => c.id === show.link)?.color : undefined }}

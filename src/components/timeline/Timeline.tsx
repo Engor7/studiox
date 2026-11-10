@@ -12,6 +12,8 @@ import { commitClip, syncClipSubjects } from '../../lib/engine'
 import { EPS, fits, moveTracks, neighbors, siblingRows, toNewTrack, trackIndex, tracksOf } from '../../lib/tracks'
 import { ancestors, childLimits, effectiveHidden, effectiveLocked, effectiveWindow, growParents, withDescendants } from '../../lib/tree'
 import { fixColors, linkTargets, moveIntoGroup, reparentClips, setLink, shiftTrees } from '../../lib/groups'
+import { canHaveMatte, canMatte } from '../../lib/matte'
+import { setMatte } from '../../lib/maskEdit'
 import { canTransform } from '../../lib/transform'
 import { formatSpan, formatTC, frameStart, snapToFrame, toFrames } from '../../lib/timecode'
 import * as cuts from '../../lib/cuts'
@@ -447,12 +449,14 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
       ? displayRowAt(layoutOf(s).L, d.y - r.top) : null
     const hit = document.elementFromPoint(d.x, d.y)?.closest('[data-clip]')?.getAttribute('data-clip')
     const c = over?.kind === 'track' ? over.row.clips.find((c) => c.id === hit) ?? activeClip(over.row.clips, s.selection, s.time) : undefined
-    d.target = c && linkTargets(s.clips, d.ids).some((p) => p.id === c.id) ? c.id : null
+    // На слой «Маска» палочка ставит маску по слою, на остальные — родителя движения
+    const ok = c && (c.kind === 'mask' ? d.ids.some((id) => { const x = s.clips.find((y) => y.id === id); return !!x && canMatte(s.clips, x, c.track) }) : linkTargets(s.clips, d.ids).some((p) => p.id === c.id))
+    d.target = ok ? c.id : null
     setLinkViz({ x0: d.x0, y0: d.y0, x: d.x, y: d.y, target: d.target })
   }
   const onLinkDown = (e: RPointerEvent, c: Clip, menu = true) => {
     const s = useEditor.getState()
-    if (e.button !== 0 || !canTransform(c) || effectiveLocked(s.clips, c)) return
+    if (e.button !== 0 || !(canTransform(c) || canHaveMatte(c)) || effectiveLocked(s.clips, c)) return
     e.preventDefault()
     e.stopPropagation()
     setMenu(null)
@@ -461,7 +465,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
       if (!s.selection.includes(c.id)) s.select(c.id)
       clearKeySelection()
     }
-    const ids = s.selection.includes(c.id) ? s.selection.filter((id) => s.clips.some((x) => x.id === id && canTransform(x) && !effectiveLocked(s.clips, x))) : [c.id]
+    const ids = s.selection.includes(c.id) ? s.selection.filter((id) => s.clips.some((x) => x.id === id && (canTransform(x) || canHaveMatte(x)) && !effectiveLocked(s.clips, x))) : [c.id]
     e.currentTarget.setPointerCapture(e.pointerId)
     linkDrag.current = { ids, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, target: null, menu }
   }
@@ -480,7 +484,12 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     setLinkViz(null)
     if (!d || e?.type === 'pointercancel') return
     if (!d.moved && d.menu) setMenu({ x: d.x, y: d.y, items: parentMenu(d.ids) })
-    else if (d.target) setLink(d.ids, d.target)
+    else if (d.target) {
+      const s = useEditor.getState()
+      const t = s.clips.find((c) => c.id === d.target)
+      if (t?.kind === 'mask') setMatte(d.ids, t.track)
+      else setLink(d.ids, d.target)
+    }
   }
   useEffect(() => {
     if (!linkViz) return

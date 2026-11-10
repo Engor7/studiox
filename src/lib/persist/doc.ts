@@ -10,6 +10,7 @@ import type { SubjectWork } from '../engine'
 import type { SpaceView } from '../space'
 import type { StageView } from '../stageView'
 import { sanitizeLinks } from '../transform'
+import { sanitizeMattes } from '../matte'
 
 export const DOC_VERSION = 1
 
@@ -161,7 +162,7 @@ function reviveMasks(raw: unknown): LayerMask[] {
 }
 
 const hasAsset = (kind: string) => kind === 'video' || kind === 'audio' || kind === 'image'
-const KINDS = new Set<string>(['video', 'audio', 'image', 'text', 'shape', 'group', 'light', 'adjust', 'null'])
+const KINDS = new Set<string>(['video', 'audio', 'image', 'text', 'shape', 'group', 'light', 'adjust', 'null', 'mask'])
 
 /** Настройки эффекта приводит в порядок его модуль. Неизвестный тип не трогаем: он мог появиться в более новой версии. */
 function reviveEffect(e: Effect): Effect {
@@ -180,6 +181,8 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   const clip = { ...base, ...raw, material: { ...base.material, ...(isObj(raw.material) ? raw.material : null) } } as Clip
   clip.effects = Array.isArray(clip.effects) ? clip.effects.map(reviveEffect) : []
   clip.masks = reviveMasks(clip.masks)
+  const mf = clip.matteFrom as unknown
+  clip.matteFrom = isObj(mf) && typeof mf.track === 'string' ? { track: mf.track, mode: mf.mode === 'luma' ? 'luma' : 'alpha', invert: mf.invert === true } : null
   if (!BLEND_MODES.some((m) => m.id === clip.blend)) clip.blend = 'normal'
   if (!clip.track) clip.track = newId('k')
   const props: Record<string, unknown> = isObj(raw.props) ? { ...raw.props } : {}
@@ -255,7 +258,7 @@ export function fromDoc(input: Record<string, unknown>, cur: DocUi): Doc {
   const ids = new Set(clips.map((c) => c.id))
   // Слой без своей группы выходит на верхний уровень, а не пропадает
   for (const c of clips) if (c.parent && !ids.has(c.parent)) c.parent = null
-  clips = sanitizeLinks(clips)
+  clips = sanitizeMattes(sanitizeLinks(clips))
   const subjects = (Array.isArray(raw.subjects) ? raw.subjects : []).flatMap((s) => reviveSubject(s) ?? []).filter((s) => ids.has(s.clipId))
   for (const c of clips) {
     // Окно выреза закрылось вместе со страницей: пустой неприменённый вырез не храним

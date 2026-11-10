@@ -4,7 +4,7 @@
 import { useEffect, useRef, type PointerEvent as RPointerEvent } from 'react'
 import { useEditor } from '../../store/editor'
 import { valueAt } from '../../lib/anim'
-import { pointCount, type P2 } from '../../lib/bezier'
+import { pointCount, polyline, type P2 } from '../../lib/bezier'
 import { writeProp } from '../../lib/keys'
 import { maskOwner } from '../../lib/layerMasks'
 import { frameOf, fromStage, inFrame, stageScale, toStage, type LayerFrame, type OverlayView } from '../../lib/layerOverlay'
@@ -380,5 +380,81 @@ function pathEditor(clip: Clip, mask: LayerMask, value: PathValue, S: (x: number
         onDelete={() => removeMask(clip.id, mask.id)}
       />
     </g>
+  )
+}
+
+/** Контур маски на холсте в экранных пикселях: прямоугольник и эллипс с расширением, линейная — линия через слой, контур — кривая. */
+function outlineD(clip: Clip, mask: LayerMask, frame: LayerFrame, S: (x: number, y: number) => P2 | null, t: number, fps: number): string {
+  const val = <V,>(key: string) => valueAt(clip, maskPath(mask.id, key), t, fps) as V
+  const line = (pts: P2[], close: boolean) => {
+    const s = pts.map(([x, y]) => S(x, y)).filter((q): q is P2 => !!q)
+    return s.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('') + (close && s.length ? 'Z' : '')
+  }
+  if (mask.kind === 'path') return mask.closed ? line(polyline(val<PathValue>('path'), true, 24), true) : ''
+  const c = val<Vec3>('center')
+  const [cs, sn] = rotOf(val<number>('rotation'))
+  const e = val<number>('expand')
+  if (mask.kind === 'linear') {
+    const b: P2 = [c[0] - cs * e, c[1] - sn * e]
+    const dir: P2 = [-sn, cs]
+    const r = clipLine(b, dir, frame)
+    return r ? line([[b[0] + dir[0] * r[0], b[1] + dir[1] * r[0]], [b[0] + dir[0] * r[1], b[1] + dir[1] * r[1]]], false) : ''
+  }
+  const size = val<Vec3>('size')
+  const pts = outline(mask.kind, size[0] / 2 + e, size[1] / 2 + e, (mask.kind === 'rect' ? val<number>('roundness') : 0) + e)
+  return line(pts.map(([u, v]) => [c[0] + u * cs - v * sn, c[1] + u * sn + v * cs]), true)
+}
+
+/**
+ * Что ещё видно у выбранного слоя: его остальные маски тонкой линией (клик — править эту маску)
+ * и пунктиром — источник маски по слою, чтобы было понятно, откуда окно.
+ */
+export function MaskOutlines({ boxes, k, view, free }: { boxes: ClipBox[]; k: number; view: OverlayView | null; free: boolean }) {
+  const clips = useEditor((s) => s.clips)
+  const mainId = useEditor((s) => s.selection[s.selection.length - 1])
+  const maskSel = useEditor((s) => s.maskSel)
+  const time = useEditor((s) => s.time)
+  const fps = useEditor((s) => s.project.fps) || 30
+  const project = useEditor((s) => s.project)
+  const playing = useEditor((s) => s.playing)
+  const clip = clips.find((c) => c.id === mainId)
+  if (!clip || !view || playing) return null
+  const t = renderTime(time, fps)
+  const screen = (f: LayerFrame) => (x: number, y: number): P2 | null => {
+    const q = toStage(f, view, x, y)
+    return q ? [q[0] * k, q[1] * k] : null
+  }
+  const own = !(free && inFrame(clip)) ? frameOf(clip, boxes, project) : null
+  const others = own ? clip.masks.filter((m) => m.enabled && m.id !== (maskSel?.clipId === clip.id ? maskSel.maskId : null)) : []
+  // Источник маски по слою: у слоя «Маска» — его маски, у остальных — рамка
+  const m = !free && clip.matteFrom
+  const src = m ? clips.find((c) => c.track === m.track && t >= c.start && t < c.start + c.duration) : undefined
+  const srcFrame = src ? frameOf(src, boxes, project) : null
+  const srcBox = src && src.kind !== 'mask' ? boxes.find((b) => b.id === src.id) : undefined
+  if (!others.length && !srcFrame && !srcBox) return null
+  return (
+    <svg className="pointer-events-none absolute inset-0 touch-none overflow-visible" width="100%" height="100%" data-mask-outlines="">
+      {own &&
+        others.map((mask) => {
+          const d = outlineD(clip, mask, own, screen(own), t, fps)
+          return d ? (
+            <g key={mask.id}>
+              <path d={d} fill="none" stroke={MASK_COLOR} strokeOpacity={0.7} strokeWidth={1} />
+              <path data-mask-outline={mask.id} d={d} fill="none" stroke="transparent" strokeWidth={9} pointerEvents="stroke" style={{ cursor: 'pointer' }} onPointerDown={(e) => {
+                if (e.button !== 0) return
+                e.stopPropagation()
+                selectMask(clip.id, mask.id)
+              }}>
+                <title>Клик — править эту маску</title>
+              </path>
+            </g>
+          ) : null
+        })}
+      {src?.kind === 'mask' && srcFrame &&
+        src.masks.filter((x) => x.enabled).map((mask) => (
+          <path key={mask.id} data-matte-outline={mask.id} d={outlineD(src, mask, srcFrame, screen(srcFrame), t, fps)} fill="none" stroke={src.color || MASK_COLOR} strokeWidth={1} strokeDasharray="4 3" />
+        ))}
+      {srcBox && <polygon data-matte-outline={src!.id} points={srcBox.quad.map(([x, y]) => `${x * k},${y * k}`).join(' ')} fill="none" stroke={src!.color || MASK_COLOR} strokeWidth={1} strokeDasharray="4 3" />}
+    </svg>
   )
 }

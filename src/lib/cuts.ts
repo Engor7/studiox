@@ -12,6 +12,7 @@ import { ancestors, childLimits, effectiveLocked, growParents, withDescendants }
 import { EPS, fits, neighbors, normalize, siblingRows, toNewTrack, trackIds, trackIndex } from './tracks'
 import { frameStart, snapToFrame } from './timecode'
 import { sanitizeLinks } from './transform'
+import { remapMattes } from './matte'
 import {
   clearClipboardMasks,
   commitClip,
@@ -162,7 +163,7 @@ export function canJoin(a: Clip, b: Clip) {
   if (a.effects.map((e) => e.id).join() !== b.effects.map((e) => e.id).join()) return false
   if (a.effects.some((e, i) => JSON.stringify(e.data) !== JSON.stringify(b.effects[i].data))) return false
   // И разные маски: их числа склеиваются как свойства, а сам список — нет
-  if (JSON.stringify([a.masks, a.effects.map((e) => e.masks)]) !== JSON.stringify([b.masks, b.effects.map((e) => e.masks)])) return false
+  if (JSON.stringify([a.masks, a.effects.map((e) => e.masks), a.matteFrom]) !== JSON.stringify([b.masks, b.effects.map((e) => e.masks), b.matteFrom])) return false
   // И разные режимы наложения: картинка одной из частей изменилась бы
   if (a.blend !== b.blend) return false
   if (a.kind === 'video' && b.kind === 'video') {
@@ -177,6 +178,7 @@ export function canJoin(a: Clip, b: Clip) {
   if (a.kind === 'group' && b.kind === 'group') return a.color === b.color && a.name === b.name
   if (a.kind === 'light' && b.kind === 'light') return a.color === b.color && a.name === b.name && a.lightType === b.lightType
   if (a.kind === 'adjust' && b.kind === 'adjust') return a.color === b.color && a.name === b.name
+  if (a.kind === 'mask' && b.kind === 'mask') return a.color === b.color && a.name === b.name
   return false
 }
 
@@ -623,7 +625,7 @@ export function paste(insert = false, at?: { t: number; track: string }) {
   if (pasted.length) {
     const added = new Set(copies.values())
     const clips = st().clips.map((c) => added.has(c.id) && c.link && copies.has(c.link) ? { ...c, link: copies.get(c.link)! } : c)
-    useEditor.setState({ clips: sanitizeLinks(clips), selection: pasted, keySelection: new Set() })
+    useEditor.setState({ clips: remapMattes(sanitizeLinks(clips), copies), selection: pasted, keySelection: new Set() })
     // Внутри группы копия растит группу
     useEditor.setState((s) => {
       let out = s.clips

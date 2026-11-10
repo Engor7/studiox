@@ -5,7 +5,8 @@ import { ChevronDown, ChevronRight, Eye, EyeOff, GripVertical, PenTool, Trash2 }
 import { useEditor } from '../../store/editor'
 import { MODE_NAMES, maskName } from '../../lib/layerMasks'
 import { layerSize } from '../../lib/layerOverlay'
-import { addMask, moveMask, removeMask, selectMask, updateMask } from '../../lib/maskEdit'
+import { addMask, moveMask, patchMatte, removeMask, selectMask, setMatte, updateMask } from '../../lib/maskEdit'
+import { matteCandidates } from '../../lib/matte'
 import { maskDefs, maskPath } from '../../lib/props'
 import { effectiveLocked } from '../../lib/tree'
 import type { Clip, LayerMask, MaskKind, MaskMode } from '../../lib/types'
@@ -213,6 +214,49 @@ export function MaskList({ clip, effectId = null }: { clip: Clip; effectId?: str
       {list.map((m) => (
         <MaskRow key={m.id} clip={clip} mask={m} dragging={held === m.id} onGrip={(e) => grip(e, m.id)} />
       ))}
+    </div>
+  )
+}
+
+/** Маска по другому слою: источник, альфа или яркость, инверсия. Слои «Маска» в списке первыми. */
+export function MatteRow({ clip }: { clip: Clip }) {
+  const clips = useEditor((s) => s.clips)
+  const locked = useEditor((s) => effectiveLocked(s.clips, clip))
+  const m = clip.matteFrom
+  const src = m ? clips.find((c) => c.track === m.track) : undefined
+  const list = matteCandidates(clips, clip)
+  const select = 'block h-[20px] appearance-none rounded-[5px] bg-bg pr-4 pl-1.5 text-[11px] ring-1 ring-line outline-none hover:ring-line-strong focus:ring-accent/60 disabled:opacity-40'
+  return (
+    <div data-matte-row="" className="flex h-[28px] min-w-0 items-center gap-1 text-[12px]">
+      <span className="min-w-0 flex-1 truncate text-fg/90 select-none" title="Слой виден только там, где есть выбранный. Сам выбранный в кадре не виден">
+        По слою
+      </span>
+      <div className="relative min-w-0 shrink">
+        <select value={m?.track ?? ''} disabled={locked} aria-label="Маска по слою" data-matte-source="" onChange={(e) => setMatte([clip.id], e.target.value || null)} className={cx(select, 'w-[118px] truncate')}>
+          <option value="">Нет</option>
+          {m && !src && <option value={m.track}>Слой удалён</option>}
+          {list.map((c) => (
+            <option key={c.track} value={c.track}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        <ChevronDown size={11} className="pointer-events-none absolute top-1/2 right-1 -translate-y-1/2 text-dim" />
+      </div>
+      {m && (
+        <>
+          <div className="relative shrink-0">
+            <select value={m.mode} disabled={locked} aria-label="Что берётся у источника" data-matte-mode="" onChange={(e) => patchMatte(clip.id, { mode: e.target.value as 'alpha' | 'luma' })} className={cx(select, 'w-[70px]')}>
+              <option value="alpha">Альфа</option>
+              <option value="luma">Яркость</option>
+            </select>
+            <ChevronDown size={11} className="pointer-events-none absolute top-1/2 right-1 -translate-y-1/2 text-dim" />
+          </div>
+          <Tool title={m.invert ? 'Инверсия включена: видно снаружи' : 'Инверсия: видно снаружи источника'} active={m.invert} disabled={locked} data={{ 'data-matte-invert': '' }} onClick={() => patchMatte(clip.id, { invert: !m.invert })}>
+            <MaskGlyph size={13} invert />
+          </Tool>
+        </>
+      )}
     </div>
   )
 }

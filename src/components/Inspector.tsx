@@ -42,7 +42,8 @@ import { FONTS, fontDef } from '../lib/text'
 import { canCut, clipEnd, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
 import { clipDefs, colorToHex, hasImage, hexToColor, isObject, type SectionName } from '../lib/props'
 import { EffectsPanel } from './props/EffectsPanel'
-import { MaskGlyph, MaskList, MaskTools } from './props/MasksPanel'
+import { MaskGlyph, MaskList, MaskTools, MatteRow } from './props/MasksPanel'
+import { canHaveMatte } from '../lib/matte'
 import { evalProp, editFrame } from '../lib/anim'
 import { writeProp } from '../lib/keys'
 import { applyPreset, type PresetId } from '../lib/presets'
@@ -115,7 +116,15 @@ function ClipInspector({ clip }: { clip: Clip }) {
   const top = index >= count - 1 && !shared
   const bottom = index <= 0 && !shared
   const icon =
-    clip.kind === 'video' ? <Film size={14} /> : clip.kind === 'image' ? <ImageIcon size={14} /> : clip.kind === 'audio' ? <AudioLines size={14} /> : clip.kind === 'shape' ? <Square size={14} /> : clip.kind === 'group' ? <FolderOpen size={14} /> : clip.kind === 'light' ? <Lightbulb size={14} /> : clip.kind === 'adjust' ? <Contrast size={14} /> : clip.kind === 'null' ? <Crosshair size={14} /> : <Type size={14} />
+    clip.kind === 'video' ? <Film size={14} /> : clip.kind === 'image' ? <ImageIcon size={14} /> : clip.kind === 'audio' ? <AudioLines size={14} /> : clip.kind === 'shape' ? <Square size={14} /> : clip.kind === 'group' ? <FolderOpen size={14} /> : clip.kind === 'light' ? <Lightbulb size={14} /> : clip.kind === 'adjust' ? <Contrast size={14} /> : clip.kind === 'null' ? <Crosshair size={14} /> : clip.kind === 'mask' ? <MaskGlyph /> : <Type size={14} />
+  // Маски у слоя «Маска» — его содержимое, поэтому первым разделом; у остальных — после трансформа
+  const masks = (
+    <Section title="Маски" icon={<MaskGlyph />} right={<MaskTools clip={clip} />}>
+      <MaskList clip={clip} />
+      {canHaveMatte(clip) && <MatteRow clip={clip} />}
+      {clip.kind === 'mask' && <p className="text-[10.5px] leading-snug text-dim">Слой «Маска» в кадре не виден. Привяжи к нему слои значком привязки или ⌘ + потянуть: они будут видны только внутри его масок. Без масок — весь кадр.</p>}
+    </Section>
+  )
   return (
     <>
       <div className="flex items-center gap-2 border-b border-line px-4 py-3">
@@ -177,21 +186,18 @@ function ClipInspector({ clip }: { clip: Clip }) {
           <p className="text-[10.5px] leading-snug text-dim">Эффекты этого слоя действуют на всё, что под ним. В свободном виде не применяются.</p>
         </Section>
       )}
+      {clip.kind === 'mask' && masks}
       {isObject(clip) && (
         <Section title="Трансформ" icon={<SlidersHorizontal size={14} />}>
           <TransformFields clip={clip} />
         </Section>
       )}
-      {isObject(clip) && clip.kind !== 'null' && lit && (
+      {isObject(clip) && clip.kind !== 'null' && clip.kind !== 'mask' && lit && (
         <Section title="Материал" icon={<Box size={14} />}>
           <MaterialFields clip={clip} />
         </Section>
       )}
-      {hasImage(clip) && (
-        <Section title="Маски" icon={<MaskGlyph />} right={<MaskTools clip={clip} />}>
-          {clip.masks.length ? <MaskList clip={clip} /> : null}
-        </Section>
-      )}
+      {clip.kind !== 'mask' && hasImage(clip) && masks}
       {hasImage(clip) && (
         <Section title="Эффекты" icon={<Sparkles size={14} />}>
           <EffectsPanel clip={clip} />
@@ -202,7 +208,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
           <AudioFields clip={clip} />
         </Section>
       )}
-      {isObject(clip) && clip.kind !== 'null' && (
+      {isObject(clip) && clip.kind !== 'null' && clip.kind !== 'mask' && (
         <Section title="Анимация" icon={<Sparkles size={14} />}>
           <AnimationFields l={clip} />
         </Section>
@@ -304,7 +310,7 @@ function PropList({ clip, section }: { clip: Clip; section: SectionName }) {
         .filter((d) => d.section === section && !d.rare)
         .map((d) => (
           <Fragment key={d.path}>
-            {d.path === 'opacity' && hasImage(clip) && <BlendRow clip={clip} />}
+            {d.path === 'opacity' && hasImage(clip) && clip.kind !== 'mask' && <BlendRow clip={clip} />}
             <div className="h-[28px]">
               <PropLine clipId={clip.id} path={d.path} variant="inspector" />
             </div>

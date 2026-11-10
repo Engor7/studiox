@@ -19,6 +19,7 @@ import {
   type LightClip,
   type LightType,
   type NullClip,
+  type MaskLayerClip,
   type Project,
   type Prop,
   type ShapeClip,
@@ -215,6 +216,7 @@ const common: Omit<ClipCommon, 'id' | 'name' | 'start' | 'duration' | 'props'> =
   effects: [],
   fxOn: true,
   masks: [],
+  matteFrom: null,
   motionBlur: false,
   blend: 'normal',
 }
@@ -232,6 +234,7 @@ const KIND_FIELDS: KindFields = {
   light: { lightType: 'point', castShadow: false },
   adjust: {},
   null: {},
+  mask: {},
 }
 
 /** Значения по умолчанию для полей слоя, кроме свойств: для открытия сохранённого проекта. */
@@ -318,6 +321,11 @@ export function newGroupClip(project: Project, start: number, partial: Partial<G
 
 export function newNullClip(project: Project, start: number, partial: Partial<NullClip> = {}, values: Record<string, Value> = {}): NullClip {
   return { ...common, ...KIND_FIELDS.null, id: newId('n'), kind: 'null', name: 'Null', start, duration: 5, props: makeProps('null', project, values), ...partial }
+}
+
+/** Слой «Маска» по центру кадра: картинка размером с кадр, её ограничивают маски. */
+export function newMaskLayerClip(project: Project, start: number, partial: Partial<MaskLayerClip> = {}, values: Record<string, Value> = {}): MaskLayerClip {
+  return { ...common, ...KIND_FIELDS.mask, id: newId('m'), kind: 'mask', name: 'Маска', start, duration: 5, props: makeProps('mask', project, values), ...partial }
 }
 
 /** Корректирующий слой: занимает весь кадр, поэтому свойство одно — непрозрачность. */

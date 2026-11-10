@@ -173,6 +173,13 @@ export interface Effect {
 }
 
 export type MaskKind = 'rect' | 'ellipse' | 'linear' | 'path'
+
+/** Маска по слою: альфа источника или его яркость по премультиплированным значениям. */
+export interface MatteFrom {
+  track: string
+  mode: 'alpha' | 'luma'
+  invert: boolean
+}
 export type MaskMode = 'add' | 'subtract' | 'intersect'
 
 /**
@@ -242,6 +249,8 @@ export interface ClipCommon {
   fxOn: boolean
   /** Маски всего слоя: сверху вниз, порядок важен для вычитания и пересечения */
   masks: LayerMask[]
+  /** Маска по другому слою: слой виден только там, где есть тот. Источник — строка таймлайна, поэтому связь переживает разрез */
+  matteFrom: MatteFrom | null
   /** Размытие в движении: на группе — всему содержимому */
   motionBlur: boolean
   /** Режим наложения. Не анимируется */
@@ -317,6 +326,11 @@ export interface AdjustClip extends ClipCommon {
   kind: 'adjust'
 }
 
+/** Слой «Маска»: в кадре не виден, его картинка — белый прямоугольник размером с кадр, ограниченный его масками. Источник маски по слою. */
+export interface MaskLayerClip extends ClipCommon {
+  kind: 'mask'
+}
+
 /** Null передаёт движение по привязкам, своей картинки и содержимого нет. */
 export interface NullClip extends ClipCommon {
   kind: 'null'
@@ -331,7 +345,7 @@ export interface LightClip extends ClipCommon {
   castShadow: boolean
 }
 
-export type Clip = VideoClip | ImageClip | TextClip | AudioClip | ShapeClip | GroupClip | LightClip | AdjustClip | NullClip
+export type Clip = VideoClip | ImageClip | TextClip | AudioClip | ShapeClip | GroupClip | LightClip | AdjustClip | NullClip | MaskLayerClip
 
 // ---------------- объекты внутри видеослоя (что вырезаем) ----------------
 

@@ -105,6 +105,7 @@ const DEFS: Record<Clip['kind'], PropDef[]> = {
   light: LIGHT,
   adjust: ADJUST,
   null: TRANSFORM.filter((d) => d.path !== 'opacity'),
+  mask: TRANSFORM,
 }
 
 export const SECTIONS_OPEN: Record<SectionName, boolean> = { Текст: false, Фигура: true, Свет: true, Наложение: true, Трансформ: true, Маски: true, Эффекты: true, Звук: true }

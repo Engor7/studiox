@@ -15,7 +15,10 @@ import { canTransform } from '../../lib/transform'
 import { copySelectedKeys, deleteSelectedKeys, findKeys, selectedShape, setKeyType, straightenPaths } from '../../lib/keys'
 import { clipEnd, hasSound } from '../../lib/project'
 import { formatSpan, formatTC } from '../../lib/timecode'
-import { EPS } from '../../lib/tracks'
+import { EPS, trackIndex, type TrackRow } from '../../lib/tracks'
+import { canMatte } from '../../lib/matte'
+import { setMatte } from '../../lib/maskEdit'
+import { MaskGlyph } from '../props/MasksPanel'
 import { effectiveLocked } from '../../lib/tree'
 import type { Asset, Clip } from '../../lib/types'
 import { cx } from '../ui/controls'
@@ -83,6 +86,23 @@ function soundMenu(c: Clip, assets: Record<string, Asset>): MenuItem[] {
   ]
 }
 
+/** Два выделенных слоя: верхний — маской для нижнего. Главный случай одним действием: текст над видео. */
+function matteMenu(clips: Clip[], ids: string[]): MenuItem[] {
+  if (ids.length !== 2) return []
+  const order: string[] = []
+  const walk = (rows: TrackRow[]) => {
+    for (const r of rows) {
+      order.push(r.id)
+      walk(r.children)
+    }
+  }
+  walk(trackIndex(clips).roots)
+  const [a, b] = ids.map((id) => clips.find((c) => c.id === id)!)
+  const [lower, upper] = order.indexOf(a.track) < order.indexOf(b.track) ? [a, b] : [b, a]
+  if (!canMatte(clips, lower, upper.track)) return []
+  return [{ label: 'Верхний как маску для нижнего', icon: <MaskGlyph size={13} />, onClick: () => setMatte([lower.id], upper.track) }]
+}
+
 export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Record<string, Asset>, clips: Clip[], selection: string[]): MenuItem[] {
   const end = clipEnd(c)
   // Действия над всем выделенным, если клик по одному из выделенных
@@ -104,6 +124,7 @@ export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Re
     ...(hasImage(c) ? [{ sep: true } as MenuItem, { label: 'Добавить эффект', icon: <Sparkles size={13} />, items: effectMenu(c.id) }] : []),
     ...(isObject(c) ? [{ label: 'Инструмент 3D', hint: '3', icon: clips.filter((x) => many.includes(x.id) && isObject(x)).every((x) => x.tool3d) ? <Check size={13} /> : undefined, onClick: () => toggleTool3d(many) }] : []),
     ...(canTransform(c) ? [{ label: 'Прикрепить к новому Null', icon: <Link2 size={13} />, onClick: () => attachToNewNull(many) }] : []),
+    ...matteMenu(clips, many),
     { sep: true },
     { label: 'Отметить отрезок по клипу', hint: 'X', icon: <Brackets size={13} />, onClick: () => cuts.markClip(c.id) },
     { label: 'Обрезать начало до плейхеда', hint: 'Q', disabled: !(ph > c.start + EPS && ph < end - EPS), onClick: () => cuts.trimToPlayhead('start') },

@@ -2,9 +2,10 @@
 import { useEditor } from '../store/editor'
 import { insertPoint, removePoint } from './bezier'
 import { maskOwner, maskProps, mapPath, newMaskValues, withMasks, dropMaskProps } from './layerMasks'
-import { newId } from './project'
+import { newId, newMaskLayerClip, projectDuration } from './project'
+import { canMatte } from './matte'
 import { effectiveLocked } from './tree'
-import type { Clip, LayerMask, MaskKind, PathValue } from './types'
+import type { Clip, LayerMask, MaskKind, MatteFrom, PathValue } from './types'
 
 const patch = (id: string, fn: (c: Clip) => Clip) =>
   useEditor.setState((s) => ({ clips: s.clips.map((c) => (c.id === id && !effectiveLocked(s.clips, c) ? fn(c) : c)) }))
@@ -78,4 +79,45 @@ export function removePathPoints(clipId: string, maskId: string, indices: number
 /** Точка в конец открытого контура, пока рисует перо. У анимированного — во все ключи на том же месте. */
 export function appendPathPoint(clipId: string, maskId: string, x: number, y: number) {
   patch(clipId, (c) => mapPath(c, maskId, (v: PathValue) => [...v, x, y, 0, 0, 0, 0]))
+}
+
+// ---------------- маска по другому слою ----------------
+
+/** Маска по слою выбранным слоям. track = null — снять. Нарушающие правила пропускаются. Возвращает, сколько слоёв изменилось. */
+export function setMatte(ids: string[], track: string | null, p: Partial<Omit<MatteFrom, 'track'>> = {}) {
+  const s = useEditor.getState()
+  let n = 0
+  const clips = s.clips.map((c) => {
+    if (!ids.includes(c.id) || effectiveLocked(s.clips, c)) return c
+    if (track === null) {
+      if (!c.matteFrom) return c
+      n++
+      return { ...c, matteFrom: null }
+    }
+    // Проверка — без своей прежней маски: перепривязка к другому источнику разрешена
+    const base = s.clips.map((x) => (x.id === c.id ? { ...x, matteFrom: null } : x))
+    if (!canMatte(base, { ...c, matteFrom: null }, track)) return c
+    n++
+    return { ...c, matteFrom: { track, mode: p.mode ?? c.matteFrom?.mode ?? 'alpha', invert: p.invert ?? c.matteFrom?.invert ?? false } }
+  })
+  if (n) useEditor.setState({ clips })
+  return n
+}
+
+/** Режим и инверсия у уже выбранного источника. */
+export function patchMatte(id: string, p: Partial<Omit<MatteFrom, 'track'>>) {
+  useEditor.setState((s) => ({ clips: s.clips.map((c) => (c.id === id && c.matteFrom && !effectiveLocked(s.clips, c) ? { ...c, matteFrom: { ...c.matteFrom, ...p } } : c)) }))
+}
+
+/** Новый слой «Маска» поверх всех, с эллипсом по центру кадра: сразу видно, где окно. Его привязывают к слоям палочкой. */
+export function addMaskLayer() {
+  const s = useEditor.getState()
+  let n = 1
+  while (s.clips.some((c) => c.name === `Маска ${n}`)) n++
+  const fps = s.project.fps || 30
+  const c = newMaskLayerClip(s.project, 0, { name: `Маска ${n}`, duration: Math.max(1 / fps, projectDuration(s.clips) || 5) })
+  s.addClip(c)
+  s.setSelection([c.id])
+  addMask(c.id, 'ellipse', { w: s.project.width, h: s.project.height })
+  return c.id
 }
