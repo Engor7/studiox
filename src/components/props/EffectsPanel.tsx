@@ -1,15 +1,17 @@
 /// Эффекты слоя в инспекторе: стек, порядок перетаскиванием, вкл/выкл, сброс, удаление, параметры с секундомерами. Всё строится из описания эффекта.
 import { useRef, useState, type PointerEvent as RPointerEvent } from 'react'
-import { ChevronRight, Eye, EyeOff, GripVertical, Plus, RotateCcw, Trash2 } from 'lucide-react'
-import { moveEffect, removeEffect, resetEffect, setEffectEnabled } from '../../lib/effects'
-import { shownFxDefs, type PropDef } from '../../lib/props'
+import { ChevronDown, ChevronRight, Eye, EyeOff, GripVertical, Plus, RotateCcw, Scan, Trash2 } from 'lucide-react'
+import { moveEffect, removeEffect, resetEffect, setEffectEnabled, setFxEdit, setVignetteLink } from '../../lib/effects'
+import { fxPath, shownFxDefs, type PropDef } from '../../lib/props'
+import { useEditor } from '../../store/editor'
+import { effectiveLocked } from '../../lib/tree'
 import { effectDef } from '../../render/effects'
 import type { Clip, Effect } from '../../lib/types'
 import { ContextMenu, effectMenu, type MenuItem } from '../timeline/menus'
 import { SubGroup, cx } from '../ui/controls'
 import { FX_BODY } from './ColorCards'
 import { MaskGlyph, MaskList, MaskTools } from './MasksPanel'
-import { PropLine } from './PropControls'
+import { PropLine, usePropValue } from './PropControls'
 
 function Tool({ title, onClick, children }: { title: string; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -44,11 +46,32 @@ function groupParams(defs: PropDef[]) {
   return parts
 }
 
+function VignetteLink({ clip, effect }: { clip: Clip; effect: Effect }) {
+  const locked = useEditor((s) => effectiveLocked(s.clips, clip))
+  const candidates = clip.effects.filter((e) => effectDef(e.type)?.canvas?.vignette)
+  if (candidates.length < 2) return null
+  return (
+    <div className="flex h-[28px] items-center gap-2 pl-[19px] text-[12px]">
+      <span className="shrink-0 text-fg/90">Форма</span>
+      <div className="relative min-w-0 flex-1">
+        <select data-vignette-link={effect.id} aria-label="Форма виньетки" value={effect.vignetteFrom ?? ''} disabled={locked} onChange={(e) => setVignetteLink(clip.id, effect.id, e.target.value || null)} className="h-[22px] w-full appearance-none truncate rounded-md bg-bg pr-5 pl-1.5 text-[11.5px] ring-1 ring-line outline-none focus:ring-accent/60 disabled:opacity-40">
+          <option value="">Своя</option>
+          {candidates.filter((e) => e.id !== effect.id && !e.vignetteFrom).map((e) => <option key={e.id} value={e.id}>Как у «{effectDef(e.type)?.name}»</option>)}
+        </select>
+        <ChevronDown size={12} className="pointer-events-none absolute top-1/2 right-1 -translate-y-1/2 text-dim" />
+      </div>
+    </div>
+  )
+}
+
 function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Effect; onGrip: (e: RPointerEvent<HTMLElement>) => void; dragging: boolean }) {
   const [open, setOpen] = useState(true)
   const masked = !!effect.masks?.length
   const [masksOpen, setMasksOpen] = useState(masked)
   const def = effectDef(effect.type)
+  const onCanvas = useEditor((s) => s.fxEdit?.clipId === clip.id && s.fxEdit.effectId === effect.id && s.selection[s.selection.length - 1] === clip.id)
+  const vignette = usePropValue(clip, fxPath(effect.type, effect.id, 'vignette')) as number
+  const canvas = (def?.canvas?.vignette && vignette >= 0.5) || !!def?.canvas?.center
   const Body = FX_BODY[effect.type]
   return (
     <div data-effect={effect.id} className={cx('rounded-lg bg-raised/60 ring-1 ring-line', dragging && 'ring-accent/70', !effect.enabled && 'opacity-60')}>
@@ -66,6 +89,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
           </Tool>
           {masked && <span data-effect-mask-dot="" className="pointer-events-none absolute top-[3px] right-[3px] h-[5px] w-[5px] rounded-full bg-accent" />}
         </span>
+        {canvas && <button type="button" data-fx-canvas={effect.id} aria-pressed={onCanvas} title={onCanvas ? 'Скрыть форму на холсте (Esc)' : 'Править форму на холсте'} onMouseDown={(e) => e.preventDefault()} onClick={() => setFxEdit(clip.id, onCanvas ? null : effect.id)} className={cx('flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[4px] transition-colors hover:bg-hover', onCanvas ? 'bg-accent/15 text-accent' : 'text-dim hover:text-fg')}><Scan size={13} /></button>}
         <Tool title={effect.enabled ? 'Выключить эффект' : 'Включить эффект'} onClick={() => setEffectEnabled(clip.id, effect.id, !effect.enabled)}>
           {effect.enabled ? <Eye size={13} /> : <EyeOff size={13} />}
         </Tool>
@@ -93,6 +117,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
             groupParams(shownFxDefs(clip, effect)).map((part) =>
               part.group ? (
                 <SubGroup key={part.group} title={part.group} defaultOpen={!part.defs[0].closed || part.defs.some((d) => isChanged(clip, d))}>
+                  {part.group === 'Форма виньетки' && <VignetteLink clip={clip} effect={effect} />}
                   <ParamRows clip={clip} defs={part.defs} />
                 </SubGroup>
               ) : (
@@ -100,6 +125,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
               ),
             )
           )}
+          {effect.vignetteFrom && <SubGroup title="Форма виньетки"><VignetteLink clip={clip} effect={effect} /></SubGroup>}
         </div>
       )}
     </div>

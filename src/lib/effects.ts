@@ -2,8 +2,10 @@
 import { useEditor } from '../store/editor'
 import { effectDef } from '../render/effects'
 import type { FxTarget } from '../render/effects/types'
+import { VIGNETTE_SHAPE } from '../render/effects/vignette'
 import { defValue, fxPath, type PropDef } from './props'
 import { newId } from './project'
+import { effectiveLocked } from './tree'
 import type { FxPreview } from '../store/editor'
 import type { Clip, Color, Effect, Prop, Value } from './types'
 
@@ -73,11 +75,21 @@ export function removeEffect(clipId: string, id: string) {
   const masks = (e.masks ?? []).map((m) => `mask:${m.id}.`)
   const mine = (path: string) => path.startsWith(prefix) || masks.some((m) => path.startsWith(m))
   const props = Object.fromEntries(Object.entries(c.props).filter(([path]) => !mine(path)))
+  // Источник исчезает: его форма и анимация остаются у каждого зависимого, с собственными id ключей
+  const effects = c.effects.filter((f) => f.id !== id).map((f) => {
+    if (f.vignetteFrom !== id) return f
+    for (const key of VIGNETTE_SHAPE) {
+      const p = c.props[fxPath(e.type, e.id, key)]
+      if (p) props[fxPath(f.type, f.id, key)] = { ...p, keys: p.keys.map((k) => ({ ...structuredClone(k), id: newId('k') })) }
+    }
+    const { vignetteFrom: _from, ...own } = f
+    return own
+  })
   // Выделенные ключи удалённого эффекта больше не выделены
   const gone = new Set(Object.entries(c.props).flatMap(([path, p]) => (mine(path) ? p.keys.map((k) => k.id) : [])))
   const sel = s.maskSel && e.masks?.some((m) => m.id === s.maskSel!.maskId) ? null : s.maskSel
-  useEditor.setState({ keySelection: new Set([...s.keySelection].filter((k) => !gone.has(k))), maskSel: sel })
-  patch(clipId, (x) => ({ ...x, effects: x.effects.filter((f) => f.id !== id), props }) as Clip)
+  useEditor.setState({ keySelection: new Set([...s.keySelection].filter((k) => !gone.has(k))), maskSel: sel, fxEdit: s.fxEdit?.clipId === clipId && s.fxEdit.effectId === id ? null : s.fxEdit })
+  patch(clipId, (x) => ({ ...x, effects, props }) as Clip)
 }
 
 /** Переставить в стеке: индекс снизу вверх, как обрабатываются. */
@@ -102,9 +114,42 @@ export function resetEffect(clipId: string, id: string) {
     const e = c.effects.find((x) => x.id === id)
     if (!e) return c
     const init = effectDef(e.type)?.data?.init
-    const effects = init ? c.effects.map((x) => (x.id === id ? { ...x, data: init() } : x)) : c.effects
+    const effects = c.effects.map((x) => {
+      if (x.id !== id) return x
+      const { vignetteFrom: _from, ...own } = x
+      return init ? { ...own, data: init() } : own
+    })
     return { ...c, effects, props: { ...c.props, ...defaults(e.type, id, c) } } as Clip
   })
+  const edit = useEditor.getState().fxEdit
+  if (edit?.clipId === clipId && edit.effectId === id) useEditor.setState({ fxEdit: null })
+}
+
+/** Связь формы в пределах слоя. Зависимые нового связанного эффекта переходят прямо к его источнику. */
+export function setVignetteLink(clipId: string, effectId: string, from: string | null) {
+  patch(clipId, (c) => {
+    const e = c.effects.find((x) => x.id === effectId)
+    const source = c.effects.find((x) => x.id === from)
+    if (!e || effectiveLocked(useEditor.getState().clips, c) || !effectDef(e.type)?.canvas?.vignette) return c
+    if (from && (!source || source.id === e.id || source.vignetteFrom || !effectDef(source.type)?.canvas?.vignette)) return c
+    const effects = c.effects.map((x) => {
+      if (x.id === effectId) {
+        const { vignetteFrom: _from, ...own } = x
+        return from ? { ...own, vignetteFrom: from } : own
+      }
+      return from && x.vignetteFrom === effectId ? { ...x, vignetteFrom: from } : x
+    })
+    return { ...c, effects } as Clip
+  })
+  // Скрытые ключи не должны остаться целью Delete и редактора кривых
+  const s = useEditor.getState()
+  const c = s.clips.find((x) => x.id === clipId)
+  const hidden = new Set(c?.effects.flatMap((e) => e.vignetteFrom ? VIGNETTE_SHAPE.flatMap((key) => c.props[fxPath(e.type, e.id, key)]?.keys.map((k) => k.id) ?? []) : []) ?? [])
+  useEditor.setState({ keySelection: new Set([...s.keySelection].filter((k) => !hidden.has(k))), graphFocus: null })
+}
+
+export function setFxEdit(clipId: string, effectId: string | null) {
+  useEditor.setState({ fxEdit: effectId ? { clipId, effectId } : null, maskSel: null })
 }
 
 /** Настройки эффекта, которые не числа. */

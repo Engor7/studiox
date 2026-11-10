@@ -61,6 +61,7 @@ export function MotionOverlay({
 }) {
   const clips = useEditor((s) => s.clips)
   const selection = useEditor((s) => s.selection)
+  const editingFx = useEditor((s) => s.space.mode === 'frame' && !s.playing && !!s.fxEdit && s.fxEdit.clipId === s.selection[s.selection.length - 1])
   const keySelection = useEditor((s) => s.keySelection)
   const fps = useEditor((s) => s.project.fps) || 30
   const drag = useRef<Drag | null>(null)
@@ -224,7 +225,8 @@ export function MotionOverlay({
 
   // Значок — у одного выделенного объекта: при нескольких слой берут за середину, а значки мешали бы
   const single = selection.length === 1 ? boxes.find((x) => x.id === selection[0]) : undefined
-  const anchors = single ? [single] : []
+  // У виньетки свой крестик центра: второй значок рядом принимали бы за ещё одну ручку формы
+  const anchors = single && !editingFx ? [single] : []
 
   if (!anchors.length && !paths.length) return null
   return (

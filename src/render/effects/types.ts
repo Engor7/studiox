@@ -82,6 +82,8 @@ export interface EffectDef {
   name: string
   category: EffectCategory
   params: EffectParam[]
+  /** Что можно править на холсте */
+  canvas?: { vignette?: boolean; center?: { x: string; y: string; r?: string } }
   /** Значения по умолчанию, зависящие от слоя: поверх def у параметров */
   defaults?: (t: FxTarget) => Record<string, number>
   /** Запас вокруг слоя, единицы слоя: то, что эффект рисует за его краем */

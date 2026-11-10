@@ -23,6 +23,7 @@ export const dim: EffectDef = {
   type: 'dim',
   name: 'Затемнить',
   category: 'Цвет',
+  canvas: { vignette: true },
   params: [{ key: 'amount', label: 'Сила', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.5 }, ...VIGNETTE_PARAMS],
   render: (ctx, input, v) => (vignetteOn(v) ? ctx.pass(FRAGMENT_VIGNETTE, { uInput: input, uAmount: v.amount, ...vignetteUniforms(ctx, v) }) : ctx.pass(FRAGMENT, { uInput: input, uAmount: v.amount })),
 }

@@ -22,7 +22,8 @@ import { applyEase, deltaOf, easeSegments, retypeKeys, type KeyType } from './cu
 import { keyShape, sameEase, type KeyShape } from './ease'
 import { hasSound, newId } from './project'
 import { effectiveLocked, withDescendants } from './tree'
-import { clipDefs, hotkeyPaths, propDef } from './props'
+import { clipDefs, hotkeyPaths, linkedFxShape, propDef } from './props'
+import { effectDef } from '../render/effects'
 import { playback } from './playback'
 import type { Asset, Clip, Ease, Key, Prop, Value, Vec3 } from './types'
 
@@ -44,14 +45,20 @@ function patchClip(id: string, fn: (c: Clip) => Clip) {
 /** Значение на кадре плейхеда: анимировано — ключ, иначе просто значение. */
 export function writeProp(id: string, path: string, value: Value) {
   const s = st()
-  patchClip(id, (c) => setPropValue(c, path, value, s.time, s.project.fps || 30))
+  patchClip(id, (c) => linkedFxShape(c, path) ? c : setPropValue(c, path, value, s.time, s.project.fps || 30))
+  const d = propDef(path)
+  const clip = s.clips.find((c) => c.id === id)
+  if (clip && d?.fx && path.endsWith('.vignette') && effectDef(d.fx.type)?.canvas?.vignette && !effectiveLocked(s.clips, clip)) {
+    if (value === 1) useEditor.setState({ fxEdit: { clipId: id, effectId: d.fx.id }, maskSel: null })
+    else if (value === 0 && s.fxEdit?.clipId === id && s.fxEdit.effectId === d.fx.id) useEditor.setState({ fxEdit: null })
+  }
 }
 
 /** Значение на заданном кадре шкалы (линия громкости на волне). */
 export function writePropAtFrame(id: string, path: string, f: number, value: Value) {
   patchClip(id, (c) => {
     const p = c.props[path]
-    if (!p) return c
+    if (!p || linkedFxShape(c, path)) return c
     return withProp(c, path, p.keys.length ? putKey(p, clampToWindow(c, f, fps()), value) : { ...p, v: value })
   })
 }
@@ -61,7 +68,7 @@ export function setKeyValue(clipId: string, path: string, keyId: string, value: 
   patchClip(clipId, (c) => {
     const p = c.props[path]
     // У контура число точек одно у всех ключей: чужой массив его сломал бы
-    if (!p || propDef(path, c.kind)?.type === 'path') return c
+    if (!p || linkedFxShape(c, path) || propDef(path, c.kind)?.type === 'path') return c
     return withProp(c, path, { ...p, keys: p.keys.map((k) => (k.id === keyId ? { ...k, v: value } : k)) })
   })
 }
@@ -77,12 +84,12 @@ export function linkScale(cur: Vec3, axis: number, next: number): Vec3 {
 
 export function toggleAnim(id: string, path: string) {
   const s = st()
-  patchClip(id, (c) => toggleStopwatch(c, path, s.time, s.project.fps || 30))
+  patchClip(id, (c) => linkedFxShape(c, path) ? c : toggleStopwatch(c, path, s.time, s.project.fps || 30))
 }
 
 export function toggleKey(id: string, path: string) {
   const s = st()
-  patchClip(id, (c) => toggleKeyAt(c, path, s.time, s.project.fps || 30))
+  patchClip(id, (c) => linkedFxShape(c, path) ? c : toggleKeyAt(c, path, s.time, s.project.fps || 30))
 }
 
 /** ◀ ▶: к предыдущему или следующему видимому ключу свойства. */
@@ -101,7 +108,7 @@ export function gotoKey(id: string, path: string, dir: 1 | -1) {
 
 /** Сброс к значению по умолчанию: анимация свойства выключается. */
 export function resetProp(id: string, path: string, value: Value) {
-  patchClip(id, (c) => (c.props[path] ? withProp(c, path, { v: value, keys: [] }) : c))
+  patchClip(id, (c) => (c.props[path] && !linkedFxShape(c, path) ? withProp(c, path, { v: value, keys: [] }) : c))
 }
 
 // ---------------- выделение ключей ----------------

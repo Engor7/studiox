@@ -18,7 +18,7 @@ export function addMask(clipId: string, kind: MaskKind, size: { w: number; h: nu
     const list = effectId ? (c.effects.find((e) => e.id === effectId)?.masks ?? []) : c.masks
     return { ...withMasks(c, effectId, [...list, mask]), props: { ...c.props, ...maskProps(mask, newMaskValues(kind, size.w, size.h)) } } as Clip
   })
-  useEditor.setState({ maskSel: { clipId, maskId: id } })
+  useEditor.setState({ maskSel: { clipId, maskId: id }, fxEdit: null })
   return id
 }
 
@@ -54,7 +54,7 @@ export function moveMask(clipId: string, maskId: string, index: number) {
   })
 }
 
-export const selectMask = (clipId: string, maskId: string | null) => useEditor.setState({ maskSel: maskId ? { clipId, maskId } : null })
+export const selectMask = (clipId: string, maskId: string | null) => useEditor.setState({ maskSel: maskId ? { clipId, maskId } : null, ...(maskId ? { fxEdit: null } : {}) })
 
 /** Выбранная маска, если её слой — главный в выделении. */
 export function selectedMask(s: { maskSel: { clipId: string; maskId: string } | null; selection: string[]; clips: Clip[] }) {

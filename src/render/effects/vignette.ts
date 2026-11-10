@@ -1,6 +1,12 @@
 /// Виньетка: общая для эффектов, которым нужно действовать только по краям. Параметры и функция маски.
 /// Считается от прямоугольника слоя в его долях, поэтому форма следует пропорциям слоя: на вертикальном кадре овал вертикальный.
 import type { EffectParam, FxContext, FxUniform, FxValues } from './types'
+import type { Clip, Effect } from '../../lib/types'
+
+export const VIGNETTE_SHAPE = ['vSize', 'vSoft', 'vRound', 'vX', 'vY']
+
+/** Только прямой источник: повреждённая связь не превращается в цепочку или цикл. */
+export const vignetteSource = (c: Clip, e: Effect) => c.effects.find((x) => x.id === e.vignetteFrom && x.id !== e.id && !x.vignetteFrom)
 
 const on = (v: FxValues) => v.vignette >= 0.5
 const shape = { group: 'Форма виньетки', when: on }

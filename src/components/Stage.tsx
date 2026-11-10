@@ -22,6 +22,7 @@ import { Gizmo } from './stage/Gizmo'
 import { cx } from './ui/controls'
 import { MotionOverlay } from './stage/MotionOverlay'
 import { MaskOutlines, MaskOverlay } from './stage/MaskOverlay'
+import { FxOverlay } from './stage/FxOverlay'
 import { frameOf as layerFrame, fromStage, rememberBoxes, toStage, type LayerFrame, type OverlayView } from '../lib/layerOverlay'
 import { SceneOverlay } from './stage/SceneOverlay'
 
@@ -137,6 +138,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   const [boxes, setBoxes] = useState<ClipBox[]>([])
   /** Правится маска выбранного слоя: уголки размера слоя прячутся, чтобы не спорить с ручками маски */
   const maskOn = useEditor((s) => !!s.maskSel && s.selection[s.selection.length - 1] === s.maskSel.clipId)
+  const fxOn = useEditor((s) => !!s.fxEdit && s.selection[s.selection.length - 1] === s.fxEdit.clipId)
   const mainId = useEditor((s) => s.selection[s.selection.length - 1])
   // Слой «Маска» выбрали — сразу правится его маска: размер окна меняется ручками маски, а не масштабом слоя
   useEffect(() => {
@@ -878,7 +880,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         {/* Порядок снизу вверх: рамка, инструмент, уголки, опорная точка и путь. */}
         {!free && gizmo}
         {/* Уголки — размер. Со стороны размер не задают: для этого панель и строка свойства */}
-        {single && !free && !maskOn && sizeHandles && (
+        {single && !free && !maskOn && !fxOn && sizeHandles && (
           <svg className="pointer-events-none absolute inset-0 touch-none overflow-visible" width={stage.w} height={stage.h}>
             {sizeHandles.map(({ x, y, sx, sy }) => (
               <rect
@@ -904,7 +906,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
             ))}
           </svg>
         )}
-        {single && !free && !maskOn && !sizeHandles && selected?.kind !== 'mask' && (
+        {single && !free && !maskOn && !fxOn && !sizeHandles && selected?.kind !== 'mask' && (
           <svg className="pointer-events-none absolute inset-0 touch-none overflow-visible" width={stage.w} height={stage.h}>
             {single.quad.map(([x, y], i) => (
               <rect
@@ -926,6 +928,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
           </svg>
         )}
         <MotionOverlay boxes={boxes} k={k} unit={unit} toProject={toProject} pass={stagePass} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} />
+        <FxOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} free={free} />
         {viewInfo && <SceneOverlay view={viewInfo} k={k} width={stage.w} height={stage.h} toProject={toProject} pass={stagePass} />}
         {/* Выбранная маска — поверх значков слоя: её ручки внутри рамки */}
         <MaskOutlines boxes={boxes} k={k} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} free={free} />

@@ -27,6 +27,7 @@ export const gaussBlur: EffectDef = {
   type: 'gaussBlur',
   name: 'Размытие по Гауссу',
   category: 'Размытие',
+  canvas: { vignette: true },
   params: [
     { key: 'amount', label: 'Размытие', type: 'number', min: 0, max: 500, step: 0.25, digits: 1, def: 20 },
     { key: 'repeat', label: 'Повторять края', type: 'toggle', min: 0, max: 1, def: 0 },

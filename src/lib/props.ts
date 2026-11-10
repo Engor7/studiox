@@ -1,6 +1,7 @@
 /// Реестр свойств: по нему строятся инспектор, строки таймлайна, поля значений и ключи.
 /// Новое свойство — одна запись здесь.
 import { effectDef } from '../render/effects'
+import { VIGNETTE_SHAPE } from '../render/effects/vignette'
 import type { EffectParam, FxValues } from '../render/effects/types'
 import type { Clip, Color, Effect, LayerMask, LightClip, MaskKind, Project, Prop, Value, Vec3 } from './types'
 
@@ -149,7 +150,14 @@ export function shownFxDefs(c: Clip, e: Effect): PropDef[] {
     const key = d.path.slice(d.path.lastIndexOf('.') + 1)
     values[key] = typeof p.v === 'number' && p.keys.length ? Math.max(...p.keys.map((k) => k.v as number)) : p.v
   }
-  return defs.filter((d) => !d.when || d.when(values as FxValues) || !!c.props[d.path]?.keys.length)
+  return defs.filter((d) => !linkedFxShape(c, d.path) && (!d.when || d.when(values as FxValues) || !!c.props[d.path]?.keys.length))
+}
+
+/** Свои ключи формы сохраняются, но не правятся, пока форма взята у другого эффекта. */
+export function linkedFxShape(c: Clip, path: string) {
+  if (!path.startsWith('fx:')) return false
+  const d = fxDef(path)
+  return !!d?.fx && VIGNETTE_SHAPE.includes(path.slice(path.lastIndexOf('.') + 1)) && !!c.effects.find((e) => e.id === d.fx!.id)?.vignetteFrom
 }
 
 // ---------------- числа масок ----------------
@@ -244,7 +252,7 @@ export const isObject = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light' &&
 export const hasImage = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light' && c.kind !== 'null'
 
 /** Свойства, которые есть у этого слоя (в порядке показа). */
-export const clipDefs = (c: Clip) => [...DEFS[c.kind].filter((d) => defVisible(d, c)), ...allMasks(c).flatMap(maskDefs), ...c.effects.flatMap((e) => effectDefs(e.type, e.id))]
+export const clipDefs = (c: Clip) => [...DEFS[c.kind].filter((d) => defVisible(d, c)), ...allMasks(c).flatMap(maskDefs), ...c.effects.flatMap((e) => effectDefs(e.type, e.id).filter((d) => !linkedFxShape(c, d.path)))]
 
 /** Какие свойства открывает горячая клавиша. */
 export function hotkeyPaths(code: 'KeyA' | 'KeyP' | 'KeyS' | 'KeyR' | 'KeyT', c: Clip): string[] {

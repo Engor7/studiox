@@ -11,13 +11,14 @@ import { colorAt, numAt, valueAt, vecAt } from '../lib/anim'
 import { maskSteps } from '../lib/layerMasks'
 import { masks } from '../lib/masks'
 import { baseSize, canCut, type ClipBox } from '../lib/project'
-import { effectDefs } from '../lib/props'
+import { effectDefs, fxPath } from '../lib/props'
 import { framePose, toScreen, viewPose, type CamPose } from '../lib/space'
 import { applyMat4, invMat4, parentMat4, transformAncestors } from '../lib/transform'
 import { BLEND_MODES, type BlendMode, type Clip, type CutClip, type MatteFrom, type ShapeClip, type TextClip, type Value, type Vec3, type VideoClip } from '../lib/types'
 import { matteState } from '../lib/matte'
 import { effectDef } from './effects'
 import type { FxValues } from './effects/types'
+import { VIGNETTE_SHAPE, vignetteSource } from './effects/vignette'
 import { activeEffects, evalFrame, type FrameNode } from './frame'
 import { FxRunner, type FxStep, type MaskSpace } from './FxRunner'
 import { missingBitmap } from './missing'
@@ -747,9 +748,11 @@ export class FrameRenderer {
       const def = effectDef(e.type)
       if (!def) return []
       const values: Record<string, unknown> = {}
+      const source = vignetteSource(c, e)
       for (const d of effectDefs(e.type, e.id)) {
-        const v = valueAt<Value>(c, d.path, time, fps, d.def as number)
         const key = d.path.slice(d.path.lastIndexOf('.') + 1)
+        const path = source && VIGNETTE_SHAPE.includes(key) ? fxPath(source.type, source.id, key) : d.path
+        const v = valueAt<Value>(c, path, time, fps, d.def as number)
         // Кривая с заходом за край не выводит за пределы параметра
         if (typeof v === 'number') values[key] = Math.min(d.max ?? Infinity, Math.max(d.min ?? -Infinity, v))
         else values[key] = d.type === 'color' ? (v as number[]).map((x) => Math.min(1, Math.max(0, x))) : v

@@ -33,6 +33,7 @@ export function detachProject() {
     graphOpen: false,
     graphFocus: null,
     fxPreview: null,
+    fxEdit: null,
     maskSel: null,
     time: 0,
     range: null,
