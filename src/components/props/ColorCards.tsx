@@ -50,12 +50,12 @@ function LookBody({ clip, effect }: BodyProps) {
     <>
       <div data-prop={path} className="flex h-[28px] min-w-0 items-center gap-1 text-[12px]">
         <span className="w-[15px] shrink-0" />
-        <span className="min-w-0 flex-1 truncate text-fg/90 select-none">Лук</span>
+        <span className="min-w-0 flex-1 truncate text-fg/90 select-none">Пресет</span>
         <button
           type="button"
           data-look-open=""
           disabled={locked}
-          title="Выбрать лук: при наведении виден на холсте"
+          title="Выбрать пресет: при наведении виден на холсте"
           onMouseDown={(e) => e.preventDefault()}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect()

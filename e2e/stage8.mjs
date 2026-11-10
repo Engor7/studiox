@@ -828,14 +828,14 @@ section('Другие жесты: свободный вид не изменил�
 }
 
 // ---------------------------------------------------------------------------------------------
-section('Показатель масштаба: в блоке справа, над холстом ничего нет')
+section('Показатель масштаба: в блоке вида в верхней шапке')
 {
   await reset([1080, 1920], '#000000')
   await shape('Плашка', { size: [500, 300, 0], fill: [1, 0.5, 0.3, 1] })
   await settle()
   ok((await page.locator('[data-space-bar]').count()) === 0, 'панели над холстом нет')
-  const fitBtn = page.locator('aside [data-view-panel] [data-view-btn="zoom-fit"]')
-  const oneBtn = page.locator('aside [data-view-panel] [data-view-btn="zoom-100"]')
+  const fitBtn = page.locator('header [data-view-panel] [data-view-btn="zoom-fit"]')
+  const oneBtn = page.locator('header [data-view-panel] [data-view-btn="zoom-100"]')
   ok((await fitBtn.count()) === 1 && (await oneBtn.count()) === 1, 'проценты и 100% — в блоке вида')
   await oneBtn.click()
   await page.waitForTimeout(60)

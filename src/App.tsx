@@ -369,6 +369,7 @@ export default function App() {
         )}
         {importError && <span className="truncate text-[12px] text-accent">{importError}</span>}
         <div className="ml-auto flex shrink-0 items-center gap-2">
+          <ViewPanel />
           <Button variant="ghost" onClick={pick}>
             <Plus size={14} /> Медиа
           </Button>
@@ -394,7 +395,6 @@ export default function App() {
           <Timeline onPickMedia={pick} />
         </main>
         <aside className="flex w-[340px] shrink-0 flex-col border-l border-line bg-panel">
-          <ViewPanel />
           <div className="scroll-thin min-h-0 flex-1 overflow-y-auto">
           <Inspector />
           </div>

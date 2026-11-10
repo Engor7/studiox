@@ -1,4 +1,4 @@
-/// «Лук»: готовый цветовой образ из lib/looks.ts и его сила. Таблица применяется к цвету без премультипликации, в кодировке sRGB.
+/// Lut: готовый цветовой образ из lib/looks.ts и его сила. Таблица применяется к цвету без премультипликации, в кодировке sRGB.
 import { bakeLook, LOOK_SIZE, LOOKS } from '../../lib/looks'
 import { COLOR_GLSL } from './colorMath'
 import type { EffectDef } from './types'
@@ -18,10 +18,10 @@ void main() {
 
 export const lut: EffectDef = {
   type: 'lut',
-  name: 'Лук',
+  name: 'Lut',
   category: 'Цвет',
   params: [
-    { key: 'look', label: 'Лук', type: 'select', def: 0, options: LOOKS.map((l, i) => ({ value: i, label: l.label })) },
+    { key: 'look', label: 'Пресет', type: 'select', def: 0, options: LOOKS.map((l, i) => ({ value: i, label: l.label })) },
     { key: 'amount', label: 'Сила', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1 },
   ],
   render(ctx, input, v) {

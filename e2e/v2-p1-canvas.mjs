@@ -173,7 +173,7 @@ section('Кнопка в шапке, окно, раздела «Проект» �
   await reset()
   const id = await rect('слой', [255, 0, 0])
   await wait(120)
-  ok((await page.locator('aside [data-view-btn="free"]').count()) === 1, 'панель вида на месте')
+  ok((await page.locator('header [data-view-btn="free"]').count()) === 1, 'панель вида — в верхней шапке')
   await ev((id) => window.__editor.getState().select(id), id)
   await btn.click()
   await menu.waitFor()

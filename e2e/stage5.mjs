@@ -282,10 +282,10 @@ section('Свойства: глубина и поворот одной стро�
 }
 
 // ---------------------------------------------------------------------------------------------
-section('Панель справа: видов два, над холстом ничего нет')
+section('Виды в верхней шапке: Камера и Свободный')
 {
   ok((await page.locator('[data-space-bar]').count()) === 0, 'панели над холстом нет')
-  ok((await page.locator('aside [data-view-panel]').count()) === 1, 'выбор вида — в колонке справа')
+  ok((await page.locator('header [data-view-panel]').count()) === 1 && (await page.locator('aside [data-view-panel]').count()) === 0, 'выбор вида — в верхней шапке')
   ok((await viewBtn('frame').innerText()) === 'Камера' && (await viewBtn('free').innerText()) === 'Свободный', 'два вида: Камера и Свободный')
   ok((await page.locator('[data-view-btn="front"],[data-view-btn="top"],[data-view-btn="side"]').count()) === 0, 'других нет')
   const stageCam = await page.locator('[data-stage-input]').boundingBox()
