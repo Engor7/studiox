@@ -133,13 +133,11 @@ const runsOver = (frames) =>
 // ---------------------------------------------------------------------------------------------
 section('Нейтрально: прошлый коммит, почти ноль, кэш')
 {
-  let old = null
-  try {
-    old = await open({ viewport: { width: 1200, height: 800 }, url: 'http://localhost:5175/' })
-  } catch {
-    old = null
-  }
-  ok(!!old, 'прошлый коммит открыт на :5175')
+  // Сверка с прошлым коммитом — приёмка этапа: второй dev-сервер на нём (git worktree, GUIDE.md), адрес в E1_BEFORE.
+  // Сделана с f72af60 (журнал). Постоянно нейтральность держат проверки ниже и сверка ячеек с JS в v2-06c-noise
+  const before = process.env.E1_BEFORE
+  const old = before ? await open({ viewport: { width: 1200, height: 800 }, url: before }) : null
+  if (!old) console.log('  · сверка с прошлым коммитом пропущена: E1_BEFORE не задан')
   if (old) {
     // Сцены с разной формой шума: октавы, мягкость, вытягивание, плотность. Движение по умолчанию — все нули
     const looks = [

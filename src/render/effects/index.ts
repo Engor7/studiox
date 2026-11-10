@@ -4,6 +4,7 @@ import { curves } from './curves'
 import { desaturate } from './desaturate'
 import { dim } from './dim'
 import { dropShadow } from './dropShadow'
+import { film } from './film'
 import { gaussBlur } from './gaussBlur'
 import { hsl } from './hsl'
 import { lut } from './lut'
@@ -11,6 +12,6 @@ import { noise } from './noise'
 import { pixels } from './pixels'
 import type { EffectDef } from './types'
 
-export const EFFECTS: EffectDef[] = [gaussBlur, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, dropShadow]
+export const EFFECTS: EffectDef[] = [gaussBlur, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, film, dropShadow]
 
 export const effectDef = (type: string) => EFFECTS.find((e) => e.type === type)

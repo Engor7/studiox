@@ -282,6 +282,8 @@ export interface FxSource {
   x1: number
   y1: number
   opaque: boolean
+  /** Сплошной прямоугольник без прозрачности: видео, непрозрачная картинка. Кадр под корректирующим и папкой — всегда */
+  solid?: boolean
   /** Уже собранная картинка размера frame: скопировать пиксели без нового сглаживания границы */
   frameSource?: boolean
   /** Рамка самого слоя, если она не совпадает с картинкой: у текста и фигуры картинка шире на обводку */
@@ -689,6 +691,7 @@ export class FxRunner {
       rotation,
       time: at.time,
       frame: at.frame,
+      solid: !!src.solid || !!frame,
       rect: [fx(box.x0), fy(box.y0), (box.x1 - box.x0) / (x1 - x0), (box.y1 - box.y0) / (y1 - y0)],
       pass: (fragment, uniforms) => {
         const base = Object.values(uniforms).find((v): v is Img => v instanceof Img) ?? first

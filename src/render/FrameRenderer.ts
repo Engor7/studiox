@@ -9,6 +9,7 @@ import { Renderer } from '../gl/Renderer'
 import { Target, createImageTexture, formats } from '../gl/core'
 import { colorAt, numAt, valueAt, vecAt } from '../lib/anim'
 import { phaseAt } from '../lib/fxClock'
+import { isOpaque } from '../lib/opaque'
 import { adjustTrack, canAdjust } from '../lib/adjustScope'
 import { maskSteps } from '../lib/layerMasks'
 import { masks } from '../lib/masks'
@@ -808,7 +809,10 @@ export class FrameRenderer {
     // Эффект, который меняется сам, не должен замереть на неподвижной картинке
     const moving = steps.some((s) => s.def.animated?.(s.values)) ? at.frame : ''
     const sig = `${moving}|${d.key}|${d.x0}|${d.y0}|${d.x1}|${d.y1}|${b}|${rotation.toFixed(3)}|${crop}|${d.box.x0}|${d.box.y0}|${d.box.x1}|${d.box.y1}|${JSON.stringify(steps.map((s) => [s.def.type, s.values, s.data, s.masks]))}|${JSON.stringify(masks)}`
-    const r = this.fx.run(n.clip.id, sig, steps, { tex: d.tex, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, opaque: d.opaque, box: d.box, crop: crop ?? undefined, masks: masks.length ? masks : undefined }, b, b, rotation, at)
+    const c = n.clip
+    const asset = c.kind === 'image' ? sc.assets[c.assetId] : undefined
+    const solid = (d.opaque && !(c.kind === 'video' && c.cutout?.applied)) || (asset?.kind === 'image' && !(c.kind === 'image' && c.cutout?.applied) && isOpaque(asset.bitmap))
+    const r = this.fx.run(n.clip.id, sig, steps, { tex: d.tex, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, opaque: d.opaque, solid, box: d.box, crop: crop ?? undefined, masks: masks.length ? masks : undefined }, b, b, rotation, at)
     d.tex = r.tex
     d.x0 = r.x0
     d.y0 = r.y0

@@ -1,5 +1,6 @@
 /// Стек эффектов слоя: добавить, убрать, переставить, выключить, сбросить. Всё — обычные правки клипа: история работает сама.
 import { useEditor } from '../store/editor'
+import { isOpaque } from './opaque'
 import { effectDef } from '../render/effects'
 import type { FxTarget } from '../render/effects/types'
 import { VIGNETTE_SHAPE } from '../render/effects/vignette'
@@ -10,23 +11,6 @@ import type { FxPreview } from '../store/editor'
 import type { Clip, Effect, Prop, Value } from './types'
 
 const patch = (id: string, fn: (c: Clip) => Clip) => useEditor.setState((s) => ({ clips: s.clips.map((c) => (c.id === id ? fn(c) : c)) }))
-
-const opaqueImages = new WeakMap<ImageBitmap, boolean>()
-
-/** Картинка без прозрачности: смотрим на уменьшенную копию. */
-function isOpaque(bitmap: ImageBitmap) {
-  let res = opaqueImages.get(bitmap)
-  if (res === undefined) {
-    const ctx = new OffscreenCanvas(32, 32).getContext('2d', { willReadFrequently: true })!
-    ctx.imageSmoothingQuality = 'high'
-    ctx.drawImage(bitmap, 0, 0, 32, 32)
-    const { data } = ctx.getImageData(0, 0, 32, 32)
-    res = true
-    for (let i = 3; i < data.length && res; i += 4) res = data[i] === 255
-    opaqueImages.set(bitmap, res)
-  }
-  return res
-}
 
 function targetOf(c: Clip): FxTarget {
   if (c.kind === 'adjust') return { solid: true }
