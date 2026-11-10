@@ -135,7 +135,7 @@ vec2 scratches(vec2 p, float px) {
   return acc;
 }
 
-// Пыль и волоски: в крупной клетке с вероятностью от «Пыли» пятнышко неправильной формы или короткая дуга. Живёт один кадр плёнки
+// Пыль и волоски: в крупной клетке с вероятностью от «Пыли» пятнышко неправильной формы или изогнутый волосок. Живёт один кадр плёнки
 vec2 dust(vec2 p, float px) {
   float cell = 110.0 * uS;
   ivec2 c0 = ivec2(floor(p / cell));
@@ -157,17 +157,33 @@ vec2 dust(vec2 p, float px) {
       float r = (0.8 + 4.0 * hash01(g.y)) * uS * (1.0 + 0.22 * ((hash01(k.x) * 2.0 - 1.0) * c3 + (hash01(k.y) * 2.0 - 1.0) * s3) + 0.14 * ((hash01(k.z) * 2.0 - 1.0) * c2 + (hash01(g.z) * 2.0 - 1.0) * s2));
       a = clamp(0.5 - (len - max(r, 0.5 * px)) / (1.3 * px), 0.0, 1.0) * (0.6 + 0.4 * hash01(k.x ^ k.y));
     } else {
-      // Волосок: дуга окружности через точку клетки
-      float R = (14.0 + 40.0 * hash01(g.y)) * uS;
+      // Независимые ручки Безье дают асимметричные дуги, крючки и S-изгибы вместо одинаковых полумесяцев
+      uvec3 k = pcg(g + uvec3(19u, 31u, 47u));
+      float len = (18.0 + 76.0 * hash01(g.y)) * uS;
       float a0 = hash01(g.z) * 6.2831853;
       vec2 dir = vec2(cos(a0), sin(a0));
-      vec2 r = q + R * dir;
-      float len = max(length(r), 1e-6);
-      float span = 0.5 + 0.8 * hash01(h.x ^ g.x);
-      float cosA = dot(r, dir) / len;
-      float thick = 0.45 * uS;
-      a = clamp(0.5 - (abs(len - R) - max(thick, 0.5 * px)) / px, 0.0, 1.0);
-      a *= smoothstep(cos(span) - 0.03, cos(span) + 0.03, cosA) * 0.75;
+      vec2 v = vec2(dot(q, dir), dot(q, vec2(-dir.y, dir.x)));
+      vec2 p0 = vec2(-0.5 * len, 0.0), p3 = vec2(0.5 * len, 0.0);
+      vec2 p1 = len * vec2(-0.6 + 0.75 * hash01(k.x), (hash01(k.y) - 0.5) * 1.8);
+      vec2 p2 = len * vec2(0.6 - 0.75 * hash01(k.x ^ g.x), (hash01(k.z) - 0.5) * 1.8);
+      vec2 lo = min(min(p0, p1), min(p2, p3)) - 2.0 * max(uS, px);
+      vec2 hi = max(max(p0, p1), max(p2, p3)) + 2.0 * max(uS, px);
+      if (any(lessThan(v, lo)) || any(greaterThan(v, hi))) continue;
+      float d2 = dot(v - p0, v - p0), along = 0.0;
+      vec2 prev = p0;
+      for (int j = 1; j <= 12; j++) {
+        float t = float(j) / 12.0, s = 1.0 - t;
+        vec2 next = s * s * s * p0 + 3.0 * s * t * (s * p1 + t * p2) + t * t * t * p3;
+        vec2 seg = next - prev;
+        float f = clamp(dot(v - prev, seg) / max(dot(seg, seg), 1e-6), 0.0, 1.0);
+        vec2 delta = v - prev - f * seg;
+        float dd = dot(delta, delta);
+        if (dd < d2) { d2 = dd; along = (float(j - 1) + f) / 12.0; }
+        prev = next;
+      }
+      float thick = (0.25 + 0.45 * hash01(k.x ^ k.y)) * uS * (0.45 + 0.55 * sin(3.14159265 * along));
+      a = clamp(0.5 - (sqrt(d2) - max(thick, 0.5 * px)) / px, 0.0, 1.0);
+      a *= smoothstep(0.0, 0.04, along) * smoothstep(0.0, 0.08, 1.0 - along) * (0.5 + 0.4 * hash01(k.z ^ g.y));
     }
     if (hash01(g.x ^ 0x2545u) < 0.7) acc.y = max(acc.y, a);
     else acc.x = max(acc.x, a);
