@@ -257,9 +257,10 @@ await drag(freePoint, { x: freePoint.x + 60, y: freePoint.y + 25 })
 c = await clip(id)
 ok(hit && c.props.position.v[0] > initial[0] && c.props.rotation.v.join() === '0,0,0', 'опорная точка поверх инструмента, между линиями рамка двигает слой')
 const corner = await page.locator('[data-selection-handle="2"]').boundingBox()
-const sc0 = c.props.scale.v[0]
+const sz0 = c.props.size.v[0]
 await drag({ x: corner.x + 6, y: corner.y + 6 }, { x: corner.x + 36, y: corner.y + 36 })
-ok((await clip(id)).props.scale.v[0] > sc0, 'уголок над инструментом меняет масштаб')
+// С этапа 06f уголок фигуры меняет её размер, а не масштаб
+ok((await clip(id)).props.size.v[0] > sz0 && (await clip(id)).props.scale.v.join() === c.props.scale.v.join(), 'уголок над инструментом меняет размер фигуры')
 const other = await shape(0.8, { name: 'Снизу' }, { fill: [0.1, 0.8, 0.3, 1] })
 await select(id)
 const h = await grab('rotate:2')

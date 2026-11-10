@@ -661,13 +661,16 @@ for (const [label, W, H] of [['9x16', 1080, 1920], ['16x9', 1920, 1080], ['1x1',
     await drag(cx + 30, cy + 12, cx + 30 + 37, cy + 12 + 23)
     const pos = (await clip(id)).props.position.v
     ok(near(pos[0] - px, 37 / k, 1 / k) && near(pos[1] - py, 23 / k, 1 / k), `перетаскивание: ${((pos[0] - px) * k).toFixed(1)}, ${((pos[1] - py) * k).toFixed(1)} на экране при 37, 23`)
-    // Вернуть в центр окна и потянуть уголок: масштаб идёт от опорной точки
+    // Вернуть в центр окна и потянуть уголок: размер фигуры, левый верхний угол на месте (с этапа 06f)
     await ev(({ id, px, py }) => window.__keys.writeProp(id, 'position', [px, py, 0]), { id, px, py })
     await page.waitForTimeout(100)
+    const sz0 = (await clip(id)).props.size.v
     await drag(cx + hw, cy + hh, cx + hw * 1.5, cy + hh * 1.5)
-    const sc = (await clip(id)).props.scale.v
-    ok(near(sc[0], 1.5, 0.03) && near(sc[1], 1.5, 0.03), `уголок: масштаб ${sc[0].toFixed(3)} при расчётных 1,5`)
-    await ev((id) => window.__keys.writeProp(id, 'scale', [1, 1, 1]), id)
+    const c8 = await clip(id)
+    const sz = c8.props.size.v
+    ok(near(sz[0] / sz0[0], 1.25, 0.02) && near(sz[1] / sz0[1], 1.25, 0.02) && c8.props.scale.v.join() === '1,1,1', `уголок: размер ×${(sz[0] / sz0[0]).toFixed(3)} при расчётных 1,25, масштаб не тронут`)
+    ok(near(c8.props.position.v[0] - sz[0] / 2, px - sz0[0] / 2, 1 / k) && near(c8.props.position.v[1] - sz[1] / 2, py - sz0[1] / 2, 1 / k), 'противоположный угол на месте')
+    await ev(({ id, px, py, sz0 }) => { window.__keys.writeProp(id, 'size', sz0); window.__keys.writeProp(id, 'position', [px, py, 0]) }, { id, px, py, sz0 })
     await page.waitForTimeout(100)
     // Опорная точка: едет за указателем, слой на месте
     await drag(cx, cy, cx + 31, cy + 17)

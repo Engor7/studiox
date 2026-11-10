@@ -914,13 +914,15 @@ section('Попадание в пространстве, рамка выделе
   await drag(grabAt.x, grabAt.y, grabAt.x + 100, grabAt.y + 40)
   const p1 = (await clip(rot)).props.position.v
   ok(p1[0] !== p0[0] && p1[1] !== p0[1], `рамка тянет слой в плоскости экрана: ${p1.map((v) => v.toFixed(1))}`)
-  // Уголок: масштаб вокруг опорной точки, по всем осям
+  // Уголок фигуры (с этапа 06f): её размер, противоположный угол на экране на месте, в перспективе тоже
   await settle()
-  const s0 = (await clip(rot)).props.scale.v
+  const r0 = await clip(rot)
+  const opp0 = await page.locator('[data-selection-handle="0"]').boundingBox()
   const corner = await page.locator('[data-selection-handle="2"]').boundingBox()
   await drag(corner.x + corner.width / 2, corner.y + corner.height / 2, corner.x + corner.width / 2 + 40, corner.y + corner.height / 2 + 30)
-  const s1 = (await clip(rot)).props.scale.v
-  ok(s1[0] !== s0[0] && near(s1[0] / s0[0], s1[1] / s0[1], 1e-9) && near(s1[2] / s0[2], s1[0] / s0[0], 1e-9), `уголок рамки: все оси в одном отношении: ×${(s1[0] / s0[0]).toFixed(3)}`)
+  const r1 = await clip(rot)
+  const opp1 = await page.locator('[data-selection-handle="0"]').boundingBox()
+  ok(r1.props.size.v[0] > r0.props.size.v[0] && r1.props.scale.v.join() === r0.props.scale.v.join() && near(opp1.x, opp0.x, 1) && near(opp1.y, opp0.y, 1), `уголок рамки 3D-фигуры: размер ${r1.props.size.v.slice(0, 2).map((v) => v.toFixed(1))}, противоположный угол сдвинут на ${Math.hypot(opp1.x - opp0.x, opp1.y - opp0.y).toFixed(2)} px`)
   // Опорная точка: кадр тот же
   await settle()
   await snap('anc', [0])

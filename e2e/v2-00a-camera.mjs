@@ -244,7 +244,8 @@ section('Рамка и уголки работают как раньше')
   c0 = await clip(small)
   await drag(cx, cy, cx + 50, cy + 50)
   c1 = await clip(small)
-  ok(c1.props.scale.v[0] > c0.props.scale.v[0] && near(c1.props.scale.v[0], c1.props.scale.v[1], 1e-9), `уголок меняет размер: ${c1.props.scale.v[0].toFixed(2)}`)
+  // С этапа 06f уголок фигуры меняет «Размер», масштаб не трогает
+  ok(c1.props.size.v[0] > c0.props.size.v[0] && c1.props.size.v[1] > c0.props.size.v[1] && c1.props.scale.v.join() === c0.props.scale.v.join(), `уголок меняет размер: ${c1.props.size.v.slice(0, 2).map((v) => v.toFixed(1))}`)
   ok(c1.props.rotation.v.join() === '0,0,0', 'поворот не тронут')
   await settle()
   // Опорная точка на углу рамки лежит поверх уголка: берётся она, а не размер

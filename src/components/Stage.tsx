@@ -15,14 +15,14 @@ import { navOrbit, navPan, navZoom, setViewport } from '../lib/nav'
 import { isObject } from '../lib/props'
 import { rayAt, rayPlane, toScreen, v3, worldPerPixel, type CamPose } from '../lib/space'
 import { FIT_VIEW, PIXELATED_FROM, fitScale, frameBox, markHandUsed, panStage, scalePercent, scrollStage, setStageHover, setStageWindow, zoomStageAt } from '../lib/stageView'
-import { applyDir, applyMat4, invMat4, parentMat4, transformAncestors, type Mat4 } from '../lib/transform'
+import { applyDir, applyMat4, evalTransform, invMat4, localMat4, parentMat4, transformAncestors, type Mat4 } from '../lib/transform'
 import { effectiveLocked, isVisibleAt } from '../lib/tree'
 import type { Clip, Vec3 } from '../lib/types'
 import { Gizmo } from './stage/Gizmo'
 import { cx } from './ui/controls'
 import { MotionOverlay } from './stage/MotionOverlay'
 import { MaskOutlines, MaskOverlay } from './stage/MaskOverlay'
-import { rememberBoxes } from '../lib/layerOverlay'
+import { frameOf as layerFrame, fromStage, rememberBoxes, toStage, type LayerFrame, type OverlayView } from '../lib/layerOverlay'
 import { SceneOverlay } from './stage/SceneOverlay'
 
 /** Прилипание к центру холста, в долях его размера */
@@ -79,8 +79,13 @@ type Drag =
   /** Нажали внутри рамки выбранного слоя: потянули — двигаем его, просто кликнули — выбираем верхний слой под курсором */
   | { kind: 'press'; items: MoveItem[]; sx: number; sy: number; px: number; py: number }
   | { kind: 'scale'; id: string; cx: number; cy: number; d0: number; s0: Vec3 }
+  /** Размер фигуры: оси и плоскость слоя на момент нажатия, sx и sy — какой угол или сторона (−1, 0, 1) */
+  | { kind: 'size'; id: string; frame: LayerFrame; view: OverlayView; s0: Vec3; p0: Vec3; axes: Mat4; sx: number; sy: number; l0: [number, number] }
   /** Рамка с пустого места */
   | { kind: 'band'; x0: number; y0: number; base: string[]; moved: boolean }
+
+/** Уголки рамки по часовой от левого верхнего, как `ClipBox.quad`. */
+const CORNERS = ['-1,-1', '1,-1', '1,1', '-1,1']
 
 /** Попадание по плоскости слоя: глубина или null. */
 function spatialHit(b: ClipBox, pose: CamPose, size: { width: number; height: number }, x: number, y: number, marginPx: number) {
@@ -125,6 +130,13 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   const [boxes, setBoxes] = useState<ClipBox[]>([])
   /** Правится маска выбранного слоя: уголки размера слоя прячутся, чтобы не спорить с ручками маски */
   const maskOn = useEditor((s) => !!s.maskSel && s.selection[s.selection.length - 1] === s.maskSel.clipId)
+  const mainId = useEditor((s) => s.selection[s.selection.length - 1])
+  // Слой «Маска» выбрали — сразу правится его маска: размер окна меняется ручками маски, а не масштабом слоя
+  useEffect(() => {
+    const s = useEditor.getState()
+    const c = s.clips.find((x) => x.id === mainId)
+    if (c?.kind === 'mask' && c.masks.length && s.maskSel?.clipId !== c.id) useEditor.setState({ maskSel: { clipId: c.id, maskId: c.masks[c.masks.length - 1].id } })
+  }, [mainId])
   const [viewInfo, setViewInfo] = useState<ViewInfo | null>(null)
   const viewRef = useRef<ViewInfo | null>(null)
   const navDrag = useRef<{ kind: 'orbit' | 'pan' | 'zoom' | 'canvas'; x: number; y: number } | null>(null)
@@ -470,9 +482,52 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     e.currentTarget.setPointerCapture(e.pointerId)
   }
 
+  /** Уголок или сторона фигуры: меняется «Размер», противоположный край стоит на месте. */
+  const onSizeDown = (e: RPointerEvent<SVGElement>, id: string, sx: number, sy: number) => {
+    e.stopPropagation()
+    if (e.button !== 0 || !viewInfo) return
+    const s = useEditor.getState()
+    const clip = s.clips.find((c) => c.id === id)
+    const frame = clip && layerFrame(clip, boxes, project)
+    const view = { pose: viewInfo.pose, project: size }
+    const q = toProject(e)
+    const l0 = frame && fromStage(frame, view, q.x, q.y)
+    if (!clip || !frame || !l0) return
+    const t = renderTime(s.time, s.project.fps || 30)
+    const axes = localMat4(evalTransform(clip, t, s.project.fps || 30))
+    drag.current = { kind: 'size', id, frame, view, s0: current(clip, 'size'), p0: current(clip, 'position'), axes, sx, sy, l0 }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+
   const onPointerMove = (e: RPointerEvent<Element>) => {
     let d = drag.current
     if (!d) return
+    if (d.kind === 'size') {
+      const q = toProject(e)
+      const l = fromStage(d.frame, d.view, q.x, q.y)
+      if (!l) return
+      // Всё в осях слоя на момент нажатия: там противоположный край неподвижен
+      const grab: [number, number] = [(d.sx * d.s0[0]) / 2, (d.sy * d.s0[1]) / 2]
+      const N: [number, number] = [d.sx ? grab[0] + l[0] - d.l0[0] : 0, d.sy ? grab[1] + l[1] - d.l0[1] : 0]
+      let k = 1
+      if (e.shiftKey) {
+        // Пропорции: проекция на диагональ от неподвижной точки; у стороны вторая ось — в том же отношении
+        const f0: [number, number] = e.altKey ? [0, 0] : [-grab[0], -grab[1]]
+        const ax = grab[0] - f0[0]
+        const ay = grab[1] - f0[1]
+        k = ((N[0] - f0[0]) * ax + (N[1] - f0[1]) * ay) / Math.max(1e-9, ax * ax + ay * ay)
+        N[0] = d.sx ? f0[0] + ax * k : 0
+        N[1] = d.sy ? f0[1] + ay * k : 0
+      }
+      // ⌥ — от центра: противоположный край зеркален
+      const F: [number, number] = e.altKey ? [-N[0], -N[1]] : [-grab[0], -grab[1]]
+      const w = Math.max(1, d.sx ? Math.abs(N[0] - F[0]) : d.s0[0] * Math.abs(k))
+      const h = Math.max(1, d.sy ? Math.abs(N[1] - F[1]) : d.s0[1] * Math.abs(k))
+      const c = applyDir(d.axes, d.sx ? (N[0] + F[0]) / 2 : 0, d.sy ? (N[1] + F[1]) / 2 : 0, 0)
+      writeProp(d.id, 'size', [Math.round(w * 10) / 10, Math.round(h * 10) / 10, d.s0[2] ?? 0])
+      writeProp(d.id, 'position', [d.p0[0] + c[0], d.p0[1] + c[1], d.p0[2] + c[2]])
+      return
+    }
     if (d.kind === 'press') {
       // Сдвинули больше чем на 3 px — это перетаскивание выбранного слоя
       if (Math.hypot(e.clientX - d.px, e.clientY - d.py) < 3) return
@@ -683,6 +738,19 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   })
   const single = frames.length === 1 && selection.length === 1 ? frames[0] : null
   const qc = single ? [(single.quad[0][0] + single.quad[2][0]) / 2, (single.quad[0][1] + single.quad[2][1]) / 2] : [0, 0]
+  // У фигуры уголки и стороны меняют её размер: обводка и скругление не растягиваются. У остальных уголки — масштаб, как в монтажках
+  const sizeHandles = (() => {
+    if (!single || !viewInfo || selected?.kind !== 'shape') return null
+    const f = layerFrame(selected, boxes, project)
+    if (!f) return null
+    const view = { pose: viewInfo.pose, project: size }
+    const out: { x: number; y: number; sx: number; sy: number }[] = []
+    for (const [sx, sy] of [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]]) {
+      const p = toStage(f, view, ((f.x0 + f.x1) + sx * (f.x1 - f.x0)) / 2, ((f.y0 + f.y1) + sy * (f.y1 - f.y0)) / 2)
+      if (p) out.push({ x: p[0] * k, y: p[1] * k, sx, sy })
+    }
+    return out
+  })()
   const stagePass = { down: onSelectionDown, move: onPointerMove, up: onPointerUp, click: clickTop, dive }
   // Пустая группа и свет рамки не имеют, но собственные оси у них есть.
   const gizmo = viewInfo && selected && !playing && isVisibleAt(useEditor.getState().clips, selected, renderTime(time, project.fps || 30)) && (selected.tool3d && isObject(selected) || selected.kind === 'light' && free)
@@ -740,7 +808,32 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         {/* Порядок снизу вверх: рамка, инструмент, уголки, опорная точка и путь. */}
         {!free && gizmo}
         {/* Уголки — размер. Со стороны размер не задают: для этого панель и строка свойства */}
-        {single && !free && !maskOn && (
+        {single && !free && !maskOn && sizeHandles && (
+          <svg className="pointer-events-none absolute inset-0 touch-none overflow-visible" width={stage.w} height={stage.h}>
+            {sizeHandles.map(({ x, y, sx, sy }) => (
+              <rect
+                key={`${sx}${sy}`}
+                data-size-handle={`${sx},${sy}`}
+                // Уголки — с тем же номером, что у уголков масштаба: по часовой от левого верхнего
+                data-selection-handle={sx && sy ? CORNERS.indexOf(`${sx},${sy}`) : undefined}
+                x={x - (sx && sy ? 6 : 5)}
+                y={y - (sx && sy ? 6 : 5)}
+                width={sx && sy ? 12 : 10}
+                height={sx && sy ? 12 : 10}
+                rx={2}
+                fill="#fff"
+                stroke="var(--color-accent)"
+                pointerEvents="all"
+                style={{ cursor: cornerCursor(qc[0], qc[1], x, y) }}
+                onPointerDown={(e) => onSizeDown(e, single.id, sx, sy)}
+                {...moveHandlers}
+              >
+                <title>Тяни — размер фигуры (⇧ — пропорции, ⌥ — от центра)</title>
+              </rect>
+            ))}
+          </svg>
+        )}
+        {single && !free && !maskOn && !sizeHandles && selected?.kind !== 'mask' && (
           <svg className="pointer-events-none absolute inset-0 touch-none overflow-visible" width={stage.w} height={stage.h}>
             {single.quad.map(([x, y], i) => (
               <rect

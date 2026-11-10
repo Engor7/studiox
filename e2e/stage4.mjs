@@ -338,7 +338,8 @@ section('Опорная точка и анимация')
 section('Масштаб идёт вокруг опорной точки')
 {
   await reset()
-  const id = await makeClip('shape', {}, { position: [270, 480, 0] }, { name: 'Масштаб' })
+  // Уголки фигуры меняют её размер (с этапа 06f), масштаб уголками — у текста, картинки и видео
+  const id = await makeClip('text', {}, { position: [270, 480, 0] }, { name: 'Масштаб' })
   await select(id)
   await seek(5)
   const icon = await anchorIcon(id)
