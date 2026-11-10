@@ -1,6 +1,6 @@
 /// Эффект — один модуль: описание параметров и реализация шейдером. Инспектор, строки таймлайна, ключи строятся из описания сами.
 /// Здесь нет Three.js: описания нужны и там, где рендера нет.
-import type { Color } from '../../lib/types'
+import type { Color, PathValue } from '../../lib/types'
 
 /** Разделы меню «Добавить эффект», в порядке показа. */
 export const EFFECT_CATEGORIES = ['Размытие', 'Цвет', 'Стилизация'] as const
@@ -10,13 +10,13 @@ export interface EffectParam {
   key: string
   label: string
   /** select — выбор из списка: хранится числом, секундомера и строки на таймлайне нет */
-  type: 'number' | 'angle' | 'percent' | 'color' | 'toggle' | 'select'
+  type: 'number' | 'angle' | 'percent' | 'color' | 'toggle' | 'select' | 'path'
   min?: number
   max?: number
   step?: number
   digits?: number
   unit?: string
-  def: number | Color
+  def: number | Color | PathValue
   /** Пункты списка у select */
   options?: { value: number; label: string }[]
   /** Подзаголовок в карточке: параметры подряд с одной группой сворачиваются под ним */
@@ -62,6 +62,8 @@ export interface FxContext {
   blur(input: FxImage, sigma: number, fade?: boolean): FxImage
   /** Расширение по альфе на радиус в пикселях цели: круглое, на любую величину. */
   grow(input: FxImage, radius: number): FxImage
+  /** Замкнутый контур: расстояние в красном, покрытие края в альфе, box — координаты текстуры в единицах контура */
+  pathField(path: PathValue, density: number, sharp: boolean): { image: FxLut; box: [number, number, number, number] }
   /**
    * Кубическая таблица size³, RGBA, x — красный, z — синий: sampler3D с плавной выборкой. Отсчёт `(c·(N−1)+0,5)/N`.
    * key определяет содержимое: с тем же ключом make не вызывается.

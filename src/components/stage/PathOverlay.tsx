@@ -276,7 +276,7 @@ export function PathOverlay(p: PathOverlayProps) {
             width={R * 2}
             height={R * 2}
             fill={sel.includes(i) ? color : '#111'}
-            stroke={color}
+            stroke={color === '#fff' && sel.includes(i) ? '#111' : color}
             strokeWidth={1.25}
             pointerEvents="all"
             style={{ cursor: drawing && i === 0 && n >= 3 ? 'cell' : 'pointer' }}

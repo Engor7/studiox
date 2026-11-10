@@ -2,6 +2,9 @@
 import { useEffect, useId, useRef, type PointerEvent as RPointerEvent } from 'react'
 import { useEditor } from '../../store/editor'
 import { valueAt } from '../../lib/anim'
+import { pointCount, polyline } from '../../lib/bezier'
+import { insertFxPoint, mapFxPath, removeFxPoints } from '../../lib/fxPathEdit'
+import { pathBounds } from '../../lib/pathField'
 import { setFxEdit } from '../../lib/effects'
 import { writeProp } from '../../lib/keys'
 import { frameOf, fromStage, toStage, type OverlayView } from '../../lib/layerOverlay'
@@ -10,11 +13,13 @@ import { fxPath } from '../../lib/props'
 import { renderTime } from '../../lib/timecode'
 import { effectiveLocked, effectiveWindow } from '../../lib/tree'
 import { effectDef } from '../../render/effects'
-import { vignetteNorm, vignettePoint, vignetteSource } from '../../render/effects/vignette'
+import { newVignettePath, vignetteNorm, vignettePoint, vignetteSource } from '../../render/effects/vignette'
+import type { PathValue } from '../../lib/types'
+import { PathOverlay } from './PathOverlay'
 
 type P2 = [number, number]
-type Handle = 'center' | 'size' | 'soft' | 'round' | 'width' | 'height' | 'rotate'
-interface Drag { kind: Handle; p0: P2; center: P2; size: number; round: number; width: number; height: number; rotation: number; rect: boolean; angle0: number }
+type Handle = 'center' | 'size' | 'soft' | 'round' | 'width' | 'height' | 'rotate' | 'free'
+interface Drag { kind: Handle; p0: P2; center: P2; size: number; round: number; width: number; height: number; rotation: number; rect: boolean; angle0: number; resize?: { sx: number; sy: number; bounds: readonly number[] } }
 
 export function FxOverlay({ boxes, k, toProject, view, free }: { boxes: ClipBox[]; k: number; toProject: (e: { clientX: number; clientY: number }) => { x: number; y: number }; view: OverlayView | null; free: boolean }) {
   const edit = useEditor((s) => s.fxEdit)
@@ -28,9 +33,13 @@ export function FxOverlay({ boxes, k, toProject, view, free }: { boxes: ClipBox[
   const drag = useRef<Drag | null>(null)
   const uid = useId()
   const active = !!clip && mainId === clip.id && !!edit
+  const effect = clip?.effects.find((e) => e.id === edit?.effectId)
+  const candidate = clip && effect && vignetteSource(clip, effect)
+  const source = candidate && effectDef(candidate.type)?.canvas?.vignette ? candidate : effect
+  const custom = !!clip && !!source && valueAt<number>(clip, fxPath(source.type, source.id, 'vShape'), renderTime(time, project.fps || 30), project.fps || 30, 0) >= 1.5
 
   useEffect(() => {
-    if (!active) return
+    if (!active || custom) return
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented || (e.target as HTMLElement | null)?.closest('input, textarea, select') || e.code !== 'Escape') return
       setFxEdit('', null)
@@ -39,18 +48,15 @@ export function FxOverlay({ boxes, k, toProject, view, free }: { boxes: ClipBox[
     }
     window.addEventListener('keydown', key, true)
     return () => window.removeEventListener('keydown', key, true)
-  }, [active])
+  }, [active, custom])
   useEffect(() => { drag.current = null }, [edit, active, playing, free, locked])
 
-  const effect = clip?.effects.find((e) => e.id === edit?.effectId)
   const frame = clip && frameOf(clip, boxes, project)
   const [start, end] = windowOf.split(':').map(Number)
-  if (!active || !clip || !effect || !frame || !view || free || playing || locked || time < start || time >= end || !effectDef(effect.type)?.canvas?.vignette) return null
+  if (!active || !clip || !effect || !source || !frame || !view || free || playing || locked || time < start || time >= end || !effectDef(effect.type)?.canvas?.vignette) return null
   const fps = project.fps || 30
   const t = renderTime(time, fps)
   if (valueAt<number>(clip, fxPath(effect.type, effect.id, 'vignette'), t, fps, 0) < 0.5) return null
-  const candidate = vignetteSource(clip, effect)
-  const source = candidate && effectDef(candidate.type)?.canvas?.vignette ? candidate : effect
   const val = (key: string) => {
     const p = effectDef(source.type)!.params.find((d) => d.key === key)!
     return Math.min(p.max ?? Infinity, Math.max(p.min ?? -Infinity, valueAt<number>(clip, fxPath(source.type, source.id, key), t, fps, p.def as number)))
@@ -60,6 +66,9 @@ export function FxOverlay({ boxes, k, toProject, view, free }: { boxes: ClipBox[
   const size = val('vSize'), soft = val('vSoft'), round = val('vRound')
   const width = val('vWidth'), height = val('vHeight'), rotation = val('vRotation'), rect = val('vShape') >= 0.5
   const angle = (rotation % 360) * Math.PI / 180, cs = Math.cos(angle), sn = Math.sin(angle)
+  const pathValue = valueAt<PathValue>(clip, fxPath(source.type, source.id, 'vPath'), t, fps, [])
+  const path = pointCount(pathValue) >= 3 ? pathValue : newVignettePath(true)
+  const bounds = custom ? pathBounds(path) : [-1, -1, 1, 1]
   const w = frame.x1 - frame.x0, h = frame.y1 - frame.y0
   if (w <= 0 || h <= 0) return null
   const S = (x: number, y: number): P2 | null => {
@@ -78,18 +87,19 @@ export function FxOverlay({ boxes, k, toProject, view, free }: { boxes: ClipBox[
   const contour = (r: number) => Array.from({ length: 96 }, (_, i) => {
     return at(...vignettePoint(r, i * Math.PI / 48, round, rect))
   }).filter((p): p is P2 => !!p)
-  const outer = contour(size), inner = contour(size * (1 - soft))
+  const outer = custom ? polyline(path, true, 32).map(([x, y]) => at(x * size, y * size)).filter((p): p is P2 => !!p) : contour(size)
+  const inner = contour(size * (1 - soft))
   const corners = [[frame.x0, frame.y0], [frame.x1, frame.y0], [frame.x1, frame.y1], [frame.x0, frame.y1]].map(([x, y]) => S(x, y)).filter((p): p is P2 => !!p)
   const points = (a: P2[]) => a.map((p) => p.join(',')).join(' ')
 
-  const down = (e: RPointerEvent<SVGElement>, kind: Handle) => {
+  const down = (e: RPointerEvent<SVGElement>, kind: Handle, resize?: Drag['resize']) => {
     if (e.button !== 0) return
     const p = local(e)
     if (!p) return
     e.preventDefault()
     e.stopPropagation()
     e.currentTarget.setPointerCapture(e.pointerId)
-    drag.current = { kind, p0: p, center, size, round, width, height, rotation, rect, angle0: Math.atan2((p[1] - center[1]) * h, (p[0] - center[0]) * w) }
+    drag.current = { kind, p0: p, center, size, round, width, height, rotation, rect, angle0: Math.atan2((p[1] - center[1]) * h, (p[0] - center[0]) * w), resize }
   }
   const move = (e: RPointerEvent<SVGElement>) => {
     const d = drag.current
@@ -118,6 +128,29 @@ export function FxOverlay({ boxes, k, toProject, view, free }: { boxes: ClipBox[
     }
     const a = (d.rotation % 360) * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a)
     const x = dx * cs + dy * sn, y = -dx * sn + dy * cs
+    if (d.kind === 'free' && d.resize) {
+      const { sx, sy, bounds: b } = d.resize
+      const gx = (sx ? b[sx > 0 ? 2 : 0] : (b[0] + b[2]) / 2) * w * d.size * d.width / 2
+      const gy = (sy ? b[sy > 0 ? 3 : 1] : (b[1] + b[3]) / 2) * h * d.size * d.height / 2
+      const fx = e.altKey ? 0 : (sx ? b[sx > 0 ? 0 : 2] : (b[0] + b[2]) / 2) * w * d.size * d.width / 2
+      const fy = e.altKey ? 0 : (sy ? b[sy > 0 ? 1 : 3] : (b[1] + b[3]) / 2) * h * d.size * d.height / 2
+      const dx0 = (d.p0[0] - d.center[0]) * w, dy0 = (d.p0[1] - d.center[1]) * h
+      const nx = gx + (sx ? x - (dx0 * cs + dy0 * sn) : 0)
+      const ny = gy + (sy ? y - (-dx0 * sn + dy0 * cs) : 0)
+      let kx = sx && Math.abs(gx - fx) > 1e-9 ? (nx - fx) / (gx - fx) : 1
+      let ky = sy && Math.abs(gy - fy) > 1e-9 ? (ny - fy) / (gy - fy) : 1
+      if (e.shiftKey) {
+        const ax = sx ? gx - fx : 0, ay = sy ? gy - fy : 0
+        kx = ky = ((nx - fx) * ax + (ny - fy) * ay) / Math.max(1e-9, ax * ax + ay * ay)
+      }
+      const nw = Math.min(4, Math.max(0.01, d.width * kx)), nh = Math.min(4, Math.max(0.01, d.height * ky))
+      const mx = fx * (1 - nw / d.width), my = fy * (1 - nh / d.height)
+      set('vWidth', nw)
+      set('vHeight', nh)
+      set('vX', Math.min(2, Math.max(-1, d.center[0] + (mx * cs - my * sn) / w)))
+      set('vY', Math.min(2, Math.max(-1, d.center[1] + (mx * sn + my * cs) / h)))
+      return
+    }
     if (d.kind === 'width' || d.kind === 'height') {
       const v = d.kind === 'width' ? Math.abs(x) * 2 / (w * Math.max(d.size, 1e-6)) : Math.abs(y) * 2 / (h * Math.max(d.size, 1e-6))
       set(d.kind === 'width' ? 'vWidth' : 'vHeight', Math.min(4, Math.max(0.01, v)))
@@ -138,31 +171,57 @@ export function FxOverlay({ boxes, k, toProject, view, free }: { boxes: ClipBox[
   const handles = (kind: 'size' | 'soft', r: number) => [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([x, y], i) => {
     const p = at(x * r, y * r)
     if (!p) return null
-    return <g key={`${kind}${i}`} data-fx-handle={`${kind}:${i}`} transform={`translate(${p[0]} ${p[1]})`} pointerEvents="all" style={{ cursor: 'crosshair' }} onPointerDown={(e) => down(e, kind === 'size' && e.altKey ? (x ? 'width' : 'height') : kind)} {...handlers}>
+    return <g key={`${kind}${i}`} data-fx-handle={`${kind}:${i}`} transform={`translate(${p[0]} ${p[1]})`} pointerEvents="all" style={{ cursor: 'crosshair' }} onPointerDown={(e) => down(e, kind === 'size' && !e.shiftKey ? (x ? 'width' : 'height') : kind)} {...handlers}>
       <circle r={9} fill="transparent" />
       {kind === 'size' ? <circle r={4} fill="#fff" stroke="#111" strokeWidth={1.5} /> : <rect x={-3.5} y={-3.5} width={7} height={7} fill="#111" stroke="#fff" strokeWidth={1.5} />}
-      <title>{kind === 'size' ? `Размер виньетки · ⌥ — только ${x ? 'ширина' : 'высота'}` : 'Мягкость: от этой линии эффект начинается'}</title>
+      <title>{kind === 'size' ? `${x ? 'Ширина' : 'Высота'} виньетки · ⇧ — общий размер` : 'Мягкость: от этой линии эффект начинается'}</title>
     </g>
   })
   const c = at(0, 0)
   const diagonal = size * 2 ** (-1 / (12 - 10 * round))
   const rh = rect ? null : at(diagonal, diagonal)
-  const top = at(0, -size)
+  const top = custom ? at((bounds[0] + bounds[2]) * size / 2, bounds[1] * size) : at(0, -size)
   const knob = c && top ? (() => {
     const dx = top[0] - c[0], dy = top[1] - c[1], len = Math.hypot(dx, dy)
     return len > 1e-6 ? [top[0] + dx * 26 / len, top[1] + dy * 26 / len] as P2 : null
   })() : null
+  const axisX = at(size, 0), axisY = at(0, size)
+  const padX = c && axisX ? 12 / Math.max(1, Math.hypot(axisX[0] - c[0], axisX[1] - c[1])) : 0
+  const padY = c && axisY ? 12 / Math.max(1, Math.hypot(axisY[0] - c[0], axisY[1] - c[1])) : 0
+  const resizePoints = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]].map(([sx, sy]) => ({ sx, sy, p: at((sx ? bounds[sx > 0 ? 2 : 0] + sx * padX : (bounds[0] + bounds[2]) / 2) * size, (sy ? bounds[sy > 0 ? 3 : 1] + sy * padY : (bounds[1] + bounds[3]) / 2) * size) }))
   return (
     <svg data-fx-overlay={effect.id} className="pointer-events-none absolute inset-0 touch-none overflow-visible" width="100%" height="100%">
       <defs><clipPath id={uid}><polygon points={points(corners)} /></clipPath></defs>
-      {([['outer', outer, 'size'], ['inner', inner, 'soft']] as const).map(([name, line, kind]) => <g key={name}>
+      {!custom && ([['outer', outer, 'size'], ['inner', inner, 'soft']] as const).map(([name, line, kind]) => <g key={name}>
         <polygon points={points(line)} stroke="#111" strokeWidth={3} strokeOpacity={0.55} fill="none" strokeDasharray={name === 'inner' ? '5 4' : undefined} />
         <polygon data-vignette-contour={name} points={points(line)} stroke="#fff" strokeWidth={1} strokeOpacity={0.3} fill="none" strokeDasharray={name === 'inner' ? '5 4' : undefined} />
         <polygon points={points(line)} clipPath={`url(#${uid})`} stroke="#fff" strokeWidth={1} fill="none" strokeDasharray={name === 'inner' ? '5 4' : undefined} />
         <polygon data-fx-line={name} points={points(line)} stroke="transparent" strokeWidth={10} fill="none" pointerEvents="stroke" style={{ cursor: 'crosshair' }} onPointerDown={(e) => down(e, kind)} {...handlers}><title>{name === 'outer' ? 'Полная сила эффекта · тяни — размер виньетки' : 'Начало эффекта · тяни — мягкость виньетки'}</title></polygon>
       </g>)}
-      {handles('size', size)}
-      {handles('soft', size * (1 - soft))}
+      {!custom && handles('size', size)}
+      {!custom && handles('soft', size * (1 - soft))}
+      {custom && <g data-fx-path="">
+        <polygon data-vignette-contour="outer" points={points(outer)} fill="none" stroke="none" />
+        <polygon points={points(resizePoints.filter((_, i) => i % 2 === 0).map((q) => q.p).filter((p): p is P2 => !!p))} fill="none" stroke="#fff" strokeOpacity={0.45} strokeWidth={1} strokeDasharray="3 4" />
+        {resizePoints.map(({ sx, sy, p }) => p && <rect key={`${sx}${sy}`} data-fx-resize={`${sx},${sy}`} x={p[0] - 4} y={p[1] - 4} width={8} height={8} fill="#fff" stroke="#111" pointerEvents="all" style={{ cursor: 'crosshair' }} onPointerDown={(e) => down(e, 'free', { sx, sy, bounds })} {...handlers}><title>Размер контура · ⇧ — пропорции · ⌥ — от центра</title></rect>)}
+        <PathOverlay key={source.id} value={path} closed color="#fff"
+          toScreen={(x, y) => at(x * size, y * size)}
+          fromPointer={(e) => {
+            const p = local(e)
+            if (!p) return null
+            const dx = (p[0] - center[0]) * w, dy = (p[1] - center[1]) * h
+            return [(dx * cs + dy * sn) * 2 / Math.max(1e-6, w * size * width), (-dx * sn + dy * cs) * 2 / Math.max(1e-6, h * size * height)]
+          }}
+          onChange={(v) => writeProp(clip.id, fxPath(source.type, source.id, 'vPath'), v)}
+          onAppend={(x, y) => mapFxPath(clip.id, source.id, (v) => [...v, x, y, 0, 0, 0, 0])}
+          onInsert={(s, u) => insertFxPoint(clip.id, source.id, s, u)}
+          onRemove={(indices) => removeFxPoints(clip.id, source.id, indices)}
+          onClose={() => setFxEdit(clip.id, effect.id)}
+          onFinish={() => setFxEdit('', null)}
+          onExit={() => setFxEdit('', null)}
+          onDelete={() => set('vShape', 0)}
+        />
+      </g>}
       {top && knob && <g>
         <path d={`M${top[0]} ${top[1]}L${knob[0]} ${knob[1]}`} stroke="#111" strokeWidth={3} />
         <path d={`M${top[0]} ${top[1]}L${knob[0]} ${knob[1]}`} stroke="#fff" strokeWidth={1} />

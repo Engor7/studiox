@@ -7,7 +7,7 @@ import { defValue, fxPath, type PropDef } from './props'
 import { newId } from './project'
 import { effectiveLocked } from './tree'
 import type { FxPreview } from '../store/editor'
-import type { Clip, Color, Effect, Prop, Value } from './types'
+import type { Clip, Effect, Prop, Value } from './types'
 
 const patch = (id: string, fn: (c: Clip) => Clip) => useEditor.setState((s) => ({ clips: s.clips.map((c) => (c.id === id ? fn(c) : c)) }))
 
@@ -42,7 +42,7 @@ const defaults = (type: string, id: string, c: Clip): Record<string, Prop> => {
   const def = effectDef(type)
   const own = def?.defaults?.(targetOf(c))
   const out: Record<string, Prop> = {}
-  for (const p of def?.params ?? []) out[fxPath(type, id, p.key)] = { v: own?.[p.key] ?? (Array.isArray(p.def) ? ([...p.def] as Color) : p.def), keys: [] }
+  for (const p of def?.params ?? []) out[fxPath(type, id, p.key)] = { v: own?.[p.key] ?? (Array.isArray(p.def) ? ([...p.def] as Value) : p.def), keys: [] }
   return out
 }
 

@@ -24,6 +24,7 @@ import { hasSound, newId } from './project'
 import { effectiveLocked, withDescendants } from './tree'
 import { clipDefs, hotkeyPaths, linkedFxShape, propDef } from './props'
 import { effectDef } from '../render/effects'
+import { newVignettePath } from '../render/effects/vignette'
 import { playback } from './playback'
 import type { Asset, Clip, Ease, Key, Prop, Value, Vec3 } from './types'
 
@@ -45,9 +46,19 @@ function patchClip(id: string, fn: (c: Clip) => Clip) {
 /** Значение на кадре плейхеда: анимировано — ключ, иначе просто значение. */
 export function writeProp(id: string, path: string, value: Value) {
   const s = st()
-  patchClip(id, (c) => linkedFxShape(c, path) ? c : setPropValue(c, path, value, s.time, s.project.fps || 30))
+  patchClip(id, (c) => {
+    if (linkedFxShape(c, path)) return c
+    let next = setPropValue(c, path, value, s.time, s.project.fps || 30)
+    if (path.endsWith('.vShape') && value === 2) {
+      const pathKey = path.replace(/\.vShape$/, '.vPath')
+      const p = c.props[pathKey]
+      if (!Array.isArray(p?.v) || !p.v.length) next = { ...next, props: { ...next.props, [pathKey]: { v: newVignettePath(c.props[path]?.v === 1), keys: [] } } }
+    }
+    return next
+  })
   const d = propDef(path)
   const clip = s.clips.find((c) => c.id === id)
+  if (clip && d?.fx && path.endsWith('.vShape') && value === 2 && !linkedFxShape(clip, path) && !effectiveLocked(s.clips, clip)) useEditor.setState({ fxEdit: { clipId: id, effectId: d.fx.id }, maskSel: null })
   if (clip && d?.fx && path.endsWith('.vignette') && effectDef(d.fx.type)?.canvas?.vignette && !effectiveLocked(s.clips, clip)) {
     if (value === 1) useEditor.setState({ fxEdit: { clipId: id, effectId: d.fx.id }, maskSel: null })
     else if (value === 0 && s.fxEdit?.clipId === id && s.fxEdit.effectId === d.fx.id) useEditor.setState({ fxEdit: null })

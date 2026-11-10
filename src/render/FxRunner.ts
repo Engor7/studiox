@@ -1,6 +1,8 @@
 /// Цепочка эффектов слоя: своя цель с запасом вокруг слоя, проходы на половинных числах, результат кэшируется, пока ничего не менялось.
 import * as THREE from 'three'
 import { toPath2D } from '../lib/bezier'
+import { makePathField, pathFieldLayout } from '../lib/pathField'
+import type { PathValue } from '../lib/types'
 import type { MaskStep } from '../lib/layerMasks'
 import type { EffectDef, FxContext, FxImage, FxLut, FxUniform, FxValues } from './effects/types'
 
@@ -300,6 +302,8 @@ export class FxRunner {
   private cache = new Map<string, Cached>()
   private live: Img[] = []
   private luts = new Map<string, Lut>()
+  /** Один растр на место эффекта: при правке точек старый сразу освобождается */
+  private pathFields = new Map<string, { sig: string; image: Lut; box: [number, number, number, number] }>()
   /** Растры контуров по маске: заново, только если контур или цель изменились */
   private rasters = new Map<string, { sig: string; img: Img }>()
   /** Готовые маски кадра для корректирующего и группы */
@@ -382,6 +386,28 @@ export class FxRunner {
     }
     l.frame = this.frame
     return l
+  }
+
+  private pathField(key: string, path: PathValue, density: number, sharp: boolean) {
+    const layout = pathFieldLayout(path, density, sharp ? 4096 : 2048)
+    const sig = `${layout.w}x${layout.h}|${layout.box}|${path}`
+    const hit = this.pathFields.get(key)
+    if (hit?.sig === sig) {
+      hit.image.frame = this.frame
+      return hit
+    }
+    hit?.image.tex.dispose()
+    const tex = new THREE.DataTexture(halves(makePathField(path, layout)), layout.w, layout.h)
+    tex.type = THREE.HalfFloatType
+    tex.colorSpace = THREE.NoColorSpace
+    tex.minFilter = tex.magFilter = THREE.LinearFilter
+    tex.generateMipmaps = false
+    tex.needsUpdate = true
+    const image = new Lut(tex, layout.w)
+    image.frame = this.frame
+    const out = { sig, image, box: layout.box }
+    this.pathFields.set(key, out)
+    return out
   }
 
   /** Гаусс. Больше σ = 4 — на уменьшенной копии: дисперсию вносят и уменьшение, и увеличение, поэтому σ там чуть меньше и уровни сходятся без скачка. */
@@ -625,6 +651,7 @@ export class FxRunner {
 
     const box = src.box ?? src
     const px = pxPerUnit * (scale / b)
+    let fieldIndex = 0
     const ctx: FxContext = {
       pxPerUnit: px,
       rotation,
@@ -637,6 +664,7 @@ export class FxRunner {
       },
       blur: (input, sigma, fade) => this.blur(input as Img, sigma, fade),
       grow: (input, radius) => this.grow(input as Img, radius),
+      pathField: (path, density, sharp) => this.pathField(`${id}:${fieldIndex}`, path, density, sharp),
       lut3d: (key, size, make) => this.lut(key, size, () => new THREE.Data3DTexture(halves(make()), size, size, size)),
       lut1d: (key, make) =>
         this.lut(key, 256, () => {
@@ -646,6 +674,7 @@ export class FxRunner {
     }
     let img: FxImage = first
     for (const s of steps) {
+      fieldIndex++
       const out = s.def.render(ctx, img, s.values, s.data)
       if (!s.masks?.length) {
         img = out
@@ -678,6 +707,11 @@ export class FxRunner {
       l.tex.dispose()
       this.luts.delete(key)
     }
+    for (const [key, f] of this.pathFields) {
+      if (this.frame - f.image.frame < IDLE_FRAMES) continue
+      f.image.tex.dispose()
+      this.pathFields.delete(key)
+    }
     for (const map of [this.rasters, this.frameMasks]) {
       for (const [key, r] of map) {
         if (this.frame - r.img.frame < IDLE_FRAMES) continue
@@ -704,6 +738,7 @@ export class FxRunner {
     for (const list of this.pool.values()) for (const m of list) m.rt.dispose()
     for (const m of this.mats.values()) m.dispose()
     for (const l of this.luts.values()) l.tex.dispose()
+    for (const f of this.pathFields.values()) f.image.tex.dispose()
     this.mesh.geometry.dispose()
   }
 }
