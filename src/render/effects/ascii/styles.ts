@@ -1,5 +1,7 @@
 /// Наборы символов от редких к плотным. Пробел — настоящий первый символ.
 export const CLASSIC = ' .:-=+*#%@'
+export const OUTLINES = '-/|\\'
+export const hasOutlines = (style: number) => [0, 1, 2, 4].includes(Math.round(style))
 export const KINDS = ['ramp', 'blocks', 'braille', 'dots', 'dither', 'bricks', 'tiles'] as const
 export const STYLES: { label: string; kind: typeof KINDS[number]; ramp: string; aspect?: number }[] = [
   { label: 'Классика', kind: 'ramp', ramp: CLASSIC },

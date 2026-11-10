@@ -1,14 +1,17 @@
-/// Рабочая карточка A1: редкие настройки свёрнуты, числа и цвета — обычные свойства.
+/// Редкие настройки свёрнуты, числа и цвета — обычные свойства.
 import type { EffectParam } from '../types'
 import { MOTION_PARAMS } from '../motion'
 import { VIGNETTE_PARAMS } from '../vignette'
-import { STYLES } from './styles'
+import { hasOutlines, STYLES } from './styles'
 import { PALETTES, rgb } from './palettes'
 
 const tone = { group: 'Тон', closed: true }
 const color = { group: 'Цвет', closed: true }
 const over = { group: 'Поверх картинки', closed: true }
 const tiles = { group: 'Плитки', closed: true, when: (v: Record<string, number>) => Math.round(v.style) === 10 }
+const edges = { group: 'Контуры', closed: true, when: (v: Record<string, number>) => hasOutlines(v.style) }
+const edgeValues = { ...edges, when: (v: Record<string, number>) => hasOutlines(v.style) && v.edges >= 0.5 }
+const finish = { group: 'Отделка', closed: true }
 const select = (labels: string[]) => labels.map((label, value) => ({ value, label }))
 export const PARAMS: EffectParam[] = [
   { key: 'style', label: 'Стиль', type: 'select', def: 0, options: select(STYLES.map((s) => s.label)) },
@@ -40,6 +43,17 @@ export const PARAMS: EffectParam[] = [
   { key: 'boost', label: 'Насыщенность', type: 'percent', min: -0.5, max: 1, def: 0.25, ...color, when: (v) => v.colorMode >= 0.5 && v.colorMode < 1.5 },
   { key: 'bgMode', label: 'Фон', type: 'select', def: 0, options: select(['Тёмный', 'Чёрный', 'Бумага', 'Свой', 'Прозрачный']), ...color },
   { key: 'bgColor', label: 'Цвет фона', type: 'color', def: [...rgb('0D0D12'), 1], ...color, when: (v) => v.bgMode > 2.5 && v.bgMode < 3.5 },
+  { key: 'edges', label: 'Контуры', type: 'toggle', def: 0, ...edges },
+  { key: 'edgeStrength', label: 'Сила', type: 'percent', min: 0, max: 1, def: 0.55, ...edgeValues },
+  { key: 'edgeSmooth', label: 'Сглаживание', type: 'percent', min: 0, max: 1, def: 0.4, ...edgeValues },
+  { key: 'animate', label: 'Живая отделка', type: 'toggle', def: 0, ...finish },
+  { key: 'bloom', label: 'Свечение', type: 'percent', min: 0, max: 1, def: 0, ...finish },
+  { key: 'scanlines', label: 'Строки развёртки', type: 'percent', min: 0, max: 1, def: 0, ...finish },
+  { key: 'curvature', label: 'Кривизна экрана', type: 'percent', min: 0, max: 1, def: 0, ...finish },
+  { key: 'chroma', label: 'Цветные края', type: 'percent', min: 0, max: 1, def: 0, ...finish },
+  { key: 'vignetteDark', label: 'Затемнение краёв', type: 'percent', min: 0, max: 1, def: 0, ...finish },
+  { key: 'grain', label: 'Зерно', type: 'percent', min: 0, max: 1, def: 0, ...finish },
+  { key: 'flicker', label: 'Мерцание экрана', type: 'percent', min: 0, max: 1, def: 0, ...finish },
   ...VIGNETTE_PARAMS,
   ...MOTION_PARAMS,
 ]

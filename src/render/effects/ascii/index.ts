@@ -7,8 +7,10 @@ import { VIGNETTE_GLSL, vignetteOn, vignetteUniforms } from '../vignette'
 import { fontLoaded, makeAtlas } from './atlas'
 import { BACKGROUNDS, BRICKS, PALETTES, rgb } from './palettes'
 import { PARAMS } from './params'
-import { initAscii, KINDS, reviveAscii, STYLES } from './styles'
+import { hasOutlines, initAscii, KINDS, reviveAscii, STYLES } from './styles'
 import { STYLE_GLSL } from './drawStyles'
+import { outlineTone } from './edges'
+import { finishAscii, hasFinish } from './finish'
 
 const CELLS = /* glsl */ `
 uniform sampler2D uInput;
@@ -74,7 +76,7 @@ uniform sampler2D uInput, uCells, uTone, uAtlas;
 uniform vec4 uRect;
 uniform vec2 uGrid, uShift;
 uniform float uAspect, uCount, uMix, uUnderlay, uGlyphOp, uGlyphFade, uBoost;
-uniform bool uOverlay, uTransparent, uLight, uVignette;
+uniform bool uOverlay, uTransparent, uLight, uVignette, uEdges;
 uniform int uColor, uBlend;
 uniform vec3 uMono, uBg, uPalette[4];
 ${BLEND_GLSL}
@@ -149,6 +151,7 @@ void main() {
   }
   else if (uKind == 6) cov = tiles(local, dx, dy, w, width, tone.r, tone.a, tone.b, color);
   else cov = glyph(index, local, dx, dy, width);
+  if (uEdges && tone.a >= 1.5) cov = mix(cov, glyph(uCount + tone.a - 2.0, local, dx, dy, width), tone.b);
   // Пластик и плитка существуют и в тенях. У брайля прозрачность и порог проверены для каждой точки отдельно.
   if (uKind != 2 && (tone.g <= 0.5 || (uKind < 5 && tone.a < 0.5))) cov = 0.0;
   vec2 inRect = (vUv - uRect.xy) / uRect.zw;
@@ -172,10 +175,10 @@ export const ascii: EffectDef = {
   type: 'ascii', name: 'ASCII', category: 'Стилизация',
   params: PARAMS, canvas: { vignette: true },
   data: { init: initAscii, revive: reviveAscii },
-  neutral: (v) => v.mix <= 0 || (v.overlay >= 0.5 && v.glyphOp <= 0 && v.underlay === 1),
-  animated: (v) => v.mix > 0 && motionAnimated(v),
+  neutral: (v) => v.mix <= 0 || (!hasFinish(v) && v.overlay >= 0.5 && v.glyphOp <= 0 && v.underlay === 1),
+  animated: (v) => v.mix > 0 && (v.animate >= 0.5 || motionAnimated(v)),
   render(ctx, input, v, data) {
-    if (v.mix <= 0 || (v.overlay >= 0.5 && v.glyphOp <= 0 && v.underlay === 1)) return input
+    if (v.mix <= 0 || (!hasFinish(v) && v.overlay >= 0.5 && v.glyphOp <= 0 && v.underlay === 1)) return input
     const cols = Math.round(v.cols)
     const style = STYLES[Math.round(v.style)] ?? STYLES[0]
     const kind = KINDS.indexOf(style.kind)
@@ -194,20 +197,24 @@ export const ascii: EffectDef = {
     const tone = ctx.passTo(TONE, { uCells: cells, uLevels: levels, uAuto: v.autoLevels >= 0.5, uPaper: kind !== 6 && light && v.overlay < 0.5, uInvert: v.invert >= 0.5, uBrightness: v.brightness, uContrast: v.contrast, uGamma: v.gamma, uScatter: v.scatter, uCutoff: v.cutoff, ...motion, uMI: kind === 2 ? (motion.uMI as number[]).map((n, i) => n * (i === 0 ? 2 : 4)) : motion.uMI }, grid[0] + 2, grid[1] + 2)
     const ramp = Math.round(v.style) === 4 ? reviveAscii(data).ramp : style.ramp || ' '
     const system = v.font >= 0.5
-    const atlas = ctx.atlas(`ascii:${system}|${ramp}|${system || fontLoaded()}`, () => makeAtlas(ramp, system))
+    const edges = v.edges >= 0.5 && v.edgeStrength > 0 && hasOutlines(v.style)
+    const outlined = edges ? outlineTone(ctx, cells, tone, v, shift) : tone
+    const atlas = ctx.atlas(`ascii:${system}|${ramp}|${system || fontLoaded()}|${edges}`, () => makeAtlas(ramp, system, edges))
+    const finishing = hasFinish(v)
 
-    return ctx.pass(DRAW, {
-      uInput: input, uCells: cells, uTone: tone, uAtlas: atlas,
+    const drawn = ctx.pass(DRAW, {
+      uInput: input, uCells: cells, uTone: outlined, uAtlas: atlas, uEdges: edges,
       uKind: kind, uDither: Math.round(v.dither), ...motion,
       uTileGap: v.tileGap, uTileSoft: v.tileSoft, uTileInk: Math.round(v.tileInk), uTileAccent: v.tileAccent, uTileFlip: v.tileFlip,
       uBricks: BRICKS.flatMap(rgb),
       uRect: ctx.rect, uGrid: [cols, rows], uShift: shift, uAspect: aspect, uCount: Array.from(ramp).length,
-      uMix: v.mix, uOverlay: v.overlay >= 0.5, uUnderlay: v.underlay, uGlyphOp: v.glyphOp, uGlyphFade: v.glyphFade,
+      uMix: finishing ? 1 : v.mix, uOverlay: v.overlay >= 0.5, uUnderlay: v.underlay, uGlyphOp: v.glyphOp, uGlyphFade: v.glyphFade,
       uBlend: [0, 3, 4, 2, 1][Math.round(v.blend)] ?? 0,
       uColor: Math.round(v.colorMode), uMono: v.mono.slice(0, 3), uBoost: v.boost,
       uPalette: (PALETTES[Math.round(v.palette)] ?? PALETTES[0]).colors.flatMap(rgb),
       uBg: bg, uTransparent: v.bgMode >= 3.5, uLight: light,
-      uVignette: vignetteOn(v), ...vignetteUniforms(ctx, v, input),
+      uVignette: !finishing && vignetteOn(v), ...vignetteUniforms(ctx, v, input),
     })
+    return finishing ? finishAscii(ctx, drawn, input, v, rows) : drawn
   },
 }
