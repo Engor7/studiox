@@ -46,7 +46,7 @@ export const gaussBlur: EffectDef = {
     const from = repeat && !whole ? ctx.pass(EXTEND, { uInput: input, uRect: ctx.rect }) : input
     let out = ctx.blur(from, sigma, !repeat && whole)
     if (repeat) out = ctx.pass(CLIP, { uInput: input, uBlur: out })
-    if (vignetteOn(v)) out = ctx.pass(MIX, { uInput: input, uBlur: out, ...vignetteUniforms(ctx, v) })
+    if (vignetteOn(v)) out = ctx.pass(MIX, { uInput: input, uBlur: out, ...vignetteUniforms(ctx, v, input) })
     return out
   },
 }

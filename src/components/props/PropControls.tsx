@@ -184,7 +184,7 @@ export function ValueFields({ d, clip, value, onChange, disabled, showHex, autoE
           aria-label={d.label}
           onPointerDown={(e) => e.stopPropagation()}
           onChange={(e) => onChange(Number(e.target.value))}
-          className="block h-[22px] w-[108px] appearance-none rounded-md bg-bg pr-5 pl-1.5 text-[11.5px] ring-1 ring-line outline-none hover:ring-line-strong focus:ring-accent/60 disabled:opacity-40"
+          className={cx('block h-[22px] appearance-none rounded-md bg-bg pr-5 pl-1.5 text-[11.5px] ring-1 ring-line outline-none hover:ring-line-strong focus:ring-accent/60 disabled:opacity-40', d.path.endsWith('.vShape') ? 'w-[140px]' : 'w-[108px]')}
         >
           {d.options?.map((o) => (
             <option key={o.value} value={o.value}>

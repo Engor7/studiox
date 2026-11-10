@@ -79,7 +79,8 @@ export function removeEffect(clipId: string, id: string) {
   const effects = c.effects.filter((f) => f.id !== id).map((f) => {
     if (f.vignetteFrom !== id) return f
     for (const key of VIGNETTE_SHAPE) {
-      const p = c.props[fxPath(e.type, e.id, key)]
+      const def = effectDef(e.type)?.params.find((p) => p.key === key)
+      const p = c.props[fxPath(e.type, e.id, key)] ?? (def ? { v: def.def, keys: [] } : undefined)
       if (p) props[fxPath(f.type, f.id, key)] = { ...p, keys: p.keys.map((k) => ({ ...structuredClone(k), id: newId('k') })) }
     }
     const { vignetteFrom: _from, ...own } = f
