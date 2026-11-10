@@ -8,13 +8,20 @@ import { PALETTES, rgb } from './palettes'
 const tone = { group: 'Тон', closed: true }
 const color = { group: 'Цвет', closed: true }
 const over = { group: 'Поверх картинки', closed: true }
+const tiles = { group: 'Плитки', closed: true, when: (v: Record<string, number>) => Math.round(v.style) === 10 }
 const select = (labels: string[]) => labels.map((label, value) => ({ value, label }))
 export const PARAMS: EffectParam[] = [
   { key: 'style', label: 'Стиль', type: 'select', def: 0, options: select(STYLES.map((s) => s.label)) },
   { key: 'mix', label: 'Сила', type: 'percent', min: 0, max: 1, digits: 0, def: 1 },
   { key: 'cols', label: 'Колонки', type: 'number', min: 20, max: 400, step: 1, digits: 0, def: 130 },
-  { key: 'spacing', label: 'Расстояние', type: 'number', min: 0.4, max: 0.9, step: 0.005, digits: 2, def: 0.5 },
-  { key: 'font', label: 'Шрифт', type: 'select', def: 0, options: select(['Geist Mono', 'Системный']), group: 'Сетка', closed: true },
+  { key: 'spacing', label: 'Расстояние', type: 'number', min: 0.4, max: 0.9, step: 0.005, digits: 2, def: 0.5, when: (v) => v.style < 4.5 },
+  { key: 'font', label: 'Шрифт', type: 'select', def: 0, options: select(['Geist Mono', 'Системный']), group: 'Сетка', closed: true, when: (v) => v.style < 4.5 || Math.round(v.style) === 10 },
+  { key: 'dither', label: 'Дизеринг', type: 'select', def: 0, options: select(['Байер 4', 'Байер 8', 'Шум']), when: (v) => Math.round(v.style) === 8 },
+  { key: 'tileGap', label: 'Зазор', type: 'percent', min: 0, max: 1, def: 0.3, ...tiles },
+  { key: 'tileSoft', label: 'Мягкие края', type: 'percent', min: 0, max: 1, def: 0.5, ...tiles },
+  { key: 'tileInk', label: 'Цвет букв', type: 'select', def: 0, options: select(['Авто', 'Белый', 'Чёрный']), ...tiles },
+  { key: 'tileAccent', label: 'Цветные буквы', type: 'percent', min: 0, max: 1, def: 1, ...tiles },
+  { key: 'tileFlip', label: 'Обратные буквы', type: 'percent', min: 0, max: 1, def: 1, ...tiles },
   { key: 'overlay', label: 'Поверх картинки', type: 'toggle', def: 0, ...over },
   { key: 'underlay', label: 'Видимость картинки', type: 'percent', min: 0, max: 1, def: 1, ...over, when: (v) => v.overlay >= 0.5 },
   { key: 'glyphOp', label: 'Непрозрачность символов', type: 'percent', min: 0, max: 1, def: 0.7, ...over, when: (v) => v.overlay >= 0.5 },

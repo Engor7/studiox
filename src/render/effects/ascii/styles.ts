@@ -1,11 +1,18 @@
 /// Наборы символов от редких к плотным. Пробел — настоящий первый символ.
 export const CLASSIC = ' .:-=+*#%@'
-export const STYLES = [
-  { label: 'Классика', ramp: CLASSIC },
-  { label: 'Подробный', ramp: ' .\'`^",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$' },
-  { label: 'Редкий', ramp: ' .:+#' },
-  { label: 'Двоичный', ramp: ' 01' },
-  { label: 'Свои символы', ramp: CLASSIC },
+export const KINDS = ['ramp', 'blocks', 'braille', 'dots', 'dither', 'bricks', 'tiles'] as const
+export const STYLES: { label: string; kind: typeof KINDS[number]; ramp: string; aspect?: number }[] = [
+  { label: 'Классика', kind: 'ramp', ramp: CLASSIC },
+  { label: 'Подробный', kind: 'ramp', ramp: ' .\'`^",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$' },
+  { label: 'Редкий', kind: 'ramp', ramp: ' .:+#' },
+  { label: 'Двоичный', kind: 'ramp', ramp: ' 01' },
+  { label: 'Свои символы', kind: 'ramp', ramp: CLASSIC },
+  { label: 'Блоки', kind: 'blocks', ramp: '', aspect: 1 },
+  { label: 'Брайль', kind: 'braille', ramp: '', aspect: 0.5 },
+  { label: 'Точки', kind: 'dots', ramp: '', aspect: 1 },
+  { label: 'Дизеринг', kind: 'dither', ramp: '', aspect: 1 },
+  { label: 'Кирпичики', kind: 'bricks', ramp: '', aspect: 1 },
+  { label: 'Плитки', kind: 'tiles', ramp: ' :;t%SX8#@', aspect: 0.69 },
 ]
 
 export interface AsciiData { ramp: string }

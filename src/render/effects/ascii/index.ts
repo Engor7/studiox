@@ -5,9 +5,10 @@ import { HASH_GLSL } from '../noiseGlsl'
 import type { EffectDef } from '../types'
 import { VIGNETTE_GLSL, vignetteOn, vignetteUniforms } from '../vignette'
 import { fontLoaded, makeAtlas } from './atlas'
-import { BACKGROUNDS, PALETTES, rgb } from './palettes'
+import { BACKGROUNDS, BRICKS, PALETTES, rgb } from './palettes'
 import { PARAMS } from './params'
-import { initAscii, reviveAscii, STYLES } from './styles'
+import { initAscii, KINDS, reviveAscii, STYLES } from './styles'
+import { STYLE_GLSL } from './drawStyles'
 
 const CELLS = /* glsl */ `
 uniform sampler2D uInput;
@@ -78,6 +79,8 @@ uniform int uColor, uBlend;
 uniform vec3 uMono, uBg, uPalette[4];
 ${BLEND_GLSL}
 ${VIGNETTE_GLSL}
+${HASH_GLSL}
+${MOTION_GLSL}
 float glyph(float index, vec2 local, vec2 dx, vec2 dy, float cellWidth) {
   vec2 tile = vec2(mod(index, 16.0), floor(index / 16.0)) * vec2(64.0, 128.0);
   vec2 size = vec2(textureSize(uAtlas, 0));
@@ -99,34 +102,57 @@ float glyph(float index, vec2 local, vec2 dx, vec2 dy, float cellWidth) {
   if (any(lessThan(q, vec2(0.0))) || any(greaterThan(q, vec2(1.0)))) a = 0.0;
   return mix(avg, a, smoothstep(2.0, 3.0, cellWidth));
 }
+${STYLE_GLSL}
 void main() {
   vec4 original = texture(uInput, vUv);
   vec2 g = (vUv - uRect.xy) / uRect.zw * uGrid - uShift;
+  // Деление сразу на шаг в пикселях: у целочисленной клетки одинаковые локальные координаты до бита.
+  if (uKind != 0) {
+    vec2 size = vec2(textureSize(uInput, 0));
+    g = (gl_FragCoord.xy - uRect.xy * size) / (uRect.zw * size / uGrid) - uShift;
+  }
   // Производные до floor и до ветвлений: на границах клеток они непрерывны
   vec2 dx = dFdx(g), dy = dFdy(g);
-  ivec2 p = ivec2(floor(g)) + 1;
+  ivec2 base = ivec2(floor(g));
+  ivec2 p = base + 1;
   vec2 local = fract(g);
   ivec2 n = textureSize(uTone, 0);
   p = clamp(p, ivec2(0), n - 1);
   vec4 tone = texelFetch(uTone, p, 0);
   vec4 cell = texelFetch(uCells, p, 0);
+  if (uKind == 2) {
+    cell = vec4(0.0); tone = vec4(0.0);
+    for (int j = 0; j < 4; j++) for (int i = 0; i < 2; i++) {
+      ivec2 at = base * ivec2(2, 4) + ivec2(i, j) + 1;
+      cell += table(uCells, at) / 8.0;
+      tone += table(uTone, at) / 8.0;
+    }
+  }
   float y = uLight && !uOverlay ? 1.0 - tone.r : tone.r;
   float index = floor(clamp(y, 0.0, 1.0) * (uCount - 1.0) + 0.5);
-  float cov = glyph(index, local, dx, dy, 1.0 / max(length(vec2(dx.x, dy.x)), 1e-6));
-  if (tone.g <= 0.5 || tone.a < 0.5) cov = 0.0;
+  vec2 w = max(abs(dx) + abs(dy), vec2(1e-6));
+  float width = 1.0 / max(length(vec2(dx.x, dy.x)), 1e-6);
+  vec3 color = cellColor(cell, tone.r);
+  float cov;
+  if (uKind == 1) cov = blocks(local, y, w);
+  else if (uKind == 2) cov = braille(local, base, w);
+  else if (uKind == 3) cov = dots(local, base, w, color);
+  else if (uKind == 4) cov = dither(base, y, tone.b, w);
+  else if (uKind == 5) {
+    // У сплошного кирпичика тон меняет пластик: одного выбора формы, как у букв, здесь нет.
+    if (uColor == 1) {
+      float luma = cell.a > 0.0 ? dot(cell.rgb / cell.a, vec3(0.299, 0.587, 0.114)) : 0.0;
+      color = clamp(luma > 1e-5 ? color * (tone.r / luma) : vec3(tone.r), 0.0, 1.0);
+    } else if (uColor == 0) color *= tone.r;
+    cov = bricks(local, w, color);
+    if (uMFlicker > 0.0) color = clamp(color * (1.0 + uMFlicker * 0.35 * (2.0 * cellFlicker(base - uMI, 17u) - 1.0)), 0.0, 1.0);
+  }
+  else if (uKind == 6) cov = tiles(local, dx, dy, w, width, tone.r, tone.a, tone.b, color);
+  else cov = glyph(index, local, dx, dy, width);
+  // Пластик и плитка существуют и в тенях. У брайля прозрачность и порог проверены для каждой точки отдельно.
+  if (uKind != 2 && (tone.g <= 0.5 || (uKind < 5 && tone.a < 0.5))) cov = 0.0;
   vec2 inRect = (vUv - uRect.xy) / uRect.zw;
   if (any(lessThan(inRect, vec2(0.0))) || any(greaterThanEqual(inRect, vec2(1.0)))) cov = 0.0;
-  vec3 color = uMono;
-  if (uColor == 1) {
-    vec3 c = cell.a > 0.0 ? cell.rgb / cell.a : vec3(0.0);
-    float l = dot(c, vec3(0.299, 0.587, 0.114));
-    color = clamp(mix(vec3(l), c, 1.0 + uBoost), 0.0, 1.0);
-  }
-  if (uColor == 2) {
-    float h = clamp(tone.r, 0.0, 1.0) * 3.0;
-    int i = min(2, int(floor(h)));
-    color = mix(uPalette[i], uPalette[i + 1], h - float(i));
-  }
   vec4 result;
   if (uOverlay) {
     vec4 base = original * uUnderlay;
@@ -151,23 +177,30 @@ export const ascii: EffectDef = {
   render(ctx, input, v, data) {
     if (v.mix <= 0 || (v.overlay >= 0.5 && v.glyphOp <= 0 && v.underlay === 1)) return input
     const cols = Math.round(v.cols)
+    const style = STYLES[Math.round(v.style)] ?? STYLES[0]
+    const kind = KINDS.indexOf(style.kind)
     const [rx, ry, rw, rh] = ctx.rect
-    const rows = Math.max(1, Math.round(cols * rh * input.height / (rw * input.width) * v.spacing))
+    const rows = Math.max(1, Math.round(cols * rh * input.height / (rw * input.width) * (style.aspect ?? v.spacing)))
     const aspect = rw * input.width / cols / (rh * input.height / rows)
     const offset = motionOffset(v)
     const motion = motionUniforms(v, [offset[0] * ctx.pxPerUnit * cols / (rw * input.width), offset[1] * ctx.pxPerUnit * rows / (rh * input.height)])
     const shift = motion.uMF as number[]
-    const cells = ctx.passTo(CELLS, { uInput: input, uRect: [rx, ry, rw, rh], uGrid: [cols, rows], uShift: shift, uSamples: Math.max(1, Math.min(8, Math.ceil(Math.max(rw * input.width / cols, rh * input.height / rows) / 2))) }, cols + 2, rows + 2)
+    const grid = kind === 2 ? [cols * 2, rows * 4] : [cols, rows]
+    const cellShift = kind === 2 ? [shift[0] * 2, shift[1] * 4] : shift
+    const cells = ctx.passTo(CELLS, { uInput: input, uRect: [rx, ry, rw, rh], uGrid: grid, uShift: cellShift, uSamples: Math.max(1, Math.min(8, Math.ceil(Math.max(rw * input.width / grid[0], rh * input.height / grid[1]) / 2))) }, grid[0] + 2, grid[1] + 2)
     const levels = v.autoLevels >= 0.5 ? ctx.passTo(LEVELS, { uCells: cells }, 1, 1) : cells
     const bg = Math.round(v.bgMode) === 3 ? v.bgColor.slice(0, 3) : rgb(BACKGROUNDS[Math.round(v.bgMode)] ?? BACKGROUNDS[0])
     const light = v.bgMode < 3.5 && bg[0] * 0.299 + bg[1] * 0.587 + bg[2] * 0.114 > 0.55
-    const tone = ctx.passTo(TONE, { uCells: cells, uLevels: levels, uAuto: v.autoLevels >= 0.5, uPaper: light && v.overlay < 0.5, uInvert: v.invert >= 0.5, uBrightness: v.brightness, uContrast: v.contrast, uGamma: v.gamma, uScatter: v.scatter, uCutoff: v.cutoff, ...motion }, cols + 2, rows + 2)
-    const ramp = Math.round(v.style) === 4 ? reviveAscii(data).ramp : (STYLES[Math.round(v.style)] ?? STYLES[0]).ramp
+    const tone = ctx.passTo(TONE, { uCells: cells, uLevels: levels, uAuto: v.autoLevels >= 0.5, uPaper: kind !== 6 && light && v.overlay < 0.5, uInvert: v.invert >= 0.5, uBrightness: v.brightness, uContrast: v.contrast, uGamma: v.gamma, uScatter: v.scatter, uCutoff: v.cutoff, ...motion, uMI: kind === 2 ? (motion.uMI as number[]).map((n, i) => n * (i === 0 ? 2 : 4)) : motion.uMI }, grid[0] + 2, grid[1] + 2)
+    const ramp = Math.round(v.style) === 4 ? reviveAscii(data).ramp : style.ramp || ' '
     const system = v.font >= 0.5
     const atlas = ctx.atlas(`ascii:${system}|${ramp}|${system || fontLoaded()}`, () => makeAtlas(ramp, system))
 
     return ctx.pass(DRAW, {
       uInput: input, uCells: cells, uTone: tone, uAtlas: atlas,
+      uKind: kind, uDither: Math.round(v.dither), ...motion,
+      uTileGap: v.tileGap, uTileSoft: v.tileSoft, uTileInk: Math.round(v.tileInk), uTileAccent: v.tileAccent, uTileFlip: v.tileFlip,
+      uBricks: BRICKS.flatMap(rgb),
       uRect: ctx.rect, uGrid: [cols, rows], uShift: shift, uAspect: aspect, uCount: Array.from(ramp).length,
       uMix: v.mix, uOverlay: v.overlay >= 0.5, uUnderlay: v.underlay, uGlyphOp: v.glyphOp, uGlyphFade: v.glyphFade,
       uBlend: [0, 3, 4, 2, 1][Math.round(v.blend)] ?? 0,
