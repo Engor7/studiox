@@ -22,6 +22,7 @@ import type { FxValues } from './effects/types'
 import { VIGNETTE_SHAPE, vignetteSource } from './effects/vignette'
 import { activeEffects, evalFrame, type FrameNode } from './frame'
 import { FxRunner, type FxStep, type MaskSpace } from './FxRunner'
+import { BLEND_GLSL } from './blendGlsl'
 import { missingBitmap } from './missing'
 import { blurPlan } from './motionBlur'
 import { SpaceRenderer, type SpaceItem } from './Space'
@@ -136,23 +137,7 @@ uniform sampler2D uMask, uMatte;
 uniform float uOpacity;
 uniform bool uFlip, uReplace, uMasked, uMatted;
 out vec4 o;
-vec3 softD(vec3 b) {
-  return mix(((16.0 * b - 12.0) * b + 4.0) * b, sqrt(b), step(0.25, b));
-}
-vec3 blend(vec3 b, vec3 s) {
-  switch (uMode) {
-    case 1: return b * s;
-    case 2: return b + s - b * s;
-    case 3: return mix(2.0 * b * s, 1.0 - 2.0 * (1.0 - b) * (1.0 - s), step(0.5, b));
-    case 4: return mix(b - (1.0 - 2.0 * s) * b * (1.0 - b), b + (2.0 * s - 1.0) * (softD(b) - b), step(0.5, s));
-    case 5: return min(b + s, vec3(1.0));
-    case 6: return min(b, s);
-    case 7: return max(b, s);
-    case 8: return abs(b - s);
-    case 9: return b + s - 2.0 * b * s;
-  }
-  return s;
-}
+${BLEND_GLSL}
 vec3 straight(vec4 c) {
   return c.a > 0.0 ? clamp(c.rgb / c.a, 0.0, 1.0) : vec3(0.0);
 }
@@ -162,7 +147,7 @@ void main() {
   // Цель сцены снизу вверх, остальные сверху вниз
   vec4 top = texelFetch(uTop, uFlip ? ivec2(p.x, textureSize(uTop, 0).y - 1 - p.y) : p, 0);
   vec3 cs = straight(top);
-  vec3 mixed = (1.0 - base.a) * cs + base.a * blend(straight(base), cs);
+  vec3 mixed = (1.0 - base.a) * cs + base.a * blendMode(uMode, straight(base), cs);
   // Маска кадра сверху вниз, как цели эффектов
   float op = uMasked ? uOpacity * texelFetch(uMask, p, 0).a : uOpacity;
   // Маска по другому слою: покрытие источника, тоже сверху вниз
@@ -290,7 +275,7 @@ export class FrameRenderer {
   /** Что показывает холст */
   view: ViewInfo | null = null
   /** Для отладки: сколько раз видеослой не удалось показать (нет ни нового, ни прошлого кадра). */
-  readonly stats = { frames: 0, missing: 0, held: 0, uploads: 0, textRasters: 0, shapeRasters: 0, cutoutRasters: 0 }
+  readonly stats = { frames: 0, missing: 0, held: 0, uploads: 0, textRasters: 0, shapeRasters: 0, cutoutRasters: 0, fxRuns: 0 }
 
   constructor(
     readonly canvas: HTMLCanvasElement | OffscreenCanvas,
@@ -763,6 +748,10 @@ export class FrameRenderer {
     })
   }
 
+  private fxTime(sc: Scene) {
+    return { time: sc.time, frame: Math.round(sc.time * (sc.project.fps || 30)) }
+  }
+
   /** Координаты масок корректирующего слоя и группы: пиксели проекта от центра кадра. */
   private frameSpace(sc: Scene, W: number): MaskSpace {
     const { width: pw, height: ph } = sc.project
@@ -808,8 +797,11 @@ export class FrameRenderer {
     const b = scaleBucket(Math.max(...this.axisScale(n, kx, ky)))
     // Поворот в кадре — по оси X слоя в мире: одинаковый в любом виде редактора
     const rotation = (Math.atan2(n.m4[1], n.m4[0]) * 180) / Math.PI
-    const sig = `${d.key}|${d.x0}|${d.y0}|${d.x1}|${d.y1}|${b}|${rotation.toFixed(3)}|${crop}|${d.box.x0}|${d.box.y0}|${d.box.x1}|${d.box.y1}|${JSON.stringify(steps.map((s) => [s.def.type, s.values, s.data, s.masks]))}|${JSON.stringify(masks)}`
-    const r = this.fx.run(n.clip.id, sig, steps, { tex: d.tex, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, opaque: d.opaque, box: d.box, crop: crop ?? undefined, masks: masks.length ? masks : undefined }, b, b, rotation)
+    const at = this.fxTime(sc)
+    // Эффект, который меняется сам, не должен замереть на неподвижной картинке
+    const moving = steps.some((s) => s.def.animated?.(s.values)) ? at.frame : ''
+    const sig = `${moving}|${d.key}|${d.x0}|${d.y0}|${d.x1}|${d.y1}|${b}|${rotation.toFixed(3)}|${crop}|${d.box.x0}|${d.box.y0}|${d.box.x1}|${d.box.y1}|${JSON.stringify(steps.map((s) => [s.def.type, s.values, s.data, s.masks]))}|${JSON.stringify(masks)}`
+    const r = this.fx.run(n.clip.id, sig, steps, { tex: d.tex, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, opaque: d.opaque, box: d.box, crop: crop ?? undefined, masks: masks.length ? masks : undefined }, b, b, rotation, at)
     d.tex = r.tex
     d.x0 = r.x0
     d.y0 = r.y0
@@ -965,7 +957,7 @@ export class FrameRenderer {
             const matte = matteOf(a)
             if (matte === null) continue
             const steps = this.fxSteps(a.clip, sc.time, fps)
-            const tex = steps.length ? this.fx.run(a.clip.id, `${this.stats.frames}:${batchId}`, steps, { tex: up.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false, frameSource: true, space: this.frameSpace(sc, W) }, 1, kx, 0, { width: W, height: H }).tex : up.texture
+            const tex = steps.length ? this.fx.run(a.clip.id, `${this.stats.frames}:${batchId}`, steps, { tex: up.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false, frameSource: true, space: this.frameSpace(sc, W) }, 1, kx, 0, this.fxTime(sc), { width: W, height: H }).tex : up.texture
             up = this.blendOnto(up, tex, a.clip.blend, a.tf.opacity, { replace: true, mask: this.frameMask(a, sc, W, H), matte })
           }
           return up
@@ -993,7 +985,7 @@ export class FrameRenderer {
             // Маски группы — в координатах кадра: со стороны кадра нет, как и для корректирующего
             const steps = this.fxSteps(n.clip, sc.time, fps).map((s) => (editing && s.masks ? { ...s, masks: undefined } : s))
             // Содержимое рисовалось только что: кэш здесь ни к чему
-            const tex = steps.length ? this.fx.run(`${n.clip.id}:group`, `${this.stats.frames}:${batchId}`, steps, { tex: rt.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false, space: this.frameSpace(sc, W) }, 1, Math.max(...this.axisScale(n, kx, ky)), 0, { width: W, height: H }).tex : rt.texture
+            const tex = steps.length ? this.fx.run(`${n.clip.id}:group`, `${this.stats.frames}:${batchId}`, steps, { tex: rt.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false, space: this.frameSpace(sc, W) }, 1, Math.max(...this.axisScale(n, kx, ky)), 0, this.fxTime(sc), { width: W, height: H }).tex : rt.texture
             if (scoped.has(n)) {
               // Собственные эффекты, маски и непрозрачность папки входят во вход коррекции
               const up = this.acquire()
@@ -1020,7 +1012,7 @@ export class FrameRenderer {
             const adjustMatte = matteOf(n)
             if (adjustMatte === null) continue
             flush()
-            const tex = steps.length ? this.fx.run(n.clip.id, `${this.stats.frames}:${batchId}`, steps, { tex: target.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false, space: this.frameSpace(sc, W) }, 1, kx, 0, { width: W, height: H }).tex : target.texture
+            const tex = steps.length ? this.fx.run(n.clip.id, `${this.stats.frames}:${batchId}`, steps, { tex: target.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false, space: this.frameSpace(sc, W) }, 1, kx, 0, this.fxTime(sc), { width: W, height: H }).tex : target.texture
             target = this.blendOnto(target, tex, n.clip.blend, n.tf.opacity, { replace: true, mask: this.frameMask(n, sc, W, H), matte: adjustMatte })
             continue
           }
@@ -1085,6 +1077,7 @@ export class FrameRenderer {
     this.freeTargets.push(frame)
 
     this.cleanup(sc)
+    this.stats.fxRuns = this.fx.runs
     this.fx.endFrame((id) => sc.clips.some((c) => id === c.id || id === `${c.id}:group`))
     return collectBoxes(tree, draws, pose, size, batches)
   }

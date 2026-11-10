@@ -67,11 +67,11 @@
 
 ## Подпункты
 
-- [ ] `FxContext.time`, `frame`, `EffectDef.animated`, подпись кэша, `pad(v, box)`.
-- [ ] `render/blendGlsl.ts`, шейдер смешивания слоёв переведён на него.
-- [ ] `render/effects/noise.ts`: хэш, ячейки, мягкость, октавы, плотность, вытягивание.
-- [ ] Цвет, наложение, «где виден», виньетка.
-- [ ] Строка в `index.ts`, README.
+- [x] `FxContext.time`, `frame`, `EffectDef.animated`, подпись кэша, `pad(v, box)`.
+- [x] `render/blendGlsl.ts`, шейдер смешивания слоёв переведён на него.
+- [x] `render/effects/noise.ts`: хэш, ячейки, мягкость, октавы, плотность, вытягивание.
+- [x] Цвет, наложение, «где виден», виньетка.
+- [x] Строка в `index.ts`, README.
 
 ## Проверка
 

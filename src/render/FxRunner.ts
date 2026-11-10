@@ -319,6 +319,8 @@ export class FxRunner {
   /** Подставляется в неиспользуемый вход шейдера: цель, в которую пишем, читать нельзя */
   private blank: Img | null = null
   private frame = 0
+  /** Сколько раз цепочка считалась заново, а не взята из кэша */
+  runs = 0
 
   constructor(private three: THREE.WebGLRenderer) {
     const geo = new THREE.BufferGeometry()
@@ -607,13 +609,15 @@ export class FxRunner {
   /**
    * Прогнать слой через эффекты. rect — куда лечь в единицах слоя: не задан — вокруг слоя с запасом.
    * b — пикселей цели на единицу слоя, pxPerUnit — то же для параметров: у группы-картинки они разные.
+   * at — время кадра для эффектов, которые меняются сами.
    */
-  run(id: string, sig: string, steps: FxStep[], src: FxSource, b: number, pxPerUnit: number, rotation: number, frame?: { width: number; height: number }): FxResult {
+  run(id: string, sig: string, steps: FxStep[], src: FxSource, b: number, pxPerUnit: number, rotation: number, at: { time: number; frame: number }, frame?: { width: number; height: number }): FxResult {
     const hit = this.cache.get(id)
     if (hit && hit.sig === sig) {
       hit.img.frame = this.frame
       return hit
     }
+    this.runs++
     let x0: number
     let y0: number
     let x1: number
@@ -626,7 +630,9 @@ export class FxRunner {
       w = frame.width
       h = frame.height
     } else {
-      const pad = steps.reduce((sum, s) => sum + (s.def.pad?.(s.values) ?? 0), 0)
+      const layer = src.box ?? src
+      const size = { width: layer.x1 - layer.x0, height: layer.y1 - layer.y0 }
+      const pad = steps.reduce((sum, s) => sum + (s.def.pad?.(s.values, size) ?? 0), 0)
       // Центр слоя — на границе текселя: половины цели целые. При масштабе 1:1 картинка ложится пиксель в пиксель
       const half = (a: number, c: number) => Math.ceil((Math.ceil((Math.max(Math.abs(a), Math.abs(c)) + pad) * scale) + 1) / (SIZE_STEP / 2)) * (SIZE_STEP / 2)
       let hw = half(src.x0, src.x1)
@@ -669,6 +675,8 @@ export class FxRunner {
     const ctx: FxContext = {
       pxPerUnit: px,
       rotation,
+      time: at.time,
+      frame: at.frame,
       rect: [fx(box.x0), fy(box.y0), (box.x1 - box.x0) / (x1 - x0), (box.y1 - box.y0) / (y1 - y0)],
       pass: (fragment, uniforms) => {
         const base = Object.values(uniforms).find((v): v is Img => v instanceof Img) ?? first

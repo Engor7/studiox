@@ -69,6 +69,8 @@
 
 **Правило на будущее** уже в `GUIDE.md`: новый эффект с рисунком подключает блок, иначе этап не закрывается.
 
+**Известно с прошлых этапов (06c).** Номер смены шума считает одна функция `tick` в `noise.ts` (`floor(ctx.time · speed + 1e-6)`), её и заменять фазой. В `noise.ts` в начале шейдера стоит `precision highp int`: в общем заголовке `FxRunner` целые средней точности, при выносе хэша в `noiseGlsl.ts` строку взять с собой. У вытянутых ячеек ряды сдвинуты хэшем ряда (`line`, `uShift`), ячейки адресуются `cell(вдоль, ряд)`. Проверка `v2-06c-noise.mjs` сверяет ячейки и сдвиги с тем же PCG в JS: после выноса она должна пройти без правок. Вывод кадра идёт с дизерингом: одинаковое значение в разных пикселях расходится до уровня, до байта сравнимы только одинаковые места кадра. `stats.fxRuns` считает пересчёты цепочки.
+
 ## Читать перед началом
 
 `render/effects/noise.ts`, `render/effects/vignette.ts` (образец общего блока), `render/effects/types.ts`, `render/FrameRenderer.ts` (`fxSteps`, `applyEffects`), `render/FxRunner.ts`, `lib/anim.ts` (`valueAt`), `lib/effects.ts`, `components/props/EffectsPanel.tsx`, `components/props/PropControls.tsx`. `plan/NOTES.md`: разделы «Эффекты», «Основа эффектов и обрезка», «Ключи и кривые».

@@ -50,6 +50,10 @@ export interface FxContext {
   rotation: number
   /** Где сам слой внутри цели с запасом, в долях: x, y, ширина, высота, строки сверху вниз. С учётом обрезки. У корректирующего и группы — весь кадр */
   rect: [number, number, number, number]
+  /** Секунды таймлайна, а не клипа: на разрезе клипа рисунок не прыгает */
+  time: number
+  /** Номер кадра проекта */
+  frame: number
   /**
    * Один проход на всю картинку. Шейдер получает `vUv` и пишет в `o`; размер — как у первой картинки в uniforms.
    * Объявления `in vec2 vUv; out vec4 o;` и точность уже есть.
@@ -88,8 +92,10 @@ export interface EffectDef {
   canvas?: { vignette?: boolean; center?: { x: string; y: string; r?: string } }
   /** Значения по умолчанию, зависящие от слоя: поверх def у параметров */
   defaults?: (t: FxTarget) => Record<string, number>
-  /** Запас вокруг слоя, единицы слоя: то, что эффект рисует за его краем */
-  pad?: (v: FxValues) => number
+  /** Запас вокруг слоя, единицы слоя: то, что эффект рисует за его краем. box — размер прямоугольника слоя в тех же единицах */
+  pad?: (v: FxValues, box: { width: number; height: number }) => number
+  /** Картинка зависит от времени и при тех же значениях: кэш слоя живёт один кадр */
+  animated?: (v: FxValues) => boolean
   /** Настройки, которые не числа: лежат в effect.data, ключей у них нет. init — новые, revive — прочитанные из файла */
   data?: { init: () => unknown; revive: (raw: unknown) => unknown }
   render: (ctx: FxContext, input: FxImage, v: FxValues, data: unknown) => FxImage
