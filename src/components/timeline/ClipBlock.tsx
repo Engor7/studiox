@@ -221,7 +221,7 @@ function AnimationHandle({ c, edge, frames, pps, fps, offset, onTip }: { c: Clip
   const tip = (n: number, x: number, y: number) => onTip(`${edge === 'enter' ? 'Появление' : 'Исчезновение'} · ${n} кадр. · ${(n / fps).toFixed(2)} с`, x, y)
   const end = () => { drag.current = null; onTip(null, 0, 0); checkpoint() }
   return <div data-anim-handle={edge} role="slider" aria-label={edge === 'enter' ? 'Длительность появления' : 'Длительность исчезновения'} aria-valuenow={frames} aria-valuemin={0} aria-valuemax={Math.max(0, Math.round(c.duration * fps) - 1)}
-    className="absolute top-0 z-[5] flex h-3 w-3 -translate-x-1/2 cursor-ew-resize touch-none items-start justify-center text-accent hover:text-fg"
+    className={cx('absolute top-0 z-[5] flex h-3 w-3 -translate-x-1/2 cursor-ew-resize touch-none items-start justify-center', edge === 'enter' ? 'text-green-400 hover:text-green-300' : 'text-red-400 hover:text-red-300')}
     style={{ left: offset }} title="Потяни — изменить длительность анимации"
     onPointerDown={e => { if (e.button !== 0) return; e.stopPropagation(); checkpoint(); useEditor.getState().select(c.id); drag.current = { x: e.clientX, frames }; e.currentTarget.setPointerCapture(e.pointerId); tip(frames, e.clientX, e.clientY) }}
     onPointerMove={e => {
