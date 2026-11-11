@@ -1,6 +1,6 @@
 /// Документ проекта: то, что пишется на диск, и обратно. Снимок — только ссылки на неизменяемое состояние, поэтому дешёвый.
 /// Всё, что читается из документа, идёт через revive*: старый проект открывается, даже если полей тогда ещё не было.
-import { canAnimate, makeAnim } from '../enterExit'
+import { ANIM_NEUTRAL, canAnimate, makeAnim, type AnimFinish, type AnimVia } from '../enterExit'
 import { EASE_FNS } from '../ease'
 import { canCut, clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId } from '../project'
 import { isPathValue } from '../bezier'
@@ -192,8 +192,19 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     const base = makeAnim(typeof a.preset === 'string' ? a.preset : 'fade')
     const e = a.ease
     const validEase = isObj(e) && (e.kind === 'linear' || e.kind === 'hold' || (e.kind === 'fn' && Object.hasOwn(EASE_FNS, e.fn)) || (e.kind === 'bezier' && (['x1', 'y1', 'x2', 'y2'] as const).every(k => Number.isFinite(e[k]))))
-    clip[edge] = { ...base, frames: Math.max(0, Math.round(num(a.frames, 12))), ease: validEase ? e : base.ease,
-      from: Object.fromEntries(Object.entries(base.from).map(([k, v]) => [k, num(a.from[k as keyof typeof base.from], v)])) as typeof base.from }
+    const from = { ...ANIM_NEUTRAL }
+    for (const key of Object.keys(from) as (keyof typeof from)[]) from[key] = num(a.from[key], from[key])
+    const via: AnimVia[] = []
+    if (Array.isArray(a.via)) for (const v of a.via.slice(0, 8)) {
+      if (!isObj(v) || !isObj(v.pose) || !Number.isFinite(v.at) || v.at <= (via.at(-1)?.at ?? 0) || v.at >= 1) continue
+      const pose = Object.fromEntries((Object.keys(from) as (keyof typeof from)[]).flatMap(k => typeof v.pose[k] === 'number' && Number.isFinite(v.pose[k]) ? [[k, v.pose[k]]] : []))
+      via.push({ at: v.at, pose })
+    }
+    const f = a.finish
+    const finish: AnimFinish | undefined = isObj(f) && ['none', 'overshoot', 'spring', 'bounce'].includes(f.kind)
+      ? { kind: f.kind, amount: Math.min(1, Math.max(0, num(f.amount, 0.12))), count: Math.max(1, Math.min(5, Math.round(num(f.count, 2)))) } : undefined
+    clip[edge] = { preset: typeof a.preset === 'string' ? a.preset : base.preset, frames: Math.max(0, Math.round(num(a.frames, 12))), ease: validEase ? e : base.ease,
+      from, ...(via.length ? { via } : {}), ...(finish ? { finish } : {}) }
   }
   clip.effects = Array.isArray(clip.effects) ? clip.effects.map(reviveEffect) : []
   clip.fxTarget = clip.fxTarget === 'back' ? 'back' : 'self'

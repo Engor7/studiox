@@ -125,6 +125,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   const selected = useEditor((s) => s.selection.length === 1 ? s.clips.find((c) => c.id === s.selection[0]) : undefined)
   const time = useEditor((s) => s.time)
   const hasClips = useEditor((s) => s.clips.length > 0)
+  const previewingAnimation = useEditor((s) => !!s.animPreview)
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
@@ -855,7 +856,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
           {guides.h && <div className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-accent/70" />}
         </div>
         {/* В других видах холст — это окно в сцену: значки не вылезают на панели */}
-        <div className={cx('pointer-events-none absolute inset-0', free && 'overflow-hidden')}>
+        <div data-stage-editing-overlays className={cx('pointer-events-none absolute inset-0', free && 'overflow-hidden')} style={{ visibility: previewingAnimation ? 'hidden' : undefined }}>
         {frames.length > 0 && (
           // Рамка выбранного слоя — поверх всего и не обрезается краями холста.
           // Перетаскивание внутри неё всегда двигает выбранный слой, даже если сверху лежат другие.

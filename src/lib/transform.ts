@@ -23,10 +23,10 @@ export function evalTransform(c: Clip, t: number, fps: number, size: { width: nu
   const scale = c.props.scale ? vecAt(c, 'scale', t, fps) : [1, 1, 1] as Vec3
   return {
     anchor: vecAt(c, 'anchor', t, fps),
-    position: [position[0] + (a.x ? a.x * size.width : 0), position[1] + (a.y ? a.y * size.height : 0), position[2]],
-    scale: [scale[0] * a.scale, scale[1] * a.scale, scale[2]],
-    rotX: r[0],
-    rotY: r[1],
+    position: [position[0] + (a.x ? a.x * size.width : 0), position[1] + (a.y ? a.y * size.height : 0), position[2] + (a.z ? a.z * size.height : 0)],
+    scale: [scale[0] * a.scale * a.scaleX, scale[1] * a.scale * a.scaleY, scale[2]],
+    rotX: r[0] + a.rotateX,
+    rotY: r[1] + a.rotateY,
     rotZ: r[2] + a.rotate,
     opacity: Math.min(1, Math.max(0, numAt(c, 'opacity', t, fps, 1))) * a.opacity,
   }

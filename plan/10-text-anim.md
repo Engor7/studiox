@@ -6,6 +6,8 @@
 
 **Известно после 09.** `AnimationFields.tsx` вынесен в `components/props/`; в `enterExit.ts` лежат `ClipAnim`, `animFrames`, `animAt`, `ANIM_PRESETS`. Окна N−1, от видимых краёв, `animIn` не участвует. `animationActions.ts` сохраняет props. `animAt` пока применяет `from` ко всему слою; при добавлении `text` исключить этот случай из общего трансформа и неявного Гаусса в `FrameRenderer.fxSteps`, чтобы параметры не применились дважды. Просмотр на холсте — `lib/animationPreview.ts`, только Stage, UI поле `animPreview`; его тоже нужно расширить для текстовых единиц. Новые кадры внутри TextAnim, если появятся, добавить к retime. У старого документа пустые enter/exit; `reviveClip` разбирает from/ease/frames и должен сохранить text.
 
+**После 09a.** Появления расширены до 42 пресетов в `animationPresets.ts`; UI разнесён на AnimationThumb/AnimationLibrary/AnimationTiming. `ClipAnim.from` имеет необязательные z/rotateX/rotateY/scaleX/scaleY, `via` — нормированные промежуточные позы, `finish` — отдельный характер завершения. Для текста сохранять эти поля при revive и использовать animProgress/animPose, не дублировать их формулы. Плавность и Перелёт/Пружина/Отскок уже разделены по новой просьбе пользователя; прежнее решение про характер только в easing для карточек анимации отменено. Общий трансформ и неявный blur при text-анимации по единицам нужно по-прежнему исключить, иначе эффект применится дважды.
+
 **Модель** — поле `ClipAnim.text`
 ```ts
 interface TextAnim {

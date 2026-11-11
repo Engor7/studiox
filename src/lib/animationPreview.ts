@@ -16,9 +16,9 @@ export function previewAnimation(clips: Clip[], p: AnimationPreview | null, time
     const v = animAt({ ...c, start: 0, duration: (3 * n + 1) / fps, enter: null, exit: null, [p.edge]: p.animation }, t, fps)
     const props = { ...c.props }
     const put = (path: string, value: Prop['v']) => { props[path] = { v: value, keys: [] } }
-    put('position', [base.position[0] + v.x * project.width, base.position[1] + v.y * project.height, base.position[2]])
-    put('scale', [base.scale[0] * v.scale, base.scale[1] * v.scale, base.scale[2]])
-    put('rotation', [base.rotX, base.rotY, base.rotZ + v.rotate])
+    put('position', [base.position[0] + v.x * project.width, base.position[1] + v.y * project.height, base.position[2] + v.z * project.height])
+    put('scale', [base.scale[0] * v.scale * v.scaleX, base.scale[1] * v.scale * v.scaleY, base.scale[2]])
+    put('rotation', [base.rotX + v.rotateX, base.rotY + v.rotateY, base.rotZ + v.rotate])
     put('opacity', base.opacity * v.opacity)
     const effects = c.fxOn ? c.effects : []
     if (v.blur > 0) {

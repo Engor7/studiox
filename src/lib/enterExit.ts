@@ -1,46 +1,116 @@
-/// Появление и исчезновение поверх ключей: шкала от видимых краёв клипа, сдвиг в долях кадра.
+/// Появление и исчезновение поверх ключей: шкала от краёв, пространственные позы и отдельное завершение.
 import { evalEase } from './ease'
+import { ANIM_PRESETS } from './animationPresets'
 import type { Clip, Ease } from './types'
+export { ANIM_PRESETS } from './animationPresets'
 
+export interface AnimFrom {
+  opacity: number; x: number; y: number; scale: number; rotate: number; blur: number
+  z?: number; rotateX?: number; rotateY?: number; scaleX?: number; scaleY?: number
+}
+export interface AnimVia { at: number; pose: Partial<AnimFrom> }
+export interface AnimFinish { kind: 'none' | 'overshoot' | 'spring' | 'bounce'; amount: number; count: number }
 export interface ClipAnim {
   preset: string
   frames: number
   ease: Ease
-  from: { opacity: number; x: number; y: number; scale: number; rotate: number; blur: number }
+  from: AnimFrom
+  via?: AnimVia[]
+  finish?: AnimFinish
 }
-
+export interface AnimPreset {
+  id: string; name: string; desc: string; group: 'basic' | 'soft' | 'accent' | '3d'
+  from: Partial<AnimFrom>; ease?: Ease; via?: AnimVia[]; finish?: AnimFinish
+}
 export type AnimEdge = 'enter' | 'exit'
 export const canAnimate = (c: Pick<Clip, 'kind'>) => ['video', 'image', 'text', 'shape', 'group'].includes(c.kind)
-const neutral = { opacity: 1, x: 0, y: 0, scale: 1, rotate: 0, blur: 0 }
-export const ANIM_PRESETS = [
-  { id: 'fade', name: 'Плавно', from: { opacity: 0 } },
-  { id: 'rise', name: 'Всплытие', from: { opacity: 0, y: 0.06 } },
-  { id: 'slide', name: 'Сдвиг', from: { opacity: 0, x: -0.25 } },
-  { id: 'spring', name: 'Пружина', from: { opacity: 0, scale: 0.55 } },
-  { id: 'blur', name: 'Размытие', from: { opacity: 0, blur: 30 } },
-  { id: 'rotate', name: 'Поворот', from: { opacity: 0, rotate: -45, scale: 0.8 } },
-] as const
+export const ANIM_NEUTRAL: Required<AnimFrom> = { opacity: 1, x: 0, y: 0, z: 0, scale: 1, scaleX: 1, scaleY: 1, rotate: 0, rotateX: 0, rotateY: 0, blur: 0 }
+const channels = Object.keys(ANIM_NEUTRAL) as (keyof AnimFrom)[]
 
 export function makeAnim(preset: string, frames = 12): ClipAnim {
-  const p = ANIM_PRESETS.find((p) => p.id === preset) ?? ANIM_PRESETS[0]
-  return { preset: p.id, frames: Math.max(1, Math.round(frames)), ease: { kind: 'fn', fn: p.id === 'spring' ? 'outBack' : 'outCubic' }, from: { ...neutral, ...p.from } }
+  const p = ANIM_PRESETS.find(p => p.id === preset) ?? ANIM_PRESETS[0]
+  return { preset: p.id, frames: Math.max(1, Math.round(frames)), ease: { ...(p.ease ?? { kind: 'fn', fn: 'outCubic' }) }, from: { ...ANIM_NEUTRAL, ...p.from },
+    ...(p.via ? { via: p.via.map(v => ({ at: v.at, pose: { ...v.pose } })) } : {}), ...(p.finish ? { finish: { ...p.finish } } : {}) }
 }
 
-/** Даже при обрезке до одного кадра окна не перекрываются. Исходные длины остаются в запасе для растягивания. */
+export const FINISH_DEFAULTS: Record<AnimFinish['kind'], AnimFinish> = {
+  none: { kind: 'none', amount: 0, count: 1 }, overshoot: { kind: 'overshoot', amount: 0.12, count: 1 },
+  spring: { kind: 'spring', amount: 0.18, count: 2 }, bounce: { kind: 'bounce', amount: 0.22, count: 3 },
+}
+
+/** Старые Back/Elastic/Bounce остаются точными, пока пользователь явно не правит плавность или характер. */
+export function finishOf(a: ClipAnim): AnimFinish {
+  if (a.finish) return a.finish
+  if (a.ease.kind !== 'fn') return FINISH_DEFAULTS.none
+  const kind = a.ease.fn.endsWith('Back') ? 'overshoot' : a.ease.fn.endsWith('Elastic') ? 'spring' : a.ease.fn.endsWith('Bounce') ? 'bounce' : 'none'
+  return kind === 'overshoot' ? { ...FINISH_DEFAULTS.overshoot, amount: 0.1 } : FINISH_DEFAULTS[kind]
+}
+
+export function approachEase(a: ClipAnim): Ease {
+  if (!a.finish && a.ease.kind === 'fn' && /Back|Elastic|Bounce/.test(a.ease.fn)) return { kind: 'fn', fn: a.ease.fn.replace(/Back|Elastic|Bounce/, 'Cubic') as Extract<Ease, { kind: 'fn' }>['fn'] }
+  return a.ease
+}
+
+const smooth = (x: number) => x * x * (3 - 2 * x)
+
+/** Сила перелёта — превышение цели; отскок остаётся с одной стороны, пружина пересекает её. */
+export function animProgress(a: ClipAnim, p: number): number {
+  if (p <= 0) return 0
+  if (p >= 1) return 1
+  const f = a.finish
+  if (!f || f.kind === 'none' || f.amount <= 0) return evalEase(a.ease, p)
+  const amount = Math.max(0, Math.min(1, f.amount)), count = Math.max(1, Math.min(5, Math.round(f.count)))
+  const peak = f.kind === 'overshoot' ? 0.68 : f.kind === 'spring' ? 0.42 : 0.48
+  if (p <= peak) return Math.min(1, Math.max(0, evalEase(a.ease, p / peak))) * (f.kind === 'bounce' ? 1 : 1 + amount)
+  const t = (p - peak) / (1 - peak)
+  if (f.kind === 'overshoot') return 1 + amount * (1 - smooth(t))
+  if (f.kind === 'spring') return 1 + amount * (1 - smooth(t)) * Math.cos(Math.PI * 2 * count * t)
+  const ratio = 0.55, total = (1 - ratio ** count) / (1 - ratio)
+  let start = 0
+  for (let i = 0; i < count; i++) {
+    const span = ratio ** i / total
+    if (t <= start + span || i === count - 1) {
+      const u = Math.min(1, Math.max(0, (t - start) / span))
+      return 1 - amount * 0.45 ** i * 4 * u * (1 - u)
+    }
+    start += span
+  }
+  return 1
+}
+
+/** Путь задан в долях прогресса, поэтому длительность и fps не переписывают его геометрию. */
+export function animPose(a: ClipAnim, progress: number): Required<AnimFrom> {
+  const from = { ...ANIM_NEUTRAL, ...a.from }, out = { ...ANIM_NEUTRAL }
+  if (!a.via?.length) {
+    const q = 1 - progress
+    for (const key of channels) out[key] += (from[key] - ANIM_NEUTRAL[key]) * q
+    return out
+  }
+  const points = [{ at: 0, pose: from }, ...a.via.map(v => ({ at: v.at, pose: Object.fromEntries(channels.map(k => [k, v.pose[k] ?? ANIM_NEUTRAL[k] + (from[k] - ANIM_NEUTRAL[k]) * (1 - v.at)])) as Required<AnimFrom> })), { at: 1, pose: ANIM_NEUTRAL }]
+  const tangent = (i: number, key: keyof AnimFrom) => { const lo = Math.max(0, i - 1), hi = Math.min(points.length - 1, i + 1); return (points[hi].pose[key] - points[lo].pose[key]) / (points[hi].at - points[lo].at) }
+  const index = Math.max(0, points.findIndex(v => v.at >= progress) - 1)
+  const lo = progress >= 1 ? points.length - 2 : index, hi = lo + 1, span = points[hi].at - points[lo].at
+  const u = (progress - points[lo].at) / span
+  for (const key of channels) {
+    if (progress < 0) out[key] = from[key] + progress * tangent(0, key)
+    else if (progress > 1) out[key] = ANIM_NEUTRAL[key] + (progress - 1) * tangent(points.length - 1, key)
+    else out[key] = (2*u**3-3*u*u+1)*points[lo].pose[key] + (u**3-2*u*u+u)*span*tangent(lo,key) + (-2*u**3+3*u*u)*points[hi].pose[key] + (u**3-u*u)*span*tangent(hi,key)
+  }
+  return out
+}
+
+/** Даже при обрезке до одного кадра окна не перекрываются. Исходные длины остаются в запасе. */
 export function animFrames(c: Clip, fps: number): [number, number] {
   if (!canAnimate(c)) return [0, 0]
-  const n = Math.max(0, Math.round(c.duration * fps) - 1)
-  const a = c.enter?.frames ?? 0, b = c.exit?.frames ?? 0
+  const n = Math.max(0, Math.round(c.duration * fps) - 1), a = c.enter?.frames ?? 0, b = c.exit?.frames ?? 0
   if (a + b <= n) return [a, b]
   const x = Math.round(n * a / (a + b))
   return [x, n - x]
 }
 
 export function animAt(c: Clip, t: number, fps: number) {
-  const out = { ...neutral }
-  const lengths = animFrames(c, fps)
-  const f0 = (t - c.start) * fps
-  // renderTime добавляет 1 мкс за границу кадра; выдержку на настоящих долях кадра не округляем.
+  const out = { ...ANIM_NEUTRAL }, lengths = animFrames(c, fps), f0 = (t - c.start) * fps
+  // renderTime добавляет 1 мкс за границу кадра; настоящие доли выдержки не округляем.
   const f = Math.abs(f0 - Math.round(f0)) <= fps * 1.1e-6 ? Math.round(f0) : f0
   const last = Math.max(0, Math.round(c.duration * fps) - 1)
   for (const [i, edge] of (['enter', 'exit'] as const).entries()) {
@@ -48,13 +118,19 @@ export function animAt(c: Clip, t: number, fps: number) {
     if (!a || n <= 0) continue
     const p = Math.min(1, Math.max(0, (edge === 'enter' ? f : last - f) / n))
     if (p >= 1) continue
-    const q = 1 - evalEase(a.ease, p)
-    out.opacity *= Math.min(1, Math.max(0, 1 + (a.from.opacity - 1) * q))
-    out.scale *= Math.max(0.001, 1 + (a.from.scale - 1) * q)
-    out.x += a.from.x * q
-    out.y += a.from.y * q
-    out.rotate += a.from.rotate * q
-    out.blur += Math.max(0, a.from.blur * q)
+    const v = animPose(a, animProgress(a, p))
+    if (a.finish && a.finish.kind !== 'none' && a.finish.amount > 0) {
+      // Характер движения не должен повторно гасить слой или возвращать размытие при каждом отскоке.
+      const visual = animPose(a, evalEase(a.ease, p))
+      v.opacity = visual.opacity
+      v.blur = visual.blur
+    }
+    out.opacity *= Math.min(1, Math.max(0, v.opacity))
+    out.scale *= Math.max(0.001, v.scale)
+    out.scaleX *= Math.max(0.001, v.scaleX)
+    out.scaleY *= Math.max(0.001, v.scaleY)
+    for (const k of ['x', 'y', 'z', 'rotate', 'rotateX', 'rotateY'] as const) out[k] += v[k]
+    out.blur += Math.max(0, v.blur)
   }
   return out
 }

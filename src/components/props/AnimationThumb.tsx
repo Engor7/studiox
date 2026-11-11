@@ -1,0 +1,48 @@
+/// Миниатюра и холст вычисляют одну и ту же анимацию, включая глубину и завершение.
+import { useEffect, useRef, useState } from 'react'
+import { useEditor } from '../../store/editor'
+import { animAt, makeAnim, type AnimEdge, type AnimPreset } from '../../lib/enterExit'
+import type { Clip } from '../../lib/types'
+import { cx } from '../ui/controls'
+
+export function AnimationThumb({ clip, edge, preset, active, large, onClick }: { clip: Clip; edge: AnimEdge; preset: AnimPreset; active: boolean; large?: boolean; onClick: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [hover, setHover] = useState(false)
+  useEffect(() => {
+    let raf = 0
+    const started = performance.now(), a = makeAnim(preset.id, 30)
+    const c = { ...clip, start: 0, duration: 3, enter: null, exit: null, [edge]: a }
+    const place = (phase: number) => {
+      const t = edge === 'enter' ? phase : (59 + phase * 30) / 30
+      const v = animAt(c, t, 30)
+      if (hover) useEditor.setState({ animPreview: { clipId: clip.id, edge, animation: a, progress: phase } })
+      if (!ref.current) return
+      ref.current.style.transform = `translate3d(${v.x * 110}px, ${v.y * 100}px, ${v.z * -70}px) rotateZ(${v.rotate}deg) rotateY(${v.rotateY}deg) rotateX(${v.rotateX}deg) scale(${v.scale * v.scaleX}, ${v.scale * v.scaleY})`
+      ref.current.style.opacity = String(v.opacity)
+      ref.current.style.filter = `blur(${v.blur / 8}px)`
+    }
+    const still = large && preset.group === '3d' ? 0.18 : 0.35
+    place(edge === 'enter' ? still : 1 - still)
+    if (hover) {
+      const tick = (now: number) => { place(Math.min(1, ((now - started) % 1900) / 1350)); raf = requestAnimationFrame(tick) }
+      raf = requestAnimationFrame(tick)
+    }
+    return () => {
+      cancelAnimationFrame(raf)
+      const p = useEditor.getState().animPreview
+      if (p?.clipId === clip.id && p.edge === edge && p.animation.preset === preset.id) useEditor.setState({ animPreview: null })
+    }
+  }, [clip, edge, preset, hover, large])
+  return <button type="button" data-anim-preset={preset.id} aria-pressed={active} title={preset.desc} onMouseDown={e => e.preventDefault()}
+    onMouseMove={() => { if (!hover) setHover(true) }} onMouseLeave={() => setHover(false)} onFocus={() => setHover(true)} onBlur={() => setHover(false)}
+    onClick={() => { setHover(false); useEditor.setState({ animPreview: null }); onClick() }}
+    className={cx('relative min-w-0 overflow-hidden rounded-md bg-bg px-1.5 pb-1.5 text-center ring-1 transition-colors', active ? 'text-accent ring-accent/75' : 'text-muted ring-line hover:text-fg hover:ring-line-strong')}>
+    {large && preset.group === '3d' && <span className="absolute top-1 right-1.5 text-[8px] font-semibold tracking-wide text-violet-300/65">3D</span>}
+    <div className={cx('flex items-center justify-center overflow-hidden', large ? 'h-[62px]' : 'h-10')} style={{ perspective: 140 }}>
+      <div ref={ref} className={cx('relative overflow-hidden rounded-[4px] bg-current shadow-[0_4px_12px_-4px_currentColor]', large ? 'h-[26px] w-[34px]' : 'h-[18px] w-[24px]')}>
+        <div className="absolute inset-x-1 top-1 h-[3px] rounded bg-black/20" /><div className="absolute top-2.5 bottom-1 left-1 w-1.5 rounded-sm bg-black/15" />
+      </div>
+    </div>
+    <span className={cx('block leading-tight', large ? 'min-h-[27px] text-[11px]' : 'truncate text-[10.5px]')}>{preset.name}</span>
+  </button>
+}

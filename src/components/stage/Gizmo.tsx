@@ -38,7 +38,7 @@ interface Drag {
   pinv: Mat4
   rot: Vec3
   offset: Vec3
-  turn: number
+  turn: Vec3
   radius: number
   t0: number
   last?: Vec3
@@ -143,7 +143,7 @@ export function Gizmo({ camera, quad, pose, k, unit, size, toProject, pass }: { 
     e.currentTarget.setPointerCapture(e.pointerId)
     const q = toProject(e)
     const ray = rayAt(pose, q.x, q.y, size)
-    const d: Drag = { h, w0, axes, rings, pinv, rot, offset: [appearance.x * project.width, appearance.y * project.height, 0], turn: appearance.rotate, radius, origin: o, t0: 0, angle: 0, wpp, away: 1, sx: q.x, sy: q.y }
+    const d: Drag = { h, w0, axes, rings, pinv, rot, offset: [appearance.x * project.width, appearance.y * project.height, appearance.z * project.height], turn: [appearance.rotateX, appearance.rotateY, appearance.rotate], radius, origin: o, t0: 0, angle: 0, wpp, away: 1, sx: q.x, sy: q.y }
     if (h.kind === 'move') {
       if (camera) {
         const a = screenDir(axes[h.axis])
@@ -171,7 +171,7 @@ export function Gizmo({ camera, quad, pose, k, unit, size, toProject, pass }: { 
       }
     }
     drag.current = d
-    feedback(e, h, h.kind === 'rotate' ? rot[h.axis] - (h.axis === 2 ? d.turn : 0) : pos[h.axis] - d.offset[h.axis])
+    feedback(e, h, h.kind === 'rotate' ? rot[h.axis] - d.turn[h.axis] : pos[h.axis] - d.offset[h.axis])
   }
 
   const move = (e: RPointerEvent<SVGSVGElement>) => {
@@ -218,7 +218,7 @@ export function Gizmo({ camera, quad, pose, k, unit, size, toProject, pass }: { 
         const e3 = eulerOf(mul3(axisAngle(a, angle), rotation3(...d.rot)))
         next = [nearAngle(e3[0], d.rot[0]), nearAngle(e3[1], d.rot[1]), nearAngle(e3[2], d.rot[2])]
       }
-      next[2] -= d.turn
+      next = v3.sub(next, d.turn)
       writeProp(c.id, 'rotation', next)
       feedback(e, d.h, next[d.h.axis])
     }
