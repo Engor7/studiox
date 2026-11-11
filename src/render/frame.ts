@@ -1,5 +1,6 @@
 /// Оценка кадра — чистые функции: какие слои видны, в каком порядке, с какими матрицами, какой свет.
 /// Без рендера: этими же данными пользуются попадание на холсте и выделение.
+import { isDynamic } from '../lib/behaviors'
 import { numAt } from '../lib/anim'
 import { isActive } from '../lib/project'
 import { evalTransform, localMat4, mulMat4, parentMat4, IDENT4, type LayerTransform, type Mat4 } from '../lib/transform'
@@ -35,7 +36,7 @@ export const activeEffects = (c: Clip) => (c.fxOn ? c.effects.filter((e) => e.en
 /** Группа собирается в картинку, если есть эффекты, маски, маска по слою, режим наложения, непрозрачность не 100% или анимирована. Решается на весь клип, чтобы ничего не прыгало. */
 export function isIsolated(c: Clip) {
   const p = c.props.opacity
-  return p.keys.length > 0 || (p.v as number) !== 1 || activeEffects(c).length > 0 || c.blend !== 'normal' || c.masks.some((m) => m.enabled) || !!c.matteFrom
+  return isDynamic(p) || (p.v as number) !== 1 || activeEffects(c).length > 0 || c.blend !== 'normal' || c.masks.some((m) => m.enabled) || !!c.matteFrom
 }
 
 export function evalFrame(clips: Clip[], project: Project, t: number): FrameEval {

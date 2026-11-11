@@ -1,6 +1,7 @@
 /// Потоки для воспроизведения без <video>: кадры декодируются через WebCodecs (mediabunny) с запасом вперёд,
 /// звук — кусками в Web Audio точно по расписанию. Часы таймлайна — звуковой движок, поэтому склейки
 /// совпадают до кадра и до сэмпла, а несколько слоёв одного видео не мешают друг другу.
+import { isDynamic } from './behaviors'
 import { ALL_FORMATS, AudioBufferSink, BlobSource, CanvasSink, Input, type InputAudioTrack, type InputVideoTrack, type WrappedAudioBuffer, type WrappedCanvas } from 'mediabunny'
 import { scheduleVolume, volumePoints, volumeNow } from './volume'
 import type { SourceClip, VideoAsset, VideoClip } from './types'
@@ -258,7 +259,7 @@ export class AudioStream {
     const param = this.out.gain
     const T = this.t0 + Math.max(0, now - this.base)
     // Анимации нет — короткое сглаживание, чтобы движение ползунка не щёлкало
-    if (!c.props.volume.keys.length) {
+    if (!isDynamic(c.props.volume)) {
       param.cancelScheduledValues(now)
       param.setTargetAtTime(Math.max(0, c.props.volume.v as number), now, 0.01)
       return

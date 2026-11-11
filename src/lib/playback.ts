@@ -50,7 +50,7 @@ interface Engine {
 const st = () => useEditor.getState()
 
 /** Громкость в расписании зависит от самого свойства и от сдвига шкалы слоя. */
-const volumeKey = (c: SourceClip) => (c.props.volume.keys.length ? `${c.animIn}|${c.props.volume.keys.map((k) => `${k.f}:${k.v}:${k.ease.kind}`).join(',')}` : c.props.volume.v)
+const volumeKey = (c: SourceClip) => c.props.volume.behaviors?.length ? `${c.animIn}|${JSON.stringify(c.props)}` : (c.props.volume.keys.length ? `${c.animIn}|${c.props.volume.keys.map((k) => `${k.f}:${k.v}:${k.ease.kind}`).join(',')}` : c.props.volume.v)
 
 /** За сколько секунд до начала клипа заводить его потоки */
 const LOOKAHEAD = 1.2

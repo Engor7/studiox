@@ -1,4 +1,5 @@
 /// Модель проекта: время слоёв, геометрия на холсте, фабрики слоёв.
+import { hasBehaviors } from './behaviors'
 import { withFreshKeys } from './anim'
 import { effectiveHidden, effectiveMuted } from './tree'
 import { frameAt } from './frames'
@@ -123,7 +124,7 @@ export const volumeProp = (c: Clip) => c.props.volume as Prop<number>
 export function hasVolume(c: Clip) {
   const p = volumeProp(c)
   if (!p) return false
-  return p.keys.length ? p.keys.some((k) => k.v > 0) : p.v > 0
+  return hasBehaviors(p) || (p.keys.length ? p.keys.some((k) => k.v > 0) : p.v > 0)
 }
 
 /** Слой сейчас слышно: звук есть, не выключен и не скрыт (сам или через группу), громкость больше нуля. */

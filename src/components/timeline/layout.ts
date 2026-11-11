@@ -1,5 +1,6 @@
 /// Раскладка таймлайна: плоский список отображаемых строк из дорожек и раскрытий,
 /// активный объект строки и правило показа ключей по выделению.
+import { isDynamic } from '../../lib/behaviors'
 import type { RowView } from '../../store/editor'
 import { hasSound } from '../../lib/project'
 import { animatedPaths, clipPaths } from '../../lib/keys'
@@ -129,7 +130,7 @@ function subRows(r: TrackRow, view: RowView, o: LayoutOptions, push: Push, depth
     const active = r.clips.find((c) => c.id === o.active.get(r.id)) ?? r.clips[0]
     const paths = new Set(clipPaths(active, o.assets))
     // Числа масок на таймлайне — только с ключами: иначе каждая маска добавляла бы по семь строк
-    const defs = clipDefs(active).filter((d) => paths.has(d.path) && (!d.mask || !!active.props[d.path]?.keys.length))
+    const defs = clipDefs(active).filter((d) => paths.has(d.path) && (!d.mask || isDynamic(active.props[d.path])))
     const sections = [...new Set(defs.map((d) => d.section))]
     for (const section of sections) {
       const k = `${r.id}:${section}`
@@ -140,7 +141,7 @@ function subRows(r: TrackRow, view: RowView, o: LayoutOptions, push: Push, depth
       // Маски → «Эллипс» → анимированные числа. Неанимированные числа маски правятся в инспекторе
       if (section === 'Маски') {
         for (const m of allMasks(active)) {
-          const own = inSection.filter((d) => d.mask === m.id && active.props[d.path]?.keys.length)
+          const own = inSection.filter((d) => d.mask === m.id && isDynamic(active.props[d.path]))
           if (!own.length) continue
           const kk = `${r.id}:mask:${m.id}`
           const open2 = o.sectionOpen[kk] ?? true
@@ -160,14 +161,14 @@ function subRows(r: TrackRow, view: RowView, o: LayoutOptions, push: Push, depth
           push({ kind: 'section', key: `s:${kk}`, track: r.id, depth, height: SECTION_H, section: name, label: own[0]?.fx?.name, sub: true, open: open2, paths: own.map((d) => d.path), clips: r.clips })
           if (!open2) continue
           for (const d of shownFxDefs(active, e)) {
-            if (d.type === 'select' || (own.length > MANY_FX_PARAMS && !active.props[d.path]?.keys.length)) continue
+            if (d.type === 'select' || (own.length > MANY_FX_PARAMS && !isDynamic(active.props[d.path]))) continue
             push({ kind: 'prop', key: `p:${r.id}:${d.path}`, track: r.id, depth, height: PROP_H, path: d.path, clipId: active.id, label: d.label, flat: false, sub: true, clips: r.clips })
           }
         }
         continue
       }
       for (const d of inSection) {
-        if (d.rare && !active.props[d.path]?.keys.length) continue
+        if (d.rare && !isDynamic(active.props[d.path])) continue
         push({ kind: 'prop', key: `p:${r.id}:${d.path}`, track: r.id, depth, height: PROP_H, path: d.path, clipId: active.id, label: d.label, flat: false, clips: r.clips })
       }
     }

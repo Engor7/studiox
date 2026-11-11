@@ -1,5 +1,6 @@
 /// Громкость с ключами: одно и то же расписание для воспроизведения (AudioStream) и экспорта (mixAudio).
-import { evalProp, keyTime, lfAt } from './anim'
+import { hasBehaviors } from './behaviors'
+import { keyTime, numAt } from './anim'
 import { evalEase } from './ease'
 import { clipEnd, volumeProp } from './project'
 import type { Clip } from './types'
@@ -16,8 +17,7 @@ const STEP = 1 / 120
 
 /** Громкость клипа в момент t. */
 export function volumeNow(c: Clip, t: number, fps: number) {
-  const p = volumeProp(c)
-  return Math.max(0, p.keys.length ? evalProp(p, lfAt(c, t, fps)) : p.v)
+  return Math.max(0, numAt(c, 'volume', t, fps, 1))
 }
 
 /** Расписание громкости на весь клип. Без ключей — пусто. */
@@ -25,6 +25,14 @@ export function volumePoints(c: Clip, fps: number): VolumePoint[] {
   const p = volumeProp(c)
   const keys = p.keys
   const out: VolumePoint[] = []
+  if (hasBehaviors(p)) {
+    const n = Math.ceil(c.duration / STEP)
+    for (let i = 0; i <= n; i++) {
+      const t = c.start + c.duration * i / n
+      out.push({ t, v: volumeNow(c, t, fps) })
+    }
+    return out
+  }
   if (!keys.length) return out
   const end = clipEnd(c)
   for (let i = 0; i < keys.length; i++) {

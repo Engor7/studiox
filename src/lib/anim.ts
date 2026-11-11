@@ -1,6 +1,7 @@
 /// Ключевые кадры: чистые функции над клипом и его свойствами, без стора и рендера.
 /// Шкала слоя — целые кадры: lf(t) = (t − start)·fps + animIn. Двигаешь клип — ключи едут с ним;
 /// обрезка и разрезание только сдвигают окно видимых ключей, остальные лежат в запасе и участвуют в интерполяции.
+import { applyBehaviors, hasBehaviors } from './behaviors'
 import { LINEAR, evalEase, joinEase, splitEase } from './ease'
 import type { Clip, Color, Key, Prop, Value, Vec3 } from './types'
 
@@ -202,7 +203,10 @@ export function evalProp<V extends Value>(p: Prop<V>, lf: number): V {
 export function valueAt<V extends Value>(c: Clip, path: string, t: number, fps: number, fallback?: V): V {
   const p = c.props[path] as Prop<V> | undefined
   if (!p) return fallback as V
-  return p.keys.length ? evalProp(p, lfAt(c, t, fps)) : p.v
+  if (!p.keys.length && !hasBehaviors(p)) return p.v
+  const f = lfAt(c, t, fps)
+  const base = evalProp(p, f)
+  return (hasBehaviors(p) ? applyBehaviors(c, path, f, fps, base) : base) as V
 }
 
 export const numAt = (c: Clip, path: string, t: number, fps: number, fallback = 0) => valueAt<number>(c, path, t, fps, fallback)
@@ -260,8 +264,8 @@ export function toggleStopwatch<C extends Clip>(c: C, path: string, t: number, f
   if (!p) return c
   const f = editFrame(c, t, fps)
   const v = evalProp(p, f)
-  if (p.keys.length) return withProp(c, path, { v, keys: [] })
-  return withProp(c, path, { v, keys: [{ id: newKeyId(), f, v, ease: LINEAR }] })
+  if (p.keys.length) return withProp(c, path, { ...p, v, keys: [] })
+  return withProp(c, path, { ...p, v, keys: [{ id: newKeyId(), f, v, ease: LINEAR }] })
 }
 
 /** Убрать ключи. Отрезок вокруг убранного срастается: ручка входа следующего ключа остаётся его ручкой. */
@@ -288,7 +292,7 @@ export function toggleKeyAt<C extends Clip>(c: C, path: string, t: number, fps: 
   const has = p.keys.some((k) => k.f === f)
   if (!has) return withProp(c, path, putKey(p, f, v))
   const keys = dropKeys(p.keys, (k) => k.f === f)
-  return withProp(c, path, { v: keys.length ? p.v : v, keys })
+  return withProp(c, path, { ...p, v: keys.length ? p.v : v, keys })
 }
 
 /** Сдвинуть шкалу свойства на delta кадров (новые значения времени, значения те же). */
@@ -296,14 +300,15 @@ export const shiftProp = (p: Prop, delta: number): Prop => (delta ? { ...p, keys
 
 /** Новые id у всех ключей: копия и правая часть разреза выделяются отдельно от оригинала. */
 export function withFreshKeys<C extends Clip>(c: C): C {
-  let props = c.props
-  for (const path in c.props) {
-    const p = c.props[path]
-    if (!p.keys.length) continue
-    if (props === c.props) props = { ...c.props }
-    props[path] = { ...p, keys: p.keys.map((k) => ({ ...k, id: newKeyId() })) }
+  const remap = new Map<string, string>()
+  for (const p of Object.values(c.props)) for (const b of p.behaviors ?? []) remap.set(b.id, newKeyId())
+  const props: Clip['props'] = {}
+  for (const [path, p] of Object.entries(c.props)) {
+    const renamed = path.replace(/^(bh:[^:]+:)([^.]+)(\.)/, (_, prefix, id, dot) => prefix + (remap.get(id) ?? id) + dot)
+    props[renamed] = { ...p, keys: p.keys.map((k) => ({ ...k, id: newKeyId() })),
+      ...(p.behaviors ? { behaviors: p.behaviors.map((b) => ({ ...b, id: remap.get(b.id)! })) } : {}) }
   }
-  return props === c.props ? c : { ...c, props }
+  return { ...c, props }
 }
 
 /**
@@ -313,10 +318,16 @@ export function withFreshKeys<C extends Clip>(c: C): C {
 export function joinProps(a: Clip, b: Clip, fps: number): Clip['props'] {
   const seam = a.animIn + clipFrames(a, fps)
   const delta = seam - b.animIn
+  const remap = new Map<string, string>()
+  for (const path in a.props) for (const [i, behavior] of (a.props[path].behaviors ?? []).entries()) {
+    const right = b.props[path]?.behaviors?.[i]
+    if (right?.type === behavior.type) remap.set(right.id, behavior.id)
+  }
+  const rightProps = Object.fromEntries(Object.entries(b.props).map(([path, p]) => [path.replace(/^(bh:[^:]+:)([^.]+)(\.)/, (_, prefix, id, dot) => prefix + (remap.get(id) ?? id) + dot), p]))
   const props: Clip['props'] = {}
   for (const path in a.props) {
     const pa = a.props[path]
-    const pb = b.props[path]
+    const pb = rightProps[path]
     if (!pb || (!pa.keys.length && !pb.keys.length)) {
       props[path] = pa
       continue
@@ -325,7 +336,7 @@ export function joinProps(a: Clip, b: Clip, fps: number): Clip['props'] {
     const right = pb.keys.map((k) => ({ ...k, f: k.f + delta })).filter((k) => k.f >= seam)
     if (!pa.keys.length) left.push({ id: newKeyId(), f: seam - 1, v: pa.v, ease: LINEAR })
     if (!pb.keys.length) right.unshift({ id: newKeyId(), f: seam, v: pb.v, ease: LINEAR })
-    props[path] = { v: pa.v, keys: [...left, ...right] }
+    props[path] = { ...pa, v: pa.v, keys: [...left, ...right] }
   }
   return props
 }
@@ -362,7 +373,7 @@ export function removeKeys<C extends Clip>(c: C, ids: ReadonlySet<string>, t: nu
     if (!p.keys.some((k) => ids.has(k.id))) continue
     const keys = dropKeys(p.keys, (k) => ids.has(k.id))
     props ??= { ...c.props }
-    props[path] = { v: keys.length ? p.v : evalProp(p, editFrame(c, t, fps)), keys }
+    props[path] = { ...p, v: keys.length ? p.v : evalProp(p, editFrame(c, t, fps)), keys }
   }
   return props ? { ...c, props } : c
 }

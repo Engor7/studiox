@@ -1,3 +1,4 @@
+import { isDynamic } from '../lib/behaviors'
 import { Fragment, useRef, useState, type ReactNode } from 'react'
 import {
   AlignCenter,
@@ -459,13 +460,13 @@ const CROP_CELLS = [
 
 /** Обрезка: сетка 2×2. Свёрнута, пока не используется. */
 function CropFields({ clip }: { clip: Clip }) {
-  const used = CROP_CELLS.some(({ path }) => clip.props[path].keys.length > 0 || (clip.props[path].v as number) > 0)
+  const used = CROP_CELLS.some(({ path }) => isDynamic(clip.props[path]) || (clip.props[path].v as number) > 0)
   return (
     <div className="-mx-0.5" data-crop="">
       <SubGroup title="Обрезка" defaultOpen={used}>
         <div className="grid grid-cols-2 gap-x-2">
           {CROP_CELLS.map(({ path, label }) => (
-            <div key={path} className="h-[28px] min-w-0">
+            <div key={path} className="h-[44px] min-w-0">
               <PropLine clipId={clip.id} path={path} variant="inspector" label={label} compact />
             </div>
           ))}

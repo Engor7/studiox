@@ -1,5 +1,7 @@
 /// Реестр свойств: по нему строятся инспектор, строки таймлайна, поля значений и ключи.
 /// Новое свойство — одна запись здесь.
+import { behaviorParam, bhPath } from './behaviorDefs'
+import { isDynamic } from './behaviors'
 import { effectDef } from '../render/effects'
 import { VIGNETTE_SHAPE } from '../render/effects/vignette'
 import type { EffectParam, FxValues } from '../render/effects/types'
@@ -154,7 +156,7 @@ export function shownFxDefs(c: Clip, e: Effect): PropDef[] {
     const key = d.path.slice(d.path.lastIndexOf('.') + 1)
     values[key] = typeof p.v === 'number' && p.keys.length ? Math.max(...p.keys.map((k) => k.v as number)) : p.v
   }
-  return defs.filter((d) => !linkedFxShape(c, d.path) && (!d.when || d.when(values as FxValues) || !!c.props[d.path]?.keys.length))
+  return defs.filter((d) => !linkedFxShape(c, d.path) && (!d.when || d.when(values as FxValues) || isDynamic(c.props[d.path])))
 }
 
 /** Свои ключи формы сохраняются, но не правятся, пока форма взята у другого эффекта. */
@@ -213,10 +215,14 @@ export const maskDefs = (m: LayerMask): PropDef[] => MASK_KEYS[m.kind].map((k) =
 export const allMasks = (c: Clip): LayerMask[] => [...c.masks, ...c.effects.flatMap((e) => e.masks ?? [])]
 
 /** Название для списков без разделов: «Тень · Мягкость». */
-export const propTitle = (d: PropDef) => (d.fx ? `${d.fx.name} · ${d.label}` : d.mask ? `Маска · ${d.label}` : d.label)
+export const propTitle = (d: PropDef) => (d.path.startsWith('bh:') ? `${behaviorParam(d.path)?.name} · ${d.label}` : d.fx ? `${d.fx.name} · ${d.label}` : d.mask ? `Маска · ${d.label}` : d.label)
 
 /** Описание свойства. У разных типов слоёв одно и то же свойство описано одинаково. */
 export function propDef(path: string, kind?: Clip['kind']): PropDef | undefined {
+  if (path.startsWith('bh:')) {
+    const p = behaviorParam(path)
+    return p ? { ...p, path, section: 'Трансформ', rare: true, digits: 2 } : undefined
+  }
   if (path.startsWith('fx:')) return fxDef(path)
   if (path.startsWith('mask:')) return maskDef(path)
   if (kind) return DEFS[kind].find((d) => d.path === path)
@@ -256,7 +262,13 @@ export const isObject = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light' &&
 export const hasImage = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light' && c.kind !== 'null'
 
 /** Свойства, которые есть у этого слоя (в порядке показа). */
-export const clipDefs = (c: Clip) => [...DEFS[c.kind].filter((d) => defVisible(d, c)), ...allMasks(c).flatMap(maskDefs), ...c.effects.flatMap((e) => effectDefs(e.type, e.id).filter((d) => !linkedFxShape(c, d.path)))]
+const baseClipDefs = (c: Clip) => [...DEFS[c.kind].filter((d) => defVisible(d, c)), ...allMasks(c).flatMap(maskDefs), ...c.effects.flatMap((e) => effectDefs(e.type, e.id).filter((d) => !linkedFxShape(c, d.path)))]
+
+export const clipDefs = (c: Clip): PropDef[] => {
+  const defs = baseClipDefs(c)
+  return [...defs, ...defs.flatMap((d) => (c.props[d.path]?.behaviors ?? []).flatMap((b) =>
+    Object.keys(c.props).filter((path) => path.startsWith(bhPath(b, ''))).map((path) => propDef(path)!).filter(Boolean)))]
+}
 
 /** Какие свойства открывает горячая клавиша. */
 export function hotkeyPaths(code: 'KeyA' | 'KeyP' | 'KeyS' | 'KeyR' | 'KeyT', c: Clip): string[] {

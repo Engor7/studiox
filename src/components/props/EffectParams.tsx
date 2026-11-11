@@ -1,4 +1,5 @@
 /// Общие строки параметров и связь форм виньеток для стандартных и собственных карточек.
+import { isDynamic } from '../../lib/behaviors'
 import { ChevronDown } from 'lucide-react'
 import { setVignetteLink } from '../../lib/effects'
 import { shownFxDefs, type PropDef } from '../../lib/props'
@@ -21,7 +22,7 @@ export function ParamRows({ clip, defs }: { clip: Clip; defs: PropDef[] }) {
 /** Значение отличается от начального или анимировано: такую группу не сворачивать. */
 function isChanged(clip: Clip, d: PropDef) {
   const p = clip.props[d.path]
-  return !!p && (p.keys.length > 0 || JSON.stringify(p.v) !== JSON.stringify(d.def))
+  return !!p && (isDynamic(p) || JSON.stringify(p.v) !== JSON.stringify(d.def))
 }
 
 /** Параметры подряд с одной группой — под одним подзаголовком. */

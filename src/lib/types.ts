@@ -156,6 +156,16 @@ export interface Key<V extends Value = Value> {
 export interface Prop<V extends Value = Value> {
   v: V
   keys: Key<V>[]
+  behaviors?: Behavior[]
+}
+
+export type BehaviorType = 'loop' | 'pulse' | 'flicker' | 'wiggle' | 'spin'
+export interface Behavior {
+  id: string
+  type: BehaviorType
+  enabled: boolean
+  seed: number
+  mode?: string
 }
 
 // ---------------- слои (клипы на таймлайне) ----------------

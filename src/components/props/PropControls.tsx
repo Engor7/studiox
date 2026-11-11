@@ -8,6 +8,7 @@ import { gotoKey, linkScale, resetProp, selectPropKeys, toggleAnim, toggleKey, w
 import { colorToHex, displayOf, formatNumber, hexToColor, parseNumber, propDef, propTitle, vecAxes, type PropDef } from '../../lib/props'
 import { effectiveLocked } from '../../lib/tree'
 import type { Clip, Color, Value, Vec3 } from '../../lib/types'
+import { BehaviorButton } from './BehaviorButton'
 import { cx } from '../ui/controls'
 
 const clampTo = (d: PropDef, v: number) => {
@@ -299,18 +300,26 @@ export function PropLine({ clipId, path, variant, indent = 0, owner, titled, lab
 }
 
 function PropLineBody({ clip, path, variant, indent, owner, titled, label, compact }: { clip: Clip; path: string; variant: 'timeline' | 'inspector'; indent: number; owner?: string; titled?: boolean; label?: string; compact?: boolean }) {
-  const d = propDef(path, clip.kind)
+  let d = propDef(path, clip.kind)
+  if (path.startsWith('bh:')) {
+    const owner = Object.entries(clip.props).find(([, p]) => p.behaviors?.some((b) => path.startsWith(`bh:${b.type}:${b.id}.`)))
+    const od = owner && propDef(owner[0], clip.kind)
+    if (d && path.endsWith('.amount') && (od?.type === 'percent' || owner?.[0] === 'scale')) d = { ...d, type: 'percent', step: 0.01 }
+    if (d && path.startsWith('bh:spin:') && od?.type !== 'angle' && owner?.[0] !== 'rotation') d = { ...d, unit: ' /с' }
+  }
   const value = usePropValue(clip, path)
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
   if (!d) return null
   const scale = path === 'scale'
+  const twoRows = compact && path.startsWith('crop')
   // Выбор из списка не анимируется
   const fixed = d.type === 'select'
   return (
-    <div data-prop={path} className={cx('flex h-full min-w-0 items-center gap-1', variant === 'inspector' ? 'text-[12px]' : 'pr-1 text-[11px]')} style={{ paddingLeft: indent }}>
+    <div data-prop={path} className={cx('h-full min-w-0 items-center gap-x-1', twoRows ? 'grid grid-cols-[15px_15px_minmax(0,1fr)_36px] grid-rows-2' : 'flex', variant === 'inspector' ? 'text-[12px]' : 'pr-1 text-[11px]')} style={{ paddingLeft: indent }}>
       {fixed ? <span className="w-[15px] shrink-0" /> : <Stopwatch clip={clip} path={path} disabled={locked} />}
+      <BehaviorButton clip={clip} path={path} disabled={locked} />
       <span
-        className={cx('min-w-0 flex-1 truncate select-none', variant === 'inspector' ? 'text-fg/90' : 'cursor-default text-fg/75 hover:text-fg')}
+        className={cx('min-w-0 flex-1 truncate select-none', twoRows && 'col-span-2', variant === 'inspector' ? 'text-fg/90' : 'cursor-default text-fg/75 hover:text-fg')}
         title={variant === 'timeline' ? `${d.label} — клик выделяет все ключи свойства (Shift — добавить) · двойной клик — сбросить` : 'Двойной клик — сбросить'}
         onClick={variant === 'timeline' ? (e) => selectPropKeys(clip.id, path, e.shiftKey) : undefined}
         onDoubleClick={() => !locked && d.type !== 'path' && resetProp(clip.id, path, resetValue(clip, d))}
@@ -328,7 +337,7 @@ function PropLineBody({ clip, path, variant, indent, owner, titled, label, compa
           {clip.scaleLock ? <Link2 size={11} /> : <Unlink2 size={11} />}
         </Mini>
       )}
-      <div className="flex shrink-0 items-center justify-end">
+      <div className={cx('flex shrink-0 items-center justify-end', twoRows && 'col-span-3')}>
         <ValueFields d={d} clip={clip} value={value} disabled={locked} showHex={variant === 'inspector'} onChange={(v) => writeProp(clip.id, path, v)} />
       </div>
       {fixed ? <span className="w-[45px] shrink-0" /> : <KeyNav clip={clip} path={path} disabled={locked} compact={compact} />}

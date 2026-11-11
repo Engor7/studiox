@@ -1,5 +1,6 @@
 /// Таймлайн: колонка названий и свойств слева, линейка и дорожки справа. Отображаемые строки — плоский список
 /// (layout.ts): строка объекта, раздел, свойство. Ключи рисуются на canvas (KeyLayer.tsx), попадание считается здесь.
+import { BehaviorStrip } from '../props/BehaviorButton'
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Link2 } from 'lucide-react'
@@ -1467,6 +1468,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                       const bands = r.kind === 'prop' ? clipBands(r.clips.filter((c) => c.props[r.path]), pps) : undefined
                       return (
                         <div key={r.key} data-tl-row={r.key} className={cx('absolute inset-x-0 top-0 border-b border-line/40', lifted ? 'bg-raised/80' : 'bg-bg/40')} style={rowStyle(r)} onContextMenu={(e) => e.preventDefault()}>
+                          {r.kind === 'prop' && <BehaviorStrip clips={r.clips} path={r.path} fps={fps} pps={pps} left={keyLeft} width={keyWidth} />}
                           <KeyCanvas marks={marks} bands={bands} y={r.height / 2} left={keyLeft} width={keyWidth} height={r.height} />
                         </div>
                       )

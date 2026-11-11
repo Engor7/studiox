@@ -4,10 +4,11 @@
 /// Соглашение об ориентации: все текстуры и цели хранятся сверху вниз, v = 0 — верх картинки. Загруженные кадры такие сами
 /// (UNPACK_FLIP_Y выключен), а в цель рисуем камерой, у которой y = 0 попадает на строку 0. На холст кадр выводится одним
 /// проходом с переворотом. Поэтому цепочка проходов любой длины не переворачивает картинку.
+import { hasBehaviors } from '../lib/behaviors'
 import * as THREE from 'three'
 import { Renderer } from '../gl/Renderer'
 import { Target, createImageTexture, formats } from '../gl/core'
-import { colorAt, numAt, valueAt, vecAt } from '../lib/anim'
+import { colorAt, keyTime, keyWindow, numAt, valueAt, vecAt } from '../lib/anim'
 import { phaseAt } from '../lib/fxClock'
 import { isOpaque } from '../lib/opaque'
 import { adjustTrack, canAdjust } from '../lib/adjustScope'
@@ -264,6 +265,8 @@ interface LayerDraw {
 
 /** Мипмапы, если слой показан мельче этого: иначе мелкие детали рябят */
 const MIP_BELOW = 0.7
+
+const scaleBounds = new WeakMap<Clip['props'], Map<string, number>>()
 
 export class FrameRenderer {
   readonly three: THREE.WebGLRenderer
@@ -684,7 +687,19 @@ export class FrameRenderer {
   private maxScale(c: CutClip, sc: Scene) {
     const p = c.props.scale
     const of = (v: unknown) => Math.max(Math.abs((v as number[])[0]), Math.abs((v as number[])[1]))
-    const own = p.keys.length ? Math.max(...p.keys.map((k) => of(k.v))) : of(p.v)
+    let own = p.keys.length ? Math.max(...p.keys.map((k) => of(k.v))) : of(p.v)
+    if (hasBehaviors(p)) {
+      const fps = sc.project.fps || 30, key = `${fps}|${c.animIn}|${c.duration}`
+      let byKey = scaleBounds.get(c.props)
+      const hit = byKey?.get(key)
+      if (hit !== undefined) own = hit
+      else {
+        const [a, b] = keyWindow(c, fps)
+        for (let f = a; f <= b; f++) own = Math.max(own, of(valueAt(c, 'scale', keyTime(c, f, fps), fps)))
+        if (!byKey) scaleBounds.set(c.props, byKey = new Map())
+        byKey.set(key, own)
+      }
+    }
     if (![c, ...transformAncestors(sc.clips, c)].some((x) => x.link)) return own
     const m = parentMat4(sc.clips, c, sc.time, sc.project.fps || 30)
     return own * Math.max(Math.hypot(m[0], m[1], m[2]), Math.hypot(m[4], m[5], m[6]), Math.hypot(m[8], m[9], m[10]))

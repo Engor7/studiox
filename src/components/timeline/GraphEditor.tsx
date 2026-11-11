@@ -1,5 +1,6 @@
 /// Редактор кривых: заменяет дорожки, ось времени и колонка свойств те же. Графики значения и скорости,
 /// ручки Безье на выделенных ключах, несколько свойств сразу. Кривые и значки — на canvas, попадание считается в JS.
+import { hasBehaviors } from '../../lib/behaviors'
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
 import { ScanLine } from 'lucide-react'
 import { useEditor } from '../../store/editor'
@@ -10,6 +11,7 @@ import {
   buildScales,
   buildScene,
   curveValue,
+  curveAt,
   frameOfX,
   graphData,
   hitCurve,
@@ -101,7 +103,13 @@ function traceCurve(ctx: CanvasRenderingContext2D, curve: GraphCurve, sc: GraphS
   const { clip, path } = curve.prop
   const keys = clip.props[path].keys
   ctx.beginPath()
-  if (!keys.length) return
+  if (!keys.length) {
+    const [a, b] = windowX(clip, fps, view)
+    const y = yOf(sc, mode === 'value' ? curveValue(clip.props[path].v, curve.comps) : 0, view)
+    ctx.moveTo(a, y)
+    ctx.lineTo(b, y)
+    return
+  }
   const X = (f: number) => xOfFrame(clip, f, fps, view)
   const Y = (v: number) => yOf(sc, v, view)
   const [xa, xb] = windowX(clip, fps, view)
@@ -290,11 +298,26 @@ export function GraphEditor({
       ctx.beginPath()
       ctx.rect(xa, 0, xb - xa, height)
       ctx.clip()
+      const behavior = hasBehaviors(c.prop.clip.props[c.prop.path])
+      ctx.globalAlpha = behavior ? 0.25 : 1
       traceCurve(ctx, c, sc, view, mode, fps)
       ctx.strokeStyle = c.color
       ctx.lineWidth = 1.5
       ctx.lineJoin = 'round'
       ctx.stroke()
+      if (behavior) {
+        ctx.globalAlpha = 1
+        ctx.beginPath()
+        const a = Math.max(0, xa), b = Math.min(viewW, xb)
+        const n = Math.max(1, Math.ceil((b - a) / 1.5))
+        for (let i = 0; i <= n; i++) {
+          const x = a + (b - a) * i / n
+          const y = yOf(sc, curveAt(c, frameOfX(c.prop.clip, x, fps, view), mode, fps), view)
+          if (i) ctx.lineTo(x, y)
+          else ctx.moveTo(x, y)
+        }
+        ctx.stroke()
+      }
       ctx.restore()
     }
     // Ручки выделенных ключей

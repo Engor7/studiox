@@ -1,4 +1,5 @@
 /// Маски слоя и эффекта: чистые функции без стора. Значения на кадр для рендера, значения новой маски, правка контура во всех ключах сразу.
+import { pruneBehaviorParams } from './behaviorDefs'
 import { valueAt } from './anim'
 import { pointCount } from './bezier'
 import { effectDef } from '../render/effects'
@@ -112,7 +113,7 @@ export function withMasks<C extends Clip>(c: C, effectId: string | null, list: L
 export function dropMaskProps(props: Clip['props'], ids: string[]): Clip['props'] {
   if (!ids.length) return props
   const prefixes = ids.map((id) => `mask:${id}.`)
-  return Object.fromEntries(Object.entries(props).filter(([path]) => !prefixes.some((p) => path.startsWith(p))))
+  return pruneBehaviorParams(Object.fromEntries(Object.entries(props).filter(([path]) => !prefixes.some((p) => path.startsWith(p)))))
 }
 
 /** Одна и та же правка контура — значению и всем ключам: так число точек у ключей остаётся одним. */

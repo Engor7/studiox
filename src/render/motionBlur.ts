@@ -1,7 +1,8 @@
 /// Размытие в движении: что нужно шейдеру слоя. Движение считается чистыми функциями на долях кадра, копии слоя не накапливаются:
 /// в каждом пикселе идёт интеграл по пути (обратные гомографии на ключевых долях окна), число сэмплов — от длины пути в этом пикселе.
 /// Окно из двух частей: размытие — сам объект, равные веса вокруг кадра; след — хвост позади него, вес падает с возрастом. Итог: объект поверх следа.
-import { keyTime, numAt } from '../lib/anim'
+import { behaviorBreaks, hasBehaviors } from '../lib/behaviors'
+import { keyTime, numAt, lfAt } from '../lib/anim'
 import { clipEnd } from '../lib/project'
 import { framePose, v3, type CamPose } from '../lib/space'
 import { applyMat4, transformAncestors, worldMat4 } from '../lib/transform'
@@ -94,8 +95,17 @@ export function exposure(clips: Clip[], c: Clip, p: Project, t: number): MotionW
     for (const path of MOTION_PROPS) {
       // Непрозрачность передаётся папками, но не привязкой движения.
       if (path === 'opacity' && !opacityIds.has(x.id)) continue
-      const keys = x.props[path]?.keys
+      const prop = x.props[path]
+      const keys = prop?.keys
       if (!keys) continue
+      if (hasBehaviors(prop)) {
+        for (const f of behaviorBreaks(x, path, lfAt(x, a, fps), lfAt(x, b, fps), fps)) {
+          const j = keyTime(x, f, fps)
+          if (j <= t + 1e-6) a = Math.max(a, j)
+          else b = Math.min(b, j)
+        }
+        continue
+      }
       for (let i = 0; i + 1 < keys.length; i++) {
         if (keys[i].ease.kind !== 'hold') continue
         const j = keyTime(x, keys[i + 1].f, fps)

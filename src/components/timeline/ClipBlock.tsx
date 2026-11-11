@@ -3,14 +3,15 @@ import { useEffect, useRef, useSyncExternalStore, type MouseEvent as RMouseEvent
 import { AudioLines, Contrast, FolderOpen, Lightbulb, Lock, Scissors, Square, VolumeX } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { adjustLabel } from '../../lib/adjustScope'
-import { clampToWindow, evalProp, visibleKeys } from '../../lib/anim'
+import { isDynamic } from '../../lib/behaviors'
+import { numAt, clampToWindow, evalProp, visibleKeys } from '../../lib/anim'
 import { filmstrip } from '../../lib/filmstrip'
 import { frameAt } from '../../lib/frames'
 import { writePropAtFrame } from '../../lib/keys'
 import { VOLUME_MAX, canCut, clipLabel, hasSource, volumeProp } from '../../lib/project'
 import { formatTC } from '../../lib/timecode'
 import { waveLevel, waveforms } from '../../lib/waveform'
-import type { Asset, Clip, Prop, SourceClip } from '../../lib/types'
+import type { Asset, Clip, SourceClip } from '../../lib/types'
 import { cx } from '../ui/controls'
 import { CLIP_PAD, WAVE_H } from './layout'
 
@@ -171,7 +172,7 @@ export function ClipBlock({
               <VolumeX size={11} /> без звука
             </span>
           ) : (
-            !volumeProp(src).keys.length &&
+            !isDynamic(volumeProp(src)) &&
             Math.abs(volumeProp(src).v - 1) > 0.004 &&
             width > 70 && (
               <span className="pointer-events-none absolute right-1.5 z-[3] rounded-[4px] bg-black/75 px-1 font-mono text-[9px] leading-[14px] text-fg/75" style={{ top: filmH + waveH - 15 }}>
@@ -210,7 +211,6 @@ function ClipCanvas({ c, asset, x0, x1, pps, filmH, waveH }: { c: Clip; asset: A
   const waveV = useSyncExternalStore(waveforms.subscribe, waveforms.getVersion)
   const srcIn = hasSource(c) ? c.srcIn : 0
   const volume = hasSource(c) ? volumeProp(c) : null
-  const animIn = c.animIn
   const fps = useEditor((s) => s.project.fps) || 30
   const muted = hasSource(c) && c.muted
   const kind = c.kind
@@ -226,8 +226,8 @@ function ClipCanvas({ c, asset, x0, x1, pps, filmH, waveH }: { c: Clip; asset: A
     const ctx = cv.getContext('2d')!
     ctx.clearRect(0, 0, W, H)
     if (filmH > 0 && asset) drawFilm(ctx, asset, srcIn, x0, x1, pps, filmH, dpr)
-    if (waveH > 0 && asset && volume && (kind === 'video' || kind === 'audio')) drawWave(ctx, kind, asset.id, srcIn, volume, animIn, fps, muted, x0, pps, filmH, waveH, dpr, W)
-  }, [stripV, waveV, asset, kind, srcIn, volume, animIn, fps, muted, x0, x1, pps, filmH, waveH, height])
+    if (waveH > 0 && asset && volume && (kind === 'video' || kind === 'audio')) drawWave(ctx, kind, asset.id, srcIn, c, fps, muted, x0, pps, filmH, waveH, dpr, W)
+  }, [stripV, waveV, asset, kind, srcIn, volume, c, fps, muted, x0, x1, pps, filmH, waveH, height])
   return <canvas ref={ref} className="pointer-events-none absolute top-0" style={{ left: x0, width: x1 - x0, height }} />
 }
 
@@ -271,8 +271,7 @@ function drawWave(
   kind: 'video' | 'audio',
   assetId: string,
   srcIn: number,
-  volume: Prop<number>,
-  animIn: number,
+  clip: Clip,
   fps: number,
   muted: boolean,
   x0: number,
@@ -288,7 +287,8 @@ function drawWave(
   ctx.fillRect(0, y0, W, hh)
   const w = waveforms.get(assetId)
   if (!w || !w.peaks.length) return
-  const animated = volume.keys.length > 0
+  const volume = volumeProp(clip)
+  const animated = isDynamic(volume)
   const flat = volToLevel(volume.v) * (hh - 2)
   ctx.fillStyle = muted ? '#5d5d6b' : WAVE_FG[kind]
   ctx.beginPath()
@@ -298,7 +298,7 @@ function drawWave(
     const v = waveLevel(w, ta, ta + dt)
     if (v <= 0) continue
     // Столбики повторяют линию громкости, в том числе анимированную
-    const level = animated ? volToLevel(evalProp(volume, animIn + ((x0 + px / dpr) / pps) * fps)) * (hh - 2) : flat
+    const level = animated ? volToLevel(numAt(clip, 'volume', clip.start + (x0 + px / dpr) / pps, fps)) * (hh - 2) : flat
     const bh = Math.max(1, v * level)
     ctx.rect(px, y0 + hh - bh, 1, bh)
   }
@@ -334,7 +334,7 @@ function VolumeLine({
 }) {
   const drag = useRef<{ y0: number; l0: number; f: number } | null>(null)
   const p = volumeProp(c)
-  const animated = p.keys.length > 0
+  const animated = isDynamic(p)
   const end = () => {
     drag.current = null
     onTip(null, 0, 0)
@@ -392,7 +392,7 @@ function VolumeLine({
   const pts: string[] = []
   const a = Math.max(0, x0)
   const b = Math.min(width, x1)
-  const yAt = (x: number) => top + (1 - volToLevel(Math.max(0, evalProp(p, c.animIn + (x / pps) * fps)))) * h
+  const yAt = (x: number) => top + (1 - volToLevel(Math.max(0, numAt(c, 'volume', c.start + x / pps, fps)))) * h
   for (let x = a; x <= b; x += 3) pts.push(`${(x - x0).toFixed(1)},${yAt(x).toFixed(1)}`)
   const dots = visibleKeys(p, c, fps).map((k) => (k.f - c.animIn) * (pps / fps))
   // Клип целиком за краем окна — рисовать нечего

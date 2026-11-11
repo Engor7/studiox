@@ -1,6 +1,7 @@
 /// Опорная точка и траектория на холсте: чистые функции. Всё считается в мировых координатах на своём времени,
 /// правка переводится в координаты родителя на времени ключа: внутри группы точки там, где объект виден.
-import { evalProp, keyTime, keyWindow, setPropValue, vecAt, withProp } from './anim'
+import { behaviorBreaks, hasBehaviors, isDynamic } from './behaviors'
+import { valueAt, keyTime, keyWindow, setPropValue, vecAt, withProp } from './anim'
 import { keyShape, type KeyShape } from './ease'
 import { toScreen, type CamPose } from './space'
 import { applyDir, applyMat4, evalTransform, invMat4, localMat4, parentMat4, type Mat4 } from './transform'
@@ -50,7 +51,7 @@ const LINE_SUB = 8
 
 const isZero = (v: Vec3 | undefined) => !v || (v[0] === 0 && v[1] === 0 && v[2] === 0)
 /** Анимирована ли позиция настолько, чтобы был путь. */
-export const hasPath = (c: Clip) => (c.props.position?.keys.length ?? 0) >= 2
+export const hasPath = (c: Clip) => (c.props.position?.keys.length ?? 0) >= 2 || hasBehaviors(c.props.position)
 
 /** Показать ли ручки этой стороны: отрезок с удержанием пути не имеет. */
 function sideOpen(keys: Key[], i: number, side: PathSide) {
@@ -73,7 +74,7 @@ export interface PathView {
 
 export function buildPath(clips: Clip[], c: Clip, fps: number, sel: ReadonlySet<string>, view: PathView): PathGeometry | null {
   const p = c.props.position as Prop<Vec3> | undefined
-  if (!p || p.keys.length < 2) return null
+  if (!p || !hasPath(c)) return null
   const keys = p.keys as Key<Vec3>[]
   const pw = (f: number): Mat4 => parentMat4(clips, c, keyTime(c, f, fps), fps)
   const shown = (w: Vec3): [number, number] => {
@@ -87,27 +88,28 @@ export function buildPath(clips: Clip[], c: Clip, fps: number, sel: ReadonlySet<
   const fa = Math.max(wa, Math.round((ta - c.start) * fps) + c.animIn)
   const fb = Math.min(wb, Math.round((tb - c.start) * fps) + c.animIn - 1)
   const breaks = new Set<number>()
-  for (let i = 0; i + 1 < keys.length; i++) if (keys[i].ease.kind === 'hold') breaks.add(keys[i + 1].f)
+  if (hasBehaviors(p)) for (const f of behaviorBreaks(c, 'position', fa, fb + 1, fps)) breaks.add(f)
+  else for (let i = 0; i + 1 < keys.length; i++) if (keys[i].ease.kind === 'hold') breaks.add(keys[i + 1].f)
   const stride = Math.max(1, Math.ceil((fb - fa + 1) / MAX_DOTS))
   const dots: PathGeometry['dots'] = []
   const line: PathGeometry['line'] = []
   let run: [number, number][] = []
   for (let f = fa; f <= fb; f += stride) {
-    const q = world(f, evalProp(p, f))
+    const q = world(f, valueAt<Vec3>(c, 'position', keyTime(c, f, fps), fps))
     dots.push({ f, x: q[0], y: q[1] })
     run.push(q)
     const next = Math.min(fb, f + stride)
     if (next === f) continue
-    if (breaks.has(next)) {
+    if (hasBehaviors(p) ? [...breaks].some((g) => g > f && g <= next) : breaks.has(next)) {
       line.push(run)
       run = []
       continue
     }
-    const qn = world(next, evalProp(p, next))
+    const qn = world(next, valueAt<Vec3>(c, 'position', keyTime(c, next, fps), fps))
     const n = Math.min(LINE_SUB, Math.ceil(Math.hypot(qn[0] - q[0], qn[1] - q[1]) / LINE_STEP))
     for (let j = 1; j < n; j++) {
       const g = f + ((next - f) * j) / n
-      run.push(world(g, evalProp(p, g)))
+      run.push(world(g, valueAt<Vec3>(c, 'position', keyTime(c, g, fps), fps)))
     }
   }
   if (run.length) line.push(run)
@@ -231,11 +233,11 @@ export function moveAnchor<C extends Clip>(base: C, ax: number, ay: number, t: n
   if (!compensate) return out
   const d = applyDir(localMat4(evalTransform(base, t, fps)), ax - a0[0], ay - a0[1], 0)
   const pos = base.props.position as Prop<Vec3>
-  if (base.props.anchor.keys.length) {
+  if (isDynamic(base.props.anchor)) {
     const p0 = vecAt(base, 'position', t, fps)
     return setPropValue(out, 'position', [p0[0] + d[0], p0[1] + d[1], p0[2] + d[2]], t, fps)
   }
   const shift = (v: Vec3): Vec3 => [v[0] + d[0], v[1] + d[1], v[2] + d[2]]
-  out = withProp(out, 'position', { v: shift(pos.v), keys: (pos.keys as Key<Vec3>[]).map((k) => ({ ...k, v: shift(k.v) })) })
+  out = withProp(out, 'position', { ...pos, v: shift(pos.v), keys: (pos.keys as Key<Vec3>[]).map((k) => ({ ...k, v: shift(k.v) })) })
   return out
 }

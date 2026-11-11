@@ -1,5 +1,6 @@
 /// Действия над свойствами и ключами: запись значений, секундомер, навигация, выделение, удаление,
 /// сдвиг, копирование, показ свойств под строками таймлайна. Всё идёт через историю: ключи лежат в clips.
+import { pruneBehaviorParams } from './behaviorDefs'
 import { notify, useEditor, type RowView } from '../store/editor'
 import {
   clampToWindow,
@@ -119,7 +120,7 @@ export function gotoKey(id: string, path: string, dir: 1 | -1) {
 
 /** Сброс к значению по умолчанию: анимация свойства выключается. */
 export function resetProp(id: string, path: string, value: Value) {
-  patchClip(id, (c) => (c.props[path] && !linkedFxShape(c, path) ? withProp(c, path, { v: value, keys: [] }) : c))
+  patchClip(id, (c) => (c.props[path] && !linkedFxShape(c, path) ? { ...c, props: pruneBehaviorParams({ ...c.props, [path]: { v: value, keys: [] } }) } : c))
 }
 
 // ---------------- выделение ключей ----------------
@@ -440,7 +441,7 @@ export function clipPaths(c: Clip, assets: Record<string, Asset>): string[] {
 
 /** Анимированные свойства слоя: хотя бы один ключ в окне клипа. */
 export function animatedPaths(c: Clip, assets: Record<string, Asset>, f = fps()) {
-  return clipPaths(c, assets).filter((path) => visibleKeys(c.props[path], c, f).length > 0)
+  return clipPaths(c, assets).filter((path) => visibleKeys(c.props[path], c, f).length > 0 || !!c.props[path]?.behaviors?.length)
 }
 
 export function toggleExpanded(track: string) {

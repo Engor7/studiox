@@ -1,4 +1,5 @@
 /// Свои карточки цветовых эффектов: список луков с просмотром при наведении, редактор кривых, ряд секторов оттенка.
+import { isDynamic } from '../../lib/behaviors'
 import { useRef, useState, type FC, type ReactNode, type PointerEvent as RPointerEvent } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import { useEditor } from '../../store/editor'
@@ -244,7 +245,7 @@ function HslBody({ clip, effect }: BodyProps) {
         {HSL_SECTORS.map((s, i) => {
           const changed = hslKeys(i).some((k) => {
             const p = clip.props[pathOf(k)]
-            return !!p && (p.keys.length > 0 || p.v !== 0)
+            return !!p && (isDynamic(p) || p.v !== 0)
           })
           return (
             <button

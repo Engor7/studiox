@@ -1,7 +1,9 @@
 /// Стек эффектов слоя: добавить, убрать, переставить, выключить, сбросить. Всё — обычные правки клипа: история работает сама.
+import { pruneBehaviorParams } from './behaviorDefs'
+import { hasBehaviors } from './behaviors'
 import { ensureAsciiFont } from '../render/effects/ascii/atlas'
 import { useEditor } from '../store/editor'
-import { colorAt, numAt, setPropValue } from './anim'
+import { colorAt, numAt, setPropValue, withFreshKeys } from './anim'
 import { isOpaque } from './opaque'
 import { effectDef } from '../render/effects'
 import type { FxTarget } from '../render/effects/types'
@@ -12,7 +14,11 @@ import { effectiveLocked } from './tree'
 import type { FxPreview } from '../store/editor'
 import type { Clip, Effect, Prop, Value } from './types'
 
-const patch = (id: string, fn: (c: Clip) => Clip) => useEditor.setState((s) => ({ clips: s.clips.map((c) => (c.id === id ? fn(c) : c)) }))
+const patch = (id: string, fn: (c: Clip) => Clip) => useEditor.setState((s) => ({ clips: s.clips.map((c) => {
+  if (c.id !== id) return c
+  const next = fn(c)
+  return { ...next, props: pruneBehaviorParams(next.props) }
+}) }))
 
 function targetOf(c: Clip): FxTarget {
   if (c.fxTarget === 'back') return { solid: true }
@@ -105,7 +111,11 @@ export function removeEffect(clipId: string, id: string) {
     for (const key of VIGNETTE_SHAPE) {
       const def = effectDef(e.type)?.params.find((p) => p.key === key)
       const p = c.props[fxPath(e.type, e.id, key)] ?? (def ? { v: def.def, keys: [] } : undefined)
-      if (p) props[fxPath(f.type, f.id, key)] = { ...p, keys: p.keys.map((k) => ({ ...structuredClone(k), id: newId('k') })) }
+      if (p) {
+        const prefixes = (p.behaviors ?? []).map((b) => `bh:${b.type}:${b.id}.`)
+        const params = Object.fromEntries(Object.entries(c.props).filter(([path]) => prefixes.some((prefix) => path.startsWith(prefix))))
+        Object.assign(props, withFreshKeys({ ...c, props: { ...params, [fxPath(f.type, f.id, key)]: p } }).props)
+      }
     }
     const { vignetteFrom: _from, ...own } = f
     return own
@@ -167,7 +177,7 @@ function presetValues(c: Clip, e: Effect, index: number): Record<string, Prop> |
 /** Какой готовый вид сейчас стоит: −1 — значения свои или с ключами. */
 export function fxPresetIndex(c: Clip, e: Effect) {
   const presets = effectDef(e.type)?.presets ?? []
-  return presets.findIndex((_, i) => Object.entries(presetValues(c, e, i) ?? {}).every(([path, want]) => !c.props[path]?.keys.length && JSON.stringify(c.props[path]?.v) === JSON.stringify(want.v)))
+  return presets.findIndex((_, i) => Object.entries(presetValues(c, e, i) ?? {}).every(([path, want]) => !c.props[path]?.keys.length && !hasBehaviors(c.props[path]) && JSON.stringify(c.props[path]?.v) === JSON.stringify(want.v)))
 }
 
 /** Поставить готовый вид одним шагом истории. Ключи на его параметрах снимаются, как при сбросе. */

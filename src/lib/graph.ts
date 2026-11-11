@@ -1,6 +1,7 @@
 /// Редактор кривых, модель без React: какие свойства и кривые показаны, шкалы значений, точки ключей и ручек.
 /// Графики значения и скорости строятся по тем же ключам, правка идёт через lib/curves.ts.
-import { clipFrames, evalProp, isCurved, keyTime, keysMix, keyWindow } from './anim'
+import { clipFrames, evalProp, isCurved, keyTime, keysMix, keyWindow, valueAt } from './anim'
+import { hasBehaviors } from './behaviors'
 import { deltaOf, dimsOf, type HandleSide } from './curves'
 import { asHandles, easeSlope, evalEase, keyShape, type KeyShape } from './ease'
 import { animatedPaths, graphFocusOf } from './keys'
@@ -67,13 +68,13 @@ function curvesOfProp(prop: GraphProp, mode: GraphMode, next: () => string, axis
   const letters = def.type === 'color' ? 'RGBA' : (def.letters ?? 'XYZ')
   let comps = def.type === 'vec3' ? vecAxes(def) : Array.from({ length: dims }, (_, i) => i)
   // Числа, которые не меняются, график только загромождают: у позиции это обычно глубина, у поворота — оси X и Y
-  if (def.type === 'vec3' && path !== 'scale') {
+  if (def.type === 'vec3' && path !== 'scale' && !hasBehaviors(p)) {
     const moving = comps.filter((i) => p.keys.some((k) => (k.v as number[])[i] !== (p.keys[0].v as number[])[i]))
     if (moving.length) comps = moving
   }
   // Прозрачность цвета — только если меняется
   if (def.type === 'color' && p.keys.every((k) => (k.v as number[])[3] === (p.keys[0].v as number[])[3])) comps = comps.slice(0, 3)
-  const merged = path === 'scale' && p.keys.every((k) => comps.every((i) => (k.v as number[])[i] === (k.v as number[])[0]))
+  const merged = path === 'scale' && !hasBehaviors(p) && p.keys.every((k) => comps.every((i) => (k.v as number[])[i] === (k.v as number[])[0]))
   if (mode === 'speed' || merged) {
     const useAxis = axisFree.on && !merged
     if (useAxis) axisFree.on = false
@@ -192,6 +193,10 @@ function curveExtent(curve: GraphCurve, mode: GraphMode, fps: number): [number, 
       }
     }
   }
+  if (hasBehaviors(p)) {
+    const n = Math.min(1200, Math.max(1, (wb - wa) * 2))
+    for (let i = 0; i <= n; i++) add(curveAt(curve, wa + (wb - wa) * i / n, mode, fps))
+  }
   return [lo, hi]
 }
 
@@ -287,6 +292,13 @@ export function keySpeeds(c: Clip, path: string, keys: Key[], i: number, fps: nu
 export function curveAt(curve: GraphCurve, f: number, mode: GraphMode, fps: number) {
   const { clip, path } = curve.prop
   const p = clip.props[path]
+  if (hasBehaviors(p)) {
+    const val = (g: number) => valueAt(clip, path, keyTime(clip, g, fps), fps)
+    if (mode === 'value') return compOf(val(f), curve.comps)
+    const a = val(f - 0.001), b = val(f + 0.001)
+    if (typeof a === 'number') return ((b as number) - a) * fps / 0.002
+    return Math.hypot(...a.map((n, i) => ((b as number[])[i] - n) * fps / 0.002))
+  }
   if (mode === 'value') return compOf(evalProp(p, f), curve.comps)
   const keys = p.keys
   for (let i = 0; i + 1 < keys.length; i++) {

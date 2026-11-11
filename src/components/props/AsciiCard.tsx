@@ -1,4 +1,5 @@
 /// ASCII: готовые виды с просмотром на холсте, сетка стилей и редкие настройки по месту.
+import { isDynamic } from '../../lib/behaviors'
 import { useEffect, type ReactNode } from 'react'
 import { applyAsciiPreset, asciiPresetIndex, asciiPreview } from '../../lib/asciiPresets'
 import { setEffectData, setFxPreview } from '../../lib/effects'
@@ -42,7 +43,7 @@ function Segments({ clip, effect, param, labels }: { clip: Clip; effect: Effect;
 function AsciiGroup({ clip, title, defs, children }: { clip: Clip; title: string; defs: PropDef[]; children: ReactNode }) {
   const changed = defs.some(d => {
     const p = clip.props[d.path]
-    return p && (p.keys.length > 0 || JSON.stringify(p.v) !== JSON.stringify(d.def))
+    return p && (isDynamic(p) || JSON.stringify(p.v) !== JSON.stringify(d.def))
   })
   return <div data-ascii-group={title}>
     <SubGroup title={title} defaultOpen={!defs[0]?.closed || changed}>{children}</SubGroup>
@@ -51,7 +52,7 @@ function AsciiGroup({ clip, title, defs, children }: { clip: Clip; title: string
 
 export function AsciiCard({ clip, effect }: { clip: Clip; effect: Effect; children?: ReactNode }) {
   const locked = useEditor(s => effectiveLocked(s.clips, clip))
-  const animated = Object.entries(clip.props).some(([p, v]) => p.startsWith(`fx:ascii:${effect.id}.`) && v.keys.length)
+  const animated = Object.entries(clip.props).some(([p, v]) => p.startsWith(`fx:ascii:${effect.id}.`) && isDynamic(v))
   const time = useEditor(s => animated ? s.time : 0)
   const fps = useEditor(s => s.project.fps)
   const path = (key: string) => fxPath('ascii', effect.id, key)
