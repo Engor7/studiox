@@ -1,6 +1,7 @@
 /// Просмотр пресета на текущем кадре: исходник и ключи стоят на месте, меняется только добавка появления.
 import { animAt, type AnimEdge, type ClipAnim } from './enterExit'
 import { evalTransform } from './transform'
+import { textAnimationPreviews } from './textAnimation'
 import type { Clip, Project, Prop } from './types'
 
 export interface AnimationPreview { clipId: string; edge: AnimEdge; animation: ClipAnim; progress: number }
@@ -10,6 +11,11 @@ export function previewAnimation(clips: Clip[], p: AnimationPreview | null, time
   const fps = project.fps || 30
   return clips.map(c => {
     if (c.id !== p.clipId) return c
+    if (c.kind === 'text' && p.animation.text) {
+      const copy = { ...c, enter: null, exit: null }
+      textAnimationPreviews.set(copy, { animation: p.animation, progress: p.edge === 'enter' ? p.progress : 1 - p.progress })
+      return copy
+    }
     const base = evalTransform({ ...c, enter: null, exit: null }, time, fps, project)
     const n = p.animation.frames
     const t = p.edge === 'enter' ? n * p.progress / fps : (2 * n + n * p.progress) / fps

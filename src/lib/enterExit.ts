@@ -1,8 +1,8 @@
 /// Появление и исчезновение поверх ключей: шкала от краёв, пространственные позы и отдельное завершение.
 import { evalEase } from './ease'
-import { ANIM_PRESETS } from './animationPresets'
+import { ANIM_PRESETS, TEXT_ANIM_PRESETS } from './animationPresets'
 import type { Clip, Ease } from './types'
-export { ANIM_PRESETS } from './animationPresets'
+export { ANIM_PRESETS, TEXT_ANIM_PRESETS } from './animationPresets'
 
 export interface AnimFrom {
   opacity: number; x: number; y: number; scale: number; rotate: number; blur: number
@@ -10,6 +10,12 @@ export interface AnimFrom {
 }
 export interface AnimVia { at: number; pose: Partial<AnimFrom> }
 export interface AnimFinish { kind: 'none' | 'overshoot' | 'spring' | 'bounce'; amount: number; count: number }
+export interface TextAnim {
+  unit: 'char' | 'word' | 'line'
+  order: 'start' | 'end' | 'center' | 'random'
+  overlap: number
+  clip: boolean
+}
 export interface ClipAnim {
   preset: string
   frames: number
@@ -17,10 +23,12 @@ export interface ClipAnim {
   from: AnimFrom
   via?: AnimVia[]
   finish?: AnimFinish
+  text?: TextAnim
 }
 export interface AnimPreset {
   id: string; name: string; desc: string; group: 'basic' | 'soft' | 'accent' | '3d'
   from: Partial<AnimFrom>; ease?: Ease; via?: AnimVia[]; finish?: AnimFinish
+  text?: TextAnim
 }
 export type AnimEdge = 'enter' | 'exit'
 export const canAnimate = (c: Pick<Clip, 'kind'>) => ['video', 'image', 'text', 'shape', 'group'].includes(c.kind)
@@ -28,9 +36,9 @@ export const ANIM_NEUTRAL: Required<AnimFrom> = { opacity: 1, x: 0, y: 0, z: 0, 
 const channels = Object.keys(ANIM_NEUTRAL) as (keyof AnimFrom)[]
 
 export function makeAnim(preset: string, frames = 12): ClipAnim {
-  const p = ANIM_PRESETS.find(p => p.id === preset) ?? ANIM_PRESETS[0]
+  const p = TEXT_ANIM_PRESETS.find(p => p.id === preset) ?? ANIM_PRESETS.find(p => p.id === preset) ?? ANIM_PRESETS[0]
   return { preset: p.id, frames: Math.max(1, Math.round(frames)), ease: { ...(p.ease ?? { kind: 'fn', fn: 'outCubic' }) }, from: { ...ANIM_NEUTRAL, ...p.from },
-    ...(p.via ? { via: p.via.map(v => ({ at: v.at, pose: { ...v.pose } })) } : {}), ...(p.finish ? { finish: { ...p.finish } } : {}) }
+    ...(p.via ? { via: p.via.map(v => ({ at: v.at, pose: { ...v.pose } })) } : {}), ...(p.finish ? { finish: { ...p.finish } } : {}), ...(p.text ? { text: { ...p.text } } : {}) }
 }
 
 export const FINISH_DEFAULTS: Record<AnimFinish['kind'], AnimFinish> = {
@@ -115,7 +123,7 @@ export function animAt(c: Clip, t: number, fps: number) {
   const last = Math.max(0, Math.round(c.duration * fps) - 1)
   for (const [i, edge] of (['enter', 'exit'] as const).entries()) {
     const a = c[edge], n = lengths[i]
-    if (!a || n <= 0) continue
+    if (!a || n <= 0 || (c.kind === 'text' && a.text)) continue
     const p = Math.min(1, Math.max(0, (edge === 'enter' ? f : last - f) / n))
     if (p >= 1) continue
     const v = animPose(a, animProgress(a, p))

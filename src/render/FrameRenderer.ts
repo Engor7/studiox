@@ -5,6 +5,8 @@
 /// (UNPACK_FLIP_Y выключен), а в цель рисуем камерой, у которой y = 0 попадает на строку 0. На холст кадр выводится одним
 /// проходом с переворотом. Поэтому цепочка проходов любой длины не переворачивает картинку.
 import { animAt } from '../lib/enterExit'
+import { textAnimationAt } from '../lib/textAnimation'
+import { rasterAnimatedText } from './textAnimation'
 import { gaussBlur } from './effects/gaussBlur'
 import { hasBehaviors } from '../lib/behaviors'
 import * as THREE from 'three'
@@ -653,10 +655,11 @@ export class FrameRenderer {
     const p = textParams(c, sc.time, fps)
     const scr = Math.max(...this.axisScale(n, kx, ky))
     const bucket = scaleBucket(scr)
-    const sig = textSig(c, p, bucket)
+    const animation = textAnimationAt(c, sc.time, fps)
+    const sig = textSig(c, p, bucket) + (animation ? `|${JSON.stringify(animation)}|${sc.project.width}|${sc.project.height}` : '')
     let t = this.texts.get(c.id)
     if (!t || t.sig !== sig) {
-      const res = rasterText(c, p, bucket)
+      const res = animation ? rasterAnimatedText(c, p, bucket, animation, sc.project.width, sc.project.height) : rasterText(c, p, bucket)
       if (!res) {
         const m = measureText(c, p)
         const box = { x0: -m.w / 2, y0: -m.h / 2, x1: m.w / 2, y1: m.h / 2 }

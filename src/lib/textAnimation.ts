@@ -1,0 +1,62 @@
+/// Порядок и время текстовых единиц не зависят от истории воспроизведения.
+import { animFrames, animPose, animProgress, type ClipAnim } from './enterExit'
+import { evalEase } from './ease'
+import type { Clip } from './types'
+
+export interface TextAnimationState { animation: ClipAnim; progress: number }
+// Только временные копии Stage: WeakMap не удерживает слои и не попадает в документ/экспорт.
+export const textAnimationPreviews = new WeakMap<Clip, TextAnimationState>()
+
+export function textAnimationAt(c: Clip, time: number, fps: number): TextAnimationState | null {
+  if (c.kind !== 'text') return null
+  const preview = textAnimationPreviews.get(c)
+  if (preview) return preview
+  const lengths = animFrames(c, fps), f0 = (time - c.start) * fps
+  const f = Math.abs(f0 - Math.round(f0)) <= fps * 1.1e-6 ? Math.round(f0) : f0
+  const last = Math.max(0, Math.round(c.duration * fps) - 1)
+  for (const [i, edge] of (['enter', 'exit'] as const).entries()) {
+    const a = c[edge], n = lengths[i]
+    if (!a?.text || n <= 0) continue
+    const progress = Math.min(1, Math.max(0, (edge === 'enter' ? f : last - f) / n))
+    if (progress < 1) return { animation: a, progress }
+  }
+  return null
+}
+
+function hash(s: string) {
+  let h = 2166136261
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
+  h ^= h >>> 16
+  h = Math.imul(h, 0x7feb352d)
+  h ^= h >>> 15
+  return h >>> 0
+}
+
+/** rank[index] — место единицы в очереди; при равном расстоянии от центра сначала левая. */
+export function textRanks(count: number, order: NonNullable<ClipAnim['text']>['order'], id: string) {
+  const indices = Array.from({ length: count }, (_, i) => i)
+  if (order === 'end') indices.reverse()
+  if (order === 'center') indices.sort((a, b) => Math.abs(a - (count - 1) / 2) - Math.abs(b - (count - 1) / 2) || a - b)
+  if (order === 'random') indices.sort((a, b) => hash(`${id}:${a}`) - hash(`${id}:${b}`) || a - b)
+  const ranks = new Array<number>(count)
+  indices.forEach((index, rank) => { ranks[index] = rank })
+  return ranks
+}
+
+export function textUnitProgress(progress: number, rank: number, count: number, overlap: number) {
+  const step = 1 - Math.min(1, Math.max(0, overlap))
+  return Math.min(1, Math.max(0, progress * (1 + Math.max(0, count - 1) * step) - rank * step))
+}
+
+export function textUnitPose(a: ClipAnim, p: number) {
+  const v = animPose(a, animProgress(a, p))
+  if (a.finish && a.finish.kind !== 'none' && a.finish.amount > 0) {
+    const visual = animPose(a, evalEase(a.ease, p))
+    v.opacity = visual.opacity
+    v.blur = visual.blur
+  }
+  v.opacity = Math.min(1, Math.max(0, v.opacity))
+  v.blur = Math.max(0, v.blur)
+  v.scale = Math.max(0.001, v.scale)
+  return v
+}

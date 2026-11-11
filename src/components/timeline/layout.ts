@@ -2,7 +2,7 @@
 /// активный объект строки и правило показа ключей по выделению.
 import { isDynamic } from '../../lib/behaviors'
 import { BEHAVIORS, bhPath } from '../../lib/behaviorDefs'
-import { ANIM_PRESETS, animFrames, canAnimate } from '../../lib/enterExit'
+import { ANIM_PRESETS, TEXT_ANIM_PRESETS, animFrames, canAnimate } from '../../lib/enterExit'
 import { effectDef } from '../../render/effects'
 import type { RowView } from '../../store/editor'
 import { hasSound } from '../../lib/project'
@@ -184,7 +184,7 @@ function subRows(r: TrackRow, view: RowView, o: LayoutOptions, push: Push, depth
       if (open) for (const [i, edge] of (['enter', 'exit'] as const).entries()) {
         const a = active[edge]
         if (!a) continue
-        const preset = ANIM_PRESETS.find(p => p.id === a.preset)
+        const preset = [...TEXT_ANIM_PRESETS, ...ANIM_PRESETS].find(p => p.id === a.preset)
         push({ kind: 'applied', key: `a:${r.id}:${edge}`, track: r.id, depth, height: PROP_H, clipId: active.id, entry: edge, label: `${edge === 'enter' ? 'Появление' : 'Исчезновение'} · ${preset?.name ?? 'Своя анимация'}`, detail: `${formatNumber(animFrames(active, o.fps)[i] / o.fps, 2)} с`, paths: [], clips: r.clips })
       }
     }

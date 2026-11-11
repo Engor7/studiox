@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useEditor } from '../../store/editor'
 import { animAt, makeAnim, type AnimEdge, type AnimPreset } from '../../lib/enterExit'
+import { textRanks, textUnitPose, textUnitProgress } from '../../lib/textAnimation'
 import type { Clip } from '../../lib/types'
 import { cx } from '../ui/controls'
 
@@ -17,6 +18,16 @@ export function AnimationThumb({ clip, edge, preset, active, large, onClick }: {
       const v = animAt(c, t, 30)
       if (hover) useEditor.setState({ animPreview: { clipId: clip.id, edge, animation: a, progress: phase } })
       if (!ref.current) return
+      if (a.text) {
+        const count = ref.current.children.length, ranks = textRanks(count, a.text.order, clip.id), p = edge === 'enter' ? phase : 1 - phase
+        Array.from(ref.current.children).forEach((child, i) => {
+          const el = child as HTMLElement, v = textUnitPose(a, textUnitProgress(p, ranks[i], count, a.text!.overlap))
+          el.style.transform = `translate(${v.x * 100}px, ${v.y * 100}px) rotate(${v.rotate}deg) scale(${v.scale})`
+          el.style.opacity = String(v.opacity)
+          el.style.filter = `blur(${v.blur / 8}px)`
+        })
+        return
+      }
       ref.current.style.transform = `translate3d(${v.x * 110}px, ${v.y * 100}px, ${v.z * -70}px) rotateZ(${v.rotate}deg) rotateY(${v.rotateY}deg) rotateX(${v.rotateX}deg) scale(${v.scale * v.scaleX}, ${v.scale * v.scaleY})`
       ref.current.style.opacity = String(v.opacity)
       ref.current.style.filter = `blur(${v.blur / 8}px)`
@@ -39,9 +50,9 @@ export function AnimationThumb({ clip, edge, preset, active, large, onClick }: {
     className={cx('relative min-w-0 overflow-hidden rounded-md bg-bg px-1.5 pb-1.5 text-center ring-1 transition-colors', active ? 'text-accent ring-accent/75' : 'text-muted ring-line hover:text-fg hover:ring-line-strong')}>
     {large && preset.group === '3d' && <span className="absolute top-1 right-1.5 text-[8px] font-semibold tracking-wide text-violet-300/65">3D</span>}
     <div className={cx('flex items-center justify-center overflow-hidden', large ? 'h-[62px]' : 'h-10')} style={{ perspective: 140 }}>
-      <div ref={ref} className={cx('relative overflow-hidden rounded-[4px] bg-current shadow-[0_4px_12px_-4px_currentColor]', large ? 'h-[26px] w-[34px]' : 'h-[18px] w-[24px]')}>
+      {preset.text ? <div ref={ref} className={cx('flex items-center text-[12px] font-bold', preset.text.unit === 'line' ? 'flex-col text-[9px]' : preset.text.unit === 'word' && 'gap-1 text-[10px]')} style={{ overflow: preset.text.clip ? 'hidden' : undefined }}>{(preset.text.unit === 'char' ? Array.from('ТЕКСТ') : ['РАЗ', 'ДВА']).map((v,i)=><span key={i} className="inline-block">{v}</span>)}</div> : <div ref={ref} className={cx('relative overflow-hidden rounded-[4px] bg-current shadow-[0_4px_12px_-4px_currentColor]', large ? 'h-[26px] w-[34px]' : 'h-[18px] w-[24px]')}>
         <div className="absolute inset-x-1 top-1 h-[3px] rounded bg-black/20" /><div className="absolute top-2.5 bottom-1 left-1 w-1.5 rounded-sm bg-black/15" />
-      </div>
+      </div>}
     </div>
     <span className={cx('block leading-tight', large ? 'min-h-[27px] text-[11px]' : 'truncate text-[10.5px]')}>{preset.name}</span>
   </button>

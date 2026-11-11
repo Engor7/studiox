@@ -129,3 +129,54 @@ export function scaleBucket(s: number) {
   const v = Math.max(1e-3, s)
   return Math.SQRT2 ** Math.ceil(Math.log(v) / Math.log(Math.SQRT2) - 1e-6)
 }
+
+export interface TextUnit {
+  text: string
+  x: number
+  y: number
+  width: number
+  left: number
+  right: number
+  top: number
+  bottom: number
+  lineTop: number
+  lineBottom: number
+}
+
+const graphemes = new Intl.Segmenter('ru', { granularity: 'grapheme' })
+
+/** Единицы в пикселях растра; префикс учитывает кернинг у границы соседних букв. */
+export function layoutText(ctx: OffscreenCanvasRenderingContext2D, l: TextClip, p: TextParams, b: number, unit: 'char' | 'word' | 'line') {
+  const px = p.px * b, spacing = p.spacing * b, stroke = p.strokeW * b
+  ctx.font = fontSpec(l, px)
+  ctx.letterSpacing = `${spacing}px`
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  const lines = (l.uppercase ? l.text.toUpperCase() : l.text).split('\n')
+  const metrics = lines.map(s => ctx.measureText(s)), bw = Math.max(1, ...metrics.map(m => m.width))
+  const lineH = px * p.lineK, bh = lineH * lines.length
+  const units: TextUnit[] = []
+  let ex = bw / 2, ey = bh / 2
+  lines.forEach((s, i) => {
+    const m = metrics[i], y = -bh / 2 + lineH * (i + 0.5)
+    const x = (l.align === 'left' ? -bw / 2 : l.align === 'right' ? bw / 2 - m.width : -m.width / 2)
+      + (l.align === 'center' ? spacing / 2 : l.align === 'right' ? spacing : 0)
+    ex = Math.max(ex, Math.abs(x - m.actualBoundingBoxLeft), Math.abs(x + m.actualBoundingBoxRight))
+    ey = Math.max(ey, Math.abs(y - m.actualBoundingBoxAscent), Math.abs(y + m.actualBoundingBoxDescent))
+    const lineTop = Math.min(y - lineH / 2, y - m.actualBoundingBoxAscent) - stroke - 2
+    const lineBottom = Math.max(y + lineH / 2, y + m.actualBoundingBoxDescent) + stroke + 2
+    const parts = unit === 'line' ? [{ text: s, end: s.length }]
+      : unit === 'word' ? [...s.matchAll(/\S+/gu)].map(m => ({ text: m[0], end: m.index + m[0].length }))
+      : [...graphemes.segment(s)].filter(v => v.segment.trim()).map(v => ({ text: v.segment, end: v.index + v.segment.length }))
+    for (const part of parts) {
+      if (!part.text.trim()) continue
+      const m = ctx.measureText(part.text)
+      const ux = x + ctx.measureText(s.slice(0, part.end)).width - m.width
+      units.push({ text: part.text, x: ux, y, width: m.width,
+        left: ux - m.actualBoundingBoxLeft - stroke - 2, right: ux + m.actualBoundingBoxRight + stroke + 2,
+        top: y - m.actualBoundingBoxAscent - stroke - 2, bottom: y + m.actualBoundingBoxDescent + stroke + 2,
+        lineTop, lineBottom })
+    }
+  })
+  return { units, ex, ey, boxW: (bw + stroke * 2) / b, boxH: (bh + stroke * 2) / b }
+}

@@ -5,12 +5,12 @@ import { animFrames, canAnimate, makeAnim, type AnimEdge, type ClipAnim } from '
 import { effectiveLocked } from './tree'
 import { selectedClips } from './selection'
 
-export type AnimationPatch = Omit<Partial<ClipAnim>, 'from'> & { from?: Partial<ClipAnim['from']> }
+export type AnimationPatch = Omit<Partial<ClipAnim>, 'from' | 'text'> & { from?: Partial<ClipAnim['from']>; text?: Partial<NonNullable<ClipAnim['text']>> }
 
 export function setAnimation(id: string, edge: AnimEdge, animation: ClipAnim | null) {
   const s = useEditor.getState()
   const c = s.clips.find(c => c.id === id)
-  if (!c || !canAnimate(c) || effectiveLocked(s.clips, c)) return
+  if (!c || !canAnimate(c) || (animation?.text && c.kind !== 'text') || effectiveLocked(s.clips, c)) return
   const fps = s.project.fps || 30
   const other = animFrames(c, fps)[edge === 'enter' ? 1 : 0]
   const max = Math.max(0, Math.round(c.duration * fps) - 1 - other)
@@ -42,6 +42,6 @@ export function applySelectedAnimation(id: string, edge: AnimEdge, preset: strin
 export function changeSelectedAnimation(id: string, edge: AnimEdge, patch: AnimationPatch) {
   for (const c of selectedClips(id)) {
     const a = c[edge]
-    if (a) setAnimation(c.id, edge, { ...a, ...patch, from: { ...a.from, ...patch.from } })
+    if (a && (!patch.text || a.text)) setAnimation(c.id, edge, { ...a, ...patch, from: { ...a.from, ...patch.from }, text: a.text ? { ...a.text, ...patch.text } : undefined })
   }
 }

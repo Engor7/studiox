@@ -203,8 +203,14 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     const f = a.finish
     const finish: AnimFinish | undefined = isObj(f) && ['none', 'overshoot', 'spring', 'bounce'].includes(f.kind)
       ? { kind: f.kind, amount: Math.min(1, Math.max(0, num(f.amount, 0.12))), count: Math.max(1, Math.min(5, Math.round(num(f.count, 2)))) } : undefined
+    const tx = a.text
+    const text = clip.kind === 'text' && isObj(tx) ? {
+      unit: (['char', 'word', 'line'] as const).find(v => v === tx.unit) ?? 'char',
+      order: (['start', 'end', 'center', 'random'] as const).find(v => v === tx.order) ?? 'start',
+      overlap: Math.min(1, Math.max(0, num(tx.overlap, 0))), clip: tx.clip === true,
+    } : undefined
     clip[edge] = { preset: typeof a.preset === 'string' ? a.preset : base.preset, frames: Math.max(0, Math.round(num(a.frames, 12))), ease: validEase ? e : base.ease,
-      from, ...(via.length ? { via } : {}), ...(finish ? { finish } : {}) }
+      from, ...(via.length ? { via } : {}), ...(finish ? { finish } : {}), ...(text ? { text } : {}) }
   }
   clip.effects = Array.isArray(clip.effects) ? clip.effects.map(reviveEffect) : []
   clip.fxTarget = clip.fxTarget === 'back' ? 'back' : 'self'
