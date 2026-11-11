@@ -4,6 +4,8 @@
 
 **Читать перед началом:** `render/text.ts`, `lib/text.ts`, `FrameRenderer.prepareText`, `lib/enterExit.ts` (этап 09), раздел «Анимация» в инспекторе. Шрифты подгружает `ensureFonts` в `lib/text.ts`. Если в модели появятся новые значения в кадрах, добавить их в `lib/retime.ts` (этап P1).
 
+**Известно после 09.** `AnimationFields.tsx` вынесен в `components/props/`; в `enterExit.ts` лежат `ClipAnim`, `animFrames`, `animAt`, `ANIM_PRESETS`. Окна N−1, от видимых краёв, `animIn` не участвует. `animationActions.ts` сохраняет props. `animAt` пока применяет `from` ко всему слою; при добавлении `text` исключить этот случай из общего трансформа и неявного Гаусса в `FrameRenderer.fxSteps`, чтобы параметры не применились дважды. Просмотр на холсте — `lib/animationPreview.ts`, только Stage, UI поле `animPreview`; его тоже нужно расширить для текстовых единиц. Новые кадры внутри TextAnim, если появятся, добавить к retime. У старого документа пустые enter/exit; `reviveClip` разбирает from/ease/frames и должен сохранить text.
+
 **Модель** — поле `ClipAnim.text`
 ```ts
 interface TextAnim {

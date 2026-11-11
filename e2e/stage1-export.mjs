@@ -29,11 +29,12 @@ async function scene() {
     const T = S.getState().selection.at(-1)
     const { width: W, height: H } = s.project
     const k = window.__keys
-    const P = window.__presets
-    P.applyPreset(T, 'in-rise', { dur: 0.5, travel: 0.6 })
-    P.applyPreset(T, 'out-fade', { dur: 0.5, travel: 0.6 })
-    P.applyPreset(I, 'in-pop', { dur: 0.6, travel: 0.6 })
-    P.applyPreset(I, 'move-right', { dur: 0.5, travel: 0.3 })
+    const P = window.__animations
+    P.applyAnimation(T, 'enter', 'rise', Math.round(0.5 * S.getState().project.fps))
+    P.applyAnimation(T, 'exit', 'fade', Math.round(0.5 * S.getState().project.fps))
+    P.applyAnimation(I, 'enter', 'spring', Math.round(0.6 * S.getState().project.fps))
+    const c = S.getState().clips.find(c=>c.id===I), p=c.props.position.v, n=window.__anim.clipFrames(c,s.project.fps)
+    S.getState().updateClip(I,{props:{...c.props,position:{v:p,keys:[[c.animIn,[p[0]-W*0.15,p[1],p[2]]],[c.animIn+n-1,[p[0]+W*0.15,p[1],p[2]]]].map(([f,v])=>({id:window.__project.newId('key'),f,v,ease:{kind:'linear'}}))}}})
     window.__playback.seek(1e-4)
     k.toggleAnim(V, 'rotation')
     k.toggleAnim(V, 'scale')
@@ -218,16 +219,17 @@ section('Плавное воспроизведение: 60 fps при неско
   await importFile(page, image, 2)
   await ev(() => {
     const S = window.__editor
-    const P = window.__presets
+    const P = window.__animations
     const k = window.__keys
     const V = S.getState().clips.find((c) => c.kind === 'video').id
     S.getState().updateClip(S.getState().clips.find((c) => c.kind === 'image').id, { duration: 6 })
     for (let i = 0; i < 4; i++) {
       S.getState().addText({ text: `Текст ${i + 1}`, duration: 6 }, { fontSize: 120, position: [540, 300 + i * 300, 0] })
       const T = S.getState().selection.at(-1)
-      P.applyPreset(T, 'in-pop', { dur: 0.6, travel: 0.6 })
-      P.applyPreset(T, 'move-left', { dur: 0.6, travel: 0.4 })
-      P.applyPreset(T, 'out-fade', { dur: 0.6, travel: 0.4 })
+      P.applyAnimation(T, 'enter', 'spring', Math.round(0.6 * S.getState().project.fps))
+      const c=S.getState().clips.find(c=>c.id===T), p=c.props.position.v, n=window.__anim.clipFrames(c,60)
+      S.getState().updateClip(T,{props:{...c.props,position:{v:p,keys:[[0,[p[0]+216,p[1],p[2]]],[n-1,[p[0]-216,p[1],p[2]]]].map(([f,v])=>({id:window.__project.newId('key'),f,v,ease:{kind:'linear'}}))}}})
+      P.applyAnimation(T, 'exit', 'fade', Math.round(0.6 * S.getState().project.fps))
     }
     window.__playback.seek(1e-4)
     k.toggleAnim(V, 'rotation')

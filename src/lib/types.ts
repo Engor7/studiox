@@ -1,3 +1,5 @@
+import type { ClipAnim } from './enterExit'
+
 export interface MatteSettings {
   /** 0..1 — сглаживание маски между соседними кадрами (убирает мерцание краёв) */
   temporal: number
@@ -247,6 +249,8 @@ export interface ClipCommon {
   duration: number
   /** Сдвиг шкалы слоя, кадры (как srcIn): кадр шкалы в начале клипа. Двигаешь клип — ключи едут с ним. */
   animIn: number
+  enter: ClipAnim | null
+  exit: ClipAnim | null
   /** Цвет объекта и его ключей. Назначается один раз; части разреза сохраняют его, копия получает новый. */
   color: string
   hidden: boolean

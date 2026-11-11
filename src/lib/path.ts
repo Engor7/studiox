@@ -76,7 +76,7 @@ export function buildPath(clips: Clip[], c: Clip, fps: number, sel: ReadonlySet<
   const p = c.props.position as Prop<Vec3> | undefined
   if (!p || !hasPath(c)) return null
   const keys = p.keys as Key<Vec3>[]
-  const pw = (f: number): Mat4 => parentMat4(clips, c, keyTime(c, f, fps), fps)
+  const pw = (f: number): Mat4 => parentMat4(clips, c, keyTime(c, f, fps), fps, view.project)
   const shown = (w: Vec3): [number, number] => {
     const q = toScreen(view.pose, w, view.project)
     return [q.x, q.y]
@@ -158,13 +158,13 @@ export function nearestPathFrame(paths: PathGeometry[], x: number, y: number, ra
  * Сдвинуть выделенные ключи пути: move даёт новое мировое положение точки, каждый ключ пересчитывается
  * в координаты родителя на своём времени.
  */
-export function shiftPathKeys(base: Clip[], ids: ReadonlySet<string>, move: (w: Vec3) => Vec3, fps: number): Clip[] {
+export function shiftPathKeys(base: Clip[], ids: ReadonlySet<string>, move: (w: Vec3) => Vec3, fps: number, size: { width: number; height: number }): Clip[] {
   return base.map((c) => {
     const p = c.props.position as Prop<Vec3> | undefined
     if (!p || !p.keys.some((k) => ids.has(k.id))) return c
     const keys = (p.keys as Key<Vec3>[]).map((k) => {
       if (!ids.has(k.id)) return k
-      const m = parentMat4(base, c, keyTime(c, k.f, fps), fps)
+      const m = parentMat4(base, c, keyTime(c, k.f, fps), fps, size)
       const inv = invMat4(m)
       if (!inv) return k
       const w = move(applyMat4(m, k.v[0], k.v[1], k.v[2]))
@@ -188,22 +188,22 @@ export function handlesLinked(keys: Key[], i: number) {
 }
 
 /** Мировое положение ручки: от него начинается перетаскивание. */
-export function handleWorld(clips: Clip[], c: Clip, i: number, side: PathSide, fps: number): Vec3 {
+export function handleWorld(clips: Clip[], c: Clip, i: number, side: PathSide, fps: number, size: { width: number; height: number }): Vec3 {
   const p = c.props.position as Prop<Vec3>
   const k = p.keys[i] as Key<Vec3>
   const real = k.path?.[side]
   const rel = isZero(real) ? ghostOf(p.keys, i, side) : real!
-  const m = parentMat4(clips, c, keyTime(c, k.f, fps), fps)
+  const m = parentMat4(clips, c, keyTime(c, k.f, fps), fps, size)
   return applyMat4(m, k.v[0] + rel[0], k.v[1] + rel[1], k.v[2] + rel[2])
 }
 
 /** Новое мировое положение ручки. linked — вторая ручка становится напротив, её длина не меняется. */
-export function movePathHandle(base: Clip[], clipId: string, i: number, side: PathSide, w: Vec3, linked: boolean, fps: number): Clip[] {
+export function movePathHandle(base: Clip[], clipId: string, i: number, side: PathSide, w: Vec3, linked: boolean, fps: number, size: { width: number; height: number }): Clip[] {
   return base.map((c) => {
     if (c.id !== clipId) return c
     const p = c.props.position as Prop<Vec3>
     const k = p.keys[i] as Key<Vec3>
-    const inv = invMat4(parentMat4(base, c, keyTime(c, k.f, fps), fps))
+    const inv = invMat4(parentMat4(base, c, keyTime(c, k.f, fps), fps, size))
     if (!inv) return c
     const l = applyMat4(inv, w[0], w[1], w[2])
     const cur = k.path ?? { in: [0, 0, 0] as Vec3, out: [0, 0, 0] as Vec3 }
@@ -231,7 +231,7 @@ export function moveAnchor<C extends Clip>(base: C, ax: number, ay: number, t: n
   const a0 = vecAt(base, 'anchor', t, fps)
   let out = setPropValue(base, 'anchor', [ax, ay, a0[2]], t, fps)
   if (!compensate) return out
-  const d = applyDir(localMat4(evalTransform(base, t, fps)), ax - a0[0], ay - a0[1], 0)
+  const d = applyDir(localMat4(evalTransform(base, t, fps, { width: 0, height: 0 })), ax - a0[0], ay - a0[1], 0)
   const pos = base.props.position as Prop<Vec3>
   if (isDynamic(base.props.anchor)) {
     const p0 = vecAt(base, 'position', t, fps)

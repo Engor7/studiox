@@ -4,6 +4,8 @@
 /// Соглашение об ориентации: все текстуры и цели хранятся сверху вниз, v = 0 — верх картинки. Загруженные кадры такие сами
 /// (UNPACK_FLIP_Y выключен), а в цель рисуем камерой, у которой y = 0 попадает на строку 0. На холст кадр выводится одним
 /// проходом с переворотом. Поэтому цепочка проходов любой длины не переворачивает картинку.
+import { animAt } from '../lib/enterExit'
+import { gaussBlur } from './effects/gaussBlur'
 import { hasBehaviors } from '../lib/behaviors'
 import * as THREE from 'three'
 import { Renderer } from '../gl/Renderer'
@@ -701,7 +703,7 @@ export class FrameRenderer {
       }
     }
     if (![c, ...transformAncestors(sc.clips, c)].some((x) => x.link)) return own
-    const m = parentMat4(sc.clips, c, sc.time, sc.project.fps || 30)
+    const m = parentMat4(sc.clips, c, sc.time, sc.project.fps || 30, sc.project)
     return own * Math.max(Math.hypot(m[0], m[1], m[2]), Math.hypot(m[4], m[5], m[6]), Math.hypot(m[8], m[9], m[10]))
   }
 
@@ -798,7 +800,9 @@ export class FrameRenderer {
 
   /** Значения параметров работающих эффектов слоя в момент кадра. */
   private fxSteps(c: FrameNode['clip'], time: number, fps: number): FxStep[] {
-    return activeEffects(c).flatMap((e) => {
+    const blur = animAt(c, time, fps).blur
+    const first: FxStep[] = blur > 0 ? [{ def: gaussBlur, values: { amount: blur, repeat: 0 } as unknown as FxValues }] : []
+    return [...first, ...activeEffects(c).flatMap((e) => {
       const def = effectDef(e.type)
       if (!def) return []
       const values: Record<string, unknown> = {}
@@ -820,7 +824,7 @@ export class FrameRenderer {
       if (def.neutral?.(values as FxValues)) return []
       const masks = maskSteps(c, e.masks, time, fps)
       return [masks.length ? { def, values: values as FxValues, data: e.data, masks } : { def, values: values as FxValues, data: e.data }]
-    })
+    })]
   }
 
   private fxTime(sc: Scene) {
@@ -867,7 +871,7 @@ export class FrameRenderer {
     if (crop && (crop[2] <= crop[0] || crop[3] <= crop[1])) d.tex = null
     if (!d.tex) return
     const back = n.clip.fxTarget === 'back'
-    const steps = back ? [] : this.fxSteps(n.clip, sc.time, fps)
+    const steps = back ? this.fxSteps({ ...n.clip, effects: [] }, sc.time, fps) : this.fxSteps(n.clip, sc.time, fps)
     if (back) d.cover ??= d.tex
     const masks = maskSteps(n.clip, n.clip.masks, sc.time, fps)
     if (!steps.length && !crop && !masks.length) return
@@ -1111,7 +1115,7 @@ export class FrameRenderer {
           batches.set(n, batchId)
           if (!visible || matte === null) continue
           const item: SpaceItem = { clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: plan }
-          const backSteps = !editing && n.clip.fxTarget === 'back' ? this.fxSteps(n.clip, sc.time, fps) : []
+          const backSteps = !editing && n.clip.fxTarget === 'back' ? this.fxSteps({ ...n.clip, enter: null, exit: null }, sc.time, fps) : []
           if (backSteps.length) {
             flush()
             batches.set(n, batchId)

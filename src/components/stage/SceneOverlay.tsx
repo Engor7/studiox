@@ -54,14 +54,14 @@ export function SceneOverlay({ view, k, width, height, toProject, pass }: { view
 
   const worldOf = (c: Clip, path: 'position' | 'target'): Vec3 => {
     const v = vecAt(c, path, t, fps)
-    return applyMat4(parentMat4(clips, c, t, fps), v[0], v[1], v[2])
+    return applyMat4(parentMat4(clips, c, t, fps, project), v[0], v[1], v[2])
   }
 
   const grab = (e: RPointerEvent<SVGElement>, c: Clip, path: 'position' | 'target') => {
     if (e.button !== 0) return
     e.stopPropagation()
     if (!useEditor.getState().selection.includes(c.id)) useEditor.getState().select(c.id)
-    const inv = invMat4(parentMat4(clips, c, t, fps))
+    const inv = invMat4(parentMat4(clips, c, t, fps, project))
     if (!inv) return
     e.currentTarget.setPointerCapture(e.pointerId)
     const q = toProject(e)

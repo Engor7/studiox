@@ -54,7 +54,7 @@ export async function freezeFrame(clipId: string, mode: 'cut' | 'copy') {
     }
     const image: ImageAsset = { kind: 'image', id: newId('a'), file, name: file.name, bitmap, width: bitmap.width, height: bitmap.height }
     const inherited = Object.fromEntries(Object.keys(clipDefaults('image')).map((k) => [k, clip[k as keyof VideoClip]])) as Partial<ImageClip>
-    const layer = newImageClip(s.project, image, t, { ...inherited, name: file.name.replace(/\.png$/, ''), start: t, duration: 3, animIn: 0, cutout: null })
+    const layer = newImageClip(s.project, image, t, { ...inherited, name: file.name.replace(/\.png$/, ''), start: t, duration: 3, animIn: 0, enter: null, exit: null, cutout: null })
     for (const path of Object.keys(clip.props)) {
       if (path in layer.props || path.startsWith('fx:')) layer.props[path] = { v: structuredClone(valueAt(clip, path, renderTime(t, fps), fps)), keys: [] }
     }

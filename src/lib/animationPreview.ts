@@ -1,0 +1,30 @@
+/// Просмотр пресета на текущем кадре: исходник и ключи стоят на месте, меняется только добавка появления.
+import { animAt, type AnimEdge, type ClipAnim } from './enterExit'
+import { evalTransform } from './transform'
+import type { Clip, Project, Prop } from './types'
+
+export interface AnimationPreview { clipId: string; edge: AnimEdge; animation: ClipAnim; progress: number }
+
+export function previewAnimation(clips: Clip[], p: AnimationPreview | null, time: number, project: Project): Clip[] {
+  if (!p) return clips
+  const fps = project.fps || 30
+  return clips.map(c => {
+    if (c.id !== p.clipId) return c
+    const base = evalTransform({ ...c, enter: null, exit: null }, time, fps, project)
+    const n = p.animation.frames
+    const t = p.edge === 'enter' ? n * p.progress / fps : (2 * n + n * p.progress) / fps
+    const v = animAt({ ...c, start: 0, duration: (3 * n + 1) / fps, enter: null, exit: null, [p.edge]: p.animation }, t, fps)
+    const props = { ...c.props }
+    const put = (path: string, value: Prop['v']) => { props[path] = { v: value, keys: [] } }
+    put('position', [base.position[0] + v.x * project.width, base.position[1] + v.y * project.height, base.position[2]])
+    put('scale', [base.scale[0] * v.scale, base.scale[1] * v.scale, base.scale[2]])
+    put('rotation', [base.rotX, base.rotY, base.rotZ + v.rotate])
+    put('opacity', base.opacity * v.opacity)
+    const effects = c.fxOn ? c.effects : []
+    if (v.blur > 0) {
+      put('fx:gaussBlur:anim-preview.amount', v.blur)
+      put('fx:gaussBlur:anim-preview.repeat', 0)
+    }
+    return { ...c, props, enter: null, exit: null, fxOn: true, effects: v.blur > 0 ? [{ id: 'anim-preview', type: 'gaussBlur', enabled: true, masks: [] }, ...effects] : effects }
+  })
+}

@@ -49,7 +49,7 @@ import { MaskGlyph, MaskList, MaskTools, MatteRow } from './props/MasksPanel'
 import { canHaveMatte } from '../lib/matte'
 import { evalProp, editFrame } from '../lib/anim'
 import { writeProp } from '../lib/keys'
-import { applyPreset, type PresetId } from '../lib/presets'
+import { AnimationFields } from './props/AnimationFields'
 import { neighbors, trackCount, trackIndexOf } from '../lib/tracks'
 import { frameStart, toFrames } from '../lib/timecode'
 import { deleteClip, moveClipTime, settleClip, splitAt } from '../lib/cuts'
@@ -215,7 +215,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
       )}
       {isObject(clip) && clip.kind !== 'null' && clip.kind !== 'mask' && (
         <Section title="Анимация" icon={<Sparkles size={14} />}>
-          <AnimationFields l={clip} />
+          <AnimationFields clip={clip} />
         </Section>
       )}
       <Section title="Время" icon={<Clock size={14} />}>
@@ -634,59 +634,6 @@ function QuickColors({ clip }: { clip: TextClip }) {
         />
       ))}
     </div>
-  )
-}
-
-const IN_PRESETS: { id: PresetId; label: string; title: string }[] = [
-  { id: 'in-fade', label: 'Плавно', title: 'Проявляется из прозрачности' },
-  { id: 'in-rise', label: 'Снизу', title: 'Проявляется и поднимается' },
-  { id: 'in-pop', label: 'Пружина', title: 'Вырастает с лёгким отскоком' },
-]
-const MOVE_PRESETS: { id: PresetId; label: string; title: string }[] = [
-  { id: 'move-left', label: '← Влево', title: 'Проезжает справа налево за всё время клипа' },
-  { id: 'move-right', label: 'Вправо →', title: 'Проезжает слева направо за всё время клипа' },
-]
-
-/** Пресеты — одноразовые действия: расставляют ключевые кадры, дальше это обычная анимация на ключах. */
-function AnimationFields({ l }: { l: Clip }) {
-  const [dur, setDur] = useState(0.4)
-  const [travel, setTravel] = useState(0.6)
-  const opts = { dur, travel }
-  const Row = ({ items }: { items: { id: PresetId; label: string; title: string }[] }) => (
-    <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${items.length}, 1fr)` }}>
-      {items.map((p) => (
-        <Button key={p.id} className="!px-1 !py-1.5 !text-[11px]" title={`${p.title}. Ставит ключевые кадры`} onClick={() => applyPreset(l.id, p.id, opts)}>
-          {p.label}
-        </Button>
-      ))}
-    </div>
-  )
-  return (
-    <>
-      <div className="flex items-center justify-between text-[12px]">
-        <span className="text-fg/90">Длительность</span>
-        <NumberField value={dur} step={0.01} digits={2} unit=" с" min={0.05} max={10} onChange={setDur} title="Сколько длится появление и исчезновение" />
-      </div>
-      <div className="space-y-1">
-        <span className="text-[12px] text-fg/90">Появление</span>
-        <Row items={IN_PRESETS} />
-      </div>
-      <div className="space-y-1">
-        <span className="text-[12px] text-fg/90">Исчезновение</span>
-        <Row items={[{ id: 'out-fade', label: 'Плавно', title: 'Плавно растворяется к концу клипа' }]} />
-      </div>
-      <div className="space-y-1">
-        <div className="flex items-center justify-between text-[12px]">
-          <span className="text-fg/90">Движение</span>
-          <span className="flex items-center gap-1 text-[11px] text-dim">
-            путь
-            <NumberField value={travel} step={0.01} mul={100} digits={0} unit="%" min={0.05} max={4} onChange={setTravel} title="Длина пути в ширинах холста" />
-          </span>
-        </div>
-        <Row items={MOVE_PRESETS} />
-      </div>
-      <p className="text-[10.5px] leading-snug text-dim">Кнопки ставят ключи на таймлайне — дальше их можно двигать и менять, как любые другие.</p>
-    </>
   )
 }
 

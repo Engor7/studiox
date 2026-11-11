@@ -75,9 +75,9 @@ function compensate(c: Clip, D: Mat4, t: number): Clip {
 function withParent(clips: Clip[], c: Clip, parent: string | null, track: string, t: number): Clip {
   if (c.link) return { ...c, parent, track }
   const f = fps()
-  const oldP = parentMat4(clips, c, t, f)
+  const oldP = parentMat4(clips, c, t, f, st().project)
   const np = parent ? clips.find((x) => x.id === parent) : undefined
-  const newP = np ? worldMat4(clips, np, t, f) : IDENT4
+  const newP = np ? worldMat4(clips, np, t, f, st().project) : IDENT4
   const inv = invMat4(newP)
   const out = inv ? compensate(c, mulMat4(inv, oldP), t) : c
   return { ...out, parent, track }
@@ -159,7 +159,7 @@ export function addNull() {
   const c = newNullClip(s.project, 0, { name: nullName(s.clips), duration: Math.max(1 / fps(), projectDuration(s.clips) || 5) })
   const selected = s.clips.find((x) => x.id === s.selection.at(-1))
   const parent = selected?.parent ? s.clips.find((x) => x.id === selected.parent) : undefined
-  const inv = parent ? invMat4(worldMat4(s.clips, parent, s.time, fps())) : null
+  const inv = parent ? invMat4(worldMat4(s.clips, parent, s.time, fps(), st().project)) : null
   if (inv) c.props.position = { v: applyMat4(inv, s.project.width / 2, s.project.height / 2, 0), keys: [] }
   s.addClip(c)
   return c.id
@@ -172,9 +172,9 @@ export function relinkClips(clips: Clip[], ids: string[], target: string | null,
   if (target && !p) return clips
   return clips.map((c) => {
     if (!set.has(c.id) || c.link === target || !canLink(clips, c, p ?? null)) return c
-    const oldP = parentMat4(clips, c, t, fps())
+    const oldP = parentMat4(clips, c, t, fps(), st().project)
     const next = { ...c, link: target }
-    const inv = invMat4(parentMat4(clips, next, t, fps()))
+    const inv = invMat4(parentMat4(clips, next, t, fps(), st().project))
     return inv ? compensate(next, mulMat4(inv, oldP), t) : next
   })
 }
@@ -203,8 +203,8 @@ export function detachRemoved(clips: Clip[], removed: Set<string>, t: number): C
     const pm = p ? resolve(p).world : IDENT4
     const before = old.get(c.id)!
     const inv = c.link !== before.link ? invMat4(pm) : null
-    const clip = inv ? compensate(c, mulMat4(inv, parentMat4(clips, before, t, fps())), t) : c
-    const result = { clip, world: canTransform(clip) ? mulMat4(pm, localMat4(evalTransform(clip, t, fps()))) : IDENT4 }
+    const clip = inv ? compensate(c, mulMat4(inv, parentMat4(clips, before, t, fps(), st().project)), t) : c
+    const result = { clip, world: canTransform(clip) ? mulMat4(pm, localMat4(evalTransform(clip, t, fps(), st().project))) : IDENT4 }
     solved.set(c.id, result)
     return result
   }
@@ -257,7 +257,7 @@ function contentCenter(clips: Clip[], list: Clip[], parent: string | null, t: nu
   const lo: Vec3 = [Infinity, Infinity, Infinity]
   const hi: Vec3 = [-Infinity, -Infinity, -Infinity]
   const np = parent ? clips.find((x) => x.id === parent) : undefined
-  const inv = (np && invMat4(worldMat4(clips, np, t, f))) || IDENT4
+  const inv = (np && invMat4(worldMat4(clips, np, t, f, st().project))) || IDENT4
   const add = (m: Mat4, x: number, y: number) => {
     const w = applyMat4(m, x, y, 0)
     const l = applyMat4(inv, w[0], w[1], w[2])
@@ -275,13 +275,13 @@ function contentCenter(clips: Clip[], list: Clip[], parent: string | null, t: nu
     if (!sz) {
       if (canTransform(c)) {
         const v = vecAt(c, 'position', t, f)
-        const w = applyMat4(parentMat4(clips, c, t, f), ...v)
+        const w = applyMat4(parentMat4(clips, c, t, f, st().project), ...v)
         const l = applyMat4(inv, ...w)
         for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], l[i]); hi[i] = Math.max(hi[i], l[i]) }
       }
       return
     }
-    const m = worldMat4(clips, c, t, f)
+    const m = worldMat4(clips, c, t, f, st().project)
     add(m, -sz.w / 2, -sz.h / 2)
     add(m, sz.w / 2, -sz.h / 2)
     add(m, sz.w / 2, sz.h / 2)

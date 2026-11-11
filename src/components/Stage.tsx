@@ -1,3 +1,4 @@
+import { previewAnimation } from '../lib/animationPreview'
 import { useEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
 import { Film, Upload } from 'lucide-react'
 import { FrameRenderer, type ViewInfo } from '../render/FrameRenderer'
@@ -199,7 +200,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       lastAt = at
       const b = comp.render({
         project: s.project,
-        clips: previewClips(s.clips, s.fxPreview),
+        clips: previewAnimation(previewClips(s.clips, s.fxPreview), s.animPreview, renderTime(s.time, s.project.fps || 30), s.project),
         assets: s.assets,
         subjects: s.subjects,
         // Показываем кадры проекта, как в экспорте
@@ -235,6 +236,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       if (
         s.clips !== prev.clips ||
         s.fxPreview !== prev.fxPreview ||
+        s.animPreview !== prev.animPreview ||
         s.assets !== prev.assets ||
         s.subjects !== prev.subjects ||
         s.project !== prev.project ||
@@ -380,7 +382,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       const c = s.clips.find((x) => x.id === id)
       if (!c || !c.props.position || effectiveLocked(s.clips, c) || transformAncestors(s.clips, c).some((a) => set.has(a.id))) continue
       const o = current<Vec3>(c, 'position')
-      const pm = parentMat4(s.clips, c, s.time, f)
+      const pm = parentMat4(s.clips, c, s.time, f, s.project)
       const inv = invMat4(pm)
       if (!inv) continue
       out.push({ id, w3: applyMat4(pm, o[0], o[1], o[2]), inv })
@@ -532,7 +534,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     const l0 = frame && fromStage(frame, view, q.x, q.y)
     if (!clip || !frame || !l0) return
     const t = renderTime(s.time, s.project.fps || 30)
-    const axes = localMat4(evalTransform(clip, t, s.project.fps || 30))
+    const axes = localMat4(evalTransform(clip, t, s.project.fps || 30, s.project))
     drag.current = { kind: 'size', id, frame, view, s0: current(clip, 'size'), p0: current(clip, 'position'), axes, sx, sy, l0 }
     e.currentTarget.setPointerCapture(e.pointerId)
   }

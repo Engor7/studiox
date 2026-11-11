@@ -142,7 +142,7 @@ export function MotionOverlay({
     const q = toProject(e)
     // ⌥ — только эта ручка; разорванные ручки и так независимы
     const linked = !e.altKey && handlesLinked(c.props.position.keys, h.i)
-    drag.current = { kind: 'handle', base: s.clips, clipId: h.clipId, i: h.i, side: h.side, linked, w0: handleWorld(s.clips, c, h.i, h.side, fps), sx: q.x, sy: q.y }
+    drag.current = { kind: 'handle', base: s.clips, clipId: h.clipId, i: h.i, side: h.side, linked, w0: handleWorld(s.clips, c, h.i, h.side, fps, useEditor.getState().project), sx: q.x, sy: q.y }
   }
 
   /** Как точка мира едет за указателем: в плоскости экрана на своей глубине. */
@@ -208,11 +208,11 @@ export function MotionOverlay({
         if (Math.abs(dx) > Math.abs(dy)) dy = 0
         else dx = 0
       }
-      useEditor.setState({ clips: shiftPathKeys(d.base, d.ids, follow(d.sx, d.sy, d.sx + dx, d.sy + dy), fps) })
+      useEditor.setState({ clips: shiftPathKeys(d.base, d.ids, follow(d.sx, d.sy, d.sx + dx, d.sy + dy), fps, useEditor.getState().project) })
       return
     }
     const w = follow(d.sx, d.sy, q.x, q.y)(d.w0)
-    useEditor.setState({ clips: movePathHandle(d.base, d.clipId, d.i, d.side, w, d.linked && !e.altKey, fps) })
+    useEditor.setState({ clips: movePathHandle(d.base, d.clipId, d.i, d.side, w, d.linked && !e.altKey, fps, useEditor.getState().project) })
   }
 
   const onUp = (e: RPointerEvent<SVGSVGElement>) => {

@@ -209,6 +209,8 @@ const common: Omit<ClipCommon, 'id' | 'name' | 'start' | 'duration' | 'props'> =
   link: null,
   color: '',
   animIn: 0,
+  enter: null,
+  exit: null,
   hidden: false,
   locked: false,
   material: { receivesLight: true, castsShadow: true, receivesShadow: true },

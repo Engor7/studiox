@@ -63,7 +63,8 @@ export function retimeClip<C extends Clip>(c: C, from: number, to: number, span:
     if (props === c.props) props = { ...c.props }
     props[path] = { ...p, keys: keysOnGrid(p.keys, at) }
   }
-  const out = { ...c, start: a / to, duration: (b - a) / to, animIn: a - zero2, props }
+  const animations = Object.fromEntries((['enter', 'exit'] as const).map((edge) => [edge, c[edge] ? { ...c[edge], frames: c[edge].frames > 0 ? Math.max(1, Math.round(c[edge].frames * to / from)) : 0 } : null]))
+  const out = { ...c, ...animations, start: a / to, duration: (b - a) / to, animIn: a - zero2, props }
   if (hasSource(c) && hasSource(out)) {
     // Начало сдвинулось на сетку: исходник сдвигается на столько же, иначе картинка и звук разъедутся с ключами и соседями
     out.srcIn = Math.max(0, c.srcIn + clean(a / to - c.start))

@@ -2,6 +2,9 @@
 import { useEffect, useRef, useSyncExternalStore, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
 import { AudioLines, Contrast, FolderOpen, Lightbulb, Lock, Scissors, Square, VolumeX } from 'lucide-react'
 import { useEditor } from '../../store/editor'
+import { animFrames, canAnimate, type AnimEdge } from '../../lib/enterExit'
+import { setAnimation } from '../../lib/animationActions'
+import { checkpoint } from '../../lib/history'
 import { adjustLabel } from '../../lib/adjustScope'
 import { isDynamic } from '../../lib/behaviors'
 import { numAt, clampToWindow, evalProp, visibleKeys } from '../../lib/anim'
@@ -96,6 +99,13 @@ export function ClipBlock({
   onTip: (text: string | null, x: number, y: number) => void
 }) {
   const color = KIND_COLOR[c.kind]
+  const lengths = animFrames(c, fps)
+  const edgePositions = [Math.max(15, Math.min(width - 15, lengths[0] * pps / fps)), Math.max(15, Math.min(width - 15, width - lengths[1] * pps / fps))]
+  if (c.enter && c.exit && edgePositions[1] - edgePositions[0] < 12) {
+    const middle = Math.max(21, Math.min(width - 21, (edgePositions[0] + edgePositions[1]) / 2))
+    edgePositions[0] = middle - 6
+    edgePositions[1] = middle + 6
+  }
   const scope = useEditor((s) => c.kind === 'adjust' && c.scope !== 'all' ? adjustLabel(s.clips, c) : null)
   const applied = canCut(c) && c.cutout?.applied
   const locked = c.locked
@@ -162,6 +172,8 @@ export function ClipBlock({
         )}
         {showDur && <span className={cx('font-mono text-[9.5px]', media ? 'rounded-[4px] bg-black/75 px-1 leading-[15px] text-fg/70' : 'text-fg/45')}>{formatTC(c.duration, fps)}</span>}
       </div>
+      {canAnimate(c) && (['enter', 'exit'] as const).map((edge, i) => c[edge] && <div key={edge} data-anim-zone={edge} className="pointer-events-none absolute inset-y-0 z-[2] border-accent/45 bg-accent/10" style={{ [edge === 'enter' ? 'left' : 'right']: 0, width: lengths[i] * pps / fps, borderRightWidth: edge === 'enter' ? 1 : 0, borderLeftWidth: edge === 'exit' ? 1 : 0 }} />)}
+      {!blade && !locked && canAnimate(c) && width >= 44 && (['enter', 'exit'] as const).map((edge, i) => c[edge] && <AnimationHandle key={edge} c={c} edge={edge} frames={lengths[i]} pps={pps} fps={fps} offset={edgePositions[i]} onTip={onTip} />)}
       {status?.busy && <div className="shimmer pointer-events-none absolute inset-0 z-[2]" />}
       {hiddenSpan && hiddenSpan.left > 0 && <div className="pointer-events-none absolute inset-y-0 left-0 z-[3] bg-black/60" style={{ width: hiddenSpan.left }} title="За окном папки: не видно" />}
       {hiddenSpan && hiddenSpan.right > 0 && <div className="pointer-events-none absolute inset-y-0 right-0 z-[3] bg-black/60" style={{ width: hiddenSpan.right }} title="За окном папки: не видно" />}
@@ -201,6 +213,29 @@ export function ClipBlock({
       )}
     </div>
   )
+}
+
+/** Верхняя ручка не пересекает боковой захват обрезки даже при вписанном таймлайне. */
+function AnimationHandle({ c, edge, frames, pps, fps, offset, onTip }: { c: Clip; edge: AnimEdge; frames: number; pps: number; fps: number; offset: number; onTip: (text: string | null, x: number, y: number) => void }) {
+  const drag = useRef<{ x: number; frames: number } | null>(null)
+  const tip = (n: number, x: number, y: number) => onTip(`${edge === 'enter' ? 'Появление' : 'Исчезновение'} · ${n} кадр. · ${(n / fps).toFixed(2)} с`, x, y)
+  const end = () => { drag.current = null; onTip(null, 0, 0); checkpoint() }
+  return <div data-anim-handle={edge} role="slider" aria-label={edge === 'enter' ? 'Длительность появления' : 'Длительность исчезновения'} aria-valuenow={frames} aria-valuemin={0} aria-valuemax={Math.max(0, Math.round(c.duration * fps) - 1)}
+    className="absolute top-0 z-[5] flex h-3 w-3 -translate-x-1/2 cursor-ew-resize touch-none items-start justify-center text-accent hover:text-fg"
+    style={{ left: offset }} title="Потяни — изменить длительность анимации"
+    onPointerDown={e => { if (e.button !== 0) return; e.stopPropagation(); checkpoint(); useEditor.getState().select(c.id); drag.current = { x: e.clientX, frames }; e.currentTarget.setPointerCapture(e.pointerId); tip(frames, e.clientX, e.clientY) }}
+    onPointerMove={e => {
+      if (!drag.current) return
+      e.stopPropagation()
+      const a = useEditor.getState().clips.find(x => x.id === c.id)?.[edge]
+      if (!a) return
+      const n = Math.max(1, drag.current.frames + Math.round((e.clientX - drag.current.x) * fps / pps) * (edge === 'enter' ? 1 : -1))
+      setAnimation(c.id, edge, { ...a, frames: n })
+      const current = useEditor.getState().clips.find(x => x.id === c.id)!
+      tip(animFrames(current, fps)[edge === 'enter' ? 0 : 1], e.clientX, e.clientY)
+    }} onPointerUp={end} onPointerCancel={end} onDoubleClick={e => e.stopPropagation()}>
+    <svg width="10" height="9" viewBox="0 0 10 9" className="drop-shadow"><path d="M1 0H9V4L5 8L1 4Z" fill="currentColor" /></svg>
+  </div>
 }
 
 /** Кадры и волна звука внутри клипа — на холсте, только видимая часть [x0, x1) (px от начала клипа). */

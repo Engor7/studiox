@@ -1,3 +1,4 @@
+import type { AnimationPreview } from '../lib/animationPreview'
 import { create } from 'zustand'
 import type { ExportProgress, ExportResult } from '../lib/exporter'
 import { createJSONStorage, persist } from 'zustand/middleware'
@@ -121,6 +122,7 @@ interface EditorState {
   /** Свои кривые: хранятся между запусками */
   easePresets: EasePreset[]
   /** Просмотр значения при наведении: только холст, в проект и отмену не попадает */
+  animPreview: AnimationPreview | null
   fxPreview: FxPreview | null
   /** Эффект, который правится на холсте: только интерфейс */
   fxEdit: { clipId: string; effectId: string } | null
@@ -236,6 +238,7 @@ export const useEditor = create<EditorState>()(
       graphMode: 'value',
       graphFocus: null,
       easePresets: [],
+      animPreview: null,
       fxPreview: null,
       fxEdit: null,
       maskSel: null,

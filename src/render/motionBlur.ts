@@ -1,6 +1,7 @@
 /// Размытие в движении: что нужно шейдеру слоя. Движение считается чистыми функциями на долях кадра, копии слоя не накапливаются:
 /// в каждом пикселе идёт интеграл по пути (обратные гомографии на ключевых долях окна), число сэмплов — от длины пути в этом пикселе.
 /// Окно из двух частей: размытие — сам объект, равные веса вокруг кадра; след — хвост позади него, вес падает с возрастом. Итог: объект поверх следа.
+import { animAt, animFrames } from '../lib/enterExit'
 import { behaviorBreaks, hasBehaviors } from '../lib/behaviors'
 import { keyTime, numAt, lfAt } from '../lib/anim'
 import { clipEnd } from '../lib/project'
@@ -143,7 +144,7 @@ interface Rect {
 
 /** Плоскость (u, v, 1) → (X, Y, W) пикселей вывода через камеру, строки сверху вниз. */
 function planeH(clips: Clip[], c: Clip, t: number, fps: number, pose: CamPose, r: Rect, size: { width: number; height: number }, W: number, H: number): { h: Mat3; depth: Vec3; world: Vec3[] } {
-  const m = worldMat4(clips, c, t, fps)
+  const m = worldMat4(clips, c, t, fps, size)
   const sx = r.x1 - r.x0
   const sy = r.y1 - r.y0
   const A: Vec3 = [m[0] * sx, m[1] * sx, m[2] * sx]
@@ -192,7 +193,7 @@ export function blurPlan(a: { clips: Clip[]; clip: Clip; project: Project; W: nu
   const span = exposure(clips, clip, project, t)
   if (!span) return null
   const pose = framePose(project)
-  const stateAt = (ti: number) => ({ ...planeH(clips, clip, ti, fps, pose, rect, project, W, H), op: Math.min(1, Math.max(0, numAt(clip, 'opacity', ti, fps, 1))) })
+  const stateAt = (ti: number) => ({ ...planeH(clips, clip, ti, fps, pose, rect, project, W, H), op: Math.min(1, Math.max(0, numAt(clip, 'opacity', ti, fps, 1))) * animAt(clip, ti, fps).opacity })
   type State = ReturnType<typeof stateAt>
   const cornersOf = (s: State): Corners =>
     CORNERS.map(([u, v]) => {
@@ -222,8 +223,13 @@ export function blurPlan(a: { clips: Clip[]; clip: Clip; project: Project; W: nu
   if (moved < 0.25 && opSame) return null
   // Целиком за камерой — нечего считать
   if (corners.every((row) => row.every((q) => q.w <= 1e-3))) return null
-  const segB = behind ? BLUR_SEGS : segmentsFor(blurCorners, 0.5)
-  const segT = !trailStates.length ? 0 : behind ? TRAIL_SEGS : segmentsFor(trailCorners, 1)
+  const animated = [clip, ...transformAncestors(clips, clip)].some((c) => {
+    const [a, b] = animFrames(c, fps)
+    const inWindow = (lo: number, hi: number) => span.to >= lo && span.from <= hi
+    return (a > 0 && inWindow(c.start, c.start + a / fps)) || (b > 0 && inWindow(clipEnd(c) - (b + 1) / fps, clipEnd(c)))
+  })
+  const segB = behind || animated ? BLUR_SEGS : segmentsFor(blurCorners, 0.5)
+  const segT = !trailStates.length ? 0 : behind || animated ? TRAIL_SEGS : segmentsFor(trailCorners, 1)
   const picked: State[] = []
   for (let i = 0; i < segT; i++) picked.push(trailStates[Math.round((i * TRAIL_SEGS) / segT)])
   for (let i = 0; i <= segB; i++) picked.push(blurStates[Math.round((i * BLUR_SEGS) / segB)])

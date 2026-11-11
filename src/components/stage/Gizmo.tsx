@@ -2,13 +2,14 @@
 /// Размеры в экранных пикселях; правка через writeProp сохраняет ключи и один шаг отмены на весь жест.
 import { useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { useEditor } from '../../store/editor'
+import { animAt } from '../../lib/enterExit'
 import { vecAt } from '../../lib/anim'
 import { writeProp } from '../../lib/keys'
 import { formatNumber } from '../../lib/props'
 import { rayAt, rayLine, rayPlane, toScreen, v3, worldPerPixel, type CamPose } from '../../lib/space'
 import type { StagePass } from './MotionOverlay'
 import { renderTime } from '../../lib/timecode'
-import { applyDir, applyMat4, eulerOf, invMat4, parentMat4, rotation3, type Mat4 } from '../../lib/transform'
+import { applyDir, applyMat4, eulerOf, evalTransform, invMat4, parentMat4, rotation3, type Mat4 } from '../../lib/transform'
 import { effectiveLocked } from '../../lib/tree'
 import type { Clip, Vec3 } from '../../lib/types'
 
@@ -36,6 +37,8 @@ interface Drag {
   rings: Vec3[]
   pinv: Mat4
   rot: Vec3
+  offset: Vec3
+  turn: number
   radius: number
   t0: number
   last?: Vec3
@@ -80,7 +83,8 @@ export function Gizmo({ camera, quad, pose, k, unit, size, toProject, pass }: { 
   const clips = useEditor((s) => s.clips)
   const selection = useEditor((s) => s.selection)
   const time = useEditor((s) => s.time)
-  const fps = useEditor((s) => s.project.fps) || 30
+  const project = useEditor((s) => s.project)
+  const fps = project.fps || 30
   const space = useEditor((s) => s.gizmoSpace)
   const drag = useRef<Drag | null>(null)
   const [hot, setHot] = useState<string | null>(null)
@@ -89,11 +93,13 @@ export function Gizmo({ camera, quad, pose, k, unit, size, toProject, pass }: { 
   if (!c?.props.position || effectiveLocked(clips, c)) return null
   if (c.kind === 'light' && (camera || c.lightType === 'ambient')) return null
   const t = renderTime(time, fps)
-  const pm = parentMat4(clips, c, t, fps)
-  const pos = vecAt(c, 'position', t, fps)
+  const pm = parentMat4(clips, c, t, fps, project)
+  const appearance = animAt(c, t, fps)
+  const evaluated = c.kind === 'light' ? null : evalTransform(c, t, fps, project)
+  const pos = evaluated?.position ?? vecAt(c, 'position', t, fps)
   const w0 = applyMat4(pm, pos[0], pos[1], pos[2])
   const hasRot = c.kind !== 'light'
-  const rot = vecAt(c, 'rotation', t, fps)
+  const rot: Vec3 = evaluated ? [evaluated.rotX, evaluated.rotY, evaluated.rotZ] : vecAt(c, 'rotation', t, fps)
   const dirOf = (v: Vec3 | number[]): Vec3 => v3.norm(applyDir(pm, v[0], v[1], v[2]))
   const r = rotation3(rot[0], rot[1], rot[2])
   const local = space === 'local' && hasRot
@@ -137,7 +143,7 @@ export function Gizmo({ camera, quad, pose, k, unit, size, toProject, pass }: { 
     e.currentTarget.setPointerCapture(e.pointerId)
     const q = toProject(e)
     const ray = rayAt(pose, q.x, q.y, size)
-    const d: Drag = { h, w0, axes, rings, pinv, rot, radius, origin: o, t0: 0, angle: 0, wpp, away: 1, sx: q.x, sy: q.y }
+    const d: Drag = { h, w0, axes, rings, pinv, rot, offset: [appearance.x * project.width, appearance.y * project.height, 0], turn: appearance.rotate, radius, origin: o, t0: 0, angle: 0, wpp, away: 1, sx: q.x, sy: q.y }
     if (h.kind === 'move') {
       if (camera) {
         const a = screenDir(axes[h.axis])
@@ -165,7 +171,7 @@ export function Gizmo({ camera, quad, pose, k, unit, size, toProject, pass }: { 
       }
     }
     drag.current = d
-    feedback(e, h, h.kind === 'rotate' ? rot[h.axis] : pos[h.axis])
+    feedback(e, h, h.kind === 'rotate' ? rot[h.axis] - (h.axis === 2 ? d.turn : 0) : pos[h.axis] - d.offset[h.axis])
   }
 
   const move = (e: RPointerEvent<SVGSVGElement>) => {
@@ -176,7 +182,7 @@ export function Gizmo({ camera, quad, pose, k, unit, size, toProject, pass }: { 
     const writePos = (w: Vec3) => {
       const s = toScreen(pose, w, size)
       if (s.depth < pose.zoom * 0.02 || s.depth > pose.zoom * 200) return
-      const next = applyMat4(d.pinv, w[0], w[1], w[2])
+      const next = v3.sub(applyMat4(d.pinv, w[0], w[1], w[2]), d.offset)
       writeProp(c.id, 'position', next)
       feedback(e, d.h, next[d.h.axis])
     }
@@ -212,6 +218,7 @@ export function Gizmo({ camera, quad, pose, k, unit, size, toProject, pass }: { 
         const e3 = eulerOf(mul3(axisAngle(a, angle), rotation3(...d.rot)))
         next = [nearAngle(e3[0], d.rot[0]), nearAngle(e3[1], d.rot[1]), nearAngle(e3[2], d.rot[2])]
       }
+      next[2] -= d.turn
       writeProp(c.id, 'rotation', next)
       feedback(e, d.h, next[d.h.axis])
     }

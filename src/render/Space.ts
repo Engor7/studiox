@@ -431,7 +431,7 @@ export class SpaceRenderer {
         light.shadow.autoUpdate = on && wantShadow
       }
       if (!on || c.lightType === 'ambient') continue
-      const pm = parentMat4(ctx.clips, c, ctx.time, fps)
+      const pm = parentMat4(ctx.clips, c, ctx.time, fps, ctx.project)
       const pos = vecAt(c, 'position', ctx.time, fps)
       const eye = applyMat4(pm, pos[0], pos[1], pos[2])
       light.position.set(eye[0], eye[1], eye[2])

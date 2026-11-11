@@ -33,7 +33,7 @@ function scenePoints(): Vec3[] {
   for (const c of s.clips) {
     if (!c.props.position) continue
     const p = vecAt(c, 'position', t, f)
-    out.push(applyMat4(parentMat4(s.clips, c, t, f), p[0], p[1], p[2]))
+    out.push(applyMat4(parentMat4(s.clips, c, t, f, s.project), p[0], p[1], p[2]))
   }
   return out
 }
@@ -89,7 +89,7 @@ export function fitSelected() {
     const c = s.clips.find((x) => x.id === id)
     if (!c?.props.position) continue
     const p = vecAt(c, 'position', t, f)
-    pts.push(applyMat4(parentMat4(s.clips, c, t, f), p[0], p[1], p[2]))
+    pts.push(applyMat4(parentMat4(s.clips, c, t, f, s.project), p[0], p[1], p[2]))
   }
   if (!pts.length) {
     const free = s.space.mode === 'free'

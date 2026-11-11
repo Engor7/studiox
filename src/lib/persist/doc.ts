@@ -1,5 +1,7 @@
 /// Документ проекта: то, что пишется на диск, и обратно. Снимок — только ссылки на неизменяемое состояние, поэтому дешёвый.
 /// Всё, что читается из документа, идёт через revive*: старый проект открывается, даже если полей тогда ещё не было.
+import { canAnimate, makeAnim } from '../enterExit'
+import { EASE_FNS } from '../ease'
 import { canCut, clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId } from '../project'
 import { isPathValue } from '../bezier'
 import { allMasks, defsOfKind, defValue, effectDefs, maskDefs, type PropDef } from '../props'
@@ -184,6 +186,15 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   if (hasAsset(kind) && typeof raw.assetId !== 'string') return null
   const base = clipDefaults(kind)
   const clip = { ...base, ...raw, material: { ...base.material, ...(isObj(raw.material) ? raw.material : null) } } as Clip
+  for (const edge of ['enter', 'exit'] as const) {
+    const a = clip[edge]
+    if (!canAnimate(clip) || !isObj(a) || !isObj(a.from)) { clip[edge] = null; continue }
+    const base = makeAnim(typeof a.preset === 'string' ? a.preset : 'fade')
+    const e = a.ease
+    const validEase = isObj(e) && (e.kind === 'linear' || e.kind === 'hold' || (e.kind === 'fn' && Object.hasOwn(EASE_FNS, e.fn)) || (e.kind === 'bezier' && (['x1', 'y1', 'x2', 'y2'] as const).every(k => Number.isFinite(e[k]))))
+    clip[edge] = { ...base, frames: Math.max(0, Math.round(num(a.frames, 12))), ease: validEase ? e : base.ease,
+      from: Object.fromEntries(Object.entries(base.from).map(([k, v]) => [k, num(a.from[k as keyof typeof base.from], v)])) as typeof base.from }
+  }
   clip.effects = Array.isArray(clip.effects) ? clip.effects.map(reviveEffect) : []
   clip.fxTarget = clip.fxTarget === 'back' ? 'back' : 'self'
   clip.masks = reviveMasks(clip.masks)

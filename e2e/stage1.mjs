@@ -562,13 +562,15 @@ ok(text.props.opacity.keys.map((k) => k.f).join() === '10,33,40', 'склейк�
 section('Монтаж не ломает анимацию: кадры совпадают попиксельно')
 await ev(({ textId, imageId, videoId }) => {
   const s = window.__editor.getState()
-  const p = window.__presets
   // Полный набор: пресеты на тексте и картинке, ключи на видео
   window.__editor.setState({ clips: s.clips.map((c) => (c.id === textId ? { ...c, duration: 4, props: { ...c.props, opacity: { v: 1, keys: [] } } } : c)) })
-  p.applyPreset(textId, 'in-rise', { dur: 0.4, travel: 0.6 })
-  p.applyPreset(textId, 'out-fade', { dur: 0.4, travel: 0.6 })
-  p.applyPreset(imageId, 'in-pop', { dur: 0.6, travel: 0.6 })
-  p.applyPreset(imageId, 'move-left', { dur: 0.4, travel: 0.5 })
+  // Эта проверка проверяет сохранение ключей при монтаже; появления от краёв проверяются в v2-09.
+  const keys = (pairs, ease = { kind: 'linear' }) => pairs.map(([f,v], i) => ({ id: window.__project.newId(`montage-${i}`), f, v, ease }))
+  const tc = window.__editor.getState().clips.find(c => c.id === textId)
+  const ic = window.__editor.getState().clips.find(c => c.id === imageId)
+  s.updateClip(textId, { props: { ...tc.props, opacity: { v: 1, keys: keys([[tc.animIn,0],[tc.animIn+12,1],[tc.animIn+107,1],[tc.animIn+119,0]]) } } })
+  const n = window.__anim.clipFrames(ic,30), a = ic.animIn, pos = ic.props.position.v, sc = ic.props.scale.v
+  s.updateClip(imageId, { props: { ...ic.props, scale: { v:sc, keys:keys([[a,[sc[0]*0.55,sc[1]*0.55,sc[2]]],[a+18,sc]],{kind:'fn',fn:'outBack'}) }, position: { v:pos, keys:keys([[a,[pos[0]+270,pos[1],pos[2]]],[a+n-1,[pos[0]-270,pos[1],pos[2]]]]) } } })
   const k = window.__keys
   window.__playback.seek(1 / 30)
   k.toggleAnim(videoId, 'rotation')
@@ -768,69 +770,37 @@ section('Смена формата: позиции пропорциональн�
 }
 
 // ---------------------------------------------------------------------------------------------
-section('Пресеты: значения совпадают с формулами')
+section('Появление и исчезновение: значения поверх ключей')
 {
-  await ev(() => {
-    const s = window.__editor.getState()
-    s.addText()
-  })
+  await ev(() => window.__editor.getState().addText())
   const id = (await state()).selection
   const check = await ev((id) => {
-    const P = window.__presets
-    const get = () => window.__editor.getState().clips.find((c) => c.id === id)
-    const out = {}
-    const fps = 30
-    P.applyPreset(id, 'in-rise', { dur: 0.5, travel: 0.6 })
-    let c = get()
-    const t = (f) => c.start + (f - c.animIn) / fps
-    const ease = (p) => 1 - (1 - p) ** 3
-    const y0 = c.props.position.v[1]
-    let bad = 0
-    for (let f = 0; f <= 15; f++) {
-      const p = f / 15
-      const o = window.__anim.valueAt(c, 'opacity', t(f), fps)
-      const y = window.__anim.valueAt(c, 'position', t(f), fps)[1]
-      if (Math.abs(o - ease(p)) > 1e-9) bad++
-      if (Math.abs(y - (y0 + 1920 * 0.06 * (1 - ease(p)))) > 1e-6) bad++
-    }
-    out.rise = bad
-    P.applyPreset(id, 'out-fade', { dur: 0.5, travel: 0.6 })
-    c = get()
-    const n = window.__anim.clipFrames(c, fps)
-    const sine = (p) => -(Math.cos(Math.PI * p) - 1) / 2
-    bad = 0
-    for (let f = 0; f <= 15; f++) {
-      const o = window.__anim.valueAt(c, 'opacity', t(n - 1 - 15 + f), fps)
-      if (Math.abs(o - (1 - sine(f / 15))) > 1e-9) bad++
-    }
-    out.fade = bad
-    // Первый ключ — на первом кадре, последний — на последнем видимом
-    out.first = c.props.opacity.keys[0].f === c.animIn
-    out.last = c.props.opacity.keys.at(-1).f === c.animIn + n - 1
-    P.applyPreset(id, 'in-pop', { dur: 0.6, travel: 0.6 })
-    c = get()
-    const back = (x) => 1 + 2.70158 * (x - 1) ** 3 + 1.70158 * (x - 1) ** 2
-    bad = 0
-    for (let f = 0; f <= 18; f++) {
-      const s = window.__anim.valueAt(c, 'scale', t(f), fps)[0]
-      if (Math.abs(s - (0.55 + 0.45 * back(f / 18))) > 1e-9) bad++
-    }
-    out.pop = bad
-    out.overshoot = Math.max(...Array.from({ length: 19 }, (_, f) => window.__anim.valueAt(c, 'scale', t(f), fps)[0])) > 1.001
-    P.applyPreset(id, 'move-left', { dur: 0.6, travel: 0.5 })
-    c = get()
-    const x0 = window.__anim.valueAt(c, 'position', t(0), fps)[0]
-    const x1 = window.__anim.valueAt(c, 'position', t(n - 1), fps)[0]
-    out.move = [x0, x1]
+    const P = window.__animations, S = window.__editor
+    const get = () => S.getState().clips.find(c => c.id === id)
+    const out = {}, fps = 30, project = S.getState().project
+    const at = (c,f) => window.__transform.evalTransform(c,c.start+f/fps,fps,project)
+    P.applyAnimation(id,'enter','rise',15)
+    let c=get(), bad=0, y=c.props.position.v[1]
+    for(let f=0;f<=16;f++){const p=Math.min(1,f/15), q=(1-p)**3,v=at(c,f);if(Math.abs(v.opacity-(1-q))>1e-9||Math.abs(v.position[1]-(y+project.height*0.06*q))>1e-6)bad++}
+    out.rise=bad
+    P.applyAnimation(id,'exit','fade',15)
+    c=get();bad=0
+    const n=window.__anim.clipFrames(c,fps)
+    for(let f=0;f<=15;f++){const q=(1-f/15)**3;if(Math.abs(at(c,n-1-f).opacity-(1-q))>1e-9)bad++}
+    out.fade=bad
+    out.keys=Object.values(c.props).every(p=>p.keys.length===0)
+    P.applyAnimation(id,'enter','spring',18)
+    c=get();bad=0
+    const back=x=>1+2.70158*(x-1)**3+1.70158*(x-1)**2
+    for(let f=0;f<=18;f++)if(Math.abs(at(c,f).scale[0]-(0.55+0.45*back(f/18)))>1e-9)bad++
+    out.pop=bad;out.overshoot=Array.from({length:19},(_,f)=>at(c,f).scale[0]).some(v=>v>1.001)
     return out
-  }, id)
-  ok(check.rise === 0, 'Появление «Снизу»: EaseOut Cubic, +6% высоты')
-  ok(check.fade === 0, 'Исчезновение «Плавно»: In-Out Sine')
-  ok(check.first && check.last, 'ключи на первом и последнем видимых кадрах')
-  ok(check.pop === 0 && check.overshoot, 'Появление «Пружина»: Back Out, с перелётом')
-  ok(near(check.move[0], 540 + 270, 1e-6) && near(check.move[1], 540 - 270, 1e-6), `Движение влево: ${check.move}`)
-  // Новый текст создаётся без анимации, а значит удлинение не гасит его раньше конца
-  await ev((id) => window.__edit.removeClip(id), id)
+  },id)
+  ok(check.rise===0,'Всплытие: Ease Out Cubic, +6% высоты, после окна нейтрально')
+  ok(check.fade===0,'Исчезновение: обратное появление от последнего видимого кадра')
+  ok(check.keys,'появление и исчезновение не создают ключей')
+  ok(check.pop===0&&check.overshoot,'Пружина: Back Out с перелётом')
+  await ev(id=>window.__edit.removeClip(id),id)
   await settle()
 }
 
