@@ -315,9 +315,14 @@ class Playback {
     const loop = () => {
       if (this.engine !== eng) return
       const now = this.clock(eng)
-      if (now >= this.duration) {
+      const duration = this.duration
+      if (now >= duration) {
+        if (st().loopPlayback && duration > 0) {
+          this.seek(0)
+          return
+        }
         this.pause()
-        this.seek(this.duration)
+        this.seek(duration)
         return
       }
       useEditor.setState({ time: now })
@@ -404,7 +409,7 @@ class Playback {
 
   play() {
     const s = st()
-    if (s.playing) return
+    if (s.playing || this.duration <= 0) return
     // Звуковой контекст — по жесту пользователя (нажатие Play)
     this.ensureAudio()
     let t = s.time

@@ -36,6 +36,7 @@ export function detachProject() {
     fxEdit: null,
     maskSel: null,
     time: 0,
+    loopPlayback: false,
     range: null,
     zoom: null,
     timelineScroll: init.timelineScroll,

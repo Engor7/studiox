@@ -1,6 +1,6 @@
 /// Панель инструментов таймлайна, полоса отрезка I/O, масштаб, время.
 import { useEffect, useState, type CSSProperties } from 'react'
-import { Brackets, ChartSpline, ChevronsLeftRight, Contrast, Copy, FolderPlus, FoldHorizontal, Lightbulb, Link2, Magnet, MousePointer2, Pause, Play, Plus, Redo2, Scissors, Square, SquareSplitHorizontal, StepBack, StepForward, Trash2, Type, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { Brackets, ChartSpline, ChevronsLeftRight, Contrast, Copy, FolderPlus, FoldHorizontal, Lightbulb, Link2, Magnet, MousePointer2, Pause, Play, Plus, Redo2, Repeat2, Scissors, Square, SquareSplitHorizontal, StepBack, StepForward, Trash2, Type, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { notify, useEditor } from '../../store/editor'
 import * as cuts from '../../lib/cuts'
 import { redo, undo } from '../../lib/history'
@@ -36,6 +36,7 @@ export function Toolbar({
   maxPps: number
 }) {
   const playing = useEditor((s) => s.playing)
+  const loopPlayback = useEditor((s) => s.loopPlayback)
   const tool = useEditor((s) => s.tool)
   const snapping = useEditor((s) => s.snapping)
   const motionBlur = useEditor((s) => s.project.motionBlur)
@@ -69,12 +70,18 @@ export function Toolbar({
         <IconBtn title="Кадр вперёд (→)" onClick={() => playback.step(1)}>
           <StepForward size={15} />
         </IconBtn>
+        <button type="button" data-loop-playback="" aria-label="Повтор воспроизведения" aria-pressed={loopPlayback}
+          title={loopPlayback ? 'Повтор всего ролика включён: выключить' : 'Повтор всего ролика: включить'}
+          onMouseDown={(e) => e.preventDefault()} onClick={() => useEditor.setState({ loopPlayback: !loopPlayback })}
+          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition hover:bg-raised ${loopPlayback ? 'bg-accent/10 text-accent' : 'text-muted hover:text-fg'}`}>
+          <Repeat2 size={15} />
+        </button>
       </div>
       <TimeReadout duration={duration} />
 
       <div className="mx-1 h-5 w-px bg-line" />
       <div className="flex items-center rounded-lg bg-bg p-0.5 ring-1 ring-line">
-        <ToolBtn active={tool === 'select'} title="Выделение (V): двигать, обрезать за края, ⌥ + перетащить — копия" onClick={() => useEditor.setState({ tool: 'select' })}>
+        <ToolBtn active={tool === 'select'} title="Выделение: двигать, обрезать за края, ⌥ + перетащить — копия · V — плейхед в начало" onClick={() => useEditor.setState({ tool: 'select' })}>
           <MousePointer2 size={14} />
         </ToolBtn>
         <ToolBtn active={tool === 'blade'} title="Лезвие (B): клик по клипу — разрезать в этом месте, с Shift — все слои" onClick={() => useEditor.setState({ tool: tool === 'blade' ? 'select' : 'blade' })}>

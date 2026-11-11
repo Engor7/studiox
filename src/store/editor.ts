@@ -142,6 +142,8 @@ interface EditorState {
   stageHand: boolean
   time: number
   playing: boolean
+  /** Повтор всего ролика при просмотре */
+  loopPlayback: boolean
   importing: boolean
   importError: string | null
 
@@ -246,6 +248,7 @@ export const useEditor = create<EditorState>()(
       stageHand: false,
       time: 0,
       playing: false,
+      loopPlayback: false,
       importing: false,
       importError: null,
       subjects: [],

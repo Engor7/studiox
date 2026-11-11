@@ -358,6 +358,7 @@ async function restore(raw: Record<string, unknown>, folder: FileSystemDirectory
     labelWidth: ui.labelWidth,
     range: ui.range,
     snapping: ui.snapping,
+    loopPlayback: ui.loopPlayback,
     previewQuality: ui.previewQuality,
     gizmoSpace: ui.gizmoSpace,
     showGuides: ui.showGuides,
@@ -375,7 +376,7 @@ async function restore(raw: Record<string, unknown>, folder: FileSystemDirectory
   return { keepMedia: new Set(metas.map((m) => m.id)), keepSubjects: new Set(doc.subjects.map((s) => s.id)), toCopy }
 }
 
-const WATCH = ['projectName', 'unsaved', 'project', 'clips', 'subjects', 'assets', 'selection', 'keySelection', 'rowView', 'sectionOpen', 'zoom', 'timelineScroll', 'stageView', 'space', 'graphOpen', 'graphMode', 'graphFocus', 'labelWidth', 'range', 'snapping', 'gizmoSpace', 'showGuides', 'previewQuality'] as const
+const WATCH = ['projectName', 'unsaved', 'project', 'clips', 'subjects', 'assets', 'selection', 'keySelection', 'rowView', 'sectionOpen', 'zoom', 'timelineScroll', 'stageView', 'space', 'graphOpen', 'graphMode', 'graphFocus', 'labelWidth', 'range', 'snapping', 'loopPlayback', 'gizmoSpace', 'showGuides', 'previewQuality'] as const
 
 function watch() {
   useEditor.subscribe((s, p) => {
