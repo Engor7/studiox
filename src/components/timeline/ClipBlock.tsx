@@ -172,7 +172,7 @@ export function ClipBlock({
         )}
         {showDur && <span className={cx('font-mono text-[9.5px]', media ? 'rounded-[4px] bg-black/75 px-1 leading-[15px] text-fg/70' : 'text-fg/45')}>{formatTC(c.duration, fps)}</span>}
       </div>
-      {canAnimate(c) && (['enter', 'exit'] as const).map((edge, i) => c[edge] && <div key={edge} data-anim-zone={edge} className="pointer-events-none absolute inset-y-0 z-[2] border-accent/45 bg-accent/10" style={{ [edge === 'enter' ? 'left' : 'right']: 0, width: lengths[i] * pps / fps, borderRightWidth: edge === 'enter' ? 1 : 0, borderLeftWidth: edge === 'exit' ? 1 : 0 }} />)}
+      {canAnimate(c) && (['enter', 'exit'] as const).map((edge, i) => c[edge] && <div key={edge} data-anim-zone={edge} className={cx('pointer-events-none absolute inset-y-0 z-[2]', edge === 'enter' ? 'border-green-400/60 bg-green-400/10' : 'border-red-400/60 bg-red-400/10')} style={{ [edge === 'enter' ? 'left' : 'right']: 0, width: lengths[i] * pps / fps, borderRightWidth: edge === 'enter' ? 1 : 0, borderLeftWidth: edge === 'exit' ? 1 : 0 }} />)}
       {!blade && !locked && canAnimate(c) && width >= 44 && (['enter', 'exit'] as const).map((edge, i) => c[edge] && <AnimationHandle key={edge} c={c} edge={edge} frames={lengths[i]} pps={pps} fps={fps} offset={edgePositions[i]} onTip={onTip} />)}
       {status?.busy && <div className="shimmer pointer-events-none absolute inset-0 z-[2]" />}
       {hiddenSpan && hiddenSpan.left > 0 && <div className="pointer-events-none absolute inset-y-0 left-0 z-[3] bg-black/60" style={{ width: hiddenSpan.left }} title="За окном папки: не видно" />}
