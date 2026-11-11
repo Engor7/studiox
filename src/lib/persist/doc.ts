@@ -208,6 +208,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
       unit: (['char', 'word', 'line'] as const).find(v => v === tx.unit) ?? 'char',
       order: (['start', 'end', 'center', 'random'] as const).find(v => v === tx.order) ?? 'start',
       overlap: Math.min(1, Math.max(0, num(tx.overlap, 0))), clip: tx.clip === true,
+      ...(typeof tx.pattern === 'string' && ['alternate', 'fan', 'scatter'].includes(tx.pattern) ? { pattern: tx.pattern as 'alternate' | 'fan' | 'scatter' } : {}),
     } : undefined
     clip[edge] = { preset: typeof a.preset === 'string' ? a.preset : base.preset, frames: Math.max(0, Math.round(num(a.frames, 12))), ease: validEase ? e : base.ease,
       from, ...(via.length ? { via } : {}), ...(finish ? { finish } : {}), ...(text ? { text } : {}) }

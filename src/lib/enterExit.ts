@@ -2,6 +2,7 @@
 import { evalEase } from './ease'
 import { ANIM_PRESETS, TEXT_ANIM_PRESETS } from './animationPresets'
 import type { Clip, Ease } from './types'
+import type { TextAnimGroup } from './textAnimationPresets'
 export { ANIM_PRESETS, TEXT_ANIM_PRESETS } from './animationPresets'
 
 export interface AnimFrom {
@@ -15,6 +16,7 @@ export interface TextAnim {
   order: 'start' | 'end' | 'center' | 'random'
   overlap: number
   clip: boolean
+  pattern?: 'alternate' | 'fan' | 'scatter'
 }
 export interface ClipAnim {
   preset: string
@@ -29,6 +31,7 @@ export interface AnimPreset {
   id: string; name: string; desc: string; group: 'basic' | 'soft' | 'accent' | '3d'
   from: Partial<AnimFrom>; ease?: Ease; via?: AnimVia[]; finish?: AnimFinish
   text?: TextAnim
+  textGroup?: TextAnimGroup
 }
 export type AnimEdge = 'enter' | 'exit'
 export const canAnimate = (c: Pick<Clip, 'kind'>) => ['video', 'image', 'text', 'shape', 'group'].includes(c.kind)

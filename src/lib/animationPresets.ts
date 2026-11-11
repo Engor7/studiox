@@ -49,10 +49,4 @@ export const ANIM_PRESETS: readonly AnimPreset[] = [
   { id: 'spiral-3d', name: 'Спираль 3D', group: '3d', desc: 'Пространственная спираль с изменением глубины и ракурса.', from: { opacity: 0, x: -0.35, y: -0.2, z: 0.8, rotateY: -60, rotate: -150 }, via: [{ at: 0.4, pose: { x: 0.14, y: -0.12, z: 0.4, rotateY: 30, rotate: -45 } }, { at: 0.7, pose: { x: 0.05, y: 0.08, z: 0.12, rotateY: -8, rotate: -10 } }] },
 ]
 
-export const TEXT_ANIM_PRESETS: readonly AnimPreset[] = [
-  { id: 'text-type', name: 'Печать', group: 'basic', desc: 'Буквы появляются по очереди, как при печати.', from: { opacity: 0 }, ease: { kind: 'hold' }, text: { unit: 'char', order: 'start', overlap: 0, clip: false } },
-  { id: 'text-rise', name: 'Подъём', group: 'basic', desc: 'Слова мягко поднимаются снизу.', from: { opacity: 0, y: 0.08 }, text: { unit: 'word', order: 'start', overlap: 0.55, clip: false } },
-  { id: 'text-curtain', name: 'Шторка', group: 'basic', desc: 'Строки выезжают из-под своего нижнего края.', from: { opacity: 0, y: 0.15 }, text: { unit: 'line', order: 'start', overlap: 0.4, clip: true } },
-  { id: 'text-spring', name: 'Пружина', group: 'basic', desc: 'Буквы вырастают с упругим завершением.', from: { opacity: 0, scale: 0.15 }, finish: { kind: 'spring', amount: 0.22, count: 2 }, text: { unit: 'char', order: 'start', overlap: 0.7, clip: false } },
-  { id: 'text-focus', name: 'Фокус', group: 'basic', desc: 'Буквы постепенно выходят из размытия.', from: { opacity: 0, blur: 16 }, text: { unit: 'char', order: 'start', overlap: 0.65, clip: false } },
-]
+export { TEXT_ANIM_PRESETS } from './textAnimationPresets'

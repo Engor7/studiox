@@ -48,7 +48,18 @@ export function textUnitProgress(progress: number, rank: number, count: number, 
   return Math.min(1, Math.max(0, progress * (1 + Math.max(0, count - 1) * step) - rank * step))
 }
 
-export function textUnitPose(a: ClipAnim, p: number) {
+export function textUnitPose(a: ClipAnim, p: number, index = 0, count = 1, id = '') {
+  const pattern = a.text?.pattern
+  if (pattern) {
+    const n = count > 1 ? 2 * index / (count - 1) - 1 : 0
+    const noise = (axis: string) => (hash(`${id}:${index}:${axis}`) / 0xffffffff * 2 - 1)
+    const sign = index % 2 ? -1 : 1
+    const x = pattern === 'scatter' ? noise('x') : pattern === 'fan' ? n : sign
+    const y = pattern === 'scatter' ? noise('y') : pattern === 'fan' ? 0.4 + 0.6 * Math.abs(n) : sign
+    const r = pattern === 'scatter' ? noise('rotate') : pattern === 'fan' ? n : sign
+    const pose = (v: Partial<ClipAnim['from']>) => ({ ...v, ...(v.x !== undefined ? { x: v.x * x } : {}), ...(v.y !== undefined ? { y: v.y * y } : {}), ...(v.rotate !== undefined ? { rotate: v.rotate * r } : {}) })
+    a = { ...a, from: { ...a.from, ...pose(a.from) }, via: a.via?.map(v => ({ ...v, pose: pose(v.pose) })) }
+  }
   const v = animPose(a, animProgress(a, p))
   if (a.finish && a.finish.kind !== 'none' && a.finish.amount > 0) {
     const visual = animPose(a, evalEase(a.ease, p))

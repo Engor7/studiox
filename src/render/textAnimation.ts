@@ -27,7 +27,7 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
       layouts.set(l, hit)
     }
     const layout = hit.layout, ranks = textRanks(layout.units.length, tx.order, l.id)
-    const poses = layout.units.map((_, i) => textUnitPose(a, textUnitProgress(state.progress, ranks[i], ranks.length, tx.overlap)))
+    const poses = layout.units.map((_, i) => textUnitPose(a, textUnitProgress(state.progress, ranks[i], ranks.length, tx.overlap), i, ranks.length, l.id))
     let ex = layout.ex + p.strokeW * b + 2, ey = layout.ey + p.strokeW * b + 2
     const matrices = poses.map((v, i) => {
       const u = layout.units[i], cx = u.x + u.width / 2, cy = u.y
