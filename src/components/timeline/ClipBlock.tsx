@@ -217,20 +217,35 @@ export function ClipBlock({
 
 /** Верхняя ручка не пересекает боковой захват обрезки даже при вписанном таймлайне. */
 function AnimationHandle({ c, edge, frames, pps, fps, offset, onTip }: { c: Clip; edge: AnimEdge; frames: number; pps: number; fps: number; offset: number; onTip: (text: string | null, x: number, y: number) => void }) {
-  const drag = useRef<{ x: number; frames: number } | null>(null)
+  const drag = useRef<{ x: number; frames: number; ids: string[]; moved: boolean } | null>(null)
   const tip = (n: number, x: number, y: number) => onTip(`${edge === 'enter' ? 'Появление' : 'Исчезновение'} · ${n} кадр. · ${(n / fps).toFixed(2)} с`, x, y)
   const end = () => { drag.current = null; onTip(null, 0, 0); checkpoint() }
   return <div data-anim-handle={edge} role="slider" aria-label={edge === 'enter' ? 'Длительность появления' : 'Длительность исчезновения'} aria-valuenow={frames} aria-valuemin={0} aria-valuemax={Math.max(0, Math.round(c.duration * fps) - 1)}
     className={cx('absolute top-0 z-[5] flex h-3 w-3 -translate-x-1/2 cursor-ew-resize touch-none items-start justify-center', edge === 'enter' ? 'text-green-400 hover:text-green-300' : 'text-red-400 hover:text-red-300')}
     style={{ left: offset }} title="Потяни — изменить длительность анимации"
-    onPointerDown={e => { if (e.button !== 0) return; e.stopPropagation(); checkpoint(); useEditor.getState().select(c.id); drag.current = { x: e.clientX, frames }; e.currentTarget.setPointerCapture(e.pointerId); tip(frames, e.clientX, e.clientY) }}
+    onPointerDown={e => {
+      if (e.button !== 0) return
+      e.stopPropagation()
+      checkpoint()
+      const s = useEditor.getState()
+      const ids = s.selection.includes(c.id) ? [...s.selection] : [c.id]
+      if (!s.selection.includes(c.id)) s.select(c.id)
+      drag.current = { x: e.clientX, frames, ids, moved: false }
+      e.currentTarget.setPointerCapture(e.pointerId)
+      tip(frames, e.clientX, e.clientY)
+    }}
     onPointerMove={e => {
       if (!drag.current) return
       e.stopPropagation()
-      const a = useEditor.getState().clips.find(x => x.id === c.id)?.[edge]
-      if (!a) return
-      const n = Math.max(1, drag.current.frames + Math.round((e.clientX - drag.current.x) * fps / pps) * (edge === 'enter' ? 1 : -1))
-      setAnimation(c.id, edge, { ...a, frames: n })
+      const d = drag.current
+      const delta = Math.round((e.clientX - d.x) * fps / pps) * (edge === 'enter' ? 1 : -1)
+      if (!d.moved && delta === 0) return
+      d.moved = true
+      const n = Math.max(1, d.frames + delta)
+      for (const id of d.ids) {
+        const a = useEditor.getState().clips.find(x => x.id === id)?.[edge]
+        if (a) setAnimation(id, edge, { ...a, frames: n })
+      }
       const current = useEditor.getState().clips.find(x => x.id === c.id)!
       tip(animFrames(current, fps)[edge === 'enter' ? 0 : 1], e.clientX, e.clientY)
     }} onPointerUp={end} onPointerCancel={end} onDoubleClick={e => e.stopPropagation()}>
