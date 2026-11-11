@@ -3,7 +3,8 @@ import { isDynamic } from '../../lib/behaviors'
 import { useRef, useState, type FC, type ReactNode, type PointerEvent as RPointerEvent } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import { useEditor } from '../../store/editor'
-import { setEffectData, setFxPreview } from '../../lib/effects'
+import { setFxPreview } from '../../lib/effects'
+import { patchSelectedEffectData } from '../../lib/effectSelection'
 import { writeSelectedProp } from '../../lib/selectionActions'
 import { LOOKS } from '../../lib/looks'
 import { fxPath } from '../../lib/props'
@@ -101,10 +102,10 @@ function CurvesBody({ clip, effect }: BodyProps) {
   const [ch, setCh] = useState<CurveChannel>('rgb')
   const [held, setHeld] = useState(-1)
   const locked = useLocked(clip)
-  const drag = useRef<{ base: CurvesData; pts: CurvePoint[]; index: number } | null>(null)
+  const drag = useRef<{ pts: CurvePoint[]; index: number } | null>(null)
   const pts = data[ch]
 
-  const write = (next: CurvePoint[], base = data) => setEffectData(clip.id, effect.id, { ...base, [ch]: next })
+  const write = (next: CurvePoint[]) => patchSelectedEffectData(clip.id, effect.id, { [ch]: next })
 
   /** Точка под указателем, -1 — мимо. */
   const pointAt = (r: DOMRect, px: number, py: number) => {
@@ -142,7 +143,7 @@ function CurvesBody({ clip, effect }: BodyProps) {
         write(next)
       }
     }
-    drag.current = { base: data, pts: next, index }
+    drag.current = { pts: next, index }
     setHeld(index)
     e.currentTarget.setPointerCapture(e.pointerId)
   }
@@ -158,7 +159,7 @@ function CurvesBody({ clip, effect }: BodyProps) {
     // Вынесенная за край точка убрана, пока её не вернули обратно
     if (inner && (px < -REMOVE_PX || py < -REMOVE_PX || px > r.width + REMOVE_PX || py > r.height + REMOVE_PX)) {
       setHeld(-1)
-      write(g.pts.filter((_, i) => i !== index), g.base)
+      write(g.pts.filter((_, i) => i !== index))
       return
     }
     const lo = index > 0 ? g.pts[index - 1][0] + MIN_GAP : 0
@@ -167,7 +168,7 @@ function CurvesBody({ clip, effect }: BodyProps) {
     const y = Math.min(1, Math.max(0, 1 - py / r.height))
     g.pts = g.pts.map((p, i): CurvePoint => (i === index ? [x, y] : p))
     setHeld(index)
-    write(g.pts, g.base)
+    write(g.pts)
   }
 
   const onUp = () => {
@@ -188,7 +189,7 @@ function CurvesBody({ clip, effect }: BodyProps) {
             title={`${c === 'rgb' ? 'Общая кривая' : `Кривая канала ${CURVE_NAME[c]}`} · двойной клик — сбросить`}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setCh(c)}
-            onDoubleClick={() => !locked && setEffectData(clip.id, effect.id, { ...data, [c]: [[0, 0], [1, 1]] })}
+            onDoubleClick={() => !locked && patchSelectedEffectData(clip.id, effect.id, { [c]: [[0, 0], [1, 1]] })}
             className={cx('flex h-[20px] flex-1 items-center justify-center gap-1 rounded text-[11px] select-none', ch === c ? 'bg-hover text-fg' : 'text-muted hover:text-fg')}
           >
             {CURVE_NAME[c]}

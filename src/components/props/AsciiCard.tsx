@@ -1,8 +1,9 @@
 /// ASCII: готовые виды с просмотром на холсте, сетка стилей и редкие настройки по месту.
 import { isDynamic } from '../../lib/behaviors'
 import { useEffect, type ReactNode } from 'react'
-import { applyAsciiPreset, asciiPresetIndex, asciiPreview } from '../../lib/asciiPresets'
-import { setEffectData, setFxPreview } from '../../lib/effects'
+import { asciiPresetIndex, asciiPreview } from '../../lib/asciiPresets'
+import { setFxPreview } from '../../lib/effects'
+import { applySelectedAsciiPreset, patchSelectedEffectData } from '../../lib/effectSelection'
 import { writeSelectedProp } from '../../lib/selectionActions'
 import { fxPath, shownFxDefs, type PropDef } from '../../lib/props'
 import { effectiveLocked } from '../../lib/tree'
@@ -73,7 +74,7 @@ export function AsciiCard({ clip, effect }: { clip: Clip; effect: Effect; childr
       {ASCII_PRESETS.map((p, i) => <button type="button" key={p.id} data-ascii-preset={p.id} aria-label={`Пресет: ${p.label}`} aria-pressed={current === i} disabled={locked}
         title={`${p.label} · наведи для просмотра, нажми для применения`} onMouseDown={e => e.preventDefault()}
         onMouseEnter={() => preview(i)} onMouseLeave={() => setFxPreview(null)} onFocus={() => preview(i)} onBlur={() => setFxPreview(null)}
-        onKeyDown={e => { if (e.code === 'Escape') setFxPreview(null) }} onClick={() => applyAsciiPreset(clip.id, effect.id, i)}
+        onKeyDown={e => { if (e.code === 'Escape') setFxPreview(null) }} onClick={() => applySelectedAsciiPreset(clip.id, effect.id, i)}
         className={cx('flex w-[76px] shrink-0 flex-col items-center gap-1 rounded-md p-1 transition-colors disabled:opacity-40', current === i ? 'bg-accent/15 text-fg ring-1 ring-accent/60 ring-inset' : 'text-muted hover:bg-hover hover:text-fg')}>
         <img src={`/ascii-presets/${p.id}.webp`} width={56} height={56} alt="" draggable={false} className="h-14 w-14 rounded bg-bg" />
         <span className="w-full truncate text-center text-[10px] leading-4">{p.label}</span>
@@ -90,7 +91,7 @@ export function AsciiCard({ clip, effect }: { clip: Clip; effect: Effect; childr
     <p className="mt-2 mb-1 truncate text-[10px] leading-4 text-dim" title={DESCRIPTIONS[style]}>{DESCRIPTIONS[style]}</p>
     {style === 4 && <label className="my-1 flex flex-col gap-1 text-[11px] text-muted">Свои символы · от редких к плотным
       <input data-ascii-ramp="" aria-label="Свои символы" value={reviveAscii(effect.data).ramp} disabled={locked}
-        onChange={e => setEffectData(clip.id, effect.id, reviveAscii({ ...reviveAscii(effect.data), ramp: e.target.value }))}
+        onChange={e => patchSelectedEffectData(clip.id, effect.id, { ramp: reviveAscii({ ramp: e.target.value }).ramp })}
         className="h-[26px] w-full rounded-md bg-bg px-2 font-mono text-[12px] text-fg ring-1 ring-line outline-none focus:ring-accent/60 disabled:opacity-40" />
     </label>}
     <ParamRows clip={clip} defs={defs.filter(d => !d.group)} />

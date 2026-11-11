@@ -1,7 +1,8 @@
 /// Эффекты слоя в инспекторе: стек, порядок перетаскиванием, вкл/выкл, сброс, удаление, параметры с секундомерами. Всё строится из описания эффекта.
 import { useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { ChevronDown, ChevronRight, Eye, EyeOff, GripVertical, Plus, RotateCcw, Scan, Trash2 } from 'lucide-react'
-import { applyFxPreset, canBackdrop, fxPresetIndex, moveEffect, removeEffect, resetEffect, setEffectEnabled, setFxEdit, setFxTarget } from '../../lib/effects'
+import { canBackdrop, fxPresetIndex, setFxEdit } from '../../lib/effects'
+import { applySelectedFxPreset, moveSelectedEffect, removeSelectedEffect, resetSelectedEffect, setSelectedEffectEnabled, setSelectedFxTarget } from '../../lib/effectSelection'
 import { fxPath } from '../../lib/props'
 import { useEditor } from '../../store/editor'
 import { effectiveLocked } from '../../lib/tree'
@@ -33,7 +34,7 @@ function FxPresets({ clip, effect }: { clip: Clip; effect: Effect }) {
       <span className="w-[15px] shrink-0" />
       <span className="min-w-0 flex-1 truncate text-fg/90 select-none">Пресет</span>
       <div className="relative mr-0.5 w-[140px] shrink-0">
-        <select data-fx-preset={effect.id} aria-label="Пресет" title="Готовый вид: ставит параметры разом, дальше их можно менять" value={current} disabled={locked} onChange={(e) => applyFxPreset(clip.id, effect.id, Number(e.target.value))} className="h-[22px] w-full appearance-none truncate rounded-md bg-bg pr-5 pl-1.5 text-[11.5px] ring-1 ring-line outline-none hover:ring-line-strong focus:ring-accent/60 disabled:opacity-40">
+        <select data-fx-preset={effect.id} aria-label="Пресет" title="Готовый вид: ставит параметры разом, дальше их можно менять" value={current} disabled={locked} onChange={(e) => applySelectedFxPreset(clip.id, effect.id, Number(e.target.value))} className="h-[22px] w-full appearance-none truncate rounded-md bg-bg pr-5 pl-1.5 text-[11.5px] ring-1 ring-line outline-none hover:ring-line-strong focus:ring-accent/60 disabled:opacity-40">
           {current < 0 && <option value={-1} disabled>Свой</option>}
           {presets.map((p, i) => <option key={p.label} value={i}>{p.label}</option>)}
         </select>
@@ -70,13 +71,13 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
           {masked && <span data-effect-mask-dot="" className="pointer-events-none absolute top-[3px] right-[3px] h-[5px] w-[5px] rounded-full bg-accent" />}
         </span>
         {canvas && <button type="button" data-fx-canvas={effect.id} aria-pressed={onCanvas} title={onCanvas ? 'Скрыть форму на холсте (Esc)' : 'Править форму на холсте'} onMouseDown={(e) => e.preventDefault()} onClick={() => setFxEdit(clip.id, onCanvas ? null : effect.id)} className={cx('flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[4px] transition-colors hover:bg-hover', onCanvas ? 'bg-accent/15 text-accent' : 'text-dim hover:text-fg')}><Scan size={13} /></button>}
-        <Tool title={effect.enabled ? 'Выключить эффект' : 'Включить эффект'} onClick={() => setEffectEnabled(clip.id, effect.id, !effect.enabled)}>
+        <Tool title={effect.enabled ? 'Выключить эффект' : 'Включить эффект'} onClick={() => setSelectedEffectEnabled(clip.id, effect.id, !effect.enabled)}>
           {effect.enabled ? <Eye size={13} /> : <EyeOff size={13} />}
         </Tool>
-        <Tool title="Сбросить параметры" onClick={() => resetEffect(clip.id, effect.id)}>
+        <Tool title="Сбросить параметры" onClick={() => resetSelectedEffect(clip.id, effect.id)}>
           <RotateCcw size={12} />
         </Tool>
-        <Tool title="Удалить эффект" onClick={() => removeEffect(clip.id, effect.id)}>
+        <Tool title="Удалить эффект" onClick={() => removeSelectedEffect(clip.id, effect.id)}>
           <Trash2 size={13} />
         </Tool>
       </div>
@@ -124,7 +125,7 @@ export function EffectsPanel({ clip }: { clip: Clip }) {
           break
         }
       }
-      moveEffect(clip.id, id, index)
+      moveSelectedEffect(clip.id, id, index)
     }
     const up = () => {
       window.removeEventListener('pointermove', move)
@@ -143,7 +144,7 @@ export function EffectsPanel({ clip }: { clip: Clip }) {
         <div className="flex h-[28px] items-center justify-between gap-2 text-[12px]">
           <span className="text-muted">Применять к</span>
           <div className="flex rounded-md bg-bg p-0.5 ring-1 ring-line">
-            {(['self', 'back'] as const).map((target) => <button key={target} type="button" data-fx-target={target} aria-pressed={clip.fxTarget === target} disabled={locked} onMouseDown={(e) => e.preventDefault()} onClick={() => setFxTarget(clip.id, target)} className={cx('h-[22px] rounded px-3 text-[11.5px] transition-colors disabled:opacity-40', clip.fxTarget === target ? 'bg-hover text-fg' : 'text-dim hover:text-fg')}>{target === 'self' ? 'Слою' : 'Фону'}</button>)}
+            {(['self', 'back'] as const).map((target) => <button key={target} type="button" data-fx-target={target} aria-pressed={clip.fxTarget === target} disabled={locked} onMouseDown={(e) => e.preventDefault()} onClick={() => setSelectedFxTarget(clip.id, target)} className={cx('h-[22px] rounded px-3 text-[11.5px] transition-colors disabled:opacity-40', clip.fxTarget === target ? 'bg-hover text-fg' : 'text-dim hover:text-fg')}>{target === 'self' ? 'Слою' : 'Фону'}</button>)}
           </div>
         </div>
       )}

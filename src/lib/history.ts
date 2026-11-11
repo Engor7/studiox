@@ -26,6 +26,7 @@ let timer: ReturnType<typeof setTimeout> | null = null
 let restoring = false
 let pointerDown = false
 let started = false
+let batching = false
 
 const now = (): Snap => ({ clips: st().clips, subjects: st().subjects, project: st().project })
 const keyOf = (x: Snap) => (x.key ??= JSON.stringify([x.clips, x.subjects, x.project]))
@@ -40,6 +41,7 @@ const isDirty = () => st().clips !== base.clips || st().subjects !== base.subjec
 
 /** Закрыть текущий шаг: если с прошлого шага что-то изменилось — запомнить, как было. */
 export function checkpoint() {
+  if (batching) return
   if (timer) clearTimeout(timer)
   timer = null
   const cur = now()
@@ -51,6 +53,15 @@ export function checkpoint() {
   }
   base = cur
   publish()
+}
+
+/** Синхронная правка нескольких слоёв, даже если внутренние действия сами закрывают шаг. */
+export function batchHistory(fn: () => void) {
+  if (batching) return fn()
+  // Перетаскивание закрывает обычный обработчик истории после отпускания мыши.
+  if (!pointerDown) checkpoint()
+  batching = true
+  try { fn() } finally { batching = false; if (!pointerDown) checkpoint() }
 }
 
 function schedule() {

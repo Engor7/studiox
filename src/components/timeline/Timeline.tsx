@@ -28,7 +28,7 @@ import { ClipBlock, type ClipViz } from './ClipBlock'
 import { KeyCanvas, KEY_HIT_PX, clipBands, hitMark, rowMarks, type KeyMark, type KeyPart } from './KeyLayer'
 import { GraphEditor } from './GraphEditor'
 import { KeyPopover } from './KeyPopover'
-import { PropLabel, SectionLabel, TrackLabel } from './LabelRow'
+import { AppliedLabel, PropLabel, SectionLabel, TrackLabel } from './LabelRow'
 import { CLIP_PAD, HBAR_H, ROW_H, RULER_H, T_PAD, activeClip, activeKeyOf, displayRowAt, layoutOf, layoutRows, parseActiveKey, shownClips, type DisplayRow, type RowsLayout } from './layout'
 import { ContextMenu, clipMenu, keyMenu, parentMenu, rulerMenu, trackMenu, type MenuItem } from './menus'
 import { HScrollbar, PlayheadHead, PlayheadLine } from './parts'
@@ -220,7 +220,7 @@ function rulerSteps(pps: number, fps: number) {
 function marksOfRow(r: DisplayRow, all: Clip[], selection: string[], keySelection: ReadonlySet<string>, assets: Record<string, Asset>, fps: number, pps: number, filter = true): KeyMark[] {
   const clips = r.kind === 'track' ? r.row.clips.flatMap((c) => withDescendants(all, c)) : r.clips
   const list = filter ? shownClips(clips, selection) : clips
-  const paths = (c: Clip) => (r.kind === 'track' ? clipPaths(c, assets) : r.kind === 'section' ? r.paths : [r.path])
+  const paths = (c: Clip) => (r.kind === 'track' ? clipPaths(c, assets) : r.kind === 'prop' ? [r.path] : r.paths)
   return rowMarks(list, paths, keySelection, fps, pps, (c) => effectiveLocked(all, c), (c) => effectiveHidden(all, c))
 }
 
@@ -1363,7 +1363,9 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                       {r.kind === 'track' ? (
                         <TrackLabel row={r.row} depth={r.depth} lifted={floating.some((f) => f.id === r.track)} into={r.row.clips.some((c) => c.id === labelInto || c.id === moveViz?.into)} linkColor={r.row.clips.find((c) => c.id === linkViz?.target)?.color} onDown={(e, show) => onLabelDown(e, r.track, show)} onMove={onLabelMove} onUp={onLabelUp} onMenu={openClipMenu} onLinkDown={onLinkDown} onLinkMove={onLinkMove} onLinkUp={onLinkUp} />
                       ) : r.kind === 'section' ? (
-                        <SectionLabel track={r.track} section={r.section} label={r.label} open={r.open} depth={r.depth} sub={r.sub} />
+                        <SectionLabel track={r.track} section={r.section} label={r.label} open={r.open} depth={r.depth} sub={r.sub} inactive={r.inactive} />
+                      ) : r.kind === 'applied' ? (
+                        <AppliedLabel clipId={r.clipId} entry={r.entry} label={r.label} detail={r.detail} depth={r.depth} />
                       ) : (
                         <PropLabel clipId={r.clipId} path={r.path} flat={r.flat} sub={r.sub} depth={r.depth} owner={r.owner} />
                       )}

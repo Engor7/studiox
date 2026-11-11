@@ -6,7 +6,7 @@ import { notify, useEditor } from '../../store/editor'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../../lib/audio'
 import * as cuts from '../../lib/cuts'
 import { canFreezeFrame, duplicateClips, freezeFrame, toggleTool3d } from '../../lib/edit'
-import { addEffect } from '../../lib/effects'
+import { addSelectedEffect } from '../../lib/effectSelection'
 import { hasImage, isObject } from '../../lib/props'
 import { EFFECTS } from '../../render/effects'
 import { EFFECT_CATEGORIES } from '../../render/effects/types'
@@ -43,7 +43,7 @@ export interface MenuItem {
 export const effectMenu = (clipId: string): MenuItem[] =>
   EFFECT_CATEGORIES.flatMap((title) => {
     const list = EFFECTS.filter((d) => d.category === title)
-    return list.length ? [{ title }, ...list.map((d): MenuItem => ({ label: d.name, onClick: () => addEffect(clipId, d.type) }))] : []
+    return list.length ? [{ title }, ...list.map((d): MenuItem => ({ label: d.name, onClick: () => addSelectedEffect(clipId, d.type) }))] : []
   })
 
 export const freezeMenu = (clipId: string): MenuItem[] => [

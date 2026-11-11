@@ -1,10 +1,11 @@
 /// Левая колонка таймлайна: строка объекта, раздел свойств, строка свойства.
 import { useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
-import { AudioLines, Box, ChevronRight, Contrast, Crosshair, Eye, EyeOff, Film, FolderOpen, Image as ImageIcon, Lightbulb, Link2, Lock, LockOpen, Scissors, Square, Type, Volume2, VolumeX } from 'lucide-react'
+import { AudioLines, Box, ChevronRight, Contrast, Crosshair, Eye, EyeOff, Film, FolderOpen, Image as ImageIcon, Lightbulb, Link2, Lock, LockOpen, Scissors, Sparkles, Square, Type, Volume2, VolumeX } from 'lucide-react'
 import { canTransform } from '../../lib/transform'
 import { useEditor } from '../../store/editor'
 import { graphData, graphPropColor } from '../../lib/graph'
 import { toggleTool3d } from '../../lib/edit'
+import { setSelectedFxOn, setSelectedMotionBlur } from '../../lib/effectSelection'
 import { toggleExpanded, toggleSection } from '../../lib/keys'
 import { isObject } from '../../lib/props'
 import { canCut, clipLabel, hasSound, hasSource } from '../../lib/project'
@@ -195,9 +196,9 @@ export function TrackLabel({
         style={{ color: show.link ? clips.find((c) => c.id === show.link)?.color : undefined }}
         onPointerDown={(e) => { e.stopPropagation(); onLinkDown(e, show) }} onPointerMove={onLinkMove} onPointerUp={(e) => { e.stopPropagation(); onLinkUp() }} onPointerCancel={onLinkUp}
         onDoubleClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.preventDefault()} onClick={(e) => e.stopPropagation()}><Link2 size={12} /></button> : <span className="w-[18px] shrink-0" />}
-      {/* Переключатели относятся к активному объекту строки */}
+      {/* Флажки показывают состояние активного объекта строки */}
       {show.effects.length > 0 ? (
-        <RowSwitch title={show.fxOn ? 'Эффекты включены: выключить все' : 'Эффекты выключены: включить'} on={show.fxOn} onClick={() => useEditor.getState().updateClip(show.id, { fxOn: !show.fxOn })}>
+        <RowSwitch testId="effects" title={show.fxOn ? 'Эффекты включены: выключить все' : 'Эффекты выключены: включить'} on={show.fxOn} onClick={() => setSelectedFxOn(show.id, !show.fxOn)}>
           <span className="font-serif text-[11px] leading-none font-semibold italic">fx</span>
         </RowSwitch>
       ) : (
@@ -211,7 +212,7 @@ export function TrackLabel({
         <span className="w-[18px] shrink-0" />
       )}
       {isObject(show) && show.kind !== 'null' ? (
-        <RowSwitch title={`Размытие в движении — имитирует выдержку затвора: ${show.motionBlur ? 'включено' : 'выключено'}`} on={show.motionBlur} onClick={() => useEditor.getState().updateClip(show.id, { motionBlur: !show.motionBlur })}>
+        <RowSwitch testId="motionBlur" title={`Размытие в движении — имитирует выдержку затвора: ${show.motionBlur ? 'включено' : 'выключено'}`} on={show.motionBlur} onClick={() => setSelectedMotionBlur(show.id, !show.motionBlur)}>
           <MotionBlurIcon />
         </RowSwitch>
       ) : (
@@ -263,19 +264,27 @@ function RenameInput({ clip, onDone }: { clip: Clip; onDone: () => void }) {
 }
 
 /** Раздел свойств: стрелка и название. */
-export function SectionLabel({ track, section, label, open, depth, sub }: { track: string; section: string; label?: string; open: boolean; depth: number; sub?: boolean }) {
+export function SectionLabel({ track, section, label, open, depth, sub, inactive }: { track: string; section: string; label?: string; open: boolean; depth: number; sub?: boolean; inactive?: boolean }) {
   return (
     <button
       type="button"
-      className="flex h-full w-full items-center gap-1 border-b border-line/40 bg-panel text-left text-[10px] font-semibold tracking-[0.06em] text-muted uppercase hover:text-fg"
+      className={cx('flex h-full w-full items-center gap-1 border-b border-line/40 bg-panel pr-2 text-left text-[10px] font-semibold tracking-[0.06em] uppercase hover:text-fg', inactive ? 'text-dim' : 'text-muted')}
       style={{ paddingLeft: (sub ? 34 : 22) + depth * DEPTH_STEP }}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => toggleSection(track, section, open)}
     >
-      <ChevronRight size={11} className={cx('transition-transform duration-100', open && 'rotate-90')} />
-      {label ?? section}
+      <ChevronRight size={11} className={cx('shrink-0 transition-transform duration-100', open && 'rotate-90')} />
+      <span className="min-w-0 truncate" title={label ?? section}>{label ?? section}</span>
     </button>
   )
+}
+
+export function AppliedLabel({ clipId, entry, label, detail, depth }: { clipId: string; entry: 'enter' | 'exit' | 'motionBlur'; label: string; detail?: string; depth: number }) {
+  return <div data-applied={entry} data-applied-clip={clipId} className="flex h-full min-w-0 items-center gap-1.5 border-b border-line/40 bg-panel pr-3 text-[11px] text-muted" style={{ paddingLeft: 36 + depth * DEPTH_STEP }} title={label}>
+    <span className={cx('shrink-0', entry === 'enter' ? 'text-green-400' : entry === 'exit' ? 'text-red-400' : 'text-accent')}>{entry === 'motionBlur' ? <MotionBlurIcon size={11} /> : <Sparkles size={11} />}</span>
+    <span className="min-w-0 flex-1 truncate">{label}</span>
+    {detail && <span className="shrink-0 font-mono text-[10px] text-dim">{detail}</span>}
+  </div>
 }
 
 /** Строка свойства в колонке таймлайна. */

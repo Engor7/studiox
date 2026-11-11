@@ -1,13 +1,16 @@
 /// Раскладка таймлайна: плоский список отображаемых строк из дорожек и раскрытий,
 /// активный объект строки и правило показа ключей по выделению.
 import { isDynamic } from '../../lib/behaviors'
+import { BEHAVIORS, bhPath } from '../../lib/behaviorDefs'
+import { ANIM_PRESETS, animFrames, canAnimate } from '../../lib/enterExit'
+import { effectDef } from '../../render/effects'
 import type { RowView } from '../../store/editor'
 import { hasSound } from '../../lib/project'
 import { animatedPaths, clipPaths } from '../../lib/keys'
-import { SECTIONS_OPEN, allMasks, clipDefs, shownFxDefs } from '../../lib/props'
+import { SECTIONS_OPEN, allMasks, clipDefs, formatNumber, isObject, propDef, propTitle, shownFxDefs } from '../../lib/props'
 import { maskName } from '../../lib/layerMasks'
 import { trackIndex, tracksOf, type TrackRow } from '../../lib/tracks'
-import type { Asset, Clip } from '../../lib/types'
+import type { Asset, Behavior, Clip } from '../../lib/types'
 
 /** Строка текста / картинки */
 export const ROW_H = 34
@@ -70,7 +73,8 @@ interface RowBase {
 export type DisplayRow =
   | (RowBase & { kind: 'track'; row: TrackRow })
   /** sub — раздел внутри раздела: эффект под «Эффектами» */
-  | (RowBase & { kind: 'section'; section: string; label?: string; sub?: boolean; open: boolean; paths: string[]; clips: Clip[] })
+  | (RowBase & { kind: 'section'; section: string; label?: string; sub?: boolean; inactive?: boolean; open: boolean; paths: string[]; clips: Clip[] })
+  | (RowBase & { kind: 'applied'; clipId: string; entry: 'enter' | 'exit' | 'motionBlur'; label: string; detail?: string; paths: string[]; clips: Clip[] })
   /** owner — имя объекта, если строка показана под свёрнутой группой */
   | (RowBase & { kind: 'prop'; path: string; clipId: string; label: string; flat: boolean; sub?: boolean; clips: Clip[]; owner?: string })
 
@@ -130,8 +134,9 @@ function subRows(r: TrackRow, view: RowView, o: LayoutOptions, push: Push, depth
     const active = r.clips.find((c) => c.id === o.active.get(r.id)) ?? r.clips[0]
     const paths = new Set(clipPaths(active, o.assets))
     // Числа масок на таймлайне — только с ключами: иначе каждая маска добавляла бы по семь строк
-    const defs = clipDefs(active).filter((d) => paths.has(d.path) && (!d.mask || isDynamic(active.props[d.path])))
+    const defs = clipDefs(active).filter((d) => !d.path.startsWith('bh:') && paths.has(d.path) && (!d.mask || isDynamic(active.props[d.path])))
     const sections = [...new Set(defs.map((d) => d.section))]
+    if ((active.effects.length || active.motionBlur && isObject(active) && active.kind !== 'null') && !sections.includes('Эффекты')) sections.push('Эффекты')
     for (const section of sections) {
       const k = `${r.id}:${section}`
       const open = o.sectionOpen[k] ?? (active.kind === 'group' ? false : SECTIONS_OPEN[section])
@@ -153,12 +158,13 @@ function subRows(r: TrackRow, view: RowView, o: LayoutOptions, push: Push, depth
       }
       // Эффекты → Тень → параметры
       if (section === 'Эффекты') {
+        if (active.motionBlur && isObject(active) && active.kind !== 'null') push({ kind: 'applied', key: `a:${r.id}:motionBlur`, track: r.id, depth, height: PROP_H, clipId: active.id, entry: 'motionBlur', label: 'Размытие в движении', paths: [], clips: r.clips })
         for (const e of active.effects) {
           const name = `fx:${e.id}`
           const kk = `${r.id}:${name}`
           const open2 = o.sectionOpen[kk] ?? true
           const own = inSection.filter((d) => d.fx?.id === e.id)
-          push({ kind: 'section', key: `s:${kk}`, track: r.id, depth, height: SECTION_H, section: name, label: own[0]?.fx?.name, sub: true, open: open2, paths: own.map((d) => d.path), clips: r.clips })
+          push({ kind: 'section', key: `s:${kk}`, track: r.id, depth, height: SECTION_H, section: name, label: `${effectDef(e.type)?.name ?? e.type}${e.enabled ? '' : ' · выкл.'}`, inactive: !e.enabled || !active.fxOn, sub: true, open: open2, paths: own.map((d) => d.path), clips: r.clips })
           if (!open2) continue
           for (const d of shownFxDefs(active, e)) {
             if (d.type === 'select' || (own.length > MANY_FX_PARAMS && !isDynamic(active.props[d.path]))) continue
@@ -170,6 +176,30 @@ function subRows(r: TrackRow, view: RowView, o: LayoutOptions, push: Push, depth
       for (const d of inSection) {
         if (d.rare && !isDynamic(active.props[d.path])) continue
         push({ kind: 'prop', key: `p:${r.id}:${d.path}`, track: r.id, depth, height: PROP_H, path: d.path, clipId: active.id, label: d.label, flat: false, clips: r.clips })
+      }
+    }
+    if (canAnimate(active) && (active.enter || active.exit)) {
+      const k = `${r.id}:Анимация`, open = o.sectionOpen[k] ?? active.kind !== 'group'
+      push({ kind: 'section', key: `s:${k}`, track: r.id, depth, height: SECTION_H, section: 'Анимация', open, paths: [], clips: r.clips })
+      if (open) for (const [i, edge] of (['enter', 'exit'] as const).entries()) {
+        const a = active[edge]
+        if (!a) continue
+        const preset = ANIM_PRESETS.find(p => p.id === a.preset)
+        push({ kind: 'applied', key: `a:${r.id}:${edge}`, track: r.id, depth, height: PROP_H, clipId: active.id, entry: edge, label: `${edge === 'enter' ? 'Появление' : 'Исчезновение'} · ${preset?.name ?? 'Своя анимация'}`, detail: `${formatNumber(animFrames(active, o.fps)[i] / o.fps, 2)} с`, paths: [], clips: r.clips })
+      }
+    }
+    const behaviors = Object.entries(active.props).flatMap(([path, p]) => (p.behaviors ?? []).map(b => ({ path, b })))
+    if (behaviors.length) {
+      const params = (b: Behavior) => Object.keys(active.props).filter(path => path.startsWith(bhPath(b, '')))
+      const all = behaviors.flatMap(({ b }) => params(b))
+      const k = `${r.id}:Поведения`, open = o.sectionOpen[k] ?? active.kind !== 'group'
+      push({ kind: 'section', key: `s:${k}`, track: r.id, depth, height: SECTION_H, section: 'Поведения', open, paths: all, clips: r.clips })
+      if (open) for (const { path, b } of behaviors) {
+        const name = `bh:${b.id}`, kk = `${r.id}:${name}`, open2 = o.sectionOpen[kk] ?? false
+        const owner = propDef(path, active.kind), own = params(b)
+        const title = b.type === 'spin' && path !== 'rotation' && owner?.type !== 'angle' ? 'Рост значения' : BEHAVIORS[b.type].name
+        push({ kind: 'section', key: `s:${kk}`, track: r.id, depth, height: SECTION_H, section: name, label: `${owner ? propTitle(owner) : path} · ${title}${b.enabled ? '' : ' · выкл.'}`, inactive: !b.enabled, sub: true, open: open2, paths: own, clips: r.clips })
+        if (open2) for (const path of own) push({ kind: 'prop', key: `p:${r.id}:${path}`, track: r.id, depth, height: PROP_H, path, clipId: active.id, label: propDef(path)?.label ?? '', flat: false, sub: true, clips: r.clips })
       }
     }
     return
