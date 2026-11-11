@@ -164,7 +164,6 @@ function useHotkeys() {
           return act(() => useEditor.setState({ tool: s.tool === 'blade' ? 'select' : 'blade' }))
         case 'KeyV':
           return act(() => {
-            playback.pause()
             playback.seek(0)
             useEditor.setState({ tool: 'select' })
           })
@@ -252,7 +251,7 @@ const HOTKEYS: [string, string][] = [
   ['⌘S · ⇧⌘S', 'сохранить проект в папку · в другую папку'],
   ['⌘O', 'открыть проект из папки'],
   ['Пробел', 'play / pause'],
-  ['V', 'остановить и вернуть плейхед в начало'],
+  ['V', 'вернуть плейхед в начало, сохранив воспроизведение или паузу'],
   ['← →', 'по кадру (Shift — по 10)'],
   ['↑ ↓', 'к прошлой / следующей склейке'],
   ['⌘B', 'разрезать по плейхеду'],
