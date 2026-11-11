@@ -23,6 +23,7 @@ import { applyEase, deltaOf, easeSegments, retypeKeys, type KeyType } from './cu
 import { keyShape, sameEase, type KeyShape } from './ease'
 import { hasSound, newId } from './project'
 import { effectiveLocked, withDescendants } from './tree'
+import { matchingSelectedKeys } from './selection'
 import { clipDefs, hotkeyPaths, linkedFxShape, propDef } from './props'
 import { effectDef } from '../render/effects'
 import { newVignettePath } from '../render/effects/vignette'
@@ -344,7 +345,8 @@ export function stretchKeys(base: Clip[], selected: ReadonlySet<string>, pivot: 
 export function nudgeSelectedKeys(frames: number) {
   const s = st()
   if (!s.keySelection.size) return false
-  useEditor.setState({ clips: moveKeys(s.clips, s.keySelection, frames).clips })
+  const ids = matchingSelectedKeys(s.clips, s.keySelection, s.selection, fps())
+  useEditor.setState({ clips: moveKeys(s.clips, ids, frames).clips, keySelection: ids })
   return true
 }
 

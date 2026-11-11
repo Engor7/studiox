@@ -20,6 +20,7 @@ import { formatSpan, formatTC, frameStart, snapToFrame, toFrames } from '../../l
 import * as cuts from '../../lib/cuts'
 import { view, zoomTo } from '../../lib/timelineView'
 import { clearKeySelection, clipPaths, globalFrame, moveKeys, stretchKeys, toggleExpanded } from '../../lib/keys'
+import { matchingSelectedKeys } from '../../lib/selection'
 import { applyLadder, ladderHint, ladderLimits, ladderSteps, regularStep, settleLadder, type LadderEdge } from '../../lib/ladder'
 import type { Asset, Clip, Subject, SubjectRuntime } from '../../lib/types'
 import { cx } from '../ui/controls'
@@ -562,7 +563,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
         const parts = same?.parts.filter((p) => !p.locked) ?? [part]
         const i = parts.findIndex((p) => p.clipId === part.clipId)
         const nxt = parts.length > 1 && st.keySelection.size === part.ids.length ? parts[(i + 1) % parts.length] : part
-        useEditor.setState({ keySelection: new Set(nxt.ids), selection: [nxt.clipId] })
+        useEditor.setState({ keySelection: new Set(nxt.ids), selection: st.selection.includes(nxt.clipId) ? st.selection : [nxt.clipId] })
       }
     } else {
       ids = new Set(part.ids)
@@ -570,6 +571,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     }
     if (!ids.size) return
     const base = s.clips
+    ids = matchingSelectedKeys(base, ids, useEditor.getState().selection, fps)
     const grabF = Math.round(mark.t * fps)
     let stretch: { pivot: number } | null = null
     if (e.altKey) {
@@ -602,11 +604,11 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     const target = Math.round(t * fps)
     if (d.stretch) {
       const out = stretchKeys(d.base, d.ids, d.stretch.pivot, d.grabF, target, fps)
-      useEditor.setState({ clips: out })
+      useEditor.setState({ clips: out, keySelection: d.ids })
       setHint({ x: e.clientX, y: e.clientY, text: `${formatTC(target / fps, fps)}   растянуть` })
     } else {
       const { clips: out, delta } = moveKeys(d.base, d.ids, target - d.grabF, fps)
-      useEditor.setState({ clips: out })
+      useEditor.setState({ clips: out, keySelection: d.ids })
       setHint({ x: e.clientX, y: e.clientY, text: `${formatTC((d.grabF + delta) / fps, fps)}${delta ? `   ${delta > 0 ? '+' : '−'}${Math.abs(delta)} к` : ''}` })
     }
     autoScroll(e.clientX, NaN)

@@ -1,5 +1,6 @@
 /// Цели общей правки: только выделенные, с учётом замка и собственных id эффектов и масок.
 import { useEditor } from '../store/editor'
+import { visibleKeys } from './anim'
 import { linkedFxShape, propDef } from './props'
 import { effectiveLocked } from './tree'
 import type { Clip, Effect, LayerMask } from './types'
@@ -52,4 +53,25 @@ export function matchingPropPath(source: Clip, target: Clip, path: string): stri
     next = `bh:${other.type}:${other.id}.${path.slice(path.indexOf('.') + 1)}`
   }
   if (target.props[next] && propDef(next, target.kind)?.type === d?.type && !linkedFxShape(target, next)) return next
+}
+
+/** Номер видимого ключа внутри свойства связывает анимации с разным началом и своей длиной. */
+export function matchingSelectedKeys(clips: Clip[], ids: ReadonlySet<string>, selection: readonly string[], fps: number): ReadonlySet<string> {
+  const editable = clips.filter(c => !effectiveLocked(clips, c)), selected = new Set(selection)
+  const out = new Set<string>()
+  for (const source of editable) for (const path in source.props) {
+    const keys = visibleKeys(source.props[path], source, fps)
+    for (const [i, key] of keys.entries()) {
+      if (!ids.has(key.id) || !matchingPropPath(source, source, path)) continue
+      out.add(key.id)
+      if (!selected.has(source.id)) continue
+      for (const target of editable) {
+        if (target === source || !selected.has(target.id)) continue
+        const other = matchingPropPath(source, target, path)
+        const k = other && visibleKeys(target.props[other], target, fps)[i]
+        if (k) out.add(k.id)
+      }
+    }
+  }
+  return out
 }

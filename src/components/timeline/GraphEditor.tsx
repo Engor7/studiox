@@ -30,6 +30,7 @@ import {
   type KeyPoint,
 } from '../../lib/graph'
 import { globalFrame, graphFocusOf, insertKeyOnCurve, linkScale, moveKeys, setGraphFocus } from '../../lib/keys'
+import { matchingPropPath, matchingSelectedKeys } from '../../lib/selection'
 import { formatNumber, propDef, speedUnit } from '../../lib/props'
 import { formatTC, frameStart } from '../../lib/timecode'
 import type { Clip, Value, Vec3 } from '../../lib/types'
@@ -74,7 +75,8 @@ function shiftValues(clips: Clip[], ids: ReadonlySet<string>, grabbed: GraphCurv
     let props: Clip['props'] | null = null
     for (const path in c.props) {
       const p = c.props[path]
-      const sc = scales.byProp.get(`${c.id}:${path}`)
+      const same = matchingPropPath(grabbed.prop.clip, c, grabbed.prop.path) === path
+      const sc = scales.byProp.get(same ? grabbed.prop.id : `${c.id}:${path}`)
       if (!sc || !p.keys.some((k) => ids.has(k.id))) continue
       const d = propDef(path, c.kind)
       const dv = (-dy / h) * (sc.hi - sc.lo)
@@ -397,6 +399,7 @@ export function GraphEditor({
       useEditor.setState({ keySelection: ids })
     }
     const clip = k.curve.prop.clip
+    ids = matchingSelectedKeys(clipsNow, ids, s.selection, fps)
     drag.current = { kind: 'keys', cx0: e.clientX, cy0: e.clientY, base: clipsNow, ids, grabF: globalFrame(clip, k.key.f, fps), grabT: keyTime(clip, k.key.f, fps), keyId: k.key.id, curve: k.curve, moved: false, onClick }
   }
 
@@ -462,7 +465,7 @@ export function GraphEditor({
       delta = r.delta
     }
     if (useValue && dy) out = shiftValues(out, d.ids, d.curve, dy, scales, view)
-    useEditor.setState({ clips: out })
+    useEditor.setState({ clips: out, keySelection: d.ids })
     const clip = out.find((c) => c.id === d.curve.prop.clip.id)
     const key = clip?.props[d.curve.prop.path].keys.find((k) => k.id === d.keyId)
     if (key) tip(e, `${mode === 'value' ? `${curveName(d.curve)}: ${fmt(d.curve, curveValue(key.v, d.curve.comps))} · ` : ''}${formatTC((d.grabF + delta) / fps, fps)}`)

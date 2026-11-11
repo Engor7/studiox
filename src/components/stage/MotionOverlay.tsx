@@ -1,6 +1,7 @@
 /// Поверх холста: значок опорной точки и траектория выделенных слоёв. В экспорт не попадает по построению: это SVG страницы.
 import { useMemo, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
 import { useEditor } from '../../store/editor'
+import { matchingSelectedKeys } from '../../lib/selection'
 import { renderTime } from '../../lib/timecode'
 import { keyMenu, ContextMenu, type MenuItem } from '../timeline/menus'
 import { KeyPopover } from '../timeline/KeyPopover'
@@ -130,6 +131,7 @@ export function MotionOverlay({
       useEditor.setState({ keySelection: ids })
     }
     const q = toProject(e)
+    ids = matchingSelectedKeys(s.clips, ids, s.selection, fps)
     drag.current = { kind: 'key', base: s.clips, ids, sx: q.x, sy: q.y, moved: false, onClick }
   }
 
@@ -208,7 +210,7 @@ export function MotionOverlay({
         if (Math.abs(dx) > Math.abs(dy)) dy = 0
         else dx = 0
       }
-      useEditor.setState({ clips: shiftPathKeys(d.base, d.ids, follow(d.sx, d.sy, d.sx + dx, d.sy + dy), fps, useEditor.getState().project) })
+      useEditor.setState({ clips: shiftPathKeys(d.base, d.ids, follow(d.sx, d.sy, d.sx + dx, d.sy + dy), fps, useEditor.getState().project), keySelection: d.ids })
       return
     }
     const w = follow(d.sx, d.sy, q.x, q.y)(d.w0)
