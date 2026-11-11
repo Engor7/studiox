@@ -170,3 +170,7 @@ input[type='color'].swatch-sm::-webkit-color-swatch {
   background-repeat: no-repeat;
   animation: shimmer 1.4s linear infinite;
 }
+
+/* Место под полосу сохраняется: наведение на пресеты не сдвигает карточку. */
+.ascii-presets { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.ascii-presets:hover { scrollbar-color: var(--color-line-strong) transparent; }

@@ -136,7 +136,7 @@ try{
  await reset([960,540]);await importFile(page,photo,1)
  let id=await ev(()=>window.__editor.getState().clips[0].id),fx=await addFx(id)
  await ev(id=>window.__editor.getState().setSelection([id]),id);await wait()
- const style=page.locator(`[data-prop="${fxp(fx,'style')}"] select`);await style.selectOption('11');await wait()
+ await page.locator('[data-ascii-style="11"]').click();await wait()
  const props=await ev(({id,fx})=>{const c=window.__editor.getState().clips.find(c=>c.id===id);return{flying:c.props[`fx:ascii:${fx}.pSplash`].v,groups:window.__fx.EFFECTS.find(e=>e.type==='ascii').params.map(p=>p.group).filter(Boolean)}},{id,fx})
  ok(props.flying===1&&!props.groups.includes('Отделка')&&await page.getByRole('button',{name:'Движение частиц',exact:true}).count()===1,'по умолчанию вылет 100%, отдельной Анимации и Отделки нет')
  const amountField=page.locator(`[data-prop="${fxp(fx,'pSplash')}"]`)

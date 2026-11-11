@@ -8,7 +8,7 @@ import { LOOKS } from '../../lib/looks'
 import { fxPath } from '../../lib/props'
 import { CURVE_CHANNELS, isDiagonal, MIN_GAP, splineFn, type CurveChannel, type CurvePoint, type CurvesData } from '../../lib/toneCurve'
 import { effectiveLocked } from '../../lib/tree'
-import { reviveAscii } from '../../render/effects/ascii/styles'
+import { AsciiCard } from './AsciiCard'
 import { HSL_SECTORS, hslKeys } from '../../render/effects/hsl'
 import type { Clip, Effect } from '../../lib/types'
 import { ContextMenu, type MenuItem } from '../timeline/menus'
@@ -41,7 +41,7 @@ function LookBody({ clip, effect }: BodyProps) {
   const items: MenuItem[] = LOOKS.map((l, i) => ({
     label: l.label,
     icon: i === current ? <Check size={13} /> : undefined,
-    onHover: (on) => setFxPreview(on ? { clipId: clip.id, path, value: i } : null),
+    onHover: (on) => setFxPreview(on ? { clipId: clip.id, values: { [path]: i } } : null),
     onClick: () => writeProp(clip.id, path, i),
   }))
   const close = () => {
@@ -272,19 +272,5 @@ function HslBody({ clip, effect }: BodyProps) {
   )
 }
 
-function AsciiBody({ clip, effect, children }: BodyProps) {
-  const locked = useLocked(clip)
-  const custom = clip.props[fxPath('ascii', effect.id, 'style')]?.v === 4
-  return <>
-    {children}
-    {custom && <label className="my-1 flex flex-col gap-1 px-1 text-[11px] text-muted">
-      Свои символы · от редких к плотным
-      <input data-ascii-ramp="" aria-label="Свои символы" value={reviveAscii(effect.data).ramp} disabled={locked}
-        onChange={(e) => setEffectData(clip.id, effect.id, reviveAscii({ ramp: e.target.value }))}
-        className="h-[26px] w-full rounded-md bg-bg px-2 font-mono text-[12px] text-fg ring-1 ring-line outline-none focus:ring-accent/60 disabled:opacity-40" />
-    </label>}
-  </>
-}
-
 /** Эффекты со своей карточкой: остальные строятся из описания параметров. */
-export const FX_BODY: Record<string, FC<BodyProps>> = { lut: LookBody, curves: CurvesBody, hsl: HslBody, ascii: AsciiBody }
+export const FX_BODY: Record<string, FC<BodyProps>> = { lut: LookBody, curves: CurvesBody, hsl: HslBody, ascii: AsciiCard }

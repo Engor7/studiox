@@ -77,8 +77,8 @@ export const IDLE_RUNTIME: SubjectRuntime = { phase: 'idle', dirtyFwd: null, dir
 
 export interface FxPreview {
   clipId: string
-  path: string
-  value: Value
+  values: Record<string, Value>
+  data?: Record<string, unknown>
 }
 
 interface EditorState {

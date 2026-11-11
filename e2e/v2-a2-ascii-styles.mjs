@@ -353,12 +353,11 @@ try {
   const id=await rect([.7,.4,.2,1]),fx=await addFx(id)
   await ev((id)=>window.__editor.getState().setSelection([id]),id)
   await wait()
-  const selector=page.locator(`[data-prop="${fxp(fx,'style')}"] select`)
   const ui=[]
   for(let style=5;style<=10;style++){
-    await selector.selectOption({label:styles[style-5]})
+    await page.locator(`[data-ascii-style="${style}"]`).click()
     ui.push(await page.locator(`[data-prop="${fxp(fx,'spacing')}"]`).count()===0)
-    if(style===8){await page.locator(`[data-prop="${fxp(fx,'dither')}"] select`).selectOption({label:'Шум'});await shot('v2-a2-dither-card')}
+    if(style===8){await page.getByRole('button',{name:'Сетка',exact:true}).click();await page.locator(`[data-prop="${fxp(fx,'dither')}"] select`).selectOption({label:'Шум'});await shot('v2-a2-dither-card')}
   }
   ok(ui.every(Boolean)&&await page.getByRole('button',{name:'Плитки',exact:true}).count()===1,'мышью выбираются все стили, Расстояние скрыто, свои настройки только у нужного стиля')
   await page.getByRole('button',{name:'Плитки',exact:true}).click()
