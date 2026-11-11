@@ -1,6 +1,6 @@
 /// Готовые варианты движения рисунка: ряд кнопок над числами группы «Движение». Запись через writeProp: со включённым секундомером
 /// встаёт ключ, все значения — один шаг отмены. Подсвечен вариант, с чьими значениями совпадает кадр под плейхедом.
-import { writeProp } from '../../lib/keys'
+import { writeSelectedProp } from '../../lib/selectionActions'
 import { fxPath } from '../../lib/props'
 import { effectiveLocked } from '../../lib/tree'
 import type { Clip, Effect } from '../../lib/types'
@@ -19,7 +19,7 @@ export function MotionPresets({ clip, effect }: { clip: Clip; effect: Effect }) 
   for (const k of MOTION_PRESET_KEYS) values[k] = usePropValue(clip, fxPath(effect.type, effect.id, k)) as number
   const current = MOTION_PRESETS.findIndex((_, i) => Object.entries(target(i)).every(([k, v]) => Math.abs(values[k] - v) < 1e-9))
   const pick = (i: number) => {
-    for (const [k, v] of Object.entries(target(i))) if (Math.abs(values[k] - v) >= 1e-9) writeProp(clip.id, fxPath(effect.type, effect.id, k), v)
+    for (const [k, v] of Object.entries(target(i))) writeSelectedProp(clip.id, fxPath(effect.type, effect.id, k), v)
   }
   return (
     <div className="mb-1 flex h-[26px] items-center pl-[19px]">

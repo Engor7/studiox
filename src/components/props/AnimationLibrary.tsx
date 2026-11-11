@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { createPortal } from 'react-dom'
 import { Search, X } from 'lucide-react'
 import { ANIM_PRESETS, type AnimEdge } from '../../lib/enterExit'
-import { applyAnimation } from '../../lib/animationActions'
+import { applySelectedAnimation } from '../../lib/animationActions'
 import { useEditor } from '../../store/editor'
 import type { Clip } from '../../lib/types'
 import { AnimationThumb } from './AnimationThumb'
@@ -39,7 +39,7 @@ export function AnimationLibrary({ clip, edge, anchor, onClose }: { clip: Clip; 
       <div className="flex gap-1" role="tablist" aria-label="Категории анимаций">{GROUPS.map(g => <button type="button" key={g.id} role="tab" aria-selected={group === g.id} data-anim-category={g.id} onClick={() => { setGroup(g.id); panel.current?.querySelector('[data-anim-library-grid]')?.scrollTo(0, 0) }} className={cx('flex-1 rounded-md px-1 py-1.5 text-[11px] transition-colors', group === g.id ? 'bg-accent/15 text-accent' : 'text-muted hover:bg-hover hover:text-fg')}>{g.name}</button>)}</div>
     </div>
     <div data-anim-library-grid className="min-h-0 flex-1 overflow-y-auto p-3">
-      {presets.length ? <div className="grid grid-cols-4 gap-2">{presets.map(p => <AnimationThumb key={p.id} clip={clip} edge={edge} preset={p} large active={clip[edge]?.preset === p.id} onClick={() => { applyAnimation(clip.id, edge, p.id); onClose() }} />)}</div> : <p className="py-12 text-center text-[12px] text-muted">По этому запросу ничего не найдено</p>}
+      {presets.length ? <div className="grid grid-cols-4 gap-2">{presets.map(p => <AnimationThumb key={p.id} clip={clip} edge={edge} preset={p} large active={clip[edge]?.preset === p.id} onClick={() => { applySelectedAnimation(clip.id, edge, p.id); onClose() }} />)}</div> : <p className="py-12 text-center text-[12px] text-muted">По этому запросу ничего не найдено</p>}
     </div>
     <div className="flex shrink-0 items-center justify-between border-t border-line px-4 py-2 text-[10.5px] text-dim"><span>Наведи — посмотреть на холсте · клик — применить</span><span>{presets.length} / {ANIM_PRESETS.length}</span></div>
   </div>, document.body)

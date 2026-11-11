@@ -1,0 +1,260 @@
+// Общие свойства и анимации: настоящий интерфейс, собственные оси/ключи и одно действие в истории.
+import path from 'node:path'
+import { finish, fixtures, importFile, ok, open, section } from './lib.mjs'
+
+const app = await open({ viewport: { width: 1512, height: 1100 } })
+const { page, shot, errors } = app
+const ev = (fn, arg) => page.evaluate(fn, arg)
+const state = () => ev(() => window.__editor.getState().clips)
+const canonical = v => JSON.stringify(v, (_, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x)
+const same = (a, b) => canonical(a) === canonical(b)
+const row = path => page.locator(`aside [data-prop="${path}"]`)
+const setNumber = async (locator, value, axis = 0) => {
+  await locator.locator('[data-numfield]').nth(axis).click()
+  await locator.locator('input:not([type=color])').fill(String(value))
+  await locator.locator('input:not([type=color])').press('Enter')
+}
+const seed = async () => {
+  await ev(() => {
+    const S = window.__editor
+    window.__playback.pause()
+    S.setState({ clips: [], subjects: [], selection: [], keySelection: new Set(), rowView: {}, sectionOpen: {}, graphOpen: false, range: null, zoom: 180, snapping: false, animPreview: null })
+    S.getState().setProject({ width: 640, height: 360, fps: 30, quality: 1, background: '#000000', motionBlur: false, trailFrames: 0 })
+    const p = S.getState().project
+    const all = ['a', 'b', 'c', 'd'].map((id, i) => window.__project.newShapeClip(p, i * 0.4,
+      { id, track: `track-${id}`, name: ['Первый', 'Второй', 'Заблокирован', 'Вне выделения'][i], duration: 3, locked: id === 'c', scaleLock: id !== 'b', animIn: id === 'b' ? 3 : 0 },
+      { position: [[100, 120, 10], [350, 220, 30], [180, 180, 0], [500, 180, 0]][i], scale: i === 0 ? [2, 4, 1] : [1, 1, 1], opacity: [0.2, 0.8, 0.7, 1][i], rotation: [i + 1, i + 2, i + 3], size: [70, 50, 0], fill: [[1, 0.2, 0.3, 0.4], [0.2, 0.6, 1, 0.9], [1, 1, 1, 1], [1, 0.8, 0.2, 1]][i] }))
+    S.setState({ clips: all })
+    window.__playback.seek(1)
+    window.__history.resetHistory()
+  })
+  for (const id of ['a', 'b']) {
+    const block = page.locator(`[data-clip="${id}"]`), b = await block.boundingBox()
+    await block.click({ position: { x: b.width / 2, y: b.height / 2 }, modifiers: id === 'b' ? ['Shift'] : [] })
+  }
+  await ev(() => window.__editor.getState().setSelection(['a', 'c', 'b']))
+}
+const resetHistory = () => ev(() => window.__history.resetHistory())
+const undo = () => ev(() => window.__history.undo())
+const redo = () => ev(() => window.__history.redo())
+
+try {
+  section('Обычные свойства, свои координаты и цвет')
+  await seed()
+  ok((await page.locator('[data-multi-selection]').innerText()).includes('для всех выделенных'), 'панель сообщает об общей правке выделения')
+  const before = await state()
+  await setNumber(row('opacity'), 50)
+  let c = await state()
+  ok(c[0].props.opacity.v === 0.5 && c[1].props.opacity.v === 0.5, 'ввод 50% меняет непрозрачность обоих слоёв')
+  ok(same(c[2], before[2]) && same(c[3], before[3]), 'выделенный заблокированный и невыделенный слои не изменены')
+  await undo()
+  ok(same(await state(), before), 'ввод общей непрозрачности отменяется одним шагом')
+  await redo()
+  await resetHistory()
+  const field = row('opacity').locator('[data-numfield]'), b = await field.boundingBox()
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(b.x + b.width / 2 + 20, b.y + b.height / 2, { steps: 6 })
+  await page.waitForTimeout(350)
+  await page.mouse.up()
+  c = await state()
+  ok(c[0].props.opacity.v === 0.6 && c[1].props.opacity.v === 0.6, 'перетаскивание числа даёт обоим 50%+20·0,5%=60%')
+  await undo()
+  c = await state()
+  ok(c[0].props.opacity.v === 0.5 && c[1].props.opacity.v === 0.5, 'жест с паузой отменяется одним шагом')
+  await setNumber(row('position'), 420, 0)
+  c = await state()
+  ok(same(c[0].props.position.v, [420, 120, 10]) && same(c[1].props.position.v, [420, 220, 30]), 'правка X сохраняет собственные Y и Z каждого слоя')
+  await setNumber(row('rotation'), 45, 2)
+  c = await state()
+  ok(same(c[0].props.rotation.v, [1, 2, 45]) && same(c[1].props.rotation.v, [2, 3, 45]), 'поворот Z сохраняет собственные X/Y')
+  await setNumber(row('scale'), 150, 0)
+  c = await state()
+  ok(same(c[0].props.scale.v, [1.5, 3, 0.75]) && same(c[1].props.scale.v, [1.5, 1, 1]), 'масштаб X учитывает собственный замок пропорций каждого слоя')
+  await row('scale').getByTitle('Связать пропорции', { exact: true }).click()
+  c = await state()
+  ok(c[0].scaleLock && c[1].scaleLock, 'замок масштаба включается у всего подходящего выделения')
+  await row('fill').locator('input[type=color]').fill('#33cc66')
+  c = await state()
+  ok(same(c[0].props.fill.v, [0.2, 0.8, 0.4, 0.4]) && same(c[1].props.fill.v, [0.2, 0.8, 0.4, 0.9]), 'общий цвет сохраняет собственную альфу')
+  await ev(() => {
+    const S = window.__editor, a = S.getState().clips[0]
+    S.getState().updateClip('a', { props: { ...a.props, fill: { v: [1, 0, 0, 0.4], keys: [] } } })
+  })
+  await setNumber(row('fill').locator('[data-color-alpha]'), 35)
+  c = await state()
+  ok(same(c[0].props.fill.v, [1, 0, 0, 0.35]) && same(c[1].props.fill.v, [0.2, 0.8, 0.4, 0.35]), 'общая альфа сохраняет собственный RGB')
+  await page.locator('aside [data-blend] select').selectOption('multiply')
+  c = await state()
+  ok(c[0].blend === 'multiply' && c[1].blend === 'multiply', 'режим наложения применяется обоим слоям')
+  await row('position').locator('span[title="Двойной клик — сбросить"]').dblclick()
+  c = await state()
+  ok(c.slice(0, 2).every(c => same(c.props.position.v, [320, 180, 0])), 'сброс свойства применяется всему выделению')
+  await shot('v2-multi-properties-transform')
+
+  section('Секундомер, локальные кадры и адресная запись')
+  await seed()
+  await row('opacity').getByTitle('Включить анимацию: ключ в позиции плейхеда', { exact: true }).click()
+  c = await state()
+  ok(c[0].props.opacity.keys[0].f === 30 && c[1].props.opacity.keys[0].f === 21 && c[0].props.opacity.keys[0].v === 0.2 && c[1].props.opacity.keys[0].v === 0.8, 'секундомер ставит собственные значения на кадрах 30 и 21 с учётом начала и animIn')
+  await ev(() => window.__playback.seek(1.2))
+  await setNumber(row('opacity'), 65)
+  c = await state()
+  ok(c[0].props.opacity.keys.at(-1).f === 36 && c[1].props.opacity.keys.at(-1).f === 27 && c.slice(0, 2).every(c => c.props.opacity.keys.at(-1).v === 0.65), 'общий ввод пишет ключи на собственных кадрах 36 и 27')
+  await row('opacity').getByTitle('Убрать ключ', { exact: true }).click()
+  c = await state()
+  ok(c.slice(0, 2).every(c => c.props.opacity.keys.length === 1), 'ромбик убирает ключ у обоих слоёв')
+  await row('opacity').getByTitle('Поставить ключ', { exact: true }).click()
+  c = await state()
+  ok(c[0].props.opacity.keys.at(-1).f === 36 && c[1].props.opacity.keys.at(-1).f === 27, 'ромбик ставит ключ у обоих на правильном локальном кадре')
+  await row('opacity').getByTitle('Выключить анимацию: ключи удалятся, останется текущее значение', { exact: true }).click()
+  c = await state()
+  ok(c.slice(0, 2).every(c => c.props.opacity.keys.length === 0), 'выключение секундомера общее')
+  const untouched = (await state())[1]
+  await ev(() => window.__keys.writeProp('a', 'opacity', 0.25))
+  c = await state()
+  ok(c[0].props.opacity.v === 0.25 && same(c[1], untouched), 'адресная запись writeProp остаётся адресной для инструментов холста')
+  await setNumber(row('opacity'), 20)
+  c = await state()
+  ok(c[0].props.opacity.v === 0.2 && c[1].props.opacity.v === 0.2, 'ввод значения, уже равного значению главного слоя, всё равно меняет остальные')
+  await ev(() => {
+    const S = window.__editor
+    for (const id of ['a', 'b']) {
+      const c = S.getState().clips.find(c => c.id === id)
+      const values = id === 'a' ? [[100, 120, 10], [200, 240, 20]] : [[300, 180, 20], [420, 300, 40]]
+      S.getState().updateClip(id, { props: { ...c.props, position: { v: values[0], keys: values.map((v, i) => ({ id: `${id}-pos-${i}`, f: i * 60, v, ease: { kind: 'linear' } })) } } })
+    }
+    window.__playback.seek(1)
+  })
+  await setNumber(row('position'), 500, 0)
+  c = await state()
+  ok(same(c[0].props.position.keys.find(k => k.f === 30).v, [500, 180, 15]) && same(c[1].props.position.keys.find(k => k.f === 21).v, [500, 222, 27]), 'анимированная позиция сохраняет собственные интерполированные Y/Z на локальных кадрах')
+  await ev(() => {
+    const S = window.__editor, b = S.getState().clips.find(c => c.id === 'b')
+    S.getState().updateClip('b', { props: { ...b.props, position: { v: [350, 220, 30], keys: [] } } })
+  })
+  const keyedA = (await state())[0].props.position
+  await row('position').getByTitle('Включить анимацию: ключ в позиции плейхеда', { exact: true }).click()
+  c = await state()
+  ok(same(c[0].props.position, keyedA) && c[1].props.position.keys.length === 1, 'при смешанных секундомерах включение добавляет только недостающие ключи, сохраняя прежние')
+  await ev(() => {
+    const S = window.__editor, p = S.getState().project
+    const group = window.__project.newGroupClip(p, 0, { id: 'locked-group', track: 'track-locked-group', locked: true })
+    S.setState({ clips: [...S.getState().clips.map(c => c.id === 'd' ? { ...c, parent: group.id } : c), group], selection: ['d', 'a'] })
+  })
+  const lockedChild = (await state()).find(c => c.id === 'd')
+  await setNumber(row('position'), 333, 0)
+  ok(same((await state()).find(c => c.id === 'd'), lockedChild), 'замок родительской папки защищает выделенного ребёнка при правке свойства')
+
+  section('Пресеты и параметры появления/исчезновения')
+  await seed()
+  const card = edge => page.locator(`[data-animation=${edge}]`)
+  await card('enter').locator('[data-anim-preset=slide]').click()
+  await page.mouse.move(700, 300)
+  c = await state()
+  ok(c[0].enter?.preset === 'slide' && c[1].enter?.preset === 'slide' && c[2].enter === null && c[3].enter === null, 'быстрый пресет применяется всему незаблокированному выделению')
+  await undo()
+  ok((await state()).every(c => c.enter === null), 'назначение нескольких анимаций — один шаг отмены')
+  await redo()
+  await card('exit').locator('[data-anim-preset=fade]').click()
+  c = await state()
+  ok(c.slice(0, 2).every(c => c.enter.preset === 'slide' && c.exit.preset === 'fade'), 'исчезновение назначается всем, появления сохраняются')
+  await setNumber(card('enter').locator('[data-anim-duration]'), 1)
+  c = await state()
+  ok(c[0].enter.frames === 30 && c[1].enter.frames === 30, 'длительность из карточки общая')
+  await ev(() => {
+    const S = window.__editor, a = S.getState().clips[0]
+    S.getState().updateClip('a', { enter: { ...a.enter, from: { ...a.enter.from, x: -0.7 } } })
+  })
+  await card('enter').locator('[data-subgroup=Параметры] > button').click()
+  await setNumber(card('enter').locator('[data-anim-param=y]'), 25)
+  c = await state()
+  ok(c[0].enter.from.y === 0.25 && c[1].enter.from.y === 0.25 && c[0].enter.from.x === -0.7 && c[1].enter.from.x === -0.25, 'общая правка параметра анимации сохраняет остальные собственные параметры')
+  await card('enter').locator('[data-anim-finish]').getByRole('button', { name: 'Пружина', exact: true }).click()
+  c = await state()
+  ok(c.slice(0, 2).every(c => c.enter.finish.kind === 'spring'), 'завершение меняется у всех назначенных появлений')
+  await card('enter').locator('[data-anim-library-open]').click()
+  await page.locator('[data-anim-category="3d"]').click()
+  await page.locator('[data-anim-library] [data-anim-preset=orbit]').click()
+  await page.mouse.move(700, 300)
+  c = await state()
+  ok(c.slice(0, 2).every(c => c.enter.preset === 'orbit' && c.enter.via?.length > 0 && c.exit.preset === 'fade'), '3D-пресет из библиотеки применяется обоим и сохраняет выход')
+  await shot('v2-multi-properties-animation')
+  await card('enter').locator('[data-anim-none]').click()
+  c = await state()
+  ok(c.slice(0, 2).every(c => c.enter === null && c.exit.preset === 'fade'), '«Нет» снимает выбранный край со всех слоёв')
+
+  section('Разные типы слоёв и собственные id эффектов')
+  await seed()
+  const fx = await ev(() => {
+    const a = [window.__effects.addEffect('a', 'gaussBlur'), window.__effects.addEffect('a', 'gaussBlur')]
+    const b = [window.__effects.addEffect('b', 'gaussBlur'), window.__effects.addEffect('b', 'gaussBlur')]
+    return { a, b }
+  })
+  await setNumber(row(`fx:gaussBlur:${fx.b[1]}.amount`), 10)
+  c = await state()
+  ok(c[0].props[`fx:gaussBlur:${fx.a[1]}.amount`].v === 10 && c[1].props[`fx:gaussBlur:${fx.b[1]}.amount`].v === 10 && c[0].props[`fx:gaussBlur:${fx.a[0]}.amount`].v === 20 && !c[0].props[`fx:gaussBlur:${fx.b[1]}.amount`], 'второй эффект сопоставляется со вторым своего типа по собственным id; первый сохраняет начальные 20')
+  const behaviors = await ev(async () => {
+    const { addBehavior } = await import('/src/lib/behaviorActions.ts')
+    return ['a', 'b'].map(id => addBehavior(id, 'opacity', 'pulse'))
+  })
+  await row('opacity').locator('[data-behavior-button]').click()
+  await setNumber(page.locator(`[data-behavior-panel=opacity] [data-prop="bh:pulse:${behaviors[1]}.amount"]`), 35)
+  c = await state()
+  ok(c[0].props[`bh:pulse:${behaviors[0]}.amount`].v === 0.35 && c[1].props[`bh:pulse:${behaviors[1]}.amount`].v === 0.35, 'число поведения сопоставляется по владельцу и типу с собственными id')
+  await page.locator('[data-behavior-panel]').getByLabel('Закрыть поведения').click()
+  await ev(() => {
+    const S = window.__editor, p = S.getState().project
+    const n = window.__project.newNullClip(p, 0, { id: 'n', track: 'track-n' })
+    const adjust = window.__project.newAdjustClip(p, 0, { id: 'adjust', track: 'track-adjust' })
+    S.setState({ clips: [...S.getState().clips, n, adjust], selection: ['n', 'adjust', 'c', 'a'] })
+  })
+  await setNumber(row('position'), 222, 0)
+  await setNumber(row('opacity'), 40)
+  c = await state()
+  ok(c.find(c => c.id === 'n').props.position.v[0] === 222 && !c.find(c => c.id === 'adjust').props.position && c.find(c => c.id === 'adjust').props.opacity.v === 0.4 && !c.find(c => c.id === 'n').props.opacity, 'смешанное выделение меняет только существующие свойства без добавления чужих')
+
+  section('Собственные размеры медиа')
+  await ev(() => window.__editor.setState({ clips: [], selection: [] }))
+  await importFile(page, fixtures().image, 1)
+  await importFile(page, path.join(path.dirname(fixtures().image), 'alpha.png'), 2)
+  await ev(() => window.__editor.getState().setSelection(window.__editor.getState().clips.map(c => c.id)))
+  await setNumber(page.locator('[data-pixel-size]'), 420)
+  const widths = await ev(() => {
+    const s = window.__editor.getState()
+    return s.clips.map(c => window.__project.baseSize(s.assets[c.assetId], s.project).w * c.props.scale.v[0])
+  })
+  ok(widths.every(w => Math.abs(w - 420) < 1e-8), 'размер 420 пикселей учитывает собственное разрешение каждого настоящего изображения')
+  await page.getByRole('button', { name: 'Заполнить', exact: true }).click()
+  const cover = await ev(() => {
+    const s = window.__editor.getState()
+    return s.clips.every(c => { const size = window.__project.baseSize(s.assets[c.assetId], s.project); return c.props.scale.v[0] === Math.max(s.project.width / size.w, s.project.height / size.h) && c.props.scale.v[0] === c.props.scale.v[1] })
+  })
+  ok(cover, '«Заполнить» подбирает собственный масштаб для каждого изображения')
+
+  await ev(() => {
+    const S = window.__editor
+    S.getState().setProject({ width: 1280, height: 720 })
+    const p = S.getState().project
+    const t1 = window.__project.newTextClip(p, 0, { id: 't1', track: 'track-t1', text: 'Первое слово', uppercase: false }, { position: [640, 240, 0] })
+    const t2 = window.__project.newTextClip(p, 0, { id: 't2', track: 'track-t2', text: 'Второе слово', uppercase: false }, { position: [640, 500, 0] })
+    S.setState({ clips: [t1, t2], selection: ['t1', 't2'] })
+  })
+  await setNumber(row('fontSize'), 72)
+  await page.locator('aside').getByTitle('Заглавные', { exact: true }).click()
+  c = await state()
+  ok(c.every(c => c.props.fontSize.v === 72 && c.uppercase) && c[0].text === 'Первое слово' && c[1].text === 'Второе слово', 'размер и стиль нескольких текстовых слоёв меняются вместе, сами слова сохраняются')
+  await shot('v2-multi-properties-text')
+  await page.setViewportSize({ width: 1024, height: 900 })
+  await row('fontSize').scrollIntoViewIfNeeded()
+  await shot('v2-multi-properties-narrow')
+  const saved = await state()
+  await ev(() => window.__persist.flush())
+  await page.reload()
+  await page.waitForFunction(() => window.__editor?.getState().clips.some(c => c.id === 't1'))
+  ok(same(await state(), saved), 'общие свойства сохраняются после перезагрузки')
+  ok(errors.length === 0, `ошибок консоли: ${errors.length}`)
+} finally {
+  await app.close()
+}
+finish()

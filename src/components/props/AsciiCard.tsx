@@ -3,7 +3,7 @@ import { isDynamic } from '../../lib/behaviors'
 import { useEffect, type ReactNode } from 'react'
 import { applyAsciiPreset, asciiPresetIndex, asciiPreview } from '../../lib/asciiPresets'
 import { setEffectData, setFxPreview } from '../../lib/effects'
-import { writeProp } from '../../lib/keys'
+import { writeSelectedProp } from '../../lib/selectionActions'
 import { fxPath, shownFxDefs, type PropDef } from '../../lib/props'
 import { effectiveLocked } from '../../lib/tree'
 import type { Clip, Effect } from '../../lib/types'
@@ -35,7 +35,7 @@ function Segments({ clip, effect, param, labels }: { clip: Clip; effect: Effect;
   const locked = useEditor(s => effectiveLocked(s.clips, clip))
   return <div data-ascii-segments={param} className="my-1 flex min-w-0 gap-0.5 rounded-md bg-bg p-0.5 ring-1 ring-line" role="group" aria-label={param === 'colorMode' ? 'Окраска' : 'Фон'}>
     {labels.map((label, i) => <button type="button" key={label} data-ascii-option={i} aria-pressed={value === i} disabled={locked} title={label} style={{ flexGrow: label.length }}
-      onMouseDown={e => e.preventDefault()} onClick={() => writeProp(clip.id, path, i)}
+      onMouseDown={e => e.preventDefault()} onClick={() => writeSelectedProp(clip.id, path, i)}
       className={cx('h-[25px] min-w-0 basis-0 truncate rounded px-1 text-[10px] transition-colors disabled:opacity-40', value === i ? 'bg-hover text-fg' : 'text-muted hover:text-fg')}>{label}</button>)}
   </div>
 }
@@ -81,7 +81,7 @@ export function AsciiCard({ clip, effect }: { clip: Clip; effect: Effect; childr
     </div>
     <div data-ascii-styles="" aria-label="Стиль ASCII" className="grid grid-cols-3 gap-1">
       {STYLE_ORDER.map(i => <button type="button" key={i} data-ascii-style={i} aria-pressed={style === i} disabled={locked} title={STYLES[i].label}
-        onMouseDown={e => e.preventDefault()} onClick={() => writeProp(clip.id, path('style'), i)}
+        onMouseDown={e => e.preventDefault()} onClick={() => writeSelectedProp(clip.id, path('style'), i)}
         className={cx('flex h-[47px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-md ring-1 ring-inset transition-colors disabled:opacity-40', style === i ? 'bg-fg text-bg ring-fg' : 'bg-bg/50 text-muted ring-line hover:bg-hover hover:text-fg')}>
         <span className="block h-[19px] max-w-full truncate font-mono text-[13px] leading-[19px] tracking-[1px]">{SAMPLES[i]}</span>
         <span className="max-w-full truncate px-1 text-[10px] leading-[14px]">{i === 4 ? 'Свои' : STYLES[i].label}</span>
@@ -103,7 +103,7 @@ export function AsciiCard({ clip, effect }: { clip: Clip; effect: Effect; childr
           <Segments clip={clip} effect={effect} param="colorMode" labels={['Один цвет', 'Как на картинке', 'Палитра']} />
           {colorMode === 2 && <div className="my-2 flex flex-wrap gap-1.5" role="group" aria-label="Палитры">
             {PALETTES.map((p, i) => <button key={p.label} type="button" data-ascii-palette={i} aria-label={p.label} title={p.label} aria-pressed={palette === i} disabled={locked}
-              onMouseDown={e => e.preventDefault()} onClick={() => writeProp(clip.id, path('palette'), i)}
+              onMouseDown={e => e.preventDefault()} onClick={() => writeSelectedProp(clip.id, path('palette'), i)}
               className={cx('flex h-6 w-12 overflow-hidden rounded ring-1 ring-offset-1 ring-offset-raised disabled:opacity-40', palette === i ? 'ring-fg' : 'ring-line hover:ring-muted')}>
               {p.colors.map(c => <span key={c} className="h-full flex-1" style={{ background: `#${c}` }} />)}
             </button>)}

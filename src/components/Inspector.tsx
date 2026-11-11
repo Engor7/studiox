@@ -49,6 +49,8 @@ import { MaskGlyph, MaskList, MaskTools, MatteRow } from './props/MasksPanel'
 import { canHaveMatte } from '../lib/matte'
 import { evalProp, editFrame } from '../lib/anim'
 import { writeProp } from '../lib/keys'
+import { patchSelectedClips, writeSelectedProp } from '../lib/selectionActions'
+import { selectedClips } from '../lib/selection'
 import { AnimationFields } from './props/AnimationFields'
 import { neighbors, trackCount, trackIndexOf } from '../lib/tracks'
 import { frameStart, toFrames } from '../lib/timecode'
@@ -60,7 +62,7 @@ import { ContextMenu, freezeMenu, parentMenu } from './timeline/menus'
 import { ungroupSelection } from '../lib/groups'
 import { childLimits, descendants, effectiveLocked, growParents } from '../lib/tree'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../lib/audio'
-import { BLEND_MODES, type BlendMode, type Clip, type Color, type CutClip, type GroupClip, type LightClip, type LightType, type SourceClip, type TextClip, type Value, type Vec3 } from '../lib/types'
+import { BLEND_MODES, type BlendMode, type Clip, type Color, type CutClip, type GroupClip, type LightClip, type LightType, type SourceClip, type TextClip, type Vec3 } from '../lib/types'
 import { Button, Section, Segmented, SubGroup, Toggle, cx } from './ui/controls'
 import { NumberField, PropLine, usePropValue } from './props/PropControls'
 import { EaseSection } from './props/EaseLibrary'
@@ -161,7 +163,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
         </div>
       </div>
 
-      {selected > 1 && <p className="border-b border-line px-4 py-2 text-[11.5px] text-muted">Выделено объектов: {selected}. Здесь — свойства последнего.</p>}
+      {selected > 1 && <p data-multi-selection className="border-b border-line px-4 py-2 text-[11.5px] text-muted">Выделено объектов: {selected}. Изменения свойств — для всех выделенных.</p>}
       {clip.kind === 'group' && <GroupCard clip={clip} />}
       {clip.kind === 'shape' && (
         <Section title="Фигура" icon={<Square size={14} />}>
@@ -233,16 +235,15 @@ const LIGHT_TYPES: { value: LightType; label: string; title: string }[] = [
 ]
 
 function LightFields({ clip }: { clip: LightClip }) {
-  const update = useEditor((s) => s.updateClip)
   return (
     <>
       <Segmented
         size="sm"
         value={clip.lightType}
         options={LIGHT_TYPES}
-        onChange={(lightType) => update(clip.id, { lightType, name: clip.name === lightName(clip.lightType) ? lightName(lightType) : clip.name } as Partial<LightClip>)}
+        onChange={(lightType) => patchSelectedClips(clip.id, c => c.kind === 'light' ? { lightType, name: c.name === lightName(c.lightType) ? lightName(lightType) : c.name } as Partial<LightClip> : null)}
       />
-      {clip.lightType !== 'ambient' && <Toggle checked={clip.castShadow} onChange={(castShadow) => update(clip.id, { castShadow } as Partial<LightClip>)} label="Тени" />}
+      {clip.lightType !== 'ambient' && <Toggle checked={clip.castShadow} onChange={(castShadow) => patchSelectedClips(clip.id, c => c.kind === 'light' ? { castShadow } as Partial<LightClip> : null)} label="Тени" />}
       <PropList clip={clip} section="Свет" />
       {clip.props.position && <ParentField clip={clip} />}
       <p className="text-[10.5px] leading-snug text-dim">Свет действует на все объекты. Глаз на строке выключает источник.</p>
@@ -251,8 +252,7 @@ function LightFields({ clip }: { clip: LightClip }) {
 }
 
 function MaterialFields({ clip }: { clip: Clip }) {
-  const update = useEditor((s) => s.updateClip)
-  const set = (p: Partial<Clip['material']>) => update(clip.id, { material: { ...clip.material, ...p } })
+  const set = (p: Partial<Clip['material']>) => patchSelectedClips(clip.id, c => isObject(c) && c.kind !== 'null' && c.kind !== 'mask' ? { material: { ...c.material, ...p } } : null)
   return (
     <>
       <Toggle checked={clip.material.receivesLight} onChange={(receivesLight) => set({ receivesLight })} label="Принимает свет" />
@@ -343,10 +343,21 @@ function PixelSizeRow({ clip }: { clip: Clip & { assetId: string } }) {
   const { w, h } = baseSize(asset, project)
   const vis = [w * Math.max(0, 1 - left - right), h * Math.max(0, 1 - top - bottom)]
   const set = (axis: 0 | 1, px: number) => {
-    const k = px / Math.max(1e-6, vis[axis] * Math.abs(scale[axis]))
-    if (!Number.isFinite(k) || k <= 0) return
-    const next: Vec3 = clip.scaleLock ? [scale[0] * k, scale[1] * k, scale[2]] : axis === 0 ? [scale[0] * k, scale[1], scale[2]] : [scale[0], scale[1] * k, scale[2]]
-    writeProp(clip.id, 'scale', next)
+    const s = useEditor.getState()
+    for (const c of selectedClips(clip.id)) {
+      if (c.kind !== 'video' && c.kind !== 'image') continue
+      const asset = s.assets[c.assetId]
+      if (!asset) continue
+      const f = editFrame(c, s.time, s.project.fps), size = baseSize(asset, project)
+      const own = evalProp(c.props.scale, f) as Vec3
+      const crop = (key: string) => evalProp(c.props[key], f) as number
+      const visible = axis === 0 ? size.w * Math.max(0, 1 - crop('cropLeft') - crop('cropRight')) : size.h * Math.max(0, 1 - crop('cropTop') - crop('cropBottom'))
+      const k = px / Math.max(1e-6, visible * Math.abs(own[axis]))
+      if (!Number.isFinite(k) || k <= 0) continue
+      const next: Vec3 = c.scaleLock ? [own[0] * k, own[1] * k, own[2]] : [...own]
+      next[axis] = own[axis] * k
+      writeProp(c.id, 'scale', next)
+    }
   }
   return (
     <div data-pixel-size="" className="flex h-[28px] min-w-0 items-center gap-1 text-[12px]" title="Размер в кадре, пиксели: масштаб × размер с обрезкой. На холсте: стороны — растянуть, Ctrl или ⌘ — обрезать">
@@ -364,7 +375,6 @@ function PixelSizeRow({ clip }: { clip: Clip & { assetId: string } }) {
 
 /** Режим наложения: поле слоя, не свойство. Секундомера нет, отступы как у строк свойств. */
 function BlendRow({ clip }: { clip: Clip }) {
-  const update = useEditor((s) => s.updateClip)
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
   return (
     <div data-blend="" className="flex h-[28px] min-w-0 items-center gap-1 text-[12px]">
@@ -377,7 +387,7 @@ function BlendRow({ clip }: { clip: Clip }) {
           id={`blend-${clip.id}`}
           value={clip.blend}
           disabled={locked}
-          onChange={(e) => update(clip.id, { blend: e.target.value as BlendMode })}
+          onChange={(e) => patchSelectedClips(clip.id, c => hasImage(c) ? { blend: e.target.value as BlendMode } : null)}
           className="block h-[22px] w-[108px] appearance-none rounded-md bg-bg pr-5 pl-1.5 text-[11.5px] ring-1 ring-line outline-none hover:ring-line-strong focus:ring-accent/60 disabled:opacity-40"
         >
           {BLEND_MODES.map((m) => (
@@ -401,7 +411,7 @@ function ParentField({ clip }: { clip: Clip }) {
     <button type="button" data-parent-picker="" className="ml-auto flex min-w-0 max-w-[190px] items-center gap-1.5 rounded bg-raised px-2 py-1 text-muted ring-1 ring-line hover:text-fg" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4 }) }}>
       <Link2 size={12} style={{ color: parent?.color }} /><span className="truncate">{parent?.name ?? 'Нет'}</span><ChevronDown size={11} className="shrink-0" />
     </button>
-    {menu && <ContextMenu x={menu.x} y={menu.y} items={parentMenu([clip.id])} onClose={() => setMenu(null)} />}
+    {menu && <ContextMenu x={menu.x} y={menu.y} items={parentMenu(selectedClips(clip.id).map(c => c.id))} onClose={() => setMenu(null)} />}
   </div>
 }
 
@@ -409,22 +419,28 @@ function TransformFields({ clip }: { clip: Clip }) {
   const project = useEditor((s) => s.project)
   // Вписать и заполнить — для слоя прямо на холсте: в группе координаты свои
   const asset = useEditor((s) => (!clip.parent && !clip.link && (clip.kind === 'video' || clip.kind === 'image') ? s.assets[clip.assetId] : undefined))
-  const center: Value = [project.width / 2, project.height / 2, 0]
   // Вписать и Заполнить — обычная правка значений: с включённым секундомером ставят ключи
-  const fit = (k: number) => {
-    const z = (clip.props.scale.v as number[])[2] ?? 1
-    writeProp(clip.id, 'scale', [k, k, z])
-    writeProp(clip.id, 'position', center)
-    writeProp(clip.id, 'rotation', [0, 0, 0])
+  const fit = (cover: boolean) => {
+    const s = useEditor.getState()
+    for (const c of selectedClips(clip.id)) {
+      if (c.parent || c.link || (c.kind !== 'video' && c.kind !== 'image')) continue
+      const a = s.assets[c.assetId]
+      if (!a) continue
+      const k = cover ? coverScale(a, project) : 1
+      const scale = evalProp(c.props.scale, editFrame(c, s.time, project.fps)) as Vec3
+      writeProp(c.id, 'scale', [k, k, scale[2]])
+      writeProp(c.id, 'position', [project.width / 2, project.height / 2, 0])
+      writeProp(c.id, 'rotation', [0, 0, 0])
+    }
   }
   return (
     <>
       <div className="flex gap-1.5">
         {asset && <>
-          <Button className="flex-1 !py-1.5 !text-[11px]" onClick={() => fit(1)} title="Целиком в холсте">
+          <Button className="flex-1 !py-1.5 !text-[11px]" onClick={() => fit(false)} title="Целиком в холсте">
             <Minimize size={12} /> Вписать
           </Button>
-          <Button className="flex-1 !py-1.5 !text-[11px]" onClick={() => fit(coverScale(asset, project))} title="Заполнить холст без полей">
+          <Button className="flex-1 !py-1.5 !text-[11px]" onClick={() => fit(true)} title="Заполнить холст без полей">
             <Maximize size={12} /> Заполнить
           </Button>
         </>}
@@ -433,7 +449,7 @@ function TransformFields({ clip }: { clip: Clip }) {
           data-tool3d=""
           aria-pressed={clip.tool3d}
           title="Стрелки и кольца на холсте: двигать по осям и вращать в объёме. На картинку не влияет (3)"
-          onClick={() => toggleTool3d([clip.id])}
+          onClick={() => toggleTool3d(selectedClips(clip.id).map(c => c.id))}
           className={cx('flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-medium transition-colors', clip.tool3d ? 'bg-accent/15 text-accent ring-1 ring-accent/40' : 'bg-raised text-muted ring-1 ring-line hover:bg-hover hover:text-fg')}
         >
           <Box size={13} /> 3D
@@ -477,7 +493,6 @@ function CropFields({ clip }: { clip: Clip }) {
 }
 
 function AudioFields({ clip }: { clip: SourceClip }) {
-  const update = useEditor((s) => s.updateClip)
   const sound = useEditor((s) => hasSound(clip, s.assets))
   const fileHasAudio = useEditor((s) => {
     const a = s.assets[clip.assetId]
@@ -502,7 +517,7 @@ function AudioFields({ clip }: { clip: SourceClip }) {
   }
   return (
     <>
-      <Toggle checked={!clip.muted} onChange={(on) => update(clip.id, { muted: !on })} label="Звук слоя" hint={clip.muted ? 'Выключен' : undefined} />
+      <Toggle checked={!clip.muted} onChange={(on) => patchSelectedClips(clip.id, c => hasSource(c) ? { muted: !on } : null)} label="Звук слоя" hint={clip.muted ? 'Выключен' : undefined} />
       <div>
         <PropList clip={clip} section="Звук" />
         <p className="mt-0.5 text-[11px] leading-snug text-dim">Выше 100% — усиление. На таймлайне громкость — линия на волне звука: её можно тянуть мышью</p>
@@ -537,14 +552,14 @@ function AudioFields({ clip }: { clip: SourceClip }) {
 
 function TextFields({ l }: { l: TextClip }) {
   const update = useEditor((s) => s.updateClip)
-  const set = (p: Partial<TextClip>) => update(l.id, p)
+  const set = (p: Partial<TextClip> | ((c: TextClip) => Partial<TextClip>)) => patchSelectedClips(l.id, c => c.kind === 'text' ? typeof p === 'function' ? p(c) : p : null)
   const def = fontDef(l.fontFamily)
   return (
     <>
       <textarea
         value={l.text}
         // Название следует за текстом, пока его не переименовали вручную
-        onChange={(e) => set({ text: e.target.value, name: l.name === textName(l.text) ? textName(e.target.value) : l.name })}
+        onChange={(e) => update(l.id, { text: e.target.value, name: l.name === textName(l.text) ? textName(e.target.value) : l.name } as Partial<TextClip>)}
         rows={2}
         className="w-full resize-y rounded-lg bg-bg px-2.5 py-2 text-[14px] ring-1 ring-line outline-none focus:ring-accent/60"
         style={{ fontFamily: `"${l.fontFamily}"`, fontWeight: l.fontWeight, fontStyle: l.italic ? 'italic' : 'normal' }}
@@ -555,10 +570,10 @@ function TextFields({ l }: { l: TextClip }) {
           value={l.fontFamily}
           onChange={(e) => {
             const nd = fontDef(e.target.value)
-            const w = nd.weights.includes(l.fontWeight)
-              ? l.fontWeight
-              : nd.weights.reduce((a, b) => (Math.abs(b - l.fontWeight) < Math.abs(a - l.fontWeight) ? b : a))
-            set({ fontFamily: nd.family, fontWeight: w, italic: nd.italic ? l.italic : false })
+            set(c => {
+              const w = nd.weights.includes(c.fontWeight) ? c.fontWeight : nd.weights.reduce((a, b) => Math.abs(b - c.fontWeight) < Math.abs(a - c.fontWeight) ? b : a)
+              return { fontFamily: nd.family, fontWeight: w, italic: nd.italic ? c.italic : false }
+            })
           }}
           className="rounded-lg bg-bg px-2 py-1.5 text-[12.5px] ring-1 ring-line outline-none"
         >
@@ -628,7 +643,7 @@ function QuickColors({ clip }: { clip: TextClip }) {
         <button
           key={c}
           type="button"
-          onClick={() => writeProp(clip.id, 'textColor', hexToColor(c, cur[3]))}
+          onClick={() => writeSelectedProp(clip.id, 'textColor', hexToColor(c, cur[3]), [0, 1, 2])}
           className="h-5 w-5 rounded-full ring-1 ring-white/20 transition hover:scale-110"
           style={{ background: c, outline: colorToHex(cur) === c ? '2px solid var(--color-accent)' : undefined, outlineOffset: 2 }}
         />

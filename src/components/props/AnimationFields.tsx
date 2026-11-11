@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react'
 import { ChevronDown, Grid2X2 } from 'lucide-react'
 import { ANIM_NEUTRAL, ANIM_PRESETS, animFrames, type AnimEdge, type ClipAnim } from '../../lib/enterExit'
-import { applyAnimation, setAnimation } from '../../lib/animationActions'
+import { applySelectedAnimation, changeSelectedAnimation, type AnimationPatch } from '../../lib/animationActions'
 import { useEditor } from '../../store/editor'
 import type { Clip } from '../../lib/types'
 import { NumberField } from './PropControls'
@@ -17,20 +17,20 @@ function AnimationCard({ clip, edge }: { clip: Clip; edge: AnimEdge }) {
   const a = clip[edge], preset = ANIM_PRESETS.find(p => p.id === a?.preset)
   const lengths = animFrames(clip, fps), frames = lengths[edge === 'enter' ? 0 : 1]
   const max = Math.max(0, Math.round(clip.duration * fps) - 1 - lengths[edge === 'enter' ? 1 : 0])
-  const change = (patch: Partial<ClipAnim>) => a && setAnimation(clip.id, edge, { ...a, ...patch })
-  const from = (key: keyof ClipAnim['from'], value: number) => a && change({ from: { ...a.from, [key]: value } })
+  const change = (patch: AnimationPatch) => changeSelectedAnimation(clip.id, edge, patch)
+  const from = (key: keyof ClipAnim['from'], value: number) => change({ from: { [key]: value } })
   const fields = (rows: readonly (readonly [keyof ClipAnim['from'], string, number, string, number, number, number])[]) => rows.map(([key,label,mul,unit,min,max,step]) => a && <div key={key} data-anim-param={key} className="flex h-7 items-center justify-between gap-1 text-[11px] text-muted"><span>{label}</span><NumberField value={a.from[key] ?? ANIM_NEUTRAL[key]} mul={mul} unit={unit} digits={key==='blur'?1:0} min={min} max={max} step={step} onChange={v=>from(key,v)} /></div>)
   return <div data-animation={edge} className="rounded-lg bg-raised p-2.5 ring-1 ring-line">
     <div className="mb-2.5 flex items-center justify-between gap-2"><div className="min-w-0"><span className="text-[12px] font-medium text-fg">{edge==='enter'?'Появление':'Исчезновение'}</span>{a && preset?.group!=='basic' && <div data-anim-selected className="mt-0.5 truncate text-[11px] text-accent">{preset?.name ?? 'Своя анимация'}</div>}</div>
-      <button type="button" data-anim-none aria-pressed={!a} onClick={()=>applyAnimation(clip.id,edge,null)} className={cx('rounded px-2 py-0.5 text-[11px]',a?'text-muted hover:bg-hover hover:text-fg':'bg-accent/15 text-accent')}>Нет</button>
+      <button type="button" data-anim-none aria-pressed={!a} onClick={()=>applySelectedAnimation(clip.id,edge,null)} className={cx('rounded px-2 py-0.5 text-[11px]',a?'text-muted hover:bg-hover hover:text-fg':'bg-accent/15 text-accent')}>Нет</button>
     </div>
-    <div className="grid grid-cols-3 gap-1.5">{ANIM_PRESETS.slice(0,6).map(p=><AnimationThumb key={p.id} clip={clip} edge={edge} preset={p} active={a?.preset===p.id} onClick={()=>applyAnimation(clip.id,edge,p.id)} />)}</div>
+    <div className="grid grid-cols-3 gap-1.5">{ANIM_PRESETS.slice(0,6).map(p=><AnimationThumb key={p.id} clip={clip} edge={edge} preset={p} active={a?.preset===p.id} onClick={()=>applySelectedAnimation(clip.id,edge,p.id)} />)}</div>
     <button ref={anchor} type="button" data-anim-library-open aria-expanded={library} onMouseDown={e=>e.preventDefault()} onClick={()=>setLibrary(!library)} className="mt-2 flex h-7 w-full items-center gap-2 rounded-md bg-bg/60 px-2 text-[11px] text-muted ring-1 ring-line transition-colors hover:bg-hover hover:text-fg hover:ring-line-strong"><Grid2X2 size={12} /><span className="flex-1 text-left">Все анимации</span><span className="font-mono text-[10px] text-dim">{ANIM_PRESETS.length}</span><ChevronDown size={12} /></button>
     {a && <div className="mt-3">
       <div data-anim-duration className="flex items-center justify-between gap-2 text-[11.5px]"><span>Длительность</span><NumberField value={frames/fps} step={1/fps} min={max>0?1/fps:0} max={max/fps} digits={2} unit=" с" title={`${frames} кадр. · потяни указатель на клипе`} onChange={v=>change({frames:Math.round(v*fps)})} /></div>
       <AnimationTiming a={a} onChange={change} />
       <SubGroup title="Параметры" defaultOpen={false}>
-        {a.preset==='slide' && <div className="my-1"><Segmented value={Math.abs(a.from.x)>=Math.abs(a.from.y)?(a.from.x<0?'left':'right'):(a.from.y<0?'up':'down')} options={[{value:'left',label:'←'},{value:'right',label:'→'},{value:'up',label:'↑'},{value:'down',label:'↓'}]} onChange={v=>{const d=Math.max(0.01,Math.abs(a.from.x),Math.abs(a.from.y));change({from:{...a.from,x:v==='left'?-d:v==='right'?d:0,y:v==='up'?-d:v==='down'?d:0}})}} /></div>}
+        {a.preset==='slide' && <div className="my-1"><Segmented value={Math.abs(a.from.x)>=Math.abs(a.from.y)?(a.from.x<0?'left':'right'):(a.from.y<0?'up':'down')} options={[{value:'left',label:'←'},{value:'right',label:'→'},{value:'up',label:'↑'},{value:'down',label:'↓'}]} onChange={v=>{const d=Math.max(0.01,Math.abs(a.from.x),Math.abs(a.from.y));change({from:{x:v==='left'?-d:v==='right'?d:0,y:v==='up'?-d:v==='down'?d:0}})}} /></div>}
         {fields([['opacity','Непрозрачность',100,'%',0,1,0.01],['x','Сдвиг X',100,'%',-4,4,0.01],['y','Сдвиг Y',100,'%',-4,4,0.01],['scale','Масштаб',100,'%',0.001,10,0.01],['rotate','Поворот Z',1,'°',-3600,3600,1],['blur','Размытие',1,'',0,500,0.5]])}
         <SubGroup title="Объём и форма" defaultOpen={preset?.group==='3d' || !!a.from.z || !!a.from.rotateX || !!a.from.rotateY || (a.from.scaleX??1)!==1 || (a.from.scaleY??1)!==1}>
           {fields([['z','Глубина Z',100,'%',-4,4,0.01],['rotateX','Поворот X',1,'°',-3600,3600,1],['rotateY','Поворот Y',1,'°',-3600,3600,1],['scaleX','Ширина',100,'%',0.001,10,0.01],['scaleY','Высота',100,'%',0.001,10,0.01]])}

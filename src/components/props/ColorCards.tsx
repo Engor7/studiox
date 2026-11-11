@@ -4,7 +4,7 @@ import { useRef, useState, type FC, type ReactNode, type PointerEvent as RPointe
 import { Check, ChevronDown } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { setEffectData, setFxPreview } from '../../lib/effects'
-import { writeProp } from '../../lib/keys'
+import { writeSelectedProp } from '../../lib/selectionActions'
 import { LOOKS } from '../../lib/looks'
 import { fxPath } from '../../lib/props'
 import { CURVE_CHANNELS, isDiagonal, MIN_GAP, splineFn, type CurveChannel, type CurvePoint, type CurvesData } from '../../lib/toneCurve'
@@ -43,7 +43,7 @@ function LookBody({ clip, effect }: BodyProps) {
     label: l.label,
     icon: i === current ? <Check size={13} /> : undefined,
     onHover: (on) => setFxPreview(on ? { clipId: clip.id, values: { [path]: i } } : null),
-    onClick: () => writeProp(clip.id, path, i),
+    onClick: () => writeSelectedProp(clip.id, path, i),
   }))
   const close = () => {
     setFxPreview(null)

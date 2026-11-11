@@ -3,6 +3,9 @@ import { useEditor } from '../store/editor'
 import { checkpoint } from './history'
 import { animFrames, canAnimate, makeAnim, type AnimEdge, type ClipAnim } from './enterExit'
 import { effectiveLocked } from './tree'
+import { selectedClips } from './selection'
+
+export type AnimationPatch = Omit<Partial<ClipAnim>, 'from'> & { from?: Partial<ClipAnim['from']> }
 
 export function setAnimation(id: string, edge: AnimEdge, animation: ClipAnim | null) {
   const s = useEditor.getState()
@@ -25,4 +28,20 @@ export function applyAnimation(id: string, edge: AnimEdge, preset: string | null
   checkpoint()
   setAnimation(id, edge, preset ? makeAnim(preset, frames ?? c[edge]?.frames ?? Math.round((s.project.fps || 30) * 0.4)) : null)
   checkpoint()
+}
+
+export function applySelectedAnimation(id: string, edge: AnimEdge, preset: string | null) {
+  const s = useEditor.getState(), source = s.clips.find(c => c.id === id)
+  if (!source) return
+  const frames = source[edge]?.frames ?? Math.round((s.project.fps || 30) * 0.4)
+  checkpoint()
+  for (const c of selectedClips(id)) setAnimation(c.id, edge, preset ? makeAnim(preset, frames) : null)
+  checkpoint()
+}
+
+export function changeSelectedAnimation(id: string, edge: AnimEdge, patch: AnimationPatch) {
+  for (const c of selectedClips(id)) {
+    const a = c[edge]
+    if (a) setAnimation(c.id, edge, { ...a, ...patch, from: { ...a.from, ...patch.from } })
+  }
 }

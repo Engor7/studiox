@@ -3,8 +3,8 @@ import { useEffect, useRef, useState, type PointerEvent as RPointerEvent, type R
 import { ChevronDown, ChevronLeft, ChevronRight, Diamond, Link2, Timer, Unlink2 } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { editFrame, evalProp, visibleKeys } from '../../lib/anim'
-import { resetValue } from '../../lib/effects'
-import { gotoKey, linkScale, resetProp, selectPropKeys, toggleAnim, toggleKey, writeProp } from '../../lib/keys'
+import { gotoKey, linkScale, selectPropKeys } from '../../lib/keys'
+import { patchSelectedClips, resetSelectedProp, toggleSelectedAnim, toggleSelectedKey, writeSelectedProp } from '../../lib/selectionActions'
 import { colorToHex, displayOf, formatNumber, hexToColor, parseNumber, propDef, propTitle, vecAxes, type PropDef } from '../../lib/props'
 import { effectiveLocked } from '../../lib/tree'
 import type { Clip, Color, Value, Vec3 } from '../../lib/types'
@@ -133,7 +133,7 @@ export function NumberField({
 }
 
 /** Цвет: образец, клик — системная палитра. Прозрачность цвета при выборе сохраняется. */
-export function ColorValue({ value, onChange, disabled, showHex, alpha }: { value: Color; onChange: (c: Color) => void; disabled?: boolean; showHex?: boolean; alpha?: boolean }) {
+export function ColorValue({ value, onChange, disabled, showHex, alpha }: { value: Color; onChange: (c: Color, components?: number[]) => void; disabled?: boolean; showHex?: boolean; alpha?: boolean }) {
   const hex = colorToHex(value)
   return (
     <div className="flex items-center gap-1.5">
@@ -145,18 +145,18 @@ export function ColorValue({ value, onChange, disabled, showHex, alpha }: { valu
           data-hotkeys=""
           value={hex}
           disabled={disabled}
-          onChange={(e) => onChange(hexToColor(e.target.value, value[3]))}
+          onChange={(e) => onChange(hexToColor(e.target.value, value[3]), [0, 1, 2])}
           onPointerDown={(e) => e.stopPropagation()}
         />
         {showHex && <span className="font-mono text-[10.5px] text-muted uppercase">{hex}</span>}
       </label>
-      {alpha && <span data-color-alpha=""><NumberField value={value[3]} min={0} max={1} step={0.005} mul={100} unit="%" digits={0} disabled={disabled} title="Непрозрачность цвета · тяни или введи процент" onChange={(a) => onChange([value[0], value[1], value[2], a])} /></span>}
+      {alpha && <span data-color-alpha=""><NumberField value={value[3]} min={0} max={1} step={0.005} mul={100} unit="%" digits={0} disabled={disabled} title="Непрозрачность цвета · тяни или введи процент" onChange={(a) => onChange([value[0], value[1], value[2], a], [3])} /></span>}
     </div>
   )
 }
 
 /** Поля значения по типу свойства. */
-export function ValueFields({ d, clip, value, onChange, disabled, showHex, autoEdit }: { d: PropDef; clip: Clip; value: Value; onChange: (v: Value) => void; disabled?: boolean; showHex?: boolean; autoEdit?: boolean }) {
+export function ValueFields({ d, clip, value, onChange, disabled, showHex, autoEdit }: { d: PropDef; clip: Clip; value: Value; onChange: (v: Value, components?: number[]) => void; disabled?: boolean; showHex?: boolean; autoEdit?: boolean }) {
   const { mul, unit, digits } = displayOf(d)
   // Контур правится на холсте пером
   if (d.type === 'path') return null
@@ -219,10 +219,10 @@ export function ValueFields({ d, clip, value, onChange, disabled, showHex, autoE
             disabled={disabled}
             title={`${(d.letters ?? 'XYZ')[i]} — тяни, чтобы изменить (Shift — быстрее, ⌘ — точнее) · клик — ввести число`}
             onChange={(next) => {
-              if (d.path === 'scale' && clip.scaleLock) return onChange(linkScale(v, i, next))
+              if (d.path === 'scale' && clip.scaleLock) return onChange(linkScale(v, i, next), [i])
               const out: Vec3 = [...v]
               out[i] = next
-              onChange(out)
+              onChange(out, [i])
             }}
           />
         ))}
@@ -256,7 +256,7 @@ export function Stopwatch({ clip, path, disabled }: { clip: Clip; path: string; 
       title={on ? 'Выключить анимацию: ключи удалятся, останется текущее значение' : 'Включить анимацию: ключ в позиции плейхеда'}
       active={on}
       disabled={disabled}
-      onClick={() => toggleAnim(clip.id, path)}
+      onClick={() => toggleSelectedAnim(clip.id, path)}
     >
       <Timer size={13} strokeWidth={on ? 2.4 : 1.8} />
     </Mini>
@@ -279,7 +279,7 @@ export function KeyNav({ clip, path, disabled, compact }: { clip: Clip; path: st
       <Mini title="К предыдущему ключу" narrow={compact} disabled={!hasPrev} onClick={() => gotoKey(clip.id, path, -1)}>
         <ChevronLeft size={12} />
       </Mini>
-      <Mini title={on ? 'Убрать ключ' : 'Поставить ключ'} narrow={compact} active={on} disabled={disabled} onClick={() => toggleKey(clip.id, path)}>
+      <Mini title={on ? 'Убрать ключ' : 'Поставить ключ'} narrow={compact} active={on} disabled={disabled} onClick={() => toggleSelectedKey(clip.id, path)}>
         <Diamond size={10} strokeWidth={2.2} fill={on ? 'currentColor' : 'none'} />
       </Mini>
       <Mini title="К следующему ключу" narrow={compact} disabled={!hasNext} onClick={() => gotoKey(clip.id, path, 1)}>
@@ -322,7 +322,7 @@ function PropLineBody({ clip, path, variant, indent, owner, titled, label, compa
         className={cx('min-w-0 flex-1 truncate select-none', twoRows && 'col-span-2', variant === 'inspector' ? 'text-fg/90' : 'cursor-default text-fg/75 hover:text-fg')}
         title={variant === 'timeline' ? `${d.label} — клик выделяет все ключи свойства (Shift — добавить) · двойной клик — сбросить` : 'Двойной клик — сбросить'}
         onClick={variant === 'timeline' ? (e) => selectPropKeys(clip.id, path, e.shiftKey) : undefined}
-        onDoubleClick={() => !locked && d.type !== 'path' && resetProp(clip.id, path, resetValue(clip, d))}
+        onDoubleClick={() => !locked && d.type !== 'path' && resetSelectedProp(clip.id, path)}
       >
         {owner && <span className="text-muted">{owner} · </span>}
         {label ?? (titled ? propTitle(d) : d.label)}
@@ -332,13 +332,13 @@ function PropLineBody({ clip, path, variant, indent, owner, titled, label, compa
           title={clip.scaleLock ? 'Пропорции связаны — разорвать' : 'Связать пропорции'}
           active={clip.scaleLock}
           disabled={locked}
-          onClick={() => useEditor.getState().updateClip(clip.id, { scaleLock: !clip.scaleLock })}
+          onClick={() => patchSelectedClips(clip.id, c => c.props.scale ? { scaleLock: !clip.scaleLock } : null)}
         >
           {clip.scaleLock ? <Link2 size={11} /> : <Unlink2 size={11} />}
         </Mini>
       )}
       <div className={cx('flex shrink-0 items-center justify-end', twoRows && 'col-span-3')}>
-        <ValueFields d={d} clip={clip} value={value} disabled={locked} showHex={variant === 'inspector'} onChange={(v) => writeProp(clip.id, path, v)} />
+        <ValueFields d={d} clip={clip} value={value} disabled={locked} showHex={variant === 'inspector'} onChange={(v, components) => writeSelectedProp(clip.id, path, v, components)} />
       </div>
       {fixed ? <span className="w-[45px] shrink-0" /> : <KeyNav clip={clip} path={path} disabled={locked} compact={compact} />}
     </div>
