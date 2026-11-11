@@ -20,10 +20,10 @@ export const STYLES: { label: string; kind: typeof KINDS[number]; ramp: string; 
   { label: 'Частицы', kind: 'particles', ramp: '', aspect: 1 },
 ]
 
-export interface AsciiData { ramp: string }
-export const initAscii = (): AsciiData => ({ ramp: CLASSIC })
+export interface AsciiData { ramp: string; particleVersion: number }
+export const initAscii = (): AsciiData => ({ ramp: CLASSIC, particleVersion: 2 })
 /** Не режем суррогатные пары; предел ограничивает размер GPU-текстуры, пустой набор остаётся пробелом. */
 export function reviveAscii(raw: unknown): AsciiData {
-  const ramp = (raw as Partial<AsciiData> | null)?.ramp
-  return { ramp: typeof ramp === 'string' ? Array.from(ramp.replace(/[\r\n\t]/g, ' ')).slice(0, 256).join('') || ' ' : CLASSIC }
+  const data = raw as Partial<AsciiData> | null, ramp = data?.ramp
+  return { ramp: typeof ramp === 'string' ? Array.from(ramp.replace(/[\r\n\t]/g, ' ')).slice(0, 256).join('') || ' ' : CLASSIC, particleVersion: data?.particleVersion === 2 ? 2 : 1 }
 }

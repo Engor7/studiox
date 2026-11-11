@@ -12,6 +12,7 @@ import type { StageView } from '../stageView'
 import { sanitizeLinks } from '../transform'
 import { sanitizeMattes } from '../matte'
 import { REMOVED_FINISH } from '../../render/effects/ascii/styles'
+import { migrateParticles } from '../../render/effects/ascii/migrate'
 
 export const DOC_VERSION = 1
 
@@ -195,6 +196,10 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   if (!BLEND_MODES.some((m) => m.id === clip.blend)) clip.blend = 'normal'
   if (!clip.track) clip.track = newId('k')
   const props: Record<string, unknown> = isObj(raw.props) ? { ...raw.props } : {}
+  for (const e of clip.effects) if (e.type === 'ascii' && (e.data as { particleVersion: number }).particleVersion < 2) {
+    migrateParticles(props,e.id)
+    e.data = { ...(e.data as object), particleVersion: 2 }
+  }
   // Отделка ASCII отменена пользователем. Её старые ключи не должны возвращаться в график и документ.
   for (const e of clip.effects) if (e.type === 'ascii') for (const key of REMOVED_FINISH) delete props[`fx:ascii:${e.id}.${key}`]
   // Свойства из реестра и параметры эффектов. Чужие не трогаем: они могли появиться в более новой версии

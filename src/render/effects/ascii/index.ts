@@ -173,7 +173,7 @@ export const ascii: EffectDef = {
   params: PARAMS, canvas: { vignette: true },
   data: { init: initAscii, revive: reviveAscii },
   neutral: (v) => v.mix <= 0 || (v.overlay >= 0.5 && v.glyphOp <= 0 && v.underlay === 1),
-  animated: (v) => v.mix > 0 && (isParticles(v.style) ? v.animate >= 0.5 : motionAnimated(v)),
+  animated: (v) => v.mix > 0 && (isParticles(v.style) ? v.pSpeed > 0 : motionAnimated(v)),
   pad: (v, box) => isParticles(v.style) && v.mix > 0 ? particlePad(v, box) : 0,
   sampleWidth: (v) => isParticles(v.style) ? PARTICLE_SIDE : 0,
   render(ctx, input, v, data) {

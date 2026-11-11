@@ -13,7 +13,6 @@ const edges = { group: 'Контуры', closed: true, when: (v: Record<string, 
 const edgeValues = { ...edges, when: (v: Record<string, number>) => hasOutlines(v.style) && v.edges >= 0.5 }
 const particles = { group: 'Частицы', when: (v: Record<string, number>) => isParticles(v.style) }
 const particleMotion = { group: 'Движение частиц', when: particles.when }
-const flowing = (v: FxValues) => isParticles(v.style) && v.pBehavior > 0.5
 const select = (labels: string[]) => labels.map((label, value) => ({ value, label }))
 export const PARAMS: EffectParam[] = [
   { key: 'style', label: 'Стиль', type: 'select', def: 0, options: select(STYLES.map((s) => s.label)) },
@@ -27,23 +26,14 @@ export const PARAMS: EffectParam[] = [
   { key: 'tileInk', label: 'Цвет букв', type: 'select', def: 0, options: select(['Авто', 'Белый', 'Чёрный']), ...tiles },
   { key: 'tileAccent', label: 'Цветные буквы', type: 'percent', min: 0, max: 1, def: 1, ...tiles },
   { key: 'tileFlip', label: 'Обратные буквы', type: 'percent', min: 0, max: 1, def: 1, ...tiles },
-  { key: 'pAmount', label: 'Количество', type: 'percent', min: 0.02, max: 4, def: 2, ...particles },
   { key: 'pSize', label: 'Размер точек', type: 'percent', min: 0.25, max: 3, def: 1, ...particles },
-  { key: 'pGather', label: 'Форма', type: 'percent', min: 0, max: 1, def: 0.7, ...particles },
-  { key: 'pDepth', label: 'Глубина', type: 'percent', min: 0, max: 1, def: 0.5, ...particles },
-  { key: 'pSeed', label: 'Вариант рисунка', type: 'number', min: 0, max: 9999, step: 1, digits: 0, def: 1, ...particles },
-  { key: 'animate', label: 'Анимация', type: 'toggle', def: 1, ...particleMotion },
-  { key: 'pBehavior', label: 'Поведение', type: 'select', def: 0, options: select(['По направлению', 'Ветер', 'Волны', 'Вихрь', 'Куски']), ...particleMotion },
-  { key: 'pAngle', label: 'Направление', type: 'angle', min: 0, max: 360, step: 1, digits: 0, def: 0, ...particleMotion, when: (v) => isParticles(v.style) && v.pMelt < 0.5 },
-  { key: 'pSpeed', label: 'Скорость', type: 'percent', min: 0, max: 3, def: 1, rate: true, ...particleMotion, when: (v) => isParticles(v.style) && v.animate >= 0.5 },
-  { key: 'pSplash', label: 'Вылетает', type: 'percent', min: 0, max: 1, def: 0.55, ...particleMotion },
-  { key: 'pReach', label: 'Дальность', type: 'percent', min: 0, max: 3, def: 1, ...particleMotion },
-  { key: 'pSpread', label: 'Разброс', type: 'angle', min: 0, max: 180, step: 1, digits: 0, def: 30, ...particleMotion },
-  { key: 'pFlow', label: 'Сила потока', type: 'percent', min: 0, max: 2, def: 0.5, ...particleMotion, when: flowing },
+  { key: 'pDisperse', label: 'Распад', type: 'percent', min: 0, max: 1, def: 0, ...particles },
+  { key: 'pSplash', label: 'Количество вылетающих', type: 'percent', min: 0, max: 4, def: 1, ...particleMotion },
+  { key: 'pAngle', label: 'Направление', type: 'angle', min: 0, max: 360, step: 1, digits: 0, def: 0, ...particleMotion },
+  { key: 'pReach', label: 'Разлёт', type: 'percent', min: 0, max: 3, def: 1, ...particleMotion },
+  { key: 'pSpeed', label: 'Скорость', type: 'percent', min: 0, max: 3, def: 1, rate: true, ...particleMotion },
+  { key: 'pBehavior', label: 'Движение', type: 'select', def: 0, options: select(['Прямо', 'Ветер', 'Волны', 'Вихрь', 'Куски']), ...particleMotion },
   { key: 'pChunk', label: 'Размер кусков', type: 'percent', min: 0.01, max: 0.3, def: 0.08, ...particleMotion, when: (v) => isParticles(v.style) && Math.round(v.pBehavior) === 4 },
-  { key: 'pMelt', label: 'Стекание', type: 'toggle', def: 0, ...particleMotion },
-  { key: 'pDrift', label: 'Дыхание', type: 'percent', min: 0, max: 1, def: 0.35, ...particleMotion },
-  { key: 'pDisperse', label: 'Распад', type: 'percent', min: 0, max: 1, def: 0, ...particleMotion },
   { key: 'overlay', label: 'Поверх картинки', type: 'toggle', def: 0, ...over },
   { key: 'underlay', label: 'Видимость картинки', type: 'percent', min: 0, max: 1, def: 1, ...over, when: (v) => v.overlay >= 0.5 },
   { key: 'glyphOp', label: 'Непрозрачность', type: 'percent', min: 0, max: 1, def: 0.7, ...over, when: (v) => v.overlay >= 0.5 },
