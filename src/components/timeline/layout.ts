@@ -3,14 +3,14 @@
 import { isDynamic } from '../../lib/behaviors'
 import { BEHAVIORS, bhPath } from '../../lib/behaviorDefs'
 import { ANIM_PRESETS, TEXT_ANIM_PRESETS, animFrames, canAnimate } from '../../lib/enterExit'
-import { effectDef } from '../../render/effects'
+import { fxInfo, isAudioFx } from '../../lib/audioFx'
 import { rowOpen, type RowView } from '../../store/editor'
 import { hasSound } from '../../lib/project'
 import { animatedPaths, clipPaths } from '../../lib/keys'
-import { SECTIONS_OPEN, allMasks, clipDefs, formatNumber, isObject, propDef, propTitle, shownFxDefs } from '../../lib/props'
+import { SECTIONS_OPEN, allMasks, clipDefs, formatNumber, isObject, propDef, propTitle, shownFxDefs, type PropDef } from '../../lib/props'
 import { maskName } from '../../lib/layerMasks'
 import { trackIndex, tracksOf, type TrackRow } from '../../lib/tracks'
-import type { Asset, Behavior, Clip } from '../../lib/types'
+import type { Asset, Behavior, Clip, Effect } from '../../lib/types'
 
 /** Строка текста / картинки */
 export const ROW_H = 34
@@ -137,7 +137,23 @@ function subRows(r: TrackRow, view: RowView, o: LayoutOptions, push: Push, depth
     // Числа масок на таймлайне — только с ключами: иначе каждая маска добавляла бы по семь строк
     const defs = clipDefs(active).filter((d) => !d.path.startsWith('bh:') && paths.has(d.path) && (!d.mask || isDynamic(active.props[d.path])))
     const sections = [...new Set(defs.map((d) => d.section))]
-    if ((active.effects.length || active.motionBlur && isObject(active) && active.kind !== 'null') && !sections.includes('Эффекты')) sections.push('Эффекты')
+    const visual = active.effects.filter((e) => !isAudioFx(e.type))
+    if ((visual.length || active.motionBlur && isObject(active) && active.kind !== 'null') && !sections.includes('Эффекты')) sections.push('Эффекты')
+    /** Эффект — подраздел со своими параметрами. Неанимируемые и списки правятся в инспекторе */
+    const effectSections = (list: Effect[], inSection: PropDef[]) => {
+      for (const e of list) {
+        const name = `fx:${e.id}`
+        const kk = `${r.id}:${name}`
+        const open2 = o.sectionOpen[kk] ?? true
+        const own = inSection.filter((d) => d.fx?.id === e.id)
+        push({ kind: 'section', key: `s:${kk}`, track: r.id, depth, height: SECTION_H, section: name, label: `${fxInfo(e.type)?.name ?? e.type}${e.enabled ? '' : ' · выкл.'}`, inactive: !e.enabled || !active.fxOn, sub: true, open: open2, paths: own.map((d) => d.path), clips: r.clips })
+        if (!open2) continue
+        for (const d of shownFxDefs(active, e)) {
+          if (d.type === 'select' || d.fixed || (own.length > MANY_FX_PARAMS && !isDynamic(active.props[d.path]))) continue
+          push({ kind: 'prop', key: `p:${r.id}:${d.path}`, track: r.id, depth, height: PROP_H, path: d.path, clipId: active.id, label: d.label, flat: false, sub: true, clips: r.clips })
+        }
+      }
+    }
     for (const section of sections) {
       const k = `${r.id}:${section}`
       const open = o.sectionOpen[k] ?? (active.kind === 'group' ? false : SECTIONS_OPEN[section])
@@ -160,18 +176,13 @@ function subRows(r: TrackRow, view: RowView, o: LayoutOptions, push: Push, depth
       // Эффекты → Тень → параметры
       if (section === 'Эффекты') {
         if (active.motionBlur && isObject(active) && active.kind !== 'null') push({ kind: 'applied', key: `a:${r.id}:motionBlur`, track: r.id, depth, height: PROP_H, clipId: active.id, entry: 'motionBlur', label: 'Размытие в движении', paths: [], clips: r.clips })
-        for (const e of active.effects) {
-          const name = `fx:${e.id}`
-          const kk = `${r.id}:${name}`
-          const open2 = o.sectionOpen[kk] ?? true
-          const own = inSection.filter((d) => d.fx?.id === e.id)
-          push({ kind: 'section', key: `s:${kk}`, track: r.id, depth, height: SECTION_H, section: name, label: `${effectDef(e.type)?.name ?? e.type}${e.enabled ? '' : ' · выкл.'}`, inactive: !e.enabled || !active.fxOn, sub: true, open: open2, paths: own.map((d) => d.path), clips: r.clips })
-          if (!open2) continue
-          for (const d of shownFxDefs(active, e)) {
-            if (d.type === 'select' || (own.length > MANY_FX_PARAMS && !isDynamic(active.props[d.path]))) continue
-            push({ kind: 'prop', key: `p:${r.id}:${d.path}`, track: r.id, depth, height: PROP_H, path: d.path, clipId: active.id, label: d.label, flat: false, sub: true, clips: r.clips })
-          }
-        }
+        effectSections(visual, inSection)
+        continue
+      }
+      // Звук → громкость, панорама → Эквалайзер → параметры
+      if (section === 'Звук') {
+        for (const d of inSection) if (!d.fx) push({ kind: 'prop', key: `p:${r.id}:${d.path}`, track: r.id, depth, height: PROP_H, path: d.path, clipId: active.id, label: d.label, flat: false, clips: r.clips })
+        effectSections(active.effects.filter((e) => isAudioFx(e.type)), inSection)
         continue
       }
       for (const d of inSection) {

@@ -12,6 +12,8 @@ import { filmstrip } from '../../lib/filmstrip'
 import { frameAt } from '../../lib/frames'
 import { writePropAtFrame } from '../../lib/keys'
 import { VOLUME_MAX, canCut, clipLabel, hasSource, volumeProp } from '../../lib/project'
+import { fadeGain, fadeLengths } from '../../lib/audioChain'
+import { selectedClips } from '../../lib/selection'
 import { formatTC } from '../../lib/timecode'
 import { waveLevel, waveforms } from '../../lib/waveform'
 import type { Asset, Clip, SourceClip } from '../../lib/types'
@@ -121,9 +123,10 @@ export function ClipBlock({
   const media = filmH > 0 || waveH > 0
   // Над кадрами и волной подпись — на тёмной плашке, у текста — по центру клипа
   const shortSound = c.kind === 'audio' && width < 90
-  const labelH = c.kind === 'video' || c.kind === 'audio' ? 17 : height
+  const labelH = c.kind === 'video' || c.kind === 'audio' ? LABEL_H : height
   const chip = media ? 'rounded-[4px] bg-black/75 px-1 leading-[15px]' : ''
   const src = hasSource(c) ? c : null
+  const fadeHandles = !!src && !blade && !src.muted && !locked && width >= 44
   return (
     <div
       data-clip={c.id}
@@ -189,12 +192,14 @@ export function ClipBlock({
             !isDynamic(volumeProp(src)) &&
             Math.abs(volumeProp(src).v - 1) > 0.004 &&
             width > 70 && (
-              <span className="pointer-events-none absolute right-1.5 z-[3] rounded-[4px] bg-black/75 px-1 font-mono text-[9px] leading-[14px] text-fg/75" style={{ top: filmH + waveH - 15 }}>
+              // Левее ручки затухания: значок едет вместе с ней и не закрывает её
+              <span className="pointer-events-none absolute z-[3] rounded-[4px] bg-black/75 px-1 font-mono text-[9px] leading-[14px] text-fg/75" style={{ top: filmH + waveH - 15, right: fadeHandles ? Math.min(width / 2, Math.max(9, fadeLengths(src)[1] * pps)) + 10 : 6 }}>
                 {Math.round(volumeProp(src).v * 100)}%
               </span>
             )
           )}
           {!blade && !src.muted && !locked && <VolumeLine c={src} top={filmH} h={waveH} width={width} x0={x0} x1={x1} pps={pps} fps={fps} selected={selected} onTip={onTip} />}
+          {fadeHandles && (['fadeIn', 'fadeOut'] as const).map((side) => <FadeHandle key={side} c={src} side={side} top={filmH} h={waveH} width={width} pps={pps} fps={fps} selected={selected} onTip={onTip} />)}
         </>
       )}
       {!blade && !locked && (
@@ -216,6 +221,9 @@ export function ClipBlock({
     </div>
   )
 }
+
+/** Полоса подписи у видео и звука, px */
+const LABEL_H = 17
 
 /** Верхняя ручка не пересекает боковой захват обрезки даже при вписанном таймлайне. */
 function AnimationHandle({ c, edge, frames, pps, fps, offset, onTip }: { c: Clip; edge: AnimEdge; frames: number; pps: number; fps: number; offset: number; onTip: (text: string | null, x: number, y: number) => void }) {
@@ -341,7 +349,9 @@ function drawWave(
   const w = waveforms.get(assetId)
   if (!w || !w.peaks.length) return
   const volume = volumeProp(clip)
-  const animated = isDynamic(volume)
+  const [fi, fo] = hasSource(clip) ? fadeLengths(clip) : [0, 0]
+  // Появление и затухание видны на волне так же, как ключи громкости
+  const animated = isDynamic(volume) || fi > 0 || fo > 0
   const flat = volToLevel(volume.v) * (hh - 2)
   ctx.fillStyle = muted ? '#5d5d6b' : WAVE_FG[kind]
   ctx.beginPath()
@@ -351,11 +361,76 @@ function drawWave(
     const v = waveLevel(w, ta, ta + dt)
     if (v <= 0) continue
     // Столбики повторяют линию громкости, в том числе анимированную
-    const level = animated ? volToLevel(numAt(clip, 'volume', clip.start + (x0 + px / dpr) / pps, fps)) * (hh - 2) : flat
+    const T = clip.start + (x0 + px / dpr) / pps
+    const level = animated ? volToLevel(Math.max(0, numAt(clip, 'volume', T, fps)) * (hasSource(clip) ? fadeGain(clip, T) : 1)) * (hh - 2) : flat
     const bh = Math.max(1, v * level)
     ctx.rect(px, y0 + hh - bh, 1, bh)
   }
   ctx.fill()
+}
+
+/**
+ * Появление и затухание звука: квадратик в верхнем углу волны, на линии громкости. Тянешь к середине — длиннее,
+ * шаг — кадр проекта. Двойной клик убирает. Правит все выделенные слои со звуком, одна отмена на жест.
+ */
+function FadeHandle({ c, side, top, h, width, pps, fps, selected, onTip }: { c: SourceClip; side: 'fadeIn' | 'fadeOut'; top: number; h: number; width: number; pps: number; fps: number; selected: boolean; onTip: (text: string | null, x: number, y: number) => void }) {
+  const drag = useRef<{ x: number; v: number; ids: string[] } | null>(null)
+  const [fi, fo] = fadeLengths(c)
+  const len = side === 'fadeIn' ? fi : fo
+  // Не ближе 9 px к краю: там захват обрезки
+  const x = side === 'fadeIn' ? Math.max(9, Math.min(width / 2 - 2, len * pps)) : Math.min(width - 9, Math.max(width / 2 + 2, width - len * pps))
+  const y = top + (1 - volToLevel(Math.max(0, numAt(c, 'volume', side === 'fadeIn' ? c.start + len : c.start + c.duration - len, fps)))) * h
+  const name = side === 'fadeIn' ? 'Появление звука' : 'Затухание звука'
+  const tip = (v: number, cx: number, cy: number) => onTip(`${name} · ${v.toFixed(2).replace('.', ',')} с`, cx, cy)
+  const set = (ids: string[], v: number) => useEditor.setState((s) => ({ clips: s.clips.map((x) => (ids.includes(x.id) && hasSource(x) ? { ...x, [side]: Math.min(x.duration, Math.max(0, v)) } : x)) }))
+  const end = () => {
+    if (!drag.current) return
+    drag.current = null
+    onTip(null, 0, 0)
+    checkpoint()
+  }
+  return (
+    <div
+      data-fade-handle={side}
+      role="slider"
+      aria-label={name}
+      aria-valuenow={Math.round(len * 100) / 100}
+      title={`${name} — тяни к середине клипа · двойной клик — убрать`}
+      className={cx('absolute z-[5] flex h-[13px] w-[13px] -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center', len > 0 || selected ? 'opacity-100' : 'opacity-0 group-hover/clip:opacity-100')}
+      // У звукового слоя линия громкости идёт через подпись: ручка ниже подписи, чтобы не закрывать имя и длительность
+      style={{ left: x, top: Math.min(top + h - 6, Math.max(c.kind === 'audio' ? LABEL_H + 5 : top + 6, y)) }}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return
+        e.stopPropagation()
+        checkpoint()
+        const s = useEditor.getState()
+        if (!s.selection.includes(c.id)) s.select(c.id)
+        const ids = selectedClips(c.id).filter(hasSource).map((x) => x.id)
+        drag.current = { x: e.clientX, v: len, ids }
+        e.currentTarget.setPointerCapture(e.pointerId)
+        tip(len, e.clientX, e.clientY)
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current
+        if (!d) return
+        e.stopPropagation()
+        const dx = (e.clientX - d.x) * (side === 'fadeIn' ? 1 : -1)
+        const v = Math.max(0, Math.round((d.v + dx / pps) * fps) / fps)
+        set(d.ids, v)
+        tip(Math.min(c.duration, v), e.clientX, e.clientY)
+      }}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onDoubleClick={(e) => {
+        e.stopPropagation()
+        checkpoint()
+        set(selectedClips(c.id).filter(hasSource).map((x) => x.id), 0)
+        checkpoint()
+      }}
+    >
+      <span className="h-[7px] w-[7px] rounded-[2px] bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.7)]" />
+    </div>
+  )
 }
 
 /**
@@ -428,7 +503,8 @@ function VolumeLine({
       writePropAtFrame(c.id, 'volume', animated ? frameUnder(e.clientX, e.currentTarget) : 0, 1)
     },
   }
-  if (!animated) {
+  const [fi, fo] = fadeLengths(c)
+  if (!animated && !fi && !fo) {
     const y = top + (1 - volToLevel(p.v)) * h
     return (
       <div
@@ -445,16 +521,18 @@ function VolumeLine({
   const pts: string[] = []
   const a = Math.max(0, x0)
   const b = Math.min(width, x1)
-  const yAt = (x: number) => top + (1 - volToLevel(Math.max(0, numAt(c, 'volume', c.start + x / pps, fps)))) * h
-  for (let x = a; x <= b; x += 3) pts.push(`${(x - x0).toFixed(1)},${yAt(x).toFixed(1)}`)
-  const dots = visibleKeys(p, c, fps).map((k) => (k.f - c.animIn) * (pps / fps))
+  const yAt = (x: number) => top + (1 - volToLevel(Math.max(0, numAt(c, 'volume', c.start + x / pps, fps)) * fadeGain(c, c.start + x / pps))) * h
+  // Точки каждые 3 px и точные изломы на концах появления и затухания
+  const xs = [...Array.from({ length: Math.floor((b - a) / 3) + 1 }, (_, i) => a + i * 3), ...[fi * pps, width - fo * pps].filter((x) => x > a && x < b)].sort((p, q) => p - q)
+  for (const x of xs) pts.push(`${(x - x0).toFixed(1)},${yAt(x).toFixed(1)}`)
+  const dots = animated ? visibleKeys(p, c, fps).map((k) => (k.f - c.animIn) * (pps / fps)) : []
   // Клип целиком за краем окна — рисовать нечего
   if (!pts.length) return null
   const d = `M${pts.join('L')}`
   return (
     <svg className="pointer-events-none absolute top-0 z-[2] overflow-visible" style={{ left: x0, width: Math.max(0, x1 - x0), height: top + h }}>
       <path d={d} fill="none" stroke="transparent" strokeWidth={10} pointerEvents="stroke" className="cursor-ns-resize touch-none" {...handlers}>
-        <title>Громкость с ключами — тяни кривую: ключ на этом кадре (Shift — точнее) · двойной клик — 100%</title>
+        <title>{animated ? 'Громкость с ключами — тяни кривую: ключ на этом кадре (Shift — точнее) · двойной клик — 100%' : `Громкость ${volLabel(p.v)} — тяни вверх или вниз (Shift — точнее) · двойной клик — 100%`}</title>
       </path>
       <path d={d} fill="none" stroke={selected ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.55)'} strokeWidth={1} pointerEvents="none" />
       {dots.map((x) => (

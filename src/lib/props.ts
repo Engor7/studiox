@@ -3,7 +3,7 @@
 import { behaviorParam, bhPath } from './behaviorDefs'
 import { isDynamic } from './behaviors'
 import { paintOf, paintPath, type PaintClip } from './paint'
-import { effectDef } from '../render/effects'
+import { fxInfo } from './audioFx'
 import { VIGNETTE_SHAPE } from '../render/effects/vignette'
 import type { EffectParam, FxValues } from '../render/effects/types'
 import type { Clip, Color, Effect, LayerMask, LightClip, MaskKind, Project, Prop, Value, Vec3 } from './types'
@@ -48,6 +48,10 @@ export interface PropDef {
   rare?: boolean
   /** Число маски: какой */
   mask?: string
+  /** Тянуть по октавам: частоты */
+  log?: true
+  /** Не анимируется: секундомера и строки на таймлайне нет */
+  fixed?: true
 }
 
 const center = (p: Project): Vec3 => [p.width / 2, p.height / 2, 0]
@@ -69,6 +73,8 @@ const cropDef = (path: string, label: string): PropDef => ({ path, label, sectio
 const CROP: PropDef[] = [cropDef('cropTop', 'Обрезка сверху'), cropDef('cropRight', 'Обрезка справа'), cropDef('cropBottom', 'Обрезка снизу'), cropDef('cropLeft', 'Обрезка слева')]
 
 const VOLUME: PropDef = { path: 'volume', label: 'Громкость', section: 'Звук', type: 'percent', min: 0, max: 2, step: 0.005, digits: 0, def: 1 }
+/** Панорама: −100% — только левый канал, 100% — только правый */
+const PAN: PropDef = { path: 'pan', label: 'Панорама', section: 'Звук', type: 'percent', min: -1, max: 1, step: 0.005, digits: 0, def: 0 }
 
 const trimDefs = (section: SectionName): PropDef[] => [
   { path: 'strokeStart', label: 'Начало обводки', section, type: 'percent', min: 0, max: 1, step: 0.005, digits: 1, def: 0, rare: true },
@@ -110,10 +116,10 @@ const LIGHT: PropDef[] = [
 ]
 
 const DEFS: Record<Clip['kind'], PropDef[]> = {
-  video: [...TRANSFORM, ...CROP, VOLUME],
+  video: [...TRANSFORM, ...CROP, VOLUME, PAN],
   image: [...TRANSFORM, ...CROP],
   text: [...TEXT, ...TRANSFORM, ...CROP],
-  audio: [VOLUME],
+  audio: [VOLUME, PAN],
   shape: [...SHAPE, ...TRANSFORM, ...CROP],
   group: TRANSFORM,
   light: LIGHT,
@@ -159,11 +165,11 @@ function fxDef(path: string): PropDef | undefined {
   let d = fxDefs.get(path)
   if (d === undefined) {
     const m = /^fx:([^:]+):([^.]+)\.(.+)$/.exec(path)
-    const def = m && effectDef(m[1])
+    const def = m && fxInfo(m[1])
     const param = def?.params.find((p) => p.key === m![3])
     // Без шага поле берёт 1: у процентов это сразу 100 процентных пунктов на пиксель.
     const step = param?.step ?? (param?.type === 'percent' ? 0.005 : undefined)
-    d = def && param ? { path, label: param.label, section: 'Эффекты', type: param.type, min: param.min, max: param.max, step, digits: param.digits, unit: param.unit, def: param.def, fx: { id: m![2], type: m![1], name: def.name }, options: param.options, group: param.group, closed: param.closed, when: param.when } : null
+    d = def && param ? { path, label: param.label, section: def.audio ? 'Звук' : 'Эффекты', type: param.type, min: param.min, max: param.max, step, digits: param.digits, unit: param.unit, def: param.def, fx: { id: m![2], type: m![1], name: def.name }, options: param.options, group: param.group, closed: param.closed, when: param.when, log: param.log, fixed: param.fixed } : null
     fxDefs.set(path, d)
   }
   return d ?? undefined
@@ -171,7 +177,7 @@ function fxDef(path: string): PropDef | undefined {
 
 /** Описания параметров одного эффекта слоя. */
 export function effectDefs(type: string, id: string): PropDef[] {
-  return (effectDef(type)?.params ?? []).map((p) => fxDef(fxPath(type, id, p.key))!)
+  return (fxInfo(type)?.params ?? []).map((p) => fxDef(fxPath(type, id, p.key))!)
 }
 
 /**

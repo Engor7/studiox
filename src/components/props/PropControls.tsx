@@ -110,7 +110,7 @@ export function ValueFields({ d, clip, value, onChange, disabled, showHex, autoE
       </div>
     )
   }
-  return <NumberField autoEdit={autoEdit} value={value as number} step={d.step} mul={mul} unit={unit} digits={digits} min={d.min} max={d.max} disabled={disabled} onChange={(next) => onChange(clampTo(d, next))} />
+  return <NumberField autoEdit={autoEdit} value={value as number} step={d.step} mul={mul} unit={unit} digits={digits} min={d.min} max={d.max} log={d.log} disabled={disabled} onChange={(next) => onChange(clampTo(d, next))} />
 }
 
 function Mini({ children, title, onClick, disabled, active, narrow }: { children: ReactNode; title: string; onClick?: () => void; disabled?: boolean; active?: boolean; narrow?: boolean }) {
@@ -193,8 +193,8 @@ function PropLineBody({ clip, path, variant, indent, titled, label, compact, chi
   if (!d) return null
   const scale = path === 'scale'
   const twoRows = variant === 'timeline' && compact && path.startsWith('crop')
-  // Выбор из списка не анимируется
-  const fixed = d.type === 'select'
+  // Выбор из списка и устройство узла (импульс реверба) не анимируются
+  const fixed = d.type === 'select' || !!d.fixed
   return (
     <div data-prop={path} className={cx('h-full min-w-0 items-center gap-x-1', twoRows ? 'grid grid-cols-[15px_15px_minmax(0,1fr)_36px] grid-rows-2' : 'prop-row', variant === 'inspector' ? 'text-[12px]' : 'pr-1 text-[11px]')} style={{ paddingLeft: indent }}>
       {fixed ? <span className="w-[15px] shrink-0" /> : <Stopwatch clip={clip} path={path} disabled={locked} />}

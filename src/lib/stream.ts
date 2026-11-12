@@ -1,9 +1,8 @@
 /// Потоки для воспроизведения без <video>: кадры декодируются через WebCodecs (mediabunny) с запасом вперёд,
 /// звук — кусками в Web Audio точно по расписанию. Часы таймлайна — звуковой движок, поэтому склейки
 /// совпадают до кадра и до сэмпла, а несколько слоёв одного видео не мешают друг другу.
-import { isDynamic } from './behaviors'
 import { ALL_FORMATS, AudioBufferSink, BlobSource, CanvasSink, Input, type InputAudioTrack, type InputVideoTrack, type WrappedAudioBuffer, type WrappedCanvas } from 'mediabunny'
-import { scheduleVolume, volumePoints, volumeNow } from './volume'
+import { AudioChain } from './audioChain'
 import type { SoundAsset, SourceClip, VideoAsset, VideoClip } from './types'
 
 interface Media {
@@ -121,12 +120,10 @@ export class VideoStream {
 
 /** Насколько вперёд планировать звук, с */
 const AUDIO_AHEAD = 1.5
-/** Нарастание / затухание звука на краях клипа — без щелчков на склейках */
-const EDGE = 0.004
 
 /**
  * Звук одного клипа: куски декодируются и ставятся в расписание Web Audio точно на свои моменты.
- * Время таймлайна T звучит в момент контекста base + (T − t0).
+ * Время таймлайна T звучит в момент контекста base + (T − t0). Куски идут в звуковую цепочку слоя (lib/audioChain.ts).
  */
 export class AudioStream {
   private iter: AsyncGenerator<WrappedAudioBuffer, void, unknown> | null = null
@@ -135,10 +132,7 @@ export class AudioStream {
   private base: number | null = null
   private closed = false
   private done = false
-  private edge: GainNode
-  private out: GainNode
-  /** Откуда брать громкость: при её правке во время воспроизведения поток не пересоздаётся */
-  private volumeClip: SourceClip
+  private chain: AudioChain
 
   constructor(
     private ctx: AudioContext,
@@ -147,15 +141,14 @@ export class AudioStream {
     private t0: number,
     from: number,
     to: number,
-    private fps: number,
+    fps: number,
     /** Окно клипа с учётом групп: вне него клип не слышен */
     private win: [number, number] = [clip.start, clip.start + clip.duration],
+    /** Куда идёт звук: мастер воспроизведения */
+    dest: AudioNode = ctx.destination,
   ) {
-    this.volumeClip = clip
-    this.edge = ctx.createGain()
-    this.out = ctx.createGain()
-    this.out.gain.value = Math.max(0, volumeNow(clip, Math.max(clip.start, t0), fps))
-    this.edge.connect(this.out).connect(ctx.destination)
+    this.chain = new AudioChain(ctx, clip, fps)
+    this.chain.output.connect(dest)
     void openMedia(asset)
       .then((m) => {
         if (this.closed) return
@@ -182,16 +175,7 @@ export class AudioStream {
   begin(base: number) {
     if (this.base !== null) return
     this.base = base
-    const s = Math.max(this.win[0], this.t0)
-    const e = this.win[1]
-    const g = this.edge.gain
-    if (e - s > EDGE * 2) {
-      g.setValueAtTime(0, this.at(s))
-      g.linearRampToValueAtTime(1, this.at(s) + EDGE)
-      g.setValueAtTime(1, this.at(e) - EDGE)
-      g.linearRampToValueAtTime(0, this.at(e))
-    }
-    this.applyVolume()
+    this.chain.start(this.at.bind(this), Math.max(this.win[0], this.t0), this.win[1], this.ctx.currentTime)
     for (const wb of this.pending) this.schedule(wb)
     this.pending = []
   }
@@ -236,9 +220,11 @@ export class AudioStream {
     if (offset >= wb.buffer.duration - 1e-4 || T >= end) return
     const node = this.ctx.createBufferSource()
     node.buffer = wb.buffer
-    node.connect(this.edge)
+    node.connect(this.chain.input)
     node.start(when, offset)
-    node.stop(this.at(end))
+    // Кусок останавливается ровно на своём конце: иначе при пересчёте частоты (файл 44,1 кГц, контекст 48 кГц)
+    // его последний кадр звучит вместе с первым кадром следующего — одиночный выброс, щелчок на каждом стыке
+    node.stop(Math.min(this.at(end), when + wb.buffer.duration - offset))
     this.nodes.add(node)
     node.onended = () => {
       node.disconnect()
@@ -246,36 +232,16 @@ export class AudioStream {
     }
   }
 
-  /** Громкость клипа поменялась (значение или ключи): расписание громкости — заново от текущего момента. */
+  /** Звук слоя поменялся (громкость, панорама, эффекты, появление): расписание — заново от текущего момента, поток тот же. */
   setClip(clip: SourceClip) {
-    this.volumeClip = clip
-    this.applyVolume()
-  }
-
-  private applyVolume() {
-    if (this.base === null) return
-    const c = this.volumeClip
-    const now = this.ctx.currentTime
-    const param = this.out.gain
-    const T = this.t0 + Math.max(0, now - this.base)
-    // Анимации нет — короткое сглаживание, чтобы движение ползунка не щёлкало
-    if (!isDynamic(c.props.volume)) {
-      param.cancelScheduledValues(now)
-      param.setTargetAtTime(Math.max(0, c.props.volume.v as number), now, 0.01)
-      return
-    }
-    scheduleVolume(param, volumePoints(c, this.fps), this.at.bind(this), now, volumeNow(c, T, this.fps))
+    if (!this.closed) this.chain.update(clip, this.ctx.currentTime)
   }
 
   close() {
     this.closed = true
     this.pending = []
     // Сначала мягко гасим (иначе остановка щёлкнет), потом останавливаем
-    const now = this.ctx.currentTime
-    const g = this.out.gain
-    g.cancelScheduledValues(now)
-    g.setValueAtTime(g.value, now)
-    g.linearRampToValueAtTime(0, now + 0.012)
+    this.chain.close()
     const nodes = [...this.nodes]
     this.nodes.clear()
     setTimeout(() => {
@@ -285,8 +251,6 @@ export class AudioStream {
         } catch {}
         n.disconnect()
       }
-      this.edge.disconnect()
-      this.out.disconnect()
     }, 40)
     void this.iter?.return(undefined).catch(() => {})
   }

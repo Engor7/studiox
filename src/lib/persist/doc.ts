@@ -232,6 +232,10 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
       from, ...(via.length ? { via } : {}), ...(finish ? { finish } : {}), ...(text ? { text } : {}) }
   }
   clip.effects = Array.isArray(clip.effects) ? clip.effects.map(reviveEffect) : []
+  if (clip.kind === 'video' || clip.kind === 'audio') {
+    clip.fadeIn = Math.max(0, num(clip.fadeIn, 0))
+    clip.fadeOut = Math.max(0, num(clip.fadeOut, 0))
+  }
   clip.fxTarget = clip.fxTarget === 'back' ? 'back' : 'self'
   clip.masks = reviveMasks(clip.masks)
   if (clip.kind === 'adjust') {

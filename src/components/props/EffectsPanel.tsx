@@ -1,6 +1,10 @@
 /// Эффекты слоя в инспекторе: стек, порядок перетаскиванием, вкл/выкл, сброс, удаление, параметры с секундомерами. Всё строится из описания эффекта.
+/// Звуковые эффекты — тот же стек и те же карточки в разделе «Звук», без масок и правки на холсте.
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { ChevronRight, Eye, EyeOff, GripVertical, Plus, RotateCcw, Scan, Trash2 } from 'lucide-react'
+import { AUDIO_FX, fxInfo, isAudioFx } from '../../lib/audioFx'
+import { addSelectedEffect } from '../../lib/effectSelection'
+import { EqGraph } from './EqGraph'
 import { canBackdrop, fxPresetIndex, setFxEdit } from '../../lib/effects'
 import { applySelectedFxPreset, moveSelectedEffect, removeSelectedEffect, resetSelectedEffect, setSelectedEffectEnabled, setSelectedFxTarget } from '../../lib/effectSelection'
 import { fxPath } from '../../lib/props'
@@ -68,6 +72,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
   const masked = !!effect.masks?.length
   const [masksOpen, setMasksOpen] = useState(masked)
   const def = effectDef(effect.type)
+  const audio = isAudioFx(effect.type)
   const onCanvas = useEditor((s) => s.fxEdit?.clipId === clip.id && s.fxEdit.effectId === effect.id && s.selection[s.selection.length - 1] === clip.id)
   const vignette = usePropValue(clip, fxPath(effect.type, effect.id, 'vignette')) as number
   const canvas = (def?.canvas?.vignette && vignette >= 0.5) || !!def?.canvas?.center
@@ -80,14 +85,14 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
         </span>
         <button type="button" title={open ? 'Свернуть параметры' : 'Показать параметры'} onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen(!open)} className="flex min-w-0 flex-1 items-center gap-1 text-left text-[12px] font-medium select-none">
           <ChevronRight size={12} className={cx('shrink-0 text-dim transition-transform duration-100', open && 'rotate-90')} />
-          <span className="truncate">{def?.name ?? effect.type}</span>
+          <span className="truncate">{fxInfo(effect.type)?.name ?? effect.type}</span>
         </button>
-        <span className="relative" data-effect-masks="">
+        {!audio && <span className="relative" data-effect-masks="">
           <Tool title={masked ? 'Маски эффекта: действует только внутри' : 'Маска эффекта: действовать только в части слоя'} onClick={() => setMasksOpen(!masksOpen)}>
             <MaskGlyph size={13} />
           </Tool>
           {masked && <span data-effect-mask-dot="" className="pointer-events-none absolute top-[3px] right-[3px] h-[5px] w-[5px] rounded-full bg-accent" />}
-        </span>
+        </span>}
         {canvas && <button type="button" data-fx-canvas={effect.id} aria-pressed={onCanvas} title={onCanvas ? 'Скрыть форму на холсте (Esc)' : 'Править форму на холсте'} onMouseDown={(e) => e.preventDefault()} onClick={() => setFxEdit(clip.id, onCanvas ? null : effect.id)} className={cx('flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[4px] transition-colors hover:bg-hover', onCanvas ? 'bg-accent/15 text-accent' : 'text-dim hover:text-fg')}><Scan size={13} /></button>}
         <Tool title={effect.enabled ? 'Выключить эффект' : 'Включить эффект'} onClick={() => setSelectedEffectEnabled(clip.id, effect.id, !effect.enabled)}>
           {effect.enabled ? <Eye size={13} /> : <EyeOff size={13} />}
@@ -99,7 +104,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
           <Trash2 size={13} />
         </Tool>
       </div>
-      {masksOpen && (
+      {masksOpen && !audio && (
         <div className="mx-2 mb-1.5 space-y-1 rounded-md bg-bg/40 p-1.5 ring-1 ring-line" data-effect-mask-panel="">
           <div className="flex h-[22px] items-center gap-1 pl-1 text-[11px] text-muted select-none">
             <span className="flex-1">Где действует</span>
@@ -111,6 +116,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
       {open && (
         <div className="pr-2 pb-1.5 pl-4">
           <FxPresets clip={clip} effect={effect} />
+          {effect.type === 'a-eq' && <EqGraph clip={clip} effect={effect} />}
           {Body ? <Body clip={clip} effect={effect}><EffectParams clip={clip} effect={effect} /></Body> : <EffectParams clip={clip} effect={effect} />}
           {effect.type in FX_BODY && effect.type !== 'ascii' && <EffectParams clip={clip} effect={effect} only="Переход" />}
           {effect.vignetteFrom && effect.type !== 'ascii' && <Disclosure title="Форма виньетки"><VignetteLink clip={clip} effect={effect} /></Disclosure>}
@@ -120,9 +126,8 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
   )
 }
 
-export function EffectsPanel({ clip }: { clip: Clip }) {
-  const locked = useEditor((s) => effectiveLocked(s.clips, clip))
-  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+/** Карточки эффектов одного рода: порядок перетаскиванием за ручку, индекс — среди эффектов этого рода. */
+function EffectStack({ clip, list }: { clip: Clip; list: Effect[] }) {
   const [held, setHeld] = useState<string | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
@@ -132,9 +137,9 @@ export function EffectsPanel({ clip }: { clip: Clip }) {
     e.currentTarget.setPointerCapture(e.pointerId)
     setHeld(id)
     const move = (ev: PointerEvent) => {
-      const list = listRef.current
-      if (!list) return
-      const cards = [...list.querySelectorAll<HTMLElement>('[data-effect]')]
+      const el = listRef.current
+      if (!el) return
+      const cards = [...el.querySelectorAll<HTMLElement>(':scope > [data-effect]')]
       // Индекс снизу вверх совпадает с порядком сверху вниз в панели: первый обрабатывается первым
       let index = cards.length - 1
       for (let i = 0; i < cards.length; i++) {
@@ -157,36 +162,63 @@ export function EffectsPanel({ clip }: { clip: Clip }) {
     window.addEventListener('pointercancel', up)
   }
 
+  if (!list.length) return null
+  return (
+    <div ref={listRef} className="space-y-1.5">
+      {list.map((e) => (
+        <EffectCard key={e.id} clip={clip} effect={e} dragging={held === e.id} onGrip={(ev) => grip(ev, e.id)} />
+      ))}
+    </div>
+  )
+}
+
+function AddButton({ label, title, items, data }: { label: string; title: string; items: () => MenuItem[]; data: Record<string, string> }) {
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  return (
+    <>
+      <button
+        type="button"
+        {...data}
+        title={title}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          setMenu({ x: r.left, y: r.bottom + 4, items: items() })
+        }}
+        className="flex h-[30px] w-full items-center justify-center gap-1.5 rounded-lg text-[12px] font-medium text-muted ring-1 ring-line transition-colors hover:bg-hover hover:text-fg"
+      >
+        <Plus size={13} /> {label}
+      </button>
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+    </>
+  )
+}
+
+export function EffectsPanel({ clip }: { clip: Clip }) {
+  const locked = useEditor((s) => effectiveLocked(s.clips, clip))
+  const visual = clip.effects.filter((e) => !isAudioFx(e.type))
   return (
     <div className="space-y-2">
-      {clip.effects.length > 0 && canBackdrop(clip) && (
+      {visual.length > 0 && canBackdrop(clip) && (
         <FieldRow label="Применять к">
           <div className="flex rounded-md bg-bg p-0.5 ring-1 ring-line">
             {(['self', 'back'] as const).map((target) => <button key={target} type="button" data-fx-target={target} aria-pressed={clip.fxTarget === target} disabled={locked} onMouseDown={(e) => e.preventDefault()} onClick={() => setSelectedFxTarget(clip.id, target)} className={cx('h-[22px] rounded px-3 text-[11.5px] transition-colors disabled:opacity-40', clip.fxTarget === target ? 'bg-hover text-fg' : 'text-dim hover:text-fg')}>{target === 'self' ? 'Слою' : 'Фону'}</button>)}
           </div>
         </FieldRow>
       )}
-      {clip.effects.length > 0 && (
-        <div ref={listRef} className="space-y-1.5">
-          {clip.effects.map((e) => (
-            <EffectCard key={e.id} clip={clip} effect={e} dragging={held === e.id} onGrip={(ev) => grip(ev, e.id)} />
-          ))}
-        </div>
-      )}
-      <button
-        type="button"
-        data-add-effect=""
-        title="Добавить эффект на этот слой"
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect()
-          setMenu({ x: r.left, y: r.bottom + 4, items: effectMenu(clip.id) })
-        }}
-        className="flex h-[30px] w-full items-center justify-center gap-1.5 rounded-lg text-[12px] font-medium text-muted ring-1 ring-line transition-colors hover:bg-hover hover:text-fg"
-      >
-        <Plus size={13} /> Добавить эффект
-      </button>
-      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+      <EffectStack clip={clip} list={visual} />
+      <AddButton label="Добавить эффект" title="Добавить эффект на этот слой" items={() => effectMenu(clip.id)} data={{ 'data-add-effect': '' }} />
+    </div>
+  )
+}
+
+/** Звуковые эффекты слоя: та же карточка, свой список и своё меню. */
+export function AudioEffectsPanel({ clip }: { clip: Clip }) {
+  const list = clip.effects.filter((e) => isAudioFx(e.type))
+  return (
+    <div className="space-y-2">
+      <EffectStack clip={clip} list={list} />
+      <AddButton label="Звуковой эффект" title="Добавить звуковой эффект: обрабатывает звук слоя по порядку сверху вниз" items={() => AUDIO_FX.map((d) => ({ label: d.name, onClick: () => addSelectedEffect(clip.id, d.type) }))} data={{ 'data-add-audio-effect': '' }} />
     </div>
   )
 }

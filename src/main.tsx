@@ -65,7 +65,12 @@ function installDebug() {
     import('./lib/maskEdit'),
     import('./lib/layerMasks'),
     import('./lib/bezier'),
-  ]).then(([e, m, eng, p, ed, cp, th, cu, hi, au, wf, fs, tv, ke, an, pr, df, ex, gr, pj, tr, tk, te, ea, cv, gh, pa, sp, nv, fxl, mbl, fxr, sv, fo, fm, rl, hd, lk, tc, me, lm, bz]) => {
+    import('./lib/audioChain'),
+    import('./lib/audioFx'),
+    import('./lib/audioFx/space'),
+    import('./lib/loudness'),
+    import('./lib/effectSelection'),
+  ]).then(([e, m, eng, p, ed, cp, th, cu, hi, au, wf, fs, tv, ke, an, pr, df, ex, gr, pj, tr, tk, te, ea, cv, gh, pa, sp, nv, fxl, mbl, fxr, sv, fo, fm, rl, hd, lk, tc, me, lm, bz, ach, afx, asp, lo, fsel]) => {
     Object.assign(window, {
       __editor: e.useEditor,
       __masks: m.masks,
@@ -101,6 +106,7 @@ function installDebug() {
       __looks: lk,
       __toneCurve: tc,
       __layerMasks: { ...me, ...lm, bezier: bz },
+      __sound: { ...ach, ...afx, ...asp, ...lo, addSelectedVoiceChain: fsel.addSelectedVoiceChain, addSelectedEffect: fsel.addSelectedEffect },
       __mb: mbl,
       __stageView: sv,
       __persist: persistDebug,

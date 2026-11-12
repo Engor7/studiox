@@ -3,7 +3,8 @@
 import { notify, useEditor } from '../store/editor'
 import { shiftProp } from './anim'
 import { pickColor } from './objectColors'
-import { clipEnd, hasSound, newAudioClip, newId, volumeProp } from './project'
+import { clipEnd, hasSound, newAudioClip, newId, soundPart } from './project'
+import { isAudioFx } from './audioFx/types'
 import { playback } from './playback'
 import { removeClip } from './edit'
 import { normalize, siblingRows } from './tracks'
@@ -18,6 +19,15 @@ const inSync = (a: SourceClip, b: SourceClip) => Math.abs(a.start - a.srcIn - (b
 /** Насколько клипы перекрываются по времени (меньше нуля — расстояние между ними). */
 const overlap = (a: Clip, b: Clip) => Math.min(clipEnd(a), clipEnd(b)) - Math.max(a.start, b.start)
 
+/** Видео без своих звуковых эффектов: после отделения они живут у звукового слоя. Громкость и панорама остаются, как раньше громкость. */
+function withoutSoundFx(v: VideoClip): VideoClip {
+  const fx = v.effects.filter((e) => isAudioFx(e.type))
+  if (!fx.length) return v
+  const own = (path: string) => fx.some((e) => path.startsWith(`fx:${e.type}:${e.id}.`))
+  const behaviors = Object.entries(v.props).flatMap(([path, p]) => (own(path) ? (p.behaviors ?? []).map((b) => `bh:${b.type}:${b.id}.`) : []))
+  return { ...v, effects: v.effects.filter((e) => !isAudioFx(e.type)), props: Object.fromEntries(Object.entries(v.props).filter(([path]) => !own(path) && !behaviors.some((b) => path.startsWith(b)))) }
+}
+
 /** Отделить звук видеослоя на новый звуковой слой — прямо под видео, синхронно с ним. */
 export function detachAudio(id: string): string | null {
   const v = byId(id)
@@ -26,7 +36,7 @@ export function detachAudio(id: string): string | null {
   const track = newId('k')
   useEditor.setState((s) => {
     a.color = pickColor(s.clips, [])
-    const clips = s.clips.map((c) => (c.id === id ? ({ ...c, noAudio: true } as Clip) : c))
+    const clips = s.clips.map((c) => (c.id === id && c.kind === 'video' ? { ...withoutSoundFx(c), noAudio: true } : c))
     // Новая дорожка встаёт прямо под дорожкой видео, на том же уровне
     clips.push({ ...a, track, parent: v.parent })
     const rank = siblingRows(s.clips, v.track).flatMap((r) => (r.id === v.track ? [track, r.id] : [r.id]))
@@ -106,15 +116,20 @@ export function joinAudio(id: string) {
   const { muted } = from
   const fps = st().project.fps || 30
   const shifted = !plan.videos.some((v) => inSync(v, from))
-  // Громкость и её ключи переходят к видео: те же моменты исходника — те же значения
-  const volumeFor = (v: Clip) => {
-    if (v.kind !== 'video') return volumeProp(v)
-    return shiftProp(volumeProp(from), Math.round((from.srcIn - v.srcIn) * fps) + v.animIn - from.animIn)
+  const sound = soundPart(from)
+  const near = (a: number, b: number) => Math.abs(a - b) < halfFrame()
+  // Громкость, панорама, звуковые эффекты и их ключи переходят к видео: те же моменты исходника — те же значения.
+  // Появление и затухание — тем видео, чей край совпадает с краем звука
+  const withSound = (v: VideoClip): VideoClip => {
+    const delta = Math.round((from.srcIn - v.srcIn) * fps) + v.animIn - from.animIn
+    const own = withoutSoundFx(v)
+    const props = Object.fromEntries(Object.entries(sound.props).map(([path, p]) => [path, shiftProp(p, delta)]))
+    return { ...own, noAudio: false, muted, fadeIn: near(v.start, from.start) ? from.fadeIn : 0, fadeOut: near(clipEnd(v), clipEnd(from)) ? from.fadeOut : 0, effects: [...own.effects, ...sound.effects], props: { ...own.props, ...props } }
   }
   useEditor.setState((s) => ({
     clips: s.clips
       .filter((c) => !auds.has(c.id))
-      .map((c) => (vids.has(c.id) ? ({ ...c, noAudio: false, muted, props: { ...c.props, volume: volumeFor(c) } } as Clip) : c)),
+      .map((c) => (vids.has(c.id) && c.kind === 'video' ? withSound(c) : c)),
     selection: s.selection.map((x) => (auds.has(x) ? plan.videos[0].id : x)),
   }))
   playback.syncClips()

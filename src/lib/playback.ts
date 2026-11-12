@@ -6,7 +6,9 @@
 /// у <video> часы ведёт его собственный звук, и на стыках и при наложении копий он спотыкался.
 import { useEditor } from '../store/editor'
 import { frameAt, seekTime } from './frames'
-import { audible, hasSource, hasVolume, projectDuration, srcTime } from './project'
+import { audible, hasSource, hasVolume, projectDuration, soundPart, srcTime } from './project'
+import { chainTail } from './audioChain'
+import { loadAudioWorklets } from './audioFx'
 import { effectiveHidden, effectiveMuted, effectiveWindow, isVisibleAt } from './tree'
 import { renderTime } from './timecode'
 import { thumbs } from './thumbs'
@@ -40,8 +42,8 @@ interface Engine {
   audio: Map<string, AudioStream>
   /** Что в клипах влияет на потоки — если поменялось, потоки пересоздаются */
   keys: Map<string, string>
-  /** Какая громкость уже в расписании звука */
-  volumes: Map<string, unknown>
+  /** Какой звук слоя (громкость, панорама, эффекты, появление) уже в расписании */
+  volumes: Map<string, string>
   /** Для проверки, что звуковые часы идут */
   lastAudible: number
   lastAudibleAt: number
@@ -49,8 +51,11 @@ interface Engine {
 
 const st = () => useEditor.getState()
 
-/** Громкость в расписании зависит от самого свойства и от сдвига шкалы слоя. */
-const volumeKey = (c: SourceClip) => c.props.volume.behaviors?.length ? `${c.animIn}|${JSON.stringify(c.props)}` : (c.props.volume.keys.length ? `${c.animIn}|${c.props.volume.keys.map((k) => `${k.f}:${k.v}:${k.ease.kind}`).join(',')}` : c.props.volume.v)
+/** Всё, что слышит звуковая цепочка слоя. Изменилось — расписание заново от текущего момента, поток тот же. */
+const soundKey = (c: SourceClip) => {
+  const { effects, props } = soundPart(c)
+  return JSON.stringify([c.animIn, c.fadeIn, c.fadeOut, c.fxOn, effects, props])
+}
 
 /** За сколько секунд до начала клипа заводить его потоки */
 const LOOKAHEAD = 1.2
@@ -68,6 +73,12 @@ class Playback {
   private listeners = new Set<() => void>()
   private engine: Engine | null = null
   private audio: AudioContext | null = null
+  /** Общий выход всех слоёв: через него идёт индикатор уровня */
+  private master: GainNode | null = null
+  private meters: AnalyserNode[] = []
+  private meterData = new Float32Array(2048)
+  /** Модуль компрессора и лимитера загружен (или не загрузился): можно строить цепочки */
+  private workletsDone = false
   /** Для отладки */
   readonly stats = { thumbFrames: 0, lagSum: 0, lagMax: 0, lagN: 0, streamFrames: 0, missed: 0 }
 
@@ -182,6 +193,18 @@ class Playback {
       } catch {
         return null
       }
+      const ctx = this.audio
+      this.master = ctx.createGain()
+      this.master.connect(ctx.destination)
+      const split = ctx.createChannelSplitter(2)
+      this.master.connect(split)
+      this.meters = [0, 1].map((i) => {
+        const a = ctx.createAnalyser()
+        a.fftSize = this.meterData.length
+        split.connect(a, i)
+        return a
+      })
+      void loadAudioWorklets(ctx).then(() => (this.workletsDone = true))
     }
     if (this.audio.state === 'suspended') void this.audio.resume().catch(() => {})
     return this.audio
@@ -201,24 +224,27 @@ class Playback {
       if (asset?.kind !== 'video' && asset?.kind !== 'audio') continue
       // Окно с учётом групп: вне окна группы слой не виден и не слышен
       const [wa, wb] = effectiveWindow(clips, c)
-      if (wb <= t + 1e-4 || wa > t + LOOKAHEAD || wb <= wa) continue
+      // Реверб и эхо звучат и после конца клипа: поток живёт, пока не отзвучит хвост, как в экспорте
+      if (wb + chainTail(c) <= t + 1e-4 || wa > t + LOOKAHEAD || wb <= wa) continue
       needed.add(c.id)
       const key = streamKey(clips, c)
       if (recheck && eng.keys.get(c.id) !== key) this.dropStreams(c.id)
       eng.keys.set(c.id, key)
       const from = c.srcIn + Math.max(0, Math.max(t, wa) - c.start)
       const to = c.srcIn + (wb - c.start)
-      if (c.kind === 'video' && asset.kind === 'video' && !eng.video.has(c.id)) eng.video.set(c.id, new VideoStream(c, asset, from, to, () => this.emit()))
-      if (ctx && audible(clips, c, assets) && !eng.audio.has(c.id)) {
-        const a = new AudioStream(ctx, c, asset, eng.t0, from, to, st().project.fps || 30, [wa, wb])
+      // Начинать поток в хвосте нечего: звука после конца клипа нет
+      const inside = t < wb - 1e-4
+      if (inside && c.kind === 'video' && asset.kind === 'video' && !eng.video.has(c.id)) eng.video.set(c.id, new VideoStream(c, asset, from, to, () => this.emit()))
+      if (inside && ctx && this.master && this.workletsDone && audible(clips, c, assets) && !eng.audio.has(c.id)) {
+        const a = new AudioStream(ctx, c, asset, eng.t0, from, to, st().project.fps || 30, [wa, wb], this.master)
         if (eng.base !== null) a.begin(eng.base)
         eng.audio.set(c.id, a)
-        eng.volumes.set(c.id, volumeKey(c))
+        eng.volumes.set(c.id, soundKey(c))
       }
-      // Громкость меняется без пересоздания потока
+      // Громкость, панорама и эффекты меняются без пересоздания потока
       const stream = eng.audio.get(c.id)
-      if (stream && eng.volumes.get(c.id) !== volumeKey(c)) {
-        eng.volumes.set(c.id, volumeKey(c))
+      if (stream && eng.volumes.get(c.id) !== soundKey(c)) {
+        eng.volumes.set(c.id, soundKey(c))
         stream.setClip(c)
       }
     }
@@ -295,8 +321,10 @@ class Playback {
         return !!c && c.start < t + 0.5 && c.start + c.duration > t
       }
       const ctx0 = this.audio
+      // Звуковые потоки заводятся после загрузки модуля эффектов: дозаводим их здесь
+      if (ctx0 && this.workletsDone) this.updateStreams(t)
       const ready =
-        (!ctx0 || ctx0.state === 'running') &&
+        (!ctx0 || (ctx0.state === 'running' && this.workletsDone)) &&
         [...eng.video].every(([id, v]) => !active(id) || v.ready) &&
         [...eng.audio].every(([id, a]) => !active(id) || a.ready)
       if (!ready && performance.now() - t0 < START_WAIT) {
@@ -396,6 +424,22 @@ class Playback {
     const near = thumbs.nearest(a.id, want, Math.min(30, Math.max(1, shown - 1)))
     if (near) return thumb(near.frame, near.bmp)
     return fromElement
+  }
+
+  /** Пик мастера по каналам за последние ~40 мс, доли полной шкалы. Не играет — нули. */
+  levels(): [number, number] {
+    if (!st().playing || !this.meters.length) return [0, 0]
+    return this.meters.map((a) => {
+      a.getFloatTimeDomainData(this.meterData)
+      let peak = 0
+      for (let i = 0; i < this.meterData.length; i++) peak = Math.max(peak, Math.abs(this.meterData[i]))
+      return peak
+    }) as [number, number]
+  }
+
+  /** Общий выход звука: для проверок записи того, что слышно. */
+  get masterNode() {
+    return this.master
   }
 
   /** Перерисовать превью (например, распаковался кадр из кэша перемотки). */

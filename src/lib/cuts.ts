@@ -98,9 +98,11 @@ export function splitClip(id: string, t: number): string | null {
   t = q(t)
   if (t <= c.start + frame() / 2 || t >= clipEnd(c) - frame() / 2) return null
   if (effectiveLocked(st().clips, c)) return null
-  const left = { ...piece(c, c.start, t), exit: null }
+  // Внутренние края теряют анимацию и затухание звука, как в монтажках: на стыке звук идёт подряд
+  const inner = (side: 'fadeIn' | 'fadeOut') => (hasSource(c) ? { [side]: 0 } : {})
+  const left = { ...piece(c, c.start, t), exit: null, ...inner('fadeOut') } as Clip
   // Часть — тот же объект и тот же цвет, но свои ключи: выделяются отдельно от левой части
-  const right = withFreshKeys({ ...piece(c, t, clipEnd(c), newId(c.kind[0])), enter: null })
+  const right = withFreshKeys({ ...piece(c, t, clipEnd(c), newId(c.kind[0])), enter: null, ...inner('fadeIn') } as Clip)
   // Группа: режутся и дети на границе; дети целиком после границы уходят к правой части. Строки содержимого части делят
   const kids = c.kind === 'group' ? [...(trackIndex(st().clips).kids.get(id) ?? [])] : []
   useEditor.setState((s) => ({ clips: s.clips.flatMap((x) => (x.id === id ? [left, right] : [x])) }))
@@ -201,7 +203,7 @@ export function joinPair(aId: string, bId: string) {
   const b = clipById(bId)
   if (!a || !b || !canJoin(a, b)) return false
   // Ключи левой части до стыка плюс ключи правой от стыка: запас каждой части снова становится видимым у другой
-  const merged = { ...a, duration: q(clipEnd(b) - a.start), exit: b.exit, props: joinProps(a, b, fps()) } as Clip
+  const merged = { ...a, duration: q(clipEnd(b) - a.start), exit: b.exit, ...(hasSource(b) ? { fadeOut: b.fadeOut } : {}), props: joinProps(a, b, fps()) } as Clip
   if (canCut(a)) joinSubjects(a.id, b.id)
   useEditor.setState((s) => ({
     // Содержимое правой части группы переходит к левой

@@ -1,6 +1,6 @@
 /// Покадровый экспорт: общий рендер, последовательные декодеры, потоковый MP4 с заголовком в начале.
 import {
-  ALL_FORMATS, AudioBufferSink, AudioBufferSource, BlobSource, BufferTarget, CanvasSource,
+  ALL_FORMATS, AudioBufferSource, BlobSource, BufferTarget, CanvasSource,
   Input, Mp4OutputFormat, Output, QUALITY_HIGH, QUALITY_VERY_HIGH, StreamTarget,
   VideoSampleSink, WebMOutputFormat, canEncodeVideo, type VideoSample,
 } from 'mediabunny'
@@ -11,7 +11,8 @@ import { frameAt } from './frames'
 import { audible, outputSize, projectDuration, srcTime } from './project'
 import { effectiveWindow, isVisibleAt } from './tree'
 import { ensureFonts } from './text'
-import { scheduleVolume, volumeNow, volumePoints } from './volume'
+import { loadAudioWorklets } from './audioFx'
+import { renderClip } from './audioRender'
 import type { Asset, Clip, Project, SourceClip, Subject, VideoClip } from './types'
 
 export type ExportFormat = 'mp4' | 'webm-alpha'
@@ -63,52 +64,20 @@ const SAMPLE_RATE = 48000
 export const checkExportCodec = (codec: ExportCodec, size: FrameSize, fps: number, bitrate: number) =>
   canEncodeVideo(codec, { ...size, frameRate: fps, bitrate })
 
-/** Сведение звука всех слоёв (видео со звуком и звуковых) в один стерео-буфер. */
-async function mixAudio(clips: Clip[], assets: Record<string, Asset>, duration: number, fps: number, offset: number, cancelled: () => boolean) {
+/** Сведение звука всех слоёв (видео со звуком и звуковых) в один стерео-буфер: та же цепочка слоя, что в наушниках. */
+export async function mixAudio(clips: Clip[], assets: Record<string, Asset>, duration: number, fps: number, offset: number, cancelled: () => boolean) {
   const withAudio = clips.filter((c): c is SourceClip => audible(clips, c, assets))
   if (!withAudio.length) return null
   const ctx = new OfflineAudioContext(2, Math.max(1, Math.ceil(duration * SAMPLE_RATE)), SAMPLE_RATE)
+  await loadAudioWorklets(ctx)
   for (const c of withAudio) {
-    const rangeStart = offset
     const asset = assets[c.assetId]
     if (asset?.kind !== 'video' && asset?.kind !== 'audio') continue
-    const input = new Input({ source: new BlobSource(asset.file), formats: ALL_FORMATS })
-    try {
-      const track = await input.getPrimaryAudioTrack()
-      if (!track || !(await track.canDecode())) continue
-      const gain = ctx.createGain()
-      const volume = ctx.createGain()
-      // Окно с учётом групп: вне окна группы слой не слышен
-      const [windowStart, windowEnd] = effectiveWindow(clips, c)
-      const start = Math.max(offset, windowStart), end = Math.min(offset + duration, windowEnd)
-      if (end <= start) continue
-      // Короткое нарастание / затухание на краях клипа — без щелчков на склейках
-      const fade = Math.min(0.004, (end - start) / 4)
-      gain.gain.setValueAtTime(0, start - offset)
-      gain.gain.linearRampToValueAtTime(1, start - offset + fade)
-      gain.gain.setValueAtTime(1, end - offset - fade)
-      gain.gain.linearRampToValueAtTime(0, end - offset)
-      // Громкость — то же расписание, что и при воспроизведении
-      scheduleVolume(volume.gain, volumePoints(c, fps), (T) => T - offset, 0, volumeNow(c, Math.max(c.start, offset), fps))
-      gain.connect(volume).connect(ctx.destination)
-      for await (const wb of new AudioBufferSink(track).buffers(c.srcIn + (start - c.start), c.srcIn + (end - c.start))) {
-        if (cancelled()) return null
-        let when = c.start + (wb.timestamp - c.srcIn)
-        let offset = 0
-        if (when < start) {
-          offset = start - when
-          when = start
-        }
-        if (offset >= wb.buffer.duration || when >= end) continue
-        const node = ctx.createBufferSource()
-        node.buffer = wb.buffer
-        node.connect(gain)
-        node.start(when - rangeStart, offset)
-        node.stop(end - rangeStart)
-      }
-    } finally {
-      input.dispose()
-    }
+    // Окно с учётом групп: вне окна группы слой не слышен
+    const [windowStart, windowEnd] = effectiveWindow(clips, c)
+    const start = Math.max(offset, windowStart), end = Math.min(offset + duration, windowEnd)
+    if (end <= start) continue
+    if (!(await renderClip(ctx, c, asset, start, end, offset, fps, cancelled))) return null
   }
   return ctx.startRendering()
 }

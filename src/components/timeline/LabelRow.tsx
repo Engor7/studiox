@@ -7,7 +7,7 @@ import { graphData, graphPropColor } from '../../lib/graph'
 import { toggleTool3d } from '../../lib/edit'
 import { setSelectedFxOn, setSelectedMotionBlur } from '../../lib/effectSelection'
 import { revealEffect } from '../../lib/effects'
-import { effectDef } from '../../render/effects'
+import { fxInfo } from '../../lib/audioFx'
 import { toggleExpanded, toggleSection } from '../../lib/keys'
 import { isObject } from '../../lib/props'
 import { canCut, clipLabel, hasSound, hasSource } from '../../lib/project'
@@ -301,7 +301,7 @@ function EffectShortcuts({ clipId, depth }: { clipId: string; depth: number }) {
   return (
     <div ref={ref} data-effect-shortcuts={clipId} className="flex flex-wrap items-start gap-1 bg-panel py-[3px] pr-2" style={{ paddingLeft: 22 + depth * DEPTH_STEP }}>
       {clip.effects.map((effect) => {
-        const label = effectDef(effect.type)?.name ?? effect.type
+        const label = fxInfo(effect.type)?.name ?? effect.type
         const inactive = !effect.enabled || !clip.fxOn
         return (
           <button

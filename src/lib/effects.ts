@@ -6,10 +6,11 @@ import { useEditor } from '../store/editor'
 import { colorAt, numAt, setPropValue, withFreshKeys } from './anim'
 import { isOpaque } from './opaque'
 import { effectDef } from '../render/effects'
+import { audioFxDef, fxInfo, isAudioFx, VOICE_CHAIN } from './audioFx'
 import type { FxTarget } from '../render/effects/types'
 import { VIGNETTE_SHAPE } from '../render/effects/vignette'
 import { defValue, fxPath, type PropDef } from './props'
-import { newId } from './project'
+import { hasSource, newId } from './project'
 import { effectiveLocked } from './tree'
 import type { FxPreview } from '../store/editor'
 import type { Clip, Effect, Prop, Value } from './types'
@@ -76,10 +77,9 @@ export function makeBackdrop(id: string) {
 }
 
 const defaults = (type: string, id: string, c: Clip): Record<string, Prop> => {
-  const def = effectDef(type)
-  const own = def?.defaults?.(targetOf(c))
+  const own = effectDef(type)?.defaults?.(targetOf(c))
   const out: Record<string, Prop> = {}
-  for (const p of def?.params ?? []) out[fxPath(type, id, p.key)] = { v: own?.[p.key] ?? (Array.isArray(p.def) ? ([...p.def] as Value) : p.def), keys: [] }
+  for (const p of fxInfo(type)?.params ?? []) out[fxPath(type, id, p.key)] = { v: own?.[p.key] ?? (Array.isArray(p.def) ? ([...p.def] as Value) : p.def), keys: [] }
   return out
 }
 
@@ -92,10 +92,20 @@ export function resetValue(c: Clip, d: PropDef): Value {
   return defValue(d, useEditor.getState().project)
 }
 
-/** Новый эффект — наверх стека. Возвращает его id. */
-export function addEffect(clipId: string, type: string) {
-  if (!effectDef(type)) return null
+/** Новый эффект — наверх стека (звуковой — в конец своей цепочки). Возвращает его id. values — свои начальные значения. */
+export function addEffect(clipId: string, type: string, values: Record<string, number> = {}) {
+  if (!fxInfo(type)) return null
   const clip = useEditor.getState().clips.find(c => c.id === clipId)
+  if (isAudioFx(type)) {
+    if (!clip || !hasSource(clip)) return null
+    const id = newId('x')
+    patch(clipId, (c) => {
+      const props = { ...c.props, ...defaults(type, id, c) }
+      for (const [key, v] of Object.entries(values)) if (props[fxPath(type, id, key)]) props[fxPath(type, id, key)] = { v, keys: [] }
+      return { ...c, fxOn: true, effects: [...c.effects, { id, type, enabled: true }], props } as Clip
+    })
+    return id
+  }
   if (type === 'outline' && (!clip || clip.kind === 'shape' || clip.kind === 'text')) return null
   if (type === 'ascii') void ensureAsciiFont()
   const id = newId('x')
@@ -137,16 +147,28 @@ export function removeEffect(clipId: string, id: string) {
   patch(clipId, (x) => ({ ...x, effects, props }) as Clip)
 }
 
-/** Переставить в стеке: индекс снизу вверх, как обрабатываются. */
+/**
+ * Переставить в стеке: индекс по порядку обработки среди эффектов того же рода. Визуальные и звуковые лежат в одном
+ * списке, но у каждых свой порядок: перестановка одних не трогает места других.
+ */
 export function moveEffect(clipId: string, id: string, index: number) {
   patch(clipId, (c) => {
-    const from = c.effects.findIndex((e) => e.id === id)
-    if (from < 0 || from === index) return c
-    const list = [...c.effects]
-    const [e] = list.splice(from, 1)
+    const e = c.effects.find((x) => x.id === id)
+    if (!e) return c
+    const same = (x: Effect) => isAudioFx(x.type) === isAudioFx(e.type)
+    const list = c.effects.filter(same)
+    const from = list.indexOf(e)
+    if (from === index) return c
+    list.splice(from, 1)
     list.splice(Math.max(0, Math.min(list.length, index)), 0, e)
-    return { ...c, effects: list } as Clip
+    let i = 0
+    return { ...c, effects: c.effects.map((x) => (same(x) ? list[i++] : x)) } as Clip
   })
+}
+
+/** «Улучшить голос»: готовая цепочка в конец звуковых эффектов, одним шагом истории снаружи. */
+export function addVoiceChain(clipId: string) {
+  for (const step of VOICE_CHAIN) if (audioFxDef(step.type)) addEffect(clipId, step.type, step.values)
 }
 
 export function setEffectEnabled(clipId: string, id: string, enabled: boolean) {

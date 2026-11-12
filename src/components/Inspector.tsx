@@ -62,6 +62,8 @@ import { ContextMenu, freezeMenu, parentMenu } from './timeline/menus'
 import { ungroupSelection } from '../lib/groups'
 import { childLimits, descendants, effectiveLocked, growParents } from '../lib/tree'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../lib/audio'
+import { isAudioFx } from '../lib/audioFx/types'
+import { LevelMeter, SoundFields } from './props/SoundFields'
 import { BLEND_MODES, type BlendMode, type Clip, type Color, type CutClip, type GroupClip, type LightClip, type LightType, type SourceClip, type TextClip, type Vec3 } from '../lib/types'
 import { FieldRow, Select, Button, Section, Segmented, Disclosure, Toggle, cx } from './ui/controls'
 import { NumberField, PropLine, usePropValue } from './props/PropControls'
@@ -110,6 +112,10 @@ function GroupCard({ clip }: { clip: GroupClip }) {
 
 function ClipInspector({ clip }: { clip: Clip }) {
   const inspectorEffect = useEditor((state) => state.inspectorEffect?.clipId === clip.id ? state.inspectorEffect : null)
+  // Переход к эффекту с таймлайна раскрывает свой раздел: звуковой — «Звук», визуальный — «Эффекты»
+  const revealed = inspectorEffect && clip.effects.find((e) => e.id === inspectorEffect.effectId)
+  const soundReveal = revealed && isAudioFx(revealed.type) ? inspectorEffect : null
+  const fxReveal = revealed && !isAudioFx(revealed.type) ? inspectorEffect : null
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
   const update = useEditor((s) => s.updateClip)
   const selected = useEditor((s) => s.selection.length)
@@ -181,7 +187,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
         </Section>
       )}
       {clip.kind === 'audio' && (
-        <Section title="Звук" icon={<Volume2 size={14} />}>
+        <Section title="Звук" icon={<Volume2 size={14} />} right={<LevelMeter />} reveal={soundReveal}>
           <AudioFields clip={clip} />
         </Section>
       )}
@@ -209,12 +215,12 @@ function ClipInspector({ clip }: { clip: Clip }) {
       )}
       {clip.kind !== 'mask' && hasImage(clip) && masks}
       {hasImage(clip) && (
-        <Section title="Эффекты" icon={<Sparkles size={14} />} reveal={inspectorEffect}>
+        <Section title="Эффекты" icon={<Sparkles size={14} />} reveal={fxReveal}>
           <EffectsPanel clip={clip} />
         </Section>
       )}
       {clip.kind === 'video' && (
-        <Section title="Звук" icon={<Volume2 size={14} />}>
+        <Section title="Звук" icon={<Volume2 size={14} />} right={<LevelMeter />} reveal={soundReveal}>
           <AudioFields clip={clip} />
         </Section>
       )}
@@ -486,9 +492,10 @@ function CropFields({ clip }: { clip: Clip }) {
 
 function AudioFields({ clip }: { clip: SourceClip }) {
   const sound = useEditor((s) => hasSound(clip, s.assets))
+  // Звуковой файл (mp3, wav) — звук всегда есть; у видео — если есть дорожка
   const fileHasAudio = useEditor((s) => {
     const a = s.assets[clip.assetId]
-    return a?.kind === 'video' && a.hasAudio
+    return a?.kind === 'audio' || (a?.kind === 'video' && a.hasAudio)
   })
   // Есть ли с чем соединить (звук и видео одного файла) — флажок, а не объект: без лишних перерисовок
   const canJoin = useEditor((s) => !!rejoinPlan(clip.id, s.clips))
@@ -510,10 +517,7 @@ function AudioFields({ clip }: { clip: SourceClip }) {
   return (
     <>
       <Toggle row checked={!clip.muted} onChange={(on) => patchSelectedClips(clip.id, c => hasSource(c) ? { muted: !on } : null)} label="Звук слоя" hint={clip.muted ? 'Выключен' : undefined} />
-      <div>
-        <PropList clip={clip} section="Звук" />
-        <p className="mt-0.5 text-[11px] leading-snug text-dim">Выше 100% — усиление. На таймлайне громкость — линия на волне звука: её можно тянуть мышью</p>
-      </div>
+      <SoundFields clip={clip} />
       {clip.kind === 'video' ? (
         <div className="grid grid-cols-2 gap-1.5">
           <Button className="!py-1.5 !text-[11px]" onClick={() => detachAudio(clip.id)} title="Звук станет отдельным слоем под видео — его можно двигать, резать и удалять отдельно">

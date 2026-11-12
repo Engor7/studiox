@@ -28,6 +28,7 @@ const SUITE = [
   'v2-multi-effects', 'v2-effect-shortcuts', 'v2-fx-reveal', 'v2-09a-animation-library',
   'v2-10-text', 'v2-text-animation-library', 'v2-11-shapes', 'v2-shape-picker', 'v2-11b-paint',
   'v2-11c-panel', 'v2-11d-color', 'v2-11e-gradient-stroke', 'v2-12-sfx', 'v2-sound-preview', 'v2-sound-scroll', 'v2-12b-sounds',
+  'v2-13-audio',
 ]
 
 const args = process.argv.slice(2)

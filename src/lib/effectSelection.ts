@@ -2,7 +2,9 @@
 import { useEditor } from '../store/editor'
 import { addBehavior, changeBehavior, removeBehavior } from './behaviorActions'
 import { applyAsciiPreset } from './asciiPresets'
-import { addEffect, applyFxPreset, makeBackdrop, moveEffect, removeEffect, resetEffect, setEffectData, setEffectEnabled, setFxTarget } from './effects'
+import { addEffect, addVoiceChain, applyFxPreset, makeBackdrop, moveEffect, removeEffect, resetEffect, setEffectData, setEffectEnabled, setFxTarget } from './effects'
+import { isAudioFx } from './audioFx/types'
+import { hasSound } from './project'
 import { batchHistory } from './history'
 import { hasImage, isObject } from './props'
 import { matchingEffect, matchingPropPath, selectedClips } from './selection'
@@ -18,8 +20,14 @@ function editEffects(id: string, effectId: string, action: (clip: Clip, effect: 
   batchHistory(() => { for (const t of targets) action(t.clip, t.effect) })
 }
 
+/** Звуковой эффект — только слоям со звуком, визуальный — слоям с картинкой. */
+const fits = (c: Clip, type: string) => (isAudioFx(type) ? hasSound(c, useEditor.getState().assets) : hasImage(c))
+
 export function addSelectedEffect(id: string, type: string) {
-  batchHistory(() => { for (const c of selectedClips(id)) if (hasImage(c)) addEffect(c.id, type) })
+  batchHistory(() => { for (const c of selectedClips(id)) if (fits(c, type)) addEffect(c.id, type) })
+}
+export function addSelectedVoiceChain(id: string) {
+  batchHistory(() => { for (const c of selectedClips(id)) if (hasSound(c, useEditor.getState().assets)) addVoiceChain(c.id) })
 }
 export const removeSelectedEffect = (id: string, eid: string) => editEffects(id, eid, (c, e) => removeEffect(c.id, e.id))
 export const resetSelectedEffect = (id: string, eid: string) => editEffects(id, eid, (c, e) => resetEffect(c.id, e.id))
@@ -40,7 +48,8 @@ export function setSelectedMotionBlur(id: string, motionBlur: boolean) {
   batchHistory(() => useEditor.setState(s => ({ clips: s.clips.map(c => ids.has(c.id) ? { ...c, motionBlur } : c) })))
 }
 export function setSelectedFxOn(id: string, fxOn: boolean) {
-  const ids = new Set(selectedClips(id).filter(hasImage).map(c => c.id))
+  // Выключатель эффектов слоя выключает и звуковые: у звукового слоя он тоже работает
+  const ids = new Set(selectedClips(id).filter(c => hasImage(c) || c.effects.length > 0).map(c => c.id))
   batchHistory(() => useEditor.setState(s => ({ clips: s.clips.map(c => ids.has(c.id) ? { ...c, fxOn } : c) })))
 }
 

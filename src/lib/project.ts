@@ -4,6 +4,7 @@ import { withFreshKeys } from './anim'
 import { effectiveHidden, effectiveMuted } from './tree'
 import { frameAt } from './frames'
 import { makeProps } from './props'
+import { isAudioFx } from './audioFx/types'
 import type { Mat4 } from './transform'
 import {
   DEFAULT_MATTE,
@@ -13,6 +14,7 @@ import {
   type AudioClip,
   type Clip,
   type ClipCommon,
+  type Effect,
   type CutClip,
   type MissingAsset,
   type GroupClip,
@@ -233,8 +235,8 @@ type KindFields = { [K in Clip['kind']]: Omit<Extract<Clip, { kind: K }>, keyof 
 
 /** Поля, которые есть только у этого типа слоя. По этим значениям слой и создаётся, и открывается из старого проекта. */
 const KIND_FIELDS: KindFields = {
-  video: { srcIn: 0, muted: false, noAudio: false, cutout: null },
-  audio: { srcIn: 0, muted: false },
+  video: { srcIn: 0, muted: false, noAudio: false, cutout: null, fadeIn: 0, fadeOut: 0 },
+  audio: { srcIn: 0, muted: false, fadeIn: 0, fadeOut: 0 },
   image: { cutout: null },
   text: { text: 'ТЕКСТ', fontFamily: 'Montserrat', fontWeight: 900, italic: false, align: 'center', uppercase: true, fillPaint: { on: true, mode: 'solid', stops: [] }, strokePaint: { on: true, mode: 'solid', stops: [] }, strokeDir: 'path' },
   shape: { geom: { kind: 'rect' }, fillPaint: { on: true, mode: 'solid', stops: [] }, strokePaint: { on: true, mode: 'solid', stops: [] }, strokeDir: 'path' },
@@ -263,8 +265,20 @@ export function newVideoClip(project: Project, asset: VideoAsset, start: number,
   }
 }
 
-/** Звук видеослоя отдельным слоем — с тем же временем, исходником и громкостью (вместе с её ключами). */
+/**
+ * Звуковая часть слоя: громкость, панорама, звуковые эффекты с параметрами и поведениями этих чисел.
+ * Переходит к звуковому слою при отделении и обратно к видео при соединении.
+ */
+export function soundPart(c: Clip): { effects: Effect[]; props: Record<string, Prop> } {
+  const effects = c.effects.filter((e) => isAudioFx(e.type))
+  const own = (path: string) => path === 'volume' || path === 'pan' || effects.some((e) => path.startsWith(`fx:${e.type}:${e.id}.`))
+  const behaviors = Object.entries(c.props).flatMap(([path, p]) => (own(path) ? (p.behaviors ?? []).map((b) => `bh:${b.type}:${b.id}.`) : []))
+  return { effects, props: Object.fromEntries(Object.entries(c.props).filter(([path]) => own(path) || behaviors.some((b) => path.startsWith(b)))) }
+}
+
+/** Звук видеослоя отдельным слоем — с тем же временем, исходником, громкостью, панорамой, появлением и звуковыми эффектами. */
 export function newAudioClip(project: Project, v: VideoClip, partial: Partial<AudioClip> = {}): AudioClip {
+  const sound = soundPart(v)
   return withFreshKeys<AudioClip>({
     ...common,
     id: newId('s'),
@@ -277,7 +291,11 @@ export function newAudioClip(project: Project, v: VideoClip, partial: Partial<Au
     animIn: v.animIn,
     muted: v.muted,
     hidden: v.hidden,
-    props: { ...makeProps('audio', project), volume: v.props.volume },
+    fadeIn: v.fadeIn,
+    fadeOut: v.fadeOut,
+    fxOn: v.fxOn,
+    effects: sound.effects,
+    props: { ...makeProps('audio', project), ...sound.props },
     ...partial,
   })
 }

@@ -4,6 +4,7 @@ import { canAnimate } from '../lib/enterExit'
 import { isDynamic } from '../lib/behaviors'
 import { numAt } from '../lib/anim'
 import { isActive } from '../lib/project'
+import { isAudioFx } from '../lib/audioFx'
 import { evalTransform, localMat4, mulMat4, parentMat4, IDENT4, type LayerTransform, type Mat4 } from '../lib/transform'
 import { trackIndex, type TrackRow } from '../lib/tracks'
 import type { Clip, LightClip, Project } from '../lib/types'
@@ -31,8 +32,8 @@ export interface FrameEval {
   lights: LightClip[]
 }
 
-/** Эффекты слоя, которые сейчас работают. */
-export const activeEffects = (c: Clip) => (c.fxOn ? c.effects.filter((e) => e.enabled) : [])
+/** Визуальные эффекты слоя, которые сейчас работают. Звуковые лежат в том же стеке, их слышит только звуковая цепочка. */
+export const activeEffects = (c: Clip) => (c.fxOn ? c.effects.filter((e) => e.enabled && !isAudioFx(e.type)) : [])
 
 /** Группа собирается в картинку, если есть эффекты, маски, маска по слою, режим наложения, непрозрачность не 100% или анимирована. Решается на весь клип, чтобы ничего не прыгало. */
 export function isIsolated(c: Clip) {

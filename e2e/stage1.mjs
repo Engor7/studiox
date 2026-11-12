@@ -860,7 +860,8 @@ section('Громкость с ключами: кривая на волне, р�
       const ctxT = pb.audio.currentTime
       const T = eng.t0 + (ctxT - eng.base)
       const c = window.__editor.getState().clips.find((x) => x.id === id)
-      out.push({ T, gain: a.out.gain.value, want: window.__anim.valueAt(c, 'volume', T, 30) })
+      // С этапа 13 громкость — выход звуковой цепочки слоя
+      out.push({ T, gain: a.chain.output.gain.value, want: window.__anim.valueAt(c, 'volume', T, 30) })
     }
     pb.pause()
     return out

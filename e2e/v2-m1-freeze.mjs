@@ -90,7 +90,8 @@ try {
   ok(await ev((id) => window.__playback.source(window.__editor.getState().clips.find((c) => c.id === id))?.image instanceof HTMLVideoElement, id), 'эталон с ключами взят из оригинального видео, без миниатюры')
   const expected = await ev((id) => {
     const c = window.__editor.getState().clips.find((c) => c.id === id)
-    return Object.fromEntries(Object.keys(c.props).filter((p) => p !== 'volume').map((p) => [p, window.__anim.valueAt(c, p, 3 + 1e-6, 30)]))
+    // Звуковые свойства (громкость, с этапа 13 и панорама) у картинки не нужны
+    return Object.fromEntries(Object.keys(c.props).filter((p) => p !== 'volume' && p !== 'pan').map((p) => [p, window.__anim.valueAt(c, p, 3 + 1e-6, 30)]))
   }, id)
   await freeze(id, 'copy')
   photo = await selected()

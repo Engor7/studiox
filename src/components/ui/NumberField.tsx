@@ -22,6 +22,7 @@ export function NumberField({
   autoEdit,
   onPaste,
   strict = false,
+  log = false,
 }: {
   value: number
   onChange: (v: number) => void
@@ -38,6 +39,8 @@ export function NumberField({
   autoEdit?: boolean
   onPaste?: (text: string) => boolean
   strict?: boolean
+  /** Тянуть по октавам: 60 пикселей — октава. Для частот: шаг в герцах внизу шкалы слишком крупный, вверху — мелкий */
+  log?: boolean
 }) {
   const [editing, setEditing] = useState<string | null>(autoEdit ? formatNumber(value * mul, Math.max(digits, 3)).replace('−', '-') : null)
   const clamp = (v: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v))
@@ -47,7 +50,8 @@ export function NumberField({
     start: point => disabled ? null : { x0: point.clientX, v0: value },
     move: (point, d) => {
       const k = (point.shiftKey ? 10 : 1) * (point.metaKey || point.ctrlKey ? 0.1 : 1)
-      onChange(clamp(d.v0 + (point.clientX - d.x0) * step * k))
+      const dx = point.clientX - d.x0
+      onChange(clamp(log && d.v0 > 0 ? d.v0 * Math.pow(2, (dx * k) / 60) : d.v0 + dx * step * k))
     },
     end: (_, d, moved, cancelled) => {
       if (!moved && !cancelled) setEditing(formatNumber(d.v0 * mul, Math.max(digits, 3)).replace('−', '-'))

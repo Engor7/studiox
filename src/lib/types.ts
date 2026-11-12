@@ -311,6 +311,9 @@ export interface VideoClip extends ClipCommon {
   /** Звук убран из слоя: удалён или отделён на свой звуковой слой */
   noAudio: boolean
   cutout: Cutout | null
+  /** Появление и затухание звука, с: в начале и в конце клипа */
+  fadeIn: number
+  fadeOut: number
 }
 
 /** Звуковой слой: звук видеофайла отдельно от картинки (отделён от видеослоя). */
@@ -320,6 +323,9 @@ export interface AudioClip extends ClipCommon {
   /** С какой секунды исходника начинается клип */
   srcIn: number
   muted: boolean
+  /** Появление и затухание звука, с */
+  fadeIn: number
+  fadeOut: number
 }
 
 /** Слои, которые играют кусок файла: у них есть время исходника. */

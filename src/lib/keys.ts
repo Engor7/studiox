@@ -437,7 +437,7 @@ export function pasteKeys() {
 /** Свойства, которые есть у слоя и видны: громкость — только если есть звук. */
 export function clipPaths(c: Clip, assets: Record<string, Asset>): string[] {
   return clipDefs(c)
-    .filter((d) => d.path !== 'volume' || hasSound(c, assets))
+    .filter((d) => d.section !== 'Звук' || hasSound(c, assets))
     .map((d) => d.path)
 }
 

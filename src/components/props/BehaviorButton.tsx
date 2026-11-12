@@ -56,7 +56,7 @@ export function BehaviorButton({ clip, path, disabled }: { clip: Clip; path: str
     return () => { clearInterval(timer); window.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key, true) }
   }, [open])
   const d = propDef(path, clip.kind)
-  if (!d || path.startsWith('bh:') || ['select', 'toggle', 'color', 'path'].includes(d.type)) return null
+  if (!d || d.fixed || path.startsWith('bh:') || ['select', 'toggle', 'color', 'path'].includes(d.type)) return null
   const behaviors = clip.props[path]?.behaviors ?? []
   const box = button.current?.getBoundingClientRect()
   const estimated = 235 + behaviors.length * 190
