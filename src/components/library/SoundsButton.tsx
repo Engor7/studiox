@@ -10,6 +10,7 @@ import { Select, Toggle, cx } from '../ui/controls'
 import { SOUND_ROW_GAP, SOUND_ROW_H, SoundRow } from './SoundRow'
 
 const close = () => useEditor.setState({ soundsOpen: false })
+const PAGE_SIZE = 12
 
 export function SoundsButton() {
   const open = useEditor((s) => s.soundsOpen)
@@ -31,9 +32,12 @@ function SoundsMenu({ anchor }: { anchor: RefObject<HTMLButtonElement | null> })
   const [category, setCategory] = useState('all'), [query, setQuery] = useState(''), [sort, setSort] = useState('order'), [length, setLength] = useState('all')
   const [active, setActive] = useState(''), [playing, setPlaying] = useState(false), [progress, setProgress] = useState(0), [scrollY, setScrollY] = useState(0)
   const [listHeight, setListHeight] = useState(300)
+  const [page, setPage] = useState({ key: '', count: PAGE_SIZE })
   const request = useRef(0)
+  const keyScroll = useRef<number | null>(null)
   const current = useRef({ id: '', playing: false })
   const hovered = useRef<string | null>(null)
+  const hoverAfterScroll = useRef(false)
   useLayoutEffect(() => {
     const place = () => {
       const r = anchor.current?.getBoundingClientRect()
@@ -69,7 +73,12 @@ function SoundsMenu({ anchor }: { anchor: RefObject<HTMLButtonElement | null> })
     return sort === 'short' ? list.sort((a, b) => a.dur - b.dur) : list
   }, [entries, category, favorites, recent, query, length, sort])
   const pageKey = `${category}|${query}|${sort}|${length}`
-  useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; setScrollY(0) }, [pageKey])
+  useLayoutEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = 0
+    keyScroll.current = null
+    setScrollY(0)
+    setPage({ key: pageKey, count: PAGE_SIZE })
+  }, [pageKey])
   const play = useCallback((e: SfxEntry, fraction = 0, focus = true) => {
     playback.pause()
     const el = audio.current!, n = ++request.current
@@ -93,7 +102,7 @@ function SoundsMenu({ anchor }: { anchor: RefObject<HTMLButtonElement | null> })
     else play(entry, fraction ?? 0)
   }, [play, stop])
   const enter = useCallback((entry: SfxEntry) => {
-    if (!useEditor.getState().sfxHover) return
+    if (!useEditor.getState().sfxHover || hoverAfterScroll.current) return
     hovered.current = entry.id
     play(entry, 0, false)
   }, [play])
@@ -104,10 +113,20 @@ function SoundsMenu({ anchor }: { anchor: RefObject<HTMLButtonElement | null> })
   }, [stop])
   const favorite = useCallback((id: string) => useEditor.setState((s) => ({ sfxFavorites: s.sfxFavorites.includes(id) ? s.sfxFavorites.filter((v) => v !== id) : [...s.sfxFavorites, id] })), [])
   useEffect(() => { hovered.current = null; stop() }, [pageKey, stop])
-  const step = SOUND_ROW_H + SOUND_ROW_GAP, totalRows = Math.ceil(shown.length / 2)
+  const count = Math.min(shown.length, page.key === pageKey ? page.count : PAGE_SIZE)
+  const step = SOUND_ROW_H + SOUND_ROW_GAP, totalRows = Math.ceil(count / 2)
   const firstRow = Math.min(Math.max(0, totalRows - 1), Math.max(0, Math.floor((scrollY - 12) / step) - 1))
   const rowCount = Math.ceil(listHeight / step) + 2
-  const visible = useMemo(() => shown.slice(firstRow * 2, (firstRow + rowCount) * 2), [shown, firstRow, rowCount])
+  const visible = useMemo(() => shown.slice(firstRow * 2, Math.min(count, (firstRow + rowCount) * 2)), [shown, firstRow, rowCount, count])
+  useLayoutEffect(() => {
+    if (keyScroll.current === null || !scroll.current) return
+    const el = scroll.current, top = 12 + Math.floor(keyScroll.current / 2) * step
+    // clientHeight округляет дробную высоту и может оставить полпикселя выбранной карточки за краем.
+    const height = el.getBoundingClientRect().height
+    keyScroll.current = null
+    if (top < el.scrollTop) el.scrollTop = top
+    else if (top + SOUND_ROW_H > el.scrollTop + height) el.scrollTop = Math.ceil(top + SOUND_ROW_H - height)
+  }, [active, count, step])
   useEffect(() => {
     if (hovered.current && !visible.some((e) => e.id === hovered.current)) leave(hovered.current)
     if (current.current.playing && !shown.some((e) => e.id === current.current.id)) stop()
@@ -127,11 +146,9 @@ function SoundsMenu({ anchor }: { anchor: RefObject<HTMLButtonElement | null> })
       const delta = e.code === 'ArrowDown' ? 2 : e.code === 'ArrowUp' ? -2 : e.code === 'ArrowRight' ? 1 : -1
       const i = Math.max(0, Math.min(shown.length - 1, at < 0 ? 0 : at + delta))
       if (!shown[i]) return
+      if (i >= count) setPage({ key: pageKey, count: Math.min(shown.length, Math.ceil((i + 1) / PAGE_SIZE) * PAGE_SIZE) })
+      keyScroll.current = i
       play(shown[i])
-      const el = scroll.current!
-      const top = 12 + Math.floor(i / 2) * step
-      if (top < el.scrollTop) el.scrollTop = top
-      else if (top + SOUND_ROW_H > el.scrollTop + el.clientHeight) el.scrollTop = top + SOUND_ROW_H - el.clientHeight
     }
     window.addEventListener('pointerdown', down, true); window.addEventListener('keydown', key, true)
     return () => { window.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key, true) }
@@ -157,7 +174,23 @@ function SoundsMenu({ anchor }: { anchor: RefObject<HTMLButtonElement | null> })
       <span data-sound-count="" className="text-[10px] text-dim">{shown.length} звуков</span>
       <div data-sound-hover="" className="w-[165px]" title="Начинать прослушивание при наведении и останавливать, когда указатель уходит"><Toggle label="При наведении" checked={hover} onChange={(sfxHover) => { hovered.current = null; stop(); useEditor.setState({ sfxHover }) }} /></div>
     </div>
-    <div ref={scroll} data-sounds-scroll="" role="listbox" aria-label="Звуки библиотеки" onScroll={(e) => setScrollY(e.currentTarget.scrollTop)} className="scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain">
+    <div ref={scroll} data-sounds-scroll="" data-sounds-shown={count} role="listbox" aria-label="Звуки библиотеки" onScroll={(e) => {
+      const el = e.currentTarget
+      setScrollY(el.scrollTop)
+      hoverAfterScroll.current = true
+      if (hovered.current) leave(hovered.current)
+      // Высота растёт только при прокрутке к концу уже открывшейся порции.
+      if (count < shown.length && el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - step) {
+        setPage((p) => ({ key: pageKey, count: Math.min(shown.length, (p.key === pageKey ? p.count : PAGE_SIZE) + PAGE_SIZE) }))
+      }
+    }} onPointerMove={(e) => {
+      // Смена карточек под неподвижным указателем при прокрутке не начинает прослушивание.
+      if (!hoverAfterScroll.current || e.pointerType !== 'mouse' || (!e.movementX && !e.movementY)) return
+      hoverAfterScroll.current = false
+      const id = (e.target as Element).closest('[data-sound-row]')?.getAttribute('data-sound-row')
+      const entry = visible.find((v) => v.id === id)
+      if (entry) enter(entry)
+    }} className="scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain">
       {error ? <div className="p-3 text-[11px] text-muted">{error}<button type="button" onClick={() => setRetry(retry + 1)} className="mt-2 block text-fg">Повторить</button></div> : entries === null ? <Loader2 size={18} className="mx-auto my-6 animate-spin text-dim" /> : !shown.length ? <div className="p-4 text-[11px] text-dim">{query ? 'Ничего не найдено' : category === 'favorites' ? 'Отметь звуки звёздочкой' : category === 'recent' ? 'Здесь появятся добавленные звуки' : 'В этой категории пока нет звуков'}</div> : <div className="relative" style={{ height: totalRows * step - SOUND_ROW_GAP + 24 }}>
         <div data-sound-grid="" className="absolute right-3 left-3 grid grid-cols-2 gap-2" style={{ top: 12 + firstRow * step }}>
           {visible.map((entry) => <SoundRow key={entry.id} entry={entry} active={active === entry.id} playing={active === entry.id && playing} progress={active === entry.id ? progress : 0} favorite={favorites.includes(entry.id)} onPreview={preview} onFavorite={favorite} onEnter={enter} onLeave={leave} />)}
