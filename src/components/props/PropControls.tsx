@@ -1,14 +1,17 @@
 /// Строка свойства — одна на таймлайн и инспектор: значение (тянешь — меняется, клик — ввод), секундомер, ◀ ◆ ▶.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Diamond, Link2, Timer, Unlink2 } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { editFrame, evalProp, visibleKeys } from '../../lib/anim'
 import { gotoKey, linkScale, selectPropKeys } from '../../lib/keys'
 import { patchSelectedClips, resetSelectedProp, toggleSelectedAnim, toggleSelectedKey, writeSelectedProp } from '../../lib/selectionActions'
-import { colorToHex, displayOf, formatNumber, hexToColor, parseNumber, propDef, propTitle, vecAxes, type PropDef } from '../../lib/props'
+import { displayOf, propDef, propTitle, vecAxes, type PropDef } from '../../lib/props'
 import { effectiveLocked } from '../../lib/tree'
 import type { Clip, Color, Value, Vec3 } from '../../lib/types'
-import { usePointerDrag } from '../ui/usePointerDrag'
+import { NumberField } from '../ui/NumberField'
+import { ColorValue } from '../ui/ColorPopover'
+export { NumberField } from '../ui/NumberField'
+export { ColorValue } from '../ui/ColorPopover'
 import { BehaviorButton } from './BehaviorButton'
 import { Select, cx } from '../ui/controls'
 
@@ -30,120 +33,6 @@ export function usePropValue(clip: Clip, path: string): Value {
   const d = propDef(path, clip.kind)
   if (!d || !prop.keys.length) return v
   return typeof v === 'number' ? clampTo(d, v) : d.type === 'vec3' ? ((v as Vec3).map((x) => clampTo(d, x)) as Vec3) : v
-}
-
-/**
- * Число: тянешь мышью — меняется (Shift — ×10, ⌘ — ×0,1), клик или Tab — ввод с клавиатуры,
- * Enter — принять, Esc — отменить.
- */
-export function NumberField({
-  value,
-  onChange,
-  step = 1,
-  mul = 1,
-  unit = '',
-  digits = 1,
-  min,
-  max,
-  disabled,
-  title,
-  className,
-  autoEdit,
-}: {
-  value: number
-  onChange: (v: number) => void
-  step?: number
-  mul?: number
-  unit?: string
-  digits?: number
-  min?: number
-  max?: number
-  disabled?: boolean
-  title?: string
-  className?: string
-  /** Сразу в режиме ввода */
-  autoEdit?: boolean
-}) {
-  const [editing, setEditing] = useState<string | null>(autoEdit ? formatNumber(value * mul, Math.max(digits, 3)).replace('−', '-') : null)
-  const clamp = (v: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v))
-  const text = `${formatNumber(value * mul, digits)}${unit}`
-
-  const drag = usePointerDrag({
-    start: point => disabled ? null : { x0: point.clientX, v0: value },
-    move: (point, d) => {
-      const k = (point.shiftKey ? 10 : 1) * (point.metaKey || point.ctrlKey ? 0.1 : 1)
-      onChange(clamp(d.v0 + (point.clientX - d.x0) * step * k))
-    },
-    end: (_, d, moved, cancelled) => {
-      if (!moved && !cancelled) setEditing(formatNumber(d.v0 * mul, Math.max(digits, 3)).replace('−', '-'))
-    },
-  })
-
-  const commit = (raw: string) => {
-    const v = parseNumber(raw)
-    if (v !== null) onChange(clamp(v / mul))
-    setEditing(null)
-  }
-
-  if (editing !== null) {
-    return (
-      <input
-        autoFocus
-        value={editing}
-        onChange={(e) => setEditing(e.target.value)}
-        onFocus={(e) => e.currentTarget.select()}
-        onBlur={(e) => commit(e.target.value)}
-        onKeyDown={(e) => {
-          e.stopPropagation()
-          if (e.key === 'Enter') e.currentTarget.blur()
-          if (e.key === 'Escape') setEditing(null)
-        }}
-        className={cx('min-w-0 rounded-[3px] bg-bg px-0.5 text-right font-mono text-[11px] text-fg tabular-nums ring-1 ring-accent/70 outline-none', className)}
-        style={{ width: `${Math.max(5, editing.length + 1)}ch` }}
-      />
-    )
-  }
-  return (
-    <span
-      role="spinbutton"
-      tabIndex={disabled ? -1 : 0}
-      data-numfield=""
-      title={title ?? 'Тяни — изменить (Shift — быстрее, ⌘ — точнее) · клик — ввести число'}
-      className={cx(
-        'inline-block touch-none rounded-[3px] px-0.5 text-right font-mono text-[11px] whitespace-nowrap tabular-nums select-none',
-        disabled ? 'cursor-default text-dim' : 'cursor-ew-resize text-[#7db4ff] hover:bg-white/5 focus-visible:outline-1 focus-visible:outline-accent',
-        className,
-      )}
-      onMouseDown={(e) => e.preventDefault()}
-      onFocus={() => !disabled && setEditing(formatNumber(value * mul, Math.max(digits, 3)).replace('−', '-'))}
-      {...drag}
-    >
-      {text}
-    </span>
-  )
-}
-
-/** Цвет: образец, клик — системная палитра. Прозрачность цвета при выборе сохраняется. */
-export function ColorValue({ value, onChange, disabled, showHex, alpha }: { value: Color; onChange: (c: Color, components?: number[]) => void; disabled?: boolean; showHex?: boolean; alpha?: boolean }) {
-  const hex = colorToHex(value)
-  return (
-    <div className="flex items-center gap-1.5">
-      <label className={cx('flex items-center gap-1.5', disabled ? 'pointer-events-none opacity-50' : 'cursor-pointer')} title="Выбрать цвет">
-        <input
-          type="color"
-          className="swatch-sm"
-          // Горячие клавиши работают и после выбора цвета, пока фокус ещё на образце
-          data-hotkeys=""
-          value={hex}
-          disabled={disabled}
-          onChange={(e) => onChange(hexToColor(e.target.value, value[3]), [0, 1, 2])}
-          onPointerDown={(e) => e.stopPropagation()}
-        />
-        {showHex && <span className="font-mono text-[10.5px] text-muted uppercase">{hex}</span>}
-      </label>
-      {alpha && <span data-color-alpha=""><NumberField value={value[3]} min={0} max={1} step={0.005} mul={100} unit="%" digits={0} disabled={disabled} title="Непрозрачность цвета · тяни или введи процент" onChange={(a) => onChange([value[0], value[1], value[2], a], [3])} /></span>}
-    </div>
-  )
 }
 
 /** Поля значения по типу свойства. */
@@ -343,10 +232,15 @@ function PropLineBody({ clip, path, variant, indent, owner, titled, label, compa
 export function useDismiss(ref: { current: HTMLElement | null }, onClose: () => void) {
   useEffect(() => {
     const down = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onClose()
+      if ((e.target as Element).closest('[data-color-popover]')) return
+      if (!ref.current?.contains(e.target as Node)) {
+        const active = document.activeElement
+        if (active instanceof HTMLInputElement && active.closest('[data-color-popover]')) active.blur()
+        onClose()
+      }
     }
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
+      if (e.code !== 'Escape' || document.querySelector('[data-color-popover]')) return
       e.stopImmediatePropagation()
       onClose()
     }

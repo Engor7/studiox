@@ -74,7 +74,11 @@ try {
   await row('scale').getByTitle('Связать пропорции', { exact: true }).click()
   c = await state()
   ok(c[0].scaleLock && c[1].scaleLock, 'замок масштаба включается у всего подходящего выделения')
-  await row('fill').locator('input[type=color]').fill('#33cc66')
+  await row('fill').locator('[data-color-trigger]').click()
+  await page.locator('[data-color-input]').fill('#33cc66')
+  await page.locator('[data-color-input]').press('Enter')
+  await page.locator('[data-color-popover]').focus()
+  await page.keyboard.press('Escape')
   c = await state()
   ok(same(c[0].props.fill.v, [0.2, 0.8, 0.4, 0.4]) && same(c[1].props.fill.v, [0.2, 0.8, 0.4, 0.9]), 'общий цвет сохраняет собственную альфу')
   await ev(() => {

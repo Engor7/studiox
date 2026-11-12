@@ -9,6 +9,8 @@ export function usePointerDrag<T>(options: {
   move: (point: DragPoint, initial: T) => void
   end?: (point: DragPoint, initial: T, moved: boolean, cancelled: boolean) => void
   threshold?: number
+  /** Палитра ставит значение уже при нажатии, в том же шаге, что дальнейшее движение. */
+  immediate?: boolean
 }) {
   const latest = useRef(options)
   useLayoutEffect(() => { latest.current = options })
@@ -59,6 +61,11 @@ export function usePointerDrag<T>(options: {
       e.stopPropagation()
       active.current = { id: e.pointerId, element: e.currentTarget, initial, origin: point, point, moved: false, pending: false, closeHistory: holdHistory() }
       e.currentTarget.setPointerCapture(e.pointerId)
+      if (latest.current.immediate) {
+        active.current.moved = true
+        active.current.pending = true
+        flush()
+      }
     },
     onPointerMove: (e: ReactPointerEvent<HTMLElement>) => {
       if (active.current?.id !== e.pointerId) return

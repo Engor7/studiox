@@ -7,7 +7,9 @@ import { changeFps } from '../lib/edit'
 import { CANVAS_MAX, CANVAS_MIN, FPS_OPTIONS, PROJECT_PRESETS, QUALITY_OPTIONS, customSize, outputSize, videoSize } from '../lib/project'
 import { MAX_SHUTTER, MAX_TRAIL_FRAMES } from '../lib/types'
 import { NumberField } from './props/PropControls'
-import { ColorField, FieldRow, Segmented, Disclosure, cx } from './ui/controls'
+import { FieldRow, Segmented, Disclosure, cx } from './ui/controls'
+import { ColorValue } from './ui/ColorPopover'
+import { colorToHex, hexToColor } from '../lib/props'
 
 const BG_COLORS = ['#000000', '#ffffff', '#101014', '#ff4d6d', '#ffd60a', '#3ddc97', '#4361ee', 'transparent']
 const CUSTOM = 'custom'
@@ -56,12 +58,17 @@ function CanvasPanel({ anchor, onClose }: { anchor: RefObject<HTMLButtonElement 
   useEffect(() => {
     const down = (e: PointerEvent) => {
       const t = e.target as Node
+      if ((e.target as Element).closest('[data-color-popover]')) return
       // Нажатие на кнопку закроет окно своим кликом, иначе оно тут же откроется снова
-      if (!panel.current?.contains(t) && !anchor.current?.contains(t)) onClose()
+      if (!panel.current?.contains(t) && !anchor.current?.contains(t)) {
+        const active = document.activeElement
+        if (active instanceof HTMLInputElement && active.closest('[data-color-popover]')) active.blur()
+        onClose()
+      }
     }
     const key = (e: KeyboardEvent) => {
       // Esc в числовом поле отменяет ввод, окно закроет следующий
-      if (e.code !== 'Escape' || (e.target instanceof HTMLInputElement && e.target.type !== 'color')) return
+      if (e.code !== 'Escape' || e.target instanceof HTMLInputElement || document.querySelector('[data-color-popover]')) return
       e.stopImmediatePropagation()
       onClose()
     }
@@ -245,7 +252,7 @@ function BackgroundRow() {
         ))}
         {background !== 'transparent' && (
           <div className="ml-auto">
-            <ColorField value={background} onChange={(v) => setProject({ background: v })} />
+            <ColorValue value={hexToColor(background)} onChange={v => setProject({ background: colorToHex(v) })} />
           </div>
         )}
       </div>

@@ -117,45 +117,6 @@ input[type='range'].range:disabled {
   background-color: #ffffff66;
 }
 
-input[type='color'].swatch {
-  -webkit-appearance: none;
-  appearance: none;
-  border: none;
-  padding: 0;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  cursor: pointer;
-  background: none;
-}
-input[type='color'].swatch::-webkit-color-swatch-wrapper {
-  padding: 0;
-}
-input[type='color'].swatch::-webkit-color-swatch {
-  border: 1px solid #ffffff22;
-  border-radius: 8px;
-}
-
-/* Маленький образец цвета — в строках свойств */
-input[type='color'].swatch-sm {
-  -webkit-appearance: none;
-  appearance: none;
-  border: none;
-  padding: 0;
-  width: 18px;
-  height: 14px;
-  border-radius: 3px;
-  cursor: pointer;
-  background: none;
-}
-input[type='color'].swatch-sm::-webkit-color-swatch-wrapper {
-  padding: 0;
-}
-input[type='color'].swatch-sm::-webkit-color-swatch {
-  border: 1px solid #ffffff2e;
-  border-radius: 3px;
-}
-
 @keyframes shimmer {
   from {
     background-position: -200px 0;

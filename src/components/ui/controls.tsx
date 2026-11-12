@@ -262,24 +262,6 @@ export function Button({
   )
 }
 
-export function ColorField({ value, onChange, label }: { value: string; onChange: (v: string) => void; label?: string }) {
-  return (
-    <label className="flex items-center gap-2">
-      {/* Текста в поле нет: ⌘Z и остальные клавиши работают и после выбора цвета */}
-      <input type="color" data-hotkeys="" className="swatch" value={toHex(value)} onChange={(e) => onChange(e.target.value)} />
-      {label && <span className="text-[12.5px] text-fg/90">{label}</span>}
-      <span className="ml-auto font-mono text-[11px] uppercase text-muted">{toHex(value)}</span>
-    </label>
-  )
-}
-
-function toHex(c: string) {
-  if (/^#[0-9a-f]{6}$/i.test(c)) return c
-  const m = c.match(/\d+/g)
-  if (!m) return '#000000'
-  return `#${m.slice(0, 3).map((x) => Number(x).toString(16).padStart(2, '0')).join('')}`
-}
-
 export function Dots({ value, max = 4, color = 'bg-accent' }: { value: number; max?: number; color?: string }) {
   return (
     <span className="inline-flex gap-0.5">
