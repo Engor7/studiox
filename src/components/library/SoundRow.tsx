@@ -1,6 +1,6 @@
 /// Карточка звука: клик переключает прослушивание, волна задаёт его начало.
 import { memo, useId, useMemo } from 'react'
-import { Star } from 'lucide-react'
+import { Plus, Star } from 'lucide-react'
 import { decodePeaks, type SfxEntry } from '../../lib/library'
 import { SOUND_DRAG, soundDrag } from '../../lib/soundLibrary'
 import { cx } from '../ui/controls'
@@ -9,9 +9,9 @@ export const SOUND_ROW_H = 80
 export const SOUND_ROW_GAP = 8
 export const soundDuration = (seconds: number) => seconds < 60 ? `${seconds.toFixed(seconds < 1 ? 2 : 1).replace('.', ',')} с` : `${Math.floor(Math.round(seconds) / 60)}:${String(Math.round(seconds) % 60).padStart(2, '0')}`
 
-export const SoundRow = memo(function SoundRow({ entry, active, playing, progress = 0, favorite, onPreview, onFavorite, onEnter, onLeave }: {
+export const SoundRow = memo(function SoundRow({ entry, active, playing, progress = 0, favorite, onPreview, onAdd, onFavorite, onEnter, onLeave }: {
   entry: SfxEntry; active: boolean; playing: boolean; progress?: number; favorite: boolean
-  onPreview: (entry: SfxEntry, fraction?: number) => void; onFavorite: (id: string) => void
+  onPreview: (entry: SfxEntry, fraction?: number) => void; onAdd: (id: string) => void; onFavorite: (id: string) => void
   onEnter: (entry: SfxEntry) => void; onLeave: (id: string) => void
 }) {
   const clip = useId()
@@ -32,7 +32,10 @@ export const SoundRow = memo(function SoundRow({ entry, active, playing, progres
       <span data-sound-duration="" className="shrink-0 font-mono text-[10px] text-dim tabular-nums">{soundDuration(entry.dur)}</span>
       <button type="button" data-sound-favorite={entry.id} aria-label={`${favorite ? 'Убрать из' : 'Добавить в'} избранное: ${entry.name}`} aria-pressed={favorite}
         onClick={(e) => { e.stopPropagation(); onFavorite(entry.id) }} onDoubleClick={(e) => e.stopPropagation()}
-        className={cx('-mr-1 shrink-0 rounded p-1 hover:bg-panel', favorite ? 'text-accent' : 'text-dim hover:text-fg')}><Star size={12} fill={favorite ? 'currentColor' : 'none'} /></button>
+        className={cx('shrink-0 rounded p-1 hover:bg-panel', favorite ? 'text-accent' : 'text-dim hover:text-fg')}><Star size={12} fill={favorite ? 'currentColor' : 'none'} /></button>
+      <button type="button" data-sound-add={entry.id} aria-label={`Добавить звук: ${entry.name}`} title="Добавить на таймлайн"
+        onClick={(e) => { e.stopPropagation(); onAdd(entry.id) }} onDoubleClick={(e) => e.stopPropagation()}
+        className="-mr-1 shrink-0 rounded p-1 text-muted hover:bg-panel hover:text-fg"><Plus size={12} /></button>
     </div>
     <svg data-sound-wave="" viewBox="0 0 128 28" preserveAspectRatio="none" aria-label="Слушать с этого места" role="button"
       onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); onPreview(entry, Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))) }}

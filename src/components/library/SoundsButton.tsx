@@ -1,5 +1,5 @@
 /// Выпадающая библиотека звуков: потоковое прослушивание отдельно от часов проекта, список с видимыми строками.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { AudioLines, ChevronDown, Clock3, Loader2, Search, Star, Volume2, X } from 'lucide-react'
 import { notify, useEditor } from '../../store/editor'
@@ -112,6 +112,7 @@ function SoundsMenu({ anchor }: { anchor: RefObject<HTMLButtonElement | null> })
     if (current.current.id === id) stop()
   }, [stop])
   const favorite = useCallback((id: string) => useEditor.setState((s) => ({ sfxFavorites: s.sfxFavorites.includes(id) ? s.sfxFavorites.filter((v) => v !== id) : [...s.sfxFavorites, id] })), [])
+  const add = useCallback((id: string) => { void addLibrarySound(id) }, [])
   useEffect(() => { hovered.current = null; stop() }, [pageKey, stop])
   const count = Math.min(shown.length, page.key === pageKey ? page.count : PAGE_SIZE)
   const step = SOUND_ROW_H + SOUND_ROW_GAP, totalRows = Math.ceil(count / 2)
@@ -159,7 +160,7 @@ function SoundsMenu({ anchor }: { anchor: RefObject<HTMLButtonElement | null> })
     <audio ref={audio} data-sound-preview="" preload="none" onEnded={() => { current.current.playing = false; setPlaying(false) }} onTimeUpdate={() => { const el = audio.current!; setProgress(el.duration > 0 ? Math.min(1, el.currentTime / el.duration) : 0) }} />
     <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
       <AudioLines size={14} className="text-muted" /><span className="text-[12px] font-semibold">Звуки</span>
-      <Volume2 size={13} className="ml-auto text-dim" /><input data-sound-volume="" type="range" aria-label="Громкость прослушивания" min="0" max="1" step="0.01" value={volume} onChange={(e) => useEditor.setState({ sfxVolume: Number(e.target.value) })} className="w-20 accent-accent" />
+      <Volume2 size={13} className="ml-auto text-dim" /><div className="flex w-20 shrink-0 items-center"><input data-sound-volume="" type="range" aria-label="Громкость прослушивания" min="0" max="1" step="0.01" value={volume} style={{ '--p': `${volume * 100}%` } as CSSProperties} onChange={(e) => useEditor.setState({ sfxVolume: Number(e.target.value) })} className="range" /></div>
       <button type="button" data-sounds-close="" title="Закрыть звуки" onClick={close} className="ml-1 rounded p-1 text-muted hover:bg-raised hover:text-fg"><X size={15} /></button>
     </div>
     <div className="flex shrink-0 items-center gap-2 p-3 pb-2">
@@ -193,7 +194,7 @@ function SoundsMenu({ anchor }: { anchor: RefObject<HTMLButtonElement | null> })
     }} className="scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain">
       {error ? <div className="p-3 text-[11px] text-muted">{error}<button type="button" onClick={() => setRetry(retry + 1)} className="mt-2 block text-fg">Повторить</button></div> : entries === null ? <Loader2 size={18} className="mx-auto my-6 animate-spin text-dim" /> : !shown.length ? <div className="p-4 text-[11px] text-dim">{query ? 'Ничего не найдено' : category === 'favorites' ? 'Отметь звуки звёздочкой' : category === 'recent' ? 'Здесь появятся добавленные звуки' : 'В этой категории пока нет звуков'}</div> : <div className="relative" style={{ height: totalRows * step - SOUND_ROW_GAP + 24 }}>
         <div data-sound-grid="" className="absolute right-3 left-3 grid grid-cols-2 gap-2" style={{ top: 12 + firstRow * step }}>
-          {visible.map((entry) => <SoundRow key={entry.id} entry={entry} active={active === entry.id} playing={active === entry.id && playing} progress={active === entry.id ? progress : 0} favorite={favorites.includes(entry.id)} onPreview={preview} onFavorite={favorite} onEnter={enter} onLeave={leave} />)}
+          {visible.map((entry) => <SoundRow key={entry.id} entry={entry} active={active === entry.id} playing={active === entry.id && playing} progress={active === entry.id ? progress : 0} favorite={favorites.includes(entry.id)} onPreview={preview} onAdd={add} onFavorite={favorite} onEnter={enter} onLeave={leave} />)}
         </div>
       </div>}
     </div>

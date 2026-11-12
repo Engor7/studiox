@@ -40,7 +40,7 @@ export const SFX_CATEGORIES: Record<string, string> = {
   glass: 'Стекло',
   glitches: 'Глитчи',
   impacts: 'Удары',
-  interface: 'Интерфейс',
+  interface: 'UI',
   intros: 'Интро',
   magic: 'Магия',
   memes: 'Мемы',
