@@ -1,0 +1,26 @@
+/// Исходные названия категорий; пользовательские изменения лежат в каталоге.
+export const SFX_CATEGORIES: Record<string, string> = {
+  ambience: 'Атмосфера',
+  clicks: 'Клики',
+  clocks: 'Часы',
+  creatures: 'Существа',
+  errors: 'Ошибки',
+  foley: 'Шумы',
+  glass: 'Стекло',
+  glitches: 'Глитчи',
+  impacts: 'Удары',
+  interface: 'UI',
+  intros: 'Интро',
+  magic: 'Магия',
+  memes: 'Мемы',
+  music: 'Музыка',
+  notifications: 'Уведомления',
+  percussion: 'Перкуссия',
+  pops: 'Хлопки',
+  robots: 'Роботы',
+  success: 'Успех',
+  text: 'Печать',
+  voices: 'Голоса',
+  whooshes: 'Свист',
+}
+

@@ -136,7 +136,7 @@ ok(await ev(() => window.__lastSoundPlayer.paused && !window.__lastSoundPlayer.g
 
 section('Категория UI, плюс и регулятор громкости')
 await page.locator('[data-sounds-button]').click(); await page.locator('[data-sound-row]').first().waitFor()
-ok(await page.locator('[data-sound-category=interface]').innerText() === 'UI', 'категория «Интерфейс» переименована в UI')
+ok(await page.locator('[data-sound-category=interface] [data-sound-category-label]').innerText() === 'UI', 'категория «Интерфейс» переименована в UI')
 const ui = catalog.find((e) => e.cat === 'interface' && e.dur > 5 && e.dur < 10)
 await cat('interface'); await search(ui.name)
 await ev(() => { window.__playback.seek(2.5); window.__history.checkpoint() })

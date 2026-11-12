@@ -12,6 +12,9 @@ export type SfxEntry = {
   size: number
   /** 64 значения 0–255 в base64, см. decodePeaks. */
   peaks: string
+  added?: number
+  /** Исходное название удалённой категории, только у записи в корзине. */
+  categoryName?: string
 }
 
 /** Порядок ключей — порядок категорий в интерфейсе. */
@@ -30,30 +33,7 @@ export const SHAPE_CATEGORIES: Record<string, string> = {
   abstract: 'Абстракция',
 }
 
-export const SFX_CATEGORIES: Record<string, string> = {
-  ambience: 'Атмосфера',
-  clicks: 'Клики',
-  clocks: 'Часы',
-  creatures: 'Существа',
-  errors: 'Ошибки',
-  foley: 'Шумы',
-  glass: 'Стекло',
-  glitches: 'Глитчи',
-  impacts: 'Удары',
-  interface: 'UI',
-  intros: 'Интро',
-  magic: 'Магия',
-  memes: 'Мемы',
-  music: 'Музыка',
-  notifications: 'Уведомления',
-  percussion: 'Перкуссия',
-  pops: 'Хлопки',
-  robots: 'Роботы',
-  success: 'Успех',
-  text: 'Печать',
-  voices: 'Голоса',
-  whooshes: 'Свист',
-}
+export { SFX_CATEGORIES } from './sfxCategories'
 
 const BASE = `${import.meta.env.BASE_URL}library`
 
@@ -62,10 +42,11 @@ export const shapePathUrl = (id: string) => `${BASE}/shapes/paths/${id}.json`
 export const sfxUrl = (entry: SfxEntry) => `${BASE}/sfx/${entry.cat}/${entry.id}.${entry.ext}`
 
 /** Загружает каталог один раз; неудачная попытка не кэшируется, следующий вызов повторит её. */
-function catalog<T>(name: string): () => Promise<T[]> {
+function catalog<T>(name: string): (refresh?: boolean) => Promise<T[]> {
   let loading: Promise<T[]> | null = null
-  return () => {
-    loading ??= fetch(`${BASE}/${name}.json`).then((res) => {
+  return (refresh = false) => {
+    if (refresh) loading = null
+    loading ??= fetch(`${BASE}/${name}.json`, { cache: 'no-store' }).then((res) => {
       if (!res.ok) throw new Error(`Каталог ${name}: ${res.status}`)
       return res.json() as Promise<T[]>
     }).catch((err: unknown) => {

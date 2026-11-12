@@ -3,11 +3,12 @@
 // поэтому номера не сдвигаются при удалении, а переименование из интерфейса не теряется.
 // Записи, файла которых больше нет, из каталога убираются: корзина хранит свои записи сама.
 import { spawn } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, renameSync } from 'node:fs'
 import { join, extname, basename, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const LIB = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'library')
+const ROOT = process.env.STUDIOX_LIBRARY_ROOT ?? join(dirname(fileURLToPath(import.meta.url)), '..')
+const LIB = join(ROOT, 'public', 'library')
 const WORKERS = 8
 const PEAKS = 64
 const PEAK_RATE = 2000
@@ -135,7 +136,9 @@ async function buildSfx() {
   if (todo.length) process.stdout.write('\n')
 
   // По записи на строку: каталог лежит в git, а названия правятся по одному.
-  writeFileSync(path, `[\n${entries.map((e) => JSON.stringify(e)).join(',\n')}\n]\n`)
+  const temp = `${path}.${process.pid}.tmp`
+  writeFileSync(temp, `[\n${entries.map((e) => JSON.stringify(e)).join(',\n')}\n]\n`, { flag: 'wx' })
+  renameSync(temp, path)
   return { total: entries.length, added: todo.length }
 }
 

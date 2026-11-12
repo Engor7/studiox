@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
+import { libraryPlugin } from './scripts/library-plugin'
 
 // Cross-origin isolation включает SharedArrayBuffer → многопоточный WASM у onnxruntime.
 const isolationHeaders = {
@@ -10,11 +11,11 @@ const isolationHeaders = {
 }
 
 export default defineConfig({
-  plugins: [react(), babel({ presets: [reactCompilerPreset()] }), tailwindcss()],
+  plugins: [libraryPlugin(), react(), babel({ presets: [reactCompilerPreset()] }), tailwindcss()],
   worker: { format: 'es' },
   optimizeDeps: { exclude: ['onnxruntime-web'] },
   // Библиотеки — тысячи файлов: не следим за ними, запись каталога не перезагружает страницу.
-  server: { headers: isolationHeaders, watch: { ignored: ['**/public/library/**'] } },
-  preview: { headers: isolationHeaders },
+  server: { host: 'localhost', headers: isolationHeaders, watch: { ignored: ['**/public/library/**'] } },
+  preview: { host: 'localhost', headers: isolationHeaders },
   build: { target: 'esnext' },
 })

@@ -219,7 +219,7 @@ function useFileDrop() {
     let depth = 0
     const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes('Files')
     const enter = (e: DragEvent) => {
-      if (!hasFiles(e)) return
+      if (!hasFiles(e) || (e.target as Element)?.closest('[data-sounds-menu]')) return
       depth++
       setOver(true)
     }
