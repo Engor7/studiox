@@ -175,7 +175,7 @@ input[type='color'].swatch-sm::-webkit-color-swatch {
 .ascii-presets { scrollbar-width: thin; scrollbar-color: transparent transparent; }
 .ascii-presets:hover { scrollbar-color: var(--color-line-strong) transparent; }
 
-/* Видимые промежутки: 13 px значки внутри слотов 15 px; подпись добавляет недостающий пиксель. */
+/* Слоты одинаковы; дополнительный пиксель подписи выравнивает видимые промежутки. */
 .prop-row { display: flex; min-width: 0; align-items: center; column-gap: 4px; }
 .prop-slot { width: 15px; flex-shrink: 0; }
 .prop-label { margin-left: 1px; }

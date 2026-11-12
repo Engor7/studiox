@@ -29,7 +29,7 @@ const expand = async (scope='aside') => {
     for(const b of await buttons.all()) if(await b.isVisible()) await b.click()
   }
 }
-// Каждое раскрытие — собственная вложенная сетка. Сравниваем все строки на каждом уровне.
+// Вложение сдвигает сетку только на 12 px; линия под колонкой секундомера. Волна меньше часов.
 const geometry = (scope='aside') => page.locator(scope).evaluate(root => {
   const rows=[], gaps=[], lines=[], selects=[], overflow=[]
   for(const row of root.querySelectorAll('.prop-row')) {
@@ -38,12 +38,12 @@ const geometry = (scope='aside') => page.locator(scope).evaluate(root => {
     if(label) {const l=label.getBoundingClientRect();if(Math.abs(l.x-r.x-39)>.5)rows.push([label.textContent,'label',l.x-r.x])}
     if(v && Math.abs(v.getBoundingClientRect().right-r.right)>1)rows.push([label?.textContent,'right',v.getBoundingClientRect().right-r.right])
     const timer=row.querySelector(':scope > button > svg.lucide-timer'), wave=row.querySelector(':scope > .prop-slot > button > svg')
-    if(timer&&wave&&label) {const a=timer.getBoundingClientRect(), b=wave.getBoundingClientRect(), c=label.getBoundingClientRect();if(Math.abs((b.left-a.right)-(c.left-b.right))>1 || a.height!==b.height)gaps.push([label.textContent,b.left-a.right,c.left-b.right,a.height,b.height])}
+    if(timer&&wave&&label) {const a=timer.getBoundingClientRect(), b=wave.getBoundingClientRect(), c=label.getBoundingClientRect();if(Math.abs((b.left-a.right)-(c.left-b.right))>1 || a.width!==13 || a.height!==13 || b.width!==11 || b.height!==9 || Math.abs((a.top+a.height/2)-(b.top+b.height/2))>.5)gaps.push([label.textContent,b.left-a.right,c.left-b.right,a.height,b.height])}
   }
   for(const d of root.querySelectorAll('[data-disclosure]')) {
     const content=d.querySelector(':scope > [data-disclosure-content]'), arrow=d.querySelector('[data-disclosure-arrow]');if(!content||!arrow)continue
-    const r=content.getBoundingClientRect(), a=arrow.getBoundingClientRect(), head=d.firstElementChild.getBoundingClientRect(), style=getComputedStyle(content)
-    if(style.borderLeftWidth!=='1px'||Math.abs(r.left+.5-(a.left+a.width/2))>1||Math.abs(r.top-head.bottom)>.5||Math.abs(r.bottom-d.getBoundingClientRect().bottom)>.5)lines.push([d.dataset.disclosure,r.x,a.x+a.width/2,r.top-head.bottom,r.bottom-d.getBoundingClientRect().bottom,style.borderLeftWidth])
+    const r=content.getBoundingClientRect(), head=d.firstElementChild.getBoundingClientRect(), style=getComputedStyle(content)
+    if(style.borderLeftWidth!=='1px'||Math.abs(r.left+.5-(head.left+7.5))>.5||parseFloat(style.paddingLeft)!==4||Math.abs(r.top-head.bottom)>.5||Math.abs(r.bottom-d.getBoundingClientRect().bottom)>.5)lines.push([d.dataset.disclosure,r.x,head.left+7.5,r.top-head.bottom,r.bottom-d.getBoundingClientRect().bottom,style.borderLeftWidth])
   }
   for(const s of root.querySelectorAll('select')) {
     const p=s.closest('[data-select]'), a=p?.querySelector('svg'), r=s.getBoundingClientRect();if(!r.height)continue

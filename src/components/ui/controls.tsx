@@ -37,7 +37,7 @@ export function Disclosure({ title, defaultOpen = true, children, open: controll
         <ChevronDown data-disclosure-arrow="" size={12} className={cx('mx-[1.5px] shrink-0 text-dim transition-transform duration-100', !open && '-rotate-90')} />
         <span data-prop-label="" className="prop-label">{title}</span>
       </button>}
-      {open && <div data-disclosure-content="" className="relative flow-root ml-[26px] border-l border-line pl-3">{children}</div>}
+      {open && <div data-disclosure-content="" className="relative flow-root ml-[7px] border-l border-line pl-1">{children}</div>}
     </div>
   )
 }
