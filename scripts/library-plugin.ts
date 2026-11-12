@@ -41,7 +41,8 @@ export function libraryPlugin(options: { root?: string } = {}): Plugin {
   const atomic = async (p: string, value: unknown) => {
     await safe(p); await mkdir(dirname(p), { recursive: true })
     const temp = `${p}.${randomUUID()}.tmp`
-    try { await writeFile(temp, JSON.stringify(value, null, 2) + '\n', { flag: 'wx' }); await rename(temp, p) }
+    const data = Array.isArray(value) ? `[\n${value.map((e) => JSON.stringify(e)).join(',\n')}\n]\n` : JSON.stringify(value, null, 2) + '\n'
+    try { await writeFile(temp, data, { flag: 'wx' }); await rename(temp, p) }
     finally { await rm(temp, { force: true }) }
   }
   const audioPath = (e: SfxEntry, deleted = false) => {

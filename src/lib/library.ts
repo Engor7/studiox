@@ -1,5 +1,6 @@
 // Библиотеки фигур и звуков: каталоги лежат в public/library и грузятся по требованию.
 // Каталоги собирает scripts/build-library.mjs (pnpm library).
+import { SFX_CATEGORIES } from './sfxCategories'
 
 export type ShapeEntry = { id: string; cat: string; w: number; h: number }
 export type SfxEntry = {
@@ -33,7 +34,7 @@ export const SHAPE_CATEGORIES: Record<string, string> = {
   abstract: 'Абстракция',
 }
 
-export { SFX_CATEGORIES } from './sfxCategories'
+export { SFX_CATEGORIES }
 
 const BASE = `${import.meta.env.BASE_URL}library`
 
@@ -59,6 +60,18 @@ function catalog<T>(name: string): (refresh?: boolean) => Promise<T[]> {
 
 export const loadShapes = catalog<ShapeEntry>('shapes')
 export const loadSfx = catalog<SfxEntry>('sfx')
+
+/** Статическая копия тоже сохраняет пользовательские названия и пустые категории. */
+export async function loadSfxCategories(): Promise<Record<string, string>> {
+  try {
+    const res = await fetch(`${BASE}/sfx-categories.json`, { cache: 'no-store' })
+    if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
+      const value = await res.json()
+      if (value && typeof value === 'object' && !Array.isArray(value) && Object.values(value).every((v) => typeof v === 'string')) return value
+    }
+  } catch { /* Старые статические копии ещё не содержат файл подписей. */ }
+  return SFX_CATEGORIES
+}
 
 /** Пики звука в числа 0–1 для отрисовки волны в строке списка. */
 export function decodePeaks(peaks: string): Float32Array {

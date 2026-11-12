@@ -1,6 +1,6 @@
 /// Управление общей библиотекой вне истории проекта; статическая сборка остаётся доступной для прослушивания.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { loadSfx, SFX_CATEGORIES, type SfxEntry } from '../../lib/library'
+import { loadSfx, loadSfxCategories, type SfxEntry } from '../../lib/library'
 
 type LibraryState = { entries: SfxEntry[]; trash: SfxEntry[]; categories: Record<string, string> }
 export type LibraryAction = { type: string; ids?: string[]; cat?: string; name?: string }
@@ -18,8 +18,8 @@ export function useSoundManager() {
     try {
       const res = await fetch(endpoint + 'state', { cache: 'no-store' })
       if (!res.ok || !res.headers.get('content-type')?.includes('application/json')) {
-        const entries = await loadSfx(true)
-        if (alive.current && n === version.current) { setState({ entries, trash: [], categories: SFX_CATEGORIES }); setWritable(false); setError('') }
+        const [entries, categories] = await Promise.all([loadSfx(true), loadSfxCategories()])
+        if (alive.current && n === version.current) { setState({ entries, trash: [], categories }); setWritable(false); setError('') }
         return
       }
       const value: LibraryState = await res.json()
