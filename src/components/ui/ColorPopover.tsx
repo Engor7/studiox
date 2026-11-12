@@ -1,5 +1,5 @@
 /// Общее окно цвета. В документ уходят только компоненты, которые действительно правят.
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Pipette } from 'lucide-react'
 import { clamp01, formatColor, hslToRgb, hsvToRgb, parseColor, rgbToHsl, rgbToHsv, type ColorFormat, type ColorSpace } from '../../lib/color'
@@ -22,7 +22,7 @@ export function ColorSwatch({ value, className }: { value: Color; className?: st
   </span>
 }
 
-export function ColorValue({ value, onChange, disabled, showHex = true, alpha = false }: { value: Color; onChange: Change; disabled?: boolean; showHex?: boolean; alpha?: boolean }) {
+export function ColorValue({ value, onChange, disabled, showHex = true, alpha = false, header, label, background, hideAlpha, onOpenChange }: { value: Color; onChange: Change; disabled?: boolean; showHex?: boolean; alpha?: boolean; header?: ReactNode; label?: string; background?: string; hideAlpha?: boolean; onOpenChange?: (open: boolean) => void }) {
   const [open, setOpen] = useState(false), [focusHex, setFocusHex] = useState(false)
   const anchor = useRef<HTMLButtonElement>(null), id = useId()
   useEffect(() => {
@@ -31,22 +31,23 @@ export function ColorValue({ value, onChange, disabled, showHex = true, alpha = 
     return () => window.removeEventListener('studiox:color-open', other)
   }, [id])
   useEffect(() => { if (disabled) setOpen(false) }, [disabled])
+  useEffect(() => { onOpenChange?.(open && !disabled); return () => onOpenChange?.(false) }, [open, disabled, onOpenChange])
   return <div data-color-value="" className="flex items-center gap-1.5">
     <button ref={anchor} type="button" data-color-trigger="" title="Выбрать цвет" aria-label={`Выбрать цвет ${formatColor(value)}`} aria-haspopup="dialog" aria-expanded={open && !disabled} disabled={disabled}
       onPointerDown={e => e.stopPropagation()} onClick={e => {
         setFocusHex(!!(e.target as HTMLElement).closest('[data-color-hex]'))
         window.dispatchEvent(new CustomEvent('studiox:color-open', { detail: id }))
         setOpen(!open)
-      }} className="flex h-[22px] shrink-0 items-center gap-1.5 rounded px-0.5 hover:bg-hover disabled:opacity-50">
-      <ColorSwatch value={alpha ? value : [value[0], value[1], value[2], 1]} />
-      {showHex && <span data-color-hex="" className="font-mono text-[10.5px] text-muted">{formatColor(value)}</span>}
+      }} className="flex h-[22px] shrink-0 items-center gap-1.5 rounded px-1.5 hover:bg-hover disabled:opacity-50">
+      {background ? <span data-gradient-swatch="" className="h-[14px] w-[26px] rounded-[3px] ring-1 ring-white/20" style={{ background }} /> : <ColorSwatch value={alpha ? value : [value[0], value[1], value[2], 1]} />}
+      {showHex && (label ? <span className="text-[10.5px] text-muted">{label}</span> : <span data-color-hex="" className="font-mono text-[10.5px] text-muted">{formatColor(value)}</span>)}
     </button>
-    {alpha && <span data-color-alpha=""><NumberField strict value={value[3]} min={0} max={1} step={0.005} mul={100} unit="%" digits={0} disabled={disabled} title="Непрозрачность цвета · тяни или введи процент" onChange={a => onChange([value[0], value[1], value[2], a], [3])} /></span>}
-    {open && !disabled && <ColorPopover anchor={anchor} value={value} onChange={onChange} alpha={alpha} focusHex={focusHex} onClose={() => setOpen(false)} />}
+    {alpha && !hideAlpha && <span data-color-alpha=""><NumberField strict value={value[3]} min={0} max={1} step={0.005} mul={100} unit="%" digits={0} disabled={disabled} title="Непрозрачность цвета · тяни или введи процент" onChange={a => onChange([value[0], value[1], value[2], a], [3])} /></span>}
+    {open && !disabled && <ColorPopover anchor={anchor} value={value} onChange={onChange} alpha={alpha} focusHex={focusHex} header={header} onClose={() => setOpen(false)} />}
   </div>
 }
 
-export function ColorPopover({ anchor, value, onChange, alpha, focusHex, onClose }: { anchor: RefObject<HTMLElement | null>; value: Color; onChange: Change; alpha: boolean; focusHex: boolean; onClose: () => void }) {
+export function ColorPopover({ anchor, value, onChange, alpha, focusHex, header, onClose }: { anchor: RefObject<HTMLElement | null>; value: Color; onChange: Change; alpha: boolean; focusHex: boolean; header?: ReactNode; onClose: () => void }) {
   const panel = useRef<HTMLDivElement>(null), input = useRef<HTMLInputElement>(null)
   const [at, setAt] = useState({ left: 8, top: 8, side: 'below' })
   const [format, setFormat] = useState<ColorFormat>(() => {
@@ -86,7 +87,7 @@ export function ColorPopover({ anchor, value, onChange, alpha, focusHex, onClose
 
   useEffect(() => {
     const down = (e: PointerEvent) => {
-      if (panel.current?.contains(e.target as Node) || anchor.current?.contains(e.target as Node)) return
+      if (panel.current?.contains(e.target as Node) || anchor.current?.contains(e.target as Node) || (header && (e.target as Element).closest('[data-gradient-overlay]'))) return
       // Сначала blur: после размонтирования текстовое поле уже не сможет применить ввод.
       if (document.activeElement instanceof HTMLInputElement && panel.current?.contains(document.activeElement)) document.activeElement.blur()
       onClose()
@@ -100,7 +101,7 @@ export function ColorPopover({ anchor, value, onChange, alpha, focusHex, onClose
     window.addEventListener('pointerdown', down, true)
     window.addEventListener('keydown', key, true)
     return () => { window.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key, true) }
-  }, [anchor, onClose])
+  }, [anchor, onClose, header])
   useEffect(() => () => eyedropper.current?.abort(), [])
   useEffect(() => {
     if (focusHex) { input.current?.focus(); input.current?.select() }
@@ -143,6 +144,7 @@ export function ColorPopover({ anchor, value, onChange, alpha, focusHex, onClose
     className="scroll-thin fixed z-[120] w-[240px] max-w-[calc(100vw-16px)] space-y-2.5 overflow-y-auto rounded-lg border border-line-strong bg-panel p-3 text-fg shadow-2xl outline-none"
     style={{ left: at.left, top: at.top, maxHeight: 'calc(100vh - 16px)' }}
     onPointerDown={e => e.stopPropagation()} onKeyDown={e => { if (!(e.metaKey || e.ctrlKey) || e.code !== 'KeyZ' || e.target instanceof HTMLInputElement) e.stopPropagation() }}>
+    {header}
     <ColorTrack kind="sv" value={value} hsv={hsv} onHsv={updateHsv} onChange={onChange} />
     <div className="flex items-center gap-2">
       {EyeDropper && <button type="button" data-color-eyedropper="" aria-label="Пипетка" title="Выбрать цвет с экрана" className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg" onClick={async () => {

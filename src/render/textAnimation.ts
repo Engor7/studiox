@@ -2,8 +2,7 @@
 import { fontSpec } from '../lib/text'
 import { textRanks, textUnitPose, textUnitProgress, type TextAnimationState } from '../lib/textAnimation'
 import type { TextClip } from '../lib/types'
-import { layoutText, rasterText, textSig, type TextParams, type TextRaster } from './text'
-import { strokeDash } from './shape'
+import { layoutText, rasterText, strokeTextGlyphs, textCharCount, textSig, type TextParams, type TextRaster } from './text'
 
 let canvas: OffscreenCanvas | null = null
 let ctx: OffscreenCanvasRenderingContext2D | null = null
@@ -52,11 +51,15 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
     c.fillStyle = p.fill
     c.strokeStyle = p.stroke
     c.lineJoin = 'round'
+    // Как в rasterText: круглый конец пера, иначе законченный контур со ступенькой в начале
+    c.lineCap = p.dash?.glyphs ? 'round' : 'butt'
     c.miterLimit = 2
     c.lineWidth = p.strokeW * b * 2
     if (p.coverage) c.globalCompositeOperation = 'lighter'
-    if (p.dash) strokeDash(c, p.dash.length * b, p.dash)
+    let index = 0
     layout.units.forEach((u, i) => {
+      const first = index
+      index += textCharCount(u.text)
       const v = poses[i]
       if (v.opacity <= 0) return
       const m = matrices[i]
@@ -70,7 +73,10 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
       c.transform(m.ma, m.mb, m.mc, m.md, m.dx, m.dy)
       c.globalAlpha = v.opacity
       c.filter = v.blur > 0 ? `blur(${v.blur * b}px)` : 'none'
-      if (p.strokeW > 0 && (!p.dash || p.dash.end > p.dash.start)) c.strokeText(u.text, -u.width / 2, 0)
+      if (p.strokeW > 0 && (!p.dash || p.dash.end > p.dash.start)) {
+        if (p.dash?.glyphs) strokeTextGlyphs(c, u.text, -u.width / 2, 0, p, b, first)
+        else c.strokeText(u.text, -u.width / 2, 0)
+      }
       c.fillText(u.text, -u.width / 2, 0)
       c.restore()
     })

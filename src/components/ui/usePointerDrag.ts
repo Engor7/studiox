@@ -14,7 +14,7 @@ export function usePointerDrag<T>(options: {
 }) {
   const latest = useRef(options)
   useLayoutEffect(() => { latest.current = options })
-  const active = useRef<{ id: number; element: HTMLElement; initial: T; origin: DragPoint; point: DragPoint; moved: boolean; pending: boolean; closeHistory: () => void } | null>(null)
+  const active = useRef<{ id: number; element: Element; initial: T; origin: DragPoint; point: DragPoint; moved: boolean; pending: boolean; closeHistory: () => void } | null>(null)
   const raf = useRef(0)
   const clear = () => { cancelAnimationFrame(raf.current); raf.current = 0 }
   const flush = () => {
@@ -53,7 +53,7 @@ export function usePointerDrag<T>(options: {
     }
   }, [])
   return {
-    onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
+    onPointerDown: (e: ReactPointerEvent<Element>) => {
       if (e.button !== 0 || active.current) return
       const point = pointOf(e), initial = latest.current.start(point)
       if (initial === null) return
@@ -67,17 +67,17 @@ export function usePointerDrag<T>(options: {
         flush()
       }
     },
-    onPointerMove: (e: ReactPointerEvent<HTMLElement>) => {
+    onPointerMove: (e: ReactPointerEvent<Element>) => {
       if (active.current?.id !== e.pointerId) return
       if (e.buttons === 0) { finish(true); return }
       update(pointOf(e))
       if (!raf.current) raf.current = requestAnimationFrame(flush)
     },
-    onPointerUp: (e: ReactPointerEvent<HTMLElement>) => {
+    onPointerUp: (e: ReactPointerEvent<Element>) => {
       if (active.current?.id === e.pointerId) finish(false, pointOf(e))
     },
-    onPointerCancel: (e: ReactPointerEvent<HTMLElement>) => { if (active.current?.id === e.pointerId) finish(true) },
-    onLostPointerCapture: (e: ReactPointerEvent<HTMLElement>) => { if (active.current?.id === e.pointerId) finish(true) },
+    onPointerCancel: (e: ReactPointerEvent<Element>) => { if (active.current?.id === e.pointerId) finish(true) },
+    onLostPointerCapture: (e: ReactPointerEvent<Element>) => { if (active.current?.id === e.pointerId) finish(true) },
   }
 }
 

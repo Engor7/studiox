@@ -174,13 +174,13 @@ export function KeyNav({ clip, path, disabled, compact }: { clip: Clip; path: st
  * Строка свойства. variant: timeline — в колонке таймлайна, inspector — в панели справа.
  * label — своя подпись вместо названия свойства, compact — без места под ключи, пока их нет: для узких ячеек.
  */
-export function PropLine({ clipId, path, variant, indent = 0, owner, titled, label, compact }: { clipId: string; path: string; variant: 'timeline' | 'inspector'; indent?: number; owner?: string; titled?: boolean; label?: string; compact?: boolean }) {
+export function PropLine({ clipId, path, variant, indent = 0, titled, label, compact, children }: { children?: ReactNode; clipId: string; path: string; variant: 'timeline' | 'inspector'; indent?: number; titled?: boolean; label?: string; compact?: boolean }) {
   const clip = useEditor((s) => s.clips.find((c) => c.id === clipId))
   if (!clip || !clip.props[path]) return null
-  return <PropLineBody clip={clip} path={path} variant={variant} indent={indent} owner={owner} titled={titled} label={label} compact={compact} />
+  return <PropLineBody clip={clip} path={path} variant={variant} indent={indent} titled={titled} label={label} compact={compact} children={children} />
 }
 
-function PropLineBody({ clip, path, variant, indent, owner, titled, label, compact }: { clip: Clip; path: string; variant: 'timeline' | 'inspector'; indent: number; owner?: string; titled?: boolean; label?: string; compact?: boolean }) {
+function PropLineBody({ clip, path, variant, indent, titled, label, compact, children }: { children?: ReactNode; clip: Clip; path: string; variant: 'timeline' | 'inspector'; indent: number; titled?: boolean; label?: string; compact?: boolean }) {
   let d = propDef(path, clip.kind)
   if (path.startsWith('bh:')) {
     const owner = Object.entries(clip.props).find(([, p]) => p.behaviors?.some((b) => path.startsWith(`bh:${b.type}:${b.id}.`)))
@@ -206,7 +206,6 @@ function PropLineBody({ clip, path, variant, indent, owner, titled, label, compa
         onClick={variant === 'timeline' ? (e) => selectPropKeys(clip.id, path, e.shiftKey) : undefined}
         onDoubleClick={() => !locked && d.type !== 'path' && resetSelectedProp(clip.id, path)}
       >
-        {owner && <span className="text-muted">{owner} · </span>}
         {label ?? (titled ? propTitle(d) : d.label)}
       </span>
       {variant === 'inspector' && !fixed && <KeyNav clip={clip} path={path} disabled={locked} compact />}
@@ -221,7 +220,7 @@ function PropLineBody({ clip, path, variant, indent, owner, titled, label, compa
         </Mini>
       )}
       <div data-prop-value="" className={cx('flex shrink-0 items-center justify-end', twoRows && 'col-span-3')}>
-        <ValueFields d={d} clip={clip} value={value} disabled={locked} showHex={variant === 'inspector'} onChange={(v, components) => writeSelectedProp(clip.id, path, v, components)} />
+        {children ?? <ValueFields d={d} clip={clip} value={value} disabled={locked} showHex={variant === 'inspector'} onChange={(v, components) => writeSelectedProp(clip.id, path, v, components)} />}
       </div>
       {variant === 'timeline' && (fixed ? <span className="w-[45px] shrink-0" /> : <KeyNav clip={clip} path={path} disabled={locked} compact={compact} />)}
     </div>

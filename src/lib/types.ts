@@ -318,7 +318,7 @@ export type CutClip = VideoClip | ImageClip
 
 export type PaintMode = 'solid' | 'linear' | 'radial' | 'conic' | 'along'
 export interface Paint { on: boolean; mode: PaintMode; stops: { id: string }[] }
-export interface Painted { fillPaint: Paint; strokePaint: Paint; strokeDir: 'path' | 'x' }
+export interface Painted { fillPaint: Paint; strokePaint: Paint; strokeDir: 'path' | 'sequence' | 'x' }
 
 export interface TextClip extends ClipCommon, Painted {
   kind: 'text'

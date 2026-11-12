@@ -6,6 +6,7 @@ import { paintAt, paintColor, paintOf, paintPath, type PaintClip, type PaintSide
 import { patchSelectedClips } from './selectionActions'
 import { pruneBehaviorParams } from './behaviorDefs'
 import type { PaintMode, Prop } from './types'
+import { hslToRgb, rgbToHsl } from './color'
 
 function change(id: string, fn: (c: PaintClip) => Partial<PaintClip>) {
   checkpoint()
@@ -22,13 +23,26 @@ export function setPaintMode(id: string, side: PaintSide, mode: PaintMode) {
       const color = paintAt(c, side, s.time, s.project.fps).color
       stops = [0, 1].map(pos => {
         const id = newId('p')
-        props[paintPath(side, 'color', id)] = { v: [...color], keys: [] }
+        const [h, s, l] = rgbToHsl(color)
+        const neighbor = hslToRgb([h + (s < 0.08 ? 0 : 40), s, Math.min(1, Math.max(0, l + (l < 0.5 ? 1 : -1) * (s < 0.08 ? 0.4 : 0.2)))], color[3])
+        props[paintPath(side, 'color', id)] = { v: pos ? neighbor : [...color], keys: [] }
         props[paintPath(side, 'pos', id)] = { v: pos, keys: [] }
         return { id }
       })
       for (const [key, v] of Object.entries({ angle: 0, center: [0.5, 0.5, 0], scale: 1 })) props[paintPath(side, key)] = { v, keys: [] } as Prop
     }
     return { [side === 'fill' ? 'fillPaint' : 'strokePaint']: { ...p, mode, stops }, props }
+  })
+}
+
+export function reversePaintStops(id: string, side: PaintSide) {
+  change(id, c => {
+    const p = paintOf(c, side), props = { ...c.props }
+    for (const stop of p.stops) {
+      const path = paintPath(side, 'pos', stop.id), prop = props[path]
+      props[path] = { ...prop, v: 1 - (prop.v as number), keys: prop.keys.map(k => ({ ...k, v: 1 - (k.v as number) })) }
+    }
+    return { props }
   })
 }
 

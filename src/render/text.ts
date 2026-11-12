@@ -14,8 +14,12 @@ export interface TextParams {
   fill: string
   stroke: string
   coverage?: boolean
-  dash?: { length: number; start: number; end: number; offset: number }
+  /** Прорисовка. glyphs — у каждой буквы свой пунктир; length — один пунктир на всю строку, только для замера контура */
+  dash?: { start: number; end: number; offset: number; length?: number; glyphs?: GlyphStroke[]; sequence?: boolean }
 }
+
+/** Длина самого длинного контура буквы и её вес в очереди (оценка суммы всех контуров). */
+export interface GlyphStroke { length: number; weight: number }
 
 export function textParams(l: TextClip, t: number, fps: number): TextParams {
   return {
@@ -98,22 +102,51 @@ export function rasterText(l: TextClip, p: TextParams, bucket: number): TextRast
     ctx.textBaseline = 'middle'
     ctx.textAlign = l.align
     if (p.coverage) ctx.globalCompositeOperation = 'lighter'
-    if (p.dash) strokeDash(ctx, p.dash.length * b, p.dash)
+    if (p.dash?.length) strokeDash(ctx, p.dash.length * b, p.dash)
+    let index = 0
     lines.forEach((s, i) => {
       const y = -bh / 2 + lineH * (i + 0.5)
       if (strokeW > 0 && (!p.dash || p.dash.end > p.dash.start)) {
         ctx.lineJoin = 'round'
+        // Круглый конец пера вместе с круглым стыком: законченный под пунктиром контур совпадает с цельным, ступеньки в его начале нет.
+        // Замер длины идёт с торцом: круглый конец закрыл бы последние доли пикселя разрыва раньше времени
+        ctx.lineCap = p.dash?.glyphs ? 'round' : 'butt'
         ctx.miterLimit = 2
         ctx.lineWidth = strokeW * 2
         ctx.strokeStyle = p.stroke
-        ctx.strokeText(s, x, y)
+        if (p.dash?.glyphs) {
+          const left = x - (l.align === 'center' ? ctx.measureText(s).width / 2 : l.align === 'right' ? ctx.measureText(s).width : 0)
+          ctx.textAlign = 'left'
+          strokeTextGlyphs(ctx, s, left, y, p, b, index)
+          ctx.textAlign = l.align
+        } else ctx.strokeText(s, x, y)
       }
       ctx.fillStyle = p.fill
       ctx.fillText(s, x, y)
+      index += [...graphemes.segment(s)].filter(v => v.segment.trim()).length
     })
     return { canvas: shared, halfW: halfW / b, halfH: halfH / b, boxW: (bw + strokeW * 2) / b, boxH: (bh + strokeW * 2) / b }
   }
   return null
+}
+
+/** Частичный штрих не может выходить за цельный: Canvas по-разному сглаживает торец и замкнутый стык. */
+export function nestedTextStroke(draw: (p: TextParams) => TextRaster | null, p: TextParams) {
+  const part = draw(p)
+  if (!part || !p.dash) return part
+  const w = part.canvas.width, h = part.canvas.height
+  const data = part.canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, w, h)
+  const full = draw({ ...p, dash: undefined })!
+  const base = full.canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, w, h).data
+  for (let i = 0; i < data.data.length; i += 4) {
+    const alpha = data.data[i + 3] / 255
+    data.data[i] = Math.round(data.data[i] * alpha)
+    data.data[i + 1] = Math.min(Math.round(data.data[i + 1] * alpha), Math.round(base[i + 1] * base[i + 3] / 255))
+    data.data[i + 2] = 0
+    data.data[i + 3] = 255
+  }
+  full.canvas.getContext('2d')!.putImageData(data, 0, 0)
+  return { ...part, canvas: full.canvas }
 }
 
 const contourLengths = new Map<string, number>()
@@ -178,6 +211,58 @@ export interface TextUnit {
 }
 
 const graphemes = new Intl.Segmenter('ru', { granularity: 'grapheme' })
+
+const glyphMetrics = new Map<string, GlyphStroke[]>()
+export function glyphStrokes(l: TextClip, p: TextParams) {
+  const key = textSig(l, { ...p, coverage: false, fill: '', stroke: '', dash: undefined, strokeW: 0 }, 1)
+  const cached = glyphMetrics.get(key)
+  if (cached) return cached
+  const k = Math.min(1, 128 / p.px), unique = new Map<string, GlyphStroke>()
+  const result = [...graphemes.segment((l.uppercase ? l.text.toUpperCase() : l.text).replaceAll('\n', ''))].filter(v => v.segment.trim()).map(v => {
+    let metric = unique.get(v.segment)
+    if (!metric) {
+      const glyph = { ...l, text: v.segment }
+      const length = textContourLength(glyph, p)
+      const r = rasterText(glyph, { ...p, px: p.px * k, spacing: 0, strokeW: 0.5, coverage: false, fill: 'transparent', stroke: '#fff', dash: undefined }, 1)!
+      const a = r.canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, r.canvas.width, r.canvas.height).data
+      let sum = 0
+      for (let i = 3; i < a.length; i += 4) sum += a[i] / 255
+      metric = { length, weight: sum / k }
+      unique.set(v.segment, metric)
+    }
+    return metric
+  })
+  if (glyphMetrics.size >= 32) glyphMetrics.delete(glyphMetrics.keys().next().value!)
+  glyphMetrics.set(key, result)
+  return result
+}
+
+/** Canvas начинает пунктир заново на каждом контуре: с общей длиной строки короткие буквы заканчивались раньше длинных.
+ *  Поэтому у каждой буквы своя длина. «По очереди» делит общий ход по весам букв; пробелы не задерживают перо. */
+export function strokeTextGlyphs(ctx: OffscreenCanvasRenderingContext2D, text: string, x: number, y: number, p: TextParams, b: number, index: number) {
+  const dash = p.dash!, metrics = dash.glyphs!
+  const total = metrics.reduce((sum, m) => sum + m.weight, 0)
+  let before = metrics.slice(0, index).reduce((sum, m) => sum + m.weight, 0)
+  const span = Math.max(0, dash.end - dash.start)
+  const start = ((dash.start + dash.offset) % 1 + 1) % 1
+  const intervals = [[start, Math.min(1, start + span)], [0, Math.max(0, start + span - 1)]]
+  for (const v of graphemes.segment(text)) {
+    if (!v.segment.trim()) continue
+    const m = metrics[index++]
+    if (!m) continue
+    const gx = x + ctx.measureText(text.slice(0, v.index + v.segment.length)).width - ctx.measureText(v.segment).width
+    for (const [lo, hi] of intervals) {
+      const a = dash.sequence ? Math.max(0, (lo * total - before) / m.weight) : lo
+      const z = dash.sequence ? Math.min(1, (hi * total - before) / m.weight) : hi
+      if (z <= a) continue
+      strokeDash(ctx, m.length * b, { start: a, end: z, offset: 0 })
+      ctx.strokeText(v.segment, gx, y)
+    }
+    before += m.weight
+  }
+}
+
+export const textCharCount = (s: string) => [...graphemes.segment(s)].filter(v => v.segment.trim()).length
 
 /** Единицы в пикселях растра; префикс учитывает кернинг у границы соседних букв. */
 export function layoutText(ctx: OffscreenCanvasRenderingContext2D, l: TextClip, p: TextParams, b: number, unit: 'char' | 'word' | 'line') {

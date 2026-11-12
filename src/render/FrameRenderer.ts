@@ -34,7 +34,7 @@ import { BLEND_GLSL } from './blendGlsl'
 import { missingBitmap } from './missing'
 import { blurPlan } from './motionBlur'
 import { SpaceRenderer, type SpaceItem } from './Space'
-import { rasterText, measureText, scaleBucket, textParams, textSig, textContourLength } from './text'
+import { rasterText, measureText, scaleBucket, textParams, textSig, glyphStrokes, nestedTextStroke } from './text'
 import { rasterShape } from './shape'
 import { painted, strokeTrim, trimmed, type PaintClip } from '../lib/paint'
 import { PAINT_GLSL, paintUniforms, setPaintUniforms } from './paint'
@@ -715,7 +715,7 @@ export class FrameRenderer {
       p.coverage = true
       p.fill = '#ff0000'
       p.stroke = '#00ff00'
-      if (c.strokeDir !== 'x' && trimmed(trim)) p.dash = { ...trim, length: textContourLength(c, p) }
+      if (c.strokeDir !== 'x' && trimmed(trim)) p.dash = { ...trim, glyphs: glyphStrokes(c, p), sequence: c.strokeDir === 'sequence' }
     }
     const scr = Math.max(...this.axisScale(n, kx, ky))
     const bucket = scaleBucket(scr)
@@ -723,7 +723,7 @@ export class FrameRenderer {
     const sig = textSig(c, p, bucket) + (animation ? `|${JSON.stringify(animation)}|${sc.project.width}|${sc.project.height}` : '')
     let t = this.texts.get(c.id)
     if (!t || t.sig !== sig) {
-      const res = animation ? rasterAnimatedText(c, p, bucket, animation, sc.project.width, sc.project.height) : rasterText(c, p, bucket)
+      const res = nestedTextStroke(params => animation ? rasterAnimatedText(c, params, bucket, animation, sc.project.width, sc.project.height) : rasterText(c, params, bucket), p)
       if (!res) {
         const m = measureText(c, p)
         const box = { x0: -m.w / 2, y0: -m.h / 2, x1: m.w / 2, y1: m.h / 2 }
@@ -827,10 +827,10 @@ export class FrameRenderer {
     const stroke = Math.max(0, numAt(c, 'strokeWidth', sc.time, fps))
     const b = Math.min(scaleBucket(Math.max(...this.axisScale(n, kx, ky))), 16380 / Math.max(1, w + stroke * 10, h + stroke * 10))
     const radius = c.geom.kind === 'rect' ? Math.max(0, Math.min(numAt(c, 'radius', sc.time, fps), w / 2, h / 2)) : 0
-    const sig = `${JSON.stringify(c.geom)}|${w}|${h}|${stroke}|${b}${dash ? `|${radius}|${JSON.stringify(trim)}` : ''}`
+    const sig = `${JSON.stringify(c.geom)}|${w}|${h}|${stroke}|${b}${dash ? `|${radius}|${JSON.stringify(trim)}|${c.strokeDir}` : ''}`
     let r = this.paths.get(c.id)
     if (!r || r.sig !== sig) {
-      const res = rasterShape(c.geom, w, h, stroke, b, radius, dash ? trim : undefined)
+      const res = rasterShape(c.geom, w, h, stroke, b, radius, dash ? trim : undefined, c.strokeDir === 'sequence')
       r ??= { ...this.newRaw(), sig: '', halfW: 0, halfH: 0 }
       const gl = this.gl
       gl.bindTexture(gl.TEXTURE_2D, r.raw)

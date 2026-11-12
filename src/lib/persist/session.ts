@@ -35,6 +35,7 @@ export function detachProject() {
     animPreview: null,
     fxPreview: null,
     fxEdit: null,
+    paintEdit: null,
     maskSel: null,
     time: 0,
     loopPlayback: false,

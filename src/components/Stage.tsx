@@ -25,6 +25,7 @@ import { cx } from './ui/controls'
 import { MotionOverlay } from './stage/MotionOverlay'
 import { MaskOutlines, MaskOverlay } from './stage/MaskOverlay'
 import { FxOverlay } from './stage/FxOverlay'
+import { GradientOverlay } from './stage/GradientOverlay'
 import { frameOf as layerFrame, fromStage, rememberBoxes, toStage, type LayerFrame, type OverlayView } from '../lib/layerOverlay'
 import { SceneOverlay } from './stage/SceneOverlay'
 
@@ -945,6 +946,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         )}
         <MotionOverlay boxes={boxes} k={k} unit={unit} toProject={toProject} pass={stagePass} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} />
         <FxOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} free={free} />
+        <GradientOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} />
         {viewInfo && <SceneOverlay view={viewInfo} k={k} width={stage.w} height={stage.h} toProject={toProject} pass={stagePass} />}
         {/* Выбранная маска — поверх значков слоя: её ручки внутри рамки */}
         <MaskOverlay area boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} free={free} />

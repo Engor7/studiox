@@ -44,7 +44,25 @@ function pathLength(geom: ShapeGeom, w: number, h: number, radius: number) {
   return length
 }
 
-export function rasterShape(geom: ShapeGeom, w: number, h: number, stroke: number, bucket: number, radius = 0, trim = { start: 0, end: 1, offset: 0 }) {
+function subpaths(geom: Extract<ShapeGeom, { kind: 'path' }>) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+  let prefix = ''
+  return (geom.d.match(/[Mm][^Mm]*/g) ?? []).map(d => {
+    let part = d
+    if (d[0] === 'm') {
+      svg.setAttribute('d', prefix || 'M0 0')
+      const previous = svg.getPointAtLength(svg.getTotalLength())
+      const pair = d.slice(1).match(/^\s*([+-]?(?:\d*\.\d+|\d+\.?\d*)(?:e[+-]?\d+)?)[\s,]*([+-]?(?:\d*\.\d+|\d+\.?\d*)(?:e[+-]?\d+)?)/i)!
+      part = `M${previous.x + Number(pair[1])} ${previous.y + Number(pair[2])} ${d.slice(1 + pair[0].length)}`
+      // Пары после относительного moveto — относительные lineto.
+      if (/^[\s,]*[+\-.\d]/.test(d.slice(1 + pair[0].length))) part = `M${previous.x + Number(pair[1])} ${previous.y + Number(pair[2])} l${d.slice(1 + pair[0].length)}`
+    }
+    prefix += d
+    return { ...geom, d: part }
+  })
+}
+
+export function rasterShape(geom: ShapeGeom, w: number, h: number, stroke: number, bucket: number, radius = 0, trim = { start: 0, end: 1, offset: 0 }, sequence = false) {
   // Canvas по умолчанию использует miterLimit=10: острый угол может выступать на пять толщин обводки.
   const pad = stroke * 5
   const halfW = Math.ceil((w / 2 + pad) * bucket) + 2
@@ -53,7 +71,22 @@ export function rasterShape(geom: ShapeGeom, w: number, h: number, stroke: numbe
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!
   const path = new Path2D()
   if (w > 0 && h > 0) {
-    if (geom.kind === 'rect') path.roundRect(-w / 2, -h / 2, w, h, radius)
+    if (geom.kind === 'rect') {
+      path.moveTo(0, -h / 2)
+      path.lineTo(w / 2 - radius, -h / 2)
+      if (radius > 0) {
+        path.arcTo(w / 2, -h / 2, w / 2, h / 2, radius)
+        path.arcTo(w / 2, h / 2, -w / 2, h / 2, radius)
+        path.arcTo(-w / 2, h / 2, -w / 2, -h / 2, radius)
+        path.arcTo(-w / 2, -h / 2, w / 2, -h / 2, radius)
+      } else {
+        // Нулевой arcTo в начале контура даёт другой dash на вырожденном сегменте Skia.
+        path.lineTo(w / 2, h / 2)
+        path.lineTo(-w / 2, h / 2)
+        path.lineTo(-w / 2, -h / 2)
+      }
+      path.closePath()
+    }
     else if (geom.kind === 'ellipse') path.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2)
     else {
       const [x, y, vw, vh] = geom.vb
@@ -68,13 +101,44 @@ export function rasterShape(geom: ShapeGeom, w: number, h: number, stroke: numbe
   if (stroke > 0 && trim.end > trim.start) {
     ctx.strokeStyle = '#fff'
     ctx.lineWidth = stroke
-    if (trim.start > 0 || trim.end < 1) strokeDash(ctx, Math.max(1e-6, pathLength(geom, w, h, radius)), trim)
-    ctx.stroke(path)
+    if (geom.kind === 'path' && (trim.start > 0 || trim.end < 1)) {
+      const parts = subpaths(geom), lengths = parts.map(g => pathLength(g, w, h, radius)), total = lengths.reduce((a, b) => a + b, 0)
+      const start = ((trim.start + trim.offset) % 1 + 1) % 1, span = trim.end - trim.start
+      let before = 0
+      parts.forEach((g, i) => {
+        const [x, y, vw, vh] = g.vb, p = new Path2D()
+        p.addPath(new Path2D(g.d), new DOMMatrix([w / vw, 0, 0, h / vh, -w / 2 - x * w / vw, -h / 2 - y * h / vh]))
+        for (const [lo, hi] of [[start, Math.min(1, start + span)], [0, Math.max(0, start + span - 1)]]) {
+          const a = sequence ? Math.max(0, (lo * total - before) / lengths[i]) : lo, b = sequence ? Math.min(1, (hi * total - before) / lengths[i]) : hi
+          if (b > a) { strokeDash(ctx, lengths[i], { start: a, end: b, offset: 0 }); ctx.stroke(p) }
+        }
+        before += lengths[i]
+      })
+    } else {
+      if (trim.start > 0 || trim.end < 1) strokeDash(ctx, Math.max(1e-6, pathLength(geom, w, h, radius)), trim)
+      ctx.stroke(path)
+    }
   }
   const edge = ctx.getImageData(0, 0, canvas.width, canvas.height).data
+  if (trim.start > 0 || trim.end < 1) {
+    ctx.clearRect(-halfW / bucket, -halfH / bucket, canvas.width / bucket, canvas.height / bucket)
+    ctx.setLineDash([])
+    ctx.stroke(path)
+    const full = ctx.getImageData(0, 0, canvas.width, canvas.height).data
+    for (let i = 3; i < edge.length; i += 4) edge[i] = Math.min(edge[i], full[i])
+  }
   for (let i = 0; i < fill.length; i += 4) {
     fill[i] = fill[i + 3]
-    fill[i + 1] = edge[i + 3]
+    let cover = edge[i + 3]
+    if (geom.kind === 'rect') {
+      // Полный прямоугольник остаётся прежним SDF; ограничиваем частичный штрих тем же покрытием.
+      const x = Math.abs((i / 4 % canvas.width + 0.5 - halfW) / bucket) - w / 2 + radius
+      const y = Math.abs((Math.floor(i / 4 / canvas.width) + 0.5 - halfH) / bucket) - h / 2 + radius
+      const distance = Math.hypot(Math.max(x, 0), Math.max(y, 0)) + Math.min(Math.max(x, y), 0) - radius
+      const sdf = Math.min(1, Math.max(0, 0.5 - (Math.abs(distance) - stroke / 2) * bucket))
+      cover = Math.min(cover, Math.round(sdf * 255))
+    }
+    fill[i + 1] = cover
     fill[i + 2] = 0
     fill[i + 3] = 255
   }

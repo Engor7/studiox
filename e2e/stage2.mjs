@@ -386,7 +386,8 @@ let G
   await settle()
   let s = await state()
   G = s.clips.find((c) => c.kind === 'group')
-  const rows = () => ev(() => [...document.querySelector('[data-timeline-scroll]').querySelector('.sticky.left-0').querySelectorAll('[data-tl-row]')].map((e) => e.dataset.tlRow))
+  // Порядок на экране: строки стоят абсолютно, порядок в DOM постоянный ради анимации
+  const rows = () => ev(() => [...document.querySelector('[data-timeline-scroll]').querySelector('.sticky.left-0').querySelectorAll('[data-tl-row]')].map((e) => [e.dataset.tlRow, e.getBoundingClientRect().top]).sort((a, b) => a[1] - b[1]).map((x) => x[0]))
   let r = await rows()
   ok(r.filter((k) => k.startsWith('t:')).length === 1, `свёрнутая группа — одна строка: ${r}`)
   // Сводка: на строке группы значки всех объектов
@@ -404,26 +405,91 @@ let G
   }, G.track)
   ok(parseFloat(indent[1]) > parseFloat(indent[0]), `содержимое с отступом: ${indent}`)
   await shot('31-group-expanded', true)
-  // Свернуть обратно; горячая клавиша для объекта внутри свёрнутой группы
-  await page.locator(`[data-tl-row="t:${G.track}"] button[title="Свернуть свойства"]`).first().click()
+  // Свернуть обратно; горячая клавиша для объекта внутри свёрнутой папки открывает папку
+  const toggleFolder = async (title) => {
+    await page.locator(`[data-tl-row="t:${G.track}"] button[title="${title}"]`).first().click()
+    await page.waitForTimeout(100)
+    return rows()
+  }
+  const tTrack = (await state()).clips.find((c) => c.id === t).track
+  r = await toggleFolder('Свернуть свойства')
+  ok(r.filter((k) => k.startsWith('t:')).length === 1, `папка снова свёрнута: ${r}`)
   await ev((t) => window.__editor.getState().select(t), t)
   await press('KeyT')
   await page.waitForTimeout(100)
   r = await rows()
-  const props = r.filter((k) => k.startsWith('p:'))
-  ok(props.length === 1 && props[0].endsWith(':opacity') && r.filter((k) => k.startsWith('t:')).length === 1, `T на объекте в свёрнутой группе: под её строкой только его свойство: ${r}`)
-  const lbl = await page.locator(`[data-tl-row="${props[0]}"] [data-prop="opacity"]`).first().innerText()
-  ok(lbl.includes('Подпись'), `строка подписана именем объекта: ${JSON.stringify(lbl)}`)
+  let props = r.filter((k) => k.startsWith('p:'))
+  ok(r.includes(`t:${tTrack}`) && props.length === 1 && props[0] === `p:${tTrack}:opacity` && r.indexOf(props[0]) === r.indexOf(`t:${tTrack}`) + 1, `T на объекте в свёрнутой папке: папка открылась, свойство под строкой объекта: ${r}`)
   await shot('32-hotkey-inside', true)
+  // Просьба 2026-11-12: свёрнутая папка прячет и свойства содержимого, убрать их можно было бы только изнутри
+  await ev(() => window.__editor.getState().select(null))
+  r = await toggleFolder('Свернуть свойства')
+  ok(r.length === 1 && r[0] === `t:${G.track}`, `свёрнутая папка: ни строк, ни свойств содержимого: ${r}`)
+  await shot('32b-folder-hides-props', true)
+  // Раскрытие строки внутри не теряется: папку открыли — свойство на месте
+  r = await toggleFolder('Показать свойства')
+  ok(r.includes(`p:${tTrack}:opacity`), `папка открыта снова: свойство объекта на его строке: ${r.filter((k) => k.startsWith('p:'))}`)
+  // Повторное T на видимой строке убирает свойство, как раньше
+  await ev((t) => window.__editor.getState().select(t), t)
   await press('KeyT')
-  // U на группе: анимированные её и содержимого
+  await page.waitForTimeout(100)
+  r = await rows()
+  ok(!r.some((k) => k.startsWith('p:')), `повторное T убрало свойство: ${r}`)
+  // Спрятанное раскрытие: T показывает, а не убирает невидимое
+  await ev((t) => window.__editor.getState().select(t), t)
+  await press('KeyT')
+  await ev(() => window.__editor.getState().select(null))
+  await toggleFolder('Свернуть свойства')
+  await ev((t) => window.__editor.getState().select(t), t)
+  await press('KeyT')
+  await page.waitForTimeout(100)
+  r = await rows()
+  ok(r.includes(`p:${tTrack}:opacity`), `T на спрятанной строке показывает свойство: ${r}`)
+  await press('KeyT')
+  r = await toggleFolder('Свернуть свойства')
+  ok(r.length === 1, `папка свёрнута: ${r}`)
+  // Просьба 2026-11-12: U на папке — только её собственные свойства, как у прекомпозиции в After Effects
   await ev((id) => window.__editor.getState().select(id), G.id)
   await press('KeyU')
   await page.waitForTimeout(100)
   r = await rows()
-  ok(r.some((k) => k.endsWith(':scale')) && r.some((k) => k.endsWith(':opacity')), `U на группе: и содержимое: ${r.filter((k) => k.startsWith('p:')).length} строки`)
+  const notice = await ev(() => window.__editor.getState().notice?.text ?? '')
+  ok(r.length === 1 && notice === 'Анимированных свойств нет', `U на папке без своей анимации: содержимое не показано, «${notice}»: ${r}`)
+  // Своя анимация папки: два ключа поворота с тем же значением, кадр не меняется
+  await ev((id) => {
+    const k = window.__keys
+    window.__playback.seek(0.5)
+    k.toggleAnim(id, 'rotation')
+    window.__playback.seek(2)
+    k.toggleKey(id, 'rotation')
+  }, G.id)
+  await press('KeyU')
+  await page.waitForTimeout(100)
+  r = await rows()
+  props = r.filter((k) => k.startsWith('p:'))
+  ok(props.length === 1 && props[0] === `p:${G.track}:rotation` && r.filter((k) => k.startsWith('t:')).length === 1, `U на папке: только её поворот, без scale и opacity содержимого: ${r}`)
+  const lbl = await page.locator(`[data-tl-row="${props[0]}"] [data-prop="rotation"]`).first().textContent()
+  ok(!lbl.includes('Подпись') && !lbl.includes('Плашка') && !lbl.includes(' · '), `строка без имени чужого объекта: ${JSON.stringify(lbl)}`)
   await shot('33-u-group', true)
   await press('KeyU')
+  r = await rows()
+  ok(r.length === 1, `повторное U на папке убирает: ${r}`)
+  // Содержимое — на своих строках, если открыть папку
+  await toggleFolder('Показать свойства')
+  await ev(() => window.__editor.getState().select(null))
+  await press('KeyU')
+  await page.waitForTimeout(100)
+  r = await rows()
+  const aTrack = (await state()).clips.find((c) => c.id === a).track
+  ok(r.includes(`p:${G.track}:rotation`) && r.includes(`p:${tTrack}:opacity`) && r.includes(`p:${aTrack}:scale`) && r.indexOf(`p:${tTrack}:opacity`) === r.indexOf(`t:${tTrack}`) + 1, `открытая папка, U без выделения: у каждого своё на своей строке: ${r}`)
+  await shot('33b-u-open-folder', true)
+  await press('KeyU')
+  await page.waitForTimeout(100)
+  r = await rows()
+  ok(r.includes(`t:${tTrack}`) && r.includes(`t:${aTrack}`) && r.includes(`s:${G.track}:Трансформ`) && !r.some((k) => k.startsWith('p:')), `повторное U: папка открыта, как до U: ${r}`)
+  r = await toggleFolder('Свернуть свойства')
+  ok(r.length === 1, `стрелка закрывает папку: ${r}`)
+  await ev((id) => window.__keys.toggleAnim(id, 'rotation'), G.id)
   // Выделен объект внутри: в сводке только его ключи
   s = await state()
   const marks = (sel) =>

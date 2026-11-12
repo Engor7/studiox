@@ -235,6 +235,75 @@ await page.waitForTimeout(150)
   ok(moved.color !== one.color, `и получил другой цвет: ${moved.color}`)
 }
 
+section('На строке папки только её собственные ключи')
+await ev(() => {
+  const S = window.__editor, p = S.getState().project
+  const outer = window.__project.newGroupClip(p, 0, { id: 'folder-outer', track: 'folder-outer-track', name: 'Папка', color: '#c0a0ff', duration: 4 })
+  const inner = window.__project.newGroupClip(p, 0, { id: 'folder-inner', track: 'folder-inner-track', parent: outer.id, name: 'Вложенная папка', color: '#45d58e', duration: 4 })
+  const child = window.__project.newShapeClip(p, 0, { id: 'folder-child', track: 'folder-child-track', parent: outer.id, name: 'Фигура', color: '#ff898c', duration: 4 })
+  const nested = window.__project.newShapeClip(p, 0, { id: 'folder-nested', track: 'folder-nested-track', parent: inner.id, name: 'Вложенная фигура', color: '#e4bc56', duration: 4 })
+  S.setState({ clips: window.__tracks.normalize([nested, inner, child, outer]), selection: [], keySelection: new Set(), rowView: {}, sectionOpen: {}, zoom: 100, snapping: false })
+  for (const [id, frame] of [[outer.id, 15], [child.id, 30], [inner.id, 45], [nested.id, 60]]) {
+    window.__playback.seek((frame + 0.01) / p.fps)
+    window.__keys.toggleAnim(id, 'opacity')
+  }
+  S.getState().select(null)
+  window.__playback.seek(0)
+  document.querySelector('[data-timeline-scroll]').scrollTop = 0
+})
+await page.waitForTimeout(200)
+const folderRow = (track) => page.locator(`[data-timeline-scroll] .relative.touch-none.select-none [data-tl-row="t:${track}"]`)
+// Прозрачность настоящего canvas: фон клипа не мешает проверке отсутствующего значка.
+const folderMarks = (track) => folderRow(track).evaluate((row) => {
+  const cv = row.querySelector('canvas')
+  if (!cv) return [false, false, false, false]
+  const rx = cv.width / cv.clientWidth, ry = cv.height / cv.clientHeight
+  return [15, 30, 45, 60].map((frame) => {
+    const x = Math.round((10 + frame / window.__editor.getState().project.fps * window.__view.view.pps - parseFloat(cv.style.left)) * rx)
+    const y = Math.round((row.clientHeight - 6) * ry)
+    const data = cv.getContext('2d').getImageData(x - 1, y - 1, 3, 3).data
+    return data.some((v, i) => i % 4 === 3 && v > 0)
+  })
+})
+const folderPoint = async (track, frame) => {
+  const row = await folderRow(track).boundingBox()
+  const pps = await ev(() => window.__view.view.pps)
+  const fps = await ev(() => window.__editor.getState().project.fps)
+  return { x: row.x + 10 + frame / fps * pps, y: row.y + row.height - 6 }
+}
+ok((await folderMarks('folder-outer-track')).join() === 'true,false,false,false', 'свёрнутая папка: виден свой ключ, скрыты ключи детей и вложенной папки')
+ok(await folderRow('folder-child-track').count() === 0, 'содержимое свёрнутой папки скрыто')
+await shot('56-folder-keys-collapsed', true)
+await ev(() => window.__editor.getState().select('folder-child'))
+ok((await folderMarks('folder-outer-track')).join() === 'true,false,false,false', 'выбор ребёнка не переносит его ключи на строку папки')
+await ev(() => window.__editor.getState().select(null))
+let fp = await folderPoint('folder-outer-track', 30)
+await page.mouse.click(fp.x, fp.y)
+st = await state()
+ok(st.selection === 'folder-outer' && st.keys.length === 0, 'клик на месте ключа ребёнка выбирает папку без ключей')
+fp = await folderPoint('folder-outer-track', 15)
+await page.mouse.click(fp.x, fp.y)
+st = await state()
+ok(st.selection === 'folder-outer' && st.keys.length === 1 && st.keys[0] === st.clips.find((c) => c.id === 'folder-outer').props.opacity.keys[0].id, 'собственный ключ папки выбирается мышью')
+await ev(() => {
+  window.__editor.setState({ selection: [], keySelection: new Set(), rowView: { 'folder-outer-track': { mode: 'all' }, 'folder-inner-track': { mode: 'all' } } })
+})
+await page.waitForTimeout(200)
+ok((await folderMarks('folder-outer-track')).join() === 'true,false,false,false', 'раскрытая папка тоже показывает только собственные ключи')
+ok((await folderMarks('folder-child-track')).join() === 'false,true,false,false', 'ключ ребёнка виден на его строке')
+ok((await folderMarks('folder-inner-track')).join() === 'false,false,true,false', 'вложенная папка показывает только собственный ключ')
+ok((await folderMarks('folder-nested-track')).join() === 'false,false,false,true', 'ключ вложенного ребёнка виден на его строке')
+await shot('57-folder-keys-expanded', true)
+fp = await folderPoint('folder-child-track', 30)
+await page.mouse.move(fp.x, fp.y)
+await page.mouse.down()
+const folderPps = await ev(() => window.__view.view.pps)
+await page.mouse.move(fp.x + folderPps / 2, fp.y, { steps: 6 })
+await page.mouse.up()
+st = await state()
+ok(st.clips.find((c) => c.id === 'folder-child').props.opacity.keys[0].f === 45, 'ключ ребёнка по-прежнему перетаскивается на своей строке')
+ok(st.clips.find((c) => c.id === 'folder-outer').props.opacity.keys[0].f === 15 && st.clips.find((c) => c.id === 'folder-inner').props.opacity.keys[0].f === 45 && st.clips.find((c) => c.id === 'folder-nested').props.opacity.keys[0].f === 60, 'перетаскивание не меняет ключи папок и другого ребёнка')
+
 ok(app.errors.length === 0, `нет ошибок в консоли: ${app.errors.length}`)
 await app.close()
 finish()

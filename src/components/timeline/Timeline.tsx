@@ -215,10 +215,10 @@ function rulerSteps(pps: number, fps: number) {
 
 /**
  * Значки ключей отображаемой строки. Правило показа: выделенные объекты строки, а если их нет — все.
- * Строка группы — сводка по ней и всему содержимому.
+ * Строка папки показывает только её собственные ключи.
  */
 function marksOfRow(r: DisplayRow, all: Clip[], selection: string[], keySelection: ReadonlySet<string>, assets: Record<string, Asset>, fps: number, pps: number, filter = true): KeyMark[] {
-  const clips = r.kind === 'track' ? r.row.clips.flatMap((c) => withDescendants(all, c)) : r.clips
+  const clips = r.kind === 'track' ? r.row.clips : r.clips
   const list = filter ? shownClips(clips, selection) : clips
   const paths = (c: Clip) => (r.kind === 'track' ? clipPaths(c, assets) : r.kind === 'prop' ? [r.path] : r.paths)
   return rowMarks(list, paths, keySelection, fps, pps, (c) => effectiveLocked(all, c), (c) => effectiveHidden(all, c))
@@ -1368,7 +1368,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                       ) : r.kind === 'applied' ? (
                         <AppliedLabel clipId={r.clipId} entry={r.entry} label={r.label} detail={r.detail} depth={r.depth} />
                       ) : (
-                        <PropLabel clipId={r.clipId} path={r.path} flat={r.flat} sub={r.sub} depth={r.depth} owner={r.owner} />
+                        <PropLabel clipId={r.clipId} path={r.path} flat={r.flat} sub={r.sub} depth={r.depth} />
                       )}
                     </div>
                   ))}

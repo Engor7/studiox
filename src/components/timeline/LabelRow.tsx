@@ -336,13 +336,13 @@ export function AppliedLabel({ clipId, entry, label, detail, depth }: { clipId: 
 }
 
 /** Строка свойства в колонке таймлайна. */
-export function PropLabel({ clipId, path, flat, sub, depth, owner }: { clipId: string; path: string; flat: boolean; sub?: boolean; depth: number; owner?: string }) {
+export function PropLabel({ clipId, path, flat, sub, depth }: { clipId: string; path: string; flat: boolean; sub?: boolean; depth: number }) {
   // В редакторе кривых — цвет её графика: видно, какая строка какой линией нарисована
   const graphColor = useEditor((s) => (s.graphOpen ? graphPropColor(graphData(s), clipId, path) : null))
   return (
     <div className="relative h-full border-b border-line/40 bg-panel" onContextMenu={(e) => e.preventDefault()}>
       {graphColor && <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: graphColor }} />}
-      <PropLine clipId={clipId} path={path} variant="timeline" indent={(flat ? 22 : sub ? 46 : 34) + depth * DEPTH_STEP} owner={owner} titled={flat} />
+      <PropLine clipId={clipId} path={path} variant="timeline" indent={(flat ? 22 : sub ? 46 : 34) + depth * DEPTH_STEP} titled={flat} />
     </div>
   )
 }

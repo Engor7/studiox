@@ -35,7 +35,7 @@ const geometry = (scope='aside') => page.locator(scope).evaluate(root => {
   for(const row of root.querySelectorAll('.prop-row')) {
     const r=row.getBoundingClientRect();if(!r.height)continue
     const label=row.querySelector(':scope > [data-prop-label]'), v=row.querySelector(':scope > [data-prop-value]')
-    if(label) {const l=label.getBoundingClientRect(), plain=row.matches('[data-field-row],[data-field-heading]'), offset=plain?(row.dataset.fieldAlign==='property'?39:0):row.matches('[data-prop]')?39:20;if(Math.abs(l.x-r.x-offset)>.5)rows.push([label.textContent,'label',l.x-r.x,offset])}
+    if(label) {const l=label.getBoundingClientRect(), plain=row.matches('[data-field-row],[data-field-heading]'), offset=plain?(row.dataset.fieldAlign==='property'?39:0):row.matches('[data-paint-row]')?20:row.matches('[data-prop]')?39:20;if(Math.abs(l.x-r.x-offset)>.5)rows.push([label.textContent,'label',l.x-r.x,offset])}
     if(v && Math.abs(v.getBoundingClientRect().right-r.right)>1)rows.push([label?.textContent,'right',v.getBoundingClientRect().right-r.right])
     const timer=row.querySelector(':scope > button > svg.lucide-timer'), wave=row.querySelector(':scope > .prop-slot > button > svg')
     if(timer&&wave&&label) {const a=timer.getBoundingClientRect(), b=wave.getBoundingClientRect(), c=label.getBoundingClientRect();if(Math.abs((b.left-a.right)-(c.left-b.right))>1 || a.width!==13 || a.height!==13 || b.width!==11 || b.height!==9 || Math.abs((a.top+a.height/2)-(b.top+b.height/2))>.5)gaps.push([label.textContent,b.left-a.right,c.left-b.right,a.height,b.height])}
@@ -43,10 +43,10 @@ const geometry = (scope='aside') => page.locator(scope).evaluate(root => {
   for(const d of root.querySelectorAll('[data-disclosure]')) {
     const content=d.querySelector(':scope > [data-disclosure-content]'), arrow=d.querySelector('[data-disclosure-arrow]');if(!content||!arrow)continue
     const r=content.getBoundingClientRect(), h=d.firstElementChild, head=h.getBoundingClientRect(), style=getComputedStyle(content)
-    const property=!!h.querySelector(':scope > button:first-child > svg.lucide-timer'), padding=property?4:12
+    const padding=12
     const title=h.querySelector('[data-prop-label]'), a=arrow.getBoundingClientRect()
     if(style.borderLeftWidth!=='1px'||Math.abs(r.left+.5-(head.left+7.5))>.5||parseFloat(style.paddingLeft)!==padding||Math.abs(r.top-head.bottom)>.5||Math.abs(r.bottom-d.getBoundingClientRect().bottom)>.5)lines.push([d.dataset.disclosure,'line',r.x,head.left+7.5,style.paddingLeft])
-    if(!property){
+    {
       if(Math.abs(a.left+a.width/2-(head.left+7.5))>.5)lines.push([d.dataset.disclosure,'parent arrow'])
       const start=r.left+1+padding
       if(title&&Math.abs(start-title.getBoundingClientRect().left)>.5)lines.push([d.dataset.disclosure,'content must start under title',start,title.getBoundingClientRect().left])
@@ -68,15 +68,26 @@ const geometry = (scope='aside') => page.locator(scope).evaluate(root => {
     const label=hint.parentElement.querySelector('[data-prop-label]')
     if(label&&Math.abs(hint.getBoundingClientRect().left-label.getBoundingClientRect().left)>.5)rows.push(['hint not under its label'])
   }
-  for(const details of root.querySelectorAll('[data-paint-details="stroke"]')){
-    const labels=[...details.querySelectorAll('[data-prop-label]')], expected=['Тип','Прорисовка','Начало','Конец','Сдвиг','Направление']
-    const found=expected.map(text=>labels.find(el=>el.textContent.trim()===text))
-    if(found.some(el=>!el))rows.push(['stroke captions missing'])
-    else {
-      if(found.some(el=>Math.abs(el.getBoundingClientRect().left-found[0].getBoundingClientRect().left)>.5))rows.push(['stroke captions must share one column'])
-      const parent=details.closest('[data-paint]').querySelector('[data-paint-row] > [data-prop-label]')
-      if(Math.abs(found[0].getBoundingClientRect().left-parent.getBoundingClientRect().left-12)>.5)rows.push(['stroke labels must nest 12 px after parent'])
+  for(const details of root.querySelectorAll('[data-paint-details]')){
+    const labels=[...details.querySelectorAll('[data-prop-label]')]
+    const parent=details.closest('[data-paint]').querySelector('[data-paint-row] > [data-prop-label]').getBoundingClientRect()
+    for(const label of labels){
+      if(Math.abs(label.getBoundingClientRect().left-parent.left-39)>.5)rows.push(['paint caption must nest by common disclosure inset',label.textContent,label.getBoundingClientRect().left-parent.left,39])
     }
+    if(details.querySelector('[class*="-ml-"]'))rows.push(['paint content has a negative margin'])
+    const bar=details.querySelector('[data-gradient-bar]'), track=bar?.querySelector('[data-gradient-track]')
+    if(bar&&track){
+      const a=bar.getBoundingClientRect(),b=track.getBoundingClientRect(),r=details.getBoundingClientRect()
+      const stops=[...track.querySelectorAll('[data-paint-stop]')].map(el=>el.getBoundingClientRect())
+      if(Math.abs(b.left-r.left)>.5||Math.abs(b.right-r.right)>.5)rows.push(['gradient must span entire details width',b.left-r.left,b.right-r.right])
+      if(stops.some(s=>s.left<b.left-.5||s.right>b.right+.5))rows.push(['gradient handles must stay inside the track width'])
+      if(stops.some(s=>Math.abs(s.top-b.bottom-4)>.5))rows.push(['gradient handles must be separated from track by 4 px'])
+      if(Math.abs(b.top-a.top-12)>.5||Math.abs(a.bottom-Math.max(b.bottom,...stops.map(s=>s.bottom))-10)>.5)rows.push(['gradient vertical spacing',b.top-a.top,a.bottom-Math.max(...stops.map(s=>s.bottom))])
+    }
+  }
+  for(const trigger of root.querySelectorAll('[data-color-trigger]')){
+    const style=getComputedStyle(trigger)
+    if(style.paddingLeft!=='6px'||style.paddingRight!=='6px')rows.push(['color hover padding',style.paddingLeft,style.paddingRight])
   }
   for(const b of root.querySelectorAll('[data-motion-preset]')){const r=b.getBoundingClientRect(),p=root.getBoundingClientRect();if(r.left<p.left-1||r.right>p.right+1)overflow.push(b.textContent)}
   return {rows,gaps,lines,selects,overflow,count:root.querySelectorAll('.prop-row').length,arrows:[...root.querySelectorAll('[data-select] > svg')].map(a=>getComputedStyle(a).color)}
@@ -95,7 +106,13 @@ await importFile(page,fixtures().video,8); ids.video=await ev(()=>window.__edito
 for(const [kind,id] of Object.entries(ids)) {
   await select(id)
   if(kind==='adjust')await ev(async id=>(await import('/src/lib/maskEdit.ts')).setAdjustArea(id,true),id)
-  if(kind==='shape')await ev(id=>window.__layerMasks.addMask(id,'rect',{w:540,h:300}),id)
+  if(kind==='shape')await ev(async id=>{
+    window.__layerMasks.addMask(id,'rect',{w:540,h:300})
+    const S=window.__editor,c=S.getState().clips.find(c=>c.id===id)
+    S.getState().updateClip(id,{props:{...c.props,fill:{v:[1,100/255,139/255,1],keys:[]}}})
+    const {setPaintMode}=await import('/src/lib/paintActions.ts')
+    setPaintMode(id,'fill','linear');setPaintMode(id,'stroke','radial')
+  },id)
   await expand()
   let labelsWork=true
   if(kind==='light'){const toggle=page.getByRole('switch',{name:'Тени',exact:true}),before=await toggle.getAttribute('aria-checked');await page.locator('[data-field-row="Тени"] label').click();labelsWork=await toggle.getAttribute('aria-checked')!==before;await page.locator('[data-field-row="Тени"] label').click()}
@@ -103,6 +120,13 @@ for(const [kind,id] of Object.entries(ids)) {
   ok(labelsWork && g.count>0 && !g.rows.length && !g.gaps.length && !g.lines.length && !g.selects.length,`${kind}: иерархия, подписи без пустых слотов, общий правый край, линия и select 24 px: ${JSON.stringify(g)}`)
   await page.locator('aside > div').first().evaluate(el=>el.scrollTop=0)
   await panelShot(kind)
+  if(kind==='shape'){
+    await page.locator('[data-paint-row="fill"] [data-color-trigger]').hover();await panelShot('paint-hover');await page.locator('aside').hover({position:{x:8,y:8}})
+    const bar=page.locator('[data-paint-details="fill"] [data-gradient-bar]')
+    await bar.screenshot({path:path.join(OUT,'v2-11c-gradient-first.png')})
+    await bar.locator('[data-paint-stop]').last().click();await bar.screenshot({path:path.join(OUT,'v2-11c-gradient-last.png')})
+    await bar.locator('[data-paint-stop]').first().click()
+  }
   if(kind==='shape') {await page.locator('[data-section="Трансформ"]').scrollIntoViewIfNeeded();await panelShot('transform');await page.locator('[data-section="Маски"]').scrollIntoViewIfNeeded();await panelShot('masks');await page.locator('[data-section="Время"]').scrollIntoViewIfNeeded();await panelShot('timing')}
 }
 
@@ -210,9 +234,9 @@ await page.locator('[data-paint-expand="fill"]').click()
 const track=page.locator('[data-gradient-track="fill"]'), stop=page.locator('[data-paint="fill"] [data-paint-stop]').first()
 const stopId=await stop.getAttribute('data-paint-stop'), prop=`paint:fill:${stopId}.pos`,old=await value(heavy.shape,prop),r=await track.boundingBox(),p=await atField(stop)
 await mouse('mouseMoved',p.x,p.y,0);await mouse('mousePressed',p.x,p.y,1);await burst(p.x,p.y,40);await mouse('mouseReleased',p.x+40,p.y,0)
-const expected=(p.x+40-r.x)/r.width,release=await value(heavy.shape,prop)
+const expected=old+40/r.width,release=await value(heavy.shape,prop)
 await burst(p.x+40,p.y,40,0)
-ok(Math.abs(release-expected)<1e-8 && await value(heavy.shape,prop)===release,`точка: (x-left)/width=${expected}, итог ${release}, после отпускания без записей`)
+ok(Math.abs(release-expected)<1e-8 && await value(heavy.shape,prop)===release,`точка: начальное + dx/width=${expected}, итог ${release}, после отпускания без записей`)
 await ev(()=>window.__history.undo());ok(await value(heavy.shape,prop)===old,'точка: одна отмена возвращает исходное положение')
 // Отсчёты в одной задаче не должны запускать отдельную запись каждый.
 const nf=field('size'),np=await atField(nf),nv=await value(heavy.shape,'size',0)

@@ -4,7 +4,7 @@ import { isDynamic } from '../../lib/behaviors'
 import { BEHAVIORS, bhPath } from '../../lib/behaviorDefs'
 import { ANIM_PRESETS, TEXT_ANIM_PRESETS, animFrames, canAnimate } from '../../lib/enterExit'
 import { effectDef } from '../../render/effects'
-import type { RowView } from '../../store/editor'
+import { rowOpen, type RowView } from '../../store/editor'
 import { hasSound } from '../../lib/project'
 import { animatedPaths, clipPaths } from '../../lib/keys'
 import { SECTIONS_OPEN, allMasks, clipDefs, formatNumber, isObject, propDef, propTitle, shownFxDefs } from '../../lib/props'
@@ -75,8 +75,7 @@ export type DisplayRow =
   /** sub — раздел внутри раздела: эффект под «Эффектами» */
   | (RowBase & { kind: 'section'; section: string; label?: string; sub?: boolean; inactive?: boolean; open: boolean; paths: string[]; clips: Clip[] })
   | (RowBase & { kind: 'applied'; clipId: string; entry: 'enter' | 'exit' | 'motionBlur' | 'effects'; label: string; detail?: string; paths: string[]; clips: Clip[] })
-  /** owner — имя объекта, если строка показана под свёрнутой группой */
-  | (RowBase & { kind: 'prop'; path: string; clipId: string; label: string; flat: boolean; sub?: boolean; clips: Clip[]; owner?: string })
+  | (RowBase & { kind: 'prop'; path: string; clipId: string; label: string; flat: boolean; sub?: boolean; clips: Clip[] })
 
 /** Блок дорожки: сама строка, её свойства, строки содержимого. */
 export interface RowBlock {
@@ -109,8 +108,8 @@ const MANY_FX_PARAMS = 8
 
 type Push = (x: Record<string, unknown> & { kind: DisplayRow['kind']; key: string; height: number }) => void
 
-/** Плоский список: выбранные или анимированные свойства, в порядке реестра. owner — под свёрнутой группой. */
-function flatProps(r: TrackRow, wanted: Set<string>, o: LayoutOptions, push: Push, depth: number, withOwner: boolean) {
+/** Плоский список: выбранные или анимированные свойства, в порядке реестра. */
+function flatProps(r: TrackRow, wanted: Set<string>, o: LayoutOptions, push: Push, depth: number) {
   const active = r.clips.find((c) => c.id === o.active.get(r.id)) ?? activeClip(r.clips, o.selection, 0) ?? r.clips[0]
   const shown = shownClips(r.clips, o.selection)
   const seen = new Set<string>()
@@ -119,7 +118,7 @@ function flatProps(r: TrackRow, wanted: Set<string>, o: LayoutOptions, push: Pus
       if (!wanted.has(d.path) || seen.has(d.path)) continue
       if (d.path === 'volume' && !hasSound(c, o.assets)) continue
       seen.add(d.path)
-      push({ kind: 'prop', key: `p:${r.id}:${d.path}`, track: r.id, depth, height: PROP_H, path: d.path, clipId: c.id, label: d.label, flat: true, clips: r.clips, owner: withOwner ? c.name : undefined })
+      push({ kind: 'prop', key: `p:${r.id}:${d.path}`, track: r.id, depth, height: PROP_H, path: d.path, clipId: c.id, label: d.label, flat: true, clips: r.clips })
     }
   }
 }
@@ -206,30 +205,14 @@ function subRows(r: TrackRow, view: RowView, o: LayoutOptions, push: Push, depth
     }
     return
   }
-  const wanted = view.mode === 'list' ? new Set(view.paths) : animatedOf(r, o)
-  flatProps(r, wanted, o, push, depth, false)
-  // U на группе: анимированные свойства и всего содержимого
-  if (view.mode === 'anim') {
-    const walk = (rows: TrackRow[]) => {
-      for (const c of [...rows].reverse()) {
-        flatProps(c, animatedOf(c, o), o, push, depth, true)
-        walk(c.children)
-      }
-    }
-    walk(r.children)
-  }
+  // U на папке — только её собственные свойства, как у прекомпозиции в After Effects
+  flatProps(r, view.mode === 'list' ? new Set(view.paths) : animatedOf(r, o), o, push, depth)
 }
 
-/** Содержимое свёрнутой группы скрыто, но горячие клавиши показывают свойства объекта прямо под её строкой. */
-function shownInside(rows: TrackRow[], o: LayoutOptions, push: Push, depth: number) {
-  for (const c of [...rows].reverse()) {
-    const view = o.rowView[c.id]
-    if (view && view.mode !== 'all') flatProps(c, view.mode === 'list' ? new Set(view.paths) : animatedOf(c, o), o, push, depth, true)
-    shownInside(c.children, o, push, depth)
-  }
-}
-
-/** Строки разной высоты: видео со звуком выше всех, текст — ниже; под раскрытой строкой — её свойства и содержимое. */
+/**
+ * Строки разной высоты: видео со звуком выше всех, текст — ниже; под раскрытой строкой — её свойства и содержимое.
+ * Свёрнутая папка прячет содержимое вместе с его свойствами: раскрытия строк внутри сохраняются и видны, когда папку откроют.
+ */
 export function layoutRows(rows: TrackRow[], o: LayoutOptions): RowsLayout {
   const display: DisplayRow[] = []
   const blocks = new Map<string, RowBlock>()
@@ -246,8 +229,7 @@ export function layoutRows(rows: TrackRow[], o: LayoutOptions): RowsLayout {
     }
     const view = o.rowView[r.id]
     if (view) subRows(r, view, o, push, depth)
-    if (view?.mode === 'all') for (const c of [...r.children].reverse()) pushTrack(c, depth + 1, root)
-    else if (view?.mode !== 'anim') shownInside(r.children, o, push, depth)
+    if (rowOpen(view)) for (const c of [...r.children].reverse()) pushTrack(c, depth + 1, root)
     blocks.set(r.id, { top, height: total - top, main: h })
   }
   for (const r of rows) pushTrack(r, 0, r.id)

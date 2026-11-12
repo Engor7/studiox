@@ -125,10 +125,10 @@ await on(id,'fill',false);await snap();p=await pixels([[320,180],[520,180]])
 ok(rgb(p[0],[0,0,0]) && rgb(p[1],[0,255,0]), 'только обводка: пустой центр и зелёный край')
 await on(id,'stroke',false);await on(id,'fill',true);await snap();p=await pixels([[320,180],[523,180]])
 ok(p[0][0]+p[0][1]+p[0][2]>=254 && rgb(p[1],[0,0,0]), 'только заливка: обводка выключена, градиент остаётся')
-await reset();id=await shape({size:[200,100,0],strokeWidth:10,stroke:[0,1,0,1]});await on(id,'fill',false);await prop(id,'strokeEnd',.5);await snap();p=await pixels([[320,130],[420,180],[320,230],[220,180]])
+await reset();id=await shape({size:[200,100,0],strokeWidth:10,stroke:[0,1,0,1]});await on(id,'fill',false);await prop(id,'strokeEnd',.5);await snap();p=await pixels([[370,130],[420,180],[270,130],[220,180]])
 const area=await ev(()=>{let sum=0;const {data}=window.__paintPixels;for(let i=1;i<data.length;i+=4)sum+=data[i]/255;return sum})
 // Площадь 300×10; два сглаженных торца могут занимать не более двух толщин обводки.
-ok(rgb(p[0],[0,255,0]) && rgb(p[1],[0,255,0]) && rgb(p[2],[0,0,0]) && rgb(p[3],[0,0,0]) && Math.abs(area-3000)<=20, `Конец 50%: верх и правая сторона, половина периметра × толщина = ${area}`)
+ok(rgb(p[0],[0,255,0]) && rgb(p[1],[0,255,0]) && rgb(p[2],[0,0,0]) && rgb(p[3],[0,0,0]) && Math.abs(area-3000)<=20, `Конец 50% от середины верха: правая половина контура, половина периметра × толщина = ${area}`)
 await png('v2-11b-half-contour')
 await patch(id,{strokeDir:'x'});await snap();p=await pixels([[270,130],[370,130],[220,180],[420,180]])
 ok(rgb(p[0],[0,255,0]) && rgb(p[1],[0,0,0]) && rgb(p[2],[0,255,0]) && rgb(p[3],[0,0,0]), 'слева направо: обводка режется по середине рамки, заливка независима')
@@ -138,7 +138,7 @@ await patch(id,{geom:{kind:'path',id:'trim-path',d:'M0 0 H100 V100 H0 Z',vb:[0,0
 const halfPath=rgb(p[0],[0,255,0]) && rgb(p[1],[0,255,0]) && rgb(p[2],[0,0,0]) && rgb(p[3],[0,0,0])
 await prop(id,'size',[400,200,0]);await prop(id,'strokeEnd',.25)
 await patch(id,{geom:{kind:'path',id:'two-contours',d:'M0 0 H100 V100 H0 Z M200 0 H300 V100 H200 Z',vb:[0,0,300,100]}});await snap();p=await pixels([[180,80],[253,180],[220,280],[120,180]])
-ok(halfEllipse && halfPath && rgb(p[0],[0,255,0]) && rgb(p[1],[0,255,0]) && rgb(p[2],[0,0,0]) && rgb(p[3],[0,0,0]), 'длина эллипса и растянутых SVG; пробел между подконтурами не считается штрихом')
+ok(halfEllipse && halfPath && rgb(p[0],[0,255,0]) && rgb(p[1],[0,0,0]) && rgb(p[2],[0,0,0]) && rgb(p[3],[0,0,0]), 'длина эллипса и растянутых SVG; пробел между подконтурами не считается штрихом')
 await prop(id,'size',[200,100,0]);await prop(id,'strokeEnd',.5);await patch(id,{geom:{kind:'ellipse'}})
 await prop(id,'strokeOffset',.5);await snap();p=await pixels([[320,230],[320,130]])
 ok(rgb(p[0],[0,0,0]) && rgb(p[1],[0,255,0]), 'сдвиг 50% переносит штрих на другую половину контура')
@@ -171,8 +171,10 @@ const textArea=await ev(async()=>{
  const area=()=>{r.render({project:P,clips:[c],subjects:[],assets:{},time:0,W:640,H:360,video:()=>null});const g=r.gl,a=new Uint8Array(640*360*4);g.bindFramebuffer(g.FRAMEBUFFER,null);g.readPixels(0,0,640,360,g.RGBA,g.UNSIGNED_BYTE,a);r.three.resetState();let sum=0;for(let i=1;i<a.length;i+=4)sum+=a[i]/255;return sum}
  try{const full=area();c={...c,props:{...c.props,strokeEnd:{v:.5,keys:[]}}};return {full,half:area()}}finally{r.dispose()}
 })
-// У I один прямоугольный контур. Погрешность двух сглаженных торцов не больше двух толщин штриха (2×6).
-await prop(id,'strokeEnd',1);ok(textArea.full>500 && Math.abs(textArea.half-textArea.full/2)<=12 && paletteHidden,`половина одного контура текста по площади: ${JSON.stringify(textArea)}; сплошная палитра скрыта у градиента`)
+// У I один прямоугольный контур. С 11e конец пера у текста круглый (r — половина линии, 3): сверх половины полного два полукруга и угол,
+// πr² + r²(1−π/4). Допуск — сглаживание на дугах двух концов, 2πr пикселей дуги по 1/4 px².
+const pen=3,capCorner=Math.PI*pen*pen+pen*pen*(1-Math.PI/4)
+await prop(id,'strokeEnd',1);ok(textArea.full>500 && Math.abs(textArea.half-textArea.full/2-capCorner)<=2*Math.PI*pen/4 && paletteHidden,`половина одного контура текста по площади, ${capCorner.toFixed(1)} px² круглых концов сверх половины: ${JSON.stringify(textArea)}; сплошная палитра скрыта у градиента`)
 await on(id,'fill',true);await patch(id,{strokeDir:'x'});await prop(id,'strokeEnd',.5)
 await ev(async id=>{const {makeAnim}=await import('/src/lib/enterExit.ts');const c=window.__editor.getState().clips.find(c=>c.id===id);const a=makeAnim('text-rise');window.__editor.getState().updateClip(id,{enter:{...a,frames:25}})},id)
 await png('v2-11b-text-animated',12);const th=await hash(12);await hash(3);await hash(23)
@@ -225,7 +227,7 @@ const multi=await ev(async id=>{
 },id)
 ok(stops.length===2 && multi,'две точки из своего цвета; общая правка текста/фигуры сопоставляет собственные точки и сохраняет альфу, замок пропускается')
 const colors=(await get(id)).props
-ok(stops.every(s=>JSON.stringify(colors[`paint:fill:${s.id}.color`].v)===JSON.stringify([.2,.4,.6,.7])),'смена типа берёт текущий цвет и сохраняет альфу')
+ok(JSON.stringify(colors[`paint:fill:${stops[0].id}.color`].v)===JSON.stringify([.2,.4,.6,.7]) && JSON.stringify(colors[`paint:fill:${stops[1].id}.color`].v)!==JSON.stringify([.2,.4,.6,.7]) && colors[`paint:fill:${stops[1].id}.color`].v[3]===.7,'смена типа: первая точка исходная до байта, вторая другая с собственной альфой')
 const track=page.locator('[data-gradient-track="fill"]'),box=await track.boundingBox()
 await page.mouse.click(box.x+box.width*.5,box.y+5);let added=(await get(id)).fillPaint.stops.at(-1).id
 await page.locator(`[data-paint-stop="${added}"]`).hover();const sb=await page.locator(`[data-paint-stop="${added}"]`).boundingBox()
@@ -243,7 +245,7 @@ await ev(({id,trackId})=>window.__editor.setState(s=>({rowView:{[trackId]:{mode:
 const timeline=()=>ev(async()=>{const {layoutOf}=await import('/src/components/timeline/layout.ts');return layoutOf(window.__editor.getState()).L.display.filter(r=>r.kind==='prop').map(r=>r.path)})
 let paths=await timeline()
 const cp=`paint:fill:${stops[0].id}.color`
-await page.locator('aside [data-paint-row="fill"]').getByTitle('Включить анимацию: ключ в позиции плейхеда').click()
+await page.locator(`aside [data-paint-details="fill"] [data-prop="${cp}"]`).getByTitle('Включить анимацию: ключ в позиции плейхеда').click()
 paths=await timeline()
 ok(!paths.includes('strokeStart') && !paths.includes('paint:fill.angle') && paths.includes(cp),'редкие строки скрыты без ключей, секундомер цвета показывает только нужную строку')
 await page.locator('[data-paint-on="fill"]').click();await page.keyboard.press('Meta+z')

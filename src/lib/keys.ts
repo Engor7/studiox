@@ -1,7 +1,7 @@
 /// Действия над свойствами и ключами: запись значений, секундомер, навигация, выделение, удаление,
 /// сдвиг, копирование, показ свойств под строками таймлайна. Всё идёт через историю: ключи лежат в clips.
 import { pruneBehaviorParams } from './behaviorDefs'
-import { notify, useEditor, type RowView } from '../store/editor'
+import { notify, rowOpen, useEditor, type RowView } from '../store/editor'
 import {
   clampToWindow,
   editFrame,
@@ -22,7 +22,7 @@ import {
 import { applyEase, deltaOf, easeSegments, retypeKeys, type KeyType } from './curves'
 import { keyShape, sameEase, type KeyShape } from './ease'
 import { hasSound, newId } from './project'
-import { effectiveLocked, withDescendants } from './tree'
+import { ancestors, effectiveLocked } from './tree'
 import { matchingSelectedKeys } from './selection'
 import { clipDefs, hotkeyPaths, linkedFxShape, propDef } from './props'
 import { effectDef } from '../render/effects'
@@ -472,52 +472,84 @@ function revealTargets() {
   })
 }
 
-/** A P S R T: показать только это свойство; Shift — добавить к показанным. Повторное нажатие убирает. */
+/** Строка объекта спрятана: какая-то папка над ним свёрнута, а свёрнутая папка прячет и свойства содержимого. */
+function inClosedFolder(rowView: Record<string, RowView>, clips: Clip[], c: Clip) {
+  return ancestors(clips, c).some((g) => !rowOpen(rowView[g.track]))
+}
+
+/** Открыть папки над объектом, чтобы его строка со свойствами стала видна. Показ свойств самой папки не меняется. */
+function openFolders(rowView: Record<string, RowView>, clips: Clip[], c: Clip) {
+  for (const g of ancestors(clips, c)) {
+    const v = rowView[g.track]
+    if (!rowOpen(v)) rowView[g.track] = v && v.mode !== 'all' ? { ...v, open: true } : { mode: 'all' }
+  }
+}
+
+/** Показать на строке выбранные или анимированные свойства. Открытая папка остаётся открытой: её открыли стрелкой, а не клавишей. */
+function setView(rowView: Record<string, RowView>, clips: Clip[], track: string, v: { mode: 'list'; paths: string[] } | { mode: 'anim' }) {
+  const folder = clips.some((c) => c.track === track && c.kind === 'group')
+  rowView[track] = folder && rowOpen(rowView[track]) ? { ...v, open: true } : v
+}
+
+/** Убрать показ свойств строки. Папка, открытая до клавиши, возвращается к открытому виду. */
+function clearView(rowView: Record<string, RowView>, track: string) {
+  const v = rowView[track]
+  if (v && v.mode !== 'all' && v.open) rowView[track] = { mode: 'all' }
+  else delete rowView[track]
+}
+
+/**
+ * A P S R T: показать только это свойство; Shift — добавить к показанным. Повторное нажатие убирает.
+ * Выделенный объект в свёрнутой папке: папки открываются, свойство показано на его строке.
+ */
 export function revealProps(code: 'KeyA' | 'KeyP' | 'KeyS' | 'KeyR' | 'KeyT', add: boolean) {
   const s = st()
   const rowView: Record<string, RowView> = { ...s.rowView }
   for (const c of revealTargets()) {
     const paths = hotkeyPaths(code, c).filter((p) => c.props[p])
     if (!paths.length) continue
+    // Спрятанная строка: нажатие только показывает, убирать невидимое нечего
+    const reveal = s.selection.includes(c.id) && inClosedFolder(s.rowView, s.clips, c)
     const cur = rowView[c.track]
     if (!add) {
       const same = cur?.mode === 'list' && cur.paths.length === paths.length && paths.every((p) => cur.paths.includes(p))
-      if (same) delete rowView[c.track]
-      else rowView[c.track] = { mode: 'list', paths }
-      continue
+      if (same && !reveal) clearView(rowView, c.track)
+      else setView(rowView, s.clips, c.track, { mode: 'list', paths })
+    } else if (cur?.mode !== 'all') {
+      const shown = cur?.mode === 'list' ? cur.paths : cur?.mode === 'anim' ? animatedPaths(c, s.assets) : []
+      const has = paths.every((p) => shown.includes(p))
+      const next = has && !reveal ? shown.filter((p) => !paths.includes(p)) : [...new Set([...shown, ...paths])]
+      if (next.length) setView(rowView, s.clips, c.track, { mode: 'list', paths: next })
+      else clearView(rowView, c.track)
     }
-    if (cur?.mode === 'all') continue
-    const shown = cur?.mode === 'list' ? cur.paths : cur?.mode === 'anim' ? animatedPaths(c, s.assets) : []
-    const has = paths.every((p) => shown.includes(p))
-    const next = has ? shown.filter((p) => !paths.includes(p)) : [...new Set([...shown, ...paths])]
-    if (next.length) rowView[c.track] = { mode: 'list', paths: next }
-    else delete rowView[c.track]
+    if (reveal) openFolders(rowView, s.clips, c)
   }
   useEditor.setState({ rowView })
 }
 
-/** U: только анимированные свойства; повторное U сворачивает. */
+/** U: только анимированные свойства; повторное U сворачивает. Объект в свёрнутой папке — как у A P S R T. */
 export function revealAnimated() {
   const s = st()
   const targets = revealTargets()
   const tracks = [...new Set(targets.map((c) => c.track))]
   const rowView: Record<string, RowView> = { ...s.rowView }
-  if (tracks.some((t) => rowView[t]?.mode === 'anim')) {
-    for (const t of tracks) if (rowView[t]?.mode === 'anim') delete rowView[t]
+  const hidden = targets.filter((c) => s.selection.includes(c.id) && inClosedFolder(s.rowView, s.clips, c))
+  if (!hidden.length && tracks.some((t) => rowView[t]?.mode === 'anim')) {
+    for (const t of tracks) if (rowView[t]?.mode === 'anim') clearView(rowView, t)
     useEditor.setState({ rowView })
     return
   }
   const sel = s.selection
-  let any = false
+  const shown = new Set<string>()
   for (const t of tracks) {
     const clips = s.clips.filter((c) => c.track === t && (!sel.length || sel.includes(c.id)))
-    // U на группе показывает анимированные свойства её и содержимого
-    const all = clips.flatMap((c) => withDescendants(s.clips, c))
-    if (!all.some((c) => animatedPaths(c, s.assets).length)) continue
-    rowView[t] = { mode: 'anim' }
-    any = true
+    // У папки — только её собственная анимация: содержимое смотрят, открыв папку
+    if (!clips.some((c) => animatedPaths(c, s.assets).length)) continue
+    setView(rowView, s.clips, t, { mode: 'anim' })
+    shown.add(t)
   }
-  if (!any) notify('Анимированных свойств нет')
+  for (const c of hidden) if (shown.has(c.track)) openFolders(rowView, s.clips, c)
+  if (!shown.size) notify('Анимированных свойств нет')
   useEditor.setState({ rowView })
 }
 

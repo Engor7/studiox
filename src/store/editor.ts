@@ -60,8 +60,12 @@ export interface MarkRange {
 /**
  * Какие свойства показаны под строкой таймлайна: все разделы (стрелка), выбранные (A P S R T)
  * или анимированные (U). Нет записи — строка свёрнута.
+ * open — папка была открыта стрелкой, когда на ней показали свойства клавишей: содержимое остаётся видно.
  */
-export type RowView = { mode: 'all' } | { mode: 'list'; paths: string[] } | { mode: 'anim' }
+export type RowView = { mode: 'all' } | { mode: 'list'; paths: string[]; open?: boolean } | { mode: 'anim'; open?: boolean }
+
+/** Строки содержимого папки видны */
+export const rowOpen = (v: RowView | undefined) => !!v && (v.mode === 'all' || !!v.open)
 
 /** Редактор кривых: графики значения или скорости */
 export type GraphMode = 'value' | 'speed'
@@ -126,6 +130,7 @@ interface EditorState {
   fxPreview: FxPreview | null
   /** Эффект, который правится на холсте: только интерфейс */
   fxEdit: { clipId: string; effectId: string } | null
+  paintEdit: { clipId: string; side: 'fill' | 'stroke' } | null
   inspectorEffect: { clipId: string; effectId: string } | null
   effectRowHeights: Record<string, number>
   /** Маска, которая правится на холсте: только интерфейс. Действует, пока её слой — главный в выделении */
@@ -248,6 +253,7 @@ export const useEditor = create<EditorState>()(
       animPreview: null,
       fxPreview: null,
       fxEdit: null,
+      paintEdit: null,
       inspectorEffect: null,
       effectRowHeights: {},
       maskSel: null,

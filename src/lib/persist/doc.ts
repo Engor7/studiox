@@ -192,7 +192,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     const hasStroke = num(width.v, 0) > 0 || Array.isArray(width.keys) && width.keys.some(k => isObj(k) && num(k.v, 0) > 0) || Array.isArray(width.behaviors) && width.behaviors.some(b => isObj(b) && b.enabled !== false)
     clip.fillPaint = revivePaint(raw.fillPaint, clip.fillPaint)
     clip.strokePaint = revivePaint(raw.strokePaint, { ...clip.strokePaint, on: hasStroke })
-    clip.strokeDir = clip.strokeDir === 'x' ? 'x' : 'path'
+    clip.strokeDir = clip.strokeDir === 'x' || clip.strokeDir === 'sequence' ? clip.strokeDir : 'path'
   }
   if (clip.kind === 'shape') {
     const g = clip.geom

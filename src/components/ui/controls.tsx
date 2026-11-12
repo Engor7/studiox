@@ -31,10 +31,9 @@ export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectE
 }
 
 /** Линия принадлежит всему содержимому, поэтому не прерывается у вложенных групп. */
-export function Disclosure({ title, defaultOpen = true, children, open: controlled, onOpenChange, header, property = false }: {
+export function Disclosure({ title, defaultOpen = true, children, open: controlled, onOpenChange, header }: {
   title: string; defaultOpen?: boolean; children: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void
   header?: (toggle: () => void, open: boolean) => ReactNode
-  property?: boolean
 }) {
   const [localOpen, setOpen] = useState(defaultOpen)
   const open = controlled ?? localOpen
@@ -45,7 +44,7 @@ export function Disclosure({ title, defaultOpen = true, children, open: controll
         <ChevronDown data-disclosure-arrow="" size={12} className={cx('mx-[1.5px] shrink-0 text-dim transition-transform duration-100', !open && '-rotate-90')} />
         <span data-prop-label="" className="prop-label">{title}</span>
       </button>}
-      {open && <div data-disclosure-content="" className={cx('relative flow-root ml-[7px] border-l border-line', property ? 'pl-1' : 'pl-3')}>{children}</div>}
+      {open && <div data-disclosure-content="" className="relative flow-root ml-[7px] border-l border-line pl-3">{children}</div>}
     </div>
   )
 }
