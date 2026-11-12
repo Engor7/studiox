@@ -63,7 +63,7 @@ import { ungroupSelection } from '../lib/groups'
 import { childLimits, descendants, effectiveLocked, growParents } from '../lib/tree'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../lib/audio'
 import { BLEND_MODES, type BlendMode, type Clip, type Color, type CutClip, type GroupClip, type LightClip, type LightType, type SourceClip, type TextClip, type Vec3 } from '../lib/types'
-import { Button, Section, Segmented, SubGroup, Toggle, cx } from './ui/controls'
+import { FieldRow, Select, Button, Section, Segmented, Disclosure, Toggle, cx } from './ui/controls'
 import { NumberField, PropLine, usePropValue } from './props/PropControls'
 import { EaseSection } from './props/EaseLibrary'
 import { PaintFields } from './props/PaintFields'
@@ -246,7 +246,7 @@ function LightFields({ clip }: { clip: LightClip }) {
         options={LIGHT_TYPES}
         onChange={(lightType) => patchSelectedClips(clip.id, c => c.kind === 'light' ? { lightType, name: c.name === lightName(c.lightType) ? lightName(lightType) : c.name } as Partial<LightClip> : null)}
       />
-      {clip.lightType !== 'ambient' && <Toggle checked={clip.castShadow} onChange={(castShadow) => patchSelectedClips(clip.id, c => c.kind === 'light' ? { castShadow } as Partial<LightClip> : null)} label="Тени" />}
+      {clip.lightType !== 'ambient' && <Toggle row checked={clip.castShadow} onChange={(castShadow) => patchSelectedClips(clip.id, c => c.kind === 'light' ? { castShadow } as Partial<LightClip> : null)} label="Тени" />}
       <PropList clip={clip} section="Свет" />
       {clip.props.position && <ParentField clip={clip} />}
       <p className="text-[10.5px] leading-snug text-dim">Свет действует на все объекты. Глаз на строке выключает источник.</p>
@@ -258,9 +258,9 @@ function MaterialFields({ clip }: { clip: Clip }) {
   const set = (p: Partial<Clip['material']>) => patchSelectedClips(clip.id, c => isObject(c) && c.kind !== 'null' && c.kind !== 'mask' ? { material: { ...c.material, ...p } } : null)
   return (
     <>
-      <Toggle checked={clip.material.receivesLight} onChange={(receivesLight) => set({ receivesLight })} label="Принимает свет" />
-      <Toggle checked={clip.material.castsShadow} onChange={(castsShadow) => set({ castsShadow })} label="Отбрасывает тени" hint="По альфе слоя: вырезанный объект — своим силуэтом" />
-      <Toggle checked={clip.material.receivesShadow} onChange={(receivesShadow) => set({ receivesShadow })} label="Принимает тени" />
+      <Toggle row checked={clip.material.receivesLight} onChange={(receivesLight) => set({ receivesLight })} label="Принимает свет" />
+      <Toggle row checked={clip.material.castsShadow} onChange={(castsShadow) => set({ castsShadow })} label="Отбрасывает тени" hint="По альфе слоя: вырезанный объект — своим силуэтом" />
+      <Toggle row checked={clip.material.receivesShadow} onChange={(receivesShadow) => set({ receivesShadow })} label="Принимает тени" />
     </>
   )
 }
@@ -313,7 +313,7 @@ function CutoutCard({ clip }: { clip: CutClip }) {
 /** Строки свойств раздела — те же, что на таймлайне, с теми же секундомерами. */
 function PropList({ clip, section }: { clip: Clip; section: SectionName }) {
   return (
-    <div className="-mx-0.5">
+    <div className="min-w-0">
       {clipDefs(clip)
         .filter((d) => d.section === section && !d.rare && !((clip.kind === 'text' || clip.kind === 'shape') && ['fill', 'stroke', 'textColor', 'strokeColor', 'strokeWidth'].includes(d.path)))
         .map((d) => (
@@ -363,15 +363,12 @@ function PixelSizeRow({ clip }: { clip: Clip & { assetId: string } }) {
     }
   }
   return (
-    <div data-pixel-size="" className="flex h-[28px] min-w-0 items-center gap-1 text-[12px]" title="Размер в кадре, пиксели: масштаб × размер с обрезкой. На холсте: стороны — растянуть, Ctrl или ⌘ — обрезать">
-      <span className="w-[15px] shrink-0" />
-      <span className="min-w-0 flex-1 truncate text-fg/90 select-none">Размер, пкс</span>
-      <div className="flex shrink-0 items-center gap-1">
+    <div data-pixel-size="" title="Размер в кадре, пиксели: масштаб × размер с обрезкой. На холсте: стороны — растянуть, Ctrl или ⌘ — обрезать">
+      <FieldRow label="Размер, пкс">
         {([0, 1] as const).map((axis) => (
           <NumberField key={axis} value={vis[axis] * Math.abs(scale[axis])} step={1} digits={0} min={1} disabled={locked} title={`${axis ? 'Высота' : 'Ширина'} в кадре — тяни или введи число`} onChange={(v) => set(axis, v)} />
         ))}
-      </div>
-      <span className="w-[45px] shrink-0" />
+      </FieldRow>
     </div>
   )
 }
@@ -380,41 +377,33 @@ function PixelSizeRow({ clip }: { clip: Clip & { assetId: string } }) {
 function BlendRow({ clip }: { clip: Clip }) {
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
   return (
-    <div data-blend="" className="flex h-[28px] min-w-0 items-center gap-1 text-[12px]">
-      <span className="w-[15px] shrink-0" />
-      <label htmlFor={`blend-${clip.id}`} className="min-w-0 flex-1 truncate text-fg/90 select-none">
-        {clip.kind === 'adjust' ? 'Режим' : 'Наложение'}
-      </label>
-      <div className="relative mr-0.5 shrink-0">
-        <select
+    <div data-blend=""><FieldRow label={clip.kind === 'adjust' ? 'Режим' : 'Наложение'} htmlFor={`blend-${clip.id}`}>
+        <Select
           id={`blend-${clip.id}`}
+          aria-label={clip.kind === 'adjust' ? 'Режим наложения' : 'Наложение'}
           value={clip.blend}
           disabled={locked}
           onChange={(e) => patchSelectedClips(clip.id, c => hasImage(c) ? { blend: e.target.value as BlendMode } : null)}
-          className="block h-[22px] w-[108px] appearance-none rounded-md bg-bg pr-5 pl-1.5 text-[11.5px] ring-1 ring-line outline-none hover:ring-line-strong focus:ring-accent/60 disabled:opacity-40"
+          className="w-[108px]"
         >
           {BLEND_MODES.map((m) => (
             <option key={m.id} value={m.id}>
               {m.label}
             </option>
           ))}
-        </select>
-        <ChevronDown size={12} className="pointer-events-none absolute top-1/2 right-1 -translate-y-1/2 text-dim" />
-      </div>
-      <span className="w-[45px] shrink-0" />
-    </div>
+        </Select>
+    </FieldRow></div>
   )
 }
 
 function ParentField({ clip }: { clip: Clip }) {
   const parent = useEditor((s) => s.clips.find((c) => c.id === clip.link))
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
-  return <div className="flex h-7 items-center gap-2 text-[11px]" data-parent-field="">
-    <span className="text-muted">Родитель</span>
-    <button type="button" data-parent-picker="" className="ml-auto flex min-w-0 max-w-[190px] items-center gap-1.5 rounded bg-raised px-2 py-1 text-muted ring-1 ring-line hover:text-fg" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4 }) }}>
-      <Link2 size={12} style={{ color: parent?.color }} /><span className="truncate">{parent?.name ?? 'Нет'}</span><ChevronDown size={11} className="shrink-0" />
+  return <div data-parent-field=""><FieldRow label="Родитель">
+    <button type="button" data-parent-picker="" className="relative flex h-[24px] min-w-0 max-w-[190px] items-center gap-1.5 rounded-md bg-bg pr-6 pl-1.5 text-[11.5px] text-fg ring-1 ring-line outline-none hover:ring-line-strong focus:ring-accent/60" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4 }) }}>
+      <Link2 size={12} style={{ color: parent?.color }} /><span className="truncate">{parent?.name ?? 'Нет'}</span><ChevronDown size={12} className="pointer-events-none absolute top-1/2 right-[6px] -translate-y-1/2 text-dim" />
     </button>
-    {menu && <ContextMenu x={menu.x} y={menu.y} items={parentMenu(selectedClips(clip.id).map(c => c.id))} onClose={() => setMenu(null)} />}
+    </FieldRow>{menu && <ContextMenu x={menu.x} y={menu.y} items={parentMenu(selectedClips(clip.id).map(c => c.id))} onClose={() => setMenu(null)} />}
   </div>
 }
 
@@ -481,16 +470,16 @@ const CROP_CELLS = [
 function CropFields({ clip }: { clip: Clip }) {
   const used = CROP_CELLS.some(({ path }) => isDynamic(clip.props[path]) || (clip.props[path].v as number) > 0)
   return (
-    <div className="-mx-0.5" data-crop="">
-      <SubGroup title="Обрезка" defaultOpen={used}>
-        <div className="grid grid-cols-2 gap-x-2">
+    <div className="min-w-0" data-crop="">
+      <Disclosure title="Обрезка" defaultOpen={used}>
+        <div>
           {CROP_CELLS.map(({ path, label }) => (
-            <div key={path} className="h-[44px] min-w-0">
+            <div key={path} className="h-[28px] min-w-0">
               <PropLine clipId={clip.id} path={path} variant="inspector" label={label} compact />
             </div>
           ))}
         </div>
-      </SubGroup>
+      </Disclosure>
     </div>
   )
 }
@@ -520,7 +509,7 @@ function AudioFields({ clip }: { clip: SourceClip }) {
   }
   return (
     <>
-      <Toggle checked={!clip.muted} onChange={(on) => patchSelectedClips(clip.id, c => hasSource(c) ? { muted: !on } : null)} label="Звук слоя" hint={clip.muted ? 'Выключен' : undefined} />
+      <Toggle row checked={!clip.muted} onChange={(on) => patchSelectedClips(clip.id, c => hasSource(c) ? { muted: !on } : null)} label="Звук слоя" hint={clip.muted ? 'Выключен' : undefined} />
       <div>
         <PropList clip={clip} section="Звук" />
         <p className="mt-0.5 text-[11px] leading-snug text-dim">Выше 100% — усиление. На таймлайне громкость — линия на волне звука: её можно тянуть мышью</p>
@@ -569,7 +558,8 @@ function TextFields({ l }: { l: TextClip }) {
         placeholder="Текст"
       />
       <div className="grid grid-cols-[1fr_auto] gap-1.5">
-        <select
+        <Select
+          aria-label="Шрифт"
           value={l.fontFamily}
           onChange={(e) => {
             const nd = fontDef(e.target.value)
@@ -578,18 +568,19 @@ function TextFields({ l }: { l: TextClip }) {
               return { fontFamily: nd.family, fontWeight: w, italic: nd.italic ? c.italic : false }
             })
           }}
-          className="rounded-lg bg-bg px-2 py-1.5 text-[12.5px] ring-1 ring-line outline-none"
+          className="w-full"
         >
           {FONTS.map((f) => (
             <option key={f.family} value={f.family}>
               {f.family}
             </option>
           ))}
-        </select>
-        <select
+        </Select>
+        <Select
+          aria-label="Начертание"
           value={l.fontWeight}
           onChange={(e) => set({ fontWeight: Number(e.target.value) })}
-          className="rounded-lg bg-bg px-2 py-1.5 text-[12.5px] ring-1 ring-line outline-none"
+          className="w-[58px]"
           disabled={def.weights.length < 2}
         >
           {def.weights.map((w) => (
@@ -597,7 +588,7 @@ function TextFields({ l }: { l: TextClip }) {
               {w}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
       <div className="flex items-center gap-1.5">
         <Segmented
@@ -715,12 +706,11 @@ function TimingFields({ l }: { l: Clip }) {
 
   return (
     <>
-      <div className="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1.5 text-[12px]">
-        <span className="text-fg/90" title="Где клип начинается на таймлайне. Меняется — клип сдвигается целиком">
-          Начало
-        </span>
+      <div className="space-y-1.5">
+        <FieldRow label="Начало" title="Где клип начинается на таймлайне. Меняется — клип сдвигается целиком">
         <TimecodeInput className="justify-self-end" value={l.start} fps={fps} onChange={move} title="Начало клипа на таймлайне (сдвигает клип)" />
-        <span className="text-fg/90">Конец</span>
+        </FieldRow>
+        <FieldRow label="Конец">
         <TimecodeInput
           className="justify-self-end"
           value={end - fr}
@@ -730,16 +720,15 @@ function TimingFields({ l }: { l: Clip }) {
           onChange={(v) => setEnd(v + fr)}
           title="Последний кадр клипа (обрезает или удлиняет конец)"
         />
-        <span className="text-fg/90">Длина</span>
+        </FieldRow>
+        <FieldRow label="Длина">
         <div className="flex items-center justify-end gap-2">
           <span className="font-mono text-[10.5px] text-dim">{toFrames(l.duration, fps)} к</span>
           <TimecodeInput value={l.duration} fps={fps} min={fr} max={maxEnd - l.start} onChange={(v) => setEnd(l.start + v)} title="Длительность клипа" />
         </div>
+        </FieldRow>
         {hasSource(l) && (
-          <>
-            <span className="text-fg/90" title="С какого момента исходного видео начинается клип">
-              Из исходника с
-            </span>
+          <FieldRow label="Из исходника с" title="С какого момента исходного видео начинается клип">
             <TimecodeInput
               className="justify-self-end"
               value={l.srcIn}
@@ -753,7 +742,7 @@ function TimingFields({ l }: { l: Clip }) {
               }}
               title="Сдвиг внутри исходника: клип стоит на месте, а показывает другой кусок видео"
             />
-          </>
+          </FieldRow>
         )}
       </div>
       <div className="grid grid-cols-2 gap-1.5">

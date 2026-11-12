@@ -1,6 +1,6 @@
 /// Строка свойства — одна на таймлайн и инспектор: значение (тянешь — меняется, клик — ввод), секундомер, ◀ ◆ ▶.
-import { useEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, Diamond, Link2, Timer, Unlink2 } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { ChevronLeft, ChevronRight, Diamond, Link2, Timer, Unlink2 } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { editFrame, evalProp, visibleKeys } from '../../lib/anim'
 import { gotoKey, linkScale, selectPropKeys } from '../../lib/keys'
@@ -8,8 +8,9 @@ import { patchSelectedClips, resetSelectedProp, toggleSelectedAnim, toggleSelect
 import { colorToHex, displayOf, formatNumber, hexToColor, parseNumber, propDef, propTitle, vecAxes, type PropDef } from '../../lib/props'
 import { effectiveLocked } from '../../lib/tree'
 import type { Clip, Color, Value, Vec3 } from '../../lib/types'
+import { usePointerDrag } from '../ui/usePointerDrag'
 import { BehaviorButton } from './BehaviorButton'
-import { cx } from '../ui/controls'
+import { Select, cx } from '../ui/controls'
 
 const clampTo = (d: PropDef, v: number) => {
   let x = v
@@ -64,9 +65,19 @@ export function NumberField({
   autoEdit?: boolean
 }) {
   const [editing, setEditing] = useState<string | null>(autoEdit ? formatNumber(value * mul, Math.max(digits, 3)).replace('−', '-') : null)
-  const drag = useRef<{ x0: number; v0: number; moved: boolean } | null>(null)
   const clamp = (v: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v))
   const text = `${formatNumber(value * mul, digits)}${unit}`
+
+  const drag = usePointerDrag({
+    start: point => disabled ? null : { x0: point.clientX, v0: value },
+    move: (point, d) => {
+      const k = (point.shiftKey ? 10 : 1) * (point.metaKey || point.ctrlKey ? 0.1 : 1)
+      onChange(clamp(d.v0 + (point.clientX - d.x0) * step * k))
+    },
+    end: (_, d, moved, cancelled) => {
+      if (!moved && !cancelled) setEditing(formatNumber(d.v0 * mul, Math.max(digits, 3)).replace('−', '-'))
+    },
+  })
 
   const commit = (raw: string) => {
     const v = parseNumber(raw)
@@ -105,27 +116,7 @@ export function NumberField({
       )}
       onMouseDown={(e) => e.preventDefault()}
       onFocus={() => !disabled && setEditing(formatNumber(value * mul, Math.max(digits, 3)).replace('−', '-'))}
-      onPointerDown={(e: RPointerEvent<HTMLSpanElement>) => {
-        if (disabled || e.button !== 0) return
-        e.stopPropagation()
-        drag.current = { x0: e.clientX, v0: value, moved: false }
-        e.currentTarget.setPointerCapture(e.pointerId)
-      }}
-      onPointerMove={(e) => {
-        const d = drag.current
-        if (!d) return
-        const dx = e.clientX - d.x0
-        if (!d.moved && Math.abs(dx) < 2) return
-        d.moved = true
-        const k = (e.shiftKey ? 10 : 1) * (e.metaKey || e.ctrlKey ? 0.1 : 1)
-        onChange(clamp(d.v0 + dx * step * k))
-      }}
-      onPointerUp={() => {
-        const d = drag.current
-        drag.current = null
-        if (d && !d.moved) setEditing(formatNumber(value * mul, Math.max(digits, 3)).replace('−', '-'))
-      }}
-      onPointerCancel={() => (drag.current = null)}
+      {...drag}
     >
       {text}
     </span>
@@ -181,24 +172,23 @@ export function ValueFields({ d, clip, value, onChange, disabled, showHex, autoE
   }
   if (d.type === 'select') {
     const width = d.fx?.type === 'ascii' && d.group ? 'w-[120px]'
-      : d.path.endsWith('.vShape') || d.fx?.type === 'ascii' ? 'w-[140px]' : 'w-[108px]'
+      : d.path.endsWith('.vShape') || d.fx?.type === 'ascii' ? 'w-[140px]' : 'w-[120px]'
     return (
-      <div className="relative mr-0.5 shrink-0">
-        <select
+      <div className="shrink-0">
+        <Select
           value={value as number}
           disabled={disabled}
           aria-label={d.label}
           onPointerDown={(e) => e.stopPropagation()}
           onChange={(e) => onChange(Number(e.target.value))}
-          className={cx('block h-[22px] appearance-none rounded-md bg-bg pr-5 pl-1.5 text-[11.5px] ring-1 ring-line outline-none hover:ring-line-strong focus:ring-accent/60 disabled:opacity-40', width)}
+          className={width}
         >
           {d.options?.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
           ))}
-        </select>
-        <ChevronDown size={12} className="pointer-events-none absolute top-1/2 right-1 -translate-y-1/2 text-dim" />
+        </Select>
       </div>
     )
   }
@@ -271,7 +261,7 @@ export function KeyNav({ clip, path, disabled, compact }: { clip: Clip; path: st
   const prop = clip.props[path]
   const animated = !!prop?.keys.length
   const frame = useEditor((s) => (animated ? editFrame(clip, s.time, fps) : 0))
-  if (!prop || !animated) return compact ? null : <div className="w-[45px] shrink-0" />
+  if (!prop || !animated) return compact ? null : <span className="w-[45px] shrink-0" />
   const keys = visibleKeys(prop, clip, fps)
   const on = keys.some((k) => k.f === frame)
   const hasPrev = keys.some((k) => k.f < frame)
@@ -313,15 +303,16 @@ function PropLineBody({ clip, path, variant, indent, owner, titled, label, compa
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
   if (!d) return null
   const scale = path === 'scale'
-  const twoRows = compact && path.startsWith('crop')
+  const twoRows = variant === 'timeline' && compact && path.startsWith('crop')
   // Выбор из списка не анимируется
   const fixed = d.type === 'select'
   return (
-    <div data-prop={path} className={cx('h-full min-w-0 items-center gap-x-1', twoRows ? 'grid grid-cols-[15px_15px_minmax(0,1fr)_36px] grid-rows-2' : 'flex', variant === 'inspector' ? 'text-[12px]' : 'pr-1 text-[11px]')} style={{ paddingLeft: indent }}>
+    <div data-prop={path} className={cx('h-full min-w-0 items-center gap-x-1', twoRows ? 'grid grid-cols-[15px_15px_minmax(0,1fr)_36px] grid-rows-2' : 'prop-row', variant === 'inspector' ? 'text-[12px]' : 'pr-1 text-[11px]')} style={{ paddingLeft: indent }}>
       {fixed ? <span className="w-[15px] shrink-0" /> : <Stopwatch clip={clip} path={path} disabled={locked} />}
-      <BehaviorButton clip={clip} path={path} disabled={locked} />
+      <span className="prop-slot"><BehaviorButton clip={clip} path={path} disabled={locked} /></span>
       <span
-        className={cx('min-w-0 flex-1 truncate select-none', twoRows && 'col-span-2', variant === 'inspector' ? 'text-fg/90' : 'cursor-default text-fg/75 hover:text-fg')}
+        data-prop-label=""
+        className={cx('prop-label min-w-0 flex-1 truncate select-none', twoRows && 'col-span-2', variant === 'inspector' ? 'text-fg/90' : 'cursor-default text-fg/75 hover:text-fg')}
         title={variant === 'timeline' ? `${d.label} — клик выделяет все ключи свойства (Shift — добавить) · двойной клик — сбросить` : 'Двойной клик — сбросить'}
         onClick={variant === 'timeline' ? (e) => selectPropKeys(clip.id, path, e.shiftKey) : undefined}
         onDoubleClick={() => !locked && d.type !== 'path' && resetSelectedProp(clip.id, path)}
@@ -329,6 +320,7 @@ function PropLineBody({ clip, path, variant, indent, owner, titled, label, compa
         {owner && <span className="text-muted">{owner} · </span>}
         {label ?? (titled ? propTitle(d) : d.label)}
       </span>
+      {variant === 'inspector' && !fixed && <KeyNav clip={clip} path={path} disabled={locked} compact />}
       {scale && (
         <Mini
           title={clip.scaleLock ? 'Пропорции связаны — разорвать' : 'Связать пропорции'}
@@ -339,10 +331,10 @@ function PropLineBody({ clip, path, variant, indent, owner, titled, label, compa
           {clip.scaleLock ? <Link2 size={11} /> : <Unlink2 size={11} />}
         </Mini>
       )}
-      <div className={cx('flex shrink-0 items-center justify-end', twoRows && 'col-span-3')}>
+      <div data-prop-value="" className={cx('flex shrink-0 items-center justify-end', twoRows && 'col-span-3')}>
         <ValueFields d={d} clip={clip} value={value} disabled={locked} showHex={variant === 'inspector'} onChange={(v, components) => writeSelectedProp(clip.id, path, v, components)} />
       </div>
-      {fixed ? <span className="w-[45px] shrink-0" /> : <KeyNav clip={clip} path={path} disabled={locked} compact={compact} />}
+      {variant === 'timeline' && (fixed ? <span className="w-[45px] shrink-0" /> : <KeyNav clip={clip} path={path} disabled={locked} compact={compact} />)}
     </div>
   )
 }

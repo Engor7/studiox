@@ -14,7 +14,7 @@ import { AsciiCard } from './AsciiCard'
 import { HSL_SECTORS, hslKeys } from '../../render/effects/hsl'
 import type { Clip, Effect } from '../../lib/types'
 import { ContextMenu, type MenuItem } from '../timeline/menus'
-import { cx } from '../ui/controls'
+import { FieldRow, cx } from '../ui/controls'
 import { PropLine } from './PropControls'
 
 interface BodyProps {
@@ -52,9 +52,7 @@ function LookBody({ clip, effect }: BodyProps) {
   }
   return (
     <>
-      <div data-prop={path} className="flex h-[28px] min-w-0 items-center gap-1 text-[12px]">
-        <span className="w-[15px] shrink-0" />
-        <span className="min-w-0 flex-1 truncate text-fg/90 select-none">Пресет</span>
+      <div data-prop={path}><FieldRow label="Пресет">
         <button
           type="button"
           data-look-open=""
@@ -65,12 +63,12 @@ function LookBody({ clip, effect }: BodyProps) {
             const r = e.currentTarget.getBoundingClientRect()
             setMenu({ x: r.left, y: r.bottom + 4 })
           }}
-          className="flex h-[22px] w-[150px] shrink-0 items-center justify-between gap-1 rounded-md bg-bg pr-1 pl-1.5 text-left text-[11.5px] ring-1 ring-line outline-none hover:ring-line-strong disabled:opacity-40"
+          className="relative flex h-[24px] w-[150px] shrink-0 items-center rounded-md bg-bg pr-6 pl-1.5 text-left text-[11.5px] ring-1 ring-line outline-none hover:ring-line-strong focus:ring-accent/60 disabled:opacity-40"
         >
           <span className="truncate">{LOOKS[current]?.label}</span>
-          <ChevronDown size={12} className="shrink-0 text-dim" />
+          <ChevronDown size={12} className="pointer-events-none absolute top-1/2 right-[6px] -translate-y-1/2 text-dim" />
         </button>
-      </div>
+      </FieldRow></div>
       <Row clip={clip} path={fxPath('lut', effect.id, 'amount')} />
       {menu && <ContextMenu x={menu.x} y={menu.y} items={items} onClose={close} />}
     </>

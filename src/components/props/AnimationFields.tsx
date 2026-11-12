@@ -6,7 +6,7 @@ import { applySelectedAnimation, changeSelectedAnimation, type AnimationPatch } 
 import { useEditor } from '../../store/editor'
 import type { Clip } from '../../lib/types'
 import { NumberField } from './PropControls'
-import { Segmented, SubGroup, cx } from '../ui/controls'
+import { FieldRow, Select, Segmented, Disclosure, cx } from '../ui/controls'
 import { AnimationThumb } from './AnimationThumb'
 import { AnimationLibrary, type AnimationScope } from './AnimationLibrary'
 import { AnimationTiming } from './AnimationTiming'
@@ -22,7 +22,7 @@ function AnimationCard({ clip, edge }: { clip: Clip; edge: AnimEdge }) {
   const max = Math.max(0, Math.round(clip.duration * fps) - 1 - lengths[edge === 'enter' ? 1 : 0])
   const change = (patch: AnimationPatch) => changeSelectedAnimation(clip.id, edge, patch)
   const from = (key: keyof ClipAnim['from'], value: number) => change({ from: { [key]: value } })
-  const fields = (rows: readonly (readonly [keyof ClipAnim['from'], string, number, string, number, number, number])[]) => rows.map(([key,label,mul,unit,min,max,step]) => a && <div key={key} data-anim-param={key} className="flex h-7 items-center justify-between gap-1 text-[11px] text-muted"><span>{label}</span><NumberField value={a.from[key] ?? ANIM_NEUTRAL[key]} mul={mul} unit={unit} digits={key==='blur'?1:0} min={min} max={max} step={step} onChange={v=>from(key,v)} /></div>)
+  const fields = (rows: readonly (readonly [keyof ClipAnim['from'], string, number, string, number, number, number])[]) => rows.map(([key,label,mul,unit,min,max,step]) => a && <div key={key} data-anim-param={key} ><FieldRow label={label}><NumberField value={a.from[key] ?? ANIM_NEUTRAL[key]} mul={mul} unit={unit} digits={key==='blur'?1:0} min={min} max={max} step={step} onChange={v=>from(key,v)} /></FieldRow></div>)
   return <div data-animation={edge} className="rounded-lg bg-raised p-2.5 ring-1 ring-line">
     <div className="mb-2.5 flex items-center justify-between gap-2"><div className="min-w-0"><span className="text-[12px] font-medium text-fg">{edge==='enter'?'Появление':'Исчезновение'}</span>{a && <div data-anim-selected className="mt-0.5 truncate text-[11px] text-accent">{a.text ? 'Текст · ' : clip.kind === 'text' ? 'Слой · ' : ''}{preset?.name ?? 'Своя анимация'}</div>}</div>
       <button type="button" data-anim-none aria-pressed={!a} onClick={()=>applySelectedAnimation(clip.id,edge,null)} className={cx('rounded px-2 py-0.5 text-[11px]',a?'text-muted hover:bg-hover hover:text-fg':'bg-accent/15 text-accent')}>Нет</button>
@@ -31,23 +31,23 @@ function AnimationCard({ clip, edge }: { clip: Clip; edge: AnimEdge }) {
     <div data-text-presets={scope==='text'?'':undefined} className="grid grid-cols-3 gap-1.5">{source.slice(0,6).map(p=><AnimationThumb key={p.id} clip={clip} edge={edge} preset={p} active={a?.preset===p.id} onClick={()=>applySelectedAnimation(clip.id,edge,p.id)} />)}</div>
     <button ref={anchor} type="button" data-anim-library-open aria-expanded={library} onMouseDown={e=>e.preventDefault()} onClick={()=>setLibrary(!library)} className="mt-2 flex h-7 w-full items-center gap-2 rounded-md bg-bg/60 px-2 text-[11px] text-muted ring-1 ring-line transition-colors hover:bg-hover hover:text-fg hover:ring-line-strong"><Grid2X2 size={12} /><span className="flex-1 text-left">{scope==='text'?'Все анимации текста':'Все анимации слоя'}</span><span className="font-mono text-[10px] text-dim">{source.length}</span><ChevronDown size={12} /></button>
     {a && <div className="mt-3">
-      <div data-anim-duration className="flex items-center justify-between gap-2 text-[11.5px]"><span>Длительность</span><NumberField value={frames/fps} step={1/fps} min={max>0?1/fps:0} max={max/fps} digits={2} unit=" с" title={`${frames} кадр. · потяни указатель на клипе`} onChange={v=>change({frames:Math.round(v*fps)})} /></div>
+      <div data-anim-duration><FieldRow label="Длительность"><NumberField value={frames/fps} step={1/fps} min={max>0?1/fps:0} max={max/fps} digits={2} unit=" с" title={`${frames} кадр. · потяни указатель на клипе`} onChange={v=>change({frames:Math.round(v*fps)})} /></FieldRow></div>
       {a.text && <div data-text-settings className="mt-2.5 space-y-2 border-t border-line pt-2.5">
-        <div className="flex items-center justify-between gap-2 text-[11px]"><span>Единица</span><div className="w-[190px]"><Segmented value={a.text.unit} options={[{value:'char',label:'Буква'},{value:'word',label:'Слово'},{value:'line',label:'Строка'}]} onChange={unit=>change({text:{unit:unit as NonNullable<ClipAnim['text']>['unit']}})} /></div></div>
-        <div className="flex items-center justify-between gap-2 text-[11px]"><span>Порядок</span><select data-text-order aria-label="Порядок текста" value={a.text.order} onChange={e=>change({text:{order:e.target.value as NonNullable<ClipAnim['text']>['order']}})} className="h-6 w-[150px] rounded bg-bg px-1.5 text-[11px] ring-1 ring-line outline-none"><option value="start">С начала</option><option value="end">С конца</option><option value="center">Из центра</option><option value="random">Случайно</option></select></div>
-        <div data-text-overlap className="flex h-6 items-center justify-between text-[11px]"><span>Нахлёст</span><NumberField value={a.text.overlap} mul={100} min={0} max={1} step={0.01} digits={0} unit="%" onChange={overlap=>change({text:{overlap}})} /></div>
-        <div className="flex items-center justify-between gap-2 text-[11px]"><span>Рисунок</span><select data-text-pattern aria-label="Рисунок движения" value={a.text.pattern??'uniform'} onChange={e=>change({text:{pattern:e.target.value==='uniform'?undefined:e.target.value as 'alternate'|'fan'|'scatter'}})} className="h-6 w-[150px] rounded bg-bg px-1.5 text-[11px] ring-1 ring-line outline-none"><option value="uniform">Ровно</option><option value="alternate">Чередование</option><option value="fan">Веер</option><option value="scatter">Россыпь</option></select></div>
-        <label className="flex items-center justify-between text-[11px] text-muted">Шторка строки<input data-text-clip type="checkbox" checked={a.text.clip} onChange={e=>change({text:{clip:e.target.checked}})} className="accent-accent" /></label>
+        <FieldRow label="Единица"><div className="w-[170px]"><Segmented value={a.text.unit} options={[{value:'char',label:'Буква'},{value:'word',label:'Слово'},{value:'line',label:'Строка'}]} onChange={unit=>change({text:{unit:unit as NonNullable<ClipAnim['text']>['unit']}})} /></div></FieldRow>
+        <FieldRow label="Порядок"><Select data-text-order aria-label="Порядок текста" value={a.text.order} onChange={e=>change({text:{order:e.target.value as NonNullable<ClipAnim['text']>['order']}})} className="w-[150px]"><option value="start">С начала</option><option value="end">С конца</option><option value="center">Из центра</option><option value="random">Случайно</option></Select></FieldRow>
+        <div data-text-overlap><FieldRow label="Нахлёст"><NumberField value={a.text.overlap} mul={100} min={0} max={1} step={0.01} digits={0} unit="%" onChange={overlap=>change({text:{overlap}})} /></FieldRow></div>
+        <FieldRow label="Рисунок"><Select data-text-pattern aria-label="Рисунок движения" value={a.text.pattern??'uniform'} onChange={e=>change({text:{pattern:e.target.value==='uniform'?undefined:e.target.value as 'alternate'|'fan'|'scatter'}})} className="w-[150px]"><option value="uniform">Ровно</option><option value="alternate">Чередование</option><option value="fan">Веер</option><option value="scatter">Россыпь</option></Select></FieldRow>
+        <FieldRow label="Шторка строки"><input data-text-clip type="checkbox" checked={a.text.clip} onChange={e=>change({text:{clip:e.target.checked}})} className="accent-accent" /></FieldRow>
       </div>}
       <AnimationTiming a={a} onChange={change} />
-      <SubGroup title="Параметры" defaultOpen={false}>
+      <Disclosure title="Параметры" defaultOpen={false}>
         {a.preset==='slide' && <div className="my-1"><Segmented value={Math.abs(a.from.x)>=Math.abs(a.from.y)?(a.from.x<0?'left':'right'):(a.from.y<0?'up':'down')} options={[{value:'left',label:'←'},{value:'right',label:'→'},{value:'up',label:'↑'},{value:'down',label:'↓'}]} onChange={v=>{const d=Math.max(0.01,Math.abs(a.from.x),Math.abs(a.from.y));change({from:{x:v==='left'?-d:v==='right'?d:0,y:v==='up'?-d:v==='down'?d:0}})}} /></div>}
         {fields([['opacity','Непрозрачность',100,'%',0,1,0.01],['x','Сдвиг X',100,'%',-4,4,0.01],['y','Сдвиг Y',100,'%',-4,4,0.01],['scale','Масштаб',100,'%',0.001,10,0.01],['rotate','Поворот Z',1,'°',-3600,3600,1],['blur','Размытие',1,'',0,500,0.5]])}
-        {a.text && <SubGroup title="Форма" defaultOpen={false}>{fields([['scaleX','Ширина',100,'%',0.001,10,0.01],['scaleY','Высота',100,'%',0.001,10,0.01]])}</SubGroup>}
-        {!a.text && <SubGroup title="Объём и форма" defaultOpen={preset?.group==='3d' || !!a.from.z || !!a.from.rotateX || !!a.from.rotateY || (a.from.scaleX??1)!==1 || (a.from.scaleY??1)!==1}>
+        {a.text && <Disclosure title="Форма" defaultOpen={false}>{fields([['scaleX','Ширина',100,'%',0.001,10,0.01],['scaleY','Высота',100,'%',0.001,10,0.01]])}</Disclosure>}
+        {!a.text && <Disclosure title="Объём и форма" defaultOpen={preset?.group==='3d' || !!a.from.z || !!a.from.rotateX || !!a.from.rotateY || (a.from.scaleX??1)!==1 || (a.from.scaleY??1)!==1}>
           {fields([['z','Глубина Z',100,'%',-4,4,0.01],['rotateX','Поворот X',1,'°',-3600,3600,1],['rotateY','Поворот Y',1,'°',-3600,3600,1],['scaleX','Ширина',100,'%',0.001,10,0.01],['scaleY','Высота',100,'%',0.001,10,0.01]])}
-        </SubGroup>}
-      </SubGroup>
+        </Disclosure>}
+      </Disclosure>
     </div>}
     {library && <AnimationLibrary key={scope} scope={scope} clip={clip} edge={edge} anchor={anchor} onClose={()=>setLibrary(false)} />}
   </div>

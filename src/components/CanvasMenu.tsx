@@ -7,7 +7,7 @@ import { changeFps } from '../lib/edit'
 import { CANVAS_MAX, CANVAS_MIN, FPS_OPTIONS, PROJECT_PRESETS, QUALITY_OPTIONS, customSize, outputSize, videoSize } from '../lib/project'
 import { MAX_SHUTTER, MAX_TRAIL_FRAMES } from '../lib/types'
 import { NumberField } from './props/PropControls'
-import { ColorField, Segmented, SubGroup, cx } from './ui/controls'
+import { ColorField, FieldRow, Segmented, Disclosure, cx } from './ui/controls'
 
 const BG_COLORS = ['#000000', '#ffffff', '#101014', '#ff4d6d', '#ffd60a', '#3ddc97', '#4361ee', 'transparent']
 const CUSTOM = 'custom'
@@ -258,29 +258,25 @@ function MotionBlur() {
   const trailFrames = useEditor((s) => s.project.trailFrames)
   const trailGain = useEditor((s) => s.project.trailGain)
   const setProject = useEditor((s) => s.setProject)
-  const row = 'flex h-[24px] items-center justify-between pl-4 text-[12px] text-fg/80'
   return (
-    <SubGroup title="Размытие в движении" defaultOpen={false}>
-      <div className={row} title="100% — выдержка в один кадр. Включается у слоя на его строке">
-        Размытие
+    <Disclosure title="Размытие в движении" defaultOpen={false}>
+      <FieldRow label="Размытие" title="100% — выдержка в один кадр. Включается у слоя на его строке">
         <span data-motion="blur">
           <NumberField value={shutterAngle} mul={100 / 360} min={0} max={MAX_SHUTTER} step={3.6} digits={0} unit="%" onChange={(v) => setProject({ shutterAngle: v })} />
         </span>
-      </div>
-      <div className={row} title="Тянется позади объекта, длина в кадрах">
-        След
+      </FieldRow>
+      <FieldRow label="След" title="Тянется позади объекта, длина в кадрах">
         <span data-motion="trail">
           <NumberField value={trailFrames} min={0} max={MAX_TRAIL_FRAMES} step={1} digits={0} unit=" к" onChange={(v) => setProject({ trailFrames: Math.round(v) })} />
         </span>
-      </div>
+      </FieldRow>
       {trailFrames > 0 && (
-        <div className={row}>
-          Яркость следа
+        <FieldRow label="Яркость следа">
           <span data-motion="gain">
             <NumberField value={trailGain} mul={100} min={0} max={2} step={0.01} digits={0} unit="%" onChange={(v) => setProject({ trailGain: v })} />
           </span>
-        </div>
+        </FieldRow>
       )}
-    </SubGroup>
+    </Disclosure>
   )
 }

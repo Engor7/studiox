@@ -1,6 +1,6 @@
 /// Эффекты слоя в инспекторе: стек, порядок перетаскиванием, вкл/выкл, сброс, удаление, параметры с секундомерами. Всё строится из описания эффекта.
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
-import { ChevronDown, ChevronRight, Eye, EyeOff, GripVertical, Plus, RotateCcw, Scan, Trash2 } from 'lucide-react'
+import { ChevronRight, Eye, EyeOff, GripVertical, Plus, RotateCcw, Scan, Trash2 } from 'lucide-react'
 import { canBackdrop, fxPresetIndex, setFxEdit } from '../../lib/effects'
 import { applySelectedFxPreset, moveSelectedEffect, removeSelectedEffect, resetSelectedEffect, setSelectedEffectEnabled, setSelectedFxTarget } from '../../lib/effectSelection'
 import { fxPath } from '../../lib/props'
@@ -9,7 +9,7 @@ import { effectiveLocked } from '../../lib/tree'
 import { effectDef } from '../../render/effects'
 import type { Clip, Effect } from '../../lib/types'
 import { ContextMenu, effectMenu, type MenuItem } from '../timeline/menus'
-import { SubGroup, cx } from '../ui/controls'
+import { FieldRow, Select, Disclosure, cx } from '../ui/controls'
 import { FX_BODY } from './ColorCards'
 import { MaskGlyph, MaskList, MaskTools } from './MasksPanel'
 import { EffectParams, VignetteLink } from './EffectParams'
@@ -30,18 +30,12 @@ function FxPresets({ clip, effect }: { clip: Clip; effect: Effect }) {
   if (!presets) return null
   const current = fxPresetIndex(clip, effect)
   return (
-    <div className="flex h-[28px] min-w-0 items-center gap-1 text-[12px]">
-      <span className="w-[15px] shrink-0" />
-      <span className="min-w-0 flex-1 truncate text-fg/90 select-none">Пресет</span>
-      <div className="relative mr-0.5 w-[140px] shrink-0">
-        <select data-fx-preset={effect.id} aria-label="Пресет" title="Готовый вид: ставит параметры разом, дальше их можно менять" value={current} disabled={locked} onChange={(e) => applySelectedFxPreset(clip.id, effect.id, Number(e.target.value))} className="h-[22px] w-full appearance-none truncate rounded-md bg-bg pr-5 pl-1.5 text-[11.5px] ring-1 ring-line outline-none hover:ring-line-strong focus:ring-accent/60 disabled:opacity-40">
+    <FieldRow label="Пресет">
+        <Select data-fx-preset={effect.id} aria-label="Пресет" title="Готовый вид: ставит параметры разом, дальше их можно менять" value={current} disabled={locked} onChange={(e) => applySelectedFxPreset(clip.id, effect.id, Number(e.target.value))} className="w-[140px]">
           {current < 0 && <option value={-1} disabled>Свой</option>}
           {presets.map((p, i) => <option key={p.label} value={i}>{p.label}</option>)}
-        </select>
-        <ChevronDown size={12} className="pointer-events-none absolute top-1/2 right-1 -translate-y-1/2 text-dim" />
-      </div>
-      <span className="w-[45px] shrink-0" />
-    </div>
+        </Select>
+    </FieldRow>
   )
 }
 
@@ -119,7 +113,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
           <FxPresets clip={clip} effect={effect} />
           {Body ? <Body clip={clip} effect={effect}><EffectParams clip={clip} effect={effect} /></Body> : <EffectParams clip={clip} effect={effect} />}
           {effect.type in FX_BODY && effect.type !== 'ascii' && <EffectParams clip={clip} effect={effect} only="Переход" />}
-          {effect.vignetteFrom && effect.type !== 'ascii' && <SubGroup title="Форма виньетки"><VignetteLink clip={clip} effect={effect} /></SubGroup>}
+          {effect.vignetteFrom && effect.type !== 'ascii' && <Disclosure title="Форма виньетки"><VignetteLink clip={clip} effect={effect} /></Disclosure>}
         </div>
       )}
     </div>
@@ -166,12 +160,11 @@ export function EffectsPanel({ clip }: { clip: Clip }) {
   return (
     <div className="space-y-2">
       {clip.effects.length > 0 && canBackdrop(clip) && (
-        <div className="flex h-[28px] items-center justify-between gap-2 text-[12px]">
-          <span className="text-muted">Применять к</span>
+        <FieldRow label="Применять к">
           <div className="flex rounded-md bg-bg p-0.5 ring-1 ring-line">
             {(['self', 'back'] as const).map((target) => <button key={target} type="button" data-fx-target={target} aria-pressed={clip.fxTarget === target} disabled={locked} onMouseDown={(e) => e.preventDefault()} onClick={() => setSelectedFxTarget(clip.id, target)} className={cx('h-[22px] rounded px-3 text-[11.5px] transition-colors disabled:opacity-40', clip.fxTarget === target ? 'bg-hover text-fg' : 'text-dim hover:text-fg')}>{target === 'self' ? 'Слою' : 'Фону'}</button>)}
           </div>
-        </div>
+        </FieldRow>
       )}
       {clip.effects.length > 0 && (
         <div ref={listRef} className="space-y-1.5">

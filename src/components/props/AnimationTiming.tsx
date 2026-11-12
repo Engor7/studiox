@@ -4,7 +4,7 @@ import { animProgress, approachEase, finishOf, FINISH_DEFAULTS, type AnimFinish,
 import { EASE_FAMILIES, EASE_SIDES, easeName, evalEase, familyEase, LINEAR, sameEase } from '../../lib/ease'
 import type { Ease } from '../../lib/types'
 import { NumberField } from './PropControls'
-import { Segmented, SubGroup } from '../ui/controls'
+import { FieldRow, Select, Segmented, Disclosure } from '../ui/controls'
 
 const CURVES: Ease[] = [LINEAR, ...EASE_FAMILIES.filter(f => !['Back', 'Elastic', 'Bounce'].includes(f)).flatMap(f => EASE_SIDES.map(s => familyEase(f, s.side)))]
 const BASIC: { name: string; ease: Ease }[] = [{ name: 'Ровно', ease: LINEAR }, { name: 'Мягко', ease: { kind: 'fn', fn: 'outCubic' } }, { name: 'Резко', ease: { kind: 'fn', fn: 'outExpo' } }]
@@ -33,19 +33,19 @@ export function AnimationTiming({ a, onChange }: { a: ClipAnim; onChange: (patch
   const setFinish = (f: AnimFinish) => onChange({ ease: approach, finish: f })
   const spatial = ['x', 'y', 'z', 'rotate', 'rotateX', 'rotateY'].some(k => !!a.from[k as keyof typeof a.from]) || ['scale', 'scaleX', 'scaleY'].some(k => (a.from[k as keyof typeof a.from] ?? 1) !== 1) || a.via?.some(v => Object.keys(v.pose).some(k => !['opacity','blur'].includes(k)))
   return <div data-anim-timing className="mt-2.5 border-t border-line pt-2.5">
-    <div className="flex items-center justify-between gap-2"><span className="text-[11.5px]">Плавность</span><div className="w-[190px]"><Segmented value={String(basic)} options={BASIC.map((b,i)=>({value:String(i),label:b.name}))} onChange={v => setEase(BASIC[Number(v)].ease)} /></div></div>
+    <FieldRow label="Плавность"><div className="w-[170px]"><Segmented value={String(basic)} options={BASIC.map((b,i)=>({value:String(i),label:b.name}))} onChange={v => setEase(BASIC[Number(v)].ease)} /></div></FieldRow>
     {spatial && <div data-anim-finish className="mt-2.5">
       <div className="mb-1.5 text-[11.5px]">Завершение</div>
       <Segmented value={finish.kind} options={[{value:'none',label:'Без'},{value:'overshoot',label:'Перелёт'},{value:'spring',label:'Пружина'},{value:'bounce',label:'Отскок'}]} onChange={v => setFinish({ ...FINISH_DEFAULTS[v as AnimFinish['kind']] })} />
       {finish.kind !== 'none' && <div className="mt-2 rounded-md bg-bg/50 px-2 py-1.5">
         <p className="mb-1.5 text-[10.5px] leading-snug text-muted">{EXPLAIN[finish.kind]} <span className="text-dim">{finish.kind === 'overshoot' ? 'Overshoot' : finish.kind === 'bounce' ? 'Bounce' : 'Spring'}</span></p>
-        <div data-anim-finish-amount className="flex h-6 items-center justify-between text-[11px]"><span>{finish.kind === 'overshoot' ? 'Перелёт' : finish.kind === 'bounce' ? 'Высота' : 'Размах'}</span><NumberField value={finish.amount} min={0} max={1} step={0.01} mul={100} digits={0} unit="%" onChange={amount => setFinish({ ...finish, amount })} /></div>
-        {finish.kind !== 'overshoot' && <div data-anim-finish-count className="flex h-6 items-center justify-between text-[11px]"><span>{finish.kind === 'bounce' ? 'Отскоки' : 'Колебания'}</span><NumberField value={finish.count} min={1} max={5} step={1} digits={0} onChange={count => setFinish({ ...finish, count: Math.round(count) })} /></div>}
+        <div data-anim-finish-amount><FieldRow label={finish.kind === 'overshoot' ? 'Перелёт' : finish.kind === 'bounce' ? 'Высота' : 'Размах'}><NumberField value={finish.amount} min={0} max={1} step={0.01} mul={100} digits={0} unit="%" onChange={amount => setFinish({ ...finish, amount })} /></FieldRow></div>
+        {finish.kind !== 'overshoot' && <div data-anim-finish-count><FieldRow label={finish.kind === 'bounce' ? 'Отскоки' : 'Колебания'}><NumberField value={finish.count} min={1} max={5} step={1} digits={0} onChange={count => setFinish({ ...finish, count: Math.round(count) })} /></FieldRow></div>}
       </div>}
     </div>}
     <ProgressGraph a={a} />
-    <SubGroup title="Кривая плавности" defaultOpen={false}><select data-anim-ease aria-label="Кривая плавности" value={curve} onChange={e => setEase(curves[Number(e.target.value)])} className="mb-1 h-7 w-full rounded bg-bg px-2 text-[11px] ring-1 ring-line outline-none">
+    <Disclosure title="Кривая плавности" defaultOpen={false}><Select data-anim-ease aria-label="Кривая плавности" value={curve} onChange={e => setEase(curves[Number(e.target.value)])} className="mb-1 w-full">
       {curve < 0 && <option value={-1}>{easeName(approach)}</option>}{curves.map((e,i)=><option key={i} value={i}>{i>=CURVES.length?saved[i-CURVES.length].name:easeName(e)}</option>)}
-    </select></SubGroup>
+    </Select></Disclosure>
   </div>
 }

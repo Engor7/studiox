@@ -1,7 +1,7 @@
 /// Маски в инспекторе: у слоя — свой раздел, у эффекта — в его карточке. Кнопки видов, строка маски (глаз, режим, инверсия, удалить),
 /// числа свёрнуты, порядок перетаскиванием: от него зависит вычитание и пересечение. Клик по имени — править маску на холсте.
 import { useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, Eye, EyeOff, GripVertical, PenTool, Trash2 } from 'lucide-react'
+import { ChevronRight, Eye, EyeOff, GripVertical, PenTool, Trash2 } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { MODE_NAMES, maskName } from '../../lib/layerMasks'
 import { layerSize } from '../../lib/layerOverlay'
@@ -10,7 +10,7 @@ import { matteCandidates } from '../../lib/matte'
 import { maskDefs, maskPath } from '../../lib/props'
 import { effectiveLocked } from '../../lib/tree'
 import type { Clip, LayerMask, MaskKind, MaskMode } from '../../lib/types'
-import { cx } from '../ui/controls'
+import { Disclosure, FieldRow, Select, cx } from '../ui/controls'
 import { KeyNav, PropLine, Stopwatch } from './PropControls'
 
 const EMPTY: LayerMask[] = []
@@ -102,11 +102,10 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
   const drawing = mask.kind === 'path' && !mask.closed
   return (
     <div data-mask={mask.id} className={cx('rounded-md ring-1 transition-colors', selected ? 'bg-accent/[0.07] ring-accent/50' : 'ring-line', dragging && 'ring-accent/70', !mask.enabled && 'opacity-60')}>
-      <div className="flex h-[28px] items-center gap-0.5 pr-0.5">
-        <span data-mask-grip="" title="Тяни — порядок масок" className="flex h-full w-[16px] shrink-0 cursor-grab touch-none items-center justify-center text-dim hover:text-fg active:cursor-grabbing" onPointerDown={onGrip}>
+      <Disclosure title={maskName(clip, mask)} open={open} onOpenChange={setOpen} header={() => <div className="flex h-[28px] items-center gap-0.5 pr-0.5">
+        <span data-mask-grip="" title="Тяни — порядок масок" className="flex h-full w-[18px] shrink-0 cursor-grab touch-none items-center justify-center text-dim hover:text-fg active:cursor-grabbing" onPointerDown={onGrip}>
           <GripVertical size={12} />
         </span>
-        {mask.kind === 'path' && <Stopwatch clip={clip} path={path} disabled={locked} />}
         {/* Выбор на холсте и числа — одним кликом: правишь маску — видишь её числа */}
         <button
           type="button"
@@ -120,16 +119,17 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
           }}
           className={cx('flex min-w-0 flex-1 items-center gap-1 text-left text-[11.5px] select-none', selected ? 'text-fg' : 'text-fg/85 hover:text-fg')}
         >
-          <ChevronRight size={12} className={cx('shrink-0 text-dim transition-transform duration-100', open && 'rotate-90')} />
+          <ChevronRight data-disclosure-arrow="" size={12} className={cx('shrink-0 text-dim transition-transform duration-100', open && 'rotate-90')} />
           <span className={cx('shrink-0', selected ? 'text-accent' : 'text-dim')}>
             <MaskIcon kind={mask.kind} size={13} />
           </span>
           <span className="truncate">{maskName(clip, mask)}</span>
           {drawing && <span className="shrink-0 text-[10px] text-accent">рисуется</span>}
         </button>
+        {mask.kind === 'path' && <Stopwatch clip={clip} path={path} disabled={locked} />}
         {mask.kind === 'path' && <KeyNav clip={clip} path={path} disabled={locked} compact />}
         <div className="relative shrink-0">
-          <select
+          <Select
             value={mask.mode}
             disabled={locked}
             aria-label="Как маска складывается с остальными"
@@ -137,15 +137,14 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
             data-mask-mode=""
             onPointerDown={(e) => e.stopPropagation()}
             onChange={(e) => updateMask(clip.id, mask.id, { mode: e.target.value as MaskMode })}
-            className="block h-[20px] w-[76px] appearance-none rounded-[5px] bg-bg pr-4 pl-1.5 text-[11px] ring-1 ring-line outline-none hover:ring-line-strong focus:ring-accent/60 disabled:opacity-40"
+            className="w-[76px]"
           >
             {(Object.keys(MODE_NAMES) as MaskMode[]).map((m) => (
               <option key={m} value={m}>
                 {MODE_NAMES[m]}
               </option>
             ))}
-          </select>
-          <ChevronDown size={11} className="pointer-events-none absolute top-1/2 right-1 -translate-y-1/2 text-dim" />
+          </Select>
         </div>
         <Tool title={mask.invert ? 'Инверсия включена: видно снаружи' : 'Инверсия: видно снаружи маски'} active={mask.invert} disabled={locked} data={{ 'data-mask-invert': '' }} onClick={() => updateMask(clip.id, mask.id, { invert: !mask.invert })}>
           <MaskGlyph size={13} invert />
@@ -156,9 +155,8 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
         <Tool title="Удалить маску" disabled={locked} data={{ 'data-mask-delete': '' }} onClick={() => removeMask(clip.id, mask.id)}>
           <Trash2 size={13} />
         </Tool>
-      </div>
-      {open && (
-        <div className="pr-0.5 pb-1 pl-10">
+      </div>}>
+        <div className="pb-1">
           {maskDefs(mask)
             .filter((d) => d.type !== 'path')
             .map((d) => (
@@ -168,7 +166,7 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
             ))}
           {mask.kind === 'path' && <p className="py-1 text-[10.5px] leading-snug text-dim">{drawing ? 'Клик — точка, тяни — ручки, клик по первой точке замыкает. Enter или Esc — закончить.' : 'На холсте: тяни точки и ручки, ⇧ — несколько точек, клик по линии — новая точка, Delete — убрать, ⌥ — ручки отдельно.'}</p>}
         </div>
-      )}
+      </Disclosure>
     </div>
   )
 }
@@ -225,14 +223,10 @@ export function MatteRow({ clip }: { clip: Clip }) {
   const m = clip.matteFrom
   const src = m ? clips.find((c) => c.track === m.track) : undefined
   const list = matteCandidates(clips, clip)
-  const select = 'block h-[20px] appearance-none rounded-[5px] bg-bg pr-4 pl-1.5 text-[11px] ring-1 ring-line outline-none hover:ring-line-strong focus:ring-accent/60 disabled:opacity-40'
   return (
-    <div data-matte-row="" className="flex h-[28px] min-w-0 items-center gap-1 text-[12px]">
-      <span className="min-w-0 flex-1 truncate text-fg/90 select-none" title="Слой виден только там, где есть выбранный. Сам выбранный в кадре не виден">
-        По слою
-      </span>
+    <div data-matte-row=""><FieldRow label="По слою" title="Слой виден только там, где есть выбранный. Сам выбранный в кадре не виден">
       <div className="relative min-w-0 shrink">
-        <select value={m?.track ?? ''} disabled={locked} aria-label="Маска по слою" data-matte-source="" onChange={(e) => setMatte([clip.id], e.target.value || null)} className={cx(select, 'w-[118px] truncate')}>
+        <Select value={m?.track ?? ''} disabled={locked} aria-label="Маска по слою" data-matte-source="" onChange={(e) => setMatte([clip.id], e.target.value || null)} className="w-[118px]">
           <option value="">Нет</option>
           {m && !src && <option value={m.track}>Слой удалён</option>}
           {list.map((c) => (
@@ -240,23 +234,21 @@ export function MatteRow({ clip }: { clip: Clip }) {
               {c.name}
             </option>
           ))}
-        </select>
-        <ChevronDown size={11} className="pointer-events-none absolute top-1/2 right-1 -translate-y-1/2 text-dim" />
+        </Select>
       </div>
       {m && (
         <>
           <div className="relative shrink-0">
-            <select value={m.mode} disabled={locked} aria-label="Что берётся у источника" data-matte-mode="" onChange={(e) => patchMatte(clip.id, { mode: e.target.value as 'alpha' | 'luma' })} className={cx(select, 'w-[70px]')}>
+            <Select value={m.mode} disabled={locked} aria-label="Что берётся у источника" data-matte-mode="" onChange={(e) => patchMatte(clip.id, { mode: e.target.value as 'alpha' | 'luma' })} className="w-[80px]">
               <option value="alpha">Альфа</option>
               <option value="luma">Яркость</option>
-            </select>
-            <ChevronDown size={11} className="pointer-events-none absolute top-1/2 right-1 -translate-y-1/2 text-dim" />
+            </Select>
           </div>
           <Tool title={m.invert ? 'Инверсия включена: видно снаружи' : 'Инверсия: видно снаружи источника'} active={m.invert} disabled={locked} data={{ 'data-matte-invert': '' }} onClick={() => patchMatte(clip.id, { invert: !m.invert })}>
             <MaskGlyph size={13} invert />
           </Tool>
         </>
       )}
-    </div>
+    </FieldRow></div>
   )
 }

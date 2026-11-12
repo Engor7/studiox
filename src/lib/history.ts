@@ -27,6 +27,7 @@ let restoring = false
 let pointerDown = false
 let started = false
 let batching = false
+let gestures = 0
 
 const now = (): Snap => ({ clips: st().clips, subjects: st().subjects, project: st().project })
 const keyOf = (x: Snap) => (x.key ??= JSON.stringify([x.clips, x.subjects, x.project]))
@@ -41,7 +42,7 @@ const isDirty = () => st().clips !== base.clips || st().subjects !== base.subjec
 
 /** Закрыть текущий шаг: если с прошлого шага что-то изменилось — запомнить, как было. */
 export function checkpoint() {
-  if (batching) return
+  if (batching || gestures) return
   if (timer) clearTimeout(timer)
   timer = null
   const cur = now()
@@ -53,6 +54,19 @@ export function checkpoint() {
   }
   base = cur
   publish()
+}
+
+/** Захват указателя может закончиться без pointerup. Вложенные действия остаются в том же шаге. */
+export function holdHistory() {
+  checkpoint()
+  gestures++
+  let held = true
+  return () => {
+    if (!held) return
+    held = false
+    gestures--
+    checkpoint()
+  }
 }
 
 /** Синхронная правка нескольких слоёв, даже если внутренние действия сами закрывают шаг. */

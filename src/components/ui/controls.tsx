@@ -1,20 +1,43 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useId, useState, type CSSProperties, type ReactNode, type SelectHTMLAttributes } from 'react'
 import { ChevronDown } from 'lucide-react'
 
 export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(' ')
 }
 
-/** Подзаголовок внутри раздела или карточки: редкие настройки сворачиваются на месте. */
-export function SubGroup({ title, defaultOpen = true, children }: { title: string; defaultOpen?: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState(defaultOpen)
+/// Подписи и значения обычных настроек стоят в той же сетке, что анимируемые свойства.
+export function FieldRow({ label, children, title, htmlFor }: { label: string; children: ReactNode; title?: string; htmlFor?: string }) {
+  const Label = htmlFor ? 'label' : 'span'
+  return <div data-field-row={label} className="prop-row h-[28px] text-[12px]" title={title}>
+    <span className="prop-slot" /><span className="prop-slot" />
+    <Label data-prop-label="" title={label} htmlFor={htmlFor} className="prop-label min-w-0 flex-1 truncate text-fg/90">{label}</Label>
+    <div data-prop-value="" className="flex min-w-0 shrink-0 items-center justify-end gap-1">{children}</div>
+  </div>
+}
+
+export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+  return <span data-select="" className={cx('relative inline-flex min-w-0 shrink-0', className)}>
+    <select {...props} className="h-[24px] w-full min-w-0 appearance-none truncate rounded-md bg-bg pr-6 pl-1.5 text-[11.5px] text-fg ring-1 ring-line outline-none hover:ring-line-strong focus:ring-accent/60 disabled:opacity-40" />
+    <ChevronDown size={12} className="pointer-events-none absolute top-1/2 right-[6px] -translate-y-1/2 text-dim" />
+  </span>
+}
+
+/** Линия принадлежит всему содержимому, поэтому не прерывается у вложенных групп. */
+export function Disclosure({ title, defaultOpen = true, children, open: controlled, onOpenChange, header }: {
+  title: string; defaultOpen?: boolean; children: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void
+  header?: (toggle: () => void, open: boolean) => ReactNode
+}) {
+  const [localOpen, setOpen] = useState(defaultOpen)
+  const open = controlled ?? localOpen
+  const toggle = () => { setOpen(!open); onOpenChange?.(!open) }
   return (
-    <div data-subgroup={title}>
-      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen(!open)} aria-expanded={open} className="flex h-[24px] w-full items-center gap-1 text-left text-[11px] text-muted select-none hover:text-fg">
-        <ChevronDown size={12} className={cx('shrink-0 text-dim transition-transform duration-100', !open && '-rotate-90')} />
-        {title}
-      </button>
-      {open && <div className="pl-3">{children}</div>}
+    <div data-subgroup={title} data-disclosure={title}>
+      {header ? header(toggle, open) : <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={toggle} aria-expanded={open} className="prop-row h-[28px] w-full text-left text-[11.5px] text-muted select-none hover:text-fg">
+        <span className="prop-slot" />
+        <ChevronDown data-disclosure-arrow="" size={12} className={cx('mx-[1.5px] shrink-0 text-dim transition-transform duration-100', !open && '-rotate-90')} />
+        <span data-prop-label="" className="prop-label">{title}</span>
+      </button>}
+      {open && <div data-disclosure-content="" className="relative flow-root ml-[26px] border-l border-line pl-3">{children}</div>}
     </div>
   )
 }
@@ -120,19 +143,17 @@ export function Toggle({
   onChange,
   label,
   hint,
+  row,
 }: {
   checked: boolean
   onChange: (v: boolean) => void
   label: string
   hint?: string
+  row?: boolean
 }) {
-  return (
-    <label className="flex cursor-pointer items-start gap-3">
-      <span className="flex-1">
-        <span className="block text-[12.5px] text-fg/90">{label}</span>
-        {hint && <span className="block text-[11px] leading-snug text-dim">{hint}</span>}
-      </span>
-      <button
+  const id = useId()
+  const control = <button
+        id={row ? id : undefined}
         type="button"
         role="switch"
         aria-checked={checked}
@@ -149,6 +170,14 @@ export function Toggle({
           )}
         />
       </button>
+  if (row) return <div><FieldRow label={label} htmlFor={id}>{control}</FieldRow>{hint && <p className="ml-[39px] text-[11px] leading-snug text-dim">{hint}</p>}</div>
+  return (
+    <label className="flex cursor-pointer items-start gap-3">
+      <span className="flex-1">
+        <span className="block text-[12.5px] text-fg/90">{label}</span>
+        {hint && <span className="block text-[11px] leading-snug text-dim">{hint}</span>}
+      </span>
+      {control}
     </label>
   )
 }

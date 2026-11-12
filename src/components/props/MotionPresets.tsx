@@ -22,11 +22,12 @@ export function MotionPresets({ clip, effect }: { clip: Clip; effect: Effect }) 
     for (const [k, v] of Object.entries(target(i))) writeSelectedProp(clip.id, fxPath(effect.type, effect.id, k), v)
   }
   return (
-    <div className="mb-1 flex h-[26px] items-center pl-[19px]">
+    <div className="mb-1 flex h-[26px] min-w-0 items-center">
       <div className="flex min-w-0 flex-1 rounded-md bg-bg/60 p-0.5 ring-1 ring-line">
         {MOTION_PRESETS.map((p, i) => (
           <button
             key={p.label}
+            title={p.label}
             type="button"
             data-motion-preset={p.label}
             aria-pressed={current === i}
@@ -34,7 +35,7 @@ export function MotionPresets({ clip, effect }: { clip: Clip; effect: Effect }) 
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => pick(i)}
             className={cx(
-              'h-[20px] flex-auto rounded-[5px] px-1 text-[11px] whitespace-nowrap transition-colors disabled:opacity-40',
+              'h-[20px] min-w-0 flex-auto truncate rounded-[5px] px-0.5 text-[10px] transition-colors disabled:opacity-40',
               current === i ? 'bg-hover text-fg ring-1 ring-line-strong' : 'text-muted hover:text-fg',
             )}
           >
