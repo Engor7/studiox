@@ -245,6 +245,7 @@ const LIGHT_PATHS: Record<LightClip['lightType'], string[]> = {
 
 /** Свойство видно у этого слоя: у света — по его настройкам. */
 export function defVisible(d: PropDef, c: Clip) {
+  if (c.kind === 'shape' && d.path === 'radius') return !c.geom || c.geom.kind === 'rect'
   if (c.kind === 'light') {
     if (!LIGHT_PATHS[c.lightType].includes(d.path)) return false
     return d.path.startsWith('shadow') ? c.castShadow : true

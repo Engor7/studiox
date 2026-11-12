@@ -34,6 +34,7 @@ import { missingBitmap } from './missing'
 import { blurPlan } from './motionBlur'
 import { SpaceRenderer, type SpaceItem } from './Space'
 import { rasterText, measureText, scaleBucket, textParams, textSig } from './text'
+import { rasterShape } from './shape'
 import type { Scene, SceneVideo } from './types'
 
 /** Что показывает холст в этом кадре: нужно попаданию, рамкам и манипулятору. */
@@ -128,6 +129,22 @@ void main() {
     c = sc + c * (1.0 - sc.a);
   }
   o = c;
+}`
+
+const PATH_FS = /* glsl */ `
+precision highp float;
+precision highp sampler2D;
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform vec4 uFill, uStrokeColor;
+uniform bool uCover;
+out vec4 o;
+void main() {
+  vec2 mask = texture(uTex, vUv).rg;
+  if (uCover) { o = vec4(mask.g + mask.r * (1.0 - mask.g)); return; }
+  vec4 c = vec4(uFill.rgb * uFill.a, uFill.a) * mask.r;
+  vec4 s = vec4(uStrokeColor.rgb * uStrokeColor.a, uStrokeColor.a) * mask.g;
+  o = s + c * (1.0 - s.a);
 }`
 
 /**
@@ -242,6 +259,12 @@ interface ShapeRes {
   halfH: number
 }
 
+interface PathRes extends RawTex {
+  sig: string
+  halfW: number
+  halfH: number
+}
+
 interface CutoutRes {
   r: Renderer
   out: Target | null
@@ -282,6 +305,7 @@ export class FrameRenderer {
   private quadMat: THREE.RawShaderMaterial
   private outMat: THREE.RawShaderMaterial
   private shapeMat: THREE.RawShaderMaterial
+  private pathMat: THREE.RawShaderMaterial
   private blendMat: THREE.RawShaderMaterial
   private matteMat: THREE.RawShaderMaterial
   private backdropMat: THREE.RawShaderMaterial
@@ -294,6 +318,7 @@ export class FrameRenderer {
   private images = new Map<string, ImageRes>()
   private texts = new Map<string, TextRes>()
   private shapes = new Map<string, ShapeRes>()
+  private paths = new Map<string, PathRes>()
   private cutouts = new Map<string, CutoutRes>()
   private W = 0
   private H = 0
@@ -393,6 +418,9 @@ export class FrameRenderer {
       side: THREE.DoubleSide,
       blending: THREE.NoBlending,
     })
+    this.pathMat = this.shapeMat.clone()
+    this.pathMat.fragmentShader = PATH_FS
+    this.pathMat.uniforms = { uTex: { value: null }, uFill: { value: new THREE.Vector4() }, uStrokeColor: { value: new THREE.Vector4() }, uCover: { value: false } }
     this.blendMat = new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3,
       vertexShader: /* glsl */ `
@@ -752,8 +780,64 @@ export class FrameRenderer {
     return m.raw!
   }
 
-  /** Фигура: текстура перерисовывается при смене размера, скругления, цветов и корзины масштаба. */
+  /** Только сырой GL: следующий блок Three.js начинает с resetState. */
+  private preparePath(n: FrameNode, c: ShapeClip, sc: Scene, kx: number, ky: number) {
+    if (!c.geom || c.geom.kind === 'rect') return
+    const fps = sc.project.fps || 30
+    const [sw, sh] = vecAt(c, 'size', sc.time, fps) as Vec3
+    const w = Math.max(0, sw), h = Math.max(0, sh)
+    const stroke = Math.max(0, numAt(c, 'strokeWidth', sc.time, fps))
+    const b = Math.min(scaleBucket(Math.max(...this.axisScale(n, kx, ky))), 16380 / Math.max(1, w + stroke * 10, h + stroke * 10))
+    const sig = `${JSON.stringify(c.geom)}|${w}|${h}|${stroke}|${b}`
+    let r = this.paths.get(c.id)
+    if (!r || r.sig !== sig) {
+      const res = rasterShape(c.geom, w, h, stroke, b)
+      r ??= { ...this.newRaw(), sig: '', halfW: 0, halfH: 0 }
+      const gl = this.gl
+      gl.bindTexture(gl.TEXTURE_2D, r.raw)
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, res.width, res.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, res.data)
+      Object.assign(r, { sig, w: res.width, h: res.height, halfW: res.halfW, halfH: res.halfH })
+      this.paths.set(c.id, r)
+      this.stats.shapeRasters++
+    }
+  }
+
+  private shadePath(c: ShapeClip, sc: Scene): LayerDraw {
+    const r = this.paths.get(c.id)!
+    const fps = sc.project.fps || 30
+    const [w, h] = vecAt(c, 'size', sc.time, fps) as Vec3
+    const fill = colorAt(c, 'fill', sc.time, fps), stroke = colorAt(c, 'stroke', sc.time, fps)
+    const back = c.fxTarget === 'back'
+    const sig = `${r.sig}|${fill}|${stroke}|${back}`
+    let s = this.shapes.get(c.id)
+    if (!s || s.sig !== sig) {
+      const rt = s?.rt ?? new THREE.WebGLRenderTarget(r.w, r.h, { type: THREE.UnsignedByteType, depthBuffer: false, stencilBuffer: false, generateMipmaps: false, colorSpace: THREE.NoColorSpace })
+      if (rt.width !== r.w || rt.height !== r.h) rt.setSize(r.w, r.h)
+      const u = this.pathMat.uniforms
+      u.uTex.value = r.tex
+      ;(u.uFill.value as THREE.Vector4).fromArray(fill)
+      ;(u.uStrokeColor.value as THREE.Vector4).fromArray(stroke)
+      u.uCover.value = false
+      this.pass(this.pathMat, rt, this.camFull)
+      let cover = s?.cover
+      if (back && s?.coverSig !== r.sig) {
+        cover ??= rt.clone()
+        if (cover.width !== r.w || cover.height !== r.h) cover.setSize(r.w, r.h)
+        u.uCover.value = true
+        this.pass(this.pathMat, cover, this.camFull)
+      } else if (!back) { cover?.dispose(); cover = undefined }
+      s = { rt, cover, coverSig: back ? r.sig : undefined, sig, halfW: r.halfW, halfH: r.halfH }
+      this.shapes.set(c.id, s)
+    }
+    return { tex: s.rt.texture, cover: s.cover?.texture, x0: -r.halfW, y0: -r.halfH, x1: r.halfW, y1: r.halfH, opaque: false,
+      box: { x0: -Math.max(0, w) / 2, y0: -Math.max(0, h) / 2, x1: Math.max(0, w) / 2, y1: Math.max(0, h) / 2 }, key: sig }
+  }
+
+  /** Прежний SDF прямоугольника сохранён без изменения. */
   private prepareShape(n: FrameNode, c: ShapeClip, sc: Scene, kx: number, ky: number): LayerDraw {
+    if (c.geom && c.geom.kind !== 'rect') return this.shadePath(c, sc)
     const fps = sc.project.fps || 30
     const size = vecAt(c, 'size', sc.time, fps) as Vec3
     const w = Math.max(0, size[0])
@@ -932,6 +1016,7 @@ export class FrameRenderer {
         else if (n.clip.kind === 'video') draws.set(n, this.prepareVideo(n, n.clip, sc, kx, ky))
         else if (n.clip.kind === 'image') draws.set(n, this.prepareImage(n, n.clip.assetId, sc, kx, ky))
         else if (n.clip.kind === 'text') draws.set(n, this.prepareText(n, n.clip, sc, kx, ky))
+        else if (n.clip.kind === 'shape') this.preparePath(n, n.clip, sc, kx, ky)
       }
     }
     walkRaw(tree)
@@ -1225,6 +1310,13 @@ export class FrameRenderer {
         this.shapes.delete(id)
       }
     }
+    for (const [id, r] of this.paths) {
+      const c = sc.clips.find((c) => c.id === id)
+      if (!c || c.kind !== 'shape' || !c.geom || c.geom.kind === 'rect') {
+        gl.deleteTexture(r.raw)
+        this.paths.delete(id)
+      }
+    }
     for (const [id, m] of this.cutouts) {
       const c = sc.clips.find((x) => x.id === id)
       if (!c || !canCut(c) || !c.cutout?.applied) {
@@ -1254,6 +1346,7 @@ export class FrameRenderer {
     for (const v of this.videos.values()) gl.deleteTexture(v.raw)
     for (const t of this.texts.values()) gl.deleteTexture(t.raw)
     for (const im of this.images.values()) gl.deleteTexture(im.raw)
+    for (const r of this.paths.values()) gl.deleteTexture(r.raw)
     for (const s of this.shapes.values()) {
       s.rt.dispose()
       s.cover?.dispose()
@@ -1268,6 +1361,7 @@ export class FrameRenderer {
     this.quadMat.dispose()
     this.outMat.dispose()
     this.shapeMat.dispose()
+    this.pathMat.dispose()
     this.blendMat.dispose()
     this.matteMat.dispose()
     this.backdropMat.dispose()

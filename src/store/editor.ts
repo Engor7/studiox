@@ -136,6 +136,11 @@ interface EditorState {
   gizmoSpace: 'local' | 'world'
   /** Сетка пола и значок осей */
   showGuides: boolean
+  libraryOpen: boolean
+  libraryWidth: number
+  libraryTab: 'shapes' | 'sounds'
+  shapeFavorites: string[]
+  shapeRecent: string[]
   /** Масштаб и сдвиг холста в виде «Камера»: только редактор, в историю и экспорт не попадает */
   stageView: StageView
   /** Масштаб вписанного кадра, экранные пиксели на пиксель проекта: его знает холст, показывает панель вида */
@@ -246,6 +251,11 @@ export const useEditor = create<EditorState>()(
       previewQuality: 1,
       gizmoSpace: 'local',
       showGuides: true,
+      libraryOpen: false,
+      libraryWidth: 248,
+      libraryTab: 'shapes',
+      shapeFavorites: [],
+      shapeRecent: [],
       stageView: { scale: null, ox: 0, oy: 0 },
       stageFit: 0,
       stageHand: false,
@@ -369,7 +379,8 @@ export const useEditor = create<EditorState>()(
         const { shutterAngle: _a, shutterPhase: _b, ...project } = p.project as Project & { shutterPhase?: number }
         return { ...p, project: project as Project }
       },
-      partialize: (s) => ({ matting: s.matting, tracker: s.tracker, labelWidth: s.labelWidth, easePresets: s.easePresets }),
+      partialize: (s) => ({ matting: s.matting, tracker: s.tracker, labelWidth: s.labelWidth, easePresets: s.easePresets,
+        libraryOpen: s.libraryOpen, libraryWidth: s.libraryWidth, libraryTab: s.libraryTab, shapeFavorites: s.shapeFavorites, shapeRecent: s.shapeRecent }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<EditorState> & { modelId?: ModelId }
         const matting = p.matting ?? p.modelId
@@ -380,6 +391,11 @@ export const useEditor = create<EditorState>()(
           project: { ...current.project, ...p.project },
           labelWidth: typeof p.labelWidth === 'number' ? Math.min(LABEL_W_MAX, Math.max(LABEL_W_MIN, p.labelWidth)) : current.labelWidth,
           easePresets: Array.isArray(p.easePresets) ? p.easePresets : current.easePresets,
+          libraryOpen: p.libraryOpen === true,
+          libraryWidth: typeof p.libraryWidth === 'number' ? Math.max(200, Math.min(360, p.libraryWidth)) : current.libraryWidth,
+          libraryTab: p.libraryTab === 'sounds' ? 'sounds' : 'shapes',
+          shapeFavorites: Array.isArray(p.shapeFavorites) ? p.shapeFavorites.filter((v) => typeof v === 'string') : [],
+          shapeRecent: Array.isArray(p.shapeRecent) ? p.shapeRecent.filter((v) => typeof v === 'string').slice(0, 30) : [],
         }
       },
     },

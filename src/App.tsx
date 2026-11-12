@@ -15,6 +15,7 @@ import { zoomFit, zoomStep } from './lib/timelineView'
 import { projectDuration } from './lib/project'
 import { openProject, saveProject, saveProjectAs } from './lib/persist/fileMenu'
 import { Stage } from './components/Stage'
+import { LibraryPanel } from './components/library/LibraryPanel'
 import { Timeline } from './components/timeline/Timeline'
 import { Inspector } from './components/Inspector'
 import { ViewPanel } from './components/stage/ViewPanel'
@@ -395,7 +396,12 @@ export default function App() {
           className="flex min-w-0 flex-1 flex-col overflow-hidden bg-stage p-4"
           onPointerDown={(e) => e.target === e.currentTarget && useEditor.getState().select(null)}
         >
-          <Stage onPickMedia={pick} />
+          <div className="-mx-4 -mt-4 flex min-h-0 flex-1">
+            <LibraryPanel />
+            <div className="flex min-w-0 flex-1 flex-col px-4 pt-4">
+              <Stage onPickMedia={pick} />
+            </div>
+          </div>
           <Timeline onPickMedia={pick} />
         </main>
         <aside className="flex w-[340px] shrink-0 flex-col border-l border-line bg-panel">

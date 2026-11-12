@@ -186,6 +186,12 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   if (hasAsset(kind) && typeof raw.assetId !== 'string') return null
   const base = clipDefaults(kind)
   const clip = { ...base, ...raw, material: { ...base.material, ...(isObj(raw.material) ? raw.material : null) } } as Clip
+  if (clip.kind === 'shape') {
+    const g = clip.geom
+    clip.geom = isObj(g) && g.kind === 'ellipse' ? { kind: 'ellipse' }
+      : isObj(g) && g.kind === 'path' && typeof g.id === 'string' && typeof g.d === 'string' && Array.isArray(g.vb) && g.vb.length === 4 && g.vb.every(Number.isFinite) && g.vb[2] > 0 && g.vb[3] > 0
+        ? { kind: 'path', id: g.id, d: g.d, vb: [...g.vb] } : { kind: 'rect' }
+  }
   for (const edge of ['enter', 'exit'] as const) {
     const a = clip[edge]
     if (!canAnimate(clip) || !isObj(a) || !isObj(a.from)) { clip[edge] = null; continue }

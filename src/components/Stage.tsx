@@ -1,4 +1,5 @@
 import { previewAnimation } from '../lib/animationPreview'
+import { addLibraryShape, SHAPE_DRAG } from '../lib/shapeLibrary'
 import { useEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
 import { Film, Upload } from 'lucide-react'
 import { FrameRenderer, type ViewInfo } from '../render/FrameRenderer'
@@ -834,6 +835,18 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     <div
       ref={wrapRef}
       data-stage-window=""
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes(SHAPE_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' }
+      }}
+      onDrop={(e) => {
+        const id = e.dataTransfer.getData(SHAPE_DRAG)
+        if (!id || !viewInfo) return
+        e.preventDefault()
+        e.stopPropagation()
+        const { x, y } = toProject(e)
+        const p = rayPlane(rayAt(viewInfo.pose, x, y, size), [0, 0, 0], [0, 0, 1])
+        if (p) void addLibraryShape(id, p)
+      }}
       // Окно — до краёв основной области: увеличенный кадр занимает всё и обрезается здесь, панели не перекрывает
       className="relative isolate -mx-4 -mt-4 -mb-3 min-h-0 flex-1 overflow-hidden"
       // Клик мимо холста — снять выделение

@@ -326,9 +326,12 @@ export interface TextClip extends ClipCommon {
   uppercase: boolean
 }
 
-/** Фигура: прямоугольник со скруглением углов, заливка и обводка. Размер, скругление и цвета — свойства с ключами. */
+export type ShapeGeom = { kind: 'rect' } | { kind: 'ellipse' } | { kind: 'path'; id: string; d: string; vb: [number, number, number, number] }
+
+/** Контур хранится в документе: библиотека не нужна для повторного открытия проекта. */
 export interface ShapeClip extends ClipCommon {
   kind: 'shape'
+  geom: ShapeGeom
 }
 
 /**

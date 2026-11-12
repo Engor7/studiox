@@ -5,6 +5,7 @@
 **Читать перед началом:** `FrameRenderer.prepareShape`, `prepareText`, `render/text.ts`, `lib/props.ts`, `components/Inspector.tsx` (TextFields, PropList), `components/props/PropControls.tsx`, `components/timeline/LabelRow.tsx` (какие строки показываются), этап 11 и этап 10 в коде.
 
 **Известно с прошлых этапов**
+- Этап 11: `render/shape.ts` уже растрирует ellipse/path в R=заливка, G=обводка (A=255); `preparePath` грузит в walkRaw, `shadePath` красит через PATH_FS после resetState. Карты paths/shapes принадлежат FrameRenderer. SDF rect остаётся отдельным прежним путём. Цвета и их альфа в сигнатуру покрытия не входят; `stats.shapeRasters` считает только новые растры.
 - Флаг редкого свойства уже есть: `PropDef.rare` (этап 04, обрезка), он и показывает строку таймлайна только при ключах. Новый `extra` не заводить, в тексте ниже под `extra` понимается `rare`.
 - Процент непрозрачности цвета уже стоит рядом с образцом (`PropDef.alpha`, этап 06e). В строках «Заливка» и «Обводка» оставить его.
 - `LayerDraw.cover` (этап 06e): силуэт для эффектов на фон. При разделении покрытия и цвета `cover` — это покрытие R и G. Градиентная заливка и эффекты на фон должны работать вместе: добавить в проверку.
