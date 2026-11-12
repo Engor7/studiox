@@ -15,7 +15,6 @@ import { zoomFit, zoomStep } from './lib/timelineView'
 import { projectDuration } from './lib/project'
 import { openProject, saveProject, saveProjectAs } from './lib/persist/fileMenu'
 import { Stage } from './components/Stage'
-import { ShapesButton } from './components/library/LibraryPanel'
 import { Timeline } from './components/timeline/Timeline'
 import { Inspector } from './components/Inspector'
 import { ViewPanel } from './components/stage/ViewPanel'
@@ -375,7 +374,6 @@ export default function App() {
         {importError && <span className="truncate text-[12px] text-accent">{importError}</span>}
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <ViewPanel />
-          <ShapesButton />
           <Button variant="ghost" onClick={pick}>
             <Plus size={14} /> Медиа
           </Button>

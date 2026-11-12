@@ -2,6 +2,7 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Brackets, ChartSpline, ChevronsLeftRight, Contrast, Copy, FolderPlus, FoldHorizontal, Lightbulb, Link2, Magnet, MousePointer2, Pause, Play, Plus, Redo2, Repeat2, Scissors, Square, SquareSplitHorizontal, StepBack, StepForward, Trash2, Type, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { addLibraryShape } from '../../lib/shapeLibrary'
+import { ShapesButton } from '../library/LibraryPanel'
 import { notify, useEditor } from '../../store/editor'
 import * as cuts from '../../lib/cuts'
 import { redo, undo } from '../../lib/history'
@@ -54,7 +55,7 @@ export function Toolbar({
     return () => clearTimeout(id)
   }, [notice])
   return (
-    <div className="relative flex shrink-0 items-center gap-2 border-b border-line px-3 py-2">
+    <div className="relative flex shrink-0 items-center gap-2 border-b border-line px-3 py-2 max-[1280px]:flex-wrap max-[1280px]:gap-y-1">
       <div className="flex items-center gap-1">
         <IconBtn title="Кадр назад (←)" onClick={() => playback.step(-1)}>
           <StepBack size={15} />
@@ -108,7 +109,7 @@ export function Toolbar({
         </div>
       )}
 
-      <div className="ml-auto flex min-w-0 items-center gap-1">
+      <div className="ml-auto flex min-w-0 items-center gap-1 max-[1280px]:max-w-full max-[1280px]:flex-wrap">
         <IconBtn title={motionBlur ? 'Размытие в движении включено во всём проекте: выключить' : 'Размытие в движении выключено во всём проекте: включить'} active={motionBlur} onClick={() => useEditor.getState().setProject({ motionBlur: !motionBlur })}>
           <MotionBlurIcon size={15} />
         </IconBtn>
@@ -130,12 +131,12 @@ export function Toolbar({
         <AddBtn onClick={() => useEditor.getState().addText()} title="Текст — новым слоем над выбранным">
           <Type size={13} /> Текст
         </AddBtn>
-        <AddBtn
-          onClick={() => void addLibraryShape('rect')}
-          title="Фигура — прямоугольник со скруглением, заливка и обводка"
-        >
-          <Square size={13} />
-        </AddBtn>
+        <div data-shape-tools="" className="flex shrink-0 items-center gap-0.5">
+          <AddBtn onClick={() => void addLibraryShape('rect')} title="Фигура — прямоугольник со скруглением, заливка и обводка">
+            <Square size={13} />
+          </AddBtn>
+          <ShapesButton />
+        </div>
         <AddBtn onClick={addEmptyLayer} title="Папка — перетащи в неё слои. Сгруппировать выделенное — ⌘G">
           <FolderPlus size={13} /> Папка
         </AddBtn>
