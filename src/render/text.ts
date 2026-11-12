@@ -4,6 +4,7 @@ import { colorAt, numAt } from '../lib/anim'
 import { colorToCss } from '../lib/props'
 import { fontSpec } from '../lib/text'
 import type { TextClip } from '../lib/types'
+import { strokeDash } from './shape'
 
 export interface TextParams {
   px: number
@@ -12,6 +13,8 @@ export interface TextParams {
   lineK: number
   fill: string
   stroke: string
+  coverage?: boolean
+  dash?: { length: number; start: number; end: number; offset: number }
 }
 
 export function textParams(l: TextClip, t: number, fps: number): TextParams {
@@ -27,7 +30,7 @@ export function textParams(l: TextClip, t: number, fps: number): TextParams {
 
 /** Отпечаток растра: совпал — перерисовывать незачем. */
 export const textSig = (l: TextClip, p: TextParams, bucket: number) =>
-  `${l.text}|${l.uppercase}|${l.align}|${fontSpec(l, 1)}|${p.px}|${p.spacing}|${p.strokeW}|${p.lineK}|${p.fill}|${p.stroke}|${bucket}`
+  `${l.text}|${l.uppercase}|${l.align}|${fontSpec(l, 1)}|${p.px}|${p.spacing}|${p.strokeW}|${p.lineK}|${p.fill}|${p.stroke}|${bucket}${p.coverage ? `|coverage|${JSON.stringify(p.dash)}` : ''}`
 
 export interface TextRaster {
   canvas: OffscreenCanvas
@@ -94,9 +97,11 @@ export function rasterText(l: TextClip, p: TextParams, bucket: number): TextRast
     ctx.letterSpacing = `${spacing}px`
     ctx.textBaseline = 'middle'
     ctx.textAlign = l.align
+    if (p.coverage) ctx.globalCompositeOperation = 'lighter'
+    if (p.dash) strokeDash(ctx, p.dash.length * b, p.dash)
     lines.forEach((s, i) => {
       const y = -bh / 2 + lineH * (i + 0.5)
-      if (strokeW > 0) {
+      if (strokeW > 0 && (!p.dash || p.dash.end > p.dash.start)) {
         ctx.lineJoin = 'round'
         ctx.miterLimit = 2
         ctx.lineWidth = strokeW * 2
@@ -109,6 +114,35 @@ export function rasterText(l: TextClip, p: TextParams, bucket: number): TextRast
     return { canvas: shared, halfW: halfW / b, halfH: halfH / b, boxW: (bw + strokeW * 2) / b, boxH: (bh + strokeW * 2) / b }
   }
   return null
+}
+
+const contourLengths = new Map<string, number>()
+/** Canvas не отдаёт контуры шрифта. Префикс пунктира измеряет самый длинный контур без разбора файла шрифта. */
+export function textContourLength(l: TextClip, p: TextParams) {
+  const key = `${textSig(l, { ...p, fill: '', stroke: '', coverage: false, dash: undefined, strokeW: 0 }, 1)}|${document.fonts.check(fontSpec(l, p.px), l.text)}`
+  const hit = contourLengths.get(key)
+  if (hit !== undefined) return hit
+  const k = Math.min(1, 128 / p.px)
+  const probe: TextParams = { ...p, px: p.px * k, spacing: p.spacing * k, strokeW: 0.5, fill: 'transparent', stroke: '#fff', coverage: false, dash: undefined }
+  const full = rasterText(l, probe, 1)
+  if (!full) return 1
+  let lo = 0, hi = (full.boxW + probe.px * 2) * 4
+  // Даже длинный dash иначе сглаживает шов замкнутой буквы. Сравниваем два dash, а не dash с цельным контуром.
+  const reference = rasterText(l, { ...probe, dash: { length: 1e7, start: 0, end: hi / 1e7, offset: 0 } }, 1)!
+  const data = reference.canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, reference.canvas.width, reference.canvas.height).data
+  // 18 делений дают точность лучше 0,1 единицы даже у очень длинной строки.
+  for (let i = 0; i < 18; i++) {
+    const mid = (lo + hi) / 2
+    const r = rasterText(l, { ...probe, dash: { length: 1e7, start: 0, end: mid / 1e7, offset: 0 } }, 1)!
+    const test = r.canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, r.canvas.width, r.canvas.height).data
+    let equal = true
+    for (let j = 3; j < data.length; j += 4) if (data[j] !== test[j]) { equal = false; break }
+    if (equal) hi = mid
+    else lo = mid
+  }
+  if (contourLengths.size >= 32) contourLengths.delete(contourLengths.keys().next().value!)
+  contourLengths.set(key, hi / k)
+  return hi / k
 }
 
 let measureCtx: OffscreenCanvasRenderingContext2D | null = null

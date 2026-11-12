@@ -2,6 +2,7 @@
 /// Новое свойство — одна запись здесь.
 import { behaviorParam, bhPath } from './behaviorDefs'
 import { isDynamic } from './behaviors'
+import { paintOf, paintPath, type PaintClip } from './paint'
 import { effectDef } from '../render/effects'
 import { VIGNETTE_SHAPE } from '../render/effects/vignette'
 import type { EffectParam, FxValues } from '../render/effects/types'
@@ -69,9 +70,16 @@ const CROP: PropDef[] = [cropDef('cropTop', 'Обрезка сверху'), crop
 
 const VOLUME: PropDef = { path: 'volume', label: 'Громкость', section: 'Звук', type: 'percent', min: 0, max: 2, step: 0.005, digits: 0, def: 1 }
 
+const trimDefs = (section: SectionName): PropDef[] => [
+  { path: 'strokeStart', label: 'Начало обводки', section, type: 'percent', min: 0, max: 1, step: 0.005, digits: 1, def: 0, rare: true },
+  { path: 'strokeEnd', label: 'Конец обводки', section, type: 'percent', min: 0, max: 1, step: 0.005, digits: 1, def: 1, rare: true },
+  { path: 'strokeOffset', label: 'Сдвиг обводки', section, type: 'percent', step: 0.005, digits: 1, def: 0, rare: true },
+]
+
 const TEXT: PropDef[] = [
+  ...trimDefs('Текст'),
   { path: 'fontSize', label: 'Размер', section: 'Текст', type: 'number', min: 1, max: 4000, step: 1, digits: 1, def: 220 },
-  { path: 'textColor', label: 'Цвет', section: 'Текст', type: 'color', alpha: true, def: [1, 1, 1, 1] },
+  { path: 'textColor', label: 'Заливка', section: 'Текст', type: 'color', alpha: true, def: [1, 1, 1, 1] },
   { path: 'letterSpacing', label: 'Межбуквенный', section: 'Текст', type: 'number', min: -500, max: 2000, step: 0.5, digits: 1, def: 0 },
   { path: 'lineHeight', label: 'Межстрочный', section: 'Текст', type: 'number', min: 0.1, max: 8, step: 0.01, digits: 2, def: 0.95 },
   { path: 'strokeWidth', label: 'Обводка', section: 'Текст', type: 'number', min: 0, max: 500, step: 0.5, digits: 1, def: 0 },
@@ -79,6 +87,7 @@ const TEXT: PropDef[] = [
 ]
 
 const SHAPE: PropDef[] = [
+  ...trimDefs('Фигура'),
   { path: 'size', label: 'Размер', section: 'Фигура', type: 'vec3', dims: 2, letters: 'ШВ', min: 0, step: 1, digits: 1, def: [540, 320, 0] },
   { path: 'radius', label: 'Скругление', section: 'Фигура', type: 'number', min: 0, step: 1, digits: 1, def: 32 },
   { path: 'fill', label: 'Заливка', section: 'Фигура', type: 'color', alpha: true, def: [1, 1, 1, 1] },
@@ -116,6 +125,28 @@ const DEFS: Record<Clip['kind'], PropDef[]> = {
 export const SECTIONS_OPEN: Record<SectionName, boolean> = { Текст: false, Фигура: true, Свет: true, Наложение: true, Трансформ: true, Маски: true, Эффекты: true, Звук: true }
 
 export const defsOfKind = (kind: Clip['kind']) => DEFS[kind]
+
+function paintDef(path: string, kind?: Clip['kind']): PropDef | undefined {
+  const m = /^paint:(fill|stroke)(?::([\w-]+))?\.(color|pos|angle|center|scale)$/.exec(path)
+  if (!m || (!!m[2] !== ['color', 'pos'].includes(m[3]))) return
+  const section = kind === 'text' ? 'Текст' : 'Фигура', label = m[1] === 'fill' ? 'Заливка' : 'Обводка'
+  const fields: Record<string, Partial<PropDef>> = {
+    color: { label: `${label} · Цвет точки`, type: 'color', alpha: true, def: [1, 1, 1, 1] },
+    pos: { label: `${label} · Позиция точки`, type: 'percent', min: 0, max: 1, def: 0 },
+    angle: { label: `${label} · Угол`, type: 'angle', step: 0.5, def: 0 },
+    center: { label: `${label} · Центр`, type: 'vec3', dims: 2, mul: 100, unit: '%', step: 0.005, def: [0.5, 0.5, 0] },
+    scale: { label: `${label} · Масштаб`, type: 'percent', min: 0.001, step: 0.005, def: 1 },
+  }
+  return { path, section, rare: true, step: 0.005, digits: 1, ...fields[m[3]] } as PropDef
+}
+
+export function paintDefs(c: PaintClip): PropDef[] {
+  return (['fill', 'stroke'] as const).flatMap(side => {
+    const p = paintOf(c, side)
+    return p?.stops.length ? [...['angle', 'center', 'scale'].map(k => paintDef(paintPath(side, k), c.kind)!),
+      ...p.stops.flatMap(s => ['color', 'pos'].map(k => paintDef(paintPath(side, k, s.id), c.kind)!))] : []
+  })
+}
 
 // ---------------- параметры эффектов ----------------
 
@@ -219,6 +250,7 @@ export const propTitle = (d: PropDef) => (d.path.startsWith('bh:') ? `${behavior
 
 /** Описание свойства. У разных типов слоёв одно и то же свойство описано одинаково. */
 export function propDef(path: string, kind?: Clip['kind']): PropDef | undefined {
+  if (path.startsWith('paint:')) return paintDef(path, kind)
   if (path.startsWith('bh:')) {
     const p = behaviorParam(path)
     return p ? { ...p, path, section: 'Трансформ', rare: true, digits: 2 } : undefined
@@ -263,7 +295,7 @@ export const isObject = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light' &&
 export const hasImage = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light' && c.kind !== 'null'
 
 /** Свойства, которые есть у этого слоя (в порядке показа). */
-const baseClipDefs = (c: Clip) => [...DEFS[c.kind].filter((d) => defVisible(d, c)), ...allMasks(c).flatMap(maskDefs), ...c.effects.flatMap((e) => effectDefs(e.type, e.id).filter((d) => !linkedFxShape(c, d.path)))]
+const baseClipDefs = (c: Clip) => [...DEFS[c.kind].filter((d) => defVisible(d, c)), ...(c.kind === 'text' || c.kind === 'shape' ? paintDefs(c) : []), ...allMasks(c).flatMap(maskDefs), ...c.effects.flatMap((e) => effectDefs(e.type, e.id).filter((d) => !linkedFxShape(c, d.path)))]
 
 export const clipDefs = (c: Clip): PropDef[] => {
   const defs = baseClipDefs(c)

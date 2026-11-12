@@ -12,8 +12,9 @@ import { lut } from './lut'
 import { noise } from './noise'
 import { pixels } from './pixels'
 import { radialBlur } from './radialBlur'
+import { outline } from './outline'
 import type { EffectDef } from './types'
 
-export const EFFECTS: EffectDef[] = [gaussBlur, radialBlur, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, film, ascii, dropShadow]
+export const EFFECTS: EffectDef[] = [gaussBlur, radialBlur, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, film, ascii, dropShadow, outline]
 
 export const effectDef = (type: string) => EFFECTS.find((e) => e.type === type)

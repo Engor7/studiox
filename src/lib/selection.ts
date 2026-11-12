@@ -3,6 +3,7 @@ import { useEditor } from '../store/editor'
 import { visibleKeys } from './anim'
 import { linkedFxShape, propDef } from './props'
 import { effectiveLocked } from './tree'
+import { paintOf, paintPath, solidPath } from './paint'
 import type { Clip, Effect, LayerMask } from './types'
 
 export function selectedClips(id: string): Clip[] {
@@ -32,7 +33,19 @@ export function matchingPropPath(source: Clip, target: Clip, path: string): stri
   const d = propDef(path, source.kind)
   if (!d) return
   let next = path
-  if (d?.fx) {
+  if ((source.kind === 'shape' || source.kind === 'text') && (target.kind === 'shape' || target.kind === 'text') && ['fill', 'stroke', 'textColor', 'strokeColor'].includes(path)) {
+    next = solidPath(target, path === 'fill' || path === 'textColor' ? 'fill' : 'stroke')
+  } else if (path.startsWith('paint:')) {
+    if ((source.kind !== 'shape' && source.kind !== 'text') || (target.kind !== 'shape' && target.kind !== 'text')) return
+    const m = /^paint:(fill|stroke)(?::([^:.]+))?\.(.+)$/.exec(path)
+    if (!m) return
+    if (m[2]) {
+      const side = m[1] as 'fill' | 'stroke', i = paintOf(source, side).stops.findIndex(s => s.id === m[2])
+      const stop = paintOf(target, side).stops[i]
+      if (!stop) return
+      next = paintPath(side, m[3], stop.id)
+    }
+  } else if (d?.fx) {
     const e = matchingEffect(source, target, d.fx.id)
     if (!e) return
     next = `fx:${e.type}:${e.id}.${path.slice(path.indexOf('.') + 1)}`

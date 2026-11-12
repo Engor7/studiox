@@ -33,8 +33,10 @@ import { BLEND_GLSL } from './blendGlsl'
 import { missingBitmap } from './missing'
 import { blurPlan } from './motionBlur'
 import { SpaceRenderer, type SpaceItem } from './Space'
-import { rasterText, measureText, scaleBucket, textParams, textSig } from './text'
+import { rasterText, measureText, scaleBucket, textParams, textSig, textContourLength } from './text'
 import { rasterShape } from './shape'
+import { painted, strokeTrim, trimmed, type PaintClip } from '../lib/paint'
+import { PAINT_GLSL, paintUniforms, setPaintUniforms } from './paint'
 import type { Scene, SceneVideo } from './types'
 
 /** Что показывает холст в этом кадре: нужно попаданию, рамкам и манипулятору. */
@@ -147,6 +149,23 @@ void main() {
   o = s + c * (1.0 - s.a);
 }`
 
+const PAINT_FS = /* glsl */ `
+precision highp float;
+precision highp sampler2D;
+in vec2 vUv;
+uniform sampler2D uTex;
+out vec4 o;
+${PAINT_GLSL}
+void main() { o = paintCoverage(texture(uTex, vUv).rg, vUv); }`
+
+const PAINT_SHAPE_FS = SHAPE_FS.slice(0, SHAPE_FS.indexOf('void main()')) + PAINT_GLSL + /* glsl */ `
+void main() {
+  vec2 p = (vUv - 0.5) * uTexSize;
+  float d = sdRoundBox(p, uHalf, uRadius);
+  vec2 mask = vec2(clamp(0.5 - d, 0.0, 1.0), uStroke > 0.0 ? clamp(0.5 - (abs(d) - uStroke * 0.5), 0.0, 1.0) : 0.0);
+  o = paintCoverage(mask, vUv);
+}`
+
 /**
  * Слой поверх кадра с доступом к фону, формула W3C: Cs' = (1−αb)·Cs + αb·B(Cb, Cs), дальше обычное «поверх».
  * Значения как в кадре, без перевода в линейное пространство: так считает Photoshop.
@@ -251,6 +270,7 @@ interface TextRes extends RawTex {
 }
 
 interface ShapeRes {
+  rasterSig?: string
   rt: THREE.WebGLRenderTarget
   cover?: THREE.WebGLRenderTarget
   coverSig?: string
@@ -306,6 +326,8 @@ export class FrameRenderer {
   private outMat: THREE.RawShaderMaterial
   private shapeMat: THREE.RawShaderMaterial
   private pathMat: THREE.RawShaderMaterial
+  private paintMat: THREE.RawShaderMaterial
+  private paintShapeMat: THREE.RawShaderMaterial
   private blendMat: THREE.RawShaderMaterial
   private matteMat: THREE.RawShaderMaterial
   private backdropMat: THREE.RawShaderMaterial
@@ -421,6 +443,12 @@ export class FrameRenderer {
     this.pathMat = this.shapeMat.clone()
     this.pathMat.fragmentShader = PATH_FS
     this.pathMat.uniforms = { uTex: { value: null }, uFill: { value: new THREE.Vector4() }, uStrokeColor: { value: new THREE.Vector4() }, uCover: { value: false } }
+    this.paintMat = this.shapeMat.clone()
+    this.paintMat.fragmentShader = PAINT_FS
+    this.paintMat.uniforms = { ...paintUniforms(), uTex: { value: null } }
+    this.paintShapeMat = this.shapeMat.clone()
+    this.paintShapeMat.fragmentShader = PAINT_SHAPE_FS
+    Object.assign(this.paintShapeMat.uniforms, paintUniforms())
     this.blendMat = new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3,
       vertexShader: /* glsl */ `
@@ -681,6 +709,13 @@ export class FrameRenderer {
   private prepareText(n: FrameNode, c: TextClip, sc: Scene, kx: number, ky: number): LayerDraw | null {
     const fps = sc.project.fps || 30
     const p = textParams(c, sc.time, fps)
+    const trim = strokeTrim(c, sc.time, fps)
+    if (painted(c) || trimmed(trim)) {
+      p.coverage = true
+      p.fill = '#ff0000'
+      p.stroke = '#00ff00'
+      if (c.strokeDir !== 'x' && trimmed(trim)) p.dash = { ...trim, length: textContourLength(c, p) }
+    }
     const scr = Math.max(...this.axisScale(n, kx, ky))
     const bucket = scaleBucket(scr)
     const animation = textAnimationAt(c, sc.time, fps)
@@ -782,16 +817,19 @@ export class FrameRenderer {
 
   /** Только сырой GL: следующий блок Three.js начинает с resetState. */
   private preparePath(n: FrameNode, c: ShapeClip, sc: Scene, kx: number, ky: number) {
-    if (!c.geom || c.geom.kind === 'rect') return
     const fps = sc.project.fps || 30
+    const trim = strokeTrim(c, sc.time, fps)
+    const dash = c.strokeDir !== 'x' && trimmed(trim)
+    if ((!c.geom || c.geom.kind === 'rect') && !dash) return
     const [sw, sh] = vecAt(c, 'size', sc.time, fps) as Vec3
     const w = Math.max(0, sw), h = Math.max(0, sh)
     const stroke = Math.max(0, numAt(c, 'strokeWidth', sc.time, fps))
     const b = Math.min(scaleBucket(Math.max(...this.axisScale(n, kx, ky))), 16380 / Math.max(1, w + stroke * 10, h + stroke * 10))
-    const sig = `${JSON.stringify(c.geom)}|${w}|${h}|${stroke}|${b}`
+    const radius = c.geom.kind === 'rect' ? Math.max(0, Math.min(numAt(c, 'radius', sc.time, fps), w / 2, h / 2)) : 0
+    const sig = `${JSON.stringify(c.geom)}|${w}|${h}|${stroke}|${b}${dash ? `|${radius}|${JSON.stringify(trim)}` : ''}`
     let r = this.paths.get(c.id)
     if (!r || r.sig !== sig) {
-      const res = rasterShape(c.geom, w, h, stroke, b)
+      const res = rasterShape(c.geom, w, h, stroke, b, radius, dash ? trim : undefined)
       r ??= { ...this.newRaw(), sig: '', halfW: 0, halfH: 0 }
       const gl = this.gl
       gl.bindTexture(gl.TEXTURE_2D, r.raw)
@@ -808,11 +846,15 @@ export class FrameRenderer {
     const r = this.paths.get(c.id)!
     const fps = sc.project.fps || 30
     const [w, h] = vecAt(c, 'size', sc.time, fps) as Vec3
+    if (painted(c) || trimmed(strokeTrim(c, sc.time, fps))) {
+      return this.shadePaint(c, sc, r, [w, h])
+    }
     const fill = colorAt(c, 'fill', sc.time, fps), stroke = colorAt(c, 'stroke', sc.time, fps)
     const back = c.fxTarget === 'back'
     const sig = `${r.sig}|${fill}|${stroke}|${back}`
     let s = this.shapes.get(c.id)
     if (!s || s.sig !== sig) {
+      if (s && s.rt.texture.type !== THREE.UnsignedByteType) { s.rt.dispose(); s.cover?.dispose(); s = undefined }
       const rt = s?.rt ?? new THREE.WebGLRenderTarget(r.w, r.h, { type: THREE.UnsignedByteType, depthBuffer: false, stencilBuffer: false, generateMipmaps: false, colorSpace: THREE.NoColorSpace })
       if (rt.width !== r.w || rt.height !== r.h) rt.setSize(r.w, r.h)
       const u = this.pathMat.uniforms
@@ -835,10 +877,37 @@ export class FrameRenderer {
       box: { x0: -Math.max(0, w) / 2, y0: -Math.max(0, h) / 2, x1: Math.max(0, w) / 2, y1: Math.max(0, h) / 2 }, key: sig }
   }
 
+  private shadePaint(c: PaintClip, sc: Scene, r: TextRes | PathRes, box: number[]): LayerDraw {
+    const u = this.paintMat.uniforms
+    u.uTex.value = r.tex
+    const state = setPaintUniforms(u, c, sc.time, sc.project.fps || 30, [r.halfW * 2, r.halfH * 2], box)
+    const back = c.fxTarget === 'back', sig = `${r.sig}|paint|${state}|${back}`
+    let s = this.shapes.get(c.id)
+    if (!s || s.sig !== sig) {
+      if (s && s.rt.texture.type !== THREE.HalfFloatType) { s.rt.dispose(); s.cover?.dispose(); s = undefined }
+      const rt = s?.rt ?? new THREE.WebGLRenderTarget(r.w, r.h, { type: THREE.HalfFloatType, depthBuffer: false, stencilBuffer: false, generateMipmaps: false, colorSpace: THREE.NoColorSpace })
+      if (rt.width !== r.w || rt.height !== r.h) rt.setSize(r.w, r.h)
+      this.pass(this.paintMat, rt, this.camFull)
+      let cover = s?.cover
+      const coverSig = `${r.sig}|${c.fillPaint.on}|${c.strokePaint.on}|${c.strokeDir}|${JSON.stringify(strokeTrim(c, sc.time, sc.project.fps || 30))}`
+      if (back && (!s?.cover || s.coverSig !== coverSig)) {
+        cover ??= rt.clone()
+        if (cover.width !== r.w || cover.height !== r.h) cover.setSize(r.w, r.h)
+        u.uCover.value = true
+        this.pass(this.paintMat, cover, this.camFull)
+      } else if (!back) { cover?.dispose(); cover = undefined }
+      s = { rt, cover, coverSig, sig, halfW: r.halfW, halfH: r.halfH }
+      this.shapes.set(c.id, s)
+    }
+    return { tex: s.rt.texture, cover: s.cover?.texture, x0: -r.halfW, y0: -r.halfH, x1: r.halfW, y1: r.halfH, opaque: false,
+      box: { x0: -box[0] / 2, y0: -box[1] / 2, x1: box[0] / 2, y1: box[1] / 2 }, key: sig }
+  }
+
   /** Прежний SDF прямоугольника сохранён без изменения. */
   private prepareShape(n: FrameNode, c: ShapeClip, sc: Scene, kx: number, ky: number): LayerDraw {
-    if (c.geom && c.geom.kind !== 'rect') return this.shadePath(c, sc)
     const fps = sc.project.fps || 30
+    const trim = strokeTrim(c, sc.time, fps)
+    if (c.geom && c.geom.kind !== 'rect' || c.strokeDir !== 'x' && trimmed(trim)) return this.shadePath(c, sc)
     const size = vecAt(c, 'size', sc.time, fps) as Vec3
     const w = Math.max(0, size[0])
     const h = Math.max(0, size[1])
@@ -850,37 +919,46 @@ export class FrameRenderer {
     const fill = colorAt(c, 'fill', sc.time, fps)
     const sColor = colorAt(c, 'stroke', sc.time, fps)
     const back = c.fxTarget === 'back'
+    const paint = painted(c) || trimmed(trim)
+    const mat = paint ? this.paintShapeMat : this.shapeMat
+    const state = paint ? setPaintUniforms(mat.uniforms, c, sc.time, fps, [1, 1], [w, h]) : ''
     const coverSig = `${w}|${h}|${radius}|${stroke}|${b}`
-    const sig = `${coverSig}|${fill}|${sColor}|${back}`
+    const sig = `${coverSig}|${fill}|${sColor}|${back}${paint ? `|paint|${state}` : ''}`
     let s = this.shapes.get(c.id)
     if (!s || s.sig !== sig) {
       // Половины — целые: центр слоя попадает на границу текселя
       const halfW = Math.ceil((w / 2 + stroke / 2) * b) + 2
       const halfH = Math.ceil((h / 2 + stroke / 2) * b) + 2
-      const rt = s?.rt ?? new THREE.WebGLRenderTarget(halfW * 2, halfH * 2, { format: THREE.RGBAFormat, type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false, stencilBuffer: false, colorSpace: THREE.NoColorSpace })
+      const type = paint ? THREE.HalfFloatType : THREE.UnsignedByteType
+      if (s && s.rt.texture.type !== type) { s.rt.dispose(); s.cover?.dispose(); s = undefined }
+      const rt = s?.rt ?? new THREE.WebGLRenderTarget(halfW * 2, halfH * 2, { format: THREE.RGBAFormat, type, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false, stencilBuffer: false, colorSpace: THREE.NoColorSpace })
       if (rt.width !== halfW * 2 || rt.height !== halfH * 2) rt.setSize(halfW * 2, halfH * 2)
-      const u = this.shapeMat.uniforms
+      const u = mat.uniforms
+      if (paint) u.uPaintExtent.value.set(halfW * 2 / b, halfH * 2 / b)
       ;(u.uTexSize.value as THREE.Vector2).set(halfW * 2, halfH * 2)
       ;(u.uHalf.value as THREE.Vector2).set((w / 2) * b, (h / 2) * b)
       u.uRadius.value = radius * b
       u.uStroke.value = stroke * b
       ;(u.uFill.value as THREE.Vector4).set(fill[0], fill[1], fill[2], fill[3])
       ;(u.uStrokeColor.value as THREE.Vector4).set(sColor[0], sColor[1], sColor[2], sColor[3])
-      this.pass(this.shapeMat, rt, this.camFull)
+      this.pass(mat, rt, this.camFull)
       let cover = s?.cover
-      if (back && s?.coverSig !== coverSig) {
+      const silhouette = paint ? `${coverSig}|${c.fillPaint.on}|${c.strokePaint.on}|${JSON.stringify(trim)}|${c.strokeDir}` : coverSig
+      if (back && (!s?.cover || s.coverSig !== silhouette)) {
         cover ??= rt.clone()
         if (cover.width !== rt.width || cover.height !== rt.height) cover.setSize(rt.width, rt.height)
         ;(u.uFill.value as THREE.Vector4).set(1, 1, 1, 1)
         ;(u.uStrokeColor.value as THREE.Vector4).set(1, 1, 1, 1)
-        this.pass(this.shapeMat, cover, this.camFull)
+        if (paint) u.uCover.value = true
+        this.pass(mat, cover, this.camFull)
       } else if (!back) {
         cover?.dispose()
         cover = undefined
       }
-      s = { rt, cover, coverSig: back ? coverSig : undefined, sig, halfW: halfW / b, halfH: halfH / b }
+      const rastered = s?.rasterSig !== coverSig
+      s = { rt, cover, coverSig: back ? silhouette : undefined, rasterSig: coverSig, sig, halfW: halfW / b, halfH: halfH / b }
       this.shapes.set(c.id, s)
-      this.stats.shapeRasters++
+      if (!paint || rastered) this.stats.shapeRasters++
     }
     return { tex: s.rt.texture, cover: s.cover?.texture, x0: -s.halfW, y0: -s.halfH, x1: s.halfW, y1: s.halfH, opaque: false, box, key: sig }
   }
@@ -1025,6 +1103,10 @@ export class FrameRenderer {
       for (const n of nodes) {
         if (n.children) walkShapes(n.children)
         else if (n.clip.kind === 'shape') draws.set(n, this.prepareShape(n, n.clip, sc, kx, ky))
+        else if (n.clip.kind === 'text' && draws.get(n)?.tex && (painted(n.clip) || trimmed(strokeTrim(n.clip, sc.time, fps)))) {
+          const t = this.texts.get(n.clip.id)!
+          draws.set(n, this.shadePaint(n.clip, sc, t, [t.boxW, t.boxH]))
+        }
         else if (n.clip.kind === 'mask') {
           // Слой «Маска» — белый прямоугольник размером с кадр, его ограничивают маски: как solid с маской в AE
           const w = sc.project.width / 2
@@ -1312,7 +1394,7 @@ export class FrameRenderer {
     }
     for (const [id, r] of this.paths) {
       const c = sc.clips.find((c) => c.id === id)
-      if (!c || c.kind !== 'shape' || !c.geom || c.geom.kind === 'rect') {
+      if (!c || c.kind !== 'shape' || (!c.geom || c.geom.kind === 'rect') && !(c.strokeDir !== 'x' && trimmed(strokeTrim(c, sc.time, sc.project.fps || 30)))) {
         gl.deleteTexture(r.raw)
         this.paths.delete(id)
       }
@@ -1362,6 +1444,8 @@ export class FrameRenderer {
     this.outMat.dispose()
     this.shapeMat.dispose()
     this.pathMat.dispose()
+    this.paintMat.dispose()
+    this.paintShapeMat.dispose()
     this.blendMat.dispose()
     this.matteMat.dispose()
     this.backdropMat.dispose()

@@ -4,7 +4,8 @@ import { ANIM_NEUTRAL, canAnimate, makeAnim, type AnimFinish, type AnimVia } fro
 import { EASE_FNS } from '../ease'
 import { canCut, clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId } from '../project'
 import { isPathValue } from '../bezier'
-import { allMasks, defsOfKind, defValue, effectDefs, maskDefs, type PropDef } from '../props'
+import { allMasks, defsOfKind, defValue, effectDefs, maskDefs, paintDefs, type PropDef } from '../props'
+import { revivePaint } from '../paint'
 import { BLEND_MODES, DEFAULT_MATTE, type Asset, type AssetMeta, type Clip, type Effect, type LayerMask, type Project, type Prop, type Subject, type Value } from '../types'
 import { effectDef } from '../../render/effects'
 import { LABEL_W_MAX, LABEL_W_MIN, type GraphMode, type MarkRange, type RowView } from '../../store/editor'
@@ -186,6 +187,13 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   if (hasAsset(kind) && typeof raw.assetId !== 'string') return null
   const base = clipDefaults(kind)
   const clip = { ...base, ...raw, material: { ...base.material, ...(isObj(raw.material) ? raw.material : null) } } as Clip
+  if (clip.kind === 'text' || clip.kind === 'shape') {
+    const width = isObj(raw.props) && isObj(raw.props.strokeWidth) ? raw.props.strokeWidth : {}
+    const hasStroke = num(width.v, 0) > 0 || Array.isArray(width.keys) && width.keys.some(k => isObj(k) && num(k.v, 0) > 0) || Array.isArray(width.behaviors) && width.behaviors.some(b => isObj(b) && b.enabled !== false)
+    clip.fillPaint = revivePaint(raw.fillPaint, clip.fillPaint)
+    clip.strokePaint = revivePaint(raw.strokePaint, { ...clip.strokePaint, on: hasStroke })
+    clip.strokeDir = clip.strokeDir === 'x' ? 'x' : 'path'
+  }
   if (clip.kind === 'shape') {
     const g = clip.geom
     clip.geom = isObj(g) && g.kind === 'ellipse' ? { kind: 'ellipse' }
@@ -240,7 +248,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   // Отделка ASCII отменена пользователем. Её старые ключи не должны возвращаться в график и документ.
   for (const e of clip.effects) if (e.type === 'ascii') for (const key of REMOVED_FINISH) delete props[`fx:ascii:${e.id}.${key}`]
   // Свойства из реестра и параметры эффектов. Чужие не трогаем: они могли появиться в более новой версии
-  const defs = [...defsOfKind(kind), ...allMasks(clip).flatMap(maskDefs), ...clip.effects.flatMap((e) => effectDefs(e.type, e.id))]
+  const defs = [...defsOfKind(kind), ...(clip.kind === 'text' || clip.kind === 'shape' ? paintDefs(clip) : []), ...allMasks(clip).flatMap(maskDefs), ...clip.effects.flatMap((e) => effectDefs(e.type, e.id))]
   for (const d of defs) props[d.path] = reviveProp(props[d.path], d, project)
   clip.props = props as Clip['props']
   if (canCut(clip) && clip.cutout) clip.cutout = { applied: !!clip.cutout.applied, matte: { ...DEFAULT_MATTE, ...clip.cutout.matte } }

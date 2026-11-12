@@ -6,6 +6,8 @@
 
 **Известно с прошлых этапов.** Линия тоже даёт `LayerDraw.cover` (этап 06e): покрытие R. Поле `tool3d` (этап 05a) и эффекты на фон (`fxTarget`) действуют и на линию, потому что она `isObject`: проверить.
 
+**Дополнение после 11b.** Общие функции окраски — `PAINT_GLSL`, `paintUniforms`, `setPaintUniforms` в render/paint.ts; PaintClip пока ограничен text/shape, для линии расширить его и добавить выбор along по u. Адреса и действия — lib/paint.ts/paintActions.ts, компактные строки — PaintFields.tsx. `PaintMode.along` зарезервирован в типе; revivePaint пока принимает только три градиента фигур/текста. Линия должна добавить свой режим явно.
+
 **Модель**
 ```ts
 LineClip { kind: 'line'; path: BezierPath; cap: 'round' | 'flat'; strokePaint: Paint }

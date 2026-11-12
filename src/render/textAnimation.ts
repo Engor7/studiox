@@ -3,6 +3,7 @@ import { fontSpec } from '../lib/text'
 import { textRanks, textUnitPose, textUnitProgress, type TextAnimationState } from '../lib/textAnimation'
 import type { TextClip } from '../lib/types'
 import { layoutText, rasterText, textSig, type TextParams, type TextRaster } from './text'
+import { strokeDash } from './shape'
 
 let canvas: OffscreenCanvas | null = null
 let ctx: OffscreenCanvasRenderingContext2D | null = null
@@ -53,6 +54,8 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
     c.lineJoin = 'round'
     c.miterLimit = 2
     c.lineWidth = p.strokeW * b * 2
+    if (p.coverage) c.globalCompositeOperation = 'lighter'
+    if (p.dash) strokeDash(c, p.dash.length * b, p.dash)
     layout.units.forEach((u, i) => {
       const v = poses[i]
       if (v.opacity <= 0) return
@@ -67,7 +70,7 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
       c.transform(m.ma, m.mb, m.mc, m.md, m.dx, m.dy)
       c.globalAlpha = v.opacity
       c.filter = v.blur > 0 ? `blur(${v.blur * b}px)` : 'none'
-      if (p.strokeW > 0) c.strokeText(u.text, -u.width / 2, 0)
+      if (p.strokeW > 0 && (!p.dash || p.dash.end > p.dash.start)) c.strokeText(u.text, -u.width / 2, 0)
       c.fillText(u.text, -u.width / 2, 0)
       c.restore()
     })

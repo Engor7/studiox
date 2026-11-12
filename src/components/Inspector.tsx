@@ -66,6 +66,7 @@ import { BLEND_MODES, type BlendMode, type Clip, type Color, type CutClip, type 
 import { Button, Section, Segmented, SubGroup, Toggle, cx } from './ui/controls'
 import { NumberField, PropLine, usePropValue } from './props/PropControls'
 import { EaseSection } from './props/EaseLibrary'
+import { PaintFields } from './props/PaintFields'
 
 const COLORS = ['#ffffff', '#111111', '#ff4d6d', '#ffd60a', '#3ddc97', '#4cc9f0', '#b5179e', '#f77f00']
 
@@ -168,6 +169,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
       {clip.kind === 'shape' && (
         <Section title="Фигура" icon={<Square size={14} />}>
           <PropList clip={clip} section="Фигура" />
+          <PaintFields clip={clip} />
           <button type="button" data-make-backdrop="" disabled={locked} onMouseDown={(e) => e.preventDefault()} onClick={() => makeSelectedBackdrop(clip.id)} className="mt-2 flex h-[30px] w-full items-center justify-center gap-1.5 rounded-lg text-[12px] font-medium text-muted ring-1 ring-line transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-40"><Sparkles size={13} />Подложка</button>
         </Section>
       )}
@@ -312,7 +314,7 @@ function PropList({ clip, section }: { clip: Clip; section: SectionName }) {
   return (
     <div className="-mx-0.5">
       {clipDefs(clip)
-        .filter((d) => d.section === section && !d.rare)
+        .filter((d) => d.section === section && !d.rare && !((clip.kind === 'text' || clip.kind === 'shape') && ['fill', 'stroke', 'textColor', 'strokeColor', 'strokeWidth'].includes(d.path)))
         .map((d) => (
           <Fragment key={d.path}>
             {d.path === 'opacity' && hasImage(clip) && clip.kind !== 'mask' && <BlendRow clip={clip} />}
@@ -625,8 +627,9 @@ function TextFields({ l }: { l: TextClip }) {
           <Italic size={13} />
         </button>
       </div>
-      <QuickColors clip={l} />
+      {l.fillPaint.mode === 'solid' && <QuickColors clip={l} />}
       <PropList clip={l} section="Текст" />
+      <PaintFields clip={l} />
     </>
   )
 }
@@ -638,7 +641,7 @@ function QuickColors({ clip }: { clip: TextClip }) {
   const f = useEditor((s) => (prop.keys.length ? editFrame(clip, s.time, fps) : 0))
   const cur = evalProp(prop, f) as Color
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div data-quick-colors="" className="flex flex-wrap items-center gap-1.5">
       {COLORS.map((c) => (
         <button
           key={c}

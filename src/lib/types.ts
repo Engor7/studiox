@@ -316,7 +316,11 @@ export interface ImageClip extends ClipCommon {
 
 export type CutClip = VideoClip | ImageClip
 
-export interface TextClip extends ClipCommon {
+export type PaintMode = 'solid' | 'linear' | 'radial' | 'conic' | 'along'
+export interface Paint { on: boolean; mode: PaintMode; stops: { id: string }[] }
+export interface Painted { fillPaint: Paint; strokePaint: Paint; strokeDir: 'path' | 'x' }
+
+export interface TextClip extends ClipCommon, Painted {
   kind: 'text'
   text: string
   fontFamily: string
@@ -329,7 +333,7 @@ export interface TextClip extends ClipCommon {
 export type ShapeGeom = { kind: 'rect' } | { kind: 'ellipse' } | { kind: 'path'; id: string; d: string; vb: [number, number, number, number] }
 
 /** Контур хранится в документе: библиотека не нужна для повторного открытия проекта. */
-export interface ShapeClip extends ClipCommon {
+export interface ShapeClip extends ClipCommon, Painted {
   kind: 'shape'
   geom: ShapeGeom
 }

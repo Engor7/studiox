@@ -13,6 +13,7 @@ import { newId } from './project'
 import { effectiveLocked } from './tree'
 import type { FxPreview } from '../store/editor'
 import type { Clip, Effect, Prop, Value } from './types'
+import { paintPath } from './paint'
 
 const patch = (id: string, fn: (c: Clip) => Clip) => useEditor.setState((s) => ({ clips: s.clips.map((c) => {
   if (c.id !== id) return c
@@ -33,16 +34,24 @@ function targetOf(c: Clip): FxTarget {
 
 export const canBackdrop = (c: Clip) => c.kind === 'shape' || c.kind === 'text' || c.kind === 'image' || c.kind === 'video'
 
+function backdropFill(c: Clip, time: number, fps: number, force: boolean): Clip {
+  if (c.kind !== 'shape') return c
+  const paths = ['fill', ...(c.fillPaint?.mode !== 'solid' ? c.fillPaint.stops.map(s => paintPath('fill', 'color', s.id)) : [])]
+  let next: Clip = c
+  for (const path of paths) {
+    const color = colorAt(c, path, time, fps)
+    if (force || color[3] >= 1) next = setPropValue(next, path, [color[0], color[1], color[2], 0.15], time, fps)
+  }
+  return next
+}
+
 /** Непрозрачная заливка спрятала бы результат фона. Запись вместе с переключателем — одна отмена */
 export function setFxTarget(id: string, target: Clip['fxTarget']) {
   const s = useEditor.getState()
   patch(id, (c) => {
     if (!canBackdrop(c) || c.fxTarget === target || effectiveLocked(s.clips, c)) return c
     let next = { ...c, fxTarget: target } as Clip
-    if (target === 'back' && c.kind === 'shape') {
-      const fill = colorAt(c, 'fill', s.time, s.project.fps)
-      if (fill[3] >= 1) next = setPropValue(next, 'fill', [fill[0], fill[1], fill[2], 0.15], s.time, s.project.fps)
-    }
+    if (target === 'back') next = backdropFill(next, s.time, s.project.fps, false)
     return next
   })
 }
@@ -53,8 +62,7 @@ export function makeBackdrop(id: string) {
   patch(id, (c) => {
     if (c.kind !== 'shape' || effectiveLocked(s.clips, c)) return c
     let next: Clip = { ...c, fxTarget: 'back', fxOn: true }
-    const fill = colorAt(c, 'fill', s.time, fps)
-    next = setPropValue(next, 'fill', [fill[0], fill[1], fill[2], 0.15], s.time, fps)
+    next = backdropFill(next, s.time, fps, true)
     if (numAt(c, 'radius', s.time, fps) === 0) next = setPropValue(next, 'radius', 32, s.time, fps)
     const existing = c.effects.find((e) => e.type === 'gaussBlur')
     const blur = existing ?? { id: newId('x'), type: 'gaussBlur', enabled: true }
@@ -87,6 +95,8 @@ export function resetValue(c: Clip, d: PropDef): Value {
 /** Новый эффект — наверх стека. Возвращает его id. */
 export function addEffect(clipId: string, type: string) {
   if (!effectDef(type)) return null
+  const clip = useEditor.getState().clips.find(c => c.id === clipId)
+  if (type === 'outline' && (!clip || clip.kind === 'shape' || clip.kind === 'text')) return null
   if (type === 'ascii') void ensureAsciiFont()
   const id = newId('x')
   const data = effectDef(type)?.data?.init()
