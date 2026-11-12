@@ -1,11 +1,12 @@
 /// Таймлайн: колонка названий и свойств слева, линейка и дорожки справа. Отображаемые строки — плоский список
 /// (layout.ts): строка объекта, раздел, свойство. Ключи рисуются на canvas (KeyLayer.tsx), попадание считается здесь.
 import { BehaviorStrip } from '../props/BehaviorButton'
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent as RDragEvent, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Link2 } from 'lucide-react'
 import { IDLE_RUNTIME, LABEL_W_MAX, LABEL_W_MIN, useEditor } from '../../store/editor'
 import { playback } from '../../lib/playback'
+import { addLibrarySound, SOUND_DRAG, soundDrag } from '../../lib/soundLibrary'
 import { formatTime } from '../../lib/media'
 import { masks } from '../../lib/masks'
 import { clipEnd, hasSound, hasSource, projectDuration, sourceDuration } from '../../lib/project'
@@ -258,6 +259,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   const scrollXRef = useRef(0)
   const drag = useRef<Drag | null>(null)
   const [moveViz, setMoveViz] = useState<ClipViz | null>(null)
+  const [soundDrop, setSoundDrop] = useState<{ id: string; start: number; duration: number; track?: string; top: number; name: string } | null>(null)
   /** Номера ступеней на клипах — только пока тянем лесенку */
   const [ladderViz, setLadderViz] = useState<Map<string, number> | null>(null)
   const [ladderKeys, setLadderKeys] = useState(false)
@@ -413,6 +415,42 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     e.stopPropagation()
     areaRef.current?.setPointerCapture(e.pointerId)
   }
+
+  const soundTarget = (e: RDragEvent) => {
+    const entry = soundDrag.entry, area = areaRef.current, tracks = tracksRef.current
+    if (!entry || !area) return null
+    const s = useEditor.getState(), raw = timeAt(e.clientX)
+    const keys = s.clips.flatMap((c) => Object.values(c.props).flatMap((p) => p.keys.map((k) => globalFrame(c, k.f, fps) / fps)))
+    const candidates = [0, frameStart(s.time, fps), ...s.clips.flatMap((c) => [c.start, clipEnd(c)]), ...keys, ...(s.range ? [s.range.a, s.range.b] : [])]
+    let snapped = raw, distance = 8 / pps
+    if (s.snapping) for (const key of candidates) for (const edge of [0, entry.dur]) {
+      const delta = key - raw - edge
+      if (Math.abs(delta) < distance) { snapped = raw + delta; distance = Math.abs(delta) }
+    }
+    const start = Math.max(0, q(snapped))
+    const row = tracks ? displayRowAt(L, e.clientY - tracks.getBoundingClientRect().top) : null
+    const preferred = row && trackIndex(s.clips).rows.get(row.track)
+    const free = [...trackIndex(s.clips).roots].reverse().filter((r) => r.clips.every((c) => c.kind === 'audio' && !c.locked) && fits(s.clips, r.id, start, start + entry.dur))
+    const target = free.find((r) => r.id === preferred?.id) ?? free[0]
+    return { id: entry.id, start, duration: entry.dur, track: target?.id, top: target ? (L.blocks.get(target.id)?.top ?? 0) : L.total, name: entry.name }
+  }
+  const onSoundOver = (e: RDragEvent) => {
+    if (!e.dataTransfer.types.includes(SOUND_DRAG)) return
+    e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'
+    setSoundDrop(soundTarget(e))
+  }
+  const onSoundDrop = (e: RDragEvent) => {
+    if (!e.dataTransfer.types.includes(SOUND_DRAG)) return
+    e.preventDefault(); e.stopPropagation()
+    const target = soundTarget(e)
+    setSoundDrop(null)
+    if (target) void addLibrarySound(target.id, target.start, target.track)
+  }
+  useEffect(() => {
+    const clear = () => setSoundDrop(null)
+    window.addEventListener('dragend', clear)
+    return () => window.removeEventListener('dragend', clear)
+  }, [])
 
   const seekAt = (clientX: number) => playback.seek(frameStart(timeAt(clientX), fps) + 1e-4)
 
@@ -1389,6 +1427,9 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                 onPointerUp={onUp}
                 onPointerCancel={onUp}
                 onPointerLeave={() => setHover(null)}
+                onDragOver={onSoundOver}
+                onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSoundDrop(null) }}
+                onDrop={onSoundDrop}
               >
                 {/* Линейка — прилипает сверху */}
                 <div
@@ -1496,7 +1537,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                             asset={'assetId' in c ? assets[c.assetId] : undefined}
                             sound={hasSound(c, assets)}
                             left={xOf(c.start)}
-                            width={Math.max(4, c.duration * pps)}
+                            width={Math.max(c.kind === 'audio' ? 64 : 4, c.duration * pps)}
                             height={r.height - CLIP_PAD * 2}
                             viewLeft={scrollX}
                             viewW={viewW}
@@ -1590,7 +1631,8 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                     />
                   )}
                 </div>}
-                {n === 0 && !graphOpen && <div className="flex h-[68px] items-center px-4 text-[11.5px] text-dim">Добавь видео, картинку или текст — каждый станет слоем.</div>}
+                {soundDrop && <div data-sound-drop="" data-sound-drop-time={soundDrop.start} data-sound-drop-track={soundDrop.track ?? ''} className="pointer-events-none absolute z-40 overflow-hidden rounded-md border border-dashed border-orange-300 bg-orange-400/20 px-2 py-1 text-[10px] text-orange-100" style={{ left: xOf(soundDrop.start), top: RULER_H + soundDrop.top + CLIP_PAD, width: Math.max(4, soundDrop.duration * pps), height: 30 }} title={soundDrop.name}>{soundDrop.name}</div>}
+                {n === 0 && !graphOpen && <div className="flex h-[68px] items-center px-4 text-[11.5px] text-dim">Добавь видео, картинку, звук или текст — каждый станет слоем.</div>}
                 <PlayheadLine pps={pps} frameW={frameW} scrollRef={scrollRef} viewW={viewW} />
               </div>
             </div>

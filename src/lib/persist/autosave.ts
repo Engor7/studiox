@@ -8,7 +8,7 @@ import { masks, type MaskLayer, type Packed } from '../masks'
 import { playback } from '../playback'
 import { thumbs } from '../thumbs'
 import { waveforms } from '../waveform'
-import type { Asset, AssetMeta, ImageAsset, MissingAsset, Subject, VideoAsset } from '../types'
+import type { Asset, AssetMeta, AudioAsset, MediaAsset, ImageAsset, MissingAsset, Subject, VideoAsset } from '../types'
 import { lostAssets } from '../project'
 import { fromDoc, parseDoc, toDoc, type Doc, type DocUi, reviveClip } from './doc'
 import { forgetFolder, hasAccess, link, mediaInFolder, recallFolder, rememberFolder } from './handle'
@@ -193,7 +193,7 @@ const settled = () => !st().cut.clipId && !anyBusy()
 // ---------------- файлы ----------------
 
 /** Копия файла на диск, в фоне: импорт её не ждёт. После этого перезагрузке не нужны разрешения на файл. */
-export function copyMedia(a: VideoAsset | ImageAsset) {
+export function copyMedia(a: MediaAsset) {
   if (!enabled) return
   const bump = (d: number) => useEditor.setState((s) => ({ mediaCopying: s.mediaCopying + d }))
   bump(1)
@@ -210,7 +210,7 @@ export function copyMedia(a: VideoAsset | ImageAsset) {
 // ---------------- запуск ----------------
 
 /** После восстановления: уборка и фоновые копии файлов. Копировать после уборки: она смотрит на список файлов. */
-function settle(kept: { keepMedia: Set<string>; keepSubjects: Set<string>; toCopy: (VideoAsset | ImageAsset)[] }, showLost: boolean) {
+function settle(kept: { keepMedia: Set<string>; keepSubjects: Set<string>; toCopy: MediaAsset[] }, showLost: boolean) {
   void disk
     .sweep(kept.keepMedia, kept.keepSubjects)
     .catch((err) => console.warn('Автосохранение: уборка', err))
@@ -262,7 +262,7 @@ async function readBest(): Promise<{ raw: Record<string, unknown>; seq: number }
   return best
 }
 
-const missing = (m: AssetMeta): MissingAsset => ({ kind: 'missing', id: m.id, name: m.name, width: m.width, height: m.height, meta: m })
+const missing = (m: AssetMeta): MissingAsset => ({ kind: 'missing', id: m.id, name: m.name, width: m.kind === 'audio' ? 0 : m.width, height: m.kind === 'audio' ? 0 : m.height, meta: m })
 
 /** Вернуть файл с тем же id: копия браузера, а если её ещё нет — файл из папки проекта. Что не вышло, становится заглушкой: остальной проект работает. */
 async function reviveAsset(m: AssetMeta, folder: FileSystemDirectoryHandle | null, toCopy: Set<string>): Promise<Asset> {
@@ -278,6 +278,10 @@ async function reviveAsset(m: AssetMeta, folder: FileSystemDirectoryHandle | nul
     if (m.kind === 'image') {
       const { size: _s, mime: _m, lastModified: _l, ...meta } = m
       return { ...meta, file, bitmap: await createImageBitmap(file) } as ImageAsset
+    }
+    if (m.kind === 'audio') {
+      const { size: _s, mime: _m, lastModified: _l, ...meta } = m
+      return { ...meta, file, url: URL.createObjectURL(file) } as AudioAsset
     }
     const times = await disk.readTimes(m.id).catch(() => null)
     if (times && times.length === m.frameCount) {
@@ -300,7 +304,7 @@ async function reviveMasks(subjects: Subject[], assets: Record<string, Asset>) {
       const a = assets[s.assetId]
       // У потерянного файла сетка масок та же: маски пригодятся, когда файл вернётся
       const grid = a?.kind === 'missing' ? a.meta : a
-      if (!grid) return
+      if (!grid || grid.kind === 'audio') return
       const dims = grid.kind === 'video' ? grid : maskGrid(grid.width, grid.height)
       masks.register(s.id, dims.maskW, dims.maskH)
       for (const layer of LAYERS) {
@@ -364,15 +368,14 @@ async function restore(raw: Record<string, unknown>, folder: FileSystemDirectory
     showGuides: ui.showGuides,
   })
   for (const a of Object.values(assets)) {
-    if (a.kind !== 'video') continue
-    thumbs.build(a)
-    waveforms.build(a)
+    if (a.kind === 'video') thumbs.build(a)
+    if (a.kind === 'video' || a.kind === 'audio') waveforms.build(a)
   }
   reviveSubjects(doc.subjects, doc.work)
   playback.syncClips()
   playback.seek(ui.time)
   saved = unsaved ? null : contentRefs()
-  const toCopy = Object.values(assets).filter((a): a is VideoAsset | ImageAsset => a.kind !== 'missing' && fromFolder.has(a.id))
+  const toCopy = Object.values(assets).filter((a): a is MediaAsset => a.kind !== 'missing' && fromFolder.has(a.id))
   return { keepMedia: new Set(metas.map((m) => m.id)), keepSubjects: new Set(doc.subjects.map((s) => s.id)), toCopy }
 }
 

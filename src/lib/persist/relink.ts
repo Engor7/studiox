@@ -1,12 +1,12 @@
 /// Привязать потерянный файл заново: заглушка с тем же id становится настоящим файлом, слои и маски остаются на месте.
 import { notify, useEditor } from '../../store/editor'
-import { isImageFile, isVideoFile } from '../edit'
+import { isAudioFile, isImageFile, isVideoFile } from '../edit'
 import { reopenAsset } from '../engine'
-import { probeVideo } from '../media'
+import { probeAudio, probeVideo } from '../media'
 import { playback } from '../playback'
 import { lostAssets } from '../project'
 import { thumbs } from '../thumbs'
-import type { AssetMeta, ImageAsset, VideoAsset } from '../types'
+import type { AssetMeta, MediaAsset, VideoAsset } from '../types'
 import { waveforms } from '../waveform'
 import { contentRefs, copyMedia, markSaved } from './autosave'
 import { ProjectError } from './folder'
@@ -14,7 +14,7 @@ import { askAccess, link, mediaInFolder } from './handle'
 
 const st = () => useEditor.getState()
 
-async function realAsset(id: string, picked: File, meta: AssetMeta): Promise<VideoAsset | ImageAsset> {
+async function realAsset(id: string, picked: File, meta: AssetMeta): Promise<MediaAsset> {
   if (meta.kind === 'video') {
     if (!isVideoFile(picked)) throw new ProjectError('Это не видео')
     let probed: VideoAsset
@@ -30,6 +30,10 @@ async function realAsset(id: string, picked: File, meta: AssetMeta): Promise<Vid
     }
     if (probed.frameCount !== meta.frameCount) notify(`Файл «${picked.name}» другой длины, чем исходный`)
     return probed
+  }
+  if (meta.kind === 'audio') {
+    if (!isAudioFile(picked)) throw new ProjectError('Это не звуковой файл')
+    return { ...await probeAudio(picked, id), ...(meta.lib ? { lib: meta.lib } : {}) }
   }
   if (!isImageFile(picked)) throw new ProjectError('Это не картинка')
   let bitmap: ImageBitmap
@@ -52,11 +56,9 @@ export async function relinkAsset(id: string, picked: File) {
   const real = await realAsset(id, picked, lost.meta)
   useEditor.setState((s) => ({ assets: { ...s.assets, [id]: real } }))
   copyMedia(real)
-  reopenAsset(real)
-  if (real.kind === 'video') {
-    thumbs.build(real)
-    waveforms.build(real)
-  }
+  if (real.kind !== 'audio') reopenAsset(real)
+  if (real.kind === 'video') thumbs.build(real)
+  if (real.kind === 'video' || real.kind === 'audio') waveforms.build(real)
   playback.syncClips()
   const s = st()
   if (!lostAssets(s.clips, s.assets).length && s.relinkOpen) useEditor.setState({ relinkOpen: false })

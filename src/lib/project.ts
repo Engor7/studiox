@@ -9,6 +9,7 @@ import {
   DEFAULT_MATTE,
   type AdjustClip,
   type Asset,
+  type AudioAsset,
   type AudioClip,
   type Clip,
   type ClipCommon,
@@ -112,7 +113,10 @@ export const VOLUME_MAX = 2
 
 /** У слоя есть звук (может быть выключен): звуковой слой или видео со звуком, который не убран. */
 export function hasSound(c: Clip, assets: Record<string, Asset>): boolean {
-  if (c.kind === 'audio') return assets[c.assetId]?.kind === 'video'
+  if (c.kind === 'audio') {
+    const a = assets[c.assetId]
+    return a?.kind === 'audio' || (a?.kind === 'video' && a.hasAudio)
+  }
   if (c.kind !== 'video' || c.noAudio) return false
   const a = assets[c.assetId]
   return a?.kind === 'video' && a.hasAudio
@@ -142,8 +146,8 @@ export function lostAssets(clips: Clip[], assets: Record<string, Asset>): Missin
 
 /** Длина файла, с: у потерянного — из его описания. null — у файла нет длины. */
 export function sourceDuration(a: Asset | undefined): number | null {
-  if (a?.kind === 'video') return a.duration
-  return a?.kind === 'missing' && a.meta.kind === 'video' ? a.meta.duration : null
+  if (a?.kind === 'video' || a?.kind === 'audio') return a.duration
+  return a?.kind === 'missing' && (a.meta.kind === 'video' || a.meta.kind === 'audio') ? a.meta.duration : null
 }
 
 /** Отрезок кадров исходника, который занимает видеослой. */
@@ -276,6 +280,10 @@ export function newAudioClip(project: Project, v: VideoClip, partial: Partial<Au
     props: { ...makeProps('audio', project), volume: v.props.volume },
     ...partial,
   })
+}
+
+export function newSoundClip(project: Project, asset: AudioAsset, start: number, partial: Partial<AudioClip> = {}): AudioClip {
+  return { ...common, ...KIND_FIELDS.audio, id: newId('s'), kind: 'audio', name: asset.name.replace(/\.[^.]+$/, ''), assetId: asset.id, start, duration: asset.duration, props: makeProps('audio', project), ...partial }
 }
 
 export function newImageClip(project: Project, asset: ImageAsset, start: number, partial: Partial<ImageClip> = {}, values: Record<string, Value> = {}): ImageClip {

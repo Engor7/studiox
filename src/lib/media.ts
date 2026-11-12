@@ -1,6 +1,19 @@
 import { ALL_FORMATS, BlobSource, EncodedPacketSink, Input } from 'mediabunny'
 import { formatTC } from './timecode'
-import type { VideoAsset } from './types'
+import type { AudioAsset, VideoAsset } from './types'
+
+export async function probeAudio(file: File, id: string): Promise<AudioAsset> {
+  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS })
+  try {
+    const track = await input.getPrimaryAudioTrack()
+    if (!track || !(await track.canDecode())) throw new Error('Браузер не может прочитать звук этого файла')
+    const [duration, sampleRate] = await Promise.all([input.computeDuration(), track.getSampleRate()])
+    if (!Number.isFinite(duration) || duration <= 0) throw new Error('У звукового файла нет длительности')
+    return { kind: 'audio', id, name: file.name, file, url: URL.createObjectURL(file), duration, sampleRate, hasAudio: true }
+  } finally {
+    input.dispose()
+  }
+}
 
 async function fingerprint(file: File) {
   const head = await file.slice(0, 1 << 20).arrayBuffer()

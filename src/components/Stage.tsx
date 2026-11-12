@@ -513,7 +513,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     const q = toProject(e)
     const l0 = frame && fromStage(frame, view, q.x, q.y)
     const asset = s.assets[clip.assetId]
-    if (!frame || !l0 || !asset) return
+    if (!frame || !l0 || !asset || asset.kind === 'audio') return
     if (crop) {
       const { w, h } = baseSize(asset, s.project)
       const c0 = CROP_SIDES.map((p) => valueAt<number>(clip, p, s.time, s.project.fps || 30, 0)) as [number, number, number, number]

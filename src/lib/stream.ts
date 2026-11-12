@@ -4,7 +4,7 @@
 import { isDynamic } from './behaviors'
 import { ALL_FORMATS, AudioBufferSink, BlobSource, CanvasSink, Input, type InputAudioTrack, type InputVideoTrack, type WrappedAudioBuffer, type WrappedCanvas } from 'mediabunny'
 import { scheduleVolume, volumePoints, volumeNow } from './volume'
-import type { SourceClip, VideoAsset, VideoClip } from './types'
+import type { SoundAsset, SourceClip, VideoAsset, VideoClip } from './types'
 
 interface Media {
   video: InputVideoTrack | null
@@ -17,12 +17,12 @@ const media = new Map<string, Promise<Media>>()
 export const closeMedia = () => media.clear()
 
 /** Дорожки файла (открываются один раз на видео). */
-function openMedia(asset: VideoAsset): Promise<Media> {
+function openMedia(asset: SoundAsset): Promise<Media> {
   let m = media.get(asset.id)
   if (!m) {
     m = (async () => {
       const input = new Input({ source: new BlobSource(asset.file), formats: ALL_FORMATS })
-      const video = await input.getPrimaryVideoTrack()
+      const video = asset.kind === 'video' ? await input.getPrimaryVideoTrack() : null
       const audio = asset.hasAudio ? await input.getPrimaryAudioTrack() : null
       return {
         video: video && (await video.canDecode()) ? video : null,
@@ -143,7 +143,7 @@ export class AudioStream {
   constructor(
     private ctx: AudioContext,
     readonly clip: SourceClip,
-    asset: VideoAsset,
+    asset: SoundAsset,
     private t0: number,
     from: number,
     to: number,

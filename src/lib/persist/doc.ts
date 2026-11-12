@@ -73,6 +73,10 @@ export function assetMeta(a: Asset): AssetMeta {
     const { file: _f, bitmap: _b, ...meta } = a
     return { ...meta, ...file }
   }
+  if (a.kind === 'audio') {
+    const { file: _f, url: _u, ...meta } = a
+    return { ...meta, ...file }
+  }
   const { file: _f, url: _u, frameTimes: _t, ...meta } = a
   return { ...meta, ...file }
 }
@@ -267,7 +271,7 @@ function reviveAssets(raw: unknown): Record<string, AssetMeta> {
   if (!isObj(raw)) return out
   for (const id in raw) {
     const a = raw[id]
-    if (isObj(a) && (a.kind === 'video' || a.kind === 'image') && a.id === id && num(a.width, 0) > 0 && num(a.height, 0) > 0) out[id] = a as unknown as AssetMeta
+    if (isObj(a) && a.id === id && ((a.kind === 'audio' && num(a.duration, 0) > 0 && num(a.sampleRate, 0) > 0) || ((a.kind === 'video' || a.kind === 'image') && num(a.width, 0) > 0 && num(a.height, 0) > 0))) out[id] = a as unknown as AssetMeta
   }
   return out
 }

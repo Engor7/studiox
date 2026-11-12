@@ -5,7 +5,7 @@
 /// Принимает любой FileSystemDirectoryHandle: в проверках вместо папки на диске подставляется каталог OPFS.
 import { useEditor } from '../../store/editor'
 import { masks, type MaskLayer, type Packed } from '../masks'
-import type { VideoAsset, ImageAsset } from '../types'
+import type { MediaAsset } from '../types'
 import { resetHistory } from '../history'
 import { contentRefs, markSaved, replaceProject, snapshot, uiFromStore } from './autosave'
 import { DOC_VERSION, fromDoc, parseDoc } from './doc'
@@ -56,7 +56,7 @@ function sameFrames(a: Map<number, Packed> | undefined, b: Map<number, Packed>) 
 }
 
 /** Копия файла в папку. Исходник могли убрать с диска: тогда из копии браузера. */
-async function copyFile(to: FileSystemDirectoryHandle, name: string, a: VideoAsset | ImageAsset) {
+async function copyFile(to: FileSystemDirectoryHandle, name: string, a: MediaAsset) {
   try {
     await put(to, name, a.file)
   } catch (err) {
@@ -108,7 +108,7 @@ export async function saveTo(dir: FileSystemDirectoryHandle): Promise<SaveResult
     const was = await oldMedia(dir)
     for (const id in was) if (present.has(was[id])) media[id] = was[id]
     const claimed = () => new Set(Object.values(media).map(foldName))
-    const plan: { name: string; asset: VideoAsset | ImageAsset }[] = []
+    const plan: { name: string; asset: MediaAsset }[] = []
     const kept: string[] = []
     for (const id of used) {
       const a = assets[id]

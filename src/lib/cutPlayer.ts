@@ -10,7 +10,7 @@ export function cutContext() {
   const s = st()
   const clip = s.clips.find((c): c is CutClip => c.id === s.cut.clipId && canCut(c))
   const asset = clip ? s.assets[clip.assetId] : undefined
-  if (!clip || !asset || asset.kind === 'missing') return null
+  if (!clip || !asset || asset.kind === 'missing' || asset.kind === 'audio') return null
   const [f0, f1] = clip.kind === 'video' && asset.kind === 'video' ? clipFrameRange(clip, asset) : [0, 0]
   return { clip, asset, f0, f1 }
 }

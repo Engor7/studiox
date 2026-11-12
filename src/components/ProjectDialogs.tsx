@@ -1,6 +1,6 @@
 /// Окна проекта: вопрос о несохранённых изменениях и список потерянных файлов.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Film, Image as ImageIcon, Loader2 } from 'lucide-react'
+import { AudioLines, Film, Image as ImageIcon, Loader2 } from 'lucide-react'
 import { notify, useEditor } from '../store/editor'
 import { answerSave } from '../lib/persist/fileMenu'
 import { ProjectError } from '../lib/persist/folder'
@@ -76,18 +76,18 @@ function LostRow({ asset }: { asset: MissingAsset }) {
   }
   return (
     <li className="flex items-center gap-3 border-b border-line px-3 py-2.5 last:border-b-0">
-      <span className="shrink-0 text-dim">{video ? <Film size={15} /> : <ImageIcon size={15} />}</span>
+      <span className="shrink-0 text-dim">{video ? <Film size={15} /> : m.kind === 'audio' ? <AudioLines size={15} /> : <ImageIcon size={15} />}</span>
       <div className="min-w-0 flex-1">
         <div className="truncate text-[12.5px] text-fg" title={asset.name}>
           {asset.name}
         </div>
-        <div className="mt-0.5 truncate text-[11px] text-dim">{error ? <span className="text-accent">{error}</span> : `${m.width}×${m.height}${video ? ` · ${formatDuration(m.duration)}` : ''}`}</div>
+        <div className="mt-0.5 truncate text-[11px] text-dim">{error ? <span className="text-accent">{error}</span> : m.kind === 'audio' ? formatDuration(m.duration) : `${m.width}×${m.height}${video ? ` · ${formatDuration(m.duration)}` : ''}`}</div>
       </div>
       <input
         ref={input}
         type="file"
         hidden
-        accept={video ? 'video/*,.mov,.mkv' : 'image/*'}
+        accept={video ? 'video/*,.mov,.mkv' : m.kind === 'audio' ? 'audio/*,.mp3,.wav' : 'image/*'}
         onChange={(e) => {
           void pick(e.target.files?.[0])
           e.target.value = ''

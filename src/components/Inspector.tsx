@@ -342,7 +342,7 @@ function PixelSizeRow({ clip }: { clip: Clip & { assetId: string } }) {
   const right = usePropValue(clip, 'cropRight') as number
   const bottom = usePropValue(clip, 'cropBottom') as number
   const left = usePropValue(clip, 'cropLeft') as number
-  if (!asset) return null
+  if (!asset || asset.kind === 'audio') return null
   const { w, h } = baseSize(asset, project)
   const vis = [w * Math.max(0, 1 - left - right), h * Math.max(0, 1 - top - bottom)]
   const set = (axis: 0 | 1, px: number) => {
@@ -350,7 +350,7 @@ function PixelSizeRow({ clip }: { clip: Clip & { assetId: string } }) {
     for (const c of selectedClips(clip.id)) {
       if (c.kind !== 'video' && c.kind !== 'image') continue
       const asset = s.assets[c.assetId]
-      if (!asset) continue
+      if (!asset || asset.kind === 'audio') continue
       const f = editFrame(c, s.time, s.project.fps), size = baseSize(asset, project)
       const own = evalProp(c.props.scale, f) as Vec3
       const crop = (key: string) => evalProp(c.props[key], f) as number
@@ -417,7 +417,7 @@ function TransformFields({ clip }: { clip: Clip }) {
     for (const c of selectedClips(clip.id)) {
       if (c.parent || c.link || (c.kind !== 'video' && c.kind !== 'image')) continue
       const a = s.assets[c.assetId]
-      if (!a) continue
+      if (!a || a.kind === 'audio') continue
       const k = cover ? coverScale(a, project) : 1
       const scale = evalProp(c.props.scale, editFrame(c, s.time, project.fps)) as Vec3
       writeProp(c.id, 'scale', [k, k, scale[2]])
@@ -665,7 +665,7 @@ function TimingFields({ l }: { l: Clip }) {
   const ph = frameStart(time, fps)
   const inside = ph > l.start + 1e-4 && ph < end - 1e-4
   const freezeDisabled = useEditor((s) => !canFreezeFrame(l, ph, s.clips, s.assets))
-  const media = hasSource(l) && asset?.kind === 'video' ? asset : null
+  const media = hasSource(l) && (asset?.kind === 'video' || asset?.kind === 'audio') ? asset : null
   // Конец не дальше соседа и не дальше конца исходника
   const maxEnd = Math.min(nextStart, media && hasSource(l) ? l.start + (media.duration - l.srcIn) : Infinity)
   const minStart = Math.max(prevEnd, media && hasSource(l) ? l.start - l.srcIn : 0)

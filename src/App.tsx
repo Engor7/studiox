@@ -21,6 +21,7 @@ import { ViewPanel } from './components/stage/ViewPanel'
 import { isObject } from './lib/props'
 import { CutModal } from './components/cut/CutModal'
 import { CanvasButton } from './components/CanvasMenu'
+import { SoundsButton } from './components/library/SoundsButton'
 import { ExportDialog } from './components/ExportDialog'
 import { FileMenu, LostFiles, ProjectTitle } from './components/ProjectHeader'
 import { OpeningOverlay, RelinkDialog, SaveAskDialog } from './components/ProjectDialogs'
@@ -336,7 +337,7 @@ export default function App() {
       <input
         ref={fileRef}
         type="file"
-        accept="video/*,image/*,.mov,.mkv"
+        accept="video/*,image/*,audio/*,.mov,.mkv,.mp3,.wav,.m4a,.flac,.ogg"
         multiple
         hidden
         onChange={(e) => {
@@ -374,6 +375,7 @@ export default function App() {
         {importError && <span className="truncate text-[12px] text-accent">{importError}</span>}
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <ViewPanel />
+          <SoundsButton />
           <Button variant="ghost" onClick={pick}>
             <Plus size={14} /> Медиа
           </Button>

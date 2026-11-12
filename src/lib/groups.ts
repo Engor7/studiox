@@ -241,7 +241,7 @@ function layerSize(c: Clip, t: number): { w: number; h: number } | null {
   const f = fps()
   if (c.kind === 'video' || c.kind === 'image') {
     const a = s.assets[c.assetId]
-    return a ? baseSize(a, s.project) : null
+    return a && a.kind !== 'audio' ? baseSize(a, s.project) : null
   }
   if (c.kind === 'text') return measureText(c, textParams(c, t, f))
   if (c.kind === 'shape') {

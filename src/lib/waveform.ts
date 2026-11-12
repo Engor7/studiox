@@ -1,6 +1,6 @@
 /// Волна звука файлов для таймлайна. Считается в фоне один раз на файл (workers/waveform.worker.ts)
 /// и заполняется постепенно, пока идёт декод.
-import type { VideoAsset } from './types'
+import type { SoundAsset } from './types'
 import type { WaveRequest, WaveResponse } from '../workers/waveform.worker'
 
 /** Пиков в секунду: на самом крупном масштабе таймлайна — пик на 3–4 px. ≈ 1,6 КБ на секунду звука */
@@ -51,7 +51,7 @@ class Waveforms {
   }
 
   /** Посчитать волну звука видео (в фоне). */
-  build(a: VideoAsset) {
+  build(a: SoundAsset) {
     if (!a.hasAudio || this.waves.has(a.id)) return
     this.waves.set(a.id, { peaks: new Float32Array(0), max: 0, done: false })
     const req: WaveRequest = { type: 'build', assetId: a.id, file: a.file, rate: WAVE_RATE }

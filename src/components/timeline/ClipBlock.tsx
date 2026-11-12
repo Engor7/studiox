@@ -120,12 +120,14 @@ export function ClipBlock({
   const x1 = Math.min(width, Math.ceil(viewLeft + viewW - left + 160))
   const media = filmH > 0 || waveH > 0
   // Над кадрами и волной подпись — на тёмной плашке, у текста — по центру клипа
+  const shortSound = c.kind === 'audio' && width < 90
   const labelH = c.kind === 'video' || c.kind === 'audio' ? 17 : height
   const chip = media ? 'rounded-[4px] bg-black/75 px-1 leading-[15px]' : ''
   const src = hasSource(c) ? c : null
   return (
     <div
       data-clip={c.id}
+      title={`${c.name} · ${formatTC(c.duration, fps)}`}
       data-link-highlight={linkColor ? '' : undefined}
       className={cx(
         'group/clip absolute overflow-hidden rounded-md ring-1',
@@ -151,10 +153,10 @@ export function ClipBlock({
             </span>
           )}
           {/* Цвет объекта: им же нарисованы его ключи */}
-          <span className="h-[7px] w-[7px] shrink-0 rounded-[2px]" style={{ background: c.color }} />
+          {!shortSound && <span className="h-[7px] w-[7px] shrink-0 rounded-[2px]" style={{ background: c.color }} />}
           {locked && <Lock size={9} className="shrink-0 text-fg/60" />}
           {applied && <Scissors size={10} className="shrink-0 text-accent" />}
-          {c.kind === 'audio' && <AudioLines size={10} className="shrink-0" style={{ color }} />}
+          {c.kind === 'audio' && !shortSound && <AudioLines size={10} className="shrink-0" style={{ color }} />}
           {c.kind === 'group' && <FolderOpen size={10} className="shrink-0" style={{ color }} />}
           {c.kind === 'light' && <Lightbulb size={10} className="shrink-0" style={{ color }} />}
           {c.kind === 'shape' && <Square size={10} className="shrink-0" style={{ color }} />}
@@ -283,6 +285,7 @@ function ClipCanvas({ c, asset, x0, x1, pps, filmH, waveH }: { c: Clip; asset: A
 
 /** Полоска кадров: миниатюры встык от начала клипа, каждая — кадр в её левом краю. */
 function drawFilm(ctx: CanvasRenderingContext2D, asset: Asset, srcIn: number, x0: number, x1: number, pps: number, filmH: number, dpr: number) {
+  if (asset.kind === 'audio') return
   const th = Math.max(2, Math.round(filmH * dpr))
   const tw = Math.max(12, (filmH * asset.width) / asset.height)
   const i0 = Math.floor(x0 / tw)

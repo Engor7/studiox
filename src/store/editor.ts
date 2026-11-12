@@ -144,6 +144,10 @@ interface EditorState {
   /** Сетка пола и значок осей */
   showGuides: boolean
   libraryOpen: boolean
+  soundsOpen: boolean
+  sfxFavorites: string[]
+  sfxRecent: string[]
+  sfxVolume: number
   shapePreviewColors: boolean
   shapeInsertColors: boolean
   shapeFavorites: string[]
@@ -262,6 +266,10 @@ export const useEditor = create<EditorState>()(
       gizmoSpace: 'local',
       showGuides: true,
       libraryOpen: false,
+      soundsOpen: false,
+      sfxFavorites: [],
+      sfxRecent: [],
+      sfxVolume: 0.7,
       shapePreviewColors: false,
       shapeInsertColors: false,
       shapeFavorites: [],
@@ -390,7 +398,7 @@ export const useEditor = create<EditorState>()(
         return { ...p, project: project as Project }
       },
       partialize: (s) => ({ matting: s.matting, tracker: s.tracker, labelWidth: s.labelWidth, easePresets: s.easePresets,
-        shapePreviewColors: s.shapePreviewColors, shapeInsertColors: s.shapeInsertColors, shapeFavorites: s.shapeFavorites, shapeRecent: s.shapeRecent }),
+        shapePreviewColors: s.shapePreviewColors, shapeInsertColors: s.shapeInsertColors, shapeFavorites: s.shapeFavorites, shapeRecent: s.shapeRecent, sfxFavorites: s.sfxFavorites, sfxRecent: s.sfxRecent, sfxVolume: s.sfxVolume }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<EditorState> & { modelId?: ModelId }
         const matting = p.matting ?? p.modelId
@@ -401,6 +409,9 @@ export const useEditor = create<EditorState>()(
           project: { ...current.project, ...p.project },
           labelWidth: typeof p.labelWidth === 'number' ? Math.min(LABEL_W_MAX, Math.max(LABEL_W_MIN, p.labelWidth)) : current.labelWidth,
           easePresets: Array.isArray(p.easePresets) ? p.easePresets : current.easePresets,
+          sfxFavorites: Array.isArray(p.sfxFavorites) ? p.sfxFavorites.filter((v) => typeof v === 'string') : [],
+          sfxRecent: Array.isArray(p.sfxRecent) ? p.sfxRecent.filter((v) => typeof v === 'string').slice(0, 30) : [],
+          sfxVolume: typeof p.sfxVolume === 'number' ? Math.max(0, Math.min(1, p.sfxVolume)) : 0.7,
           shapePreviewColors: p.shapePreviewColors === true,
           shapeInsertColors: p.shapeInsertColors === true,
           shapeFavorites: Array.isArray(p.shapeFavorites) ? p.shapeFavorites.filter((v) => typeof v === 'string') : [],

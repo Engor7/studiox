@@ -198,7 +198,7 @@ class Playback {
       // Видеослои — кадры и звук, звуковые слои — только звук
       if (!hasSource(c) || effectiveHidden(clips, c)) continue
       const asset = assets[c.assetId]
-      if (asset?.kind !== 'video') continue
+      if (asset?.kind !== 'video' && asset?.kind !== 'audio') continue
       // Окно с учётом групп: вне окна группы слой не виден и не слышен
       const [wa, wb] = effectiveWindow(clips, c)
       if (wb <= t + 1e-4 || wa > t + LOOKAHEAD || wb <= wa) continue
@@ -208,7 +208,7 @@ class Playback {
       eng.keys.set(c.id, key)
       const from = c.srcIn + Math.max(0, Math.max(t, wa) - c.start)
       const to = c.srcIn + (wb - c.start)
-      if (c.kind === 'video' && !eng.video.has(c.id)) eng.video.set(c.id, new VideoStream(c, asset, from, to, () => this.emit()))
+      if (c.kind === 'video' && asset.kind === 'video' && !eng.video.has(c.id)) eng.video.set(c.id, new VideoStream(c, asset, from, to, () => this.emit()))
       if (ctx && audible(clips, c, assets) && !eng.audio.has(c.id)) {
         const a = new AudioStream(ctx, c, asset, eng.t0, from, to, st().project.fps || 30, [wa, wb])
         if (eng.base !== null) a.begin(eng.base)

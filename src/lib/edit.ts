@@ -1,6 +1,6 @@
 /// Действия над проектом, затрагивающие сразу несколько систем (слои, медиа, объекты выреза).
 import { notify, useEditor } from '../store/editor'
-import { probeVideo } from './media'
+import { probeAudio, probeVideo } from './media'
 import { audible, canCut, clipDefaults, clipEnd, cloneClip, hasSound, hasSource, newCutout, newId, newImageClip, newVideoClip } from './project'
 import { commitClip, copySubjects, createSubject, moveSubjects, registerAsset, removeClipSubjects, removeSubject, syncClipSubjects, trackSubject, warmTracker } from './engine'
 import { copyMedia } from './persist/autosave'
@@ -19,6 +19,7 @@ import { valueAt } from './anim'
 import { captureFrame } from './stillFrame'
 import { shiftAfter, splitClip } from './cuts'
 import { checkpoint } from './history'
+import { placeSound } from './soundLibrary'
 import type { Clip, CutClip, ImageAsset, ImageClip, VideoClip } from './types'
 
 const st = () => useEditor.getState()
@@ -94,15 +95,24 @@ export function toggleTool3d(ids = st().selection) {
 export const isVideoFile = (f: File) => f.type.startsWith('video/') || /\.(mp4|mov|webm|mkv|m4v)$/i.test(f.name)
 export const isImageFile = (f: File) => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|avif)$/i.test(f.name)
 
+export const isAudioFile = (f: File) => f.type.startsWith('audio/') || /\.(mp3|wav|m4a|aac|flac|ogg|opus|aiff?)$/i.test(f.name)
+
 /** Добавить файлы в проект: каждый — новым слоем с текущего момента. */
 export async function importFiles(files: File[]) {
-  const usable = files.filter((f) => isVideoFile(f) || isImageFile(f))
+  const usable = files.filter((f) => isVideoFile(f) || isImageFile(f) || isAudioFile(f))
   if (!usable.length) return
+  const session = st().session, time = st().time
   useEditor.setState({ importing: true, importError: null })
   try {
     for (const f of usable) {
       const empty = st().clips.length === 0
-      const start = empty ? 0 : st().time
+      const start = empty ? 0 : time
+      if (isAudioFile(f)) {
+        const asset = await probeAudio(f, newId('a'))
+        if (st().session !== session) { URL.revokeObjectURL(asset.url); return }
+        placeSound(asset, start)
+        continue
+      }
       if (isVideoFile(f)) {
         const asset = await probeVideo(f, newId('a'))
         useEditor.setState((s) => ({ assets: { ...s.assets, [asset.id]: asset } }))

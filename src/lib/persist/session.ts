@@ -9,6 +9,7 @@ import { resetHistory } from '../history'
 import { clearKeyClipboard } from '../keys'
 import { masks } from '../masks'
 import { playback } from '../playback'
+import { resetSoundLibrary } from '../soundLibrary'
 import { closeMedia } from '../stream'
 import { thumbs } from '../thumbs'
 import { waveforms } from '../waveform'
@@ -54,6 +55,7 @@ export function detachProject() {
     notice: null,
     askSave: false,
     relinkOpen: false,
+    soundsOpen: false,
   }))
   // Слоёв больше нет: плееры уходят вместе с ними
   playback.syncClips()
@@ -63,11 +65,12 @@ export function detachProject() {
   waveforms.reset()
   filmstrip.reset()
   closeMedia()
+  resetSoundLibrary()
   clearClipboard()
   clearKeyClipboard()
   resetHistory()
   for (const a of Object.values(old)) {
-    if (a.kind === 'video') URL.revokeObjectURL(a.url)
+    if (a.kind === 'video' || a.kind === 'audio') URL.revokeObjectURL(a.url)
     else if (a.kind === 'image') a.bitmap.close()
   }
 }

@@ -84,10 +84,27 @@ export interface ImageAsset {
   height: number
 }
 
+export interface AudioAsset {
+  kind: 'audio'
+  id: string
+  name: string
+  file: File
+  url: string
+  duration: number
+  sampleRate: number
+  hasAudio: true
+  /** Ссылка на источник: сам файл всегда хранится вместе с проектом. */
+  lib?: string
+}
+
+export type SoundAsset = VideoAsset | AudioAsset
+export type MediaAsset = VideoAsset | ImageAsset | AudioAsset
+
 /** Описание файла для документа проекта: всё, кроме самого файла и того, что из него получено. */
 export type VideoMeta = Omit<VideoAsset, 'file' | 'url' | 'frameTimes'>
 export type ImageMeta = Omit<ImageAsset, 'file' | 'bitmap'>
-export type AssetMeta = (VideoMeta | ImageMeta) & {
+export type AudioMeta = Omit<AudioAsset, 'file' | 'url'>
+export type AssetMeta = (VideoMeta | ImageMeta | AudioMeta) & {
   /** По размеру видно, докопировался ли файл */
   size: number
   mime: string
@@ -104,7 +121,7 @@ export interface MissingAsset {
   meta: AssetMeta
 }
 
-export type Asset = VideoAsset | ImageAsset | MissingAsset
+export type Asset = MediaAsset | MissingAsset
 
 // ---------------- анимация: свойства и ключи ----------------
 

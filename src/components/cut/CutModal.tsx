@@ -72,7 +72,7 @@ export function CutModal() {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [clipId])
 
-  if (!clip || !asset || asset.kind === 'missing') return null
+  if (!clip || !asset || (asset.kind === 'missing' || asset.kind === 'audio')) return null
   const subjects = allSubjects.filter((s) => s.clipId === clip.id)
   const enabled = subjects.filter((s) => s.enabled)
   const busy = subjects.some((s) => ['tracking', 'refining', 'queued'].includes((runtime[s.id] ?? IDLE_RUNTIME).phase))

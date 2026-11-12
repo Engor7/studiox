@@ -12,7 +12,7 @@ import { audible, outputSize, projectDuration, srcTime } from './project'
 import { effectiveWindow, isVisibleAt } from './tree'
 import { ensureFonts } from './text'
 import { scheduleVolume, volumeNow, volumePoints } from './volume'
-import type { Asset, Clip, Project, SourceClip, Subject, VideoAsset, VideoClip } from './types'
+import type { Asset, Clip, Project, SourceClip, Subject, VideoClip } from './types'
 
 export type ExportFormat = 'mp4' | 'webm-alpha'
 export type ExportPhase = 'prepare' | 'audio' | 'frames' | 'finish'
@@ -70,7 +70,8 @@ async function mixAudio(clips: Clip[], assets: Record<string, Asset>, duration: 
   const ctx = new OfflineAudioContext(2, Math.max(1, Math.ceil(duration * SAMPLE_RATE)), SAMPLE_RATE)
   for (const c of withAudio) {
     const rangeStart = offset
-    const asset = assets[c.assetId] as VideoAsset
+    const asset = assets[c.assetId]
+    if (asset?.kind !== 'video' && asset?.kind !== 'audio') continue
     const input = new Input({ source: new BlobSource(asset.file), formats: ALL_FORMATS })
     try {
       const track = await input.getPrimaryAudioTrack()
@@ -279,7 +280,7 @@ export function startExport(opts: ExportOptions): ExportJob {
       encodedBytes = bytes
       report()
       const firstVideo = videoClips[0]
-      const base = firstVideo ? (assets[firstVideo.assetId] as VideoAsset | undefined)?.name.replace(/\.[^.]+$/, '') : null
+      const base = firstVideo ? assets[firstVideo.assetId]?.name.replace(/\.[^.]+$/, '') : null
       return { blob, fileName: opts.fileName ?? `${base ?? 'studiox'}_studiox.${alpha ? 'webm' : 'mp4'}`,
         ...size, bytes, frames, codec, bitrate: opts.bitrate ?? bytes * 8 / duration, elapsed: (performance.now() - started) / 1000 }
     } catch (err) {
