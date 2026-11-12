@@ -16,7 +16,13 @@ const star: ShapeGeom = { kind: 'path', id: 'star', vb: [-100, -100, 200, 200], 
   return `${i ? 'L' : 'M'}${Math.cos(a) * r} ${Math.sin(a) * r}`
 }).join(' ') + ' Z' }
 
-export const openShapes = () => useEditor.setState({ libraryOpen: true, libraryTab: 'shapes' })
+export const SHAPE_COLORS = ['#ff648b', '#ffad54', '#efd35a', '#68d49a', '#52cbd0', '#729dff', '#ae8cff', '#df86ce']
+
+export function shapeColor(id: string) {
+  let hash = 0
+  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  return SHAPE_COLORS[hash % SHAPE_COLORS.length]
+}
 
 export function shapeNames(entries: ShapeEntry[]) {
   const count: Record<string, number> = {}
@@ -51,7 +57,10 @@ export async function addLibraryShape(id: string, position?: Vec3) {
     const ratio = geom.kind === 'path' ? geom.vb[2] / geom.vb[3] : 1
     const size: Vec3 = [m * Math.min(1, ratio), m * Math.min(1, 1 / ratio), 0]
     const name = quick ? QUICK_NAMES[id as QuickShape] : shapeNames(entries).get(id)!
-    const c = newShapeClip(project, time, { geom, name }, { ...(id === 'rect' ? {} : { size }), ...(position ? { position } : {}) })
+    const current = useEditor.getState()
+    const color = SHAPE_COLORS[current.clips.filter((c) => c.kind === 'shape').length % SHAPE_COLORS.length]
+    const fill = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255)
+    const c = newShapeClip(project, time, { geom, name }, { ...(id === 'rect' ? {} : { size }), ...(position ? { position } : {}), ...(s.shapeInsertColors ? { fill: [...fill, 1] as [number, number, number, number] } : {}) })
     checkpoint()
     useEditor.getState().addClip(c)
     checkpoint()

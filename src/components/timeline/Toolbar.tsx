@@ -1,7 +1,7 @@
 /// Панель инструментов таймлайна, полоса отрезка I/O, масштаб, время.
 import { useEffect, useState, type CSSProperties } from 'react'
-import { Brackets, ChartSpline, ChevronDown, ChevronsLeftRight, Contrast, Copy, FolderPlus, FoldHorizontal, Lightbulb, Link2, Magnet, MousePointer2, Pause, Play, Plus, Redo2, Repeat2, Scissors, Square, SquareSplitHorizontal, StepBack, StepForward, Trash2, Type, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
-import { openShapes } from '../../lib/shapeLibrary'
+import { Brackets, ChartSpline, ChevronsLeftRight, Contrast, Copy, FolderPlus, FoldHorizontal, Lightbulb, Link2, Magnet, MousePointer2, Pause, Play, Plus, Redo2, Repeat2, Scissors, Square, SquareSplitHorizontal, StepBack, StepForward, Trash2, Type, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { addLibraryShape } from '../../lib/shapeLibrary'
 import { notify, useEditor } from '../../store/editor'
 import * as cuts from '../../lib/cuts'
 import { redo, undo } from '../../lib/history'
@@ -12,7 +12,7 @@ import { MaskGlyph } from '../props/MasksPanel'
 import { addLight } from '../../lib/nav'
 import { MotionBlurIcon } from './LabelRow'
 import { toggleGraph } from '../../lib/keys'
-import { clipLabel, newAdjustClip, newShapeClip } from '../../lib/project'
+import { clipLabel, newAdjustClip } from '../../lib/project'
 import { formatSpan, formatTC, frameStart } from '../../lib/timecode'
 import { zoomFit, zoomStep, zoomTo } from '../../lib/timelineView'
 import { TimecodeInput } from '../ui/TimecodeInput'
@@ -131,15 +131,11 @@ export function Toolbar({
           <Type size={13} /> Текст
         </AddBtn>
         <AddBtn
-          onClick={() => {
-            const s = useEditor.getState()
-            s.addClip(newShapeClip(s.project, frameStart(s.time, s.project.fps || 30)))
-          }}
+          onClick={() => void addLibraryShape('rect')}
           title="Фигура — прямоугольник со скруглением, заливка и обводка"
         >
           <Square size={13} />
         </AddBtn>
-        <IconBtn title="Библиотека фигур" onClick={openShapes}><ChevronDown size={12} /></IconBtn>
         <AddBtn onClick={addEmptyLayer} title="Папка — перетащи в неё слои. Сгруппировать выделенное — ⌘G">
           <FolderPlus size={13} /> Папка
         </AddBtn>
