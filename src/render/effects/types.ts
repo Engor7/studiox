@@ -60,6 +60,8 @@ export interface FxContext {
   solid: boolean
   /** Силуэт подложки в координатах input, сверху вниз. Есть только при обработке фона */
   cover?: FxImage
+  /** Эффект действует на то, что под слоем (корректирующий, фон): где эффекта ещё нет, там кадр как был, а не пусто */
+  beneath: boolean
   /**
    * Один проход на всю картинку. Шейдер получает `vUv` и пишет в `o`; размер — как у первой картинки в uniforms.
    * Объявления `in vec2 vUv; out vec4 o;` и точность уже есть.
@@ -119,6 +121,8 @@ export interface EffectDef {
   animated?: (v: FxValues) => boolean
   /** Шаг точно тождественен: можно пропустить и подготовку цели. Иначе одна только пересэмплировка SOURCE меняет округление цвета */
   neutral?: (v: FxValues) => boolean
+  /** Переход (reveal.ts) эффект рисует сам по своим ячейкам. Иначе его делает FxRunner общим проходом после эффекта */
+  ownReveal?: (v: FxValues) => boolean
   /** Настройки, которые не числа: лежат в effect.data, ключей у них нет. init — новые, revive — прочитанные из файла */
   data?: { init: () => unknown; revive: (raw: unknown) => unknown }
   render: (ctx: FxContext, input: FxImage, v: FxValues, data: unknown) => FxImage

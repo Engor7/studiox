@@ -12,9 +12,12 @@ import { lut } from './lut'
 import { noise } from './noise'
 import { pixels } from './pixels'
 import { radialBlur } from './radialBlur'
+import { REVEAL_PARAMS } from './reveal'
 import { outline } from './outline'
 import type { EffectDef } from './types'
 
+/** Переход есть у всех: последней группой карточки. */
 export const EFFECTS: EffectDef[] = [gaussBlur, radialBlur, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, film, ascii, dropShadow, outline]
+  .map((def) => ({ ...def, params: [...def.params, ...REVEAL_PARAMS] }))
 
 export const effectDef = (type: string) => EFFECTS.find((e) => e.type === type)

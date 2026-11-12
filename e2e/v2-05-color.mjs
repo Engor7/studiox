@@ -610,7 +610,8 @@ section('Цвет по диапазонам')
 
   // На таймлайне только то, что анимировано
   const defs = await ev(() => window.__fx.effectDef('hsl').params.length)
-  ok(defs === 24, `параметров 24: ${defs}`)
+  // 24 своих и 6 общего «Перехода» (reveal.ts), он есть у каждого эффекта
+  ok(defs === 24 + 6, `параметров 24 + 6: ${defs}`)
   await card.locator(`[data-prop="${fxp('hsl', h, 'h5')}"] button[title^="Включить анимацию"]`).click()
   await wait(100)
   ok((await clipOf(id)).props[fxp('hsl', h, 'h5')].keys.length === 1, 'секундомер ставит ключ')
@@ -783,7 +784,7 @@ section('Карточки в инспекторе')
   const fx = (await clipOf(id)).effects[0].id
   const card = page.locator(`[data-effect="${fx}"]`)
   const titles = await card.locator('[data-subgroup]').evaluateAll((els) => els.map((e) => e.getAttribute('data-subgroup')))
-  ok(JSON.stringify(titles) === JSON.stringify(['Тон', 'Цвет', 'Тонирование']), `группы: ${titles}`)
+  ok(JSON.stringify(titles) === JSON.stringify(['Тон', 'Цвет', 'Тонирование', 'Переход']), `группы: ${titles}`)
   ok((await card.locator(`[data-prop="${fxp('colorCorrect', fx, 'tintShadows')}"]`).count()) === 0, 'тонирование свёрнуто')
   ok((await card.locator(`[data-prop="${fxp('colorCorrect', fx, 'exposure')}"]`).count()) === 1, 'тон открыт')
   await card.scrollIntoViewIfNeeded()
@@ -820,7 +821,8 @@ section('Карточки в инспекторе')
     const c = window.__editor.getState().clips.find((x) => x.id === id)
     return Object.keys(c.props).filter((p) => p.startsWith('fx:')).length
   }, id)
-  ok(rows === 16, `у эффекта 16 параметров: ${rows}`)
+  // 16 своих и 6 общего «Перехода»
+  ok(rows === 16 + 6, `у эффекта 16 + 6 параметров: ${rows}`)
 
   // Лук: просмотр при наведении
   await ev(({ id, fx }) => window.__effects.removeEffect(id, fx), { id, fx })

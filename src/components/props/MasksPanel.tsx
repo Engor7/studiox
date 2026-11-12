@@ -158,7 +158,7 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
         </Tool>
       </div>
       {open && (
-        <div className="pr-0.5 pb-1 pl-[18px]">
+        <div className="pr-0.5 pb-1 pl-10">
           {maskDefs(mask)
             .filter((d) => d.type !== 'path')
             .map((d) => (

@@ -389,7 +389,10 @@ export default function App() {
         </div>
       )}
 
-      <div key={session} className="flex min-h-0 flex-1">
+      <div key={session} className="flex min-h-0 flex-1" onChange={(e) => {
+        // После выбора возвращаем клавиатуру редактору, чтобы Пробел управлял воспроизведением.
+        if (e.target instanceof HTMLSelectElement) e.target.blur()
+      }}>
         <main
           // Рамка большого слоя выходит за холст, но не на соседние панели: иначе перехватывала бы их клики
           className="flex min-w-0 flex-1 flex-col overflow-hidden bg-stage p-4"

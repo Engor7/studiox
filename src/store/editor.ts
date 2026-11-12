@@ -126,6 +126,8 @@ interface EditorState {
   fxPreview: FxPreview | null
   /** Эффект, который правится на холсте: только интерфейс */
   fxEdit: { clipId: string; effectId: string } | null
+  inspectorEffect: { clipId: string; effectId: string } | null
+  effectRowHeights: Record<string, number>
   /** Маска, которая правится на холсте: только интерфейс. Действует, пока её слой — главный в выделении */
   maskSel: { clipId: string; maskId: string } | null
   /** Вид на холсте: только редактор, в историю и экспорт не попадает */
@@ -246,6 +248,8 @@ export const useEditor = create<EditorState>()(
       animPreview: null,
       fxPreview: null,
       fxEdit: null,
+      inspectorEffect: null,
+      effectRowHeights: {},
       maskSel: null,
       space: { mode: 'frame', orbit: { target: [540, 960, 0], dist: 2667, yaw: 0, pitch: 0, zoom: 2667 } },
       previewQuality: 1,

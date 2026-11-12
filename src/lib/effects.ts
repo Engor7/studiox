@@ -226,6 +226,14 @@ export function setFxEdit(clipId: string, effectId: string | null) {
   useEditor.setState({ fxEdit: effectId ? { clipId, effectId } : null, maskSel: null })
 }
 
+export function revealEffect(clipId: string, effectId: string) {
+  const state = useEditor.getState()
+  const clip = state.clips.find((clip) => clip.id === clipId)
+  if (!clip?.effects.some((effect) => effect.id === effectId) || effectiveLocked(state.clips, clip)) return
+  state.select(clipId)
+  useEditor.setState({ inspectorEffect: { clipId, effectId } })
+}
+
 /** Настройки эффекта, которые не числа. */
 export function setEffectData(clipId: string, id: string, data: unknown) {
   patch(clipId, (c) => ({ ...c, effects: c.effects.map((e) => (e.id === id ? { ...e, data } : e)) }) as Clip)

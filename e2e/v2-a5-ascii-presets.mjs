@@ -85,7 +85,8 @@ try {
     await btn.click(); await page.mouse.move(600, 90); await wait(50)
     const match = await ev(({ ids, p }) => {
       const c = window.__editor.getState().clips.find(c => c.id === ids.id), e = c.effects.find(e => e.id === ids.fx)
-      return Object.keys(p.values).length === window.__fx.EFFECTS.find(e => e.type === 'ascii').params.length && Object.entries(p.values).every(([k, v]) => JSON.stringify(c.props[`fx:ascii:${ids.fx}.${k}`].v) === JSON.stringify(v) && c.props[`fx:ascii:${ids.fx}.${k}`].keys.length === 0) && JSON.stringify(e.data) === JSON.stringify(p.data) && e.data.particleVersion === 2
+      // Все параметры, кроме общего «Перехода»: пресет его нарочно не трогает (v2-fx-reveal)
+      return Object.keys(p.values).length === window.__fx.EFFECTS.find(e => e.type === 'ascii').params.filter(q => q.group !== 'Переход').length && Object.entries(p.values).every(([k, v]) => JSON.stringify(c.props[`fx:ascii:${ids.fx}.${k}`].v) === JSON.stringify(v) && c.props[`fx:ascii:${ids.fx}.${k}`].keys.length === 0) && JSON.stringify(e.data) === JSON.stringify(p.data) && e.data.particleVersion === 2
     }, { ids, p })
     ok(match && await btn.getAttribute('aria-pressed') === 'true', `${p.label}: точные значения, база и данные v2, выбранный подсвечен`)
     await prop(ids.id, fp(ids.fx, 'mix'), 0.731)

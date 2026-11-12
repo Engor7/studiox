@@ -4,7 +4,8 @@
 /// Три шага: честное среднее по ячейкам (пирамида и площадь), цвет каждой ячейки, рисование по таблице.
 import { MOTION_GLSL, MOTION_PARAMS, motionAnimated, motionOffset, motionUniforms } from './motion'
 import { HASH_GLSL } from './noiseGlsl'
-import type { EffectDef, EffectParam, FxValues } from './types'
+import { REVEAL_GLSL, revealOn, revealUniforms } from './reveal'
+import type { EffectDef, EffectParam, FxImage, FxValues } from './types'
 import { VIGNETTE_GLSL, VIGNETTE_PARAMS, vignetteOn, vignetteUniforms } from './vignette'
 
 /** Среднее по ячейке из уровня пирамиды: доля каждого тексела — его площадь внутри ячейки. Премультиплированный цвет и покрытие вместе. */
@@ -74,8 +75,46 @@ void main() {
   o = vec4(c * alpha, alpha);
 }`
 
-/** Рисование по таблице ячеек. Обычная мозаика — чтение со сглаживанием на пиксель цели: без швов и без шагов при медленном дрейфе. */
-const DRAW = /* glsl */ `
+/** Переход «Пикселей»: ячейка уровня k — четверть ячейки уровня k−1, дробление идёт деревом, без наложений. */
+const REVEAL_DRAW = /* glsl */ `
+uniform int uLevels;
+uniform sampler2D uLvl1, uLvl2, uLvl3;
+${REVEAL_GLSL}
+float cellOrder(ivec2 j, int k) {
+  vec2 center = (vec2(j) + 0.5) / float(1 << k) - 0.5 + uMF;
+  return revealOrder((uBox * 0.5 + center * uSize) / uBox, rvHash(j - uMI * (1 << k), uint(31 + k)));
+}
+// 0 — сам эффект, 1…uLevels — честная мозаика всё мельче, uLevels + 1 — картинка
+int takeStage(vec2 g, out ivec2 j) {
+  float n = float(uLevels + 2);
+  for (int k = 0; k <= 3; k++) {
+    if (k > uLevels) break;
+    j = ivec2(floor(g * float(1 << k)));
+    if (revealLocal(uRvOut, cellOrder(j, k)) * n < float(k + 1)) return k;
+  }
+  return uLevels + 1;
+}
+// Все четыре ячейки сглаженной мозаики уже появились: рисуется прежняя мозаика, а не квадраты
+bool grown(ivec2 l) {
+  return revealLocal(uRvIn, cellOrder(l, 0)) >= 1.0 && revealLocal(uRvIn, cellOrder(l + ivec2(1, 0), 0)) >= 1.0
+    && revealLocal(uRvIn, cellOrder(l + ivec2(0, 1), 0)) >= 1.0 && revealLocal(uRvIn, cellOrder(l + ivec2(1, 1), 0)) >= 1.0;
+}
+vec4 fetchIn(sampler2D s, ivec2 t) {
+  return all(greaterThanEqual(t, ivec2(0))) && all(lessThan(t, textureSize(s, 0))) ? texelFetch(s, t, 0) : vec4(0.0);
+}
+vec4 levelAt(int k, ivec2 j) {
+  ivec2 t = j - uLi0 * (1 << k);
+  if (k == 1) return fetchIn(uLvl1, t);
+  if (k == 2) return fetchIn(uLvl2, t);
+  return fetchIn(uLvl3, t);
+}
+`
+
+/**
+ * Рисование по таблице ячеек. Обычная мозаика — чтение со сглаживанием на пиксель цели: без швов и без шагов при медленном дрейфе.
+ * Переход дописывается в текст шейдера, только пока он идёт: без него работает прежний шейдер, кадр тот же до байта.
+ */
+const DRAW = (rv: boolean) => /* glsl */ `
 ${HASH_GLSL}
 uniform sampler2D uInput, uCells;
 uniform vec4 uRect;
@@ -90,6 +129,7 @@ vec4 cellAt(ivec2 local) {
   ivec2 n = textureSize(uCells, 0);
   return all(greaterThanEqual(t, ivec2(0))) && all(lessThan(t, n)) ? texelFetch(uCells, t, 0) : vec4(0.0);
 }
+${rv ? REVEAL_DRAW : ''}
 float roundBox(vec2 q, float side, float r) {
   vec2 d = abs(q) - vec2(side - r);
   return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r;
@@ -101,7 +141,12 @@ void main() {
   vec2 g = (p - uBox * 0.5) / uSize + 0.5 - uMF;
   float w = 1.0 / (uSize * uPx);
   vec4 r = vec4(0.0);
-  if (!uShapes) {
+  ${rv ? `ivec2 fine;
+  int stage = uRvOut > 0.0 ? takeStage(g, fine) : 0;
+  bool grow = uRvIn < 1.0;
+  if (stage > uLevels) r = c;
+  else if (stage > 0) r = levelAt(stage, fine);
+  else if (!uShapes && (!grow || grown(ivec2(floor(g - 0.5))))) {` : 'if (!uShapes) {'}
     vec2 h = g - 0.5;
     vec2 i0 = floor(h);
     vec2 t = clamp((h - i0 - 0.5) / w + 0.5, 0.0, 1.0);
@@ -119,11 +164,17 @@ void main() {
         ivec2 l = own + ivec2(dx, dy);
         vec4 cv = cellAt(l);
         if (cv.a <= 0.0) continue;
+        ${rv ? '// Снятая соседняя ячейка уже раздроблена и сюда не дотягивается\n        if (uRvOut > 0.0 && revealLocal(uRvOut, cellOrder(l, 0)) * float(uLevels + 2) >= 1.0) continue;' : ''}
         ivec2 cell = l - uMI;
         uvec3 h = pcg(uvec3(uint(cell.x), uint(cell.y), uMSeed * 2246822519u + 3266489917u));
         float ang = hash01(h.x) * 6.2831853;
         vec2 shift = uScatter * sqrt(hash01(h.y)) * vec2(cos(ang), sin(ang));
         float side = 0.5 * (1.0 - uGap) * (1.0 - uSizeVar * hash01(h.z));
+        ${rv ? `// Появление: квадрат растёт из своего центра
+        if (grow) {
+          side *= smoothstep(0.0, 1.0, revealLocal(uRvIn, cellOrder(l, 0)));
+          if (side <= 0.0) continue;
+        }` : ''}
         vec2 q = g - vec2(l) - 0.5 - shift;
         float d = roundBox(q, side, uRound * side);
         // Сглаживание по расстоянию верно для фигуры крупнее пикселя. Мельче — ограничено точной площадью квадрата в пикселе,
@@ -142,7 +193,12 @@ void main() {
   }
   float k = uMix;
   if (uVignette) k *= vignette(vUv);
-  o = mix(c, r, k);
+  ${rv ? `o = stage > uLevels ? c : mix(c, r, k);
+  if (grow) {
+    // Пока ячейка не появилась, не видно и картинки под неполной силой. Под корректирующим слоем там кадр как был, а не дыра
+    float own = smoothstep(0.0, 1.0, revealLocal(uRvIn, cellOrder(ivec2(floor(g)), 0)));
+    o = uRvKeep ? (own <= 0.0 ? c : mix(c, o, own)) : o - c * (1.0 - k) * (1.0 - own);
+  }` : 'o = mix(c, r, k);'}
 }`
 
 const spread = { group: 'Разброс', closed: true }
@@ -192,6 +248,7 @@ export const pixels: EffectDef = {
   // Пиксель шире фигуры и разлетевшийся пиксель рисуются за краем слоя. Сдвиг и дрожание не в запасе: двигается сетка, а не картинка
   pad: (v) => (v.mix > 0 ? v.size * (1 + v.scatter) : 0),
   animated: (v) => v.mix > 0 && motionAnimated(v),
+  ownReveal: (v) => v.mix > 0,
   render(ctx, input, v) {
     if (v.mix <= 0) return input
     const px = ctx.pxPerUnit
@@ -215,6 +272,19 @@ export const pixels: EffectDef = {
     while (Math.ceil(W / 2 ** n) !== level.width || Math.ceil(H / 2 ** n) !== level.height) n++
     const k = 2 ** -n
     const avg = ctx.passTo(AVERAGE, { uLevel: level, uOrigin: [(rx * W + (box[0] / 2 + (li0[0] - 0.5 + F[0]) * size) * px) * k, (ry * H + (box[1] / 2 + (li0[1] - 0.5 + F[1]) * size) * px) * k], uStep: cellPx * k }, cols, rows)
+    // Снятие дробит ячейки до трёх раз: честное среднее каждого уровня от того же начала сетки, пока ячейка не мельче пикселя
+    const levels: FxImage[] = []
+    if (revealOn(v) && v.rvOut > 0) {
+      for (let d = 1; d <= 3; d++) {
+        const f = 2 ** d
+        if (cellPx / f < 1 || cols * f > MAX_CELLS || rows * f > MAX_CELLS) break
+        const fine = ctx.boxDown(input, Math.ceil((W * 4 * f) / cellPx), Math.ceil((H * 4 * f) / cellPx))
+        let m = 0
+        while (Math.ceil(W / 2 ** m) !== fine.width || Math.ceil(H / 2 ** m) !== fine.height) m++
+        const kf = 2 ** -m
+        levels.push(ctx.passTo(AVERAGE, { uLevel: fine, uOrigin: [(rx * W + (box[0] / 2 + (li0[0] - 0.5 + F[0]) * size) * px) * kf, (ry * H + (box[1] / 2 + (li0[1] - 0.5 + F[1]) * size) * px) * kf], uStep: (cellPx / f) * kf }, cols * f, rows * f))
+      }
+    }
     const motion = motionUniforms(v, cells)
     // Сколько слоя может войти в ячейку по каждой оси: слой шириной w перекрывает какую-то ячейку хотя бы на min(size, w/2)
     const fit = Math.min(1, box[0] / (2 * size)) * Math.min(1, box[1] / (2 * size))
@@ -236,7 +306,7 @@ export const pixels: EffectDef = {
       uFkHue: v.fkHue,
       ...motion,
     }, cols, rows)
-    return ctx.pass(DRAW, {
+    return ctx.pass(DRAW(revealOn(v)), {
       uInput: input,
       uCells: table,
       uRect: ctx.rect,
@@ -253,6 +323,7 @@ export const pixels: EffectDef = {
       uVignette: vignetteOn(v),
       ...vignetteUniforms(ctx, vignetteOn(v) ? v : Object.assign({}, v, { vShape: 0 }), input),
       ...motion,
+      ...(revealOn(v) ? { uLevels: levels.length, uLvl1: levels[0] ?? table, uLvl2: levels[1] ?? table, uLvl3: levels[2] ?? table, ...revealUniforms(ctx, v, input) } : {}),
     })
   },
 }

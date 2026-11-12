@@ -25,6 +25,7 @@ import { applyMat4, invMat4, parentMat4, transformAncestors } from '../lib/trans
 import { BLEND_MODES, type BlendMode, type Clip, type CutClip, type MatteFrom, type ShapeClip, type TextClip, type Value, type Vec3, type VideoClip } from '../lib/types'
 import { matteState } from '../lib/matte'
 import { effectDef } from './effects'
+import { revealHides } from './effects/reveal'
 import type { FxValues } from './effects/types'
 import { VIGNETTE_SHAPE, vignetteSource } from './effects/vignette'
 import { activeEffects, evalFrame, type FrameNode } from './frame'
@@ -986,7 +987,8 @@ export class FrameRenderer {
         const d = effectDefs(e.type, e.id)[i]
         values[`${p.key}Phase`] = p.when && !p.when(values as FxValues) ? 0 : phaseAt(c, d.path, time, fps, d.def as number, d.min, d.max)
       })
-      if (def.neutral?.(values as FxValues)) return []
+      // Пока слой не появился, шаг нужен и без самого эффекта: впереди фронта пусто
+      if (def.neutral?.(values as FxValues) && !revealHides(values as FxValues)) return []
       const masks = maskSteps(c, e.masks, time, fps)
       return [masks.length ? { def, values: values as FxValues, data: e.data, masks } : { def, values: values as FxValues, data: e.data }]
     })]
@@ -1215,7 +1217,7 @@ export class FrameRenderer {
             const matte = matteOf(a)
             if (matte === null) continue
             const steps = this.fxSteps(a.clip, sc.time, fps)
-            const tex = steps.length ? this.fx.run(a.clip.id, `${this.stats.frames}:${batchId}`, steps, { tex: up.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false, frameSource: true, space: this.frameSpace(sc, W) }, 1, kx, 0, this.fxTime(sc), { width: W, height: H }).tex : up.texture
+            const tex = steps.length ? this.fx.run(a.clip.id, `${this.stats.frames}:${batchId}`, steps, { tex: up.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false, frameSource: true, beneath: true, space: this.frameSpace(sc, W) }, 1, kx, 0, this.fxTime(sc), { width: W, height: H }).tex : up.texture
             up = this.blendOnto(up, tex, a.clip.blend, a.tf.opacity, { replace: true, mask: this.frameMask(a, sc, W, H), matte })
           }
           return up
@@ -1270,7 +1272,7 @@ export class FrameRenderer {
             const adjustMatte = matteOf(n)
             if (adjustMatte === null) continue
             flush()
-            const tex = steps.length ? this.fx.run(n.clip.id, `${this.stats.frames}:${batchId}`, steps, { tex: target.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false, space: this.frameSpace(sc, W) }, 1, kx, 0, this.fxTime(sc), { width: W, height: H }).tex : target.texture
+            const tex = steps.length ? this.fx.run(n.clip.id, `${this.stats.frames}:${batchId}`, steps, { tex: target.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false, beneath: true, space: this.frameSpace(sc, W) }, 1, kx, 0, this.fxTime(sc), { width: W, height: H }).tex : target.texture
             target = this.blendOnto(target, tex, n.clip.blend, n.tf.opacity, { replace: true, mask: this.frameMask(n, sc, W, H), matte: adjustMatte })
             continue
           }
@@ -1296,7 +1298,7 @@ export class FrameRenderer {
             this.clear(cover)
             this.drawQuad(cover, { tex: rt.texture, x0: 0, y0: H, x1: W, y1: 0 }, 1)
             this.space.release(rt)
-            const tex = this.fx.run(`${n.clip.id}:back`, `${this.stats.frames}:${batchId}`, backSteps, { tex: target.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false, solid: true, frameSource: true, space: this.frameSpace(sc, W), cover: cover.texture }, 1, kx, 0, this.fxTime(sc), { width: W, height: H }).tex
+            const tex = this.fx.run(`${n.clip.id}:back`, `${this.stats.frames}:${batchId}`, backSteps, { tex: target.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false, solid: true, frameSource: true, beneath: true, space: this.frameSpace(sc, W), cover: cover.texture }, 1, kx, 0, this.fxTime(sc), { width: W, height: H }).tex
             target = this.mixOnto(target, tex, cover.texture, matte ?? undefined)
             this.freeTargets.push(cover)
           }

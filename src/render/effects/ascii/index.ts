@@ -12,6 +12,7 @@ import { STYLE_GLSL } from './drawStyles'
 import { outlineTone } from './edges'
 import { TONE_GLSL } from './common'
 import { drawParticles, PARTICLE_SIDE, particlePad } from './particles'
+import { REVEAL_GLSL, revealOn, revealUniforms } from '../reveal'
 
 const CELLS = /* glsl */ `
 uniform sampler2D uInput;
@@ -80,6 +81,8 @@ ${BLEND_GLSL}
 ${VIGNETTE_GLSL}
 ${HASH_GLSL}
 ${MOTION_GLSL}
+${REVEAL_GLSL}
+uniform bool uRv;
 float glyph(float index, vec2 local, vec2 dx, vec2 dy, float cellWidth) {
   vec2 tile = vec2(mod(index, 16.0), floor(index / 16.0)) * vec2(64.0, 128.0);
   vec2 size = vec2(textureSize(uAtlas, 0));
@@ -149,6 +152,19 @@ void main() {
   else if (uKind == 6) cov = tiles(local, dx, dy, w, width, tone.r, tone.a, tone.b, color);
   else cov = glyph(index, local, dx, dy, width);
   if (uEdges && tone.a >= 1.5) cov = mix(cov, glyph(uCount + tone.a - 2.0, local, dx, dy, width), tone.b);
+  // Переход по ячейкам: у каждой свой ход по фронту. В пути буква перебирается случайными знаками набора и встаёт на свою
+  float show = 1.0, take = 0.0;
+  if (uRv) {
+    ivec2 rc = base - uMI;
+    float order = revealOrder((vec2(base) + 0.5 + uShift) / uGrid, rvHash(rc, 3u));
+    show = revealLocal(uRvIn, order);
+    take = revealLocal(uRvOut, order);
+    float path = show < 1.0 ? show : take;
+    if (uKind == 0 && uCount > 1.5 && path > 0.0 && path < 0.7) {
+      float pick = rvHash(rc + ivec2(0, int(floor(path * 9.0)) * 7919), show < 1.0 ? 17u : 19u);
+      cov = glyph(1.0 + floor(pick * (uCount - 1.0)), local, dx, dy, width);
+    }
+  }
   // Пластик и плитка существуют и в тенях. У брайля прозрачность и порог проверены для каждой точки отдельно.
   if (uKind != 2 && (tone.g <= 0.5 || (uKind < 5 && tone.a < 0.5))) cov = 0.0;
   vec2 inRect = (vUv - uRect.xy) / uRect.zw;
@@ -166,6 +182,13 @@ void main() {
   float k = uMix;
   if (uVignette) k *= vignette(vUv);
   o = original + (result - original) * k;
+  if (uRv) {
+    // Снятие: ячейка целиком становится картинкой. Появление: ячейка проступает целиком, вместе с фоном
+    float t = smoothstep(0.35, 1.0, take);
+    o = t >= 1.0 ? original : mix(o, original, t);
+    float a = smoothstep(0.0, 0.45, show);
+    o = uRvKeep ? (a <= 0.0 ? original : mix(original, o, a)) : o * a;
+  }
 }`
 
 export const ascii: EffectDef = {
@@ -174,6 +197,8 @@ export const ascii: EffectDef = {
   data: { init: initAscii, revive: reviveAscii },
   neutral: (v) => v.mix <= 0 || (v.overlay >= 0.5 && v.glyphOp <= 0 && v.underlay === 1),
   animated: (v) => v.mix > 0 && (isParticles(v.style) ? v.pSpeed > 0 : motionAnimated(v)),
+  // У частиц своих ячеек нет: их переход общий
+  ownReveal: (v) => v.mix > 0 && !isParticles(v.style) && !(v.overlay >= 0.5 && v.glyphOp <= 0 && v.underlay === 1),
   pad: (v, box) => isParticles(v.style) && v.mix > 0 ? particlePad(v, box) : 0,
   sampleWidth: (v) => isParticles(v.style) ? PARTICLE_SIDE : 0,
   render(ctx, input, v, data) {
@@ -217,6 +242,7 @@ export const ascii: EffectDef = {
       uPalette: (PALETTES[Math.round(v.palette)] ?? PALETTES[0]).colors.flatMap(rgb),
       uBg: bg, uTransparent: v.bgMode >= 3.5, uLight: light,
       uVignette: vignetteOn(v), ...vignetteUniforms(ctx, v, input),
+      uRv: revealOn(v), ...revealUniforms(ctx, v, input),
     })
     return drawn
   },

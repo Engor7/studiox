@@ -74,7 +74,7 @@ export type DisplayRow =
   | (RowBase & { kind: 'track'; row: TrackRow })
   /** sub — раздел внутри раздела: эффект под «Эффектами» */
   | (RowBase & { kind: 'section'; section: string; label?: string; sub?: boolean; inactive?: boolean; open: boolean; paths: string[]; clips: Clip[] })
-  | (RowBase & { kind: 'applied'; clipId: string; entry: 'enter' | 'exit' | 'motionBlur'; label: string; detail?: string; paths: string[]; clips: Clip[] })
+  | (RowBase & { kind: 'applied'; clipId: string; entry: 'enter' | 'exit' | 'motionBlur' | 'effects'; label: string; detail?: string; paths: string[]; clips: Clip[] })
   /** owner — имя объекта, если строка показана под свёрнутой группой */
   | (RowBase & { kind: 'prop'; path: string; clipId: string; label: string; flat: boolean; sub?: boolean; clips: Clip[]; owner?: string })
 
@@ -97,6 +97,7 @@ export interface LayoutOptions {
   assets: Record<string, Asset>
   rowView: Record<string, RowView>
   sectionOpen: Record<string, boolean>
+  effectRowHeights: Record<string, number>
   selection: string[]
   fps: number
   /** Активный объект раскрытых строк */
@@ -132,6 +133,7 @@ function animatedOf(r: TrackRow, o: LayoutOptions) {
 function subRows(r: TrackRow, view: RowView, o: LayoutOptions, push: Push, depth: number) {
   if (view.mode === 'all') {
     const active = r.clips.find((c) => c.id === o.active.get(r.id)) ?? r.clips[0]
+    if (active.effects.length) push({ kind: 'applied', key: `a:${r.id}:effects`, track: r.id, depth, height: o.effectRowHeights[active.id] ?? 28, clipId: active.id, entry: 'effects', label: 'Эффекты слоя', paths: [], clips: r.clips })
     const paths = new Set(clipPaths(active, o.assets))
     // Числа масок на таймлайне — только с ключами: иначе каждая маска добавляла бы по семь строк
     const defs = clipDefs(active).filter((d) => !d.path.startsWith('bh:') && paths.has(d.path) && (!d.mask || isDynamic(active.props[d.path])))
@@ -258,6 +260,7 @@ export interface LayoutState {
   assets: Record<string, Asset>
   rowView: Record<string, RowView>
   sectionOpen: Record<string, boolean>
+  effectRowHeights: Record<string, number>
   selection: string[]
   time: number
   project: { fps: number }
@@ -292,6 +295,7 @@ export function layoutOf(s: LayoutState) {
     assets: s.assets,
     rowView: s.rowView,
     sectionOpen: s.sectionOpen,
+    effectRowHeights: s.effectRowHeights,
     selection: s.selection,
     fps: s.project.fps || 30,
     active: parseActiveKey(activeKeyOf(s)),

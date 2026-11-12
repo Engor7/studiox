@@ -234,6 +234,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   const keySelection = useEditor((s) => s.keySelection)
   const rowView = useEditor((s) => s.rowView)
   const sectionOpen = useEditor((s) => s.sectionOpen)
+  const effectRowHeights = useEditor((s) => s.effectRowHeights)
   const labelW = useEditor((s) => s.labelWidth)
   const subjects = useEditor((s) => s.subjects)
   const runtime = useEditor((s) => s.runtime)
@@ -372,7 +373,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   // ---------- строки ----------
   const rows = tracksOf(clips).reverse()
   const n = rows.length
-  const L: RowsLayout = layoutRows(rows, { assets, rowView, sectionOpen, selection, fps, active: parseActiveKey(activeKey) })
+  const L: RowsLayout = layoutRows(rows, { assets, rowView, sectionOpen, effectRowHeights, selection, fps, active: parseActiveKey(activeKey) })
   // Порядок в DOM не меняется при перестановке строк: сдвиг идёт через transform и плавно
   {
     const keys = new Set(L.display.map((r) => r.key))

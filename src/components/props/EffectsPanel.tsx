@@ -1,5 +1,5 @@
 /// Эффекты слоя в инспекторе: стек, порядок перетаскиванием, вкл/выкл, сброс, удаление, параметры с секундомерами. Всё строится из описания эффекта.
-import { useRef, useState, type PointerEvent as RPointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { ChevronDown, ChevronRight, Eye, EyeOff, GripVertical, Plus, RotateCcw, Scan, Trash2 } from 'lucide-react'
 import { canBackdrop, fxPresetIndex, setFxEdit } from '../../lib/effects'
 import { applySelectedFxPreset, moveSelectedEffect, removeSelectedEffect, resetSelectedEffect, setSelectedEffectEnabled, setSelectedFxTarget } from '../../lib/effectSelection'
@@ -47,6 +47,30 @@ function FxPresets({ clip, effect }: { clip: Clip; effect: Effect }) {
 
 function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Effect; onGrip: (e: RPointerEvent<HTMLElement>) => void; dragging: boolean }) {
   const [open, setOpen] = useState(true)
+  const cardRef = useRef<HTMLDivElement>(null)
+  const [highlighted, setHighlighted] = useState(false)
+  const reveal = useEditor((state) => state.inspectorEffect?.clipId === clip.id && state.inspectorEffect.effectId === effect.id ? state.inspectorEffect : null)
+  useEffect(() => {
+    if (!reveal) {
+      setHighlighted(false)
+      return
+    }
+    setOpen(true)
+    let animation: Animation | undefined
+    const frame = requestAnimationFrame(() => {
+      const card = cardRef.current
+      const panel = card?.closest('aside')?.firstElementChild
+      if (!card || !(panel instanceof HTMLElement)) return
+      panel.scrollTo({ top: panel.scrollTop + card.getBoundingClientRect().top - panel.getBoundingClientRect().top - Math.min(120, panel.clientHeight * 0.2), behavior: 'smooth' })
+      animation = card.animate([{ boxShadow: '0 0 0 1px color-mix(in srgb, var(--color-accent) 70%, transparent)' }, { boxShadow: '0 0 0 1px var(--color-line)' }], { duration: 1100, easing: 'ease-out' })
+      setHighlighted(true)
+      animation.onfinish = () => setHighlighted(false)
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      animation?.cancel()
+    }
+  }, [reveal])
   const masked = !!effect.masks?.length
   const [masksOpen, setMasksOpen] = useState(masked)
   const def = effectDef(effect.type)
@@ -55,7 +79,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
   const canvas = (def?.canvas?.vignette && vignette >= 0.5) || !!def?.canvas?.center
   const Body = FX_BODY[effect.type]
   return (
-    <div data-effect={effect.id} className={cx('rounded-lg bg-raised/60 ring-1 ring-line', dragging && 'ring-accent/70', !effect.enabled && 'opacity-60')}>
+    <div ref={cardRef} data-effect={effect.id} data-effect-focused={highlighted ? '' : undefined} className={cx('rounded-lg bg-raised/60 ring-1 ring-line', dragging && 'ring-accent/70', !effect.enabled && 'opacity-60')}>
       <div className="flex h-[30px] items-center gap-0.5 pr-1 pl-0.5">
         <span data-effect-grip="" title="Тяни — порядок в стеке" className="flex h-full w-[18px] shrink-0 cursor-grab touch-none items-center justify-center text-dim hover:text-fg active:cursor-grabbing" onPointerDown={onGrip}>
           <GripVertical size={13} />
@@ -91,9 +115,10 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
         </div>
       )}
       {open && (
-        <div className="px-2 pb-1.5">
+        <div className="pr-2 pb-1.5 pl-4">
           <FxPresets clip={clip} effect={effect} />
           {Body ? <Body clip={clip} effect={effect}><EffectParams clip={clip} effect={effect} /></Body> : <EffectParams clip={clip} effect={effect} />}
+          {effect.type in FX_BODY && effect.type !== 'ascii' && <EffectParams clip={clip} effect={effect} only="Переход" />}
           {effect.vignetteFrom && effect.type !== 'ascii' && <SubGroup title="Форма виньетки"><VignetteLink clip={clip} effect={effect} /></SubGroup>}
         </div>
       )}

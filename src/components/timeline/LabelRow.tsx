@@ -1,11 +1,13 @@
 /// Левая колонка таймлайна: строка объекта, раздел свойств, строка свойства.
-import { useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
 import { AudioLines, Box, ChevronRight, Contrast, Crosshair, Eye, EyeOff, Film, FolderOpen, Image as ImageIcon, Lightbulb, Link2, Lock, LockOpen, Scissors, Sparkles, Square, Type, Volume2, VolumeX } from 'lucide-react'
 import { canTransform } from '../../lib/transform'
 import { useEditor } from '../../store/editor'
 import { graphData, graphPropColor } from '../../lib/graph'
 import { toggleTool3d } from '../../lib/edit'
 import { setSelectedFxOn, setSelectedMotionBlur } from '../../lib/effectSelection'
+import { revealEffect } from '../../lib/effects'
+import { effectDef } from '../../render/effects'
 import { toggleExpanded, toggleSection } from '../../lib/keys'
 import { isObject } from '../../lib/props'
 import { canCut, clipLabel, hasSound, hasSource } from '../../lib/project'
@@ -279,7 +281,53 @@ export function SectionLabel({ track, section, label, open, depth, sub, inactive
   )
 }
 
-export function AppliedLabel({ clipId, entry, label, detail, depth }: { clipId: string; entry: 'enter' | 'exit' | 'motionBlur'; label: string; detail?: string; depth: number }) {
+function EffectShortcuts({ clipId, depth }: { clipId: string; depth: number }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const clip = useEditor((state) => state.clips.find((clip) => clip.id === clipId))
+  const locked = useEditor((state) => !clip || effectiveLocked(state.clips, clip))
+  useLayoutEffect(() => {
+    const element = ref.current
+    if (!element) return
+    const measure = () => {
+      const height = Math.ceil(element.getBoundingClientRect().height)
+      useEditor.setState((state) => state.effectRowHeights[clipId] === height ? state : { effectRowHeights: { ...state.effectRowHeights, [clipId]: height } })
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [clipId])
+  if (!clip) return null
+  return (
+    <div ref={ref} data-effect-shortcuts={clipId} className="flex flex-wrap items-start gap-1 bg-panel py-[3px] pr-2" style={{ paddingLeft: 22 + depth * DEPTH_STEP }}>
+      {clip.effects.map((effect) => {
+        const label = effectDef(effect.type)?.name ?? effect.type
+        const inactive = !effect.enabled || !clip.fxOn
+        return (
+          <button
+            key={effect.id}
+            type="button"
+            data-effect-shortcut={effect.id}
+            data-effect-clip={clipId}
+            disabled={locked}
+            title={`${label}${inactive ? ' · выключен' : ''} — открыть настройки справа${locked ? ' · слой заблокирован' : ''}`}
+            onPointerDown={(event) => event.stopPropagation()}
+            onMouseDown={(event) => event.preventDefault()}
+            onKeyDown={(event) => { if (event.code === 'Enter' || event.code === 'Space') event.stopPropagation() }}
+            onClick={() => revealEffect(clipId, effect.id)}
+            className={cx('group flex h-[22px] max-w-full min-w-0 items-center gap-1 rounded-[5px] bg-raised/80 px-1.5 text-left text-[11px] ring-1 ring-line ring-inset transition-colors hover:bg-accent/10 hover:text-accent hover:ring-accent/40 focus-visible:outline-none focus-visible:ring-line-strong disabled:cursor-not-allowed disabled:opacity-40', inactive ? 'text-dim' : 'text-muted')}
+          >
+            <span className="shrink-0 font-mono text-[9px] font-semibold text-dim group-hover:text-accent">fx</span>
+            <span className="min-w-0 truncate">{label}{inactive && ' · выкл.'}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+export function AppliedLabel({ clipId, entry, label, detail, depth }: { clipId: string; entry: 'enter' | 'exit' | 'motionBlur' | 'effects'; label: string; detail?: string; depth: number }) {
+  if (entry === 'effects') return <EffectShortcuts clipId={clipId} depth={depth} />
   return <div data-applied={entry} data-applied-clip={clipId} className="flex h-full min-w-0 items-center gap-1.5 border-b border-line/40 bg-panel pr-3 text-[11px] text-muted" style={{ paddingLeft: 36 + depth * DEPTH_STEP }} title={label}>
     <span className={cx('shrink-0', entry === 'enter' ? 'text-green-400' : entry === 'exit' ? 'text-red-400' : 'text-accent')}>{entry === 'motionBlur' ? <MotionBlurIcon size={11} /> : <Sparkles size={11} />}</span>
     <span className="min-w-0 flex-1 truncate">{label}</span>

@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 
 export function cx(...c: (string | false | null | undefined)[]) {
@@ -14,7 +14,7 @@ export function SubGroup({ title, defaultOpen = true, children }: { title: strin
         <ChevronDown size={12} className={cx('shrink-0 text-dim transition-transform duration-100', !open && '-rotate-90')} />
         {title}
       </button>
-      {open && children}
+      {open && <div className="pl-3">{children}</div>}
     </div>
   )
 }
@@ -25,19 +25,23 @@ export function Section({
   children,
   right,
   defaultOpen = true,
+  reveal,
 }: {
   title: string
   icon?: ReactNode
   children: ReactNode
   right?: ReactNode
   defaultOpen?: boolean
+  reveal?: object | null
 }) {
   const [open, setOpen] = useState(defaultOpen)
+  useEffect(() => { if (reveal) setOpen(true) }, [reveal])
   return (
-    <section className="border-b border-line">
+    <section data-section={title} className="border-b border-line">
       <div className="flex items-center gap-2 px-4 py-3">
         <button
           type="button"
+          aria-expanded={open}
           onClick={() => setOpen(!open)}
           className="flex flex-1 items-center gap-2 text-left text-[12px] font-semibold uppercase tracking-[0.08em] text-muted hover:text-fg"
         >

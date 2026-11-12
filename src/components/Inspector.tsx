@@ -109,6 +109,7 @@ function GroupCard({ clip }: { clip: GroupClip }) {
 }
 
 function ClipInspector({ clip }: { clip: Clip }) {
+  const inspectorEffect = useEditor((state) => state.inspectorEffect?.clipId === clip.id ? state.inspectorEffect : null)
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
   const update = useEditor((s) => s.updateClip)
   const selected = useEditor((s) => s.selection.length)
@@ -208,7 +209,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
       )}
       {clip.kind !== 'mask' && hasImage(clip) && masks}
       {hasImage(clip) && (
-        <Section title="Эффекты" icon={<Sparkles size={14} />}>
+        <Section title="Эффекты" icon={<Sparkles size={14} />} reveal={inspectorEffect}>
           <EffectsPanel clip={clip} />
         </Section>
       )}

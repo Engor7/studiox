@@ -198,7 +198,7 @@ export function ExportDialog() {
             <p className="mt-0.5 text-[11px] text-dim">{number(duration)} с{selectedRange ? ' · отмеченный отрезок' : ' · весь ролик'}</p>
             <div className="mt-4 border-t border-line pt-3">
               <button type="button" data-export-settings aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="flex w-full items-center gap-1.5 text-[12px] text-muted hover:text-fg"><ChevronDown size={14} className={cx('transition-transform', !expanded && '-rotate-90')} />Настройки</button>
-              {expanded && <div className="mt-4 space-y-3">
+              {expanded && <div className="mt-4 space-y-3 pl-7">
                 <Setting label="Размер"><select aria-label="Размер экспорта" data-export-size className={field} value={settings.size} onChange={(e) => patch({ size: e.target.value as ExportSize })}>{SIZES.map((s) => { const z = sizeOf(project, s.id, settings.preset); return <option key={s.id} value={s.id}>{s.title} · {z.width}×{z.height}</option> })}</select></Setting>
                 {!settings.alpha && <Setting label="Кодек"><select aria-label="Кодек" data-export-codec className={field} value={codec} onChange={(e) => patch({ codec: e.target.value as ExportCodec })}>{CODECS.map((c) => <option key={c.id} value={c.id} disabled={support[c.id] !== true}>{c.title}{support[c.id] === false ? ' — недоступен для этого размера и частоты' : support[c.id] == null ? ' — проверяю…' : ''}</option>)}</select></Setting>}
                 <p className="pl-[112px] text-[11px] leading-snug text-dim">{CODECS.find((c) => c.id === codec)?.desc}</p>

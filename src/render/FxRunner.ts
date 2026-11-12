@@ -4,6 +4,7 @@ import { toPath2D } from '../lib/bezier'
 import { makePathField, pathFieldLayout } from '../lib/pathField'
 import type { PathValue } from '../lib/types'
 import type { MaskStep } from '../lib/layerMasks'
+import { revealMix, revealOn } from './effects/reveal'
 import type { EffectDef, FxContext, FxImage, FxLut, FxUniform, FxValues } from './effects/types'
 
 const VS = /* glsl */ `
@@ -288,6 +289,8 @@ export interface FxSource {
   frameSource?: boolean
   /** Покрытие подложки в координатах готового кадра */
   cover?: THREE.Texture
+  /** Эффекты действуют на то, что под слоем: корректирующий и фон */
+  beneath?: boolean
   /** Рамка самого слоя, если она не совпадает с картинкой: у текста и фигуры картинка шире на обводку */
   box?: { x0: number; y0: number; x1: number; y1: number }
   /** Обрезка: что оставить, в единицах слоя */
@@ -746,6 +749,7 @@ export class FxRunner {
       frame: at.frame,
       solid: !!src.solid || !!frame,
       cover,
+      beneath: !!src.beneath,
       rect: [fx(box.x0), fy(box.y0), (box.x1 - box.x0) / (x1 - x0), (box.y1 - box.y0) / (y1 - y0)],
       pass: (fragment, uniforms) => {
         const base = Object.values(uniforms).find((v): v is Img => v instanceof Img) ?? first
@@ -782,7 +786,8 @@ export class FxRunner {
     let img: FxImage = first
     for (const s of steps) {
       fieldIndex++
-      const out = s.def.render(ctx, img, s.values, s.data)
+      const drawn = s.def.render(ctx, img, s.values, s.data)
+      const out = revealOn(s.values) && !s.def.ownReveal?.(s.values) ? revealMix(ctx, img, drawn, s.values) : drawn
       if (!s.masks?.length) {
         img = out
         continue
