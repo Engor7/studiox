@@ -5,13 +5,21 @@ export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(' ')
 }
 
-/// Подписи и значения обычных настроек стоят в той же сетке, что анимируемые свойства.
-export function FieldRow({ label, children, title, htmlFor }: { label: string; children: ReactNode; title?: string; htmlFor?: string }) {
+/// Пустые слоты нужны только для выравнивания с соседними анимируемыми параметрами.
+export function FieldRow({ label, children, title, htmlFor, property = false }: { label: string; children: ReactNode; title?: string; htmlFor?: string; property?: boolean }) {
   const Label = htmlFor ? 'label' : 'span'
-  return <div data-field-row={label} className="prop-row h-[28px] text-[12px]" title={title}>
-    <span className="prop-slot" /><span className="prop-slot" />
-    <Label data-prop-label="" title={label} htmlFor={htmlFor} className="prop-label min-w-0 flex-1 truncate text-fg/90">{label}</Label>
+  return <div data-field-row={label} data-field-align={property ? 'property' : undefined} className="prop-row h-[28px] text-[12px]" title={title}>
+    {property && <><span className="prop-slot" /><span className="prop-slot" /></>}
+    <Label data-prop-label="" title={label} htmlFor={htmlFor} className={cx('min-w-0 flex-1 truncate text-fg/90', property && 'prop-label')}>{label}</Label>
     <div data-prop-value="" className="flex min-w-0 shrink-0 items-center justify-end gap-1">{children}</div>
+  </div>
+}
+
+/** Подзаголовок смешанной группы стоит в колонке подписей её параметров. */
+export function FieldHeading({ children }: { children: ReactNode }) {
+  return <div data-field-heading="" data-field-align="property" className="prop-row h-[28px] text-[10px] font-medium tracking-wide text-dim uppercase">
+    <span className="prop-slot" /><span className="prop-slot" />
+    <span data-prop-label="" className="prop-label">{children}</span>
   </div>
 }
 
@@ -23,9 +31,10 @@ export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectE
 }
 
 /** Линия принадлежит всему содержимому, поэтому не прерывается у вложенных групп. */
-export function Disclosure({ title, defaultOpen = true, children, open: controlled, onOpenChange, header }: {
+export function Disclosure({ title, defaultOpen = true, children, open: controlled, onOpenChange, header, property = false }: {
   title: string; defaultOpen?: boolean; children: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void
   header?: (toggle: () => void, open: boolean) => ReactNode
+  property?: boolean
 }) {
   const [localOpen, setOpen] = useState(defaultOpen)
   const open = controlled ?? localOpen
@@ -33,11 +42,10 @@ export function Disclosure({ title, defaultOpen = true, children, open: controll
   return (
     <div data-subgroup={title} data-disclosure={title}>
       {header ? header(toggle, open) : <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={toggle} aria-expanded={open} className="prop-row h-[28px] w-full text-left text-[11.5px] text-muted select-none hover:text-fg">
-        <span className="prop-slot" />
         <ChevronDown data-disclosure-arrow="" size={12} className={cx('mx-[1.5px] shrink-0 text-dim transition-transform duration-100', !open && '-rotate-90')} />
         <span data-prop-label="" className="prop-label">{title}</span>
       </button>}
-      {open && <div data-disclosure-content="" className="relative flow-root ml-[7px] border-l border-line pl-1">{children}</div>}
+      {open && <div data-disclosure-content="" className={cx('relative flow-root ml-[7px] border-l border-line', property ? 'pl-1' : 'pl-3')}>{children}</div>}
     </div>
   )
 }
@@ -170,7 +178,7 @@ export function Toggle({
           )}
         />
       </button>
-  if (row) return <div><FieldRow label={label} htmlFor={id}>{control}</FieldRow>{hint && <p className="ml-[39px] text-[11px] leading-snug text-dim">{hint}</p>}</div>
+  if (row) return <div><FieldRow label={label} htmlFor={id}>{control}</FieldRow>{hint && <p data-field-hint="" className="text-[11px] leading-snug text-dim">{hint}</p>}</div>
   return (
     <label className="flex cursor-pointer items-start gap-3">
       <span className="flex-1">

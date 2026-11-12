@@ -466,7 +466,7 @@ const CROP_CELLS = [
   { path: 'cropLeft', label: 'Слева' },
 ]
 
-/** Обрезка: сетка 2×2. Свёрнута, пока не используется. */
+/** Обрезка: четыре строки. Свёрнута, пока не используется. */
 function CropFields({ clip }: { clip: Clip }) {
   const used = CROP_CELLS.some(({ path }) => isDynamic(clip.props[path]) || (clip.props[path].v as number) > 0)
   return (

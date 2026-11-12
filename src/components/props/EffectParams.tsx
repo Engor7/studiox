@@ -53,7 +53,7 @@ export function VignetteLink({ clip, effect }: { clip: Clip; effect: Effect }) {
   const candidates = clip.effects.filter((e) => effectDef(e.type)?.canvas?.vignette)
   if (candidates.length < 2) return null
   return (
-    <FieldRow label="Форма">
+    <FieldRow property label="Форма">
         <Select data-vignette-link={effect.id} aria-label="Форма виньетки" value={effect.vignetteFrom ?? ''} disabled={locked} onChange={(e) => setVignetteLink(clip.id, effect.id, e.target.value || null)} className="w-[140px]">
           <option value="">Своя</option>
           {candidates.filter((e) => e.id !== effect.id && !e.vignetteFrom).map((e) => <option key={e.id} value={e.id}>Как у «{effectDef(e.type)?.name}»</option>)}

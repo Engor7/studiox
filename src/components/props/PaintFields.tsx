@@ -10,7 +10,7 @@ import { patchSelectedClips, writeSelectedProp } from '../../lib/selectionAction
 import { colorToCss } from '../../lib/props'
 import type { Color, PaintMode } from '../../lib/types'
 import { ColorValue, KeyNav, NumberField, PropLine, Stopwatch, usePropValue } from './PropControls'
-import { Disclosure, FieldRow, Select, cx } from '../ui/controls'
+import { Disclosure, FieldHeading, FieldRow, Select, cx } from '../ui/controls'
 
 export function PaintFields({ clip }: { clip: PaintClip }) {
   return <div data-paints=""><PaintRow clip={clip} side="fill" /><PaintRow clip={clip} side="stroke" /></div>
@@ -28,7 +28,7 @@ function PaintRow({ clip, side }: { clip: PaintClip; side: PaintSide }) {
   const width = usePropValue(clip, 'strokeWidth') as number
   const enabled = p.on && (side === 'fill' || width > 0 || clip.props.strokeWidth.keys.length > 0 || !!clip.props.strokeWidth.behaviors?.length)
   const line = (path: string, label: string) => <div className="h-[28px]"><PropLine clipId={clip.id} path={path} variant="inspector" label={label} compact /></div>
-  return <div data-paint={side}><Disclosure title={label} open={open} onOpenChange={value => useEditor.setState(s => ({ sectionOpen: { ...s.sectionOpen, [section]: value } }))} header={(toggle, expanded) => <div data-paint-row={side} data-prop={path} className="prop-row h-[28px] text-[12px]">
+  return <div data-paint={side}><Disclosure property title={label} open={open} onOpenChange={value => useEditor.setState(s => ({ sectionOpen: { ...s.sectionOpen, [section]: value } }))} header={(toggle, expanded) => <div data-paint-row={side} data-prop={path} className="prop-row h-[28px] text-[12px]">
       <Stopwatch clip={clip} path={path} disabled={locked} />
       <button type="button" data-paint-expand={side} aria-expanded={expanded} title={`${expanded ? 'Свернуть' : 'Настройки'}: ${label.toLowerCase()}`} onClick={toggle} className="flex h-[22px] w-[15px] shrink-0 items-center justify-center rounded text-dim hover:bg-hover hover:text-fg"><ChevronRight data-disclosure-arrow="" size={12} className={cx('transition-transform', expanded && 'rotate-90')} /></button>
       <span data-prop-label="" className="prop-label min-w-0 flex-1 truncate text-fg/90">{label}</span>
@@ -40,7 +40,7 @@ function PaintRow({ clip, side }: { clip: PaintClip; side: PaintSide }) {
       </div>
     </div>} >
     <div data-paint-details={side} className="py-1">
-      <FieldRow label="Тип">
+      <FieldRow property label="Тип">
         <Select data-paint-mode={side} aria-label={`Тип: ${label}`} value={p.mode} disabled={locked} onChange={e => setPaintMode(clip.id, side, e.target.value as PaintMode)} className="w-[124px]">
           <option value="solid">Сплошной</option><option value="linear">Линейный</option><option value="radial">Радиальный</option><option value="conic">Угловой</option>
         </Select>
@@ -53,9 +53,9 @@ function PaintRow({ clip, side }: { clip: PaintClip; side: PaintSide }) {
         {p.mode !== 'conic' && line(paintPath(side, 'scale'), 'Масштаб')}
       </>}
       {side === 'stroke' && <>
-        <div className="pt-2 pb-1 text-[10px] font-medium tracking-wide text-dim uppercase">Прорисовка</div>
+        <FieldHeading>Прорисовка</FieldHeading>
         {line('strokeStart', 'Начало')}{line('strokeEnd', 'Конец')}{line('strokeOffset', 'Сдвиг')}
-        <FieldRow label="Направление">
+        <FieldRow property label="Направление">
           <Select data-stroke-dir="" aria-label="Направление прорисовки" value={clip.strokeDir} disabled={locked} onChange={e => patchSelectedClips(clip.id, c => c.kind === 'shape' || c.kind === 'text' ? { strokeDir: e.target.value } as Partial<PaintClip> : null)} className="w-[124px]"><option value="path">По контуру</option><option value="x">Слева направо</option></Select>
         </FieldRow>
       </>}

@@ -103,9 +103,6 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
   return (
     <div data-mask={mask.id} className={cx('rounded-md ring-1 transition-colors', selected ? 'bg-accent/[0.07] ring-accent/50' : 'ring-line', dragging && 'ring-accent/70', !mask.enabled && 'opacity-60')}>
       <Disclosure title={maskName(clip, mask)} open={open} onOpenChange={setOpen} header={() => <div className="flex h-[28px] items-center gap-0.5 pr-0.5">
-        <span data-mask-grip="" title="Тяни — порядок масок" className="flex h-full w-[18px] shrink-0 cursor-grab touch-none items-center justify-center text-dim hover:text-fg active:cursor-grabbing" onPointerDown={onGrip}>
-          <GripVertical size={12} />
-        </span>
         {/* Выбор на холсте и числа — одним кликом: правишь маску — видишь её числа */}
         <button
           type="button"
@@ -119,7 +116,7 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
           }}
           className={cx('flex min-w-0 flex-1 items-center gap-1 text-left text-[11.5px] select-none', selected ? 'text-fg' : 'text-fg/85 hover:text-fg')}
         >
-          <ChevronRight data-disclosure-arrow="" size={12} className={cx('shrink-0 text-dim transition-transform duration-100', open && 'rotate-90')} />
+          <ChevronRight data-disclosure-arrow="" size={12} className={cx('mx-[1.5px] shrink-0 text-dim transition-transform duration-100', open && 'rotate-90')} />
           <span className={cx('shrink-0', selected ? 'text-accent' : 'text-dim')}>
             <MaskIcon kind={mask.kind} size={13} />
           </span>
@@ -128,6 +125,9 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
         </button>
         {mask.kind === 'path' && <Stopwatch clip={clip} path={path} disabled={locked} />}
         {mask.kind === 'path' && <KeyNav clip={clip} path={path} disabled={locked} compact />}
+        <span data-mask-grip="" title="Тяни — порядок масок" className="flex h-full w-[18px] shrink-0 cursor-grab touch-none items-center justify-center text-dim hover:text-fg active:cursor-grabbing" onPointerDown={onGrip}>
+          <GripVertical size={12} />
+        </span>
         <div className="relative shrink-0">
           <Select
             value={mask.mode}

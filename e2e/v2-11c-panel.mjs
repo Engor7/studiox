@@ -29,26 +29,54 @@ const expand = async (scope='aside') => {
     for(const b of await buttons.all()) if(await b.isVisible()) await b.click()
   }
 }
-// Вложение сдвигает сетку только на 12 px; линия под колонкой секундомера. Волна меньше часов.
+// Проверяем не только размеры строк, но и иерархию: стрелка родителя левее дочерних контролов, поле под подписью.
 const geometry = (scope='aside') => page.locator(scope).evaluate(root => {
   const rows=[], gaps=[], lines=[], selects=[], overflow=[]
   for(const row of root.querySelectorAll('.prop-row')) {
     const r=row.getBoundingClientRect();if(!r.height)continue
     const label=row.querySelector(':scope > [data-prop-label]'), v=row.querySelector(':scope > [data-prop-value]')
-    if(label) {const l=label.getBoundingClientRect();if(Math.abs(l.x-r.x-39)>.5)rows.push([label.textContent,'label',l.x-r.x])}
+    if(label) {const l=label.getBoundingClientRect(), plain=row.matches('[data-field-row],[data-field-heading]'), offset=plain?(row.dataset.fieldAlign==='property'?39:0):row.matches('[data-prop]')?39:20;if(Math.abs(l.x-r.x-offset)>.5)rows.push([label.textContent,'label',l.x-r.x,offset])}
     if(v && Math.abs(v.getBoundingClientRect().right-r.right)>1)rows.push([label?.textContent,'right',v.getBoundingClientRect().right-r.right])
     const timer=row.querySelector(':scope > button > svg.lucide-timer'), wave=row.querySelector(':scope > .prop-slot > button > svg')
     if(timer&&wave&&label) {const a=timer.getBoundingClientRect(), b=wave.getBoundingClientRect(), c=label.getBoundingClientRect();if(Math.abs((b.left-a.right)-(c.left-b.right))>1 || a.width!==13 || a.height!==13 || b.width!==11 || b.height!==9 || Math.abs((a.top+a.height/2)-(b.top+b.height/2))>.5)gaps.push([label.textContent,b.left-a.right,c.left-b.right,a.height,b.height])}
   }
   for(const d of root.querySelectorAll('[data-disclosure]')) {
     const content=d.querySelector(':scope > [data-disclosure-content]'), arrow=d.querySelector('[data-disclosure-arrow]');if(!content||!arrow)continue
-    const r=content.getBoundingClientRect(), head=d.firstElementChild.getBoundingClientRect(), style=getComputedStyle(content)
-    if(style.borderLeftWidth!=='1px'||Math.abs(r.left+.5-(head.left+7.5))>.5||parseFloat(style.paddingLeft)!==4||Math.abs(r.top-head.bottom)>.5||Math.abs(r.bottom-d.getBoundingClientRect().bottom)>.5)lines.push([d.dataset.disclosure,r.x,head.left+7.5,r.top-head.bottom,r.bottom-d.getBoundingClientRect().bottom,style.borderLeftWidth])
+    const r=content.getBoundingClientRect(), h=d.firstElementChild, head=h.getBoundingClientRect(), style=getComputedStyle(content)
+    const property=!!h.querySelector(':scope > button:first-child > svg.lucide-timer'), padding=property?4:12
+    const title=h.querySelector('[data-prop-label]'), a=arrow.getBoundingClientRect()
+    if(style.borderLeftWidth!=='1px'||Math.abs(r.left+.5-(head.left+7.5))>.5||parseFloat(style.paddingLeft)!==padding||Math.abs(r.top-head.bottom)>.5||Math.abs(r.bottom-d.getBoundingClientRect().bottom)>.5)lines.push([d.dataset.disclosure,'line',r.x,head.left+7.5,style.paddingLeft])
+    if(!property){
+      if(Math.abs(a.left+a.width/2-(head.left+7.5))>.5)lines.push([d.dataset.disclosure,'parent arrow'])
+      const start=r.left+1+padding
+      if(title&&Math.abs(start-title.getBoundingClientRect().left)>.5)lines.push([d.dataset.disclosure,'content must start under title',start,title.getBoundingClientRect().left])
+      for(const widget of content.querySelectorAll(':scope > [data-select]'))if(Math.abs(widget.getBoundingClientRect().left-start)>.5)lines.push([d.dataset.disclosure,'full width field'])
+      for(const row of content.querySelectorAll('[data-prop] > button:first-child > svg.lucide-timer'))if(row.closest('[data-disclosure]')===d&&row.getBoundingClientRect().left<start)lines.push([d.dataset.disclosure,'child left of parent'])
+    }
+
   }
   for(const s of root.querySelectorAll('select')) {
     const p=s.closest('[data-select]'), a=p?.querySelector('svg'), r=s.getBoundingClientRect();if(!r.height)continue
     const st=getComputedStyle(s), ar=a?.getBoundingClientRect()
     if(!p||!ar||st.appearance!=='none'||r.height!==24||Math.abs(r.right-ar.right-6)>1)selects.push([s.getAttribute('aria-label'),st.appearance,r.height,ar&&r.right-ar.right])
+  }
+  for(const row of root.querySelectorAll('[data-matte-row] [data-field-row], [data-parent-field] [data-field-row]')){
+    const label=row.querySelector('[data-prop-label]')
+    if(!label||Math.abs(label.getBoundingClientRect().left-row.getBoundingClientRect().left)>.5)rows.push(['static field has empty icon slots'])
+  }
+  for(const hint of root.querySelectorAll('[data-field-hint]')){
+    const label=hint.parentElement.querySelector('[data-prop-label]')
+    if(label&&Math.abs(hint.getBoundingClientRect().left-label.getBoundingClientRect().left)>.5)rows.push(['hint not under its label'])
+  }
+  for(const details of root.querySelectorAll('[data-paint-details="stroke"]')){
+    const labels=[...details.querySelectorAll('[data-prop-label]')], expected=['Тип','Прорисовка','Начало','Конец','Сдвиг','Направление']
+    const found=expected.map(text=>labels.find(el=>el.textContent.trim()===text))
+    if(found.some(el=>!el))rows.push(['stroke captions missing'])
+    else {
+      if(found.some(el=>Math.abs(el.getBoundingClientRect().left-found[0].getBoundingClientRect().left)>.5))rows.push(['stroke captions must share one column'])
+      const parent=details.closest('[data-paint]').querySelector('[data-paint-row] > [data-prop-label]')
+      if(Math.abs(found[0].getBoundingClientRect().left-parent.getBoundingClientRect().left-12)>.5)rows.push(['stroke labels must nest 12 px after parent'])
+    }
   }
   for(const b of root.querySelectorAll('[data-motion-preset]')){const r=b.getBoundingClientRect(),p=root.getBoundingClientRect();if(r.left<p.left-1||r.right>p.right+1)overflow.push(b.textContent)}
   return {rows,gaps,lines,selects,overflow,count:root.querySelectorAll('.prop-row').length,arrows:[...root.querySelectorAll('[data-select] > svg')].map(a=>getComputedStyle(a).color)}
@@ -72,7 +100,7 @@ for(const [kind,id] of Object.entries(ids)) {
   let labelsWork=true
   if(kind==='light'){const toggle=page.getByRole('switch',{name:'Тени',exact:true}),before=await toggle.getAttribute('aria-checked');await page.locator('[data-field-row="Тени"] label').click();labelsWork=await toggle.getAttribute('aria-checked')!==before;await page.locator('[data-field-row="Тени"] label').click()}
   const g=await geometry()
-  ok(labelsWork && g.count>0 && !g.rows.length && !g.gaps.length && !g.lines.length && !g.selects.length,`${kind}: сетка +39 px, общий правый край, равные промежутки, линия и select 24 px: ${JSON.stringify(g)}`)
+  ok(labelsWork && g.count>0 && !g.rows.length && !g.gaps.length && !g.lines.length && !g.selects.length,`${kind}: иерархия, подписи без пустых слотов, общий правый край, линия и select 24 px: ${JSON.stringify(g)}`)
   await page.locator('aside > div').first().evaluate(el=>el.scrollTop=0)
   await panelShot(kind)
   if(kind==='shape') {await page.locator('[data-section="Трансформ"]').scrollIntoViewIfNeeded();await panelShot('transform');await page.locator('[data-section="Маски"]').scrollIntoViewIfNeeded();await panelShot('masks');await page.locator('[data-section="Время"]').scrollIntoViewIfNeeded();await panelShot('timing')}
