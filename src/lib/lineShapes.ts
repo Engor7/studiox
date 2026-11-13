@@ -226,6 +226,61 @@ function fitCubic(p: P2[], first: number, last: number, t1: P2, t2: P2, tol: num
   fitCubic(p, s, last, mul(mid, -1), t2, tol, out, depth + 1)
 }
 
+/** Точки ломаной через равный шаг по длине, первая и последняя — на месте. */
+function resample(p: P2[], step: number): P2[] {
+  const out: P2[] = [p[0]]
+  let carry = 0
+  for (let i = 1; i < p.length; i++) {
+    const a = p[i - 1], d = len(sub(p[i], a))
+    let s = step - carry
+    while (s <= d) {
+      out.push(add(a, mul(sub(p[i], a), s / d)))
+      s += step
+    }
+    carry = d - (s - step)
+  }
+  if (len(sub(p[p.length - 1], out[out.length - 1])) > step * 0.25) out.push(p[p.length - 1])
+  else out[out.length - 1] = p[p.length - 1]
+  return out
+}
+
+/**
+ * Сглаживание штриха от руки: равномерно по длине (шаг step), затем Гаусс с σ по длине «с удвоением». За концом ломаная продолжается
+ * отражением относительно конца, поэтому концы и их направление остаются на месте, а дрожь руки уходит.
+ */
+export function smoothStroke(raw: P2[], sigma: number, step: number): P2[] {
+  const p: P2[] = []
+  for (const q of raw) if (!p.length || len(sub(q, p[p.length - 1])) > 1e-9) p.push(q)
+  const s = sigma / step
+  // Без сглаживания — точки руки как есть: перевод в кривые держит допуск до каждой из них
+  if (p.length < 3 || !(step > 0) || !(s > 0.3)) return p
+  const r = resample(p, step), n = r.length
+  if (n < 3) return r
+  const R = Math.ceil(3 * s), w = Array.from({ length: 2 * R + 1 }, (_, k) => Math.exp(-((k - R) ** 2) / (2 * s * s)))
+  const blur = (v: P2[]) => {
+    const at = (j: number): P2 => {
+      if (j < 0) { const q = v[Math.min(n - 1, -j)]; return [2 * v[0][0] - q[0], 2 * v[0][1] - q[1]] }
+      if (j >= n) { const q = v[Math.max(0, 2 * (n - 1) - j)]; return [2 * v[n - 1][0] - q[0], 2 * v[n - 1][1] - q[1]] }
+      return v[j]
+    }
+    return v.map((_, i) => {
+      let x = 0, y = 0, sum = 0
+      for (let k = -R; k <= R; k++) { const q = at(i + k), wk = w[k + R]; x += q[0] * wk; y += q[1] * wk; sum += wk }
+      return [x / sum, y / sum] as P2
+    })
+  }
+  // «Удвоение» Тьюки: 2·G − G∘G. Дрожь гасится почти как у G, а тугие изгибы и петли не сжимаются (сжатие G — σ²/2R)
+  const g = blur(r), gg = blur(g)
+  return g.map((q, i) => [2 * q[0] - gg[i][0], 2 * q[1] - gg[i][1]] as P2)
+}
+
+/** Плавность от руки (0…1) → σ сглаживания и допуск перевода в кривые, в экранных пикселях. */
+export const freehandParams = (amount: number) => {
+  const a = Math.min(1, Math.max(0, amount))
+  // При 0 — как до плавности: допуск 3 px до каждой точки руки
+  return { sigma: 24 * a, tol: 3 + 2 * a, step: 2 }
+}
+
 /**
  * Штрих → кривые Безье: каждая точка штриха не дальше tol от кривой (по своему параметру, значит и по кратчайшему).
  * tol — в тех же единицах, что и точки.

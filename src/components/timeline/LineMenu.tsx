@@ -1,7 +1,8 @@
 /// Стрелка у кнопки «Линия»: перо, от руки и готовые формы. Наведи на форму — миниатюра прорисовывается, как появится линия.
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, PenTool, Pencil } from 'lucide-react'
+import { useEditor } from '../../store/editor'
 import { addLineForm, startLineTool } from '../../lib/lineDraw'
 import { LINE_FORMS, lineForm, pathD, type LineFormId } from '../../lib/lineShapes'
 import { cx } from '../ui/controls'
@@ -49,6 +50,7 @@ function LineMenu({ anchor, onClose }: { anchor: RefObject<HTMLButtonElement | n
       window.removeEventListener('keydown', key, true)
     }
   }, [anchor, onClose])
+  const smooth = useEditor((s) => s.freehandSmooth)
   const run = (fn: () => void) => { onClose(); fn() }
   const tool = (kind: 'pen' | 'free', Icon: typeof PenTool, name: string, hint: string) =>
     <button type="button" data-line-tool={kind} title={hint} onClick={() => run(() => startLineTool(kind))}
@@ -63,6 +65,12 @@ function LineMenu({ anchor, onClose }: { anchor: RefObject<HTMLButtonElement | n
         {tool('pen', PenTool, 'Перо', 'Точки и изгибы')}
         {tool('free', Pencil, 'От руки', 'Веди мышью')}
       </div>
+      <label data-freehand-smooth="" className="mt-2 flex h-6 items-center gap-2 px-1" title="Плавность рисования от руки: больше — ровнее линия, меньше — точнее за рукой">
+        <span className="shrink-0 text-[10.5px] text-muted">Плавность от руки</span>
+        <input type="range" aria-label="Плавность от руки" className="range min-w-0 flex-1 focus:outline-none" min={0} max={1} step={0.05} value={smooth}
+          style={{ '--p': `${smooth * 100}%` } as CSSProperties} onChange={(e) => useEditor.setState({ freehandSmooth: Number(e.target.value) })} />
+        <span className="w-[30px] shrink-0 text-right font-mono text-[10px] text-dim tabular-nums">{Math.round(smooth * 100)}%</span>
+      </label>
       <div className="mt-2.5 mb-1.5 px-0.5 text-[10px] font-semibold tracking-wide text-dim uppercase">Готовые формы</div>
       <div data-line-forms="" className="grid grid-cols-4 gap-1">
         {LINE_FORMS.map((f) => <FormTile key={f.id} id={f.id} name={f.name} onClick={() => run(() => addLineForm(f.id))} />)}

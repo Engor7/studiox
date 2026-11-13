@@ -10,11 +10,10 @@ import { addStrokeLine, drawFrame, endLineTool, insertLinePoint, penAppend, penU
 import type { ClipBox } from '../../lib/project'
 import { effectiveLocked } from '../../lib/tree'
 import type { LineClip } from '../../lib/types'
+import { freehandParams, smoothStroke } from '../../lib/lineShapes'
 import { PathOverlay } from './PathOverlay'
 
 const COLOR = 'var(--color-accent)'
-/** Допуск сглаживания штриха от руки, экранные пиксели: дрожь руки меньше него уходит, форма остаётся */
-export const STROKE_TOL = 3
 
 type Pointer = { clientX: number; clientY: number }
 
@@ -104,10 +103,12 @@ function Guide({ line, toScreen }: { line: LineClip; toScreen: (x: number, y: nu
   return <path data-line-guide={line.id} d={d} fill="none" stroke={COLOR} strokeWidth={1.25} strokeLinejoin="round" pointerEvents="none" />
 }
 
-/** Штрих от руки: точки в плоскости рисования, на экране — тонкий след; отпустил — сглаженная линия. */
+/** Штрих от руки: точки в плоскости рисования, на экране — уже сглаженный тонкий след; отпустил — линия из него. */
 function FreeStroke({ frame, view, k, toScreen, fromPointer }: { frame: LayerFrame; view: OverlayView; k: number; toScreen: (x: number, y: number) => P2 | null; fromPointer: (e: Pointer) => P2 | null }) {
   const [pts, setPts] = useState<P2[] | null>(null)
-  const stroke = useRef<{ pts: P2[]; last: P2; length: number; tol: number } | null>(null)
+  const stroke = useRef<{ pts: P2[]; last: P2; length: number; unit: number } | null>(null)
+  const amount = useEditor((s) => s.freehandSmooth)
+  const smooth = (s: { pts: P2[]; unit: number }) => { const f = freehandParams(amount); return smoothStroke(s.pts, f.sigma * s.unit, f.step * s.unit) }
   const down = (e: RPointerEvent<SVGRectElement>) => {
     if (e.button !== 0) return
     e.stopPropagation()
@@ -115,8 +116,8 @@ function FreeStroke({ frame, view, k, toScreen, fromPointer }: { frame: LayerFra
     e.currentTarget.setPointerCapture(e.pointerId)
     const q = fromPointer(e)
     if (!q) return
-    // Допуск в единицах плоскости: STROKE_TOL экранных пикселей там, где начат штрих
-    stroke.current = { pts: [q], last: [e.clientX, e.clientY], length: 0, tol: STROKE_TOL / (k * stageScale(frame, view, q[0], q[1])) }
+    // Плавность задана в экранных пикселях: в единицы плоскости — там, где начат штрих
+    stroke.current = { pts: [q], last: [e.clientX, e.clientY], length: 0, unit: 1 / (k * stageScale(frame, view, q[0], q[1])) }
     setPts([q])
   }
   const move = (e: RPointerEvent<SVGRectElement>) => {
@@ -132,14 +133,14 @@ function FreeStroke({ frame, view, k, toScreen, fromPointer }: { frame: LayerFra
       s.last = [ev.clientX, ev.clientY]
       s.length += d
     }
-    setPts([...s.pts])
+    setPts(smooth(s))
   }
   const up = () => {
     const s = stroke.current
     stroke.current = null
     setPts(null)
     // Случайный клик линии не создаёт
-    if (s && s.pts.length >= 2 && s.length >= 6) addStrokeLine(s.pts, s.tol)
+    if (s && s.pts.length >= 2 && s.length >= 6) addStrokeLine(smooth(s), freehandParams(amount).tol * s.unit)
   }
   const trail = (pts ?? []).map((q) => toScreen(q[0], q[1])).filter((q): q is P2 => !!q)
   return <>
