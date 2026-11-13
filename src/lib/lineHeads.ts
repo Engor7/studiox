@@ -113,6 +113,11 @@ export function headPlace(sh: LineShape, u: number, sign: 1 | -1, back: number):
 }
 
 const smooth = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t) }
+/** Выскок с лёгким перелётом размера (easeOutBack): от 0 до 1 через ~1,1 */
+const pop = (x: number) => { const t = Math.min(1, Math.max(0, x)) - 1, c = 1.70158; return 1 + (c + 1) * t * t * t + c * t * t }
+
+/** Сколько пути ещё не дорисовано, доля длины, у просмотра анимации: в его копии прорисовка уже переведена в «Начало» и «Конец». */
+export const headPreview = new WeakMap<object, number>()
 
 export interface HeadOptions {
   heads: { start: LineHead; end: LineHead }
@@ -125,8 +130,9 @@ export interface HeadOptions {
 /**
  * Наконечники на концах видимой части [s0, s1] (доли до сдвига, как у lineSpans) и сама видимая часть, укороченная на врезы.
  * У замкнутого пути целиком концов нет. grow — наконечник вырастает, пока видимая часть короче двух его длин.
+ * remaining — «в конце прорисовки»: сколько пути ещё не дорисовано (единицы слоя); наконечник выскакивает на последних полутора своих длинах.
  */
-export function placeHeads(sh: LineShape, o: HeadOptions, s0: number, s1: number, offset: number, grow = true): { heads: HeadDraw[]; s0: number; s1: number } {
+export function placeHeads(sh: LineShape, o: HeadOptions, s0: number, s1: number, offset: number, grow = true, remaining?: number): { heads: HeadDraw[]; s0: number; s1: number } {
   const a0 = Math.min(1, Math.max(0, s0)), b0 = Math.min(1, Math.max(0, s1))
   const none = { heads: [], s0, s1 }
   if (sh.n < 2 || b0 <= a0 || (sh.closed && b0 - a0 >= 1) || (o.heads.start === 'none' && o.heads.end === 'none')) return none
@@ -138,8 +144,8 @@ export function placeHeads(sh: LineShape, o: HeadOptions, s0: number, s1: number
   ends.forEach(([head, size, u, sign], i) => {
     const r = linePoint(sh, u)[2], full = headGeom(head, o.width, size, r, o.round)
     if (!full) return
-    const g = grow ? smooth(vis / (2 * full.along)) : 1
-    const geo = g < 1 ? headGeom(head, o.width, size * g, r, o.round) : full
+    const g = (grow ? smooth(vis / (2 * full.along)) : 1) * (remaining === undefined ? 1 : pop(1 - remaining / (1.5 * full.along)))
+    const geo = g !== 1 ? headGeom(head, o.width, size * g, r, o.round) : full
     if (!geo) return
     heads.push({ ...geo, ...headPlace(sh, u, sign, geo.along * 0.5), u })
     cut[i] = geo.cut

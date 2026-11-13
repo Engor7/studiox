@@ -5,7 +5,8 @@ import { notify, useEditor } from '../store/editor'
 import { fromFlat, insertPoint, STRIDE, toFlat, type BezierPath, type P2 } from './bezier'
 import { deleteClips } from './cuts'
 import { holdHistory } from './history'
-import { centered, fitStroke, lineForm, type LineFormId } from './lineShapes'
+import { centered, fitFreehand, lineForm, type LineFormId } from './lineShapes'
+import { patchSelectedClips } from './selectionActions'
 import { newLineClip } from './project'
 import { playback } from './playback'
 import { frameStart } from './timecode'
@@ -91,22 +92,42 @@ useEditor.subscribe((s, prev) => {
   release = null
 })
 
-/** Штрих от руки (точки в плоскости рисования) → линия. tol — допуск сглаживания в тех же единицах. */
-export function addStrokeLine(pts: P2[], tol: number) {
-  const path = fitStroke(pts, tol)
-  if (path.points.length < 2) return null
-  const { position, ...partial } = placed(path)
-  const line = newLineClip(st().project, startTime(), partial, { position })
+/**
+ * Штрих от руки (точки в плоскости рисования) → линия с плавностью amount; unit — единиц плоскости на экранный пиксель.
+ * Исходный штрих остаётся у линии: по нему потом меняется плавность готовой линии.
+ */
+export function addStrokeLine(raw: P2[], amount: number, unit: number) {
+  const first = fitFreehand(raw, amount, unit)
+  if (first.points.length < 2) return null
+  const { position } = placed(first)
+  const P = st().project, cx = position[0] - P.width / 2, cy = position[1] - P.height / 2
+  // Штрих — в координатах слоя вокруг середины пути, сотые доли пикселя; путь строится уже из него,
+  // поэтому та же плавность потом даёт тот же путь до последнего знака
+  const pts = raw.flatMap(([x, y]) => [Math.round((x - cx) * 100) / 100, Math.round((y - cy) * 100) / 100])
+  const path = fitFreehand(pairs(pts), amount, unit)
+  const line = newLineClip(P, startTime(), { path, stroke: { pts, smooth: amount, unit } }, { position })
   useEditor.setState({ lineTool: null })
   st().addClip(line)
   return line.id
 }
 
+const pairs = (v: number[]) => Array.from({ length: v.length >> 1 }, (_, i): P2 => [v[2 * i], v[2 * i + 1]])
+
+/** Плавность готовой линии от руки — у всех выделенных линий со штрихом: путь заново из исходного штриха. */
+export function setLineSmooth(clipId: string, amount: number) {
+  patchSelectedClips(clipId, (c) => {
+    if (c.kind !== 'line' || !c.stroke) return null
+    const path = fitFreehand(pairs(c.stroke.pts), amount, c.stroke.unit)
+    return path.points.length < 2 ? null : { path, stroke: { ...c.stroke, smooth: amount } } as Partial<LineClip>
+  })
+}
+
 // ---------- Правка точек выделенной линии ----------
 
+/** Правка точек: исходный штрих к правленой линии больше не подходит — плавность у неё пропадает. */
 export function setLinePath(id: string, v: PathValue, closed?: boolean) {
   const c = lineOf(id)
-  if (c) st().updateClip(id, { path: fromFlat(v, closed ?? c.path.closed) } as Partial<LineClip>)
+  if (c) st().updateClip(id, { path: fromFlat(v, closed ?? c.path.closed), stroke: null } as Partial<LineClip>)
 }
 
 export function insertLinePoint(id: string, s: number, u: number) {

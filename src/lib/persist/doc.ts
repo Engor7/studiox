@@ -219,6 +219,10 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     clip.cap = clip.cap === 'flat' ? 'flat' : 'round'
     const heads = isObj(raw.heads) ? raw.heads : {}
     clip.heads = { start: isLineHead(heads.start) ? heads.start : 'none', end: isLineHead(heads.end) ? heads.end : 'none' }
+    clip.headsReveal = raw.headsReveal === 'end' ? 'end' : 'ride'
+    const st = raw.stroke
+    clip.stroke = isObj(st) && Array.isArray(st.pts) && st.pts.length >= 4 && st.pts.length % 2 === 0 && st.pts.every(Number.isFinite) && num(st.unit, 0) > 0
+      ? { pts: st.pts as number[], smooth: Math.min(1, Math.max(0, num(st.smooth, 0.5))), unit: num(st.unit, 1) } : null
     clip.strokePaint = revivePaint(raw.strokePaint, clip.strokePaint, true)
   }
   if (clip.kind === 'shape') {

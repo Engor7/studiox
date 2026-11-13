@@ -371,12 +371,23 @@ export interface ShapeClip extends ClipCommon, Painted {
  * Линия: путь по кривым Безье в координатах слоя, (0, 0) — центр слоя. Толщина, волна и прорисовка — свойства с ключами.
  * Своей заливки нет: окраска только у обводки, с режимом «Вдоль линии».
  */
+/** Штрих от руки: точки x, y в координатах слоя, плавность 0…1 и единиц слоя на экранный пиксель в момент рисования. */
+export interface LineStroke {
+  pts: number[]
+  smooth: number
+  unit: number
+}
+
 export interface LineClip extends ClipCommon {
   kind: 'line'
   path: { points: { p: [number, number]; i: [number, number]; o: [number, number] }[]; closed: boolean }
   cap: 'round' | 'flat'
   /** Наконечники на концах: свой у начала и у конца */
   heads: { start: LineHead; end: LineHead }
+  /** Наконечники едут с прорисовкой или выскакивают, когда линия дорисована */
+  headsReveal: 'ride' | 'end'
+  /** Исходный штрих от руки: по нему меняется плавность готовой линии. Правка точек его отбрасывает */
+  stroke: LineStroke | null
   strokePaint: Paint
 }
 

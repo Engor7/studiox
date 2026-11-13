@@ -1,6 +1,6 @@
 /// Раздел «Линия»: сверху стили, под ними толщина, цвет, концы и наконечники; сужение, волна и прорисовка свёрнуты.
 /// Строки — из реестра, с теми же секундомерами. Стиль ставит значения свойств; наведение показывает его прорисовкой на холсте.
-import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowLeftRight } from 'lucide-react'
 import { useEditor, type FxPreview } from '../../store/editor'
@@ -14,6 +14,7 @@ import { applyLineStyle, LINE_STYLES, lineStyleActive, lineStylePreview, styleVa
 import { patchSelectedClips } from '../../lib/selectionActions'
 import { batchHistory } from '../../lib/history'
 import { LINE_HEADS, type LineHead } from '../../lib/lineHeads'
+import { setLineSmooth } from '../../lib/lineDraw'
 import type { BezierPath } from '../../lib/bezier'
 import type { LineClip } from '../../lib/types'
 import { PropLine } from './PropControls'
@@ -33,6 +34,7 @@ export function LineFields({ clip }: { clip: LineClip }) {
     <div data-line-fields="" className="min-w-0">
       <LineStyles clip={clip} locked={locked} />
       {rows(['strokeWidth'])}
+      {clip.stroke && <SmoothRow clip={clip} locked={locked} />}
       <PaintFields clip={clip} />
       <FieldRow property label="Концы">
         <Select data-line-cap="" aria-label="Концы линии" value={clip.cap} disabled={locked} onChange={(e) => patchSelectedClips(clip.id, (c) => c.kind === 'line' ? { cap: e.target.value } as Partial<LineClip> : null)} className="w-[124px]">
@@ -48,6 +50,12 @@ export function LineFields({ clip }: { clip: LineClip }) {
       </FieldRow>
       {clip.heads.start !== 'none' && rows(['headStartSize'])}
       {clip.heads.end !== 'none' && rows(['headEndSize'])}
+      {(clip.heads.start !== 'none' || clip.heads.end !== 'none') && <FieldRow property label="Появление">
+        <Select data-line-heads-reveal="" aria-label="Когда появляются наконечники" title="Наконечники едут на кончике прорисовки или выскакивают, когда линия дорисована" value={clip.headsReveal} disabled={locked}
+          onChange={(e) => { const v = e.target.value as LineClip['headsReveal']; batchHistory(() => patchSelectedClips(clip.id, (c) => c.kind === 'line' && c.headsReveal !== v ? { headsReveal: v } as Partial<LineClip> : null)) }} className="w-[150px]">
+          <option value="ride">Вместе с линией</option><option value="end">В конце прорисовки</option>
+        </Select>
+      </FieldRow>}
       <Disclosure title="Сужение" defaultOpen={used(TAPER, { widthStart: 1, widthEnd: 1, widthTaper: 0 })}>{rows(TAPER)}</Disclosure>
       <Disclosure title="Волна" defaultOpen={used(['waveAmp'], { waveAmp: 0 }) || WAVE.some((path) => isDynamic(clip.props[path]))}>{rows(WAVE)}</Disclosure>
       <Disclosure title="Прорисовка" defaultOpen={used(TRIM, { strokeStart: 0, strokeEnd: 1, strokeOffset: 0 })}>{rows(TRIM)}</Disclosure>
@@ -249,4 +257,16 @@ function HeadMenu({ clip, end, anchor, locked, onClose }: { clip: LineClip; end:
       </div>
     </div>, document.body,
   )
+}
+
+/** Плавность готовой линии от руки: путь заново из исходного штриха. Один жест ползунка — один шаг отмены. */
+function SmoothRow({ clip, locked }: { clip: LineClip; locked: boolean }) {
+  const v = clip.stroke?.smooth ?? 0.5
+  return <FieldRow property label="Плавность">
+    <span data-line-smooth="" className="flex w-[150px] items-center gap-2" title="Плавность линии, нарисованной от руки: больше — ровнее, меньше — точнее за рукой">
+      <input type="range" aria-label="Плавность линии от руки" className="range min-w-0 flex-1 focus:outline-none" min={0} max={1} step={0.05} value={v} disabled={locked}
+        style={{ '--p': `${v * 100}%` } as CSSProperties} onChange={(e) => setLineSmooth(clip.id, Number(e.target.value))} onPointerUp={(e) => e.currentTarget.blur()} />
+      <span className="w-[30px] shrink-0 text-right font-mono text-[11px] text-[#7db4ff] tabular-nums">{Math.round(v * 100)}%</span>
+    </span>
+  </FieldRow>
 }

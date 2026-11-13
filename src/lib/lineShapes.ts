@@ -281,6 +281,12 @@ export const freehandParams = (amount: number) => {
   return { sigma: 24 * a, tol: 3 + 2 * a, step: 2 }
 }
 
+/** Штрих от руки → путь: сглаживание и перевод в кривые с плавностью amount; unit — единиц слоя на экранный пиксель. */
+export function fitFreehand(raw: P2[], amount: number, unit: number): BezierPath {
+  const f = freehandParams(amount)
+  return fitStroke(smoothStroke(raw, f.sigma * unit, f.step * unit), f.tol * unit)
+}
+
 /**
  * Штрих → кривые Безье: каждая точка штриха не дальше tol от кривой (по своему параметру, значит и по кратчайшему).
  * tol — в тех же единицах, что и точки.

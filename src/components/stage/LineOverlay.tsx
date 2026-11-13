@@ -140,7 +140,7 @@ function FreeStroke({ frame, view, k, toScreen, fromPointer }: { frame: LayerFra
     stroke.current = null
     setPts(null)
     // Случайный клик линии не создаёт
-    if (s && s.pts.length >= 2 && s.length >= 6) addStrokeLine(smooth(s), freehandParams(amount).tol * s.unit)
+    if (s && s.pts.length >= 2 && s.length >= 6) addStrokeLine(s.pts, amount, s.unit)
   }
   const trail = (pts ?? []).map((q) => toScreen(q[0], q[1])).filter((q): q is P2 => !!q)
   return <>

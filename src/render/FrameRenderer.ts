@@ -15,7 +15,7 @@ import { Target, createImageTexture, formats } from '../gl/core'
 import { colorAt, keyTime, keyWindow, numAt, valueAt, vecAt } from '../lib/anim'
 import { phaseAt } from '../lib/fxClock'
 import { lineDraw, lineHitPoints, lineShape, lineSpans, type LineShape } from '../lib/linePath'
-import { placeHeads, type HeadOptions } from '../lib/lineHeads'
+import { headPreview, placeHeads, type HeadOptions } from '../lib/lineHeads'
 import { LineRaster, sized } from './line'
 import { isOpaque } from '../lib/opaque'
 import { adjustTrack, canAdjust } from '../lib/adjustScope'
@@ -1036,8 +1036,10 @@ export class FrameRenderer {
     const box = shape.n ? { x0: bx0, y0: by0, x1: bx1, y1: by1 } : { x0: 0, y0: 0, x1: 0, y1: 0 }
     // Видимая часть: «Начало» и «Конец», внутри них — прорисовка появления и исчезновения; наконечники — на её концах
     const trim = strokeTrim(c, t, fps), anim = animAt(c, t, fps)
+    // «В конце прорисовки»: сколько пути ещё не дорисовано появлением или уже стёрто исчезновением
+    const left = c.headsReveal !== 'end' ? undefined : (headPreview.get(c) ?? (clamp(anim.drawStart, 0, 1) + 1 - clamp(anim.drawEnd, 0, 1)) * Math.abs(trim.end - trim.start)) * shape.length
     const placed = placeHeads(shape, heads,
-      trim.start + (trim.end - trim.start) * clamp(anim.drawStart, 0, 1), trim.start + (trim.end - trim.start) * clamp(anim.drawEnd, 0, 1), trim.offset)
+      trim.start + (trim.end - trim.start) * clamp(anim.drawStart, 0, 1), trim.start + (trim.end - trim.start) * clamp(anim.drawEnd, 0, 1), trim.offset, true, left)
     const spans = lineSpans(placed.s0, placed.s1, trim.offset, shape.closed)
     if (!shape.n || (!spans.length && !placed.heads.length)) return { tex: null, x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1, opaque: false, box, key: '', hit: r.hit }
     // Растр симметричен вокруг рамки: точка градиента в долях рамки совпадает с ручками на холсте.
