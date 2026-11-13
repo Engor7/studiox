@@ -2,7 +2,7 @@
 import { useEditor } from '../store/editor'
 import { addBehavior, changeBehavior, removeBehavior } from './behaviorActions'
 import { applyAsciiPreset } from './asciiPresets'
-import { addEffect, addVoiceChain, applyFxPreset, makeBackdrop, moveEffect, removeEffect, resetEffect, setEffectData, setEffectEnabled, setFxTarget } from './effects'
+import { addEffect, addVoiceChain, applyFxPreset, applySoundLook, makeBackdrop, moveEffect, removeEffect, resetEffect, setEffectData, setEffectEnabled, setFxTarget } from './effects'
 import { isAudioFx } from './audioFx/types'
 import { hasSound } from './project'
 import { batchHistory } from './history'
@@ -28,6 +28,17 @@ export function addSelectedEffect(id: string, type: string) {
 }
 export function addSelectedVoiceChain(id: string) {
   batchHistory(() => { for (const c of selectedClips(id)) if (hasSound(c, useEditor.getState().assets)) addVoiceChain(c.id) })
+}
+/** Готовый звук всем выделенным со звуком: у каждого свой выбор в разделе, по выбору на том, где нажали. */
+export function applySelectedSoundLook(id: string, look: string) {
+  const source = useEditor.getState().clips.find((c) => c.id === id)
+  const on = !!source?.effects.some((e) => e.look === look)
+  batchHistory(() => {
+    for (const c of selectedClips(id)) {
+      if (!hasSound(c, useEditor.getState().assets) || c.effects.some((e) => e.look === look) !== on) continue
+      applySoundLook(c.id, look)
+    }
+  })
 }
 export const removeSelectedEffect = (id: string, eid: string) => editEffects(id, eid, (c, e) => removeEffect(c.id, e.id))
 export const resetSelectedEffect = (id: string, eid: string) => editEffects(id, eid, (c, e) => resetEffect(c.id, e.id))

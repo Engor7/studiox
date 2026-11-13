@@ -1,8 +1,9 @@
-/// Компрессор и лимитер в AudioWorklet. Свои, а не DynamicsCompressorNode: тот добавляет скрытую компенсацию громкости
-/// и пропускает пики, а здесь числа идут по формуле и потолок лимитера не превышается ни на одном сэмпле.
-/// Один и тот же код в превью и экспорте. Стерео связано: оба канала получают одно усиление, звук не уезжает в сторону.
+/// Свои процессоры AudioWorklet: компрессор, лимитер, остановка плёнки, лоу-фай, высота голоса. Один и тот же код
+/// в превью и экспорте. Компрессор и лимитер свои, а не DynamicsCompressorNode: тот добавляет скрытую компенсацию
+/// громкости и пропускает пики, а здесь числа идут по формуле и потолок лимитера не превышается ни на одном сэмпле.
+/// Стерео связано: оба канала получают одно усиление, звук не уезжает в сторону.
 
-import { LOOKAHEAD } from './types'
+import { LOOKAHEAD, PITCH_WINDOW, TAPE_MAX } from './types'
 
 declare const sampleRate: number
 declare class AudioWorkletProcessor {
@@ -145,5 +146,119 @@ class Limiter extends Dynamics {
   }
 }
 
+/** Кольцо отсчётов на канал: запись по номеру сэмпла, чтение с дробной позиции, линейно между соседями */
+class Ring {
+  readonly data: Float32Array
+  constructor(readonly size: number) {
+    this.data = new Float32Array(size)
+  }
+  put(n: number, x: number) {
+    this.data[n % this.size] = x
+  }
+  /** pos не дальше последнего записанного: целая позиция отдаёт сам сэмпл без изменений */
+  get(pos: number) {
+    const i = Math.floor(pos), f = pos - i, a = this.data[i % this.size]
+    return f === 0 ? a : a + (this.data[(i + 1) % this.size] - a) * f
+  }
+}
+
+/**
+ * Остановка плёнки: чтение отстаёт от записи и идёт со скоростью rate. При 1 читается только что записанный сэмпл —
+ * звук ровно как был; к 0 плёнка тянется всё медленнее, и звук опускается до остановки. Отставание растёт до половины
+ * длины остановки, поэтому кольцо — на TAPE_MAX секунд.
+ */
+class Tape extends Dynamics {
+  static get parameterDescriptors() {
+    return [{ name: 'rate', defaultValue: 1, minValue: 0, maxValue: 1 }]
+  }
+  private size = Math.ceil(TAPE_MAX * sampleRate) + 2
+  private rings = [new Ring(this.size), new Ring(this.size)]
+  private w = 0
+  private r = 0
+
+  process(inputs: Float32Array[][], outputs: Float32Array[][], p: Record<string, Float32Array>) {
+    const input = inputs[0], out = outputs[0]
+    const [L, R] = this.rings
+    for (let i = 0; i < out[0].length; i++) {
+      const a = input[0] ? input[0][i] : 0
+      L.put(this.w, a)
+      R.put(this.w, input[1] ? input[1][i] : a)
+      this.r = Math.max(this.r, this.w - (this.size - 2))
+      out[0][i] = L.get(this.r)
+      if (out[1]) out[1][i] = R.get(this.r)
+      this.w++
+      this.r += Math.min(1, Math.max(0, at(p.rate, i)))
+    }
+    return this.alive
+  }
+}
+
+/** Лоу-фай: отсчёт держится до следующего такта частоты rate и округляется до bits бит, как у старых сэмплеров. */
+class Crush extends Dynamics {
+  static get parameterDescriptors() {
+    return [
+      { name: 'bits', defaultValue: 8, minValue: 1, maxValue: 24 },
+      { name: 'rate', defaultValue: 11025, minValue: 100, maxValue: 192000 },
+    ]
+  }
+  private phase = 1
+  private hold = [0, 0]
+
+  process(inputs: Float32Array[][], outputs: Float32Array[][], p: Record<string, Float32Array>) {
+    const input = inputs[0], out = outputs[0]
+    for (let i = 0; i < out[0].length; i++) {
+      // Такт — до шага фазы: отсчёты на сэмплах 0, 1/шаг, 2/шаг… без укороченного первого
+      if (this.phase >= 1) {
+        this.phase -= Math.floor(this.phase)
+        const q = Math.pow(2, at(p.bits, i) - 1)
+        const a = input[0] ? input[0][i] : 0
+        this.hold[0] = Math.round(a * q) / q
+        this.hold[1] = Math.round((input[1] ? input[1][i] : a) * q) / q
+      }
+      this.phase += at(p.rate, i) / sampleRate
+      out[0][i] = this.hold[0]
+      if (out[1]) out[1][i] = this.hold[1]
+    }
+    return this.alive
+  }
+}
+
+/**
+ * Высота без смены темпа: две головки читают кольцо с задержкой, которая меняется на (1 − ratio) за сэмпл, — звук
+ * идёт быстрее или медленнее, а значит выше или ниже. Задержка ходит по окну PITCH_WINDOW, вторая головка — со сдвигом
+ * на пол-окна; громкость головки sin²(π·задержка/окно) — ноль в момент перескока, сумма двух всегда 1.
+ */
+class Pitch extends Dynamics {
+  static get parameterDescriptors() {
+    return [{ name: 'ratio', defaultValue: 1, minValue: 0.25, maxValue: 4 }]
+  }
+  private win = Math.round(PITCH_WINDOW * sampleRate)
+  private rings = [new Ring(this.win + 4), new Ring(this.win + 4)]
+  private w = 0
+  private d = 0
+
+  process(inputs: Float32Array[][], outputs: Float32Array[][], p: Record<string, Float32Array>) {
+    const input = inputs[0], out = outputs[0], W = this.win
+    const [L, R] = this.rings
+    for (let i = 0; i < out[0].length; i++) {
+      const a = input[0] ? input[0][i] : 0
+      L.put(this.w, a)
+      R.put(this.w, input[1] ? input[1][i] : a)
+      const d2 = (this.d + W / 2) % W
+      // Пока кольцо не заполнено, головка не читает раньше первого сэмпла
+      const pa = Math.max(0, this.w - this.d), pb = Math.max(0, this.w - d2)
+      const ga = Math.sin(Math.PI * this.d / W) ** 2, gb = 1 - ga
+      out[0][i] = ga * L.get(pa) + gb * L.get(pb)
+      if (out[1]) out[1][i] = ga * R.get(pa) + gb * R.get(pb)
+      this.w++
+      this.d = (((this.d + 1 - at(p.ratio, i)) % W) + W) % W
+    }
+    return this.alive
+  }
+}
+
 registerProcessor('studiox-compressor', Compressor)
 registerProcessor('studiox-limiter', Limiter)
+registerProcessor('studiox-tape', Tape)
+registerProcessor('studiox-crush', Crush)
+registerProcessor('studiox-pitch', Pitch)

@@ -201,6 +201,8 @@ export interface Effect {
   data?: unknown
   /** Где действует эффект: снаружи масок слой остаётся каким был до эффекта */
   masks?: LayerMask[]
+  /** Звуковой эффект пришёл из «Готовых звуков»: id набора (lib/audioFx/looks.ts) */
+  look?: string
 }
 
 export type MaskKind = 'rect' | 'ellipse' | 'linear' | 'path'

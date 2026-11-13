@@ -34,6 +34,7 @@ export const highCutHz = (v: number, rate: number) => (v >= HIGH_CUT_OFF ? rate 
 export const eq: AudioFxDef = {
   type: 'a-eq',
   name: 'Эквалайзер',
+  category: 'Тон',
   params: [
     { key: 'lowCut', label: 'Срез низких', type: 'number', min: LOW_CUT_OFF, max: 1000, step: 1, digits: 0, unit: ' Гц', def: LOW_CUT_OFF, log: true },
     gain('low', 'Низкие'),
@@ -41,6 +42,15 @@ export const eq: AudioFxDef = {
     gain('mid', 'Средние'),
     gain('high', 'Высокие'),
     { key: 'highCut', label: 'Срез высоких', type: 'number', min: 1000, max: HIGH_CUT_OFF, step: 10, digits: 0, unit: ' Гц', def: HIGH_CUT_OFF, log: true },
+  ],
+  presets: [
+    { label: 'Ровно', values: { lowCut: LOW_CUT_OFF, low: 0, midFreq: 1000, mid: 0, high: 0, highCut: HIGH_CUT_OFF } },
+    { label: 'Больше баса', values: { lowCut: 30, low: 6, midFreq: 400, mid: -1.5, high: 0, highCut: HIGH_CUT_OFF } },
+    { label: 'Ярче', values: { lowCut: 40, low: 0, midFreq: 300, mid: -2, high: 5, highCut: HIGH_CUT_OFF } },
+    { label: 'Голос чище', values: { lowCut: 90, low: 0, midFreq: 300, mid: -3, high: 3, highCut: HIGH_CUT_OFF } },
+    { label: 'Как за стеной', values: { lowCut: LOW_CUT_OFF, low: 4, midFreq: 1000, mid: -3, high: -12, highCut: 600 } },
+    { label: 'Телефон', values: { lowCut: 400, low: 0, midFreq: 1500, mid: 5, high: 0, highCut: 3400 } },
+    { label: 'Тонко', values: { lowCut: 350, low: -6, midFreq: 3000, mid: 2, high: 2, highCut: HIGH_CUT_OFF } },
   ],
   shape: (v, live) => Object.values(eqStages(v, live)).map(Number).join(''),
   build(ctx, v, live) {

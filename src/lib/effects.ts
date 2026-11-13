@@ -7,6 +7,7 @@ import { colorAt, numAt, setPropValue, withFreshKeys } from './anim'
 import { isOpaque } from './opaque'
 import { effectDef } from '../render/effects'
 import { audioFxDef, fxInfo, isAudioFx, VOICE_CHAIN } from './audioFx'
+import { soundLook } from './audioFx/looks'
 import type { FxTarget } from '../render/effects/types'
 import { VIGNETTE_SHAPE } from '../render/effects/vignette'
 import { defValue, fxPath, type PropDef } from './props'
@@ -92,8 +93,11 @@ export function resetValue(c: Clip, d: PropDef): Value {
   return defValue(d, useEditor.getState().project)
 }
 
-/** Новый эффект — наверх стека (звуковой — в конец своей цепочки). Возвращает его id. values — свои начальные значения. */
-export function addEffect(clipId: string, type: string, values: Record<string, number> = {}) {
+/**
+ * Новый эффект — наверх стека (звуковой — в конец своей цепочки). Возвращает его id. values — свои начальные значения,
+ * look — набор «Готовых звуков», из которого он пришёл.
+ */
+export function addEffect(clipId: string, type: string, values: Record<string, number> = {}, look?: string) {
   if (!fxInfo(type)) return null
   const clip = useEditor.getState().clips.find(c => c.id === clipId)
   if (isAudioFx(type)) {
@@ -102,7 +106,8 @@ export function addEffect(clipId: string, type: string, values: Record<string, n
     patch(clipId, (c) => {
       const props = { ...c.props, ...defaults(type, id, c) }
       for (const [key, v] of Object.entries(values)) if (props[fxPath(type, id, key)]) props[fxPath(type, id, key)] = { v, keys: [] }
-      return { ...c, fxOn: true, effects: [...c.effects, { id, type, enabled: true }], props } as Clip
+      const effect: Effect = look ? { id, type, enabled: true, look } : { id, type, enabled: true }
+      return { ...c, fxOn: true, effects: [...c.effects, effect], props } as Clip
     })
     return id
   }
@@ -171,6 +176,29 @@ export function addVoiceChain(clipId: string) {
   for (const step of VOICE_CHAIN) if (audioFxDef(step.type)) addEffect(clipId, step.type, step.values)
 }
 
+/** Переход (концовка, вступление) стоит последним: он ведёт весь звук слоя, вместе с реверберацией и прочим. */
+const isTransition = (e: Effect) => audioFxDef(e.type)?.category === 'Переходы'
+
+/**
+ * Готовый звук: в его разделе один выбор — прежний набор раздела снимается, повторный клик по тому же снимает его.
+ * Переходы добавляются в конец, остальные наборы — перед переходами. Одним шагом истории снаружи.
+ */
+export function applySoundLook(clipId: string, lookId: string) {
+  const look = soundLook(lookId)
+  const clip = useEditor.getState().clips.find((c) => c.id === clipId)
+  if (!look || !clip || !hasSource(clip)) return
+  const same = clip.effects.filter((e) => e.look && soundLook(e.look)?.group === look.group)
+  for (const e of same) removeEffect(clipId, e.id)
+  if (same.some((e) => e.look === lookId)) return
+  for (const step of look.chain) {
+    const id = addEffect(clipId, step.type, step.values, lookId)
+    if (!id || isTransition({ id, type: step.type, enabled: true })) continue
+    const audio = useEditor.getState().clips.find((c) => c.id === clipId)!.effects.filter((e) => isAudioFx(e.type))
+    const first = audio.findIndex(isTransition)
+    if (first >= 0) moveEffect(clipId, id, first)
+  }
+}
+
 export function setEffectEnabled(clipId: string, id: string, enabled: boolean) {
   patch(clipId, (c) => ({ ...c, effects: c.effects.map((e) => (e.id === id ? { ...e, enabled } : e)) }) as Clip)
 }
@@ -194,7 +222,7 @@ export function resetEffect(clipId: string, id: string) {
 
 /** Значения, которые ставит готовый вид: всё, что названо хотя бы в одном виде эффекта. */
 function presetValues(c: Clip, e: Effect, index: number): Record<string, Prop> | null {
-  const presets = effectDef(e.type)?.presets
+  const presets = fxInfo(e.type)?.presets
   if (!presets?.[index]) return null
   const base = defaults(e.type, e.id, c)
   const out: Record<string, Prop> = {}
@@ -208,7 +236,7 @@ function presetValues(c: Clip, e: Effect, index: number): Record<string, Prop> |
 
 /** Какой готовый вид сейчас стоит: −1 — значения свои или с ключами. */
 export function fxPresetIndex(c: Clip, e: Effect) {
-  const presets = effectDef(e.type)?.presets ?? []
+  const presets = fxInfo(e.type)?.presets ?? []
   return presets.findIndex((_, i) => Object.entries(presetValues(c, e, i) ?? {}).every(([path, want]) => !c.props[path]?.keys.length && !hasBehaviors(c.props[path]) && JSON.stringify(c.props[path]?.v) === JSON.stringify(want.v)))
 }
 

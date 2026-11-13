@@ -117,6 +117,12 @@ interface Section {
 const stopNode = (n: AudioNode) => {
   n.disconnect()
   if (n instanceof AudioWorkletNode) n.port.postMessage(0)
+  // Генератор колебаний иначе работал бы до закрытия контекста; ещё не запущенный stop не принимает
+  if (n instanceof OscillatorNode) try {
+    n.stop()
+  } catch {
+    // не запускался
+  }
 }
 
 /** Панорама как баланс: ближний канал остаётся как был, дальний затихает. 0 — оба ровно 1, звук не меняется до бита. */
@@ -245,11 +251,13 @@ export class AudioChain {
   }
 
   private apply(s: Section, now: number, live: boolean) {
+    const time = { at: this.at, now, start: this.clip.start, end: this.clip.start + this.clip.duration }
     for (const { e, def, nodes } of s.parts) {
       for (const b of nodes.bindings) {
         const p = def.params.find((x) => x.key === b.key)!
         this.bind(b.param, fxPath(e.type, e.id, b.key), { min: p.min, max: p.max, def: p.def as number, map: b.map }, now, live)
       }
+      nodes.timed?.(time)
     }
   }
 

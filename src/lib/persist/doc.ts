@@ -181,6 +181,7 @@ function reviveEffect(e: Effect): Effect {
   const data = effectDef(e.type)?.data
   const out = data ? { ...e, data: data.revive(e.data) } : { ...e }
   if (e.masks !== undefined) out.masks = reviveMasks(e.masks)
+  if (typeof e.look !== 'string') delete out.look
   return out
 }
 

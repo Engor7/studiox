@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { ChevronRight, Eye, EyeOff, GripVertical, Plus, RotateCcw, Scan, Trash2 } from 'lucide-react'
 import { AUDIO_FX, fxInfo, isAudioFx } from '../../lib/audioFx'
+import { AUDIO_CATEGORIES } from '../../lib/audioFx/types'
+import { SoundLooksButton } from './SoundLooks'
 import { addSelectedEffect } from '../../lib/effectSelection'
 import { EqGraph } from './EqGraph'
 import { canBackdrop, fxPresetIndex, setFxEdit } from '../../lib/effects'
@@ -30,7 +32,7 @@ function Tool({ title, onClick, children }: { title: string; onClick: () => void
 /** Готовые виды эффекта: строка сверху карточки. Своих данных нет — выбранный вид узнаётся по значениям. */
 function FxPresets({ clip, effect }: { clip: Clip; effect: Effect }) {
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
-  const presets = effectDef(effect.type)?.presets
+  const presets = fxInfo(effect.type)?.presets
   if (!presets) return null
   const current = fxPresetIndex(clip, effect)
   return (
@@ -212,13 +214,20 @@ export function EffectsPanel({ clip }: { clip: Clip }) {
   )
 }
 
-/** Звуковые эффекты слоя: та же карточка, свой список и своё меню. */
+/** Меню звуковых эффектов по разделам */
+const audioMenu = (clipId: string): MenuItem[] =>
+  AUDIO_CATEGORIES.flatMap((title) => [{ title }, ...AUDIO_FX.filter((d) => d.category === title).map((d): MenuItem => ({ label: d.name, onClick: () => addSelectedEffect(clipId, d.type) }))])
+
+/** Звуковые эффекты слоя: та же карточка, свой список и своё меню; рядом — готовые звуки. */
 export function AudioEffectsPanel({ clip }: { clip: Clip }) {
   const list = clip.effects.filter((e) => isAudioFx(e.type))
   return (
     <div className="space-y-2">
       <EffectStack clip={clip} list={list} />
-      <AddButton label="Звуковой эффект" title="Добавить звуковой эффект: обрабатывает звук слоя по порядку сверху вниз" items={() => AUDIO_FX.map((d) => ({ label: d.name, onClick: () => addSelectedEffect(clip.id, d.type) }))} data={{ 'data-add-audio-effect': '' }} />
+      <div className="grid grid-cols-2 gap-1.5">
+        <AddButton label="Звуковой эффект" title="Добавить звуковой эффект: обрабатывает звук слоя по порядку сверху вниз" items={() => audioMenu(clip.id)} data={{ 'data-add-audio-effect': '' }} />
+        <SoundLooksButton clip={clip} />
+      </div>
     </div>
   )
 }

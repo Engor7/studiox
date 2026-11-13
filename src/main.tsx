@@ -70,7 +70,10 @@ function installDebug() {
     import('./lib/audioFx/space'),
     import('./lib/loudness'),
     import('./lib/effectSelection'),
-  ]).then(([e, m, eng, p, ed, cp, th, cu, hi, au, wf, fs, tv, ke, an, pr, df, ex, gr, pj, tr, tk, te, ea, cv, gh, pa, sp, nv, fxl, mbl, fxr, sv, fo, fm, rl, hd, lk, tc, me, lm, bz, ach, afx, asp, lo, fsel]) => {
+    import('./lib/audioFx/transitions'),
+    import('./lib/audioFx/character'),
+    import('./lib/audioFx/looks'),
+  ]).then(([e, m, eng, p, ed, cp, th, cu, hi, au, wf, fs, tv, ke, an, pr, df, ex, gr, pj, tr, tk, te, ea, cv, gh, pa, sp, nv, fxl, mbl, fxr, sv, fo, fm, rl, hd, lk, tc, me, lm, bz, ach, afx, asp, lo, fsel, atr, ach2, alk]) => {
     Object.assign(window, {
       __editor: e.useEditor,
       __masks: m.masks,
@@ -106,7 +109,7 @@ function installDebug() {
       __looks: lk,
       __toneCurve: tc,
       __layerMasks: { ...me, ...lm, bezier: bz },
-      __sound: { ...ach, ...afx, ...asp, ...lo, addSelectedVoiceChain: fsel.addSelectedVoiceChain, addSelectedEffect: fsel.addSelectedEffect },
+      __sound: { ...ach, ...afx, ...asp, ...lo, ...atr, ...ach2, ...alk, addSelectedVoiceChain: fsel.addSelectedVoiceChain, addSelectedEffect: fsel.addSelectedEffect, applySelectedSoundLook: fsel.applySelectedSoundLook },
       __mb: mbl,
       __stageView: sv,
       __persist: persistDebug,
