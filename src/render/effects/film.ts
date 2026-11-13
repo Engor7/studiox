@@ -3,6 +3,7 @@
 /// Размеры — от короткой стороны слоя (кадр Full HD — 1): на любом слое и при любом качестве кадра плёнка та же, только чётче.
 import { hash01, HASH_GLSL, pcg } from './noiseGlsl'
 import type { EffectDef, EffectParam, FxImage, FxValues } from './types'
+import { VIGNETTE_GLSL, VIGNETTE_PARAMS, vignetteOn, vignetteUniforms } from './vignette'
 
 const SALT_WEAVE = 0x77ea5e
 const SALT_DRIFT = 0x0d21f7
@@ -72,8 +73,9 @@ void main() {
   o = vec4(c * vec3(1.0, 0.55, 0.28) * smoothstep(0.55, 1.0, y) * b.a, b.a);
 }`
 
-const FINAL = /* glsl */ `
+const final = (masked: boolean) => /* glsl */ `
 ${HASH_GLSL}
+${masked ? VIGNETTE_GLSL : ''}
 uniform sampler2D uInput, uBase, uHalo;
 uniform vec4 uRect;
 uniform vec2 uBox;
@@ -206,7 +208,8 @@ float vnoise(vec2 q, uint salt) {
 void main() {
   vec4 src = texture(uInput, vUv);
   vec4 b = texture(uBase, vUv);
-  if (b.a <= 0.0) { o = src + (b - src) * uMix; return; }
+  float amount = ${masked ? 'uMix * vignette(vUv)' : 'uMix'};
+  if (b.a <= 0.0) { o = src + (b - src) * amount; return; }
   vec3 c0 = b.rgb / b.a;
   vec3 c = c0;
   vec2 p = (vUv - uRect.xy) * vec2(textureSize(uInput, 0)) / uPx;
@@ -243,8 +246,11 @@ void main() {
   c = clamp(c, 0.0, 1.0);
   // Прибавка к исходному: при нулях кадр прежний до бита
   vec4 r = vec4(b.rgb + (c - c0) * b.a, b.a);
-  o = src + (r - src) * uMix;
+  o = src + (r - src) * amount;
 }`
+
+const FINAL = final(false)
+const FINAL_VIGNETTE = final(true)
 
 const color = { group: 'Цвет', closed: true }
 
@@ -264,12 +270,14 @@ const PARAMS: EffectParam[] = [
   { key: 'halation', label: 'Ореол', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.2, ...color },
   { key: 'edges', label: 'Тёмные края', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.3, ...color },
   { key: 'seed', label: 'Зерно случайности', type: 'number', min: 0, max: 9999, step: 1, digits: 0, def: 1 },
+  ...VIGNETTE_PARAMS,
 ]
 
 export const film: EffectDef = {
   type: 'film',
   name: 'Старая плёнка',
   category: 'Стилизация',
+  canvas: { vignette: true },
   params: PARAMS,
   pad: (v, box) => (v.mix > 0 ? Math.max(...weaveAmp(v, box)) : 0),
   animated: (v) => v.mix > 0 && v.rate > 0 && (v.weave > 0 || v.lightFlicker > 0 || v.grain > 0 || v.scratches > 0 || v.dust > 0),
@@ -296,10 +304,13 @@ export const film: EffectDef = {
         uSolid: ctx.solid,
       })
     }
+    // Под виньеткой исходник уже сдвинут: смешение с неподвижным кадром дало бы двойной контур.
+    const masked = vignetteOn(v)
+    const source = masked ? base : input
     if (v.soft > 0) base = ctx.blur(base, v.soft * 1.6 * s * px)
     const halo = v.halation > 0 ? ctx.blur(ctx.pass(BRIGHT, { uInput: base }), 14 * s * px) : null
-    return ctx.pass(FINAL, {
-      uInput: input,
+    return ctx.pass(masked ? FINAL_VIGNETTE : FINAL, {
+      uInput: source,
       uBase: base,
       uHalo: halo ?? base,
       uHasHalo: !!halo,
@@ -320,6 +331,7 @@ export const film: EffectDef = {
       uLook: Math.round(v.look),
       uStep: step >>> 0,
       uSeed: seed >>> 0,
+      ...(masked ? vignetteUniforms(ctx, v, input) : {}),
     })
   },
 }
