@@ -36,15 +36,25 @@ function targetOf(c: Clip): FxTarget {
 
 export const canBackdrop = (c: Clip) => c.kind === 'shape' || c.kind === 'text' || c.kind === 'line' || c.kind === 'image' || c.kind === 'video'
 
-function backdropFill(c: Clip, time: number, fps: number, force: boolean): Clip {
-  if (c.kind !== 'shape') return c
-  const paths = ['fill', ...(c.fillPaint?.mode !== 'solid' ? c.fillPaint.stops.map(s => paintPath('fill', 'color', s.id)) : [])]
+function backdropFill(c: Clip, time: number, fps: number, force: boolean, alpha = 0.15): Clip {
+  if (c.kind !== 'shape' && !(c.kind === 'text' && alpha === 0)) return c
+  const own = c.kind === 'shape' ? 'fill' : 'textColor'
+  const paths = [own, ...(c.fillPaint?.mode !== 'solid' ? c.fillPaint.stops.map(s => paintPath('fill', 'color', s.id)) : [])]
   let next: Clip = c
   for (const path of paths) {
     const color = colorAt(c, path, time, fps)
-    if (force || color[3] >= 1) next = setPropValue(next, path, [color[0], color[1], color[2], 0.15], time, fps)
+    if (force || color[3] >= 1) next = setPropValue(next, path, [color[0], color[1], color[2], alpha], time, fps)
   }
   return next
+}
+
+/**
+ * Стекло на фигуре или тексте — сразу настоящее: гнёт то, что под слоем, а своя заливка становится прозрачной, цвет стеклу даёт оттенок эффекта.
+ * Только когда других эффектов у слоя ещё нет: иначе они тоже ушли бы на фон.
+ */
+function glassTarget(c: Clip, time: number, fps: number): Clip {
+  if ((c.kind !== 'shape' && c.kind !== 'text') || c.fxTarget === 'back' || c.effects.some((e) => !isAudioFx(e.type))) return c
+  return backdropFill({ ...c, fxTarget: 'back' } as Clip, time, fps, true, 0)
 }
 
 /** Непрозрачная заливка спрятала бы результат фона. Запись вместе с переключателем — одна отмена */
@@ -116,7 +126,11 @@ export function addEffect(clipId: string, type: string, values: Record<string, n
   const id = newId('x')
   const data = effectDef(type)?.data?.init()
   const effect: Effect = data === undefined ? { id, type, enabled: true } : { id, type, enabled: true, data }
-  patch(clipId, (c) => ({ ...c, fxOn: true, effects: [...c.effects, effect], props: { ...c.props, ...defaults(type, id, c) } }) as Clip)
+  const { time, project } = useEditor.getState()
+  patch(clipId, (c) => {
+    const base = type === 'glass' ? glassTarget(c, time, project.fps) : c
+    return { ...base, fxOn: true, effects: [...base.effects, effect], props: { ...base.props, ...defaults(type, id, base) } } as Clip
+  })
   return id
 }
 

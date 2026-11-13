@@ -49,6 +49,14 @@ export interface FxLut {
 
 export type FxUniform = number | boolean | number[] | FxImage | FxLut
 
+export interface FxAnchor {
+  x: number
+  y: number
+  width: number
+  height: number
+  rotation: number
+}
+
 export interface FxContext {
   /** Пикселей цели на единицу слоя: параметры задаются в единицах слоя и растут вместе с ним */
   pxPerUnit: number
@@ -64,6 +72,10 @@ export interface FxContext {
   solid: boolean
   /** Силуэт подложки в координатах input, сверху вниз. Есть только при обработке фона */
   cover?: FxImage
+  /** Где слой в цели при обработке фона: центр и размер его рамки в пикселях цели, поворот в кадре в градусах. Рисунок стекла едет вместе со слоем */
+  anchor?: FxAnchor
+  /** Нарисовать под слоем, за его силуэтом: премультиплированная картинка размером с цель ложится на кадр до замены фона. Только при обработке фона */
+  under?: (img: FxImage) => void
   /** Эффект действует на то, что под слоем (корректирующий, фон): где эффекта ещё нет, там кадр как был, а не пусто */
   beneath: boolean
   /**
@@ -87,6 +99,8 @@ export interface FxContext {
   blur(input: FxImage, sigma: number, fade?: boolean): FxImage
   /** Расширение по альфе на радиус в пикселях цели: круглое, на любую величину. */
   grow(input: FxImage, radius: number): FxImage
+  /** Глубина внутри силуэта по альфе: в красном — пиксели цели до края, не больше radius; снаружи ноль. Край кадра краем не считается */
+  depth(input: FxImage, radius: number): FxImage
   /** Замкнутый контур: расстояние в красном, покрытие края в альфе, box — координаты текстуры в единицах контура */
   pathField(path: PathValue, density: number, sharp: boolean): { image: FxLut; box: [number, number, number, number] }
   /**

@@ -7,6 +7,7 @@ import { dim } from './dim'
 import { dropShadow } from './dropShadow'
 import { film } from './film'
 import { gaussBlur } from './gaussBlur'
+import { glass } from './glass'
 import { hsl } from './hsl'
 import { lut } from './lut'
 import { noise } from './noise'
@@ -17,7 +18,7 @@ import { outline } from './outline'
 import type { EffectDef } from './types'
 
 /** Переход есть у всех: последней группой карточки. */
-export const EFFECTS: EffectDef[] = [gaussBlur, radialBlur, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, film, ascii, dropShadow, outline]
+export const EFFECTS: EffectDef[] = [gaussBlur, radialBlur, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, film, ascii, glass, dropShadow, outline]
   .map((def) => ({ ...def, params: [...def.params, ...REVEAL_PARAMS] }))
 
 export const effectDef = (type: string) => EFFECTS.find((e) => e.type === type)

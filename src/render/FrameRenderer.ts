@@ -29,7 +29,7 @@ import { BLEND_MODES, type BlendMode, type Clip, type CutClip, type LineClip, ty
 import { matteState } from '../lib/matte'
 import { effectDef } from './effects'
 import { revealHides } from './effects/reveal'
-import type { FxValues } from './effects/types'
+import type { FxAnchor, FxValues } from './effects/types'
 import { VIGNETTE_SHAPE, vignetteSource } from './effects/vignette'
 import { activeEffects, evalFrame, type FrameNode } from './frame'
 import { FxRunner, type FxStep, type MaskSpace } from './FxRunner'
@@ -239,6 +239,23 @@ void main() {
   o = mix(texelFetch(uBase, p, 0), texelFetch(uFx, p, 0), a);
 }`
 
+/** То же, но сначала на кадр ложится то, что эффект рисует за силуэтом (тень стекла). Отдельный текст: прежний шейдер остаётся до байта */
+const BACKDROP_UNDER_FS = /* glsl */ `
+precision highp float;
+precision highp sampler2D;
+uniform sampler2D uBase, uFx, uCover, uMatte, uUnder;
+uniform bool uMatted;
+out vec4 o;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  float m = uMatted ? texelFetch(uMatte, p, 0).a : 1.0;
+  vec4 under = texelFetch(uUnder, p, 0) * m;
+  o = mix(under + texelFetch(uBase, p, 0) * (1.0 - under.a), texelFetch(uFx, p, 0), texelFetch(uCover, p, 0).a * m);
+}`
+
+/** Тот же цвет CSS без прозрачности. */
+const opaqueCss = (css: string) => css.replace(/,[^,]*\)$/, ',1)')
+
 function parseColor(c: string): [number, number, number, number] {
   if (c === 'transparent') return [0, 0, 0, 0]
   const n = parseInt(c.replace('#', ''), 16)
@@ -271,6 +288,8 @@ interface TextRes extends RawTex {
   halfH: number
   boxW: number
   boxH: number
+  /** Силуэт для эффектов на фон, когда цвет букв полупрозрачен: тот же растр с непрозрачными цветами */
+  cover?: RawTex & { sig: string }
 }
 
 interface ShapeRes {
@@ -351,6 +370,7 @@ export class FrameRenderer {
   private blendMat: THREE.RawShaderMaterial
   private matteMat: THREE.RawShaderMaterial
   private backdropMat: THREE.RawShaderMaterial
+  private backdropUnderMat: THREE.RawShaderMaterial
   /** Картинка слоя «Маска»: белый пиксель, растянутый на кадр */
   private white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
   private camFull = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1)
@@ -518,6 +538,13 @@ export class FrameRenderer {
       uniforms: { uBase: { value: null }, uFx: { value: null }, uCover: { value: null }, uMatte: { value: null }, uMatted: { value: false } },
       depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NoBlending,
     })
+    this.backdropUnderMat = new THREE.RawShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      vertexShader: this.blendMat.vertexShader,
+      fragmentShader: BACKDROP_UNDER_FS,
+      uniforms: { uBase: { value: null }, uFx: { value: null }, uCover: { value: null }, uMatte: { value: null }, uMatted: { value: false }, uUnder: { value: null } },
+      depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NoBlending,
+    })
     this.mesh = new THREE.Mesh(geo, this.quadMat)
     this.mesh.frustumCulled = false
     this.mesh.matrixAutoUpdate = false
@@ -596,14 +623,16 @@ export class FrameRenderer {
     return out
   }
 
-  private mixOnto(target: THREE.WebGLRenderTarget, tex: THREE.Texture, cover: THREE.Texture, matte?: THREE.Texture) {
-    const out = this.acquire(), u = this.backdropMat.uniforms
+  private mixOnto(target: THREE.WebGLRenderTarget, tex: THREE.Texture, cover: THREE.Texture, matte?: THREE.Texture, under?: THREE.Texture) {
+    const mat = under ? this.backdropUnderMat : this.backdropMat
+    const out = this.acquire(), u = mat.uniforms
     u.uBase.value = target.texture
     u.uFx.value = tex
     u.uCover.value = cover
     u.uMatte.value = matte ?? cover
     u.uMatted.value = !!matte
-    this.pass(this.backdropMat, out, this.camFull)
+    if (under) u.uUnder.value = under
+    this.pass(mat, out, this.camFull)
     this.freeTargets.push(target)
     return out
   }
@@ -641,6 +670,20 @@ export class FrameRenderer {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, wantMips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR)
       t.minMips = wantMips
     }
+  }
+
+  /** Где слой в кадре: центр и размер его рамки в пикселях цели, поворот оси X. Рисунок эффекта на фоне держится за слой, а не за кадр. */
+  private anchorOf(n: FrameNode, box: LayerDraw['box'], kx: number, ky: number): FxAnchor {
+    const { pose } = this.view!
+    const size = this.projectSize
+    const at = (x: number, y: number) => {
+      const q = toScreen(pose, applyMat4(n.m4, x, y, 0), size)
+      return [q.x * kx, q.y * ky]
+    }
+    const [sx, sy] = this.axisScale(n, kx, ky)
+    const cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2
+    const o = at(cx, cy), along = at(cx + 32, cy)
+    return { x: o[0], y: o[1], width: (box.x1 - box.x0) * sx, height: (box.y1 - box.y0) * sy, rotation: (Math.atan2(along[1] - o[1], along[0] - o[0]) * 180) / Math.PI }
   }
 
   /** Масштаб слоя на экране по его осям: пикселей вывода на единицу слоя. */
@@ -742,7 +785,8 @@ export class FrameRenderer {
     const scr = Math.max(...this.axisScale(n, kx, ky))
     const bucket = scaleBucket(scr)
     const animation = textAnimationAt(c, sc.time, fps)
-    const sig = textSig(c, p, bucket) + (animation ? `|${JSON.stringify(animation)}|${sc.project.width}|${sc.project.height}` : '')
+    const moving = animation ? `|${JSON.stringify(animation)}|${sc.project.width}|${sc.project.height}` : ''
+    const sig = textSig(c, p, bucket) + moving
     let t = this.texts.get(c.id)
     if (!t || t.sig !== sig) {
       const res = nestedTextStroke(params => animation ? rasterAnimatedText(c, params, bucket, animation, sc.project.width, sc.project.height) : rasterText(c, params, bucket), p)
@@ -762,8 +806,27 @@ export class FrameRenderer {
       this.texts.set(c.id, t)
       this.stats.textRasters++
     }
+    // Силуэт не зависит от прозрачности цвета, как у фигуры: буквы с цветом 0% остаются областью эффекта.
+    // При непрозрачных цветах силуэт — сама картинка, как раньше
+    const solid = !p.coverage && c.fxTarget === 'back' ? { ...p, fill: opaqueCss(p.fill), stroke: opaqueCss(p.stroke) } : p
+    if (solid !== p && (solid.fill !== p.fill || solid.stroke !== p.stroke)) {
+      const coverSig = textSig(c, solid, bucket) + moving
+      if (t.cover?.sig !== coverSig) {
+        const res = nestedTextStroke(params => animation ? rasterAnimatedText(c, params, bucket, animation, sc.project.width, sc.project.height) : rasterText(c, params, bucket), solid)
+        if (res) {
+          t.cover ??= { ...this.newRaw(), sig: '' }
+          this.upload(t.cover, res.canvas, res.canvas.width, res.canvas.height, true)
+          t.cover.sig = coverSig
+          this.stats.textRasters++
+        }
+      }
+    } else if (t.cover) {
+      this.gl.deleteTexture(t.cover.raw)
+      t.cover = undefined
+    }
     return {
       tex: t.tex,
+      cover: t.cover?.tex,
       x0: -t.halfW,
       y0: -t.halfH,
       x1: t.halfW,
@@ -1409,8 +1472,8 @@ export class FrameRenderer {
             this.clear(cover)
             this.drawQuad(cover, { tex: rt.texture, x0: 0, y0: H, x1: W, y1: 0 }, 1)
             this.space.release(rt)
-            const tex = this.fx.run(`${n.clip.id}:back`, `${this.stats.frames}:${batchId}`, backSteps, { tex: target.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false, solid: true, frameSource: true, beneath: true, space: this.frameSpace(sc, W), cover: cover.texture }, 1, kx, 0, this.fxTime(sc), { width: W, height: H }).tex
-            target = this.mixOnto(target, tex, cover.texture, matte ?? undefined)
+            const back = this.fx.run(`${n.clip.id}:back`, `${this.stats.frames}:${batchId}`, backSteps, { tex: target.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false, solid: true, frameSource: true, beneath: true, space: this.frameSpace(sc, W), cover: cover.texture, anchor: this.anchorOf(n, d.box, kx, ky) }, 1, kx, 0, this.fxTime(sc), { width: W, height: H })
+            target = this.mixOnto(target, back.tex, cover.texture, matte ?? undefined, back.under)
             this.freeTargets.push(cover)
           }
           if (!blended) {
@@ -1495,6 +1558,7 @@ export class FrameRenderer {
     for (const [id, t] of this.texts) {
       if (!ids.has(id)) {
         gl.deleteTexture(t.raw)
+        if (t.cover) gl.deleteTexture(t.cover.raw)
         this.texts.delete(id)
       }
     }
@@ -1541,13 +1605,19 @@ export class FrameRenderer {
 
   /** Сбросить растры текста (например, догрузился шрифт). */
   invalidate() {
-    for (const t of this.texts.values()) t.sig = ''
+    for (const t of this.texts.values()) {
+      t.sig = ''
+      if (t.cover) t.cover.sig = ''
+    }
   }
 
   dispose() {
     const gl = this.gl
     for (const v of this.videos.values()) gl.deleteTexture(v.raw)
-    for (const t of this.texts.values()) gl.deleteTexture(t.raw)
+    for (const t of this.texts.values()) {
+      gl.deleteTexture(t.raw)
+      if (t.cover) gl.deleteTexture(t.cover.raw)
+    }
     for (const im of this.images.values()) gl.deleteTexture(im.raw)
     for (const r of this.paths.values()) gl.deleteTexture(r.raw)
     for (const s of this.shapes.values()) {
@@ -1576,6 +1646,7 @@ export class FrameRenderer {
     this.blendMat.dispose()
     this.matteMat.dispose()
     this.backdropMat.dispose()
+    this.backdropUnderMat.dispose()
     this.mesh.geometry.dispose()
     this.three.dispose()
     // Контекст своего холста освобождаем сразу: браузер держит их ограниченное число.

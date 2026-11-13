@@ -38,6 +38,7 @@ const SUITE = [
   'v2-c0-local-models',
   'v2-k2-split-axes',
   'v2-l4-align',
+  'v2-glass',
 ]
 
 const args = process.argv.slice(2)

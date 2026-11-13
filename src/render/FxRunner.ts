@@ -5,7 +5,7 @@ import { makePathField, pathFieldLayout } from '../lib/pathField'
 import type { PathValue } from '../lib/types'
 import type { MaskStep } from '../lib/layerMasks'
 import { revealMix, revealOn } from './effects/reveal'
-import type { EffectDef, FxContext, FxImage, FxLut, FxUniform, FxValues } from './effects/types'
+import type { EffectDef, FxAnchor, FxContext, FxImage, FxLut, FxUniform, FxValues } from './effects/types'
 
 const VS = /* glsl */ `
 in vec3 position;
@@ -164,6 +164,31 @@ void main() {
   o = vec4(0.0, 0.0, 0.0, f.a < 0.5 ? a : max(a, clamp(uRadius - d + 0.5, 0.0, 1.0)));
 }`
 
+/** Зёрна снаружи силуэта: заливка скачками даёт каждому пикселю внутри вектор до ближайшего пикселя за краем. */
+const SEED_OUT = /* glsl */ `
+uniform sampler2D uInput;
+void main() {
+  float a = texture(uInput, vUv).a;
+  o = a < 0.5 ? vec4(0.0, 0.0, 1.0 - a, 1.0) : vec4(30000.0, 30000.0, 0.0, 0.0);
+}`
+
+/** Расстояние до края изнутри. Край сглажен по альфе ближайшего внешнего пикселя; куда заливка не дошла, там предел. */
+const DEPTH = /* glsl */ `
+uniform sampler2D uField;
+uniform float uRadius;
+void main() {
+  vec4 f = texelFetch(uField, ivec2(gl_FragCoord.xy), 0);
+  o = vec4(f.a < 0.5 ? uRadius : clamp(length(f.xy) - (f.b - 0.5), 0.0, uRadius), 0.0, 0.0, 1.0);
+}`
+
+/** Вторая картинка под слоем ложится поверх первой. */
+const UNDER_OVER = /* glsl */ `
+uniform sampler2D uTop, uBottom;
+void main() {
+  vec4 top = texture(uTop, vUv);
+  o = top + texture(uBottom, vUv) * (1.0 - top.a);
+}`
+
 /**
  * Одна маска поверх суммы предыдущих. Покрытие хранится в альфе. d — расстояние до края со знаком, внутри меньше нуля,
  * переход шириной в растушёвку по центру края; без растушёвки — в пиксель, поэтому край сглажен и деления на ноль нет.
@@ -289,6 +314,8 @@ export interface FxSource {
   frameSource?: boolean
   /** Покрытие подложки в координатах готового кадра */
   cover?: THREE.Texture
+  /** Где слой подложки в кадре */
+  anchor?: FxAnchor
   /** Эффекты действуют на то, что под слоем: корректирующий и фон */
   beneath?: boolean
   /** Рамка самого слоя, если она не совпадает с картинкой: у текста и фигуры картинка шире на обводку */
@@ -303,6 +330,8 @@ export interface FxSource {
 
 export interface FxResult {
   tex: THREE.Texture
+  /** То, что эффекты просят нарисовать под слоем, за его силуэтом */
+  under?: THREE.Texture
   x0: number
   y0: number
   x1: number
@@ -312,6 +341,7 @@ export interface FxResult {
 interface Cached extends FxResult {
   sig: string
   img: Img
+  underImg?: Img
 }
 
 /** Размер цели кратен этому: при анимации запаса цели не пересоздаются на каждом кадре. */
@@ -559,6 +589,24 @@ export class FxRunner {
     return out
   }
 
+  /** Глубина внутри силуэта: та же заливка скачками, что у расширения, но зёрна — пиксели за краем. */
+  private depth(input: Img, radius: number): Img {
+    let field = this.acquire(input.width, input.height)
+    this.draw(SEED_OUT, { uInput: input }, field)
+    let jump = 2 ** Math.ceil(Math.log2(Math.max(1, Math.min(radius + 1, 1024))))
+    while (jump >= 1) {
+      const next = this.acquire(input.width, input.height)
+      this.draw(FLOOD, { uInput: field, uJump: jump }, next)
+      this.release(field)
+      field = next
+      jump = jump === 1 ? 0 : jump / 2
+    }
+    const out = this.acquire(input.width, input.height)
+    this.draw(DEPTH, { uField: field, uRadius: radius }, out)
+    this.release(field)
+    return out
+  }
+
   /** Цель вне запаса одного запуска: живёт в кэше, пока нужна. */
   private keep(img: Img) {
     const i = this.live.indexOf(img)
@@ -742,6 +790,7 @@ export class FxRunner {
     let fieldIndex = 0
     const cover = src.cover ? this.acquire(w, h) : undefined
     if (cover) this.draw(FRAME_SOURCE, { uTex: src.cover! }, cover)
+    let under: Img | undefined
     const ctx: FxContext = {
       pxPerUnit: px,
       rotation,
@@ -749,6 +798,15 @@ export class FxRunner {
       frame: at.frame,
       solid: !!src.solid || !!frame,
       cover,
+      anchor: src.anchor,
+      under: cover && ((img) => {
+        if (!under) under = img as Img
+        else {
+          const both = this.acquire(w, h)
+          this.draw(UNDER_OVER, { uTop: img as Img, uBottom: under }, both)
+          under = both
+        }
+      }),
       beneath: !!src.beneath,
       rect: [fx(box.x0), fy(box.y0), (box.x1 - box.x0) / (x1 - x0), (box.y1 - box.y0) / (y1 - y0)],
       pass: (fragment, uniforms) => {
@@ -774,6 +832,7 @@ export class FxRunner {
       },
       blur: (input, sigma, fade) => this.blur(input as Img, sigma, fade),
       grow: (input, radius) => this.grow(input as Img, radius),
+      depth: (input, radius) => this.depth(input as Img, radius),
       pathField: (path, density, sharp) => this.pathField(`${id}:${fieldIndex}`, path, density, sharp),
       lut3d: (key, size, make) => this.lut(key, size, () => new THREE.Data3DTexture(halves(make()), size, size, size)),
       lut1d: (key, make) =>
@@ -798,12 +857,17 @@ export class FxRunner {
     }
     const result = img as Img
     // Всё, что появилось в этом запуске, кроме результата, — обратно в запас
-    for (const m of [...this.live]) if (m !== result) this.release(m)
+    for (const m of [...this.live]) if (m !== result && m !== under) this.release(m)
     this.live.length = 0
-    if (hit) this.release(hit.img)
-    const out: Cached = { sig, img: result, tex: result.rt.texture, x0, y0, x1, y1 }
+    if (hit) this.free(hit)
+    const out: Cached = { sig, img: result, tex: result.rt.texture, x0, y0, x1, y1, underImg: under, under: under?.rt.texture }
     this.cache.set(id, out)
     return out
+  }
+
+  private free(c: Cached) {
+    this.release(c.img)
+    if (c.underImg && c.underImg !== c.img) this.release(c.underImg)
   }
 
   /** Конец кадра: снять кэш удалённых слоёв и освободить то, чем давно не пользовались. */
@@ -811,7 +875,7 @@ export class FxRunner {
     this.frame++
     for (const [id, c] of this.cache) {
       if (alive(id) && this.frame - c.img.frame < IDLE_FRAMES) continue
-      this.release(c.img)
+      this.free(c)
       this.cache.delete(id)
     }
     for (const [key, l] of this.luts) {
@@ -844,7 +908,10 @@ export class FxRunner {
   }
 
   dispose() {
-    for (const c of this.cache.values()) c.img.rt.dispose()
+    for (const c of this.cache.values()) {
+      c.img.rt.dispose()
+      c.underImg?.rt.dispose()
+    }
     for (const map of [this.rasters, this.frameMasks]) for (const r of map.values()) r.img.rt.dispose()
     this.blank?.rt.dispose()
     for (const list of this.pool.values()) for (const m of list) m.rt.dispose()

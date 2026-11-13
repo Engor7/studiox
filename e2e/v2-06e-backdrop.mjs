@@ -190,16 +190,20 @@ await reset(); const textBg=await shape({size:[640,360,0],fill:[1,1,1,1]}); id=a
 await patch(id,{fxTarget:'self',fxOn:false});await prop(textBg,'fill',[0,0,0,1])
 // Считываем альфу до 8-битного округления и дизеринга: иначе сравнивались бы две округлённые величины.
 await ev(()=>{const proto=Object.getPrototypeOf(window.__comp),original=proto.render;proto.render=function(sc){const out=original.call(this,sc);if(this!==window.__comp){const rt=this.freeTargets.at(-1),data=new Uint16Array(sc.W*sc.H*4);this.three.readRenderTargetPixels(rt,0,0,sc.W,sc.H,data);window.__textAlpha=data}return out};window.__restoreTextAlpha=()=>proto.render=original})
-try {await snap('textRef')} finally {await ev(()=>window.__restoreTextAlpha())}
+// Силуэт — растр тех же букв с непрозрачным цветом: у него своё сглаживание края, поэтому покрытие меряется, а не считается как a / 0,5
+try {await snap('textRef');await ev(()=>{window.__textOwn=window.__textAlpha});await prop(id,'textColor',[1,1,1,1]);await snap('textSolid')} finally {await ev(()=>window.__restoreTextAlpha())}
 const textFormula=await ev(()=>{
   const {data:A,W,H}=window.__snaps.textCover,B=window.__textAlpha
   const half=x=>{const e=(x>>10)&31;return e?(1+(x&1023)/1024)*2**(e-15):(x&1023)*2**-24}
   // Формула переводится в 8-битный отсчёт; выходной дизеринг может сдвинуть его на один уровень.
+  // С эффекта «Стекло» (2026-11-14) силуэт текста, как у фигуры, не зависит от прозрачности цвета: фон гаснет на покрытие буквы k,
+  // полупрозрачный текст с альфой a ложится поверх: (1 − k)(1 − a) + a
+  const own=window.__textOwn
   let max=0,painted=0
-  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const a=half(B[(y*W+x)*4]),i=((H-1-y)*W+x)*4;max=Math.max(max,Math.abs(A[i]-Math.round(255*(1-a+a*a))));if(a>0.4)painted++}
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const a=half(own[(y*W+x)*4]),k=half(B[(y*W+x)*4]),i=((H-1-y)*W+x)*4;max=Math.max(max,Math.abs(A[i]-Math.round(255*((1-k)*(1-a)+a))));if(a>0.4)painted++}
   return {max,painted}
 })
-ok(textFormula.max<=1 && textFormula.painted>100,'полупрозрачные буквы: фон × (1−a), белый текст поверх, включая сглаженные края: '+JSON.stringify(textFormula))
+ok(textFormula.max<=1 && textFormula.painted>100,'полупрозрачные буквы: фон гаснет по покрытию буквы, а не по её прозрачности; текст 50% поверх, включая сглаженные края: '+JSON.stringify(textFormula))
 const alphaFile=path.join(OUT,'v2-06e-alpha.png')
 fs.writeFileSync(alphaFile,Buffer.from(await ev(async()=>{const c=new OffscreenCanvas(640,360),g=c.getContext('2d');g.fillStyle='rgba(255,255,255,0.5)';g.fillRect(200,100,240,160);const b=await c.convertToBlob({type:'image/png'});return Array.from(new Uint8Array(await b.arrayBuffer()))})))
 await reset();await shape({size:[640,360,0],fill:[1,0,0,1]});id=await image(alphaFile);await patch(id,{fxTarget:'back'});fx=await add(id,'dim');await fxprop(id,fx,'amount',1,'dim')
