@@ -6,6 +6,7 @@ import { createJSONStorage, persist } from 'zustand/middleware'
 import { MODELS, type ModelId } from '../lib/models'
 import type { SpaceView } from '../lib/space'
 import type { StageView } from '../lib/stageView'
+import type { AlignReference } from '../lib/align'
 import { DEFAULT_OVERLAY, type OverlaySettings } from '../lib/overlays'
 import { TRACKERS, type TrackerId } from '../lib/trackers'
 import { DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId, newTextClip } from '../lib/project'
@@ -167,6 +168,8 @@ interface EditorState {
   shapeRecent: string[]
   /** Масштаб и сдвиг холста в виде «Камера»: только редактор, в историю и экспорт не попадает */
   stageView: StageView
+  /** null — по кадру для одного слоя, по выделению для нескольких; выбор вне истории. */
+  alignReference: AlignReference | null
   /** Масштаб вписанного кадра, экранные пиксели на пиксель проекта: его знает холст, показывает панель вида */
   stageFit: number
   /** Пробел зажат над холстом: тянешь — двигается холст */
@@ -287,6 +290,7 @@ export const useEditor = create<EditorState>()(
       shapeFavorites: [],
       shapeRecent: [],
       stageView: { scale: null, ox: 0, oy: 0 },
+      alignReference: null,
       stageFit: 0,
       stageHand: false,
       time: 0,

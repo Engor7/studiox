@@ -73,6 +73,7 @@ import { FieldRow, Select, Button, Section, Segmented, Disclosure, Toggle, cx } 
 import { NumberField, PropLine, usePropValue } from './props/PropControls'
 import { EaseSection } from './props/EaseLibrary'
 import { PaintFields } from './props/PaintFields'
+import { AlignPanel } from './props/AlignPanel'
 
 const COLORS = ['#ffffff', '#111111', '#ff4d6d', '#ffd60a', '#3ddc97', '#4cc9f0', '#b5179e', '#f77f00']
 
@@ -176,6 +177,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
       </div>
 
       {selected > 1 && <p data-multi-selection className="border-b border-line px-4 py-2 text-[11.5px] text-muted">Выделено объектов: {selected}. Изменения свойств — для всех выделенных.</p>}
+      <AlignPanel />
       {clip.kind === 'group' && <GroupCard clip={clip} />}
       {clip.kind === 'shape' && (
         <Section title="Фигура" icon={<Square size={14} />}>
