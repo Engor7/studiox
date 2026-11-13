@@ -1,6 +1,7 @@
 /// Размытие в движении: что нужно шейдеру слоя. Движение считается чистыми функциями на долях кадра, копии слоя не накапливаются:
 /// в каждом пикселе идёт интеграл по пути (обратные гомографии на ключевых долях окна), число сэмплов — от длины пути в этом пикселе.
 /// Окно из двух частей: размытие — сам объект, равные веса вокруг кадра; след — хвост позади него, вес падает с возрастом. Итог: объект поверх следа.
+import { axisPath } from '../lib/propAxes'
 import { animAt, animFrames } from '../lib/enterExit'
 import { behaviorBreaks, hasBehaviors } from '../lib/behaviors'
 import { keyTime, numAt, lfAt } from '../lib/anim'
@@ -93,7 +94,7 @@ export function exposure(clips: Clip[], c: Clip, p: Project, t: number): MotionW
   }
   const opacityIds = new Set(chain.map((x) => x.id))
   for (const x of [c, ...transformAncestors(clips, c)]) {
-    for (const path of MOTION_PROPS) {
+    for (const path of MOTION_PROPS.flatMap(path => x.props[path]?.split ? [0, 1, 2].map(i => axisPath(path, i)) : [path])) {
       // Непрозрачность передаётся папками, но не привязкой движения.
       if (path === 'opacity' && !opacityIds.has(x.id)) continue
       const prop = x.props[path]

@@ -36,6 +36,7 @@ const SUITE = [
   'v2-k1-ease-params',
   'v2-k1-flexible-finish',
   'v2-c0-local-models',
+  'v2-k2-split-axes',
 ]
 
 const args = process.argv.slice(2)

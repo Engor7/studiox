@@ -1,4 +1,5 @@
 /// Правки поведения — одна запись клипа, параметры используют обычные ключи и историю.
+import { parentPath } from './propAxes'
 import { checkpoint } from './history'
 import { useEditor } from '../store/editor'
 import { BEHAVIORS, bhPath } from './behaviorDefs'
@@ -18,15 +19,15 @@ export function addBehavior(id: string, path: string, type: BehaviorType, random
   const b: Behavior = { id: bid, type, enabled: true, seed: behaviorSeed(bid), mode: BEHAVIORS[type].modes?.[0][0] }
   patch(id, (c) => {
     const p = c.props[path], d = propDef(path, c.kind)
-    if (!p || !d || path.startsWith('bh:') || ['select', 'toggle', 'path', 'color'].includes(d.type)) return c
-    if (type === 'spin' && d.type === 'vec3' && path !== 'rotation') b.mode = 'x'
+    if (!p || p.split || !d || path.startsWith('bh:') || ['select', 'toggle', 'path', 'color'].includes(d.type)) return c
+    if (type === 'spin' && d.type === 'vec3' && parentPath(path) !== 'rotation') b.mode = 'x'
     const props = { ...c.props, [path]: { ...p, behaviors: [...p.behaviors ?? [], b] } }
     for (const param of BEHAVIORS[type].params) {
       let v = param.def
-      if (param.key === 'amount') v = d.type === 'percent' || path === 'scale' ? 0.15 : d.type === 'angle' || path === 'rotation' ? 15 : path === 'position' ? 30 : Math.max(d.step ?? 1, Math.abs(typeof p.v === 'number' ? p.v : p.v[0]) * 0.15)
+      if (param.key === 'amount') v = d.type === 'percent' || parentPath(path) === 'scale' ? 0.15 : d.type === 'angle' || parentPath(path) === 'rotation' ? 15 : parentPath(path) === 'position' ? 30 : Math.max(d.step ?? 1, Math.abs(typeof p.v === 'number' ? p.v : p.v[0]) * 0.15)
       if (random && param.key === 'pause') v = 0.5
       if (random && param.key === 'random') v = 1
-      if (type === 'spin' && param.key === 'speed' && path !== 'rotation' && d.type !== 'angle') v = 1
+      if (type === 'spin' && param.key === 'speed' && parentPath(path) !== 'rotation' && d.type !== 'angle') v = 1
       props[bhPath(b, param.key)] = { v, keys: [] }
     }
     return { ...c, props }

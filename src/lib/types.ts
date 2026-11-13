@@ -191,6 +191,7 @@ export interface Prop<V extends Value = Value> {
   v: V
   keys: Key<V>[]
   behaviors?: Behavior[]
+  split?: true
 }
 
 export type BehaviorType = 'loop' | 'pulse' | 'flicker' | 'wiggle' | 'spin'

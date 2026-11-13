@@ -29,7 +29,7 @@ export function AdjustFields({ clip }: { clip: AdjustClip }) {
     </FieldRow>
     <div data-adjust-area=""><Toggle row label="Своя область" checked={clip.area} onChange={(on) => setAdjustArea(clip.id, on)} /></div>
     {clip.area && area && <Disclosure title="Параметры области" defaultOpen={false}>
-      {maskDefs(area).filter((d) => ['center', 'size', 'roundness', 'rotation', 'feather'].includes(d.path.split('.').at(-1)!)).map((d) => <div key={d.path} className="h-7"><PropLine clipId={clip.id} path={d.path} variant="inspector" /></div>)}
+      {maskDefs(area).filter((d) => ['center', 'size', 'roundness', 'rotation', 'feather'].includes(d.path.split('.').at(-1)!)).map((d) => <div key={d.path} className="min-h-7"><PropLine clipId={clip.id} path={d.path} variant="inspector" /></div>)}
     </Disclosure>}
     <p className="text-[10.5px] leading-snug text-dim">{clip.scope === 'all' ? 'Эффекты действуют на всё, что под этим слоем.' : clip.scope === 'below' ? 'Эффекты действуют на ближайшую строку с картинкой ниже.' : `Эффекты действуют на «${adjustLabel(clips, clip)}».`} В свободном виде не применяются.</p>
   </fieldset>

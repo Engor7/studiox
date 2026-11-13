@@ -1,3 +1,4 @@
+import { parentPath } from '../../lib/propAxes'
 /// Поведения числа: готовый вариант одним кликом, редкие параметры внутри всплывающего окна.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -14,26 +15,26 @@ import { PropLine } from './PropControls'
 const choices = (c: Clip, path: string): { type: BehaviorType; label: string; random?: boolean }[] => {
   const d = propDef(path, c.kind)
   const all: { type: BehaviorType; label: string; random?: boolean }[] = [
-    { type: 'flicker', label: 'Лампочка' }, { type: 'pulse', label: path === 'opacity' ? 'Ровное мерцание' : path === 'scale' ? 'Пульс масштаба' : 'Пульс' },
-    { type: 'wiggle', label: path === 'position' ? 'Хаос на месте' : 'Хаос' }, { type: 'spin', label: path === 'rotation' || d?.type === 'angle' ? 'Вращение' : 'Рост значения' },
+    { type: 'flicker', label: 'Лампочка' }, { type: 'pulse', label: path === 'opacity' ? 'Ровное мерцание' : parentPath(path) === 'scale' ? 'Пульс масштаба' : 'Пульс' },
+    { type: 'wiggle', label: parentPath(path) === 'position' ? 'Хаос на месте' : 'Хаос' }, { type: 'spin', label: parentPath(path) === 'rotation' || d?.type === 'angle' ? 'Вращение' : 'Рост значения' },
   ]
-  if (path === 'rotation' || d?.type === 'angle') all.unshift(all.splice(3, 1)[0])
-  if (path === 'position') all.unshift(all.splice(2, 1)[0])
-  if (path === 'scale') all.unshift(all.splice(1, 1)[0])
+  if (parentPath(path) === 'rotation' || d?.type === 'angle') all.unshift(all.splice(3, 1)[0])
+  if (parentPath(path) === 'position') all.unshift(all.splice(2, 1)[0])
+  if (parentPath(path) === 'scale') all.unshift(all.splice(1, 1)[0])
   if (c.props[path].keys.length >= 2) all.push({ type: 'loop', label: 'Повтор ключей' }, { type: 'loop', label: 'Случайные повторы', random: true })
   return all
 }
 
 function PresetMini({ type, time, clip, path, random }: { type: BehaviorType; time: number; clip: Clip; path: string; random?: boolean }) {
   const data = useMemo(() => {
-    const behavior = { type, id: 'preview', enabled: true, seed: 1, mode: type === 'spin' && path !== 'rotation' ? 'x' : BEHAVIORS[type].modes?.[0][0] }
+    const behavior = { type, id: 'preview', enabled: true, seed: 1, mode: type === 'spin' && parentPath(path) !== 'rotation' ? 'x' : BEHAVIORS[type].modes?.[0][0] }
     const props = { ...clip.props, [path]: { ...clip.props[path], behaviors: [behavior] } }
-    const percent = propDef(path, clip.kind)?.type === 'percent' || path === 'scale'
+    const percent = propDef(path, clip.kind)?.type === 'percent' || parentPath(path) === 'scale'
     for (const param of BEHAVIORS[type].params) props[bhPath(behavior, param.key)] = { v: param.key === 'amount' ? percent ? 0.15 : 30 : random && param.key === 'pause' ? 0.5 : random && param.key === 'random' ? 1 : param.def, keys: [] }
     const c = { ...clip, props }
     const values = Array.from({ length: 61 }, (_, i) => {
       const v = applyBehaviors(c, path, i, 30, evalProp(clip.props[path], i))
-      return typeof v === 'number' ? v : v[path === 'rotation' ? 2 : 0]
+      return typeof v === 'number' ? v : v[parentPath(path) === 'rotation' ? 2 : 0]
     })
     const lo = Math.min(...values), span = Math.max(1e-6, Math.max(...values) - lo)
     return values.map(v => 17 - 14 * (v - lo) / span)
@@ -56,7 +57,7 @@ export function BehaviorButton({ clip, path, disabled }: { clip: Clip; path: str
     return () => { clearInterval(timer); window.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key, true) }
   }, [open])
   const d = propDef(path, clip.kind)
-  if (!d || d.fixed || path.startsWith('bh:') || ['select', 'toggle', 'color', 'path'].includes(d.type)) return null
+  if (clip.props[path]?.split || !d || d.fixed || path.startsWith('bh:') || ['select', 'toggle', 'color', 'path'].includes(d.type)) return null
   const behaviors = clip.props[path]?.behaviors ?? []
   const box = button.current?.getBoundingClientRect()
   const estimated = 235 + behaviors.length * 190
@@ -73,7 +74,7 @@ export function BehaviorButton({ clip, path, disabled }: { clip: Clip; path: str
         {choices(clip, path).map((item) => <button key={item.label} data-behavior-add={item.label} onClick={() => addSelectedBehavior(clip.id, path, item.type, item.random)} className="flex min-h-[48px] flex-col items-start justify-between rounded-md bg-bg px-2 py-1.5 text-left text-[11px] text-muted ring-1 ring-line hover:text-fg hover:ring-accent/50"><span>{item.label}</span><PresetMini type={item.type} time={time} clip={clip} path={path} random={item.random} /></button>)}
       </div>
       {behaviors.map((b, i) => <div key={b.id} data-behavior={b.id} className="mt-3 border-t border-line pt-2">
-        <div className="mb-1 flex items-center gap-2 text-[12px]"><span className="flex-1 text-fg">{i + 1}. {b.type === 'spin' && path !== 'rotation' && d.type !== 'angle' ? 'Рост значения' : BEHAVIORS[b.type].name}</span>
+        <div className="mb-1 flex items-center gap-2 text-[12px]"><span className="flex-1 text-fg">{i + 1}. {b.type === 'spin' && parentPath(path) !== 'rotation' && d.type !== 'angle' ? 'Рост значения' : BEHAVIORS[b.type].name}</span>
           <button title={b.enabled ? 'Выключить поведение' : 'Включить поведение'} data-behavior-eye="" onClick={() => changeSelectedBehavior(clip.id, path, b.id, { enabled: !b.enabled })} className="text-muted hover:text-fg">{b.enabled ? <Eye size={13} /> : <EyeOff size={13} />}</button>
           <button title="Удалить поведение" data-behavior-remove="" onClick={() => removeSelectedBehavior(clip.id, path, b.id)} className="text-dim hover:text-fg"><Trash2 size={13} /></button>
         </div>
@@ -95,7 +96,7 @@ export function BehaviorStrip({ clips, path, fps, pps, left, width }: { clips: C
       const values = Array.from({ length: n + 1 }, (_, i) => {
         const x = a + (b - a) * i / n
         const v = valueAt(c, path, (x - 10) / pps, fps)
-        return { x: x - left, v: typeof v === 'number' ? v : v[path === 'rotation' ? 2 : 0] }
+        return { x: x - left, v: typeof v === 'number' ? v : v[parentPath(path) === 'rotation' ? 2 : 0] }
       })
       const lo = Math.min(...values.map((x) => x.v)), span = Math.max(1e-6, Math.max(...values.map((x) => x.v)) - lo)
       return <g key={c.id} fill="none" stroke={c.color || 'var(--color-accent)'}><path d={`M${a-left},20H${b-left}`} opacity="0.12" strokeWidth="5" /><polyline points={values.map(({ x, v }) => `${x},${22 - 4 * (v - lo) / span}`).join(' ')} strokeWidth="0.8" opacity="0.65" /></g>

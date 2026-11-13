@@ -3,6 +3,7 @@
 /// обрезка и разрезание только сдвигают окно видимых ключей, остальные лежат в запасе и участвуют в интерполяции.
 import { applyBehaviors, behaviorSeed, hasBehaviors } from './behaviors'
 import { LINEAR, evalEase, joinEase, splitEase } from './ease'
+import { axisPath } from './propAxes'
 import type { Clip, Color, Key, Prop, Value, Vec3 } from './types'
 
 let keyCounter = 0
@@ -203,6 +204,7 @@ export function evalProp<V extends Value>(p: Prop<V>, lf: number): V {
 export function valueAt<V extends Value>(c: Clip, path: string, t: number, fps: number, fallback?: V): V {
   const p = c.props[path] as Prop<V> | undefined
   if (!p) return fallback as V
+  if (p.split && Array.isArray(p.v)) return p.v.map((v, i) => valueAt(c, axisPath(path, i), t, fps, v)) as V
   if (!p.keys.length && !hasBehaviors(p)) return p.v
   const f = lfAt(c, t, fps)
   const base = evalProp(p, f)
@@ -217,6 +219,14 @@ export const colorAt = (c: Clip, path: string, t: number, fps: number) => valueA
 // ---------------- запись ----------------
 
 export const withProp = <C extends Clip>(c: C, path: string, p: Prop): C => ({ ...c, props: { ...c.props, [path]: p } })
+
+/** База для записи и полей ввода, без наложенных поведений. */
+export function baseAt(c: Clip, path: string, f: number): Value {
+  const p = c.props[path]
+  return p.split && Array.isArray(p.v)
+    ? p.v.map((v, i) => c.props[axisPath(path, i)] ? baseAt(c, axisPath(path, i), f) : v) as Value
+    : evalProp(p, f)
+}
 
 /**
  * Поставить ключ на кадр или заменить значение существующего (интерполяция и ручки остаются).
@@ -254,6 +264,10 @@ export function putKey(p: Prop, f: number, v: Value): Prop {
 export function setPropValue<C extends Clip>(c: C, path: string, value: Value, t: number, fps: number): C {
   const p = c.props[path]
   if (!p) return c
+  if (p.split && Array.isArray(value)) {
+    const own = baseAt(c, path, editFrame(c, t, fps)) as number[]
+    return value.reduce((out, v, i) => v === own[i] ? out : setPropValue(out, axisPath(path, i), v, t, fps), c)
+  }
   if (!p.keys.length) return withProp(c, path, { ...p, v: value })
   return withProp(c, path, putKey(p, editFrame(c, t, fps), value))
 }
@@ -261,7 +275,7 @@ export function setPropValue<C extends Clip>(c: C, path: string, value: Value, t
 /** Секундомер: включить — ключ на кадре плейхеда; выключить — ключи удаляются, остаётся текущее значение. */
 export function toggleStopwatch<C extends Clip>(c: C, path: string, t: number, fps: number): C {
   const p = c.props[path]
-  if (!p) return c
+  if (!p || p.split) return c
   const f = editFrame(c, t, fps)
   const v = evalProp(p, f)
   if (p.keys.length) return withProp(c, path, { ...p, v, keys: [] })
@@ -286,7 +300,7 @@ export function dropKeys(keys: Key[], gone: (k: Key) => boolean): Key[] {
 /** ◆: поставить ключ на кадре плейхеда или убрать его. Последний убранный ключ выключает анимацию. */
 export function toggleKeyAt<C extends Clip>(c: C, path: string, t: number, fps: number): C {
   const p = c.props[path]
-  if (!p) return c
+  if (!p || p.split) return c
   const f = editFrame(c, t, fps)
   const v = evalProp(p, f)
   const has = p.keys.some((k) => k.f === f)

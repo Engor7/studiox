@@ -1,5 +1,7 @@
 /// Документ проекта: то, что пишется на диск, и обратно. Снимок — только ссылки на неизменяемое состояние, поэтому дешёвый.
 /// Всё, что читается из документа, идёт через revive*: старый проект открывается, даже если полей тогда ещё не было.
+import { axisPath } from '../propAxes'
+import { propDef } from '../props'
 import { ANIM_NEUTRAL, canAnimate, makeAnim, type AnimFinish, type AnimVia } from '../enterExit'
 import { EASE_FNS } from '../ease'
 import { canCut, clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId } from '../project'
@@ -292,7 +294,17 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   for (const e of clip.effects) if (e.type === 'ascii') for (const key of REMOVED_FINISH) delete props[`fx:ascii:${e.id}.${key}`]
   // Свойства из реестра и параметры эффектов. Чужие не трогаем: они могли появиться в более новой версии
   const defs = [...defsOfKind(kind), ...(isPainted(clip) ? paintDefs(clip) : []), ...allMasks(clip).flatMap(maskDefs), ...clip.effects.flatMap((e) => effectDefs(e.type, e.id))]
-  for (const d of defs) props[d.path] = reviveProp(props[d.path], d, project)
+  for (const d of defs) {
+    const p = reviveProp(props[d.path], d, project)
+    props[d.path] = p
+    if (d.type !== 'vec3' || !p.split) continue
+    p.keys = []
+    p.behaviors = []
+    for (let i = 0; i < 3; i++) {
+      const path = axisPath(d.path, i), axis = propDef(path, kind)!
+      props[path] = reviveProp(props[path] ?? { v: (p.v as number[])[i] }, axis, project)
+    }
+  }
   clip.props = props as Clip['props']
   if (canCut(clip) && clip.cutout) clip.cutout = { applied: !!clip.cutout.applied, matte: { ...DEFAULT_MATTE, ...clip.cutout.matte } }
   return clip

@@ -1,11 +1,12 @@
 /// Детерминированные поведения поверх базы ключей. Время — шкала слоя: обрезка и разрез не меняют рисунок.
+import { parentPath } from './propAxes'
 import { evalProp } from './anim'
 import { BEHAVIORS, bhPath } from './behaviorDefs'
 import { propDef } from './props'
 import type { Behavior, Clip, Prop, Value } from './types'
 
 export const hasBehaviors = (p: Prop | undefined) => !!p?.behaviors?.some((b) => b.enabled)
-export const isDynamic = (p: Prop | undefined) => !!p && (!!p.keys.length || hasBehaviors(p))
+export const isDynamic = (p: Prop | undefined) => !!p && (!!p.split || !!p.keys.length || hasBehaviors(p))
 const fract = (x: number) => x - Math.floor(x)
 export function behaviorSeed(id: string) {
   let seed = 2166136261
@@ -79,7 +80,7 @@ export function loopFrame(c: Clip, path: string, b: Behavior, f: number, fps: nu
 
 export function applyBehaviors(c: Clip, path: string, f: number, fps: number, base: Value, limit = c.props[path].behaviors?.length ?? 0): Value {
   const p = c.props[path], d = propDef(path, c.kind)
-  const percent = d?.type === 'percent' || path === 'scale'
+  const percent = d?.type === 'percent' || parentPath(path) === 'scale'
   let v = base
   for (let index = 0; index < limit; index++) {
     const b = p.behaviors![index]
@@ -90,7 +91,7 @@ export function applyBehaviors(c: Clip, path: string, f: number, fps: number, ba
       const first = evalProp(p, p.keys[0]?.f ?? 0), last = evalProp(p, p.keys.at(-1)?.f ?? 0)
       v = map(repeated, (n, i) => n + (b.mode === 'offset' ? loop.cycle * ((typeof last === 'number' ? last : last[i]) - (typeof first === 'number' ? first : first[i])) : 0))
     } else if (b.type === 'spin') {
-      const delta = phase(c, b, 'speed', f, fps) * (path === 'rotation' || d?.type === 'angle' ? 360 : 1)
+      const delta = phase(c, b, 'speed', f, fps) * (parentPath(path) === 'rotation' || d?.type === 'angle' ? 360 : 1)
       const axis = b.mode === 'x' ? 0 : b.mode === 'y' ? 1 : 2
       v = map(v, (n, i) => typeof v === 'number' || i === axis ? percent ? n * (1 + delta) : n + delta : n)
     } else if (b.type === 'pulse') {
@@ -121,7 +122,7 @@ export function applyBehaviors(c: Clip, path: string, f: number, fps: number, ba
       })
     }
   }
-  return map(v, (n) => Math.min(d?.max ?? Infinity, Math.max(d?.min ?? (path === 'scale' ? 0 : -Infinity), n)))
+  return map(v, (n) => Math.min(d?.max ?? Infinity, Math.max(d?.min ?? (parentPath(path) === 'scale' ? 0 : -Infinity), n)))
 }
 
 /** Разрывы внутри выдержки: повтор не размазывает скачок с конца к началу, меандр — смену уровня. */

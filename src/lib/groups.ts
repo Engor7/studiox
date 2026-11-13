@@ -1,5 +1,6 @@
 /// Группы: собрать, разобрать, положить в группу и вынуть, копия и удаление дерева, рост группы под ребёнка.
 /// Значения компенсируются через матрицу родителя на текущем кадре, как parenting в AE.
+import { mapVector } from './vectorMap'
 import { useEditor } from '../store/editor'
 import { vecAt } from './anim'
 import { measureText, textParams } from '../render/text'
@@ -11,7 +12,7 @@ import { normalize, rehome, siblingRows, trackIds, trackIndex } from './tracks'
 import { ancestors, effectiveLocked, growParents, withDescendants } from './tree'
 import { frameStart } from './timecode'
 import { checkpoint } from './history'
-import type { Clip, Prop, Vec3 } from './types'
+import type { Clip, Vec3 } from './types'
 
 const st = () => useEditor.getState()
 const fps = () => st().project.fps || 30
@@ -37,16 +38,9 @@ function compensate(c: Clip, D: Mat4, t: number): Clip {
   const sx = Math.hypot(D[0], D[1], D[2])
   const sy = Math.hypot(D[4], D[5], D[6])
   const sz = Math.hypot(D[8], D[9], D[10])
-  const mapVec = (p: Prop): Prop => ({
-    v: pointOf(p.v as Vec3),
-    keys: p.keys.map((k) => ({ ...k, v: pointOf(k.v as Vec3), path: k.path && { in: dirOf(k.path.in), out: dirOf(k.path.out) } })),
-  })
-  const props: Clip['props'] = { ...c.props, position: mapVec(c.props.position) }
-  if (c.props.target) props.target = mapVec(c.props.target)
+  let out = mapVector(mapVector(c, 'position', pointOf, dirOf), 'target', pointOf, dirOf)
   if (c.props.scale && (Math.abs(sx - 1) > 1e-9 || Math.abs(sy - 1) > 1e-9 || Math.abs(sz - 1) > 1e-9)) {
-    const scaled = (v: Vec3): Vec3 => [v[0] * sx, v[1] * sy, v[2] * sz]
-    const p = c.props.scale
-    props.scale = { v: scaled(p.v as Vec3), keys: p.keys.map((k) => ({ ...k, v: scaled(k.v as Vec3) })) }
+    out = mapVector(out, 'scale', v => [v[0] * sx, v[1] * sy, v[2] * sz])
   }
   const rot = c.props.rotation
   if (rot && Math.min(sx, sy, sz) > 1e-14) {
@@ -66,10 +60,10 @@ function compensate(c: Clip, D: Mat4, t: number): Clip {
     }
     if (off.some((v) => Math.abs(v) > 1e-9)) {
       const turned = (v: Vec3): Vec3 => [v[0] + off[0], v[1] + off[1], v[2] + off[2]]
-      props.rotation = { v: turned(rot.v as Vec3), keys: rot.keys.map((k) => ({ ...k, v: turned(k.v as Vec3) })) }
+      out = mapVector(out, 'rotation', turned)
     }
   }
-  return { ...c, props }
+  return out
 }
 
 /** Сменить родителя с компенсацией: на текущем кадре слой остаётся там же, где был. Анимация родителя не запекается. */

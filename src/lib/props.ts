@@ -2,6 +2,7 @@
 /// Новое свойство — одна запись здесь.
 import { behaviorParam, bhPath } from './behaviorDefs'
 import { isDynamic } from './behaviors'
+import { axisOf, axisPath, parentPath } from './propAxes'
 import { isPainted, paintOf, paintPath, type PaintClip } from './paint'
 import { fxInfo } from './audioFx'
 import { VIGNETTE_SHAPE } from '../render/effects/vignette'
@@ -222,6 +223,7 @@ export function shownFxDefs(c: Clip, e: Effect): PropDef[] {
 
 /** Свои ключи формы сохраняются, но не правятся, пока форма взята у другого эффекта. */
 export function linkedFxShape(c: Clip, path: string) {
+  path = parentPath(path)
   if (!path.startsWith('fx:')) return false
   const d = fxDef(path)
   return !!d?.fx && VIGNETTE_SHAPE.includes(path.slice(path.lastIndexOf('.') + 1)) && !!c.effects.find((e) => e.id === d.fx!.id)?.vignetteFrom
@@ -276,10 +278,17 @@ export const maskDefs = (m: LayerMask): PropDef[] => MASK_KEYS[m.kind].map((k) =
 export const allMasks = (c: Clip): LayerMask[] => [...c.masks, ...c.effects.flatMap((e) => e.masks ?? [])]
 
 /** Название для списков без разделов: «Тень · Мягкость». */
-export const propTitle = (d: PropDef) => (d.path.startsWith('bh:') ? `${behaviorParam(d.path)?.name} · ${d.label}` : d.fx ? `${d.fx.name} · ${d.label}` : d.mask ? `Маска · ${d.label}` : d.label)
+export const propTitle = (d: PropDef): string => axisOf(d.path) ? `${propTitle(propDef(parentPath(d.path))!)} · ${d.label}` : (d.path.startsWith('bh:') ? `${behaviorParam(d.path)?.name} · ${d.label}` : d.fx ? `${d.fx.name} · ${d.label}` : d.mask ? `Маска · ${d.label}` : d.label)
 
 /** Описание свойства. У разных типов слоёв одно и то же свойство описано одинаково. */
 export function propDef(path: string, kind?: Clip['kind']): PropDef | undefined {
+  const axis = axisOf(path)
+  if (axis) {
+    const d = propDef(axis.path, kind)
+    if (d?.type !== 'vec3') return
+    return { ...d, path, label: (d.letters ?? 'XYZ')[axis.axis] ?? 'Z', type: d.unit === '°' ? 'angle' : d.mul === 100 ? 'percent' : 'number', spatial: false,
+      def: p => (defValue(d, p) as number[])[axis.axis] }
+  }
   if (path.startsWith('paint:')) return paintDef(path, kind)
   if (path.startsWith('bh:')) {
     const p = behaviorParam(path)
@@ -328,7 +337,7 @@ export const hasImage = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light' &&
 const baseClipDefs = (c: Clip) => [...DEFS[c.kind].filter((d) => defVisible(d, c)), ...(isPainted(c) ? paintDefs(c) : []), ...allMasks(c).flatMap(maskDefs), ...c.effects.flatMap((e) => effectDefs(e.type, e.id).filter((d) => !linkedFxShape(c, d.path)))]
 
 export const clipDefs = (c: Clip): PropDef[] => {
-  const defs = baseClipDefs(c)
+  const defs = baseClipDefs(c).flatMap(d => [d, ...(c.props[d.path]?.split ? vecAxes(d).map(i => propDef(axisPath(d.path, i), c.kind)!) : [])])
   return [...defs, ...defs.flatMap((d) => (c.props[d.path]?.behaviors ?? []).flatMap((b) =>
     Object.keys(c.props).filter((path) => path.startsWith(bhPath(b, ''))).map((path) => propDef(path)!).filter(Boolean)))]
 }

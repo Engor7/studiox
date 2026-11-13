@@ -1,5 +1,7 @@
 /// Опорная точка и траектория на холсте: чистые функции. Всё считается в мировых координатах на своём времени,
 /// правка переводится в координаты родителя на времени ключа: внутри группы точки там, где объект виден.
+import { axisPath } from './propAxes'
+import { mapVector } from './vectorMap'
 import { behaviorBreaks, hasBehaviors, isDynamic } from './behaviors'
 import { valueAt, keyTime, keyWindow, setPropValue, vecAt, withProp } from './anim'
 import { keyShape, type KeyShape } from './ease'
@@ -51,7 +53,7 @@ const LINE_SUB = 8
 
 const isZero = (v: Vec3 | undefined) => !v || (v[0] === 0 && v[1] === 0 && v[2] === 0)
 /** Анимирована ли позиция настолько, чтобы был путь. */
-export const hasPath = (c: Clip) => (c.props.position?.keys.length ?? 0) >= 2 || hasBehaviors(c.props.position)
+export const hasPath = (c: Clip) => !!c.props.position?.split && [0, 1, 2].some(i => isDynamic(c.props[axisPath('position', i)])) || (c.props.position?.keys.length ?? 0) >= 2 || hasBehaviors(c.props.position)
 
 /** Показать ли ручки этой стороны: отрезок с удержанием пути не имеет. */
 function sideOpen(keys: Key[], i: number, side: PathSide) {
@@ -88,7 +90,9 @@ export function buildPath(clips: Clip[], c: Clip, fps: number, sel: ReadonlySet<
   const fa = Math.max(wa, Math.round((ta - c.start) * fps) + c.animIn)
   const fb = Math.min(wb, Math.round((tb - c.start) * fps) + c.animIn - 1)
   const breaks = new Set<number>()
-  if (hasBehaviors(p)) for (const f of behaviorBreaks(c, 'position', fa, fb + 1, fps)) breaks.add(f)
+  if (p.split) {
+    for (const i of [0, 1, 2]) for (const f of behaviorBreaks(c, axisPath('position', i), fa, fb + 1, fps)) breaks.add(f)
+  } else if (hasBehaviors(p)) for (const f of behaviorBreaks(c, 'position', fa, fb + 1, fps)) breaks.add(f)
   else for (let i = 0; i + 1 < keys.length; i++) if (keys[i].ease.kind === 'hold') breaks.add(keys[i + 1].f)
   const stride = Math.max(1, Math.ceil((fb - fa + 1) / MAX_DOTS))
   const dots: PathGeometry['dots'] = []
@@ -100,7 +104,7 @@ export function buildPath(clips: Clip[], c: Clip, fps: number, sel: ReadonlySet<
     run.push(q)
     const next = Math.min(fb, f + stride)
     if (next === f) continue
-    if (hasBehaviors(p) ? [...breaks].some((g) => g > f && g <= next) : breaks.has(next)) {
+    if (p.split || hasBehaviors(p) ? [...breaks].some((g) => g > f && g <= next) : breaks.has(next)) {
       line.push(run)
       run = []
       continue
@@ -232,12 +236,11 @@ export function moveAnchor<C extends Clip>(base: C, ax: number, ay: number, t: n
   let out = setPropValue(base, 'anchor', [ax, ay, a0[2]], t, fps)
   if (!compensate) return out
   const d = applyDir(localMat4(evalTransform(base, t, fps, { width: 0, height: 0 })), ax - a0[0], ay - a0[1], 0)
-  const pos = base.props.position as Prop<Vec3>
   if (isDynamic(base.props.anchor)) {
     const p0 = vecAt(base, 'position', t, fps)
     return setPropValue(out, 'position', [p0[0] + d[0], p0[1] + d[1], p0[2] + d[2]], t, fps)
   }
   const shift = (v: Vec3): Vec3 => [v[0] + d[0], v[1] + d[1], v[2] + d[2]]
-  out = withProp(out, 'position', { ...pos, v: shift(pos.v), keys: (pos.keys as Key<Vec3>[]).map((k) => ({ ...k, v: shift(k.v) })) })
+  out = mapVector(out, 'position', shift, v => v)
   return out
 }

@@ -1,6 +1,7 @@
 /// Новая линия: готовой формой, пером и от руки; правка точек выделенной линии на холсте.
 /// Новая линия ложится в плоскость кадра (Z = 0), её позиция — середина рамки пути. Плейхед остаётся на месте.
 /// Всё рисование пером — один шаг отмены: история держится от первой точки до конца.
+import { mapVector } from './vectorMap'
 import { notify, useEditor } from '../store/editor'
 import { fromFlat, insertPoint, STRIDE, toFlat, type BezierPath, type P2 } from './bezier'
 import { deleteClips } from './cuts'
@@ -79,8 +80,8 @@ export function endLineTool() {
   const c = lineOf(tool.clipId)
   if (c && c.path.points.length < 2) deleteClips([c.id], false)
   else if (c) {
-    const { path, center } = centered(c.path), v = c.props.position.v as Vec3
-    st().updateClip(c.id, { path, props: { ...c.props, position: { ...c.props.position, v: [v[0] + center[0], v[1] + center[1], v[2]] } } } as Partial<LineClip>)
+    const { path, center } = centered(c.path)
+    st().updateClip(c.id, { path, props: mapVector(c, 'position', v => [v[0] + center[0], v[1] + center[1], v[2]], v => v).props } as Partial<LineClip>)
   }
   useEditor.setState({ lineTool: null })
 }

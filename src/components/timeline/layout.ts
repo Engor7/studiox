@@ -1,5 +1,6 @@
 /// Раскладка таймлайна: плоский список отображаемых строк из дорожек и раскрытий,
 /// активный объект строки и правило показа ключей по выделению.
+import { axisOf, axisPath } from '../../lib/propAxes'
 import { isDynamic } from '../../lib/behaviors'
 import { BEHAVIORS, bhPath } from '../../lib/behaviorDefs'
 import { animFrames, canAnimate, findAnimPreset } from '../../lib/enterExit'
@@ -105,6 +106,7 @@ export interface LayoutOptions {
 
 /** У эффекта с большим числом параметров на таймлайне только анимированные: иначе строка раздуется на два десятка рядов. */
 const MANY_FX_PARAMS = 8
+const splitChild = (c: Clip, path: string) => !!c.props[axisOf(path)?.path ?? '']?.split
 
 type Push = (x: Record<string, unknown> & { kind: DisplayRow['kind']; key: string; height: number }) => void
 
@@ -135,7 +137,7 @@ function subRows(r: TrackRow, view: RowView, o: LayoutOptions, push: Push, depth
     if (active.effects.length) push({ kind: 'applied', key: `a:${r.id}:effects`, track: r.id, depth, height: o.effectRowHeights[active.id] ?? 28, clipId: active.id, entry: 'effects', label: 'Эффекты слоя', paths: [], clips: r.clips })
     const paths = new Set(clipPaths(active, o.assets))
     // Числа масок на таймлайне — только с ключами: иначе каждая маска добавляла бы по семь строк
-    const defs = clipDefs(active).filter((d) => !d.path.startsWith('bh:') && paths.has(d.path) && (!d.mask || isDynamic(active.props[d.path])))
+    const defs = clipDefs(active).filter((d) => !d.path.startsWith('bh:') && paths.has(d.path) && (!d.mask || (isDynamic(active.props[d.path]) || splitChild(active, d.path))))
     const sections = [...new Set(defs.map((d) => d.section))]
     const visual = active.effects.filter((e) => !isAudioFx(e.type))
     if ((visual.length || active.motionBlur && isObject(active) && active.kind !== 'null') && !sections.includes('Эффекты')) sections.push('Эффекты')
@@ -148,8 +150,8 @@ function subRows(r: TrackRow, view: RowView, o: LayoutOptions, push: Push, depth
         const own = inSection.filter((d) => d.fx?.id === e.id)
         push({ kind: 'section', key: `s:${kk}`, track: r.id, depth, height: SECTION_H, section: name, label: `${fxInfo(e.type)?.name ?? e.type}${e.enabled ? '' : ' · выкл.'}`, inactive: !e.enabled || !active.fxOn, sub: true, open: open2, paths: own.map((d) => d.path), clips: r.clips })
         if (!open2) continue
-        for (const d of shownFxDefs(active, e)) {
-          if (d.type === 'select' || d.fixed || (own.length > MANY_FX_PARAMS && !isDynamic(active.props[d.path]))) continue
+        for (const d of shownFxDefs(active, e).flatMap(d => [d, ...(active.props[d.path]?.split ? [0, 1, ...(d.dims === 2 ? [] : [2])].map(i => propDef(axisPath(d.path, i), active.kind)!) : [])])) {
+          if (d.type === 'select' || d.fixed || (own.length > MANY_FX_PARAMS && !(isDynamic(active.props[d.path]) || splitChild(active, d.path)))) continue
           push({ kind: 'prop', key: `p:${r.id}:${d.path}`, track: r.id, depth, height: PROP_H, path: d.path, clipId: active.id, label: d.label, flat: false, sub: true, clips: r.clips })
         }
       }
@@ -163,7 +165,7 @@ function subRows(r: TrackRow, view: RowView, o: LayoutOptions, push: Push, depth
       // Маски → «Эллипс» → анимированные числа. Неанимированные числа маски правятся в инспекторе
       if (section === 'Маски') {
         for (const m of allMasks(active)) {
-          const own = inSection.filter((d) => d.mask === m.id && isDynamic(active.props[d.path]))
+          const own = inSection.filter((d) => d.mask === m.id && (isDynamic(active.props[d.path]) || splitChild(active, d.path)))
           if (!own.length) continue
           const kk = `${r.id}:mask:${m.id}`
           const open2 = o.sectionOpen[kk] ?? true
@@ -186,7 +188,7 @@ function subRows(r: TrackRow, view: RowView, o: LayoutOptions, push: Push, depth
         continue
       }
       for (const d of inSection) {
-        if (d.rare && !isDynamic(active.props[d.path])) continue
+        if (d.rare && !(isDynamic(active.props[d.path]) || splitChild(active, d.path))) continue
         push({ kind: 'prop', key: `p:${r.id}:${d.path}`, track: r.id, depth, height: PROP_H, path: d.path, clipId: active.id, label: d.label, flat: false, clips: r.clips })
       }
     }

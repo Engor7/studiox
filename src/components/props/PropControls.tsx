@@ -1,8 +1,10 @@
 /// Строка свойства — одна на таймлайн и инспектор: значение (тянешь — меняется, клик — ввод), секундомер, ◀ ◆ ▶.
 import { useEffect, type ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, Diamond, Link2, Timer, Unlink2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Diamond, Link2, Paperclip, Timer, Unlink2 } from 'lucide-react'
 import { useEditor } from '../../store/editor'
-import { editFrame, evalProp, visibleKeys } from '../../lib/anim'
+import { baseAt, editFrame, visibleKeys } from '../../lib/anim'
+import { axisOf, axisPath, parentPath } from '../../lib/propAxes'
+import { toggleSelectedAxes } from '../../lib/splitAxes'
 import { gotoKey, linkScale, selectPropKeys } from '../../lib/keys'
 import { patchSelectedClips, resetSelectedProp, toggleSelectedAnim, toggleSelectedKey, writeSelectedProp } from '../../lib/selectionActions'
 import { displayOf, propDef, propTitle, vecAxes, type PropDef } from '../../lib/props'
@@ -26,12 +28,13 @@ const clampTo = (d: PropDef, v: number) => {
 export function usePropValue(clip: Clip, path: string): Value {
   const fps = useEditor((s) => s.project.fps) || 30
   const prop = clip.props[path]
-  const f = useEditor((s) => (prop?.keys.length ? editFrame(clip, s.time, fps) : 0))
+  const animated = prop?.split || !!prop?.keys.length
+  const f = useEditor((s) => (animated ? editFrame(clip, s.time, fps) : 0))
   if (!prop) return 0
-  const v = evalProp(prop, f)
+  const v = baseAt(clip, path, f)
   // Кривая с заходом за край (Back, Elastic) не показывает значения вне диапазона свойства: рендер их тоже не применяет
   const d = propDef(path, clip.kind)
-  if (!d || !prop.keys.length) return v
+  if (!d || !animated) return v
   return typeof v === 'number' ? clampTo(d, v) : d.type === 'vec3' ? ((v as Vec3).map((x) => clampTo(d, x)) as Vec3) : v
 }
 
@@ -177,7 +180,11 @@ export function KeyNav({ clip, path, disabled, compact }: { clip: Clip; path: st
 export function PropLine({ clipId, path, variant, indent = 0, titled, label, compact, children }: { children?: ReactNode; clipId: string; path: string; variant: 'timeline' | 'inspector'; indent?: number; titled?: boolean; label?: string; compact?: boolean }) {
   const clip = useEditor((s) => s.clips.find((c) => c.id === clipId))
   if (!clip || !clip.props[path]) return null
-  return <PropLineBody clip={clip} path={path} variant={variant} indent={indent} titled={titled} label={label} compact={compact} children={children} />
+  const d = propDef(path, clip.kind)
+  return <>
+    <PropLineBody clip={clip} path={path} variant={variant} indent={indent} titled={titled} label={label} compact={compact} children={children} />
+    {variant === 'inspector' && clip.props[path].split && d && vecAxes(d).map(i => <PropLineBody key={i} clip={clip} path={axisPath(path, i)} variant={variant} indent={indent + 16} compact={compact} />)}
+  </>
 }
 
 function PropLineBody({ clip, path, variant, indent, titled, label, compact, children }: { children?: ReactNode; clip: Clip; path: string; variant: 'timeline' | 'inspector'; indent: number; titled?: boolean; label?: string; compact?: boolean }) {
@@ -185,8 +192,8 @@ function PropLineBody({ clip, path, variant, indent, titled, label, compact, chi
   if (path.startsWith('bh:')) {
     const owner = Object.entries(clip.props).find(([, p]) => p.behaviors?.some((b) => path.startsWith(`bh:${b.type}:${b.id}.`)))
     const od = owner && propDef(owner[0], clip.kind)
-    if (d && path.endsWith('.amount') && (od?.type === 'percent' || owner?.[0] === 'scale')) d = { ...d, type: 'percent', step: 0.01 }
-    if (d && path.startsWith('bh:spin:') && od?.type !== 'angle' && owner?.[0] !== 'rotation') d = { ...d, unit: ' /с' }
+    if (d && path.endsWith('.amount') && (od?.type === 'percent' || owner && parentPath(owner[0]) === 'scale')) d = { ...d, type: 'percent', step: 0.01 }
+    if (d && path.startsWith('bh:spin:') && od?.type !== 'angle' && owner && parentPath(owner[0]) !== 'rotation') d = { ...d, unit: ' /с' }
   }
   const value = usePropValue(clip, path)
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
@@ -195,10 +202,12 @@ function PropLineBody({ clip, path, variant, indent, titled, label, compact, chi
   const twoRows = variant === 'timeline' && compact && path.startsWith('crop')
   // Выбор из списка и устройство узла (импульс реверба) не анимируются
   const fixed = d.type === 'select' || !!d.fixed
+  const split = !!clip.props[path].split
+  const axis = axisOf(path)
   return (
-    <div data-prop={path} className={cx('h-full min-w-0 items-center gap-x-1', twoRows ? 'grid grid-cols-[15px_15px_minmax(0,1fr)_36px] grid-rows-2' : 'prop-row', variant === 'inspector' ? 'text-[12px]' : 'pr-1 text-[11px]')} style={{ paddingLeft: indent }}>
-      {fixed ? <span className="w-[15px] shrink-0" /> : <Stopwatch clip={clip} path={path} disabled={locked} />}
-      <span className="prop-slot"><BehaviorButton clip={clip} path={path} disabled={locked} /></span>
+    <div data-prop={path} className={cx('group/prop min-w-0 items-center gap-x-1', twoRows ? 'grid grid-cols-[15px_15px_minmax(0,1fr)_36px] grid-rows-2' : 'prop-row', variant === 'inspector' ? 'h-[28px] text-[12px]' : 'h-full pr-1 text-[11px]')} style={{ paddingLeft: indent + (variant === 'timeline' && axis ? 12 : 0) }}>
+      {fixed || split ? <span className="w-[15px] shrink-0" /> : <Stopwatch clip={clip} path={path} disabled={locked} />}
+      <span className="prop-slot">{!split && <BehaviorButton clip={clip} path={path} disabled={locked} />}</span>
       <span
         data-prop-label=""
         className={cx('prop-label min-w-0 flex-1 truncate select-none', twoRows && 'col-span-2', variant === 'inspector' ? 'text-fg/90' : 'cursor-default text-fg/75 hover:text-fg')}
@@ -208,7 +217,7 @@ function PropLineBody({ clip, path, variant, indent, titled, label, compact, chi
       >
         {label ?? (titled ? propTitle(d) : d.label)}
       </span>
-      {variant === 'inspector' && !fixed && <KeyNav clip={clip} path={path} disabled={locked} compact />}
+      {variant === 'inspector' && !fixed && !split && <KeyNav clip={clip} path={path} disabled={locked} compact />}
       {scale && (
         <Mini
           title={clip.scaleLock ? 'Пропорции связаны — разорвать' : 'Связать пропорции'}
@@ -219,8 +228,11 @@ function PropLineBody({ clip, path, variant, indent, titled, label, compact, chi
           {clip.scaleLock ? <Link2 size={11} /> : <Unlink2 size={11} />}
         </Mini>
       )}
-      <div data-prop-value="" className={cx('flex shrink-0 items-center justify-end', twoRows && 'col-span-3')}>
+      <div data-prop-value="" className={cx('flex shrink-0 items-center justify-end gap-1', twoRows && 'col-span-3')}>
         {children ?? <ValueFields d={d} clip={clip} value={value} disabled={locked} showHex={variant === 'inspector'} onChange={(v, components) => writeSelectedProp(clip.id, path, v, components)} />}
+        {d.type === 'vec3' && <button type="button" data-split-axes={path} aria-pressed={split} aria-label={split ? 'Соединить оси' : 'Разделить по осям'} title={split ? 'Соединить оси' : 'Оси вместе — разделить по осям'} disabled={locked}
+          onPointerDown={e => e.stopPropagation()} onMouseDown={e => e.preventDefault()} onClick={() => toggleSelectedAxes(clip.id, path)}
+          className={cx('flex h-[18px] w-[15px] shrink-0 items-center justify-center rounded-[3px] disabled:opacity-25', split ? 'text-accent' : 'text-dim opacity-0 group-hover/prop:opacity-100 focus-visible:opacity-100 hover:text-fg')}><Paperclip size={12} /></button>}
       </div>
       {variant === 'timeline' && (fixed ? <span className="w-[45px] shrink-0" /> : <KeyNav clip={clip} path={path} disabled={locked} compact={compact} />)}
     </div>

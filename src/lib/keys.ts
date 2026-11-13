@@ -1,5 +1,6 @@
 /// Действия над свойствами и ключами: запись значений, секундомер, навигация, выделение, удаление,
 /// сдвиг, копирование, показ свойств под строками таймлайна. Всё идёт через историю: ключи лежат в clips.
+import { axisPath } from './propAxes'
 import { pruneBehaviorParams } from './behaviorDefs'
 import { notify, rowOpen, useEditor, type RowView } from '../store/editor'
 import {
@@ -73,7 +74,7 @@ export function writePropAtFrame(id: string, path: string, f: number, value: Val
   patchClip(id, (c) => {
     const p = c.props[path]
     if (!p || linkedFxShape(c, path)) return c
-    return withProp(c, path, p.keys.length ? putKey(p, clampToWindow(c, f, fps()), value) : { ...p, v: value })
+    return setPropValue(c, path, value, keyTime(c, clampToWindow(c, f, fps()), fps()), fps())
   })
 }
 
@@ -122,7 +123,12 @@ export function gotoKey(id: string, path: string, dir: 1 | -1) {
 
 /** Сброс к значению по умолчанию: анимация свойства выключается. */
 export function resetProp(id: string, path: string, value: Value) {
-  patchClip(id, (c) => (c.props[path] && !linkedFxShape(c, path) ? { ...c, props: pruneBehaviorParams({ ...c.props, [path]: { v: value, keys: [] } }) } : c))
+  patchClip(id, (c) => {
+    if (!c.props[path] || linkedFxShape(c, path)) return c
+    const props = { ...c.props, [path]: { v: value, keys: [] } }
+    if (c.props[path].split) for (let i = 0; i < 3; i++) delete props[axisPath(path, i)]
+    return { ...c, props: pruneBehaviorParams(props) }
+  })
 }
 
 // ---------------- выделение ключей ----------------
@@ -543,7 +549,7 @@ export function revealProps(code: 'KeyA' | 'KeyP' | 'KeyS' | 'KeyR' | 'KeyT', ad
   const s = st()
   const rowView: Record<string, RowView> = { ...s.rowView }
   for (const c of revealTargets()) {
-    const paths = hotkeyPaths(code, c).filter((p) => c.props[p])
+    const paths = hotkeyPaths(code, c).filter((p) => c.props[p]).flatMap(p => [p, ...(c.props[p].split ? [0, 1, 2].map(i => axisPath(p, i)).filter(p => clipDefs(c).some(d => d.path === p)) : [])])
     if (!paths.length) continue
     // Спрятанная строка: нажатие только показывает, убирать невидимое нечего
     const reveal = s.selection.includes(c.id) && inClosedFolder(s.rowView, s.clips, c)

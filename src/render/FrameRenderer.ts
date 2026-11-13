@@ -779,7 +779,7 @@ export class FrameRenderer {
     const p = c.props.scale
     const of = (v: unknown) => Math.max(Math.abs((v as number[])[0]), Math.abs((v as number[])[1]))
     let own = p.keys.length ? Math.max(...p.keys.map((k) => of(k.v))) : of(p.v)
-    if (hasBehaviors(p)) {
+    if (p.split || hasBehaviors(p)) {
       const fps = sc.project.fps || 30, key = `${fps}|${c.animIn}|${c.duration}`
       let byKey = scaleBounds.get(c.props)
       const hit = byKey?.get(key)

@@ -160,7 +160,7 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
           {maskDefs(mask)
             .filter((d) => d.type !== 'path')
             .map((d) => (
-              <div key={d.path} className="h-[28px]">
+              <div key={d.path} className="min-h-[28px]">
                 <PropLine clipId={clip.id} path={d.path} variant="inspector" />
               </div>
             ))}

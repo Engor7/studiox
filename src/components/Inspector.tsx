@@ -1,3 +1,5 @@
+import { axisOf } from '../lib/propAxes'
+import { baseAt } from '../lib/anim'
 import { isDynamic } from '../lib/behaviors'
 import { Fragment, useRef, useState, type ReactNode } from 'react'
 import {
@@ -328,11 +330,11 @@ function PropList({ clip, section }: { clip: Clip; section: SectionName }) {
   return (
     <div className="min-w-0">
       {clipDefs(clip)
-        .filter((d) => d.section === section && !d.rare && !((clip.kind === 'text' || clip.kind === 'shape') && ['fill', 'stroke', 'textColor', 'strokeColor', 'strokeWidth'].includes(d.path)))
+        .filter((d) => !axisOf(d.path) && d.section === section && !d.rare && !((clip.kind === 'text' || clip.kind === 'shape') && ['fill', 'stroke', 'textColor', 'strokeColor', 'strokeWidth'].includes(d.path)))
         .map((d) => (
           <Fragment key={d.path}>
             {d.path === 'opacity' && hasImage(clip) && clip.kind !== 'mask' && <BlendRow clip={clip} />}
-            <div className="h-[28px]">
+            <div className="min-h-[28px]">
               <PropLine clipId={clip.id} path={d.path} variant="inspector" />
             </div>
             {d.path === 'scale' && (clip.kind === 'video' || clip.kind === 'image') && <PixelSizeRow clip={clip} />}
@@ -365,7 +367,7 @@ function PixelSizeRow({ clip }: { clip: Clip & { assetId: string } }) {
       const asset = s.assets[c.assetId]
       if (!asset || asset.kind === 'audio') continue
       const f = editFrame(c, s.time, s.project.fps), size = baseSize(asset, project)
-      const own = evalProp(c.props.scale, f) as Vec3
+      const own = baseAt(c, 'scale', f) as Vec3
       const crop = (key: string) => evalProp(c.props[key], f) as number
       const visible = axis === 0 ? size.w * Math.max(0, 1 - crop('cropLeft') - crop('cropRight')) : size.h * Math.max(0, 1 - crop('cropTop') - crop('cropBottom'))
       const k = px / Math.max(1e-6, visible * Math.abs(own[axis]))
@@ -432,7 +434,7 @@ function TransformFields({ clip }: { clip: Clip }) {
       const a = s.assets[c.assetId]
       if (!a || a.kind === 'audio') continue
       const k = cover ? coverScale(a, project) : 1
-      const scale = evalProp(c.props.scale, editFrame(c, s.time, project.fps)) as Vec3
+      const scale = baseAt(c, 'scale', editFrame(c, s.time, project.fps)) as Vec3
       writeProp(c.id, 'scale', [k, k, scale[2]])
       writeProp(c.id, 'position', [project.width / 2, project.height / 2, 0])
       writeProp(c.id, 'rotation', [0, 0, 0])

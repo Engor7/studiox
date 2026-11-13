@@ -1,6 +1,7 @@
 /// Общие свойства из интерфейса: свои оси, пропорции, кадры ключей и ограничения каждого слоя.
+import { axisOf } from './propAxes'
 import { useEditor } from '../store/editor'
-import { editFrame, evalProp } from './anim'
+import { baseAt, editFrame } from './anim'
 import { resetValue } from './effects'
 import { checkpoint } from './history'
 import { linkScale, resetProp, toggleAnim, toggleKey, writeProp } from './keys'
@@ -25,7 +26,7 @@ export function writeSelectedProp(id: string, path: string, value: Value, compon
     const d = propDef(target.path, target.clip.kind)!
     let next = value
     if (components && Array.isArray(value)) {
-      const own = evalProp(target.clip.props[target.path], editFrame(target.clip, s.time, fps)) as number[]
+      const own = baseAt(target.clip, target.path, editFrame(target.clip, s.time, fps)) as number[]
       next = path === 'scale' && target.clip.scaleLock && components.length === 1
         ? linkScale(own as Vec3, components[0], value[components[0]] as number)
         : own.map((v, i) => components.includes(i) ? value[i] : v) as Value
@@ -33,7 +34,11 @@ export function writeSelectedProp(id: string, path: string, value: Value, compon
     const clamp = (v: number) => Math.min(d.max ?? Infinity, Math.max(d.min ?? -Infinity, v))
     if (typeof next === 'number') next = clamp(next)
     else if (d.type === 'vec3') next = (next as Vec3).map(clamp) as Vec3
-    writeProp(target.clip.id, target.path, next)
+    const axis = axisOf(target.path)
+    if (axis?.path === 'scale' && target.clip.scaleLock) {
+      const own = baseAt(target.clip, 'scale', editFrame(target.clip, s.time, fps)) as Vec3
+      writeProp(target.clip.id, 'scale', linkScale(own, axis.axis, next as number))
+    } else writeProp(target.clip.id, target.path, next)
   }
 }
 

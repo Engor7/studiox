@@ -46,3 +46,7 @@
 - Нет ошибок в консоли.
 
 **Прогнать:** `v2-06f-size`, `v2-l1-multi-move`, `v2-l3-null`, `v2-g1-overlays` (прилипание), `stage2`, `v2-05a-tool3d`, `v2-multi-properties`.
+
+## Известно с прошлых этапов
+
+- С K2: разделённый вектор хранится в `<путь>@x/@y/@z`. Для чтения результата — `valueAt`/`vecAt`, для базы правки — `baseAt(c,path,f)`, для записи вектора — `writeProp`/`setPropValue`: они сами ставят ключи только у изменённых осей. Прямой `evalProp(c.props.position|scale, f)` и запись `props.position.v` осей не видят.

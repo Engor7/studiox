@@ -12,7 +12,7 @@ import { PropLine } from './PropControls'
 
 export function ParamRows({ clip, defs }: { clip: Clip; defs: PropDef[] }) {
   return defs.map((d) => (
-    <div key={d.path} className="h-[28px]">
+    <div key={d.path} className="min-h-[28px]">
       <PropLine clipId={clip.id} path={d.path} variant="inspector" />
     </div>
   ))

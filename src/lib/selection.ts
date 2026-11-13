@@ -1,6 +1,7 @@
 /// Цели общей правки: только выделенные, с учётом замка и собственных id эффектов и масок.
 import { useEditor } from '../store/editor'
 import { visibleKeys } from './anim'
+import { axisOf, axisPath } from './propAxes'
 import { linkedFxShape, propDef } from './props'
 import { effectiveLocked } from './tree'
 import { isPainted, paintOf, paintPath, solidPath } from './paint'
@@ -30,6 +31,12 @@ function matchingMask(source: Clip, target: Clip, id: string): LayerMask | undef
 }
 
 export function matchingPropPath(source: Clip, target: Clip, path: string): string | undefined {
+  const axis = axisOf(path)
+  if (axis) {
+    const parent = matchingPropPath(source, target, axis.path)
+    const next = parent && axisPath(parent, axis.axis)
+    return next && target.props[parent!]?.split && target.props[next] ? next : undefined
+  }
   const d = propDef(path, source.kind)
   if (!d) return
   let next = path

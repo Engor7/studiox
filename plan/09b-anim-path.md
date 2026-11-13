@@ -51,3 +51,7 @@
 - Нет ошибок в консоли.
 
 **Прогнать:** `v2-09-enter-exit`, `v2-09-multi-animation`, `v2-09a-animation-library`, `v2-10-text`, `v2-text-animation-library`, `v2-l3-null`, `v2-00b-trail` (смаз), `v2-14-line` (появление линии), `v2-g1-overlays`. После закрытия — **полный `pnpm e2e`**: контрольная точка для L4, L5, 09b.
+
+## Известно с прошлых этапов
+
+- С K2: разделённый вектор хранится в `<путь>@x/@y/@z`. Для чтения результата — `valueAt`/`vecAt`, для базы правки — `baseAt(c,path,f)`, для записи вектора — `writeProp`/`setPropValue`: они сами ставят ключи только у изменённых осей. Прямой `evalProp(c.props.position|scale, f)` и запись `props.position.v` осей не видят.

@@ -162,6 +162,7 @@ export function canJoin(a: Clip, b: Clip) {
   if (a.id === b.id || a.track !== b.track || Math.abs(clipEnd(a) - b.start) > frame() / 2) return false
   // Содержимое разных частей группы склеивается вместе с самой группой, а не отдельно: иначе ушло бы за окно части
   if (a.parent !== b.parent || a.link !== b.link) return false
+  if (Object.keys(a.props).some(path => !!a.props[path].split !== !!b.props[path]?.split) || Object.keys(b.props).some(path => !!b.props[path].split !== !!a.props[path]?.split)) return false
   // Разные стеки эффектов не склеить в один
   if (a.effects.map((e) => e.id).join() !== b.effects.map((e) => e.id).join()) return false
   if (a.effects.some((e, i) => JSON.stringify([e.data, e.vignetteFrom]) !== JSON.stringify([b.effects[i].data, b.effects[i].vignetteFrom]))) return false
