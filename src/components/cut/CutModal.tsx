@@ -6,6 +6,7 @@ import { applyCutout, closeCutout } from '../../lib/edit'
 import { cutPlayer } from '../../lib/cutPlayer'
 import { trackSubject, undoPrompt } from '../../lib/engine'
 import { canCut } from '../../lib/project'
+import { refreshModels } from '../../lib/modelStore'
 import type { CutClip, ViewMode } from '../../lib/types'
 import { Button, Segmented } from '../ui/controls'
 import { CutPreview } from './CutPreview'
@@ -31,6 +32,11 @@ export function CutModal() {
   const allSubjects = useEditor((s) => s.subjects)
   const runtime = useEditor((s) => s.runtime)
   useEditor((s) => s.maskVersion)
+
+  // Установлены ли нужные нейросети — видно сразу при открытии, а не после первого клика
+  useEffect(() => {
+    if (clipId) void refreshModels()
+  }, [clipId])
 
   useEffect(() => {
     if (!clipId) return

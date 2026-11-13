@@ -21,6 +21,8 @@ import {
 import { IDLE_RUNTIME, useEditor, type PromptTool } from '../../store/editor'
 import { MODELS, MODEL_ORDER, type ModelId } from '../../lib/models'
 import { TRACKERS, TRACKER_ORDER } from '../../lib/trackers'
+import { packMB, type ModelPack } from '../../lib/modelFiles'
+import { useModelFiles } from '../../lib/modelStore'
 import { masks } from '../../lib/masks'
 import { cutPlayer } from '../../lib/cutPlayer'
 import {
@@ -39,6 +41,7 @@ import {
 import type { Subject, SubjectRuntime, CutClip } from '../../lib/types'
 import { EdgesPanel } from '../panels/EdgesPanel'
 import { Button, Dots, ProgressBar, Section, Segmented, Slider, Toggle, cx } from '../ui/controls'
+import { ModelInstall } from '../ui/ModelInstall'
 
 const COLORS = ['#ff4d6d', '#4cc9f0', '#ffd60a', '#3ddc97', '#c77dff', '#f77f00']
 
@@ -61,12 +64,15 @@ export function CutPanel({ clip }: { clip: CutClip }) {
   const selectedId = useEditor((s) => s.cut.subjectId)
   const updateClip = useEditor((s) => s.updateClip)
   useEditor((s) => s.maskVersion)
+  const tracker = useEditor((s) => s.tracker)
+  const matting = useEditor((s) => s.matting)
   const subjects = allSubjects.filter((s) => s.clipId === clip.id)
   const selected = subjects.find((s) => s.id === selectedId) ?? null
 
   return (
     <>
       <Section title="Что вырезаем" icon={<MousePointerClick size={14} />}>
+        <ModelInstall packs={[TRACKERS[tracker].pack, MODELS[matting].pack]} />
         {subjects.length === 0 ? (
           <div className="space-y-2 rounded-xl border border-dashed border-line-strong p-3 text-[12px] text-muted">
             <p>
@@ -354,6 +360,9 @@ function ModelSettings() {
   const tracker = useEditor((s) => s.tracker)
   const matting = useEditor((s) => s.matting)
   const load = useEditor((s) => s.modelLoad)
+  const files = useModelFiles()
+  const size = (pack: ModelPack) =>
+    files[pack] && files[pack].state !== 'ok' ? <span className="whitespace-nowrap text-warn">не установлена</span> : `${packMB(pack)} МБ`
   return (
     <div className="rounded-xl ring-1 ring-line">
       <button
@@ -386,7 +395,7 @@ function ModelSettings() {
                   <div className="flex items-center gap-2 text-[12px]">
                     <b>{t.name}</b>
                     <span className="text-dim">{t.model}</span>
-                    <span className="ml-auto text-[10.5px] text-dim">{t.sizeMB} МБ</span>
+                    <span className="ml-auto text-[10.5px] text-dim">{size(t.pack)}</span>
                   </div>
                   <p className="mt-0.5 text-[11px] leading-snug text-muted">{t.tagline}</p>
                 </button>
@@ -413,7 +422,7 @@ function ModelSettings() {
                       <span className="flex items-center gap-1">
                         качество <Dots value={m.quality} />
                       </span>
-                      {m.sizeMB} МБ
+                      {size(m.pack)}
                     </span>
                   </div>
                   <p className="mt-0.5 text-[11px] leading-snug text-muted">{m.tagline}</p>

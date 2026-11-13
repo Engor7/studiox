@@ -8,7 +8,7 @@ export interface FontDef {
   style: 'sans' | 'display' | 'serif' | 'hand'
 }
 
-/** Шрифты с кириллицей подключены в index.html через Google Fonts. */
+/** Шрифты с кириллицей лежат в `public/fonts/` (копии Google Fonts), подключены в index.html. */
 export const FONTS: FontDef[] = [
   { family: 'Montserrat', weights: [400, 500, 600, 700, 800, 900], italic: true, style: 'sans' },
   { family: 'Inter', weights: [400, 500, 600, 700, 800, 900], style: 'sans' },

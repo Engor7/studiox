@@ -1,3 +1,5 @@
+import type { ModelPack } from './modelFiles'
+
 export type ModelId = 'ben2' | 'birefnet-lite' | 'modnet'
 
 export type ModelInputSize =
@@ -6,13 +8,13 @@ export type ModelInputSize =
 
 export interface ModelDef {
   id: ModelId
-  repo: string
-  /** путь к .onnx внутри репозитория */
+  /** папка в `public/models/` и запись в `modelFiles.ts` */
+  pack: ModelPack
+  /** имя .onnx внутри папки */
   file: string
   name: string
   tagline: string
   dtype: 'fp16' | 'fp32'
-  sizeMB: number
   input: ModelInputSize
   mean: [number, number, number]
   std: [number, number, number]
@@ -32,12 +34,11 @@ const IMAGENET_STD: [number, number, number] = [0.229, 0.224, 0.225]
 export const MODELS: Record<ModelId, ModelDef> = {
   ben2: {
     id: 'ben2',
-    repo: 'onnx-community/BEN2-ONNX',
-    file: 'onnx/model_fp16.onnx',
+    pack: 'ben2',
+    file: 'model_fp16.onnx',
     name: 'BEN2',
     tagline: 'Лучшая детализация волос и полупрозрачных краёв. Люди и объекты.',
     dtype: 'fp16',
-    sizeMB: 219,
     input: { kind: 'fixed', width: 1024, height: 1024 },
     mean: IMAGENET_MEAN,
     std: IMAGENET_STD,
@@ -48,14 +49,11 @@ export const MODELS: Record<ModelId, ModelDef> = {
   },
   'birefnet-lite': {
     id: 'birefnet-lite',
-    // Экспорт с переписанным графом (Split-деревья, GatherND→Gather), чтобы 1024 работал на WebGPU.
-    // Веса не изменены, MIT. https://huggingface.co/jiabins0303/birefnet-lite-1024-webgpu
-    repo: 'jiabins0303/birefnet-lite-1024-webgpu',
-    file: 'onnx/model_fp16.onnx',
+    pack: 'birefnet-lite',
+    file: 'model_fp16.onnx',
     name: 'BiRefNet Lite',
     tagline: 'Самый плотный и чёткий контур: предметы, животные, одежда. Чуть медленнее BEN2.',
     dtype: 'fp16',
-    sizeMB: 115,
     input: { kind: 'fixed', width: 1024, height: 1024 },
     mean: IMAGENET_MEAN,
     std: IMAGENET_STD,
@@ -66,12 +64,11 @@ export const MODELS: Record<ModelId, ModelDef> = {
   },
   modnet: {
     id: 'modnet',
-    repo: 'Xenova/modnet',
-    file: 'onnx/model.onnx',
+    pack: 'modnet',
+    file: 'model.onnx',
     name: 'MODNet',
     tagline: 'Очень быстрая, только люди. Для черновика и проверки идеи.',
     dtype: 'fp32',
-    sizeMB: 26,
     input: { kind: 'shortest-edge', edge: 512, divisor: 32 },
     mean: [0.5, 0.5, 0.5],
     std: [0.5, 0.5, 0.5],

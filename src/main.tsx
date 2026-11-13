@@ -3,9 +3,11 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App'
 import { boot, persistDebug } from './lib/persist/autosave'
+import { dropOldModelCache } from './lib/modelStore'
 
 /** Проект восстанавливается до первого показа: пока идёт запуск, на экране заставка из index.html. */
 async function start() {
+  dropOldModelCache()
   await boot(() => {
     const note = document.getElementById('boot-note')
     if (note) note.textContent = 'StudioX уже открыт в другой вкладке. Закрой её, и проект откроется здесь.'

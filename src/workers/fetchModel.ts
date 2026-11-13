@@ -1,50 +1,50 @@
-const MODEL_CACHE = 'studiox-models-v1'
+/// Файлы нейросетей читаются только из папки программы `/models/`: ни сети, ни кэша браузера.
+import { MODEL_PACKS, type ModelFile, type ModelPack } from '../lib/modelFiles'
 
-/** Скачивает файл модели с прогрессом; повторно берёт из Cache Storage. */
-export async function fetchModel(url: string, onProgress: (loaded: number, total: number) => void): Promise<Uint8Array> {
-  let cache: Cache | null = null
-  try {
-    cache = await caches.open(MODEL_CACHE)
-    const hit = await cache.match(url)
-    if (hit) {
-      const buf = new Uint8Array(await hit.arrayBuffer())
-      onProgress(buf.length, buf.length)
-      return buf
-    }
-  } catch {
-    cache = null
+/** Файла нет или он не той длины: окно выреза предлагает установить модель вместо сбоя. */
+export class ModelFileError extends Error {
+  readonly pack: ModelPack
+  readonly state: 'missing' | 'corrupt'
+  constructor(pack: ModelPack, state: 'missing' | 'corrupt') {
+    const name = MODEL_PACKS[pack].name
+    super(state === 'missing' ? `Модель ${name} не установлена` : `Файл модели ${name} повреждён — переустанови`)
+    this.pack = pack
+    this.state = state
   }
+}
 
-  const res = await fetch(url)
-  if (!res.ok || !res.body) throw new Error(`Не удалось скачать модель (HTTP ${res.status})`)
-  const total = Number(res.headers.get('content-length')) || 0
+/** Читает файл модели с прогрессом. Длина сверяется со списком: обрезанный файл не доходит до ORT. */
+export async function loadModelFile(file: ModelFile, onProgress: (loaded: number, total: number) => void): Promise<Uint8Array> {
+  const pack = file.path.slice(0, file.path.indexOf('/')) as ModelPack
+  const res = await fetch(`/models/${file.path}`, { cache: 'no-store' })
+  if (res.status === 404) throw new ModelFileError(pack, 'missing')
+  if (!res.ok || !res.body) throw new Error(`Не удалось прочитать файл модели (HTTP ${res.status})`)
+  const corrupt = () => new ModelFileError(pack, 'corrupt')
+  if (Number(res.headers.get('content-length')) !== file.size) {
+    void res.body.cancel()
+    throw corrupt()
+  }
+  const buf = new Uint8Array(file.size)
   const reader = res.body.getReader()
-  const chunks: Uint8Array[] = []
   let received = 0
   let lastReport = 0
   for (;;) {
     const { done, value } = await reader.read()
     if (done) break
-    chunks.push(value)
+    if (received + value.length > file.size) {
+      void reader.cancel()
+      throw corrupt()
+    }
+    buf.set(value, received)
     received += value.length
     const now = performance.now()
     if (now - lastReport > 120) {
       lastReport = now
-      onProgress(received, Math.max(total, received))
+      onProgress(received, file.size)
     }
   }
-  const buf = new Uint8Array(received)
-  let offset = 0
-  for (const c of chunks) {
-    buf.set(c, offset)
-    offset += c.length
-  }
+  if (received !== file.size) throw corrupt()
   onProgress(received, received)
-  if (cache) {
-    cache
-      .put(url, new Response(buf, { headers: { 'content-type': 'application/octet-stream' } }))
-      .catch((e: unknown) => console.warn('Не удалось сохранить модель в кэш', e))
-  }
   return buf
 }
 

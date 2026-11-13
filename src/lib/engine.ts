@@ -5,6 +5,7 @@ import { useEditor, IDLE_RUNTIME } from '../store/editor'
 import { masks, type Packed } from './masks'
 import { canCut, clipFrameRange } from './project'
 import { maskGrid } from './media'
+import { markModel } from './modelStore'
 import type { Keyframe, PromptBox, PromptPoint, Subject, SubjectRuntime, ImageAsset, VideoAsset, CutClip } from './types'
 import type { SubjectSpec, WorkerRequest, WorkerResponse } from '../workers/protocol'
 
@@ -170,6 +171,11 @@ function onMessage(msg: WorkerResponse) {
       break
     }
     case 'error': {
+      // Модели нет на диске: окно выреза показывает установку, объект просто ждёт
+      if (msg.model) {
+        markModel(msg.model.pack, msg.model.state)
+        break
+      }
       if (msg.jobId !== undefined) {
         const job = jobs.get(msg.jobId)
         if (job) patchRuntime(job.subjectId, { phase: 'error', error: msg.message })

@@ -504,7 +504,8 @@ try {
   const fontApp = await open({ viewport: { width: 1000, height: 800 } })
   const fresh = fontApp.page
   try {
-    await fresh.route('**/fonts.gstatic.com/**', async(route)=>{await new Promise(r=>setTimeout(r,120));await route.continue()})
+    // Шрифт локальный (этап C0): задерживаем его файл из public/fonts
+    await fresh.route('**/fonts/geist-mono/**', async(route)=>{await new Promise(r=>setTimeout(r,120));await route.continue()})
     await fresh.waitForFunction(()=>!!window.__editor&&!!window.__frame&&!!window.__fx&&!!window.__comp)
     const fontCheck=await fresh.evaluate(async()=>{
       const S=window.__editor,P={...S.getState().project,width:320,height:180,fps:30,quality:1,background:'#000000'}

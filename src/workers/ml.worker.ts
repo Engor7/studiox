@@ -10,6 +10,7 @@ import ortMjsUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url'
 import { MODELS, type ModelId } from '../lib/models'
 import { TRACKERS, type TrackerId } from '../lib/trackers'
 import { Matting, type Draw } from './matting'
+import { ModelFileError } from './fetchModel'
 import { SamTracker, type Bank, type FrameMemory, type Encoded } from './sam'
 import { alphaToGrid, bbox, expandRect, fuseWithMatting, logitsToGrid, pack, sampleAlpha } from './compose'
 import type { SubjectSpec, VideoSpec, WorkerRequest, WorkerResponse } from './protocol'
@@ -472,7 +473,7 @@ async function pump() {
     }
     post({ type: 'job-done', jobId: job.jobId, cancelled: isCancelled(job) })
   } catch (err) {
-    post({ type: 'error', jobId: job.jobId, message: err instanceof Error ? err.message : String(err) })
+    post({ type: 'error', jobId: job.jobId, ...describe(err) })
     post({ type: 'job-done', jobId: job.jobId, cancelled: true })
   } finally {
     cancelled.delete(job.jobId)
@@ -481,10 +482,14 @@ async function pump() {
   }
 }
 
+const describe = (err: unknown) => ({
+  message: err instanceof Error ? err.message : String(err),
+  ...(err instanceof ModelFileError ? { model: { pack: err.pack, state: err.state } } : {}),
+})
+
 scope.onmessage = (e) => {
   const msg = e.data
-  const fail = (err: unknown, ids: { jobId?: number; reqId?: number } = {}) =>
-    post({ type: 'error', ...ids, message: err instanceof Error ? err.message : String(err) })
+  const fail = (err: unknown, ids: { jobId?: number; reqId?: number } = {}) => post({ type: 'error', ...ids, ...describe(err) })
   switch (msg.type) {
     case 'open':
       openVideo(msg.video).catch((err) => fail(err))

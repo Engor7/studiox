@@ -2,9 +2,10 @@
 /// Цикл трекинга — как в оригинальном SAM 2 (`propagate_in_video`): опорный кадр + 6 последних кадров
 /// в памяти + 16 указателей объекта с временным кодированием.
 import * as ort from 'onnxruntime-web/webgpu'
+import { modelFile, packBytes } from '../lib/modelFiles'
 import { TRACKER_FILES, type TrackerDef } from '../lib/trackers'
 import type { PromptBox, PromptPoint } from '../lib/types'
-import { fetchModel } from './fetchModel'
+import { loadModelFile } from './fetchModel'
 import type { Draw } from './matting'
 
 const HIDDEN = 256
@@ -109,12 +110,12 @@ export class SamTracker {
   }
 
   static async load(def: TrackerDef, onProgress: (loaded: number, total: number) => void) {
-    const total = def.sizeMB * 1e6
+    const total = packBytes(def.pack)
     const loaded = new Map<string, number>()
     const report = () => onProgress([...loaded.values()].reduce((a, b) => a + b, 0), total)
     const files = await Promise.all(
       TRACKER_FILES.map((f) =>
-        fetchModel(`${def.base}/${f}`, (l) => {
+        loadModelFile(modelFile(def.pack, f), (l) => {
           loaded.set(f, l)
           report()
         }),

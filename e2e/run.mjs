@@ -35,6 +35,7 @@ const SUITE = [
   'v2-e3a-film-vignette',
   'v2-k1-ease-params',
   'v2-k1-flexible-finish',
+  'v2-c0-local-models',
 ]
 
 const args = process.argv.slice(2)

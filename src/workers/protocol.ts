@@ -1,4 +1,5 @@
 import type { ModelId } from '../lib/models'
+import type { ModelPack } from '../lib/modelFiles'
 import type { TrackerId } from '../lib/trackers'
 import type { Keyframe, SubjectKind } from '../lib/types'
 
@@ -73,4 +74,5 @@ export type WorkerResponse =
   | { type: 'progress'; jobId: number; done: number; total: number }
   | { type: 'job-start'; jobId: number; total: number }
   | { type: 'job-done'; jobId: number; cancelled: boolean }
-  | { type: 'error'; jobId?: number; reqId?: number; message: string }
+  /** model — файла модели нет или он повреждён: окно предлагает установку, это не сбой */
+  | { type: 'error'; jobId?: number; reqId?: number; message: string; model?: { pack: ModelPack; state: 'missing' | 'corrupt' } }

@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "library": "node scripts/build-library.mjs",
+    "models": "node scripts/models.mjs",
     "e2e": "node e2e/run.mjs"
   },
   "dependencies": {

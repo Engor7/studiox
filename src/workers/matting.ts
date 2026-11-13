@@ -2,7 +2,8 @@
 import * as ort from 'onnxruntime-web/webgpu'
 import { MODELS, modelInputSize, type ModelDef, type ModelId } from '../lib/models'
 import { patchOnnx, type OnnxInfo } from '../lib/onnxPatch'
-import { fetchModel, hasWebGPU } from './fetchModel'
+import { modelFile } from '../lib/modelFiles'
+import { hasWebGPU, loadModelFile } from './fetchModel'
 
 const ELEM_FLOAT16 = 10
 
@@ -83,7 +84,7 @@ export class Matting {
   static async load(id: ModelId, onProgress: (loaded: number, total: number) => void) {
     const def = MODELS[id]
     const device = (await hasWebGPU()) ? 'webgpu' : 'wasm'
-    const raw = await fetchModel(`https://huggingface.co/${def.repo}/resolve/main/${def.file}`, onProgress)
+    const raw = await loadModelFile(modelFile(def.pack, def.file), onProgress)
     const { bytes, info } = patchOnnx(raw)
     const session = await ort.InferenceSession.create(bytes, {
       executionProviders: device === 'webgpu' ? [{ name: 'webgpu', preferredLayout: def.layout }] : ['wasm'],
