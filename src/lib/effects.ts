@@ -34,7 +34,7 @@ function targetOf(c: Clip): FxTarget {
   return { solid: false }
 }
 
-export const canBackdrop = (c: Clip) => c.kind === 'shape' || c.kind === 'text' || c.kind === 'image' || c.kind === 'video'
+export const canBackdrop = (c: Clip) => c.kind === 'shape' || c.kind === 'text' || c.kind === 'line' || c.kind === 'image' || c.kind === 'video'
 
 function backdropFill(c: Clip, time: number, fps: number, force: boolean): Clip {
   if (c.kind !== 'shape') return c
@@ -111,7 +111,7 @@ export function addEffect(clipId: string, type: string, values: Record<string, n
     })
     return id
   }
-  if (type === 'outline' && (!clip || clip.kind === 'shape' || clip.kind === 'text')) return null
+  if (type === 'outline' && (!clip || clip.kind === 'shape' || clip.kind === 'text' || clip.kind === 'line')) return null
   if (type === 'ascii') void ensureAsciiFont()
   const id = newId('x')
   const data = effectDef(type)?.data?.init()

@@ -4,6 +4,7 @@ import { useEditor } from '../store/editor'
 import { vecAt } from './anim'
 import { measureText, textParams } from '../render/text'
 import { pickColor } from './objectColors'
+import { pathBounds } from './linePath'
 import { baseSize, clipEnd, cloneClip, newGroupClip, newNullClip, newId, projectDuration } from './project'
 import { IDENT4, applyDir, applyMat4, canLink, canTransform, eulerOf, evalTransform, invMat4, localMat4, mulMat4, parentMat4, rotation3, sanitizeLinks, transformAncestors, transformParent, worldMat4, type Mat4 } from './transform'
 import { normalize, rehome, siblingRows, trackIds, trackIndex } from './tracks'
@@ -248,6 +249,10 @@ function layerSize(c: Clip, t: number): { w: number; h: number } | null {
     const v = vecAt(c, 'size', t, f)
     return { w: v[0], h: v[1] }
   }
+  if (c.kind === 'line') {
+    const [x0, y0, x1, y1] = pathBounds(c.path)
+    return { w: x1 - x0, h: y1 - y0 }
+  }
   return null
 }
 
@@ -282,10 +287,12 @@ function contentCenter(clips: Clip[], list: Clip[], parent: string | null, t: nu
       return
     }
     const m = worldMat4(clips, c, t, f, st().project)
-    add(m, -sz.w / 2, -sz.h / 2)
-    add(m, sz.w / 2, -sz.h / 2)
-    add(m, sz.w / 2, sz.h / 2)
-    add(m, -sz.w / 2, sz.h / 2)
+    // Путь линии лежит не вокруг её центра
+    const [x0, y0, x1, y1] = c.kind === 'line' ? pathBounds(c.path) : [-sz.w / 2, -sz.h / 2, sz.w / 2, sz.h / 2]
+    add(m, x0, y0)
+    add(m, x1, y0)
+    add(m, x1, y1)
+    add(m, x0, y1)
   }
   for (const c of list) walk(c)
   if (hi[0] < lo[0]) return [st().project.width / 2, st().project.height / 2, 0]

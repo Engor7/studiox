@@ -5,8 +5,8 @@ import { EASE_FNS } from '../ease'
 import { canCut, clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId } from '../project'
 import { isPathValue } from '../bezier'
 import { allMasks, defsOfKind, defValue, effectDefs, maskDefs, paintDefs, type PropDef } from '../props'
-import { revivePaint } from '../paint'
-import { BLEND_MODES, DEFAULT_MATTE, type Asset, type AssetMeta, type Clip, type Effect, type LayerMask, type Project, type Prop, type Subject, type Value } from '../types'
+import { isPainted, revivePaint } from '../paint'
+import { BLEND_MODES, DEFAULT_MATTE, type Asset, type AssetMeta, type Clip, type Effect, type LayerMask, type LineClip, type Project, type Prop, type Subject, type Value } from '../types'
 import { effectDef } from '../../render/effects'
 import { LABEL_W_MAX, LABEL_W_MIN, type GraphMode, type MarkRange, type RowView } from '../../store/editor'
 import type { SubjectWork } from '../engine'
@@ -174,7 +174,18 @@ function reviveMasks(raw: unknown): LayerMask[] {
 }
 
 const hasAsset = (kind: string) => kind === 'video' || kind === 'audio' || kind === 'image'
-const KINDS = new Set<string>(['video', 'audio', 'image', 'text', 'shape', 'group', 'light', 'adjust', 'null', 'mask'])
+const KINDS = new Set<string>(['video', 'audio', 'image', 'text', 'shape', 'line', 'group', 'light', 'adjust', 'null', 'mask'])
+
+const point = (v: unknown): [number, number] | null => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) ? [v[0], v[1]] : null
+
+/** Путь линии: битые точки отбрасываются, ручки без чисел — в самой точке. */
+function reviveLinePath(raw: unknown): LineClip['path'] {
+  const points = isObj(raw) && Array.isArray(raw.points) ? raw.points.flatMap((q) => {
+    const p = isObj(q) ? point(q.p) : null
+    return p ? [{ p, i: point((q as Record<string, unknown>).i) ?? [0, 0], o: point((q as Record<string, unknown>).o) ?? [0, 0] }] : []
+  }) : []
+  return { points, closed: isObj(raw) && raw.closed === true && points.length > 1 }
+}
 
 /** Настройки эффекта приводит в порядок его модуль. Неизвестный тип не трогаем: он мог появиться в более новой версии. */
 function reviveEffect(e: Effect): Effect {
@@ -198,6 +209,11 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     clip.fillPaint = revivePaint(raw.fillPaint, clip.fillPaint)
     clip.strokePaint = revivePaint(raw.strokePaint, { ...clip.strokePaint, on: hasStroke })
     clip.strokeDir = clip.strokeDir === 'x' || clip.strokeDir === 'sequence' ? clip.strokeDir : 'path'
+  }
+  if (clip.kind === 'line') {
+    clip.path = reviveLinePath(raw.path)
+    clip.cap = clip.cap === 'flat' ? 'flat' : 'round'
+    clip.strokePaint = revivePaint(raw.strokePaint, clip.strokePaint, true)
   }
   if (clip.kind === 'shape') {
     const g = clip.geom
@@ -257,7 +273,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   // Отделка ASCII отменена пользователем. Её старые ключи не должны возвращаться в график и документ.
   for (const e of clip.effects) if (e.type === 'ascii') for (const key of REMOVED_FINISH) delete props[`fx:ascii:${e.id}.${key}`]
   // Свойства из реестра и параметры эффектов. Чужие не трогаем: они могли появиться в более новой версии
-  const defs = [...defsOfKind(kind), ...(clip.kind === 'text' || clip.kind === 'shape' ? paintDefs(clip) : []), ...allMasks(clip).flatMap(maskDefs), ...clip.effects.flatMap((e) => effectDefs(e.type, e.id))]
+  const defs = [...defsOfKind(kind), ...(isPainted(clip) ? paintDefs(clip) : []), ...allMasks(clip).flatMap(maskDefs), ...clip.effects.flatMap((e) => effectDefs(e.type, e.id))]
   for (const d of defs) props[d.path] = reviveProp(props[d.path], d, project)
   clip.props = props as Clip['props']
   if (canCut(clip) && clip.cutout) clip.cutout = { applied: !!clip.cutout.applied, matte: { ...DEFAULT_MATTE, ...clip.cutout.matte } }

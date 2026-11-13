@@ -5,6 +5,7 @@ import { effectiveHidden, effectiveMuted } from './tree'
 import { frameAt } from './frames'
 import { makeProps } from './props'
 import { isAudioFx } from './audioFx/types'
+import { makeAnim } from './enterExit'
 import type { Mat4 } from './transform'
 import {
   DEFAULT_MATTE,
@@ -22,6 +23,7 @@ import {
   type ImageClip,
   type LightClip,
   type LightType,
+  type LineClip,
   type NullClip,
   type MaskLayerClip,
   type Project,
@@ -198,6 +200,8 @@ export interface ClipBox {
   m4: Mat4
   /** Номер сцены: подряд идущие в стопке слои пересекаются друг с другом, отдельные сцены — нет */
   batch: number
+  /** Линия: попадание по её точкам (x, y, полутолщина в единицах слоя), а не по рамке */
+  line?: Float32Array
 }
 
 /** Углы рамки в пикселях проекта: по часовой от левого верхнего. */
@@ -240,6 +244,7 @@ const KIND_FIELDS: KindFields = {
   image: { cutout: null },
   text: { text: 'ТЕКСТ', fontFamily: 'Montserrat', fontWeight: 900, italic: false, align: 'center', uppercase: true, fillPaint: { on: true, mode: 'solid', stops: [] }, strokePaint: { on: true, mode: 'solid', stops: [] }, strokeDir: 'path' },
   shape: { geom: { kind: 'rect' }, fillPaint: { on: true, mode: 'solid', stops: [] }, strokePaint: { on: true, mode: 'solid', stops: [] }, strokeDir: 'path' },
+  line: { path: { points: [], closed: false }, cap: 'round', strokePaint: { on: true, mode: 'solid', stops: [] } },
   group: { muted: false },
   light: { lightType: 'point', castShadow: false },
   adjust: { scope: 'all', scopeTrack: null, area: false },
@@ -331,6 +336,25 @@ export function newShapeClip(project: Project, start: number, partial: Partial<S
     start,
     duration: 3,
     props: makeProps('shape', project, { size: [Math.round(m * 0.5), Math.round(m * 0.3), 0], radius: Math.round(m * 0.03), ...values }),
+    ...partial,
+  }
+}
+
+/** Линия: плавная S-кривая через кадр, в любом формате, и сразу прорисовка за секунду. */
+export function newLineClip(project: Project, start: number, partial: Partial<LineClip> = {}, values: Record<string, Value> = {}): LineClip {
+  const w = project.width, h = project.height, m = Math.min(w, h)
+  const x = w * 0.36, y = m * 0.1, hx = w * 0.3, hy = m * 0.32
+  return {
+    ...common,
+    id: newId('w'),
+    kind: 'line',
+    ...KIND_FIELDS.line,
+    name: 'Линия',
+    start,
+    duration: 3,
+    path: { points: [{ p: [-x, y], i: [0, 0], o: [hx, -hy] }, { p: [x, -y], i: [-hx, hy], o: [0, 0] }], closed: false },
+    enter: makeAnim('draw', Math.round(project.fps || 30)),
+    props: makeProps('line', project, { strokeWidth: Math.max(1, Math.round(m * 0.016)), waveLength: Math.round(m * 0.16), ...values }),
     ...partial,
   }
 }

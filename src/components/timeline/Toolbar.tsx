@@ -1,6 +1,6 @@
 /// Панель инструментов таймлайна, полоса отрезка I/O, масштаб, время.
 import { useEffect, useState, type CSSProperties } from 'react'
-import { Brackets, ChartSpline, ChevronsLeftRight, Contrast, Copy, FolderPlus, FoldHorizontal, Lightbulb, Link2, Magnet, MousePointer2, Pause, Play, Plus, Redo2, Repeat2, Scissors, Square, SquareSplitHorizontal, StepBack, StepForward, Trash2, Type, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { Brackets, ChartSpline, ChevronsLeftRight, Contrast, Copy, FolderPlus, FoldHorizontal, Lightbulb, Link2, Magnet, MousePointer2, Pause, Play, Plus, Redo2, Repeat2, Scissors, Spline, Square, SquareSplitHorizontal, StepBack, StepForward, Trash2, Type, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { addLibraryShape } from '../../lib/shapeLibrary'
 import { ShapesButton } from '../library/LibraryPanel'
 import { notify, useEditor } from '../../store/editor'
@@ -13,7 +13,7 @@ import { MaskGlyph } from '../props/MasksPanel'
 import { addLight } from '../../lib/nav'
 import { MotionBlurIcon } from './LabelRow'
 import { toggleGraph } from '../../lib/keys'
-import { clipLabel, newAdjustClip } from '../../lib/project'
+import { clipLabel, newAdjustClip, newLineClip } from '../../lib/project'
 import { formatSpan, formatTC, frameStart } from '../../lib/timecode'
 import { zoomFit, zoomStep, zoomTo } from '../../lib/timelineView'
 import { TimecodeInput } from '../ui/TimecodeInput'
@@ -130,6 +130,9 @@ export function Toolbar({
         </AddBtn>
         <AddBtn onClick={() => useEditor.getState().addText()} title="Текст — новым слоем над выбранным">
           <Type size={13} /> Текст
+        </AddBtn>
+        <AddBtn onClick={() => { const s = useEditor.getState(); s.addClip(newLineClip(s.project, frameStart(s.time, s.project.fps || 30))) }} title="Линия — плавная кривая с прорисовкой: толщина, сужение, волна и градиент вдоль неё">
+          <Spline size={13} /> Линия
         </AddBtn>
         <div data-shape-tools="" className="flex shrink-0 items-center gap-0.5">
           <AddBtn onClick={() => void addLibraryShape('rect')} title="Фигура — прямоугольник со скруглением, заливка и обводка">

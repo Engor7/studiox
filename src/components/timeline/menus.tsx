@@ -43,7 +43,7 @@ export interface MenuItem {
 export const effectMenu = (clipId: string): MenuItem[] =>
   EFFECT_CATEGORIES.flatMap((title) => {
     const clip = useEditor.getState().clips.find(c => c.id === clipId)
-    const list = EFFECTS.filter((d) => d.category === title && !(d.type === 'outline' && (clip?.kind === 'shape' || clip?.kind === 'text')))
+    const list = EFFECTS.filter((d) => d.category === title && !(d.type === 'outline' && (clip?.kind === 'shape' || clip?.kind === 'text' || clip?.kind === 'line')))
     return list.length ? [{ title }, ...list.map((d): MenuItem => ({ label: d.name, onClick: () => addSelectedEffect(clipId, d.type) }))] : []
   })
 

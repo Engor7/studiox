@@ -1,6 +1,6 @@
 /// Левая колонка таймлайна: строка объекта, раздел свойств, строка свойства.
 import { useLayoutEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
-import { AudioLines, Box, ChevronRight, Contrast, Crosshair, Eye, EyeOff, Film, FolderOpen, Image as ImageIcon, Lightbulb, Link2, Lock, LockOpen, Scissors, Sparkles, Square, Type, Volume2, VolumeX } from 'lucide-react'
+import { AudioLines, Box, ChevronRight, Contrast, Crosshair, Eye, EyeOff, Film, FolderOpen, Image as ImageIcon, Lightbulb, Link2, Lock, LockOpen, Scissors, Sparkles, Spline, Square, Type, Volume2, VolumeX } from 'lucide-react'
 import { canTransform } from '../../lib/transform'
 import { useEditor } from '../../store/editor'
 import { graphData, graphPropColor } from '../../lib/graph'
@@ -20,7 +20,7 @@ import { KIND_COLOR } from './ClipBlock'
 import { DEPTH_STEP, activeClip } from './layout'
 import { MaskGlyph } from '../props/MasksPanel'
 
-const KIND_ICON = { video: Film, image: ImageIcon, audio: AudioLines, text: Type, shape: Square, group: FolderOpen, light: Lightbulb, adjust: Contrast, null: Crosshair, mask: MaskGlyph } as const
+const KIND_ICON = { video: Film, image: ImageIcon, audio: AudioLines, text: Type, shape: Square, line: Spline, group: FolderOpen, light: Lightbulb, adjust: Contrast, null: Crosshair, mask: MaskGlyph } as const
 
 /** Значок размытия в движении: круг со следом. */
 export function MotionBlurIcon({ size = 12 }: { size?: number }) {

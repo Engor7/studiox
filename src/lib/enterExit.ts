@@ -1,13 +1,15 @@
 /// Появление и исчезновение поверх ключей: шкала от краёв, пространственные позы и отдельное завершение.
 import { evalEase } from './ease'
-import { ANIM_PRESETS, TEXT_ANIM_PRESETS } from './animationPresets'
+import { ANIM_PRESETS, LINE_ANIM_PRESETS, TEXT_ANIM_PRESETS } from './animationPresets'
 import type { Clip, Ease } from './types'
 import type { TextAnimGroup } from './textAnimationPresets'
-export { ANIM_PRESETS, TEXT_ANIM_PRESETS } from './animationPresets'
+export { ANIM_PRESETS, LINE_ANIM_PRESETS, TEXT_ANIM_PRESETS } from './animationPresets'
 
+/** drawStart, drawEnd — видимая часть линии в долях её длины: прорисовка без ключей, у других слоёв не действует */
 export interface AnimFrom {
   opacity: number; x: number; y: number; scale: number; rotate: number; blur: number
   z?: number; rotateX?: number; rotateY?: number; scaleX?: number; scaleY?: number
+  drawStart?: number; drawEnd?: number
 }
 export interface AnimVia { at: number; pose: Partial<AnimFrom> }
 export interface AnimFinish { kind: 'none' | 'overshoot' | 'spring' | 'bounce'; amount: number; count: number }
@@ -28,18 +30,25 @@ export interface ClipAnim {
   text?: TextAnim
 }
 export interface AnimPreset {
-  id: string; name: string; desc: string; group: 'basic' | 'soft' | 'accent' | '3d'
+  id: string; name: string; desc: string; group: 'basic' | 'soft' | 'accent' | '3d' | 'line'
   from: Partial<AnimFrom>; ease?: Ease; via?: AnimVia[]; finish?: AnimFinish
   text?: TextAnim
   textGroup?: TextAnimGroup
 }
 export type AnimEdge = 'enter' | 'exit'
-export const canAnimate = (c: Pick<Clip, 'kind'>) => ['video', 'image', 'text', 'shape', 'group'].includes(c.kind)
-export const ANIM_NEUTRAL: Required<AnimFrom> = { opacity: 1, x: 0, y: 0, z: 0, scale: 1, scaleX: 1, scaleY: 1, rotate: 0, rotateX: 0, rotateY: 0, blur: 0 }
+export const canAnimate = (c: Pick<Clip, 'kind'>) => ['video', 'image', 'text', 'shape', 'line', 'group'].includes(c.kind)
+export const ANIM_NEUTRAL: Required<AnimFrom> = { opacity: 1, x: 0, y: 0, z: 0, scale: 1, scaleX: 1, scaleY: 1, rotate: 0, rotateX: 0, rotateY: 0, blur: 0, drawStart: 0, drawEnd: 1 }
 const channels = Object.keys(ANIM_NEUTRAL) as (keyof AnimFrom)[]
 
+export const findAnimPreset = (id: string | undefined) => TEXT_ANIM_PRESETS.find(p => p.id === id) ?? LINE_ANIM_PRESETS.find(p => p.id === id) ?? ANIM_PRESETS.find(p => p.id === id)
+/** Пресеты слоя: у линии сначала прорисовка, на исчезновении первым — стирание. */
+export const layerPresets = (c: Pick<Clip, 'kind'>, edge: AnimEdge): readonly AnimPreset[] => c.kind !== 'line' ? ANIM_PRESETS
+  : [...(edge === 'exit' ? [...LINE_ANIM_PRESETS].reverse() : LINE_ANIM_PRESETS), ...ANIM_PRESETS]
+/** Анимация меняет видимую часть линии: такая нужна только линии. */
+export const drawsLine = (a: Pick<ClipAnim, 'from' | 'via'>) => [a.from, ...(a.via ?? []).map(v => v.pose)].some(p => (p.drawStart ?? 0) !== 0 || (p.drawEnd ?? 1) !== 1)
+
 export function makeAnim(preset: string, frames = 12): ClipAnim {
-  const p = TEXT_ANIM_PRESETS.find(p => p.id === preset) ?? ANIM_PRESETS.find(p => p.id === preset) ?? ANIM_PRESETS[0]
+  const p = findAnimPreset(preset) ?? ANIM_PRESETS[0]
   return { preset: p.id, frames: Math.max(1, Math.round(frames)), ease: { ...(p.ease ?? { kind: 'fn', fn: 'outCubic' }) }, from: { ...ANIM_NEUTRAL, ...p.from },
     ...(p.via ? { via: p.via.map(v => ({ at: v.at, pose: { ...v.pose } })) } : {}), ...(p.finish ? { finish: { ...p.finish } } : {}), ...(p.text ? { text: { ...p.text } } : {}) }
 }
@@ -136,6 +145,10 @@ export function animAt(c: Clip, t: number, fps: number) {
       v.opacity = visual.opacity
       v.blur = visual.blur
     }
+    // Прорисовка складывается вложением: окно исчезновения берётся внутри окна появления
+    const s = out.drawStart, e = out.drawEnd
+    out.drawStart = s + (e - s) * Math.min(1, Math.max(0, v.drawStart))
+    out.drawEnd = s + (e - s) * Math.min(1, Math.max(0, v.drawEnd))
     out.opacity *= Math.min(1, Math.max(0, v.opacity))
     out.scale *= Math.max(0.001, v.scale)
     out.scaleX *= Math.max(0.001, v.scaleX)

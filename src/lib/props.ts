@@ -2,7 +2,7 @@
 /// Новое свойство — одна запись здесь.
 import { behaviorParam, bhPath } from './behaviorDefs'
 import { isDynamic } from './behaviors'
-import { paintOf, paintPath, type PaintClip } from './paint'
+import { isPainted, paintOf, paintPath, type PaintClip } from './paint'
 import { fxInfo } from './audioFx'
 import { VIGNETTE_SHAPE } from '../render/effects/vignette'
 import type { EffectParam, FxValues } from '../render/effects/types'
@@ -10,7 +10,7 @@ import type { Clip, Color, Effect, LayerMask, LightClip, MaskKind, Project, Prop
 
 /** path — контур маски: не число, полей ввода и графика у него нет, ключи на таймлайне есть */
 export type PropType = 'number' | 'angle' | 'percent' | 'vec3' | 'color' | 'toggle' | 'select' | 'path'
-export type SectionName = 'Текст' | 'Фигура' | 'Свет' | 'Наложение' | 'Трансформ' | 'Маски' | 'Эффекты' | 'Звук'
+export type SectionName = 'Текст' | 'Фигура' | 'Линия' | 'Свет' | 'Наложение' | 'Трансформ' | 'Маски' | 'Эффекты' | 'Звук'
 
 export interface PropDef {
   path: string
@@ -101,6 +101,25 @@ const SHAPE: PropDef[] = [
   { path: 'stroke', label: 'Цвет обводки', section: 'Фигура', type: 'color', alpha: true, def: [0, 0, 0, 1] },
 ]
 
+/**
+ * Линия. Прорисовка — те же адреса, что у обводки фигуры и текста: общее выделение правит их вместе.
+ * Толщина в начале и в конце — доли толщины, между ними ровный переход по длине. Волна — свёрнутая группа.
+ * Сужение, сдвиг и волна редкие: на таймлайне строка появляется только с ключами, в инспекторе у них свои места.
+ */
+const LINE: PropDef[] = [
+  { path: 'strokeWidth', label: 'Толщина', section: 'Линия', type: 'number', min: 0, max: 2000, step: 0.5, digits: 1, def: 16 },
+  { path: 'widthStart', label: 'Толщина в начале', section: 'Линия', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1, rare: true },
+  { path: 'widthEnd', label: 'Толщина в конце', section: 'Линия', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1, rare: true },
+  { path: 'stroke', label: 'Цвет', section: 'Линия', type: 'color', alpha: true, def: [1, 1, 1, 1] },
+  { path: 'strokeStart', label: 'Начало', section: 'Линия', type: 'percent', min: 0, max: 1, step: 0.005, digits: 1, def: 0 },
+  { path: 'strokeEnd', label: 'Конец', section: 'Линия', type: 'percent', min: 0, max: 1, step: 0.005, digits: 1, def: 1 },
+  { path: 'strokeOffset', label: 'Сдвиг', section: 'Линия', type: 'percent', step: 0.005, digits: 1, def: 0, rare: true },
+  { path: 'waveAmp', label: 'Размах', section: 'Линия', group: 'Волна', type: 'number', min: 0, max: 4000, step: 0.5, digits: 1, def: 0, rare: true },
+  { path: 'waveLength', label: 'Длина волны', section: 'Линия', group: 'Волна', type: 'number', min: 1, max: 20000, step: 1, digits: 1, def: 170, rare: true },
+  { path: 'waveSpeed', label: 'Скорость', section: 'Линия', group: 'Волна', type: 'number', min: -50, max: 50, step: 0.01, digits: 2, unit: ' /с', def: 0, rare: true },
+  { path: 'waveEase', label: 'Плавность к концам', section: 'Линия', group: 'Волна', type: 'percent', min: 0, max: 0.5, step: 0.005, digits: 0, def: 0.25, rare: true },
+]
+
 /** Расстояние камеры, 50 мм: слой в Z = 0 и с масштабом 100% виден пиксель в пиксель при любом размере проекта. */
 export const cameraZoom = (p: { width: number; height: number }) => (50 / 36) * Math.max(p.width, p.height)
 
@@ -121,6 +140,7 @@ const DEFS: Record<Clip['kind'], PropDef[]> = {
   text: [...TEXT, ...TRANSFORM, ...CROP],
   audio: [VOLUME, PAN],
   shape: [...SHAPE, ...TRANSFORM, ...CROP],
+  line: [...LINE, ...TRANSFORM, ...CROP],
   group: TRANSFORM,
   light: LIGHT,
   adjust: ADJUST,
@@ -128,14 +148,14 @@ const DEFS: Record<Clip['kind'], PropDef[]> = {
   mask: TRANSFORM,
 }
 
-export const SECTIONS_OPEN: Record<SectionName, boolean> = { Текст: false, Фигура: true, Свет: true, Наложение: true, Трансформ: true, Маски: true, Эффекты: true, Звук: true }
+export const SECTIONS_OPEN: Record<SectionName, boolean> = { Текст: false, Фигура: true, Линия: true, Свет: true, Наложение: true, Трансформ: true, Маски: true, Эффекты: true, Звук: true }
 
 export const defsOfKind = (kind: Clip['kind']) => DEFS[kind]
 
 function paintDef(path: string, kind?: Clip['kind']): PropDef | undefined {
   const m = /^paint:(fill|stroke)(?::([\w-]+))?\.(color|pos|angle|center|scale)$/.exec(path)
   if (!m || (!!m[2] !== ['color', 'pos'].includes(m[3]))) return
-  const section = kind === 'text' ? 'Текст' : 'Фигура', label = m[1] === 'fill' ? 'Заливка' : 'Обводка'
+  const section = kind === 'text' ? 'Текст' : kind === 'line' ? 'Линия' : 'Фигура', label = kind === 'line' ? 'Цвет' : m[1] === 'fill' ? 'Заливка' : 'Обводка'
   const fields: Record<string, Partial<PropDef>> = {
     color: { label: `${label} · Цвет точки`, type: 'color', alpha: true, def: [1, 1, 1, 1] },
     pos: { label: `${label} · Позиция точки`, type: 'percent', min: 0, max: 1, def: 0 },
@@ -301,7 +321,7 @@ export const isObject = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light' &&
 export const hasImage = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light' && c.kind !== 'null'
 
 /** Свойства, которые есть у этого слоя (в порядке показа). */
-const baseClipDefs = (c: Clip) => [...DEFS[c.kind].filter((d) => defVisible(d, c)), ...(c.kind === 'text' || c.kind === 'shape' ? paintDefs(c) : []), ...allMasks(c).flatMap(maskDefs), ...c.effects.flatMap((e) => effectDefs(e.type, e.id).filter((d) => !linkedFxShape(c, d.path)))]
+const baseClipDefs = (c: Clip) => [...DEFS[c.kind].filter((d) => defVisible(d, c)), ...(isPainted(c) ? paintDefs(c) : []), ...allMasks(c).flatMap(maskDefs), ...c.effects.flatMap((e) => effectDefs(e.type, e.id).filter((d) => !linkedFxShape(c, d.path)))]
 
 export const clipDefs = (c: Clip): PropDef[] => {
   const defs = baseClipDefs(c)

@@ -1,11 +1,17 @@
 /// Цвета и координаты покрытия: всё анимируемое остаётся обычными свойствами слоя.
 import { colorAt, numAt, valueAt } from './anim'
-import type { Color, Paint, ShapeClip, TextClip } from './types'
+import type { Clip, Color, LineClip, Paint, ShapeClip, TextClip } from './types'
 
-export type PaintClip = ShapeClip | TextClip
+export type PaintClip = ShapeClip | TextClip | LineClip
 export type PaintSide = 'fill' | 'stroke'
-export const paintOf = (c: PaintClip, side: PaintSide) => c[side === 'fill' ? 'fillPaint' : 'strokePaint']
+export const isPainted = (c: Clip): c is PaintClip => c.kind === 'shape' || c.kind === 'text' || c.kind === 'line'
+/** У линии нет заливки: выключенная окраска вместо поля */
+const NO_FILL: Paint = { on: false, mode: 'solid', stops: [] }
+export const paintOf = (c: PaintClip, side: PaintSide): Paint => side === 'stroke' ? c.strokePaint : c.kind === 'line' ? NO_FILL : c.fillPaint
+export const paintKey = (side: PaintSide) => side === 'fill' ? 'fillPaint' : 'strokePaint'
 export const solidPath = (c: PaintClip, side: PaintSide) => c.kind === 'text' ? side === 'fill' ? 'textColor' : 'strokeColor' : side
+/** Режимы окраски слоя: «Вдоль линии» есть только у линии */
+export const paintModes = (c: Pick<Clip, 'kind'>) => ['solid', 'linear', 'radial', 'conic', ...(c.kind === 'line' ? ['along'] : [])] as Paint['mode'][]
 export const paintPath = (side: PaintSide, key: string, id?: string) => `paint:${side}${id ? `:${id}` : ''}.${key}`
 const clamp = (v: number) => Math.min(1, Math.max(0, v))
 
@@ -37,7 +43,7 @@ function sameSolid(c: PaintClip, side: PaintSide) {
   })
 }
 /** Только что созданный одноцветный градиент сохраняет прежний растр и сглаживание до байта. */
-export const painted = (c: PaintClip) => !sameSolid(c, 'fill') || !sameSolid(c, 'stroke') || c.fillPaint?.on === false || c.strokePaint?.on === false && !(c.props.strokeWidth?.v === 0 && !c.props.strokeWidth.keys.length && !c.props.strokeWidth.behaviors?.length)
+export const painted = (c: ShapeClip | TextClip) => !sameSolid(c, 'fill') || !sameSolid(c, 'stroke') || c.fillPaint?.on === false || c.strokePaint?.on === false && !(c.props.strokeWidth?.v === 0 && !c.props.strokeWidth.keys.length && !c.props.strokeWidth.behaviors?.length)
 
 /** Интерполяция в sRGB между премультиплированными точками не даёт цветного ореола у прозрачного края. */
 export function paintColor(stops: { pos: number; color: Color }[], pos: number): Color {
@@ -48,9 +54,9 @@ export function paintColor(stops: { pos: number; color: Color }[], pos: number):
   return [0, 1, 2].map(i => alpha > 0 ? (a.color[i] * a.color[3] * (1 - t) + b.color[i] * b.color[3] * t) / alpha : 0).concat(alpha) as Color
 }
 
-export function revivePaint(raw: unknown, fallback: Paint): Paint {
+export function revivePaint(raw: unknown, fallback: Paint, along = false): Paint {
   if (!raw || typeof raw !== 'object') return { ...fallback, stops: [] }
   const p = raw as Paint
   const stops = Array.isArray(p.stops) ? [...new Set(p.stops.flatMap(s => s && typeof s.id === 'string' && /^[\w-]+$/.test(s.id) ? [s.id] : []))].slice(0, 8).map(id => ({ id })) : []
-  return { on: p.on !== false, mode: ['linear', 'radial', 'conic'].includes(p.mode) && stops.length >= 2 ? p.mode : 'solid', stops }
+  return { on: p.on !== false, mode: ['linear', 'radial', 'conic', ...(along ? ['along'] : [])].includes(p.mode) && stops.length >= 2 ? p.mode : 'solid', stops }
 }

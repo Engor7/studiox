@@ -2,7 +2,7 @@
 import { siblingRows } from './tracks'
 import type { AdjustClip, Clip } from './types'
 
-export const canAdjust = (c: Clip) => ['video', 'image', 'shape', 'text', 'group'].includes(c.kind)
+export const canAdjust = (c: Clip) => ['video', 'image', 'shape', 'text', 'line', 'group'].includes(c.kind)
 
 export function adjustCandidates(clips: Clip[], c: AdjustClip) {
   return siblingRows(clips, c.track).filter((r) => r.id !== c.track && r.clips.some(canAdjust))

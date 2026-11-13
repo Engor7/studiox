@@ -3,7 +3,7 @@ import { useEditor } from '../store/editor'
 import { visibleKeys } from './anim'
 import { linkedFxShape, propDef } from './props'
 import { effectiveLocked } from './tree'
-import { paintOf, paintPath, solidPath } from './paint'
+import { isPainted, paintOf, paintPath, solidPath } from './paint'
 import type { Clip, Effect, LayerMask } from './types'
 
 export function selectedClips(id: string): Clip[] {
@@ -33,10 +33,13 @@ export function matchingPropPath(source: Clip, target: Clip, path: string): stri
   const d = propDef(path, source.kind)
   if (!d) return
   let next = path
-  if ((source.kind === 'shape' || source.kind === 'text') && (target.kind === 'shape' || target.kind === 'text') && ['fill', 'stroke', 'textColor', 'strokeColor'].includes(path)) {
-    next = solidPath(target, path === 'fill' || path === 'textColor' ? 'fill' : 'stroke')
+  if (isPainted(source) && isPainted(target) && ['fill', 'stroke', 'textColor', 'strokeColor'].includes(path)) {
+    const side = path === 'fill' || path === 'textColor' ? 'fill' : 'stroke'
+    // У линии заливки нет
+    if (side === 'fill' && target.kind === 'line') return
+    next = solidPath(target, side)
   } else if (path.startsWith('paint:')) {
-    if ((source.kind !== 'shape' && source.kind !== 'text') || (target.kind !== 'shape' && target.kind !== 'text')) return
+    if (!isPainted(source) || !isPainted(target) || path.startsWith('paint:fill') && target.kind === 'line') return
     const m = /^paint:(fill|stroke)(?::([^:.]+))?\.(.+)$/.exec(path)
     if (!m) return
     if (m[2]) {

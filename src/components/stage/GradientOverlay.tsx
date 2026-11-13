@@ -1,7 +1,7 @@
 /// Ручки окраски в координатах рамки слоя; экранная перспектива та же, что у изображения.
 import { useEditor } from '../../store/editor'
 import { frameOf, fromStage, toStage, type OverlayView } from '../../lib/layerOverlay'
-import { paintAt, paintPath, type PaintClip, type PaintSide } from '../../lib/paint'
+import { isPainted, paintAt, paintOf, paintPath, type PaintClip, type PaintSide } from '../../lib/paint'
 import { writeSelectedProp } from '../../lib/selectionActions'
 import { colorToCss } from '../../lib/props'
 import type { ClipBox } from '../../lib/project'
@@ -19,7 +19,8 @@ export function GradientOverlay({ boxes, k, toProject, view }: { boxes: ClipBox[
   const window = useEditor(s => clip ? effectiveWindow(s.clips, clip).join(':') : '')
   const frame = clip && frameOf(clip, boxes, project)
   const [start, end] = window.split(':').map(Number)
-  if (!edit || !clip || (clip.kind !== 'shape' && clip.kind !== 'text') || main !== clip.id || !frame || !view || playing || locked || time < start || time >= end) return null
+  // «Вдоль линии» идёт по самой линии: ручек на холсте у него нет
+  if (!edit || !clip || !isPainted(clip) || paintOf(clip, edit.side).mode === 'along' || main !== clip.id || !frame || !view || playing || locked || time < start || time >= end) return null
   return <GradientHandles clip={clip} side={edit.side} frame={frame} view={view} k={k} toProject={toProject} time={time} fps={project.fps} />
 }
 

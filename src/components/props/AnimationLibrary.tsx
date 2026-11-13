@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { Search, X } from 'lucide-react'
-import { ANIM_PRESETS, TEXT_ANIM_PRESETS, type AnimEdge } from '../../lib/enterExit'
+import { TEXT_ANIM_PRESETS, layerPresets, type AnimEdge } from '../../lib/enterExit'
 import { TEXT_ANIM_GROUPS, TEXT_UNITS } from '../../lib/textAnimationPresets'
 import { applySelectedAnimation } from '../../lib/animationActions'
 import { useEditor } from '../../store/editor'
@@ -17,8 +17,8 @@ export function AnimationLibrary({ clip, edge, anchor, onClose, scope = 'layer' 
   const panel = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState(''), [group, setGroup] = useState('all')
   const [pos, setPos] = useState({ left: 0, top: 16, width: 560, height: 660 })
-  const text = scope === 'text', source = text ? TEXT_ANIM_PRESETS : ANIM_PRESETS
-  const groups = text ? [{ id: 'all', name: 'Все' }, ...TEXT_ANIM_GROUPS] : GROUPS
+  const text = scope === 'text', source = text ? TEXT_ANIM_PRESETS : layerPresets(clip, edge)
+  const groups = text ? [{ id: 'all', name: 'Все' }, ...TEXT_ANIM_GROUPS] : clip.kind === 'line' ? [GROUPS[0], { id: 'line', name: 'Линия' }, ...GROUPS.slice(1)] : GROUPS
   useLayoutEffect(() => {
     const place = () => { const width = Math.min(560, innerWidth - 32), height = Math.min(660, innerHeight - 32), b = anchor.current?.getBoundingClientRect(); setPos({ left: innerWidth - width - 16, top: Math.max(16, Math.min((b?.bottom ?? 60) + 6, innerHeight - height - 16)), width, height }) }
     place()

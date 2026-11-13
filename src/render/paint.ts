@@ -17,7 +17,8 @@ vec4 ${p}Paint(vec2 uv) {
     vec2 d = vec2(cos(a), sin(a));
     t = 0.5 + dot(q, d) / (max(1e-6, abs(d.x) + abs(d.y)) * ${p}Scale);
   } else if (${p}Mode == 2) t = length(q * 2.0) / ${p}Scale;
-  else t = dot(q,q) < 1e-16 ? 0.0 : fract(atan(q.y, q.x) / 6.28318530718 - ${p}Angle / 360.0 + 1.0);
+  else if (${p}Mode == 4) t = paintAlong;
+  else t =dot(q,q) < 1e-16 ? 0.0 : fract(atan(q.y, q.x) / 6.28318530718 - ${p}Angle / 360.0 + 1.0);
   vec4 c = ${p}Colors[0];
   for (int i = 1; i < 8; i++) {
     if (i >= ${p}Count) break;
@@ -29,7 +30,9 @@ vec4 ${p}Paint(vec2 uv) {
   return c;
 }`
 
+/** paintAlong — доля длины линии для режима «Вдоль линии»: её ставит шейдер линии перед вызовом окраски. */
 export const PAINT_GLSL = /* glsl */ `
+float paintAlong = 0.0;
 ${gradient('uF')}
 ${gradient('uS')}
 uniform vec2 uPaintExtent, uPaintBox;
@@ -47,8 +50,9 @@ float trimX(vec2 uv) {
   float hi = uTrim.y >= 1.0 && abs(uTrim.z) < 1e-7 ? 1.0 : clamp((uTrim.y - x) / aa + 0.5, 0.0, 1.0);
   return lo * hi;
 }
+vec2 paintPoint(vec2 uv) { return (uv - 0.5) * uPaintExtent / max(uPaintBox, vec2(1e-6)) + 0.5; }
 vec4 paintCoverage(vec2 mask, vec2 uv) {
-  vec2 p = (uv - 0.5) * uPaintExtent / max(uPaintBox, vec2(1e-6)) + 0.5;
+  vec2 p = paintPoint(uv);
   mask.g *= trimX(p);
   if (uCover) {
     mask *= vec2(uFOn ? 1.0 : 0.0, uSOn ? 1.0 : 0.0);
@@ -75,7 +79,7 @@ export function paintUniforms() {
 export function setPaintUniforms(u: Record<string, THREE.IUniform>, c: PaintClip, time: number, fps: number, extent: number[], box: number[]) {
   const f = paintAt(c, 'fill', time, fps), s = paintAt(c, 'stroke', time, fps), trim = strokeTrim(c, time, fps)
   for (const [prefix, v] of [['uF', f], ['uS', s]] as const) {
-    u[`${prefix}Mode`].value = Math.max(0, ['solid', 'linear', 'radial', 'conic'].indexOf(v.mode))
+    u[`${prefix}Mode`].value = Math.max(0, ['solid', 'linear', 'radial', 'conic', 'along'].indexOf(v.mode))
     u[`${prefix}Count`].value = v.stops.length
     u[`${prefix}On`].value = v.on
     u[`${prefix}Solid`].value.fromArray(v.color)
@@ -92,8 +96,9 @@ export function setPaintUniforms(u: Record<string, THREE.IUniform>, c: PaintClip
   u.uPaintExtent.value.fromArray(extent)
   u.uPaintBox.value.fromArray(box)
   u.uTrim.value.set(trim.start, trim.end, trim.offset)
-  u.uTrimX.value = c.strokeDir === 'x'
+  const dir = c.kind === 'line' ? 'path' : c.strokeDir
+  u.uTrimX.value = dir === 'x'
   u.uText.value = c.kind === 'text'
   u.uCover.value = false
-  return JSON.stringify([f, s, trim, c.strokeDir])
+  return JSON.stringify([f, s, trim, dir])
 }

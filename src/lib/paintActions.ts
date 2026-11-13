@@ -2,22 +2,25 @@
 import { useEditor } from '../store/editor'
 import { checkpoint } from './history'
 import { newId } from './project'
-import { paintAt, paintColor, paintOf, paintPath, type PaintClip, type PaintSide } from './paint'
+import { isPainted, paintAt, paintColor, paintKey, paintModes, paintOf, paintPath, type PaintClip, type PaintSide } from './paint'
 import { patchSelectedClips } from './selectionActions'
 import { pruneBehaviorParams } from './behaviorDefs'
 import type { PaintMode, Prop } from './types'
 import { hslToRgb, rgbToHsl } from './color'
 
-function change(id: string, fn: (c: PaintClip) => Partial<PaintClip>) {
+/** Заливки у линии нет: её правка линию пропускает. */
+function change(id: string, side: PaintSide, fn: (c: PaintClip) => Partial<PaintClip>) {
   checkpoint()
-  patchSelectedClips(id, c => c.kind === 'shape' || c.kind === 'text' ? fn(c) : null)
+  patchSelectedClips(id, c => isPainted(c) && (side === 'stroke' || c.kind !== 'line') ? fn(c) : null)
   checkpoint()
 }
 
 export function setPaintMode(id: string, side: PaintSide, mode: PaintMode) {
   const s = useEditor.getState()
-  change(id, c => {
+  change(id, side, c => {
     const p = paintOf(c, side), props = { ...c.props }
+    // «Вдоль линии» у фигуры и текста не бывает: при общем выделении они получают линейный
+    if (!paintModes(c).includes(mode)) mode = 'linear'
     let stops = p.stops
     if (mode !== 'solid' && stops.length < 2) {
       const color = paintAt(c, side, s.time, s.project.fps).color
@@ -31,12 +34,12 @@ export function setPaintMode(id: string, side: PaintSide, mode: PaintMode) {
       })
       for (const [key, v] of Object.entries({ angle: 0, center: [0.5, 0.5, 0], scale: 1 })) props[paintPath(side, key)] = { v, keys: [] } as Prop
     }
-    return { [side === 'fill' ? 'fillPaint' : 'strokePaint']: { ...p, mode, stops }, props }
+    return { [paintKey(side)]: { ...p, mode, stops }, props }
   })
 }
 
 export function reversePaintStops(id: string, side: PaintSide) {
-  change(id, c => {
+  change(id, side, c => {
     const p = paintOf(c, side), props = { ...c.props }
     for (const stop of p.stops) {
       const path = paintPath(side, 'pos', stop.id), prop = props[path]
@@ -47,19 +50,19 @@ export function reversePaintStops(id: string, side: PaintSide) {
 }
 
 export function setPaintOn(id: string, side: PaintSide, on: boolean) {
-  change(id, c => ({ [side === 'fill' ? 'fillPaint' : 'strokePaint']: { ...paintOf(c, side), on },
+  change(id, side, c => ({ [paintKey(side)]: { ...paintOf(c, side), on },
     ...(side === 'stroke' && on && c.props.strokeWidth.v === 0 && !c.props.strokeWidth.keys.length && !c.props.strokeWidth.behaviors?.length ? { props: { ...c.props, strokeWidth: { v: 2, keys: [] } } } : {}) }))
 }
 
 export function addPaintStop(id: string, side: PaintSide, pos: number): string | undefined {
   const s = useEditor.getState()
   let added: string | undefined
-  change(id, c => {
+  change(id, side, c => {
     const p = paintOf(c, side)
     if (p.mode === 'solid' || p.stops.length < 2 || p.stops.length >= 8) return {}
     const stop = { id: newId('p') }, at = paintAt(c, side, s.time, s.project.fps)
     if (c.id === id) added = stop.id
-    return { [side === 'fill' ? 'fillPaint' : 'strokePaint']: { ...p, stops: [...p.stops, stop] }, props: { ...c.props,
+    return { [paintKey(side)]: { ...p, stops: [...p.stops, stop] }, props: { ...c.props,
       [paintPath(side, 'color', stop.id)]: { v: paintColor(at.stops, pos), keys: [] }, [paintPath(side, 'pos', stop.id)]: { v: pos, keys: [] },
     } }
   })
@@ -68,14 +71,14 @@ export function addPaintStop(id: string, side: PaintSide, pos: number): string |
 
 export function removePaintStop(id: string, side: PaintSide, stopId: string) {
   const source = useEditor.getState().clips.find(c => c.id === id)
-  if (!source || (source.kind !== 'shape' && source.kind !== 'text')) return
+  if (!source || !isPainted(source)) return
   const index = paintOf(source, side).stops.findIndex(s => s.id === stopId)
-  change(id, c => {
+  change(id, side, c => {
     const p = paintOf(c, side), stop = p.stops[index]
     if (!stop || p.stops.length <= 2) return {}
     const prefix = `paint:${side}:${stop.id}.`
     const props = pruneBehaviorParams(Object.fromEntries(Object.entries(c.props).filter(([key]) => !key.startsWith(prefix))))
-    return { [side === 'fill' ? 'fillPaint' : 'strokePaint']: { ...p, stops: p.stops.filter(s => s !== stop) }, props }
+    return { [paintKey(side)]: { ...p, stops: p.stops.filter(s => s !== stop) }, props }
   })
   const s = useEditor.getState()
   if (s.keySelection.size) {

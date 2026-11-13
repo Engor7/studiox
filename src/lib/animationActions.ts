@@ -1,7 +1,7 @@
 /// Правка появления и исчезновения одним действием, без перезаписи ключей и поведений.
 import { useEditor } from '../store/editor'
 import { checkpoint } from './history'
-import { animFrames, canAnimate, makeAnim, type AnimEdge, type ClipAnim } from './enterExit'
+import { animFrames, canAnimate, drawsLine, makeAnim, type AnimEdge, type ClipAnim } from './enterExit'
 import { effectiveLocked } from './tree'
 import { selectedClips } from './selection'
 
@@ -10,7 +10,7 @@ export type AnimationPatch = Omit<Partial<ClipAnim>, 'from' | 'text'> & { from?:
 export function setAnimation(id: string, edge: AnimEdge, animation: ClipAnim | null) {
   const s = useEditor.getState()
   const c = s.clips.find(c => c.id === id)
-  if (!c || !canAnimate(c) || (animation?.text && c.kind !== 'text') || effectiveLocked(s.clips, c)) return
+  if (!c || !canAnimate(c) || (animation?.text && c.kind !== 'text') || (animation && drawsLine(animation) && c.kind !== 'line') || effectiveLocked(s.clips, c)) return
   const fps = s.project.fps || 30
   const other = animFrames(c, fps)[edge === 'enter' ? 1 : 0]
   const max = Math.max(0, Math.round(c.duration * fps) - 1 - other)

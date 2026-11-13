@@ -1,10 +1,10 @@
 /// Две строки окраски; точки и прорисовка появляются только по стрелке.
 import { useCallback, useRef, useState } from 'react'
-import { ArrowLeftRight, ChartPie, ChevronRight, CircleDot, Eye, EyeOff, Square, SquareSplitHorizontal } from 'lucide-react'
+import { ArrowLeftRight, ChartPie, ChevronRight, CircleDot, Eye, EyeOff, Spline, Square, SquareSplitHorizontal } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { effectiveLocked } from '../../lib/tree'
 import { usePointerDrag } from '../ui/usePointerDrag'
-import { paintAt, paintOf, paintPath, solidPath, type PaintClip, type PaintSide } from '../../lib/paint'
+import { paintAt, paintModes, paintOf, paintPath, solidPath, type PaintClip, type PaintSide } from '../../lib/paint'
 import { addPaintStop, removePaintStop, reversePaintStops, setPaintMode, setPaintOn } from '../../lib/paintActions'
 import { patchSelectedClips, writeSelectedProp } from '../../lib/selectionActions'
 import { colorToCss } from '../../lib/props'
@@ -12,15 +12,18 @@ import type { Color, PaintMode } from '../../lib/types'
 import { ColorValue, KeyNav, NumberField, PropLine, Stopwatch, usePropValue } from './PropControls'
 import { Disclosure, FieldHeading, FieldRow, Select, cx } from '../ui/controls'
 
-const names = { solid: 'Сплошной', linear: 'Линейный', radial: 'Радиальный', conic: 'Угловой', along: 'Вдоль пути' }
+const names = { solid: 'Сплошной', linear: 'Линейный', radial: 'Радиальный', conic: 'Угловой', along: 'Вдоль линии' }
+const icons = { solid: Square, linear: SquareSplitHorizontal, radial: CircleDot, conic: ChartPie, along: Spline }
 const gradientCss = (stops: { color: Color; pos: number }[]) => `linear-gradient(90deg, ${stops.map(s => `${colorToCss(s.color)} ${s.pos * 100}%`).join(',')}), repeating-conic-gradient(#888 0% 25%,#444 0% 50%) 0 0 / 8px 8px`
 
 export function PaintFields({ clip }: { clip: PaintClip }) {
-  return <div data-paints=""><PaintRow clip={clip} side="fill" /><PaintRow clip={clip} side="stroke" /></div>
+  return <div data-paints="">{clip.kind !== 'line' && <PaintRow clip={clip} side="fill" />}<PaintRow clip={clip} side="stroke" /></div>
 }
 
+/** У линии строка одна — её цвет: толщина и прорисовка стоят своими строками раздела, выключать нечего. */
 function PaintRow({ clip, side }: { clip: PaintClip; side: PaintSide }) {
-  const p = paintOf(clip, side), label = side === 'fill' ? 'Заливка' : 'Обводка'
+  const line = clip.kind === 'line'
+  const p = paintOf(clip, side), label = line ? 'Цвет' : side === 'fill' ? 'Заливка' : 'Обводка'
   const section = `inspector:${clip.id}:paint:${side}`
   const open = useEditor(s => s.sectionOpen[section] ?? false)
   const locked = useEditor(s => effectiveLocked(s.clips, clip))
@@ -38,10 +41,10 @@ function PaintRow({ clip, side }: { clip: PaintClip; side: PaintSide }) {
   const stopPos = usePropValue(clip, paintPath(side, 'pos', stopId)) as number
   const width = usePropValue(clip, 'strokeWidth') as number
   const enabled = p.on && (side === 'fill' || width > 0 || clip.props.strokeWidth.keys.length > 0 || !!clip.props.strokeWidth.behaviors?.length)
-  const line = (path: string, label: string) => <div className="h-[28px]"><PropLine clipId={clip.id} path={path} variant="inspector" label={label} compact /></div>
+  const row = (path: string, label: string) => <div className="h-[28px]"><PropLine clipId={clip.id} path={path} variant="inspector" label={label} compact /></div>
   const header = <div data-paint-picker={side} className="space-y-2.5 border-b border-line pb-2.5">
     <div className="flex gap-1" role="group" aria-label="Тип окраски">
-      {([['solid', Square], ['linear', SquareSplitHorizontal], ['radial', CircleDot], ['conic', ChartPie]] as const).map(([mode, Icon]) => <button key={mode} type="button" data-paint-type={mode} title={names[mode]} aria-label={names[mode]} aria-pressed={p.mode === mode} onClick={() => setPaintMode(clip.id, side, mode)} className={cx('flex h-7 flex-1 items-center justify-center rounded border', p.mode === mode ? 'border-accent/60 bg-accent/15 text-accent' : 'border-transparent text-muted hover:bg-hover')}><Icon size={17} /></button>)}
+      {paintModes(clip).map(mode => [mode, icons[mode]] as const).map(([mode, Icon]) => <button key={mode} type="button" data-paint-type={mode} title={names[mode]} aria-label={names[mode]} aria-pressed={p.mode === mode} onClick={() => setPaintMode(clip.id, side, mode)} className={cx('flex h-7 flex-1 items-center justify-center rounded border', p.mode === mode ? 'border-accent/60 bg-accent/15 text-accent' : 'border-transparent text-muted hover:bg-hover')}><Icon size={17} /></button>)}
     </div>
     {gradient && <>
       <GradientBar clip={clip} side={side} selected={stopId!} onSelect={select} disabled={locked} />
@@ -61,29 +64,29 @@ function PaintRow({ clip, side }: { clip: PaintClip; side: PaintSide }) {
       {!gradient && <KeyNav clip={clip} path={path} compact disabled={locked} />}
       <div data-prop-value="" className="flex shrink-0 items-center gap-1">
       {picker(true)}
-      {side === 'stroke' && <span data-paint-width="" data-prop="strokeWidth"><NumberField value={width} min={0} max={clip.kind === 'text' ? 500 : 2000} step={0.5} digits={1} disabled={locked} title="Толщина обводки" onChange={v => writeSelectedProp(clip.id, 'strokeWidth', v)} /></span>}
-      <button type="button" data-paint-on={side} aria-pressed={enabled} title={`${enabled ? 'Выключить' : 'Включить'} ${side === 'fill' ? 'заливку' : 'обводку'}`} disabled={locked} onClick={() => setPaintOn(clip.id, side, !enabled)} className={cx('flex h-[22px] w-[20px] shrink-0 items-center justify-center rounded hover:bg-hover disabled:opacity-40', enabled ? 'text-muted' : 'text-dim')}>{enabled ? <Eye size={13} /> : <EyeOff size={13} />}</button>
+      {side === 'stroke' && !line && <span data-paint-width="" data-prop="strokeWidth"><NumberField value={width} min={0} max={clip.kind === 'text' ? 500 : 2000} step={0.5} digits={1} disabled={locked} title="Толщина обводки" onChange={v => writeSelectedProp(clip.id, 'strokeWidth', v)} /></span>}
+      {!line && <button type="button" data-paint-on={side} aria-pressed={enabled} title={`${enabled ? 'Выключить' : 'Включить'} ${side === 'fill' ? 'заливку' : 'обводку'}`} disabled={locked} onClick={() => setPaintOn(clip.id, side, !enabled)} className={cx('flex h-[22px] w-[20px] shrink-0 items-center justify-center rounded hover:bg-hover disabled:opacity-40', enabled ? 'text-muted' : 'text-dim')}>{enabled ? <Eye size={13} /> : <EyeOff size={13} />}</button>}
       </div>
     </div>} >
     <div data-paint-details={side} className="py-1">
       <FieldRow property label="Тип">
         <Select data-paint-mode={side} aria-label={`Тип: ${label}`} value={p.mode} disabled={locked} onChange={e => setPaintMode(clip.id, side, e.target.value as PaintMode)} className="w-[124px]">
-          <option value="solid">Сплошной</option><option value="linear">Линейный</option><option value="radial">Радиальный</option><option value="conic">Угловой</option>
+          {paintModes(clip).map(mode => <option key={mode} value={mode}>{names[mode]}</option>)}
         </Select>
       </FieldRow>
       {p.mode !== 'solid' && <>
         <GradientBar clip={clip} side={side} selected={stopId!} onSelect={select} disabled={locked} />
         <div className="h-[28px]"><PropLine clipId={clip.id} path={path} variant="inspector" label="Цвет точки" compact>{picker(false)}</PropLine></div>
-        {line(paintPath(side, 'pos', stopId), 'Позиция точки')}
-        {(p.mode === 'linear' || p.mode === 'conic') && line(paintPath(side, 'angle'), 'Угол')}
-        {line(paintPath(side, 'center'), 'Центр')}
-        {p.mode !== 'conic' && line(paintPath(side, 'scale'), 'Масштаб')}
+        {row(paintPath(side, 'pos', stopId), 'Позиция точки')}
+        {(p.mode === 'linear' || p.mode === 'conic') && row(paintPath(side, 'angle'), 'Угол')}
+        {p.mode !== 'along' && row(paintPath(side, 'center'), 'Центр')}
+        {p.mode !== 'conic' && p.mode !== 'along' && row(paintPath(side, 'scale'), 'Масштаб')}
       </>}
-      {side === 'stroke' && <>
+      {side === 'stroke' && !line && <>
         <FieldHeading>Прорисовка</FieldHeading>
-        {line('strokeStart', 'Начало')}{line('strokeEnd', 'Конец')}{line('strokeOffset', 'Сдвиг')}
+        {row('strokeStart', 'Начало')}{row('strokeEnd', 'Конец')}{row('strokeOffset', 'Сдвиг')}
         <FieldRow property label="Направление">
-          <Select data-stroke-dir="" aria-label="Направление прорисовки" value={clip.strokeDir} disabled={locked} onChange={e => patchSelectedClips(clip.id, c => c.kind === 'shape' || c.kind === 'text' ? { strokeDir: e.target.value } as Partial<PaintClip> : null)} className="w-[124px]"><option value="path">По контуру</option><option value="sequence">По очереди</option><option value="x">Слева направо</option></Select>
+          <Select data-stroke-dir="" aria-label="Направление прорисовки" value={line ? 'path' : clip.strokeDir} disabled={locked} onChange={e => patchSelectedClips(clip.id, c => c.kind === 'shape' || c.kind === 'text' ? { strokeDir: e.target.value } as Partial<typeof c> : null)} className="w-[124px]"><option value="path">По контуру</option><option value="sequence">По очереди</option><option value="x">Слева направо</option></Select>
         </FieldRow>
       </>}
     </div>

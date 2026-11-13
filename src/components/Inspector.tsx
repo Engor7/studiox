@@ -33,6 +33,7 @@ import {
   FolderMinus,
   FolderOpen,
   Link2,
+  Spline,
   Square,
   Unlink,
   Lightbulb,
@@ -43,6 +44,7 @@ import { FONTS, fontDef } from '../lib/text'
 import { baseSize, canCut, clipEnd, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
 import { clipDefs, colorToHex, hasImage, hexToColor, isObject, type SectionName } from '../lib/props'
 import { EffectsPanel } from './props/EffectsPanel'
+import { LineFields } from './props/LineFields'
 import { makeSelectedBackdrop } from '../lib/effectSelection'
 import { AdjustFields } from './props/AdjustFields'
 import { MaskGlyph, MaskList, MaskTools, MatteRow } from './props/MasksPanel'
@@ -130,7 +132,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
   const top = index >= count - 1 && !shared
   const bottom = index <= 0 && !shared
   const icon =
-    clip.kind === 'video' ? <Film size={14} /> : clip.kind === 'image' ? <ImageIcon size={14} /> : clip.kind === 'audio' ? <AudioLines size={14} /> : clip.kind === 'shape' ? <Square size={14} /> : clip.kind === 'group' ? <FolderOpen size={14} /> : clip.kind === 'light' ? <Lightbulb size={14} /> : clip.kind === 'adjust' ? <Contrast size={14} /> : clip.kind === 'null' ? <Crosshair size={14} /> : clip.kind === 'mask' ? <MaskGlyph /> : <Type size={14} />
+    clip.kind === 'video' ? <Film size={14} /> : clip.kind === 'image' ? <ImageIcon size={14} /> : clip.kind === 'audio' ? <AudioLines size={14} /> : clip.kind === 'shape' ? <Square size={14} /> : clip.kind === 'line' ? <Spline size={14} /> : clip.kind === 'group' ? <FolderOpen size={14} /> : clip.kind === 'light' ? <Lightbulb size={14} /> : clip.kind === 'adjust' ? <Contrast size={14} /> : clip.kind === 'null' ? <Crosshair size={14} /> : clip.kind === 'mask' ? <MaskGlyph /> : <Type size={14} />
   // Маски у слоя «Маска» — его содержимое, поэтому первым разделом; у остальных — после трансформа
   const masks = (
     <Section title="Маски" icon={<MaskGlyph />} right={<MaskTools clip={clip} />}>
@@ -178,6 +180,11 @@ function ClipInspector({ clip }: { clip: Clip }) {
           <PropList clip={clip} section="Фигура" />
           <PaintFields clip={clip} />
           <button type="button" data-make-backdrop="" disabled={locked} onMouseDown={(e) => e.preventDefault()} onClick={() => makeSelectedBackdrop(clip.id)} className="mt-2 flex h-[30px] w-full items-center justify-center gap-1.5 rounded-lg text-[12px] font-medium text-muted ring-1 ring-line transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-40"><Sparkles size={13} />Подложка</button>
+        </Section>
+      )}
+      {clip.kind === 'line' && (
+        <Section title="Линия" icon={<Spline size={14} />}>
+          <LineFields clip={clip} />
         </Section>
       )}
       {canCut(clip) && <CutoutCard clip={clip} />}

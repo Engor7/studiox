@@ -49,4 +49,11 @@ export const ANIM_PRESETS: readonly AnimPreset[] = [
   { id: 'spiral-3d', name: 'Спираль 3D', group: '3d', desc: 'Пространственная спираль с изменением глубины и ракурса.', from: { opacity: 0, x: -0.35, y: -0.2, z: 0.8, rotateY: -60, rotate: -150 }, via: [{ at: 0.4, pose: { x: 0.14, y: -0.12, z: 0.4, rotateY: 30, rotate: -45 } }, { at: 0.7, pose: { x: 0.05, y: 0.08, z: 0.12, rotateY: -8, rotate: -10 } }] },
 ]
 
+/** Только для линии: видимая часть растёт или уходит по длине. Время и кривая — те же указатели in/out. */
+export const LINE_ANIM_PRESETS: readonly AnimPreset[] = [
+  { id: 'draw', name: 'Прорисовка', group: 'line', desc: 'Линия рисуется от начала к концу.', from: { drawEnd: 0 }, ease: { kind: 'fn', fn: 'inOutCubic' } },
+  { id: 'draw-center', name: 'Из центра', group: 'line', desc: 'Прорисовка из центра: линия растёт к обоим концам.', from: { drawStart: 0.5, drawEnd: 0.5 }, ease: { kind: 'fn', fn: 'inOutCubic' } },
+  { id: 'erase', name: 'Стирание', group: 'line', desc: 'Линия стирается от начала к концу, вслед за прорисовкой.', from: { drawStart: 1 }, ease: { kind: 'fn', fn: 'inOutCubic' } },
+]
+
 export { TEXT_ANIM_PRESETS } from './textAnimationPresets'

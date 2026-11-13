@@ -1,6 +1,7 @@
 /// Просмотр пресета на текущем кадре: исходник и ключи стоят на месте, меняется только добавка появления.
 import { animAt, type AnimEdge, type ClipAnim } from './enterExit'
 import { evalTransform } from './transform'
+import { valueAt } from './anim'
 import { textAnimationPreviews } from './textAnimation'
 import type { Clip, Project, Prop } from './types'
 
@@ -26,6 +27,12 @@ export function previewAnimation(clips: Clip[], p: AnimationPreview | null, time
     put('scale', [base.scale[0] * v.scale * v.scaleX, base.scale[1] * v.scale * v.scaleY, base.scale[2]])
     put('rotation', [base.rotX + v.rotateX, base.rotY + v.rotateY, base.rotZ + v.rotate])
     put('opacity', base.opacity * v.opacity)
+    if (c.kind === 'line') {
+      // Прорисовка — внутри «Начала» и «Конца», как в кадре
+      const a = valueAt<number>(c, 'strokeStart', time, fps, 0), b = valueAt<number>(c, 'strokeEnd', time, fps, 1)
+      put('strokeStart', a + (b - a) * v.drawStart)
+      put('strokeEnd', a + (b - a) * v.drawEnd)
+    }
     const effects = c.fxOn ? c.effects : []
     if (v.blur > 0) {
       put('fx:gaussBlur:anim-preview.amount', v.blur)

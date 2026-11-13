@@ -364,6 +364,17 @@ export interface ShapeClip extends ClipCommon, Painted {
 }
 
 /**
+ * Линия: путь по кривым Безье в координатах слоя, (0, 0) — центр слоя. Толщина, волна и прорисовка — свойства с ключами.
+ * Своей заливки нет: окраска только у обводки, с режимом «Вдоль линии».
+ */
+export interface LineClip extends ClipCommon {
+  kind: 'line'
+  path: { points: { p: [number, number]; i: [number, number]; o: [number, number] }[]; closed: boolean }
+  cap: 'round' | 'flat'
+  strokePaint: Paint
+}
+
+/**
  * Группа — обычный слой: свой трансформ, ключи, глаз, замок. Пустой слой — это группа без содержимого.
  * Своей картинки нет: содержимое наследует трансформ, а окно времени группы — окно на содержимое.
  */
@@ -400,7 +411,7 @@ export interface LightClip extends ClipCommon {
   castShadow: boolean
 }
 
-export type Clip = VideoClip | ImageClip | TextClip | AudioClip | ShapeClip | GroupClip | LightClip | AdjustClip | NullClip | MaskLayerClip
+export type Clip = VideoClip | ImageClip | TextClip | AudioClip | ShapeClip | LineClip | GroupClip | LightClip | AdjustClip | NullClip | MaskLayerClip
 
 // ---------------- объекты внутри видеослоя (что вырезаем) ----------------
 

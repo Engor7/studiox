@@ -4,6 +4,8 @@
 
 **Читать перед началом:** `components/stage/PathOverlay.tsx` (этап 06), `components/library/LibraryPanel.tsx`, `components/timeline/Toolbar.tsx`, `lib/project.ts` (фабрика линии).
 
+**Известно с прошлых этапов (14).** Слой готов: `LineClip.path` (точки с ручками относительно точки, как `BezierPath`; координаты слоя, центр — 0, 0), `cap`, `strokePaint`; фабрика `newLineClip` в `lib/project.ts`. В Toolbar пока простая кнопка «Линия» (одна кривая) — её и превратить в список. Раздел инспектора — `components/props/LineFields.tsx` (Толщина, сужение, строка «Цвет» из PaintFields с режимом «Вдоль линии», Начало/Конец/Сдвиг, «Концы», свёрнутая «Волна»); стили ставят значения свойств `strokeWidth`, `widthStart`, `widthEnd`, `waveAmp`, `waveLength`, `waveSpeed`, `waveEase`, `stroke`, окраску — через `setPaintMode`. Пресеты прорисовки — `LINE_ANIM_PRESETS` (`draw`, `draw-center`, `erase`), миниатюра штриха в `AnimationThumb`. Геометрия и попадание — `lib/linePath.ts` (`lineShape`, `pathBounds`, `lineDistance`); правка пути меняет поле слоя (`updateClip`), рендер подхватит по подписи. PathOverlay работает с плоским `PathValue` (`toFlat`/`fromFlat` в `lib/bezier.ts`). Ловушки — NOTES, «Линия (этап 14)».
+
 **Создание**
 - Кнопка «Линия» в Toolbar с выпадающим списком:
   - **Перо**: рисуешь кривыми по холсту, `PathOverlay` без изменений логики.
