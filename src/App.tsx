@@ -13,6 +13,7 @@ import { fitSelected, navZoom, setSpaceView } from './lib/nav'
 import { armHand, canHand, cancelHand, fitStage, releaseHand, zoomStage100, zoomStageStep } from './lib/stageView'
 import { zoomFit, zoomStep } from './lib/timelineView'
 import { projectDuration } from './lib/project'
+import { toggleOverlaySection } from './lib/overlayActions'
 import { openProject, saveProject, saveProjectAs } from './lib/persist/fileMenu'
 import { Stage } from './components/Stage'
 import { Timeline } from './components/timeline/Timeline'
@@ -52,6 +53,10 @@ function useHotkeys() {
       const act = (fn: () => unknown) => {
         e.preventDefault()
         fn()
+      }
+      if (s.space.mode === 'frame' && !e.altKey && !e.shiftKey) {
+        if (code === 'Quote') return act(() => toggleOverlaySection(mod ? 'gridOn' : 'safeOn'))
+        if (mod && code === 'Semicolon') return act(() => toggleOverlaySection('guidesOn'))
       }
       if (code === 'F9') {
         // F9 — Easy Ease, ⇧F9 — только вход, ⌘⇧F9 — только выход (как в AE)

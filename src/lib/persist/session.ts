@@ -46,6 +46,7 @@ export function detachProject() {
     zoom: null,
     timelineScroll: init.timelineScroll,
     stageView: init.stageView,
+    overlay: init.overlay,
     tool: init.tool,
     cut: init.cut,
     exportOpen: false,

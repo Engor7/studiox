@@ -41,7 +41,7 @@ export const canCut = (c: Clip): c is CutClip => c.kind === 'video' || c.kind ==
 
 export const DEFAULT_PROJECT_NAME = 'Без названия'
 
-export const DEFAULT_PROJECT: Project = { width: 1080, height: 1920, quality: 1, fps: 30, fpsAuto: true, background: '#000000', motionBlur: true, shutterAngle: 360, trailFrames: 4, trailGain: 1 }
+export const DEFAULT_PROJECT: Project = { width: 1080, height: 1920, quality: 1, fps: 30, fpsAuto: true, background: '#000000', motionBlur: true, shutterAngle: 360, trailFrames: 4, trailGain: 1, guides: { x: [], y: [] } }
 
 export const PROJECT_PRESETS: { label: string; title: string; width: number; height: number }[] = [
   { label: '9:16', title: 'Рилсы, Shorts, TikTok — 1080×1920', width: 1080, height: 1920 },

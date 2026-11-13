@@ -66,6 +66,7 @@ let last: ClipBox[] = []
 export const rememberBoxes = (b: ClipBox[]) => {
   last = b
 }
+export const stageBoxes = () => last
 
 /** Размер слоя в его единицах. Слоя нет на холсте — четверть кадра. */
 export function layerSize(c: Clip, project: { width: number; height: number }, effect = false) {

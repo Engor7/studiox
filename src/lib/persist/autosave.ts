@@ -366,6 +366,7 @@ async function restore(raw: Record<string, unknown>, folder: FileSystemDirectory
     previewQuality: ui.previewQuality,
     gizmoSpace: ui.gizmoSpace,
     showGuides: ui.showGuides,
+    overlay: ui.overlay,
   })
   for (const a of Object.values(assets)) {
     if (a.kind === 'video') thumbs.build(a)
@@ -379,7 +380,7 @@ async function restore(raw: Record<string, unknown>, folder: FileSystemDirectory
   return { keepMedia: new Set(metas.map((m) => m.id)), keepSubjects: new Set(doc.subjects.map((s) => s.id)), toCopy }
 }
 
-const WATCH = ['projectName', 'unsaved', 'project', 'clips', 'subjects', 'assets', 'selection', 'keySelection', 'rowView', 'sectionOpen', 'zoom', 'timelineScroll', 'stageView', 'space', 'graphOpen', 'graphMode', 'graphFocus', 'labelWidth', 'range', 'snapping', 'loopPlayback', 'gizmoSpace', 'showGuides', 'previewQuality'] as const
+const WATCH = ['projectName', 'unsaved', 'project', 'clips', 'subjects', 'assets', 'selection', 'keySelection', 'rowView', 'sectionOpen', 'zoom', 'timelineScroll', 'stageView', 'space', 'graphOpen', 'graphMode', 'graphFocus', 'labelWidth', 'range', 'snapping', 'loopPlayback', 'gizmoSpace', 'showGuides', 'previewQuality', 'overlay'] as const
 
 function watch() {
   useEditor.subscribe((s, p) => {

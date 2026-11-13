@@ -1,4 +1,5 @@
 import type { ClipAnim } from './enterExit'
+import type { FrameGuides } from './overlays'
 
 export interface MatteSettings {
   /** 0..1 — сглаживание маски между соседними кадрами (убирает мерцание краёв) */
@@ -31,6 +32,8 @@ export const MAX_SHUTTER = 1440
 export const MAX_TRAIL_FRAMES = 12
 
 export interface Project {
+  /** Направляющие кадра в логических единицах проекта */
+  guides: FrameGuides
   /** Логический размер холста, единицы проекта */
   width: number
   height: number

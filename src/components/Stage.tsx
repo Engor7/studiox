@@ -30,6 +30,8 @@ import { FxOverlay } from './stage/FxOverlay'
 import { GradientOverlay } from './stage/GradientOverlay'
 import { frameOf as layerFrame, fromStage, rememberBoxes, toStage, type LayerFrame, type OverlayView } from '../lib/layerOverlay'
 import { SceneOverlay } from './stage/SceneOverlay'
+import { FrameOverlay, OVERLAY_SNAP_SCREEN } from './stage/FrameOverlay'
+import { nearestSnap, overlayCandidates } from '../lib/overlays'
 
 /** Прилипание к центру холста, в долях его размера */
 const SNAP = 0.012
@@ -78,6 +80,8 @@ interface MoveItem {
   w3: Vec3
   /** Обратная матрица родителя */
   inv: Mat4
+  /** Экранная рамка в начале жеста: новые прилипания не накапливают поправку между кадрами */
+  bounds?: { x: number[]; y: number[] }
 }
 
 type Drag =
@@ -160,6 +164,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   const viewRef = useRef<ViewInfo | null>(null)
   const navDrag = useRef<{ kind: 'orbit' | 'pan' | 'zoom' | 'canvas'; x: number; y: number } | null>(null)
   const [guides, setGuides] = useState({ v: false, h: false })
+  const [overlaySnap, setOverlaySnap] = useState<{ x?: number; y?: number } | null>(null)
   const [band, setBand] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const drag = useRef<Drag | null>(null)
@@ -394,7 +399,11 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       const pm = parentMat4(s.clips, c, s.time, f, s.project)
       const inv = invMat4(pm)
       if (!inv) continue
-      out.push({ id, w3: applyMat4(pm, o[0], o[1], o[2]), inv })
+      const b = boxes.find(b => b.id === id), q = b && boxQuad(b)
+      out.push({ id, w3: applyMat4(pm, o[0], o[1], o[2]), inv, bounds: q && {
+        x: [Math.min(...q.map(p => p[0])), Math.max(...q.map(p => p[0]))],
+        y: [Math.min(...q.map(p => p[1])), Math.max(...q.map(p => p[1]))],
+      } })
     }
     return out
   }
@@ -663,6 +672,15 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       if (v) dx = project.width / 2 - at.x
       if (h) dy = project.height / 2 - at.y
       setGuides({ v, h })
+      const s = useEditor.getState()
+      if (s.snapping && !e.metaKey && !e.ctrlKey && !s.animPreview) {
+        const targets = overlayCandidates(project, s.overlay)
+        const sx = nearestSnap([at.x + dx, ...(main.bounds?.x ?? []).map(x => x + dx)], targets.x, OVERLAY_SNAP_SCREEN * project.width / stage.w)
+        const sy = nearestSnap([at.y + dy, ...(main.bounds?.y ?? []).map(y => y + dy)], targets.y, OVERLAY_SNAP_SCREEN * project.height / stage.h)
+        if (sx) dx += sx.delta
+        if (sy) dy += sy.delta
+        setOverlaySnap(sx || sy ? { x: sx?.target, y: sy?.target } : null)
+      } else setOverlaySnap(null)
     }
     for (const it of d.items) {
       // В плоскости экрана на глубине слоя: точка под указателем остаётся под указателем
@@ -678,6 +696,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     const d = drag.current
     drag.current = null
     setGuides({ v: false, h: false })
+    setOverlaySnap(null)
     setBand(null)
     if (d?.kind === 'press') clickTop(e)
   }
@@ -881,6 +900,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
           {guides.h && <div className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-accent/70" />}
         </div>
         {/* В других видах холст — это окно в сцену: значки не вылезают на панели */}
+        <FrameOverlay width={win.width} height={win.height} left={stagePos.left} top={stagePos.top} w={stage.w} h={stage.h} flash={overlaySnap} />
         <div data-stage-editing-overlays className={cx('pointer-events-none absolute inset-0', free && 'overflow-hidden')} style={{ visibility: previewingAnimation ? 'hidden' : undefined }}>
         {frames.length > 0 && (
           // Рамка выбранного слоя — поверх всего и не обрезается краями холста.

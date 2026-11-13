@@ -5,6 +5,7 @@ import { createJSONStorage, persist } from 'zustand/middleware'
 import { MODELS, type ModelId } from '../lib/models'
 import type { SpaceView } from '../lib/space'
 import type { StageView } from '../lib/stageView'
+import { DEFAULT_OVERLAY, type OverlaySettings } from '../lib/overlays'
 import { TRACKERS, type TrackerId } from '../lib/trackers'
 import { DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId, newTextClip } from '../lib/project'
 import { pickColor } from '../lib/objectColors'
@@ -149,6 +150,8 @@ interface EditorState {
   gizmoSpace: 'local' | 'world'
   /** Сетка пола и значок осей */
   showGuides: boolean
+  /** Сетка кадрирования, направляющие и безопасные зоны; отдельно от сетки пола */
+  overlay: OverlaySettings
   libraryOpen: boolean
   soundsOpen: boolean
   sfxFavorites: string[]
@@ -274,6 +277,7 @@ export const useEditor = create<EditorState>()(
       previewQuality: 1,
       gizmoSpace: 'local',
       showGuides: true,
+      overlay: DEFAULT_OVERLAY,
       libraryOpen: false,
       soundsOpen: false,
       sfxFavorites: [],
@@ -317,6 +321,10 @@ export const useEditor = create<EditorState>()(
           const project = { ...s.project, ...p }
           // Смена формата: позиции пересчитываются пропорционально, вместе с ключами
           if (project.width === s.project.width && project.height === s.project.height) return { project }
+          if (!p.guides) project.guides = {
+            x: s.project.guides.x.map(x => x * project.width / s.project.width),
+            y: s.project.guides.y.map(y => y * project.height / s.project.height),
+          }
           return { project, clips: rescalePositions(s.clips, s.project, project), space: { ...s.space, mode: 'frame' as const, orbitSet: false } }
         }),
       setFps: (fps) =>

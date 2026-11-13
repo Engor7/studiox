@@ -16,6 +16,7 @@ import { sanitizeLinks } from '../transform'
 import { sanitizeMattes } from '../matte'
 import { REMOVED_FINISH } from '../../render/effects/ascii/styles'
 import { migrateParticles } from '../../render/effects/ascii/migrate'
+import { reviveGuides, reviveOverlay, type OverlaySettings } from '../overlays'
 
 export const DOC_VERSION = 1
 
@@ -41,6 +42,7 @@ export interface DocUi {
   previewQuality: 1 | 0.5 | 0.25
   gizmoSpace: 'local' | 'world'
   showGuides: boolean
+  overlay: OverlaySettings
 }
 
 export interface Doc {
@@ -127,6 +129,7 @@ export function toDoc(s: DocSource, seq: number, work: Doc['work'], media: Doc['
       previewQuality: s.previewQuality,
       gizmoSpace: s.gizmoSpace,
       showGuides: s.showGuides,
+      overlay: s.overlay,
     },
   }
 }
@@ -285,7 +288,7 @@ export function reviveSubject(raw: unknown): Subject | null {
   return { name: 'Объект', color: '#ff4d6d', kind: 'tracked', start: 0, end: 0, keyframes: [], anchor: -1, detail: true, edge: 0.5, enabled: true, ...raw } as unknown as Subject
 }
 
-export const reviveProject = (raw: unknown): Project => ({ ...DEFAULT_PROJECT, ...(isObj(raw) ? raw : null) })
+export const reviveProject = (raw: unknown): Project => ({ ...DEFAULT_PROJECT, ...(isObj(raw) ? raw : null), guides: reviveGuides(isObj(raw) ? raw.guides : null) })
 
 function reviveAssets(raw: unknown): Record<string, AssetMeta> {
   const out: Record<string, AssetMeta> = {}
@@ -326,6 +329,7 @@ function reviveUi(raw: unknown, cur: DocUi): DocUi {
     previewQuality: u.previewQuality === 0.5 || u.previewQuality === 0.25 ? u.previewQuality : 1,
     gizmoSpace: u.gizmoSpace === 'world' ? 'world' : 'local',
     showGuides: typeof u.showGuides === 'boolean' ? u.showGuides : cur.showGuides,
+    overlay: reviveOverlay(u.overlay),
   }
 }
 

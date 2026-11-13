@@ -6,6 +6,7 @@ import { setSpaceView } from '../../lib/nav'
 import { isObject } from '../../lib/props'
 import { fitStage, scalePercent, zoomStage100 } from '../../lib/stageView'
 import { cx } from '../ui/controls'
+import { OverlayButton } from './OverlayMenu'
 
 function Btn({ on, title, onClick, children, testId }: { on?: boolean; title: string; onClick: () => void; children: ReactNode; testId: string }) {
   return (
@@ -55,6 +56,7 @@ export function ViewPanel() {
         </div>
       ) : (
         <div className="flex items-center gap-0.5">
+          <OverlayButton />
           {tool3d && <Btn testId="axes" title="Стрелки и кольца: по осям слоя или мира (L)" onClick={() => set({ gizmoSpace: axes === 'local' ? 'world' : 'local' })}>
             {axes === 'local' ? 'Оси слоя' : 'Оси мира'}
           </Btn>}
