@@ -230,6 +230,12 @@ export const setKeyType = (type: KeyType) => editCurves((keys, ids, c, path) => 
 /** Кривая из библиотеки: на отрезки между выделенными ключами. */
 export const applyEaseToKeys = (ease: Ease) => editCurves((keys, ids) => applyEase(keys, ids, ease))
 
+/** Настройки точных функций: собственные стороны и подотрезки каждого ключа сохраняются. */
+export const patchEaseParams = (patch: { amount?: number; count?: number }) => editCurves((keys, ids) => {
+  const segs = new Set(easeSegments(keys, ids))
+  return keys.map((k, i) => segs.has(i) && k.ease.kind === 'fn' && /Back|Elastic|Bounce/.test(k.ease.fn) ? { ...k, ease: { ...k.ease, ...patch } } : k)
+})
+
 /** Общая кривая отрезков, к которым относится выделение; разные или отрезков нет — null. */
 export function selectedEase(clips: Clip[], ids: ReadonlySet<string>): Ease | null {
   if (!ids.size) return null

@@ -74,6 +74,90 @@ export const EASE_FNS: Record<EaseFn, (p: number) => number> = {
   inOutBounce: (x) => (x < 0.5 ? (1 - outBounce(1 - 2 * x)) / 2 : (1 + outBounce(2 * x - 1)) / 2),
 }
 
+export type TunableFamily = 'Back' | 'Elastic' | 'Bounce'
+const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x))
+const backPeak = (s: number) => 4 * s ** 3 / (27 * (s + 1) ** 2)
+const elasticPeak = (decay: number, omega: number) => {
+  const t = (PI - Math.atan(decay / omega)) / omega
+  return Math.exp(-decay * t) * omega / Math.hypot(decay, omega)
+}
+
+/** amount — доля полного изменения значения; count у пружины допускает дробное число. */
+export function easeParams(e: Ease) {
+  if (e.kind !== 'fn') return null
+  const family = e.fn.match(/(Back|Elastic|Bounce)$/)?.[1] as TunableFamily | undefined
+  if (!family) return null
+  const half = e.fn.startsWith('inOut')
+  const scale = half ? 0.5 : 1
+  const omega = half ? 40 * PI / 9 : 20 * PI / 3
+  const amount = family === 'Back' ? scale * backPeak(half ? BACK_IO : BACK)
+    : family === 'Elastic' ? scale * elasticPeak(10 * Math.LN2, omega) : scale * 0.25
+  const count = family === 'Elastic' ? omega / PI - 0.25 : 3
+  return { family, amount: clamp(e.amount ?? amount, 0, 1), count: family === 'Bounce' ? Math.round(clamp(e.count ?? count, 1, 8)) : clamp(e.count ?? count, 1, 10), defaultAmount: amount, defaultCount: count }
+}
+
+// Ключи неизменяемы: подбор коэффициента делается один раз, кэш не удерживает старый документ.
+const tuned = new WeakMap<FnEase, (p: number) => number>()
+
+function parameterFn(e: FnEase) {
+  const known = tuned.get(e)
+  if (known) return known
+  const params = easeParams(e)
+  if (!params || (params.amount === params.defaultAmount && (params.family === 'Back' || params.count === params.defaultCount))) {
+    tuned.set(e, EASE_FNS[e.fn])
+    return EASE_FNS[e.fn]
+  }
+  const half = e.fn.startsWith('inOut')
+  const amount = params.amount * (half ? 2 : 1)
+  let out: (x: number) => number
+  if (params.family === 'Back') {
+    // Максимум кубики = 4s³ / (27(s+1)²), монотонно по s ≥ 0.
+    let lo = 0, hi = 64
+    for (let i = 0; i < 60; i++) {
+      const s = (lo + hi) / 2
+      if (backPeak(s) < amount) lo = s
+      else hi = s
+    }
+    const s = (lo + hi) / 2
+    out = x => 1 + (s + 1) * (x - 1) ** 3 + s * (x - 1) ** 2
+  } else if (params.family === 'Bounce') {
+    const count = params.count, ratio = Math.sqrt(Math.min(1, amount))
+    const spans = Array.from({ length: count }, (_, i) => ratio ** (i + 1))
+    const fall = 1 / (1 + 2 * spans.reduce((a, b) => a + b, 0))
+    out = x => {
+      if (x <= fall) return (x / fall) ** 2
+      let start = fall
+      for (const [i, span] of spans.entries()) {
+        const width = 2 * fall * span
+        if (x < start + width) return 1 - amount * ratio ** (2 * i) * (1 - ((x - start) / width * 2 - 1) ** 2)
+        start += width
+      }
+      return 1
+    }
+  } else {
+    const omega = (params.count + 0.25) * PI
+    let lo = 0, hi = 2048
+    for (let i = 0; i < 60; i++) {
+      const decay = (lo + hi) / 2
+      if (elasticPeak(decay, omega) > amount) lo = decay
+      else hi = decay
+    }
+    const decay = (lo + hi) / 2
+    const peak = (PI - Math.atan(decay / omega)) / omega
+    // Хвост приходит точно в цель, в том числе при дробном числе колебаний и размахе 100%.
+    const settle = (1 + peak) / 2
+    out = amount === 0 ? x => 1 - (1 - x) ** 3 : x => {
+      const u = clamp((x - settle) / (1 - settle), 0, 1)
+      const grow = clamp((x - PI / (2 * omega)) / (peak - PI / (2 * omega)), 0, 1)
+      const gain = 1 + Math.max(0, amount - 1) * grow * grow * (3 - 2 * grow)
+      return 1 - gain * Math.exp(-decay * x) * Math.cos(omega * x) * (1 - u * u * (3 - 2 * u))
+    }
+  }
+  const f = (x: number) => x <= 0 ? 0 : x >= 1 ? 1 : half ? x < 0.5 ? (1 - out(1 - 2 * x)) / 2 : (1 + out(2 * x - 1)) / 2 : e.fn.startsWith('in') ? 1 - out(1 - x) : out(x)
+  tuned.set(e, f)
+  return f
+}
+
 // ---------------- кубическая Безье ----------------
 
 const bez = (a: number, b: number, s: number) => s * (3 * (1 - s) * (1 - s) * a + s * (3 * (1 - s) * b + s))
@@ -110,7 +194,7 @@ export function cubicBezier(x1: number, y1: number, x2: number, y2: number, p: n
 }
 
 function fnAt(e: FnEase, p: number) {
-  const f = EASE_FNS[e.fn]
+  const f = e.amount === undefined && e.count === undefined ? EASE_FNS[e.fn] : parameterFn(e)
   if (e.a === undefined && e.b === undefined) return f(p)
   const a = e.a ?? 0
   const b = e.b ?? 1
@@ -163,7 +247,7 @@ const fits = new Map<string, Handles>()
 
 /** Ближайшая кривая Безье к точной функции. Чтобы показать на ней ручки и перейти к правке мышью. */
 export function fitBezier(e: FnEase): Handles {
-  const id = `${e.fn}:${e.a ?? 0}:${e.b ?? 1}`
+  const id = `${e.fn}:${e.a ?? 0}:${e.b ?? 1}:${e.amount ?? ''}:${e.count ?? ''}`
   const known = fits.get(id)
   if (known) return known
   const N = 24
@@ -216,7 +300,7 @@ export function splitEase(e: Ease, p: number): { left: Ease; right: Ease } {
     const a = e.a ?? 0
     const b = e.b ?? 1
     const m = a + (b - a) * p
-    return { left: { kind: 'fn', fn: e.fn, a, b: m }, right: { kind: 'fn', fn: e.fn, a: m, b } }
+    return { left: { ...e, a, b: m }, right: { ...e, a: m, b } }
   }
   const s = solveS(e.x1, e.x2, p)
   const lerp = (a: number, b: number) => a + (b - a) * s
@@ -243,10 +327,11 @@ export function splitEase(e: Ease, p: number): { left: Ease; right: Ease } {
 export function joinEase(a: Ease, b: Ease): Ease {
   if (a.kind === 'hold') return a
   if (a.kind === 'fn') {
-    if (b.kind !== 'fn' || b.fn !== a.fn || Math.abs((a.b ?? 1) - (b.a ?? 0)) > 1e-9) return a
+    if (b.kind !== 'fn' || b.fn !== a.fn || !sameParams(a, b) || Math.abs((a.b ?? 1) - (b.a ?? 0)) > 1e-9) return a
     const from = a.a ?? 0
     const to = b.b ?? 1
-    return from < 1e-9 && to > 1 - 1e-9 ? { kind: 'fn', fn: a.fn } : { kind: 'fn', fn: a.fn, a: from, b: to }
+    const { a: _, b: __, ...whole } = a
+    return from < 1e-9 && to > 1 - 1e-9 ? whole : { ...whole, a: from, b: to }
   }
   if (b.kind === 'hold') return a
   const left = asHandles(a)
@@ -258,11 +343,16 @@ export function joinEase(a: Ease, b: Ease): Ease {
 
 const eq = (a: number | undefined, b: number | undefined) => Math.abs((a ?? 0) - (b ?? 0)) < 1e-6
 
+function sameParams(a: FnEase, b: FnEase) {
+  const pa = easeParams(a), pb = easeParams(b)
+  return pa && pb ? pa.amount === pb.amount && (pa.family === 'Back' || pa.count === pb.count) : a.amount === b.amount && a.count === b.count
+}
+
 /** Одна и та же кривая. Флаг связанных ручек не считается: он про ключ, а не про форму. */
 export function sameEase(a: Ease, b: Ease) {
   if (a.kind !== b.kind) return false
   if (a.kind === 'bezier' && b.kind === 'bezier') return eq(a.x1, b.x1) && eq(a.y1, b.y1) && eq(a.x2, b.x2) && eq(a.y2, b.y2)
-  if (a.kind === 'fn' && b.kind === 'fn') return a.fn === b.fn && eq(a.a ?? 0, b.a ?? 0) && eq(a.b ?? 1, b.b ?? 1)
+  if (a.kind === 'fn' && b.kind === 'fn') return a.fn === b.fn && sameParams(a, b) && eq(a.a ?? 0, b.a ?? 0) && eq(a.b ?? 1, b.b ?? 1)
   return true
 }
 
@@ -317,7 +407,13 @@ export function easeName(e: Ease) {
   if (e.kind === 'hold') return 'Удержание'
   if (e.kind === 'bezier') return sameEase(e, EASY_EASE) ? 'Easy Ease' : 'Своя кривая'
   const m = e.fn.match(/^(inOut|in|out)(\w+)$/)!
-  const name = `Ease ${m[1] === 'in' ? 'In' : m[1] === 'out' ? 'Out' : 'In-Out'} ${m[2]}`
+  let name = `Ease ${m[1] === 'in' ? 'In' : m[1] === 'out' ? 'Out' : 'In-Out'} ${m[2]}`
+  const p = easeParams(e)
+  if (p && !sameEase(e, { kind: 'fn', fn: e.fn })) {
+    const percent = Number((p.amount * 100).toFixed(2))
+    name += ` · ${p.family === 'Back' ? 'перелёт' : p.family === 'Elastic' ? 'размах' : 'высота'} ${percent}%`
+    if (p.family !== 'Back') name += ` · ${p.family === 'Elastic' ? 'колебания' : 'отскоки'} ${Number(p.count.toFixed(2))}`
+  }
   return e.a !== undefined || e.b !== undefined ? `${name} (часть)` : name
 }
 

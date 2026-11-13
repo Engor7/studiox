@@ -154,8 +154,8 @@ export type Ease =
   | { kind: 'hold' }
   /** Ручки — в долях отрезка, поэтому правка значения или времени ключа не ломает форму */
   | { kind: 'bezier'; x1: number; y1: number; x2: number; y2: number; smooth?: boolean }
-  /** a, b — кусок функции (по умолчанию вся): ключ, поставленный на кривую, делит её без изменения анимации */
-  | { kind: 'fn'; fn: EaseFn; a?: number; b?: number }
+  /** a, b — кусок функции; amount — доля изменения, count — колебания/отскоки. Без параметров — прежняя точная функция. */
+  | { kind: 'fn'; fn: EaseFn; a?: number; b?: number; amount?: number; count?: number }
 
 /** Своя кривая, сохранённая как пресет */
 export interface EasePreset {

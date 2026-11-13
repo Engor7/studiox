@@ -33,6 +33,7 @@ const SUITE = [
   'v2-15b-line-heads', 'v2-15c-freehand', 'v2-15d-reveal-smooth',
   'v2-r1-handles-seeds',
   'v2-e3a-film-vignette',
+  'v2-k1-ease-params',
 ]
 
 const args = process.argv.slice(2)

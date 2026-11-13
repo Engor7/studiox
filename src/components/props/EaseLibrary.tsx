@@ -3,13 +3,19 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Plus, Spline, X } from 'lucide-react'
 import { notify, useEditor } from '../../store/editor'
 import type { KeyType } from '../../lib/curves'
-import { EASE_FAMILIES, EASE_SIDES, EASY_EASE, FAMILY_TITLE, THUMB_OVER, easeName, easePath, evalEase, familyEase, sameEase, type KeyShape } from '../../lib/ease'
-import { applyEaseToKeys, deleteEasePreset, saveEasePreset, selectedEase, selectedShape, setKeyType, visibleSelection } from '../../lib/keys'
+import { EASE_FAMILIES, EASE_SIDES, EASY_EASE, FAMILY_TITLE, THUMB_OVER, easeName, easeParams, easePath, evalEase, familyEase, sameEase, type KeyShape } from '../../lib/ease'
+import { applyEaseToKeys, deleteEasePreset, patchEaseParams, saveEasePreset, selectedEase, selectedShape, setKeyType, visibleSelection } from '../../lib/keys'
 import type { Ease } from '../../lib/types'
-import { Section, cx } from '../ui/controls'
+import { FieldRow, Section, cx } from '../ui/controls'
+import { NumberField } from './PropControls'
 
 const THUMB_W = 64
 const THUMB_H = 26
+
+function curveOver(ease: Ease | null) {
+  if (ease?.kind !== 'fn' || (ease.amount === undefined && ease.count === undefined)) return THUMB_OVER
+  return Math.max(THUMB_OVER, ...Array.from({ length: 241 }, (_, i) => { const v = evalEase(ease, i / 240); return Math.max(-v, v - 1) }))
+}
 
 /** Значок типа: те же формы, что на таймлайне */
 function ShapeIcon({ shape }: { shape: KeyShape }) {
@@ -40,7 +46,7 @@ function TypeBtn({ children, title, active, onClick }: { children: ReactNode; ti
 
 /** Миниатюра кривой. Полосы — уровни начала и конца: видно заход за край. */
 function CurveSvg({ ease, w = THUMB_W, h = THUMB_H }: { ease: Ease; w?: number; h?: number }) {
-  const over = THUMB_OVER
+  const over = curveOver(ease)
   const lvl = (v: number) => h - ((v + over) / (1 + 2 * over)) * h
   return (
     <svg width="100%" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="block" style={{ height: h }}>
@@ -73,14 +79,14 @@ function Preview({ ease, running }: { ease: Ease | null; running: boolean }) {
   const barRef = useRef<HTMLDivElement>(null)
   const W = 92
   const H = 54
-  const over = THUMB_OVER
+  const over = curveOver(ease)
   useEffect(() => {
     const place = (p: number) => {
       const e = ease ? evalEase(ease, p) : p
       const v = ease?.kind === 'hold' && p >= 1 ? 1 : e
       dotRef.current?.setAttribute('cx', String(p * W))
       dotRef.current?.setAttribute('cy', String(H - ((v + over) / (1 + 2 * over)) * H))
-      if (barRef.current) barRef.current.style.left = `${v * 100}%`
+      if (barRef.current) barRef.current.style.left = `${(v + over) / (1 + 2 * over) * 100}%`
     }
     place(1)
     if (!running || !ease) return
@@ -93,22 +99,42 @@ function Preview({ ease, running }: { ease: Ease | null; running: boolean }) {
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [ease, running])
+  }, [ease, running, over])
   return (
     <div className="flex items-center gap-2.5 rounded-lg bg-bg p-2 ring-1 ring-line">
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="shrink-0 overflow-visible text-fg/85">
+      <svg data-ease-preview width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="shrink-0 overflow-visible text-fg/85">
         <path d={`M0 ${H - (over / (1 + 2 * over)) * H}H${W}M0 ${H - ((1 + over) / (1 + 2 * over)) * H}H${W}`} stroke="currentColor" strokeOpacity="0.14" fill="none" />
         {ease && <path d={easePath(ease, W, H, over)} stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinejoin="round" />}
         <circle ref={dotRef} r="3" className="fill-accent" />
       </svg>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[11.5px] font-medium text-fg/90">{ease ? easeName(ease) : 'Разные кривые'}</div>
+        <div title={ease ? easeName(ease) : undefined} className="truncate text-[11.5px] font-medium text-fg/90">{ease ? easeName(ease) : 'Разные кривые'}</div>
         <div className="relative mx-1 mt-2.5 h-px bg-line-strong">
           <div ref={barRef} className="absolute top-1/2 h-[9px] w-[9px] -translate-x-1/2 -translate-y-1/2 rounded-[2.5px] bg-accent" />
         </div>
       </div>
     </div>
   )
+}
+
+function Parameters({ ease }: { ease: Ease }) {
+  const p = easeParams(ease)
+  if (!p) return null
+  const values = Array.from({ length: 241 }, (_, i) => evalEase(ease, i / 240))
+  const lo = Math.min(-0.05, ...values), hi = Math.max(1.05, ...values)
+  const y = (v: number) => 58 - (v - lo) / (hi - lo) * 54
+  const path = values.map((v, i) => `${i ? 'L' : 'M'}${24 + i / 240 * 220},${y(v)}`).join('')
+  return <div data-ease-params={p.family} className="rounded-md bg-bg/50 px-2 py-1.5 ring-1 ring-line">
+    <div className="flex gap-3">
+      <div data-ease-amount className="min-w-0 flex-1"><FieldRow label={p.family === 'Back' ? 'Перелёт' : p.family === 'Elastic' ? 'Размах' : 'Высота'}><NumberField value={p.amount} min={0} max={1} step={0.01} mul={100} digits={1} unit="%" onChange={amount => patchEaseParams({ amount })} /></FieldRow></div>
+      {p.family !== 'Back' && <div data-ease-count className="min-w-0 flex-1"><FieldRow label={p.family === 'Elastic' ? 'Колебания' : 'Отскоки'}><NumberField value={p.count} min={1} max={p.family === 'Elastic' ? 10 : 8} step={p.family === 'Elastic' ? 0.1 : 1} digits={p.family === 'Elastic' ? 2 : 0} onChange={count => patchEaseParams({ count: p.family === 'Bounce' ? Math.round(count) : count })} /></FieldRow></div>}
+    </div>
+    <svg data-ease-progress viewBox="0 0 248 62" className="mt-1 block w-full" aria-label="График настроенной кривой">
+      <path d={`M24 ${y(0)}H246M24 ${y(1)}H246`} stroke="currentColor" strokeOpacity="0.16" fill="none" />
+      <text x="0" y={y(1) + 3} fontSize="8" className="fill-muted">Цель</text>
+      <path data-ease-curve d={path} stroke="currentColor" strokeWidth="1.5" fill="none" className="text-accent" strokeLinejoin="round" />
+    </svg>
+  </div>
 }
 
 function Library() {
@@ -122,8 +148,7 @@ function Library() {
   const shape = selectedShape(clips, ids)
   const apply = (e: Ease) => applyEaseToKeys(e)
   const type = (t: KeyType) => setKeyType(t)
-  // Сохранить можно кривую, которой ещё нет в библиотеке: Безье или кусок точной функции
-  const savable = !!current && !sameEase(current, EASY_EASE) && (current.kind === 'bezier' || (current.kind === 'fn' && (current.a !== undefined || current.b !== undefined))) && !presets.some((p) => sameEase(p.ease, current))
+  const savable = !!current && !sameEase(current, EASY_EASE) && (current.kind === 'bezier' || (current.kind === 'fn' && !sameEase(current, { kind: 'fn', fn: current.fn }))) && !presets.some((p) => sameEase(p.ease, current))
   const commitName = () => {
     if (!current || naming === null) return
     saveEasePreset(naming.trim() || `Кривая ${presets.length + 1}`, current)
@@ -174,7 +199,7 @@ function Library() {
                   key={side}
                   name={e.fn}
                   ease={e}
-                  active={!!current && sameEase(current, e)}
+                  active={current?.kind === 'fn' && current.fn === e.fn}
                   title={`${easeName(e)} — ${title}, ${FAMILY_TITLE[family]}`}
                   onHover={setHover}
                   onClick={() => apply(e)}
@@ -184,6 +209,7 @@ function Library() {
           </div>
         ))}
       </div>
+      {current && <Parameters ease={current} />}
       <div className="flex items-center justify-between pt-1">
         <span className="text-[11px] text-muted">Мои кривые</span>
         {naming === null ? (
@@ -207,8 +233,8 @@ function Library() {
             onBlur={commitName}
             onKeyDown={(e) => {
               e.stopPropagation()
-              if (e.key === 'Enter') e.currentTarget.blur()
-              if (e.key === 'Escape') setNaming(null)
+              if (e.code === 'Enter') e.currentTarget.blur()
+              if (e.code === 'Escape') setNaming(null)
             }}
             className="w-[140px] rounded-[4px] bg-bg px-1.5 py-0.5 text-[11px] text-fg ring-1 ring-accent/70 outline-none"
           />
