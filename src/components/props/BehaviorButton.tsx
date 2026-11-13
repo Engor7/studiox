@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Eye, EyeOff, RefreshCw, Trash2, X } from 'lucide-react'
-import { addSelectedBehavior, changeSelectedBehavior, removeSelectedBehavior } from '../../lib/effectSelection'
+import { addSelectedBehavior, changeSelectedBehavior, removeSelectedBehavior, reseedSelectedBehavior } from '../../lib/effectSelection'
 import { BEHAVIORS, bhPath } from '../../lib/behaviorDefs'
 import { applyBehaviors } from '../../lib/behaviors'
 import { evalProp, valueAt } from '../../lib/anim'
@@ -79,7 +79,7 @@ export function BehaviorButton({ clip, path, disabled }: { clip: Clip; path: str
         </div>
         {BEHAVIORS[b.type].modes && (b.type !== 'spin' || d.type === 'vec3') && <Select data-behavior-mode="" aria-label="Вид поведения" value={b.mode} onChange={(e) => changeSelectedBehavior(clip.id, path, b.id, { mode: e.target.value })} className="mb-1 w-full">{BEHAVIORS[b.type].modes!.filter(([value]) => b.type !== 'spin' || d.dims !== 2 || value !== 'z').map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>}
         <div className={cx(!b.enabled && 'opacity-45')}>{BEHAVIORS[b.type].params.map((param) => <div key={param.key} className="h-[28px]"><PropLine clipId={clip.id} path={bhPath(b, param.key)} variant="inspector" compact /></div>)}</div>
-        {['loop', 'flicker', 'wiggle'].includes(b.type) && <button data-behavior-seed="" title={`Зерно: ${b.seed}`} onClick={() => changeSelectedBehavior(clip.id, path, b.id, { seed: (b.seed + 7919) >>> 0 })} className="mt-1 flex items-center gap-1.5 text-[11px] text-muted hover:text-fg"><RefreshCw size={11} />Новое зерно</button>}
+        {['loop', 'flicker', 'wiggle'].includes(b.type) && <button data-behavior-seed="" title={`Зерно: ${b.seed}`} onClick={() => reseedSelectedBehavior(clip.id, path, b.id)} className="mt-1 flex items-center gap-1.5 text-[11px] text-muted hover:text-fg"><RefreshCw size={11} />Новое зерно</button>}
       </div>)}
       <p className="mt-2 text-[10px] leading-relaxed text-dim">Поле свойства показывает базу. Результат — на холсте и в графике. Поведения применяются сверху вниз.</p>
     </div>, document.body)}

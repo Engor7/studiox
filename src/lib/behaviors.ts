@@ -7,6 +7,11 @@ import type { Behavior, Clip, Prop, Value } from './types'
 export const hasBehaviors = (p: Prop | undefined) => !!p?.behaviors?.some((b) => b.enabled)
 export const isDynamic = (p: Prop | undefined) => !!p && (!!p.keys.length || hasBehaviors(p))
 const fract = (x: number) => x - Math.floor(x)
+export function behaviorSeed(id: string) {
+  let seed = 2166136261
+  for (let i = 0; i < id.length; i++) seed = Math.imul(seed ^ id.charCodeAt(i), 16777619)
+  return seed >>> 0
+}
 export function behaviorHash(n: number, seed: number) {
   let x = Math.imul(n ^ seed, 0x45d9f3b)
   x = Math.imul(x ^ (x >>> 16), 0x45d9f3b)

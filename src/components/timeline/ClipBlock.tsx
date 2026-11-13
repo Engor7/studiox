@@ -1,5 +1,5 @@
 /// Клип на дорожке: подпись, кадры, волна звука, линия громкости, края для обрезки.
-import { useEffect, useRef, useSyncExternalStore, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
 import { AudioLines, Contrast, FolderOpen, Lightbulb, Lock, Scissors, Spline, Square, VolumeX } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { animFrames, canAnimate, type AnimEdge } from '../../lib/enterExit'
@@ -18,6 +18,7 @@ import { formatTC } from '../../lib/timecode'
 import { waveLevel, waveforms } from '../../lib/waveform'
 import type { Asset, Clip, SourceClip } from '../../lib/types'
 import { cx } from '../ui/controls'
+import { usePointerDrag } from '../ui/usePointerDrag'
 import { CLIP_PAD, WAVE_H } from './layout'
 
 export const KIND_COLOR: Record<Clip['kind'], string> = { video: '#4c8dff', image: '#3ddc97', text: '#a78bfa', audio: '#ff9f43', shape: '#f472b6', line: '#a3e635', group: '#94a3b8', light: '#fde047', adjust: '#22d3ee', null: '#fca5a5', mask: '#ffd23f' }
@@ -228,38 +229,36 @@ const LABEL_H = 17
 
 /** Верхняя ручка не пересекает боковой захват обрезки даже при вписанном таймлайне. */
 function AnimationHandle({ c, edge, frames, pps, fps, offset, onTip }: { c: Clip; edge: AnimEdge; frames: number; pps: number; fps: number; offset: number; onTip: (text: string | null, x: number, y: number) => void }) {
-  const drag = useRef<{ x: number; frames: number; ids: string[]; moved: boolean } | null>(null)
+  const [dragOffset, setDragOffset] = useState<number | null>(null)
   const tip = (n: number, x: number, y: number) => onTip(`${edge === 'enter' ? 'Появление' : 'Исчезновение'} · ${n} кадр. · ${(n / fps).toFixed(2)} с`, x, y)
-  const end = () => { drag.current = null; onTip(null, 0, 0); checkpoint() }
-  return <div data-anim-handle={edge} role="slider" aria-label={edge === 'enter' ? 'Длительность появления' : 'Длительность исчезновения'} aria-valuenow={frames} aria-valuemin={0} aria-valuemax={Math.max(0, Math.round(c.duration * fps) - 1)}
-    className={cx('absolute top-0 z-[5] flex h-3 w-3 -translate-x-1/2 cursor-ew-resize touch-none items-start justify-center', edge === 'enter' ? 'text-green-400 hover:text-green-300' : 'text-red-400 hover:text-red-300')}
-    style={{ left: offset }} title="Потяни — изменить длительность анимации"
-    onPointerDown={e => {
-      if (e.button !== 0) return
-      e.stopPropagation()
-      checkpoint()
+  const sign = edge === 'enter' ? 1 : -1
+  const handlers = usePointerDrag({
+    threshold: 1,
+    start: point => {
       const s = useEditor.getState()
       const ids = s.selection.includes(c.id) ? [...s.selection] : [c.id]
       if (!s.selection.includes(c.id)) s.select(c.id)
-      drag.current = { x: e.clientX, frames, ids, moved: false }
-      e.currentTarget.setPointerCapture(e.pointerId)
-      tip(frames, e.clientX, e.clientY)
-    }}
-    onPointerMove={e => {
-      if (!drag.current) return
-      e.stopPropagation()
-      const d = drag.current
-      const delta = Math.round((e.clientX - d.x) * fps / pps) * (edge === 'enter' ? 1 : -1)
-      if (!d.moved && delta === 0) return
-      d.moved = true
-      const n = Math.max(1, d.frames + delta)
+      const other = animFrames(c, fps)[edge === 'enter' ? 1 : 0]
+      tip(frames, point.clientX, point.clientY)
+      return { x: point.clientX, frames, ids, offset, pps, fps, max: Math.max(1, Math.round(c.duration * fps) - 1 - other) }
+    },
+    move: (point, d) => {
+      const delta = (point.clientX - d.x) * d.fps / d.pps * sign
+      const n = Math.max(1, d.frames + Math.round(delta))
       for (const id of d.ids) {
         const a = useEditor.getState().clips.find(x => x.id === id)?.[edge]
         if (a) setAnimation(id, edge, { ...a, frames: n })
       }
-      const current = useEditor.getState().clips.find(x => x.id === c.id)!
-      tip(animFrames(current, fps)[edge === 'enter' ? 0 : 1], e.clientX, e.clientY)
-    }} onPointerUp={end} onPointerCancel={end} onDoubleClick={e => e.stopPropagation()}>
+      // Кадры округлены, но захваченная ручка следует за мышью от своего нарисованного места.
+      setDragOffset(d.offset + Math.min(d.max - d.frames, Math.max(1 - d.frames, delta)) * d.pps / d.fps * sign)
+      tip(Math.min(d.max, n), point.clientX, point.clientY)
+    },
+    end: () => { setDragOffset(null); onTip(null, 0, 0) },
+  })
+  return <div data-anim-handle={edge} role="slider" aria-label={edge === 'enter' ? 'Длительность появления' : 'Длительность исчезновения'} aria-valuenow={frames} aria-valuemin={0} aria-valuemax={Math.max(0, Math.round(c.duration * fps) - 1)}
+    className={cx('absolute top-0 z-[5] flex h-3 w-3 -translate-x-1/2 cursor-ew-resize touch-none items-start justify-center', edge === 'enter' ? 'text-green-400 hover:text-green-300' : 'text-red-400 hover:text-red-300')}
+    style={{ left: dragOffset ?? offset }} title="Потяни — изменить длительность анимации"
+    {...handlers} onDoubleClick={e => e.stopPropagation()}>
     <svg width="10" height="9" viewBox="0 0 10 9" className="drop-shadow"><path d="M1 0H9V4L5 8L1 4Z" fill="currentColor" /></svg>
   </div>
 }
@@ -375,7 +374,6 @@ function drawWave(
  * шаг — кадр проекта. Двойной клик убирает. Правит все выделенные слои со звуком, одна отмена на жест.
  */
 function FadeHandle({ c, side, top, h, width, pps, fps, selected, onTip }: { c: SourceClip; side: 'fadeIn' | 'fadeOut'; top: number; h: number; width: number; pps: number; fps: number; selected: boolean; onTip: (text: string | null, x: number, y: number) => void }) {
-  const drag = useRef<{ x: number; v: number; ids: string[] } | null>(null)
   const [fi, fo] = fadeLengths(c)
   const len = side === 'fadeIn' ? fi : fo
   // Не ближе 9 px к краю: там захват обрезки
@@ -384,12 +382,23 @@ function FadeHandle({ c, side, top, h, width, pps, fps, selected, onTip }: { c: 
   const name = side === 'fadeIn' ? 'Появление звука' : 'Затухание звука'
   const tip = (v: number, cx: number, cy: number) => onTip(`${name} · ${v.toFixed(2).replace('.', ',')} с`, cx, cy)
   const set = (ids: string[], v: number) => useEditor.setState((s) => ({ clips: s.clips.map((x) => (ids.includes(x.id) && hasSource(x) ? { ...x, [side]: Math.min(x.duration, Math.max(0, v)) } : x)) }))
-  const end = () => {
-    if (!drag.current) return
-    drag.current = null
-    onTip(null, 0, 0)
-    checkpoint()
-  }
+  const handlers = usePointerDrag({
+    threshold: 1,
+    start: point => {
+      const s = useEditor.getState()
+      if (!s.selection.includes(c.id)) s.select(c.id)
+      const ids = selectedClips(c.id).filter(hasSource).map(x => x.id)
+      tip(len, point.clientX, point.clientY)
+      return { x: point.clientX, v: len, ids }
+    },
+    move: (point, d) => {
+      const dx = (point.clientX - d.x) * (side === 'fadeIn' ? 1 : -1)
+      const v = Math.max(0, Math.round((d.v + dx / pps) * fps) / fps)
+      set(d.ids, v)
+      tip(Math.min(c.duration, v), point.clientX, point.clientY)
+    },
+    end: () => onTip(null, 0, 0),
+  })
   return (
     <div
       data-fade-handle={side}
@@ -400,28 +409,7 @@ function FadeHandle({ c, side, top, h, width, pps, fps, selected, onTip }: { c: 
       className={cx('absolute z-[5] flex h-[13px] w-[13px] -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center', len > 0 || selected ? 'opacity-100' : 'opacity-0 group-hover/clip:opacity-100')}
       // У звукового слоя линия громкости идёт через подпись: ручка ниже подписи, чтобы не закрывать имя и длительность
       style={{ left: x, top: Math.min(top + h - 6, Math.max(c.kind === 'audio' ? LABEL_H + 5 : top + 6, y)) }}
-      onPointerDown={(e) => {
-        if (e.button !== 0) return
-        e.stopPropagation()
-        checkpoint()
-        const s = useEditor.getState()
-        if (!s.selection.includes(c.id)) s.select(c.id)
-        const ids = selectedClips(c.id).filter(hasSource).map((x) => x.id)
-        drag.current = { x: e.clientX, v: len, ids }
-        e.currentTarget.setPointerCapture(e.pointerId)
-        tip(len, e.clientX, e.clientY)
-      }}
-      onPointerMove={(e) => {
-        const d = drag.current
-        if (!d) return
-        e.stopPropagation()
-        const dx = (e.clientX - d.x) * (side === 'fadeIn' ? 1 : -1)
-        const v = Math.max(0, Math.round((d.v + dx / pps) * fps) / fps)
-        set(d.ids, v)
-        tip(Math.min(c.duration, v), e.clientX, e.clientY)
-      }}
-      onPointerUp={end}
-      onPointerCancel={end}
+      {...handlers}
       onDoubleClick={(e) => {
         e.stopPropagation()
         checkpoint()
@@ -461,13 +449,8 @@ function VolumeLine({
   selected: boolean
   onTip: (text: string | null, x: number, y: number) => void
 }) {
-  const drag = useRef<{ y0: number; l0: number; f: number } | null>(null)
   const p = volumeProp(c)
   const animated = isDynamic(p)
-  const end = () => {
-    drag.current = null
-    onTip(null, 0, 0)
-  }
   /** Кадр шкалы под курсором: рядом с ключом — сам ключ. */
   const frameUnder = (clientX: number, el: Element) => {
     const box = (el as SVGGraphicsElement).ownerSVGElement ?? el
@@ -475,30 +458,29 @@ function VolumeLine({
     const near = visibleKeys(p, c, fps).find((k) => Math.abs((k.f - c.animIn) * (pps / fps) - x) < 6)
     return near ? near.f : clampToWindow(c, c.animIn + Math.round((x / pps) * fps), fps)
   }
-  const handlers = {
-    onPointerDown: (e: RPointerEvent<Element>) => {
-      if (e.button !== 0) return
-      e.stopPropagation()
-      const f = animated ? frameUnder(e.clientX, e.currentTarget) : 0
+  const handlers = usePointerDrag({
+    threshold: 1,
+    start: point => {
+      const el = document.elementFromPoint(point.clientX, point.clientY)
+      if (!el) return null
+      const f = animated ? frameUnder(point.clientX, el) : 0
       const v0 = animated ? evalProp(p, f) : p.v
-      drag.current = { y0: e.clientY, l0: volToLevel(v0), f }
-      e.currentTarget.setPointerCapture(e.pointerId)
       useEditor.getState().select(c.id)
-      onTip(`Громкость ${volLabel(v0)}`, e.clientX, e.clientY)
+      onTip(`Громкость ${volLabel(v0)}`, point.clientX, point.clientY)
+      return { y0: point.clientY, l0: volToLevel(v0), f }
     },
-    onPointerMove: (e: RPointerEvent<Element>) => {
-      const d = drag.current
-      if (!d) return
-      e.stopPropagation()
-      const l = Math.min(1, Math.max(0, d.l0 + ((d.y0 - e.clientY) / h) * (e.shiftKey ? 0.15 : 1)))
+    move: (point, d) => {
+      const l = Math.min(1, Math.max(0, d.l0 + ((d.y0 - point.clientY) / h) * (point.shiftKey ? 0.15 : 1)))
       let v = Math.round(levelToVol(l) * 100) / 100
       // 100% притягивает
-      if (!e.shiftKey && Math.abs(v - 1) < 0.05) v = 1
+      if (!point.shiftKey && Math.abs(v - 1) < 0.05) v = 1
       writePropAtFrame(c.id, 'volume', d.f, v)
-      onTip(`Громкость ${volLabel(v)}`, e.clientX, e.clientY)
+      onTip(`Громкость ${volLabel(v)}`, point.clientX, point.clientY)
     },
-    onPointerUp: end,
-    onPointerCancel: end,
+    end: () => onTip(null, 0, 0),
+  })
+  const events = {
+    ...handlers,
     onDoubleClick: (e: RMouseEvent<Element>) => {
       e.stopPropagation()
       writePropAtFrame(c.id, 'volume', animated ? frameUnder(e.clientX, e.currentTarget) : 0, 1)
@@ -512,7 +494,8 @@ function VolumeLine({
         className="group/vol absolute inset-x-0 z-[2] cursor-ns-resize touch-none"
         style={{ top: y - 4, height: 9 }}
         title={`Громкость ${volLabel(p.v)} — тяни вверх или вниз (Shift — точнее) · двойной клик — 100%`}
-        {...handlers}
+        data-volume-line=""
+        {...events}
       >
         <div className={cx('absolute inset-x-0 top-1/2 h-px -translate-y-1/2 transition-colors', selected ? 'bg-white/90' : 'bg-white/40 group-hover/vol:bg-white/90')} />
       </div>
@@ -532,7 +515,7 @@ function VolumeLine({
   const d = `M${pts.join('L')}`
   return (
     <svg className="pointer-events-none absolute top-0 z-[2] overflow-visible" style={{ left: x0, width: Math.max(0, x1 - x0), height: top + h }}>
-      <path d={d} fill="none" stroke="transparent" strokeWidth={10} pointerEvents="stroke" className="cursor-ns-resize touch-none" {...handlers}>
+      <path data-volume-line="" d={d} fill="none" stroke="transparent" strokeWidth={10} pointerEvents="stroke" className="cursor-ns-resize touch-none" {...events}>
         <title>{animated ? 'Громкость с ключами — тяни кривую: ключ на этом кадре (Shift — точнее) · двойной клик — 100%' : `Громкость ${volLabel(p.v)} — тяни вверх или вниз (Shift — точнее) · двойной клик — 100%`}</title>
       </path>
       <path d={d} fill="none" stroke={selected ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.55)'} strokeWidth={1} pointerEvents="none" />

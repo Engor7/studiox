@@ -441,7 +441,7 @@ export function newTextClip(project: Project, start: number, partial: Partial<Te
  * Части разреза копиями не считаются — они остаются тем же объектом с тем же цветом.
  */
 export function cloneClip<C extends Clip>(c: C, partial: Partial<C> = {}): C {
-  return withFreshKeys<C>({ ...c, id: newId(c.kind[0]), color: '', ...partial })
+  return withFreshKeys<C>({ ...c, id: newId(c.kind[0]), color: '', ...partial }, true)
 }
 
 export const newCutout = () => ({ applied: false, matte: { ...DEFAULT_MATTE } })

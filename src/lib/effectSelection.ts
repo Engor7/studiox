@@ -1,6 +1,6 @@
 /// Эффекты и поведения выделенных слоёв: собственные id, замки и одна отмена.
 import { useEditor } from '../store/editor'
-import { addBehavior, changeBehavior, removeBehavior } from './behaviorActions'
+import { addBehavior, changeBehavior, removeBehavior, reseedBehavior } from './behaviorActions'
 import { applyAsciiPreset } from './asciiPresets'
 import { addEffect, addVoiceChain, applyFxPreset, applySoundLook, makeBackdrop, moveEffect, removeEffect, resetEffect, setEffectData, setEffectEnabled, setFxTarget } from './effects'
 import { isAudioFx } from './audioFx/types'
@@ -89,4 +89,5 @@ function editBehaviors(id: string, path: string, bid: string, action: (id: strin
   })
 }
 export const changeSelectedBehavior = (id: string, path: string, bid: string, changes: Partial<Behavior>) => editBehaviors(id, path, bid, (id, path, b) => changeBehavior(id, path, b.id, changes))
+export const reseedSelectedBehavior = (id: string, path: string, bid: string) => editBehaviors(id, path, bid, (id, path, b) => reseedBehavior(id, path, b.id))
 export const removeSelectedBehavior = (id: string, path: string, bid: string) => editBehaviors(id, path, bid, (id, path, b) => removeBehavior(id, path, b.id))

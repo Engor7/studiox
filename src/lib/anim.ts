@@ -1,7 +1,7 @@
 /// Ключевые кадры: чистые функции над клипом и его свойствами, без стора и рендера.
 /// Шкала слоя — целые кадры: lf(t) = (t − start)·fps + animIn. Двигаешь клип — ключи едут с ним;
 /// обрезка и разрезание только сдвигают окно видимых ключей, остальные лежат в запасе и участвуют в интерполяции.
-import { applyBehaviors, hasBehaviors } from './behaviors'
+import { applyBehaviors, behaviorSeed, hasBehaviors } from './behaviors'
 import { LINEAR, evalEase, joinEase, splitEase } from './ease'
 import type { Clip, Color, Key, Prop, Value, Vec3 } from './types'
 
@@ -299,14 +299,14 @@ export function toggleKeyAt<C extends Clip>(c: C, path: string, t: number, fps: 
 export const shiftProp = (p: Prop, delta: number): Prop => (delta ? { ...p, keys: p.keys.map((k) => ({ ...k, f: k.f + delta })) } : p)
 
 /** Новые id у всех ключей: копия и правая часть разреза выделяются отдельно от оригинала. */
-export function withFreshKeys<C extends Clip>(c: C): C {
+export function withFreshKeys<C extends Clip>(c: C, freshBehaviorSeeds = false): C {
   const remap = new Map<string, string>()
   for (const p of Object.values(c.props)) for (const b of p.behaviors ?? []) remap.set(b.id, newKeyId())
   const props: Clip['props'] = {}
   for (const [path, p] of Object.entries(c.props)) {
     const renamed = path.replace(/^(bh:[^:]+:)([^.]+)(\.)/, (_, prefix, id, dot) => prefix + (remap.get(id) ?? id) + dot)
     props[renamed] = { ...p, keys: p.keys.map((k) => ({ ...k, id: newKeyId() })),
-      ...(p.behaviors ? { behaviors: p.behaviors.map((b) => ({ ...b, id: remap.get(b.id)! })) } : {}) }
+      ...(p.behaviors ? { behaviors: p.behaviors.map((b) => ({ ...b, id: remap.get(b.id)!, seed: freshBehaviorSeeds ? behaviorSeed(remap.get(b.id)!) : b.seed })) } : {}) }
   }
   return { ...c, props }
 }

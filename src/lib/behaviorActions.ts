@@ -2,6 +2,7 @@
 import { checkpoint } from './history'
 import { useEditor } from '../store/editor'
 import { BEHAVIORS, bhPath } from './behaviorDefs'
+import { behaviorSeed } from './behaviors'
 import { newId } from './project'
 import { propDef } from './props'
 import { effectiveLocked } from './tree'
@@ -13,7 +14,8 @@ function patch(id: string, fn: (c: Clip) => Clip) {
   checkpoint()
 }
 export function addBehavior(id: string, path: string, type: BehaviorType, random = false) {
-  const b: Behavior = { id: newId('b'), type, enabled: true, seed: 1, mode: BEHAVIORS[type].modes?.[0][0] }
+  const bid = newId('b')
+  const b: Behavior = { id: bid, type, enabled: true, seed: behaviorSeed(bid), mode: BEHAVIORS[type].modes?.[0][0] }
   patch(id, (c) => {
     const p = c.props[path], d = propDef(path, c.kind)
     if (!p || !d || path.startsWith('bh:') || ['select', 'toggle', 'path', 'color'].includes(d.type)) return c
@@ -33,6 +35,9 @@ export function addBehavior(id: string, path: string, type: BehaviorType, random
 }
 export function changeBehavior(id: string, path: string, bid: string, changes: Partial<Behavior>) {
   patch(id, (c) => ({ ...c, props: { ...c.props, [path]: { ...c.props[path], behaviors: c.props[path].behaviors?.map((b) => b.id === bid ? { ...b, ...changes } : b) } } }))
+}
+export function reseedBehavior(id: string, path: string, bid: string) {
+  changeBehavior(id, path, bid, { seed: behaviorSeed(newId('b')) })
 }
 export function removeBehavior(id: string, path: string, bid: string) {
   patch(id, (c) => {
