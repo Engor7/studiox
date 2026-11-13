@@ -84,7 +84,7 @@ export function Toolbar({
 
       <div className="mx-1 h-5 w-px bg-line" />
       <div className="flex items-center rounded-lg bg-bg p-0.5 ring-1 ring-line">
-        <ToolBtn active={tool === 'select'} title="Выделение: двигать, обрезать за края, ⌥ + перетащить — копия · V — плейхед в начало" onClick={() => useEditor.setState({ tool: 'select' })}>
+        <ToolBtn active={tool === 'select'} title="Выделение (V): двигать, обрезать за края, ⌥ + перетащить — копия · F — плейхед в начало" onClick={() => useEditor.setState({ tool: 'select' })}>
           <MousePointer2 size={14} />
         </ToolBtn>
         <ToolBtn active={tool === 'blade'} title="Лезвие (B): клик по клипу — разрезать в этом месте, с Shift — все слои" onClick={() => useEditor.setState({ tool: tool === 'blade' ? 'select' : 'blade' })}>

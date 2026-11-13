@@ -79,7 +79,7 @@ export function navZoom(f: number) {
   useEditor.setState({ space: { ...v, orbit: { ...v.orbit, dist: Math.max(1, v.orbit.dist / f) } } })
 }
 
-/** F: показать выделенное; ничего не выделено — всю сцену. */
+/** D: показать выделенное; ничего не выделено — всю сцену. */
 export function fitSelected() {
   const s = st()
   const f = fps()

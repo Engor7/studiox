@@ -41,7 +41,7 @@ export function ViewPanel() {
         <Btn testId="frame" on={!free} title="Через камеру: то, что пойдёт в экспорт (` или ё)" onClick={() => setSpaceView('frame')}>
           Камера
         </Btn>
-        <Btn testId="free" on={free} title="Со стороны: как всё устроено в пространстве (` или ё). ⌥ + тянуть — вращать вид, ⌥⇧ — двигать, щипок — приблизить, F — показать выделенное" onClick={() => setSpaceView('free')}>
+        <Btn testId="free" on={free} title="Со стороны: как всё устроено в пространстве (` или ё). ⌥ + тянуть — вращать вид, ⌥⇧ — двигать, щипок — приблизить, D — показать выделенное" onClick={() => setSpaceView('free')}>
           Свободный
         </Btn>
       </div>
