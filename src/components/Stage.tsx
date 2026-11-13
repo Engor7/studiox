@@ -10,6 +10,7 @@ import { previewClips } from '../lib/effects'
 import { clearKeySelection, insertKeyOnCurve, writeProp } from '../lib/keys'
 import { buildPath, nearestPathFrame, type PathGeometry } from '../lib/path'
 import { lineDistance } from '../lib/linePath'
+import { LineOverlay } from './stage/LineOverlay'
 import { playback } from '../lib/playback'
 import { ensureFonts } from '../lib/text'
 import { baseSize, boxQuad, outputSize, type ClipBox } from '../lib/project'
@@ -145,6 +146,9 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   /** Правится маска выбранного слоя: уголки размера слоя прячутся, чтобы не спорить с ручками маски */
   const maskOn = useEditor((s) => !!s.maskSel && s.selection[s.selection.length - 1] === s.maskSel.clipId)
   const fxOn = useEditor((s) => !!s.fxEdit && s.selection[s.selection.length - 1] === s.fxEdit.clipId)
+  /** Рисуется новая линия: рамки и инструмент не мешают перу. Правятся точки линии: уголки прячутся, как у маски */
+  const lineDrawing = useEditor((s) => !!s.lineTool)
+  const lineEditing = useEditor((s) => !!s.lineEdit && s.selection[s.selection.length - 1] === s.lineEdit)
   const mainId = useEditor((s) => s.selection[s.selection.length - 1])
   // Слой «Маска» выбрали — сразу правится его маска: размер окна меняется ручками маски, а не масштабом слоя
   useEffect(() => {
@@ -710,6 +714,11 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       return
     }
     const c = s.clips.find((k) => k.id === top.id)
+    // Двойной клик по выделенной линии — правка её точек и ручек
+    if (c?.kind === 'line' && c.id === main && s.selection.length === 1) {
+      useEditor.setState({ lineEdit: c.id, maskSel: null, fxEdit: null })
+      return
+    }
     if (c?.kind === 'text') {
       s.select(c.id)
       requestAnimationFrame(() => {
@@ -809,7 +818,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   const k = stage.w / size.width
   const frames = selection.flatMap((id) => {
     const b = boxes.find((x) => x.id === id)
-    if (!b) return []
+    if (!b || lineDrawing) return []
     return [{ id, quad: boxQuad(b).map(([x, y]) => [x * k, y * k] as [number, number]) }]
   })
   const single = frames.length === 1 && selection.length === 1 ? frames[0] : null
@@ -831,7 +840,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   })()
   const stagePass = { down: onSelectionDown, move: onPointerMove, up: onPointerUp, click: clickTop, dive }
   // Пустая группа и свет рамки не имеют, но собственные оси у них есть.
-  const gizmo = viewInfo && selected && !playing && isVisibleAt(useEditor.getState().clips, selected, renderTime(time, project.fps || 30)) && (selected.tool3d && isObject(selected) || selected.kind === 'light' && free)
+  const gizmo = viewInfo && selected && !playing && !lineDrawing && !lineEditing && isVisibleAt(useEditor.getState().clips, selected, renderTime(time, project.fps || 30)) && (selected.tool3d && isObject(selected) || selected.kind === 'light' && free)
     ? <Gizmo key={`${selected.id}:${free}`} camera={!free} quad={single?.quad} pose={viewInfo.pose} k={k} unit={unit} size={size} toProject={toProject} pass={stagePass} /> : null
 
   return (
@@ -891,7 +900,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
                 onDoubleClick={dive}
                 {...moveHandlers}
               >
-                <title>Тяни — двигать выбранный слой · клик — выбрать верхний под курсором · уголки — размер · ⌘+клик — слой под ним · двойной клик — внутрь папки</title>
+                <title>{`Тяни — двигать выбранный слой · клик — выбрать верхний под курсором · уголки — размер · ⌘+клик — слой под ним · двойной клик — ${selected?.kind === 'line' ? 'править точки линии' : 'внутрь папки'}`}</title>
               </polygon>
             ))}
           </svg>
@@ -899,7 +908,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         {/* Порядок снизу вверх: рамка, инструмент, уголки, опорная точка и путь. */}
         {!free && gizmo}
         {/* Уголки — размер. Со стороны размер не задают: для этого панель и строка свойства */}
-        {single && !free && !maskOn && !fxOn && sizeHandles && (
+        {single && !free && !maskOn && !fxOn && !lineEditing && sizeHandles && (
           <svg className="pointer-events-none absolute inset-0 touch-none overflow-visible" width={stage.w} height={stage.h}>
             {sizeHandles.map(({ x, y, sx, sy }) => (
               <rect
@@ -925,7 +934,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
             ))}
           </svg>
         )}
-        {single && !free && !maskOn && !fxOn && !sizeHandles && selected?.kind !== 'mask' && (
+        {single && !free && !maskOn && !fxOn && !lineEditing && !sizeHandles && selected?.kind !== 'mask' && (
           <svg className="pointer-events-none absolute inset-0 touch-none overflow-visible" width={stage.w} height={stage.h}>
             {single.quad.map(([x, y], i) => (
               <rect
@@ -956,6 +965,8 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         <MaskOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} free={free} />
         {/* Со стороны — стрелки и кольца */}
         {free && gizmo}
+        {/* Перо и правка точек линии — поверх всего: клик по холсту ставит точку, а не выбирает слой */}
+        <LineOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} />
         </div>
         {band && (
           <div
@@ -963,7 +974,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
             style={{ left: Math.min(band.x0, band.x1) * k, top: Math.min(band.y0, band.y1) * k, width: Math.abs(band.x1 - band.x0) * k, height: Math.abs(band.y1 - band.y0) * k }}
           />
         )}
-        {!hasClips && (
+        {!hasClips && !lineDrawing && (
           <button
             type="button"
             onClick={onPickMedia}

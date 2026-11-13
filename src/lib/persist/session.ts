@@ -38,6 +38,8 @@ export function detachProject() {
     fxEdit: null,
     paintEdit: null,
     maskSel: null,
+    lineTool: null,
+    lineEdit: null,
     time: 0,
     loopPlayback: false,
     range: null,

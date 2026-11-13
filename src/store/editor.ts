@@ -84,6 +84,8 @@ export interface FxPreview {
   clipId: string
   values: Record<string, Value>
   data?: Record<string, unknown>
+  /** Поля слоя на время просмотра; его props дополняют свойства слоя (стиль «Градиент» у линии) */
+  patch?: Partial<Clip>
 }
 
 interface EditorState {
@@ -135,6 +137,10 @@ interface EditorState {
   effectRowHeights: Record<string, number>
   /** Маска, которая правится на холсте: только интерфейс. Действует, пока её слой — главный в выделении */
   maskSel: { clipId: string; maskId: string } | null
+  /** Рисование новой линии пером или от руки и слой, который сейчас рисуется: только интерфейс */
+  lineTool: { kind: 'pen' | 'free'; clipId: string | null } | null
+  /** Линия, точки которой правятся на холсте: только интерфейс. Действует, пока она главная в выделении */
+  lineEdit: string | null
   /** Вид на холсте: только редактор, в историю и экспорт не попадает */
   space: SpaceView
   /** Доля разрешения рендера только на холсте */
@@ -262,6 +268,8 @@ export const useEditor = create<EditorState>()(
       inspectorEffect: null,
       effectRowHeights: {},
       maskSel: null,
+      lineTool: null,
+      lineEdit: null,
       space: { mode: 'frame', orbit: { target: [540, 960, 0], dist: 2667, yaw: 0, pitch: 0, zoom: 2667 } },
       previewQuality: 1,
       gizmoSpace: 'local',

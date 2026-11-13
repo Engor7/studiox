@@ -8,6 +8,8 @@ export interface LineParams {
   width: number
   widthStart: number
   widthEnd: number
+  /** Сужение к обоим концам открытой линии: 0 — нет, 1 — от середины */
+  taper?: number
   amp: number
   waveLength: number
   phase: number
@@ -119,7 +121,10 @@ export function lineShape(path: BezierPath, v: LineParams, step: number): LineSh
     return [p[0] - (d[1] / dl) * off, p[1] + (d[0] / dl) * off] as P2
   }
   const width = Math.max(0, v.width) / 2
-  const radius = (u: number) => width * Math.max(0, v.widthStart + (v.widthEnd - v.widthStart) * u)
+  // Сужение к концам — четверть синуса от кончика до доли taper/2 длины: острый кончик и круглое «брюшко», как у мазка кистью
+  const taper = closed ? 0 : Math.min(1, Math.max(0, v.taper ?? 0))
+  const tip = (u: number) => taper > 0 ? Math.sin((Math.PI / 2) * Math.min(1, Math.min(u, 1 - u) / (taper / 2))) : 1
+  const radius = (u: number) => width * Math.max(0, v.widthStart + (v.widthEnd - v.widthStart) * u) * tip(u)
   // Сначала равномерно по исходной длине, потом там, где волна растянула участок, точки чаще
   const n0 = Math.max(2, Math.ceil(L / h) + 1)
   const ss: number[] = []

@@ -8,6 +8,8 @@ import type { PathValue } from '../../lib/types'
 export interface PathOverlayProps {
   value: PathValue
   closed: boolean
+  /** Контур ещё рисуется: клик по холсту ставит точку. По умолчанию — пока не замкнут, как у маски; у линии открытый контур бывает готовым */
+  drawing?: boolean
   /** Точка контура → экранные пиксели холста; null — за камерой */
   toScreen: (x: number, y: number) => P2 | null
   /** Указатель → точка контура */
@@ -54,7 +56,7 @@ function collinear(v: PathValue, i: number) {
 export function PathOverlay(p: PathOverlayProps) {
   const { value, closed, toScreen, color } = p
   const n = pointCount(value)
-  const drawing = !closed
+  const drawing = p.drawing ?? !closed
   const [sel, setSel] = useState<number[]>([])
   const drag = useRef<Drag | null>(null)
   const props = useRef(p)
@@ -77,7 +79,7 @@ export function PathOverlay(p: PathOverlayProps) {
         e.preventDefault()
         e.stopImmediatePropagation()
       }
-      if ((e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Escape') && !q.closed) {
+      if ((e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Escape') && (q.drawing ?? !q.closed)) {
         stop()
         q.onFinish()
       } else if (e.code === 'Delete' || e.code === 'Backspace') {

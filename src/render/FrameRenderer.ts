@@ -996,6 +996,7 @@ export class FrameRenderer {
       width: Math.max(0, numAt(c, 'strokeWidth', t, fps)),
       widthStart: clamp(numAt(c, 'widthStart', t, fps, 1), 0, 1),
       widthEnd: clamp(numAt(c, 'widthEnd', t, fps, 1), 0, 1),
+      taper: clamp(numAt(c, 'widthTaper', t, fps, 0), 0, 1),
       amp: Math.max(0, numAt(c, 'waveAmp', t, fps)),
       waveLength: Math.max(1, numAt(c, 'waveLength', t, fps, 170)),
       phase: phaseAt(c, 'waveSpeed', t, fps, 0, -50, 50),

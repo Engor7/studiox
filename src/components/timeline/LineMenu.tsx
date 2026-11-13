@@ -1,0 +1,96 @@
+/// Стрелка у кнопки «Линия»: перо, от руки и готовые формы. Наведи на форму — миниатюра прорисовывается, как появится линия.
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
+import { ChevronDown, PenTool, Pencil } from 'lucide-react'
+import { addLineForm, startLineTool } from '../../lib/lineDraw'
+import { LINE_FORMS, lineForm, pathD, type LineFormId } from '../../lib/lineShapes'
+import { cx } from '../ui/controls'
+
+const W = 300
+
+export function LineMenuButton() {
+  const [open, setOpen] = useState(false)
+  const anchor = useRef<HTMLButtonElement>(null)
+  return <>
+    <button ref={anchor} type="button" data-line-menu-button="" title="Перо, от руки и готовые формы" aria-label="Способы линии" aria-haspopup="dialog" aria-expanded={open}
+      onClick={() => setOpen(!open)} onMouseDown={(e) => e.preventDefault()}
+      className={cx('flex h-8 w-5 shrink-0 items-center justify-center rounded-md transition hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}>
+      <ChevronDown size={13} />
+    </button>
+    {open && <LineMenu anchor={anchor} onClose={() => setOpen(false)} />}
+  </>
+}
+
+function LineMenu({ anchor, onClose }: { anchor: RefObject<HTMLButtonElement | null>; onClose: () => void }) {
+  const panel = useRef<HTMLDivElement>(null)
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null)
+  useLayoutEffect(() => {
+    const place = () => {
+      const r = anchor.current?.getBoundingClientRect(), h = panel.current?.offsetHeight ?? 0
+      if (!r) return
+      const down = window.innerHeight - r.bottom - 14 >= h
+      setAt({ left: Math.max(8, Math.min(r.right - W, window.innerWidth - W - 8)), top: down ? r.bottom + 6 : Math.max(8, r.top - 6 - h) })
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [anchor])
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      if (!panel.current?.contains(e.target as Node) && !anchor.current?.contains(e.target as Node)) onClose()
+    }
+    const key = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') { e.stopImmediatePropagation(); onClose() }
+    }
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('keydown', key, true)
+    return () => {
+      window.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('keydown', key, true)
+    }
+  }, [anchor, onClose])
+  const run = (fn: () => void) => { onClose(); fn() }
+  const tool = (kind: 'pen' | 'free', Icon: typeof PenTool, name: string, hint: string) =>
+    <button type="button" data-line-tool={kind} title={hint} onClick={() => run(() => startLineTool(kind))}
+      className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-muted ring-1 ring-line transition hover:bg-raised hover:text-fg">
+      <Icon size={16} strokeWidth={1.6} className="shrink-0" />
+      <span className="min-w-0"><span className="block text-[11.5px] font-semibold text-fg">{name}</span><span className="block truncate text-[10px] text-dim">{hint}</span></span>
+    </button>
+  return createPortal(
+    <div ref={panel} data-line-menu="" role="dialog" aria-label="Линия" className="fixed z-[60] rounded-lg bg-panel p-2 shadow-[0_16px_40px_-8px_#000] ring-1 ring-line-strong"
+      style={{ left: at?.left ?? -9999, top: at?.top ?? -9999, width: W }}>
+      <div className="flex gap-1.5">
+        {tool('pen', PenTool, 'Перо', 'Точки и изгибы')}
+        {tool('free', Pencil, 'От руки', 'Веди мышью')}
+      </div>
+      <div className="mt-2.5 mb-1.5 px-0.5 text-[10px] font-semibold tracking-wide text-dim uppercase">Готовые формы</div>
+      <div data-line-forms="" className="grid grid-cols-4 gap-1">
+        {LINE_FORMS.map((f) => <FormTile key={f.id} id={f.id} name={f.name} onClick={() => run(() => addLineForm(f.id))} />)}
+      </div>
+    </div>, document.body,
+  )
+}
+
+/** Миниатюра 64 × 40; форма считается для кадра побольше, чтобы занять её почти целиком (формы вписываются в 72% × 60% кадра) */
+const TW = 64, TH = 40, FW = TW / 0.72 * 0.9, FH = TH / 0.6 * 0.85
+
+/** Миниатюра формы: та же формула, что у слоя, в кадре миниатюры. Наведение — прорисовка по кругу. */
+function FormTile({ id, name, onClick }: { id: LineFormId; name: string; onClick: () => void }) {
+  const stroke = useRef<SVGPathElement>(null)
+  const play = useRef<Animation | null>(null)
+  const d = pathD(lineForm(id, FW, FH), (q) => [q[0] + TW / 2, q[1] + TH / 2])
+  useEffect(() => () => play.current?.cancel(), [])
+  const enter = () => {
+    play.current?.cancel()
+    play.current = stroke.current?.animate([{ strokeDashoffset: 1, offset: 0 }, { strokeDashoffset: 0, offset: 0.72 }, { strokeDashoffset: 0, offset: 1 }], { duration: 1500, iterations: Infinity, easing: 'cubic-bezier(.45,0,.25,1)' }) ?? null
+  }
+  const leave = () => { play.current?.cancel(); play.current = null }
+  return <button type="button" data-line-form={id} title={`${name}: новая линия с прорисовкой`} onClick={onClick} onMouseEnter={enter} onMouseLeave={leave} onFocus={enter} onBlur={leave}
+    className="flex flex-col items-center gap-1 rounded-md bg-bg px-1 pt-1.5 pb-1 text-muted ring-1 ring-line/60 transition hover:text-fg hover:ring-line-strong">
+    <svg viewBox={`-4 -4 ${TW + 8} ${TH + 8}`} className="h-[34px] w-[54px]" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} strokeWidth={1.6} opacity={0.2} />
+      <path ref={stroke} d={d} pathLength={1} strokeDasharray="1 1" strokeWidth={2.6} />
+    </svg>
+    <span className="max-w-full truncate text-[10px]">{name}</span>
+  </button>
+}

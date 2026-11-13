@@ -292,7 +292,7 @@ export function setEffectData(clipId: string, id: string, data: unknown) {
 /** Значение свойства на время просмотра: на холсте видно, в проект и отмену не попадает. */
 export function setFxPreview(p: FxPreview | null) {
   const cur = useEditor.getState().fxPreview
-  if (cur === p || (cur && p && cur.clipId === p.clipId && cur.values === p.values && cur.data === p.data)) return
+  if (cur === p || (cur && p && cur.clipId === p.clipId && cur.values === p.values && cur.data === p.data && cur.patch === p.patch)) return
   useEditor.setState({ fxPreview: p })
 }
 
@@ -301,9 +301,9 @@ export function previewClips(clips: Clip[], p: FxPreview | null): Clip[] {
   if (!p) return clips
   return clips.map((c) => {
     if (c.id !== p.clipId) return c
-    const props = { ...c.props }
+    const props = { ...c.props, ...p.patch?.props }
     for (const [path, v] of Object.entries(p.values)) if (props[path]) props[path] = { v, keys: [] }
     const effects = p.data ? c.effects.map(e => Object.hasOwn(p.data!, e.id) ? { ...e, data: p.data![e.id] } : e) : c.effects
-    return { ...c, props, effects } as Clip
+    return { ...c, ...p.patch, props, effects } as Clip
   })
 }

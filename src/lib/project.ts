@@ -6,6 +6,7 @@ import { frameAt } from './frames'
 import { makeProps } from './props'
 import { isAudioFx } from './audioFx/types'
 import { makeAnim } from './enterExit'
+import { sCurve } from './lineShapes'
 import type { Mat4 } from './transform'
 import {
   DEFAULT_MATTE,
@@ -342,8 +343,7 @@ export function newShapeClip(project: Project, start: number, partial: Partial<S
 
 /** Линия: плавная S-кривая через кадр, в любом формате, и сразу прорисовка за секунду. */
 export function newLineClip(project: Project, start: number, partial: Partial<LineClip> = {}, values: Record<string, Value> = {}): LineClip {
-  const w = project.width, h = project.height, m = Math.min(w, h)
-  const x = w * 0.36, y = m * 0.1, hx = w * 0.3, hy = m * 0.32
+  const m = Math.min(project.width, project.height)
   return {
     ...common,
     id: newId('w'),
@@ -352,7 +352,7 @@ export function newLineClip(project: Project, start: number, partial: Partial<Li
     name: 'Линия',
     start,
     duration: 3,
-    path: { points: [{ p: [-x, y], i: [0, 0], o: [hx, -hy] }, { p: [x, -y], i: [-hx, hy], o: [0, 0] }], closed: false },
+    path: sCurve(project.width, project.height),
     enter: makeAnim('draw', Math.round(project.fps || 30)),
     props: makeProps('line', project, { strokeWidth: Math.max(1, Math.round(m * 0.016)), waveLength: Math.round(m * 0.16), ...values }),
     ...partial,

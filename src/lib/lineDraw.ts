@@ -1,0 +1,127 @@
+/// Новая линия: готовой формой, пером и от руки; правка точек выделенной линии на холсте.
+/// Новая линия ложится в плоскость кадра (Z = 0), её позиция — середина рамки пути. Плейхед остаётся на месте.
+/// Всё рисование пером — один шаг отмены: история держится от первой точки до конца.
+import { notify, useEditor } from '../store/editor'
+import { fromFlat, insertPoint, STRIDE, toFlat, type BezierPath, type P2 } from './bezier'
+import { deleteClips } from './cuts'
+import { holdHistory } from './history'
+import { centered, fitStroke, lineForm, type LineFormId } from './lineShapes'
+import { newLineClip } from './project'
+import { playback } from './playback'
+import { frameStart } from './timecode'
+import type { LayerFrame } from './layerOverlay'
+import type { LineClip, PathValue, Vec3 } from './types'
+
+const st = () => useEditor.getState()
+const lineOf = (id: string | null | undefined) => {
+  const c = id ? st().clips.find((x) => x.id === id) : undefined
+  return c?.kind === 'line' ? c : null
+}
+const startTime = () => frameStart(st().time, st().project.fps || 30)
+
+/** Плоскость рисования новой линии: кадр, (0, 0) — его середина. */
+export function drawFrame(project: { width: number; height: number }): LayerFrame {
+  const w = project.width / 2, h = project.height / 2
+  return { m4: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, w, h, 0, 1], x0: -w, y0: -h, x1: w, y1: h }
+}
+
+/** Линия по пути в плоскости рисования: путь — вокруг своей середины, позиция — туда, где его нарисовали. */
+function placed(path: BezierPath): Partial<LineClip> & { position: Vec3 } {
+  const P = st().project, c = centered(path)
+  return { path: c.path, position: [P.width / 2 + c.center[0], P.height / 2 + c.center[1], 0] }
+}
+
+export function addLineForm(id: LineFormId) {
+  const s = st(), P = s.project
+  s.addClip(newLineClip(P, startTime(), { path: lineForm(id, P.width, P.height) }))
+}
+
+let release: (() => void) | null = null
+
+/** Перо или от руки: выделение снимается, следующая линия ляжет поверх всех слоёв. */
+export function startLineTool(kind: 'pen' | 'free') {
+  endLineTool()
+  if (st().playing) playback.pause()
+  st().select(null)
+  useEditor.setState({ lineTool: { kind, clipId: null }, lineEdit: null, maskSel: null, fxEdit: null, paintEdit: null })
+  notify(kind === 'pen' ? 'Перо: клик — точка, тяни — изгиб, клик по первой точке — замкнуть · Enter — готово' : 'От руки: веди мышью по холсту · Esc — отмена')
+}
+
+/** Новая точка пера в конец. Первая создаёт слой. */
+export function penAppend(x: number, y: number) {
+  const tool = st().lineTool
+  if (!tool) return
+  const c = lineOf(tool.clipId)
+  if (!c) {
+    release ??= holdHistory()
+    const line = newLineClip(st().project, startTime(), { path: { points: [{ p: [x, y], i: [0, 0], o: [0, 0] }], closed: false } })
+    useEditor.setState({ lineTool: { ...tool, clipId: line.id } })
+    st().addClip(line)
+    return
+  }
+  st().updateClip(c.id, { path: { ...c.path, points: [...c.path.points, { p: [x, y], i: [0, 0], o: [0, 0] }] } } as Partial<LineClip>)
+}
+
+/** ⌘Z во время рисования пером: убрать последнюю точку; убрали единственную — слоя нет, перо остаётся. */
+export function penUndo() {
+  const tool = st().lineTool, c = lineOf(tool?.clipId)
+  if (!tool || !c) return
+  if (c.path.points.length > 1) return st().updateClip(c.id, { path: { points: c.path.points.slice(0, -1), closed: false } } as Partial<LineClip>)
+  deleteClips([c.id], false)
+  useEditor.setState({ lineTool: { ...tool, clipId: null } })
+}
+
+/** Закончить рисование: меньше двух точек — линии нет, иначе путь встаёт вокруг своей середины. */
+export function endLineTool() {
+  const tool = st().lineTool
+  if (!tool) return
+  const c = lineOf(tool.clipId)
+  if (c && c.path.points.length < 2) deleteClips([c.id], false)
+  else if (c) {
+    const { path, center } = centered(c.path), v = c.props.position.v as Vec3
+    st().updateClip(c.id, { path, props: { ...c.props, position: { ...c.props.position, v: [v[0] + center[0], v[1] + center[1], v[2]] } } } as Partial<LineClip>)
+  }
+  useEditor.setState({ lineTool: null })
+}
+
+// Рисование пером — один шаг истории. Закончилось как угодно (готово, отмена, другой проект) — шаг закрывается
+useEditor.subscribe((s, prev) => {
+  if (!prev.lineTool || s.lineTool) return
+  release?.()
+  release = null
+})
+
+/** Штрих от руки (точки в плоскости рисования) → линия. tol — допуск сглаживания в тех же единицах. */
+export function addStrokeLine(pts: P2[], tol: number) {
+  const path = fitStroke(pts, tol)
+  if (path.points.length < 2) return null
+  const { position, ...partial } = placed(path)
+  const line = newLineClip(st().project, startTime(), partial, { position })
+  useEditor.setState({ lineTool: null })
+  st().addClip(line)
+  return line.id
+}
+
+// ---------- Правка точек выделенной линии ----------
+
+export function setLinePath(id: string, v: PathValue, closed?: boolean) {
+  const c = lineOf(id)
+  if (c) st().updateClip(id, { path: fromFlat(v, closed ?? c.path.closed) } as Partial<LineClip>)
+}
+
+export function insertLinePoint(id: string, s: number, u: number) {
+  const c = lineOf(id)
+  if (c) setLinePath(id, insertPoint(toFlat(c.path), s, u))
+}
+
+/** Убрать точки. Осталось меньше min — убрать линию, как пустой контур в редакторах графики; пока рисуешь пером, хватает одной. */
+export function removeLinePoints(id: string, indices: number[], min = 2) {
+  const c = lineOf(id)
+  if (!c) return
+  const flat = toFlat(c.path), keep = c.path.points.map((_, i) => i).filter((i) => !indices.includes(i))
+  if (keep.length < min) {
+    useEditor.setState({ lineEdit: null })
+    return deleteClips([id], false)
+  }
+  setLinePath(id, keep.flatMap((i) => flat.slice(i * STRIDE, i * STRIDE + STRIDE)), c.path.closed && keep.length > 2)
+}
