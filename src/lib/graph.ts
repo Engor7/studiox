@@ -167,7 +167,7 @@ function curveExtent(curve: GraphCurve, mode: GraphMode, fps: number): [number, 
       const e = a.ease
       const curved = isCurved(a, b)
       if (e.kind === 'hold' || (e.kind === 'linear' && !curved)) continue
-      const n = e.kind === 'fn' ? 64 : 24
+      const n = e.kind === 'finish' ? 240 : e.kind === 'fn' ? 64 : 24
       for (let j = 1; j < n; j++) {
         const q = j / n
         const f = a.f + q * (b.f - a.f)
@@ -186,7 +186,7 @@ function curveExtent(curve: GraphCurve, mode: GraphMode, fps: number): [number, 
       const b = keys[i + 1]
       if (b.f < wa || a.f > wb || a.ease.kind === 'hold') continue
       const avg = delta(a, b) / ((b.f - a.f) / fps)
-      const n = a.ease.kind === 'linear' ? 1 : a.ease.kind === 'fn' ? 96 : 24
+      const n = a.ease.kind === 'linear' ? 1 : a.ease.kind === 'finish' ? 240 : a.ease.kind === 'fn' ? 96 : 24
       for (let j = 0; j <= n; j++) {
         const q = j / n
         add(avg * Math.max(-SLOPE_FIT, Math.min(SLOPE_FIT, easeSlope(a.ease, q))))

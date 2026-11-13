@@ -34,6 +34,7 @@ const SUITE = [
   'v2-r1-handles-seeds',
   'v2-e3a-film-vignette',
   'v2-k1-ease-params',
+  'v2-k1-flexible-finish',
 ]
 
 const args = process.argv.slice(2)

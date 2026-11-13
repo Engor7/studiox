@@ -20,7 +20,8 @@ import {
   withProp,
 } from './anim'
 import { applyEase, deltaOf, easeSegments, retypeKeys, type KeyType } from './curves'
-import { keyShape, sameEase, type KeyShape } from './ease'
+import { easeBase, keyShape, sameEase, sameFinish, withEaseFinish, type KeyShape } from './ease'
+import { EASE_FINISH_DEFAULTS } from './easeFinish'
 import { hasSound, newId } from './project'
 import { ancestors, effectiveLocked } from './tree'
 import { matchingSelectedKeys } from './selection'
@@ -28,7 +29,7 @@ import { clipDefs, hotkeyPaths, linkedFxShape, propDef } from './props'
 import { effectDef } from '../render/effects'
 import { newVignettePath } from '../render/effects/vignette'
 import { playback } from './playback'
-import type { Asset, Clip, Ease, Key, Prop, Value, Vec3 } from './types'
+import type { Asset, Clip, Ease, EaseFinish, Key, Prop, Value, Vec3 } from './types'
 
 const st = () => useEditor.getState()
 const fps = () => st().project.fps || 30
@@ -233,8 +234,38 @@ export const applyEaseToKeys = (ease: Ease) => editCurves((keys, ids) => applyEa
 /** Настройки точных функций: собственные стороны и подотрезки каждого ключа сохраняются. */
 export const patchEaseParams = (patch: { amount?: number; count?: number }) => editCurves((keys, ids) => {
   const segs = new Set(easeSegments(keys, ids))
-  return keys.map((k, i) => segs.has(i) && k.ease.kind === 'fn' && /Back|Elastic|Bounce/.test(k.ease.fn) ? { ...k, ease: { ...k.ease, ...patch } } : k)
+  return keys.map((k, i) => {
+    const base = easeBase(k.ease)
+    if (!segs.has(i) || base.kind !== 'fn' || !/Back|Elastic|Bounce/.test(base.fn)) return k
+    const changed = { ...base, ...patch }
+    return { ...k, ease: k.ease.kind === 'finish' ? { ...k.ease, base: changed } : changed }
+  })
 })
+
+/** Завершение независимо от плавности: у каждого выделенного отрезка своя исходная кривая. */
+export const patchEaseFinish = (patch: Partial<EaseFinish>) => editCurves((keys, ids) => {
+  const segs = new Set(easeSegments(keys, ids))
+  return keys.map((k, i) => {
+    if (!segs.has(i)) return k
+    const old = k.ease.kind === 'finish' ? k.ease.finish : null
+    const defaults = EASE_FINISH_DEFAULTS[patch.kind ?? old?.kind ?? 'none']
+    const f = { ...defaults, ...(old?.kind !== 'none' ? old : null), ...patch }
+    return { ...k, ease: withEaseFinish(k.ease, f) }
+  })
+})
+
+export function selectedEaseFinish(clips: Clip[], ids: ReadonlySet<string>): EaseFinish | null {
+  let found: EaseFinish | null = null
+  for (const c of clips) {
+    if (effectiveLocked(clips, c)) continue
+    for (const p of Object.values(c.props)) for (const i of easeSegments(p.keys, ids)) {
+      const e = p.keys[i].ease, f = e.kind === 'finish' ? e.finish : EASE_FINISH_DEFAULTS.none
+      if (found && !sameFinish(found, f)) return null
+      found = f
+    }
+  }
+  return found
+}
 
 /** Общая кривая отрезков, к которым относится выделение; разные или отрезков нет — null. */
 export function selectedEase(clips: Clip[], ids: ReadonlySet<string>): Ease | null {

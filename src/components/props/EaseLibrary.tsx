@@ -3,17 +3,17 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Plus, Spline, X } from 'lucide-react'
 import { notify, useEditor } from '../../store/editor'
 import type { KeyType } from '../../lib/curves'
-import { EASE_FAMILIES, EASE_SIDES, EASY_EASE, FAMILY_TITLE, THUMB_OVER, easeName, easeParams, easePath, evalEase, familyEase, sameEase, type KeyShape } from '../../lib/ease'
-import { applyEaseToKeys, deleteEasePreset, patchEaseParams, saveEasePreset, selectedEase, selectedShape, setKeyType, visibleSelection } from '../../lib/keys'
-import type { Ease } from '../../lib/types'
-import { FieldRow, Section, cx } from '../ui/controls'
+import { EASE_FAMILIES, EASE_SIDES, EASY_EASE, FAMILY_TITLE, THUMB_OVER, easeBase, easeName, easeParams, easePath, evalEase, familyEase, keyShape, replaceEaseBase, sameEase, type KeyShape } from '../../lib/ease'
+import { applyEaseToKeys, deleteEasePreset, patchEaseFinish, patchEaseParams, saveEasePreset, selectedEase, selectedEaseFinish, selectedShape, setKeyType, visibleSelection } from '../../lib/keys'
+import type { Ease, EaseFinish } from '../../lib/types'
+import { FieldRow, Section, Segmented, cx } from '../ui/controls'
 import { NumberField } from './PropControls'
 
 const THUMB_W = 64
 const THUMB_H = 26
 
 function curveOver(ease: Ease | null) {
-  if (ease?.kind !== 'fn' || (ease.amount === undefined && ease.count === undefined)) return THUMB_OVER
+  if (!ease || (ease.kind !== 'finish' && (ease.kind !== 'fn' || (ease.amount === undefined && ease.count === undefined)))) return THUMB_OVER
   return Math.max(THUMB_OVER, ...Array.from({ length: 241 }, (_, i) => { const v = evalEase(ease, i / 240); return Math.max(-v, v - 1) }))
 }
 
@@ -118,22 +118,47 @@ function Preview({ ease, running }: { ease: Ease | null; running: boolean }) {
 }
 
 function Parameters({ ease }: { ease: Ease }) {
-  const p = easeParams(ease)
+  const p = easeParams(easeBase(ease))
   if (!p) return null
-  const values = Array.from({ length: 241 }, (_, i) => evalEase(ease, i / 240))
-  const lo = Math.min(-0.05, ...values), hi = Math.max(1.05, ...values)
-  const y = (v: number) => 58 - (v - lo) / (hi - lo) * 54
-  const path = values.map((v, i) => `${i ? 'L' : 'M'}${24 + i / 240 * 220},${y(v)}`).join('')
   return <div data-ease-params={p.family} className="rounded-md bg-bg/50 px-2 py-1.5 ring-1 ring-line">
+    <div className="mb-1 text-[10px] text-muted">Исходная кривая · {p.family}</div>
     <div className="flex gap-3">
       <div data-ease-amount className="min-w-0 flex-1"><FieldRow label={p.family === 'Back' ? 'Перелёт' : p.family === 'Elastic' ? 'Размах' : 'Высота'}><NumberField value={p.amount} min={0} max={1} step={0.01} mul={100} digits={1} unit="%" onChange={amount => patchEaseParams({ amount })} /></FieldRow></div>
       {p.family !== 'Back' && <div data-ease-count className="min-w-0 flex-1"><FieldRow label={p.family === 'Elastic' ? 'Колебания' : 'Отскоки'}><NumberField value={p.count} min={1} max={p.family === 'Elastic' ? 10 : 8} step={p.family === 'Elastic' ? 0.1 : 1} digits={p.family === 'Elastic' ? 2 : 0} onChange={count => patchEaseParams({ count: p.family === 'Bounce' ? Math.round(count) : count })} /></FieldRow></div>}
     </div>
-    <svg data-ease-progress viewBox="0 0 248 62" className="mt-1 block w-full" aria-label="График настроенной кривой">
+  </div>
+}
+
+function ProgressGraph({ ease }: { ease: Ease }) {
+  const values = Array.from({ length: 241 }, (_, i) => evalEase(ease, i / 240))
+  const lo = Math.min(-0.05, ...values), hi = Math.max(1.05, ...values)
+  const y = (v: number) => 58 - (v - lo) / (hi - lo) * 54
+  const path = values.map((v, i) => `${i ? 'L' : 'M'}${24 + i / 240 * 220},${y(v)}`).join('')
+  const basePath = ease.kind === 'finish' ? values.map((_, i) => `${i ? 'L' : 'M'}${24 + i / 240 * 220},${y(evalEase(ease.base, i / 240))}`).join('') : null
+  return <svg data-ease-progress viewBox="0 0 248 62" className="mt-2 block w-full" aria-label="График настроенной кривой">
       <path d={`M24 ${y(0)}H246M24 ${y(1)}H246`} stroke="currentColor" strokeOpacity="0.16" fill="none" />
       <text x="0" y={y(1) + 3} fontSize="8" className="fill-muted">Цель</text>
+      {basePath && <path data-ease-base-curve d={basePath} stroke="currentColor" strokeOpacity="0.3" strokeDasharray="2 2" fill="none" />}
       <path data-ease-curve d={path} stroke="currentColor" strokeWidth="1.5" fill="none" className="text-accent" strokeLinejoin="round" />
     </svg>
+}
+
+function Finish({ ease, finish }: { ease: Ease | null; finish: EaseFinish | null }) {
+  const kind = finish?.kind ?? 'mixed'
+  return <div data-ease-finish className="rounded-md bg-bg/50 px-2 py-2 ring-1 ring-line">
+    <div className="mb-2 text-[11px] font-medium text-muted">Завершение</div>
+    <Segmented value={kind} options={[{ value: 'none', label: 'Без' }, { value: 'overshoot', label: 'Перелёт' }, { value: 'spring', label: 'Пружина' }, { value: 'bounce', label: 'Отскок' }]} onChange={kind => patchEaseFinish({ kind: kind as EaseFinish['kind'] })} />
+    {finish && kind !== 'none' && <div className="mt-2">
+      <div className="flex gap-3">
+        <div data-ease-finish-amount className="min-w-0 flex-1"><FieldRow label={kind === 'overshoot' ? 'Перелёт' : kind === 'spring' ? 'Размах' : 'Высота'}><NumberField value={finish.amount} min={0} max={1} step={0.01} mul={100} digits={1} unit="%" onChange={amount => patchEaseFinish({ amount })} /></FieldRow></div>
+        {kind !== 'overshoot' && <div data-ease-finish-count className="min-w-0 flex-1"><FieldRow label={kind === 'spring' ? 'Колебания' : 'Отскоки'}><NumberField value={finish.count} min={1} max={kind === 'spring' ? 10 : 8} step={kind === 'spring' ? 0.1 : 1} digits={kind === 'spring' ? 1 : 0} onChange={count => patchEaseFinish({ count: kind === 'bounce' ? Math.round(count) : count })} /></FieldRow></div>}
+      </div>
+      <div className="flex gap-3">
+        <div data-ease-finish-span className="min-w-0 flex-1"><FieldRow label="Длина" title="Часть отрезка перед следующим ключом, отведённая на завершение"><NumberField value={finish.span} min={0.05} max={0.8} step={0.01} mul={100} digits={0} unit="%" onChange={span => patchEaseFinish({ span })} /></FieldRow></div>
+        {kind !== 'overshoot' && <div data-ease-finish-damping className="min-w-0 flex-1"><FieldRow label="Затухание"><NumberField value={finish.damping} min={0} max={1} step={0.01} mul={100} digits={0} unit="%" onChange={damping => patchEaseFinish({ damping })} /></FieldRow></div>}
+      </div>
+    </div>}
+    {ease && <ProgressGraph ease={ease} />}
   </div>
 }
 
@@ -145,10 +170,12 @@ function Library() {
   const [naming, setNaming] = useState<string | null>(null)
   const ids = visibleSelection(clips, keySelection)
   const current = selectedEase(clips, ids)
-  const shape = selectedShape(clips, ids)
+  const base = current && easeBase(current)
+  const finish = selectedEaseFinish(clips, ids)
+  const shape = current?.kind === 'finish' ? keyShape(current.base, undefined, true) : selectedShape(clips, ids)
   const apply = (e: Ease) => applyEaseToKeys(e)
   const type = (t: KeyType) => setKeyType(t)
-  const savable = !!current && !sameEase(current, EASY_EASE) && (current.kind === 'bezier' || (current.kind === 'fn' && !sameEase(current, { kind: 'fn', fn: current.fn }))) && !presets.some((p) => sameEase(p.ease, current))
+  const savable = !!current && !sameEase(current, EASY_EASE) && (current.kind === 'finish' || current.kind === 'bezier' || (current.kind === 'fn' && !sameEase(current, { kind: 'fn', fn: current.fn }))) && !presets.some((p) => sameEase(p.ease, current))
   const commitName = () => {
     if (!current || naming === null) return
     saveEasePreset(naming.trim() || `Кривая ${presets.length + 1}`, current)
@@ -179,7 +206,7 @@ function Library() {
           Easy Out
         </TypeBtn>
       </div>
-      <Preview ease={hover ?? current} running={!!hover} />
+      <Preview ease={hover && current ? replaceEaseBase(current, hover) : hover ?? current} running={!!hover} />
       <div className="grid grid-cols-[42px_1fr_1fr_1fr] items-center gap-x-1 gap-y-[3px]">
         <span />
         {EASE_SIDES.map((s) => (
@@ -199,7 +226,7 @@ function Library() {
                   key={side}
                   name={e.fn}
                   ease={e}
-                  active={current?.kind === 'fn' && current.fn === e.fn}
+                  active={base?.kind === 'fn' && base.fn === e.fn}
                   title={`${easeName(e)} — ${title}, ${FAMILY_TITLE[family]}`}
                   onHover={setHover}
                   onClick={() => apply(e)}
@@ -210,6 +237,7 @@ function Library() {
         ))}
       </div>
       {current && <Parameters ease={current} />}
+      <Finish ease={current} finish={finish} />
       <div className="flex items-center justify-between pt-1">
         <span className="text-[11px] text-muted">Мои кривые</span>
         {naming === null ? (
@@ -217,7 +245,7 @@ function Library() {
             type="button"
             disabled={!savable}
             data-save-ease=""
-            title={savable ? 'Сохранить кривую выделенных ключей' : 'Выдели ключи со своей кривой: её форма правится в редакторе кривых'}
+            title={savable ? 'Сохранить кривую выделенных ключей' : 'Выдели ключи, настрой свою кривую или добавь завершение'}
             className="flex items-center gap-1 rounded px-1 py-0.5 text-[11px] text-muted transition-colors enabled:hover:text-fg disabled:opacity-35"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setNaming('')}
@@ -259,7 +287,7 @@ function Library() {
           ))}
         </div>
       ) : (
-        <p className="text-[10.5px] leading-snug text-dim">Настрой кривую в редакторе (⇧F3) и сохрани: она появится здесь.</p>
+        <p className="text-[10.5px] leading-snug text-dim">Настрой плавность и завершение, затем сохрани свою кривую.</p>
       )}
     </div>
   )

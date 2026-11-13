@@ -1,12 +1,14 @@
 /// Easing: доля времени отрезка между ключами → доля значения. Все функции точные, без аппроксимации.
 /// Форма значка ключа показывает тип его сторон, поэтому считается здесь же.
-import type { Ease, EaseFn } from './types'
+import type { Ease, EaseFn, EaseFinish } from './types'
+import { makeFinish } from './easeFinish'
 
 export const LINEAR: Ease = { kind: 'linear' }
 export const HOLD: Ease = { kind: 'hold' }
 
 export type BezierEase = Extract<Ease, { kind: 'bezier' }>
 export type FnEase = Extract<Ease, { kind: 'fn' }>
+export type FinishedEase = Extract<Ease, { kind: 'finish' }>
 export interface Handles {
   x1: number
   y1: number
@@ -203,10 +205,29 @@ function fnAt(e: FnEase, p: number) {
   return Math.abs(d) < 1e-9 ? p : (f(a + (b - a) * p) - fa) / d
 }
 
+export const easeBase = (e: Ease): Ease => e.kind === 'finish' ? e.base : e
+
+/** Смена плавности сохраняет отдельное завершение; сохранённая полная кривая применяется целиком. */
+export const replaceEaseBase = (old: Ease, base: Ease): Ease => old.kind === 'finish' && base.kind !== 'finish' ? { kind: 'finish', base, finish: old.finish } : base
+
+export function withEaseFinish(e: Ease, finish: EaseFinish): Ease {
+  if (finish.kind === 'none' && (e.kind !== 'finish' || (e.a === undefined && e.b === undefined))) return easeBase(e)
+  return e.kind === 'finish' ? { ...e, finish } : { kind: 'finish', base: e, finish }
+}
+
+const finishes = new WeakMap<FinishedEase, (p: number) => number>()
+function finishAt(e: FinishedEase, p: number) {
+  let f = finishes.get(e)
+  if (!f) { f = makeFinish(q => evalEase(e.base, q), e.finish, q => easeSlope(e.base, q)); finishes.set(e, f) }
+  if (e.a === undefined && e.b === undefined) return f(p)
+  const a = e.a ?? 0, b = e.b ?? 1, fa = f(a), delta = f(b) - fa
+  return Math.abs(delta) < 1e-9 ? p : (f(a + (b - a) * p) - fa) / delta
+}
+
 /** Доля значения для доли времени p (0..1). */
 export function evalEase(e: Ease, p: number): number {
   if (p <= 0) return 0
-  if (p >= 1) return e.kind === 'hold' ? 0 : 1
+  if (p >= 1) return e.kind === 'hold' ? 0 : e.kind === 'finish' && (e.finish.kind === 'none' || e.finish.amount <= 0) && e.a === undefined && e.b === undefined ? evalEase(e.base, 1) : 1
   switch (e.kind) {
     case 'linear':
       return p
@@ -216,6 +237,8 @@ export function evalEase(e: Ease, p: number): number {
       return cubicBezier(e.x1, e.y1, e.x2, e.y2, p)
     case 'fn':
       return fnAt(e, p)
+    case 'finish':
+      return finishAt(e, p)
   }
 }
 
@@ -232,11 +255,13 @@ export function easeSlope(e: Ease, p: number): number {
       const s = solveS(e.x1, e.x2, p)
       return dBez(e.y1, e.y2, s) / Math.max(dBez(e.x1, e.x2, s), 1e-4)
     }
+    case 'finish':
     case 'fn': {
       const h = 1e-3
       const a = Math.max(0, p - h)
       const b = Math.min(1, p + h)
-      return (fnAt(e, b) - fnAt(e, a)) / (b - a)
+      const at = e.kind === 'fn' ? (q: number) => fnAt(e, q) : (q: number) => finishAt(e, q)
+      return (at(b) - at(a)) / (b - a)
     }
   }
 }
@@ -246,19 +271,19 @@ export function easeSlope(e: Ease, p: number): number {
 const fits = new Map<string, Handles>()
 
 /** Ближайшая кривая Безье к точной функции. Чтобы показать на ней ручки и перейти к правке мышью. */
-export function fitBezier(e: FnEase): Handles {
-  const id = `${e.fn}:${e.a ?? 0}:${e.b ?? 1}:${e.amount ?? ''}:${e.count ?? ''}`
+export function fitBezier(e: FnEase | FinishedEase): Handles {
+  const id = JSON.stringify(e)
   const known = fits.get(id)
   if (known) return known
   const N = 24
   const xs = Array.from({ length: N }, (_, i) => (i + 0.5) / N)
-  const target = xs.map((p) => fnAt(e, p))
+  const target = xs.map((p) => evalEase(e, p))
   const err = (h: number[]) => {
     let s = 0
     for (let i = 0; i < N; i++) s += (cubicBezier(h[0], h[1], h[2], h[3], xs[i]) - target[i]) ** 2
     return s
   }
-  const h = [1 / 3, fnAt(e, 1 / 3), 2 / 3, fnAt(e, 2 / 3)]
+  const h = [1 / 3, evalEase(e, 1 / 3), 2 / 3, evalEase(e, 2 / 3)]
   let best = err(h)
   for (const step of [0.2, 0.1, 0.05, 0.02, 0.01, 0.005]) {
     for (let round = 0, better = true; better && round < 8; round++) {
@@ -285,6 +310,7 @@ export function fitBezier(e: FnEase): Handles {
 
 /** Ручки отрезка, какого бы типа он ни был. */
 export function asHandles(e: Ease): Handles {
+  if (e.kind === 'finish') return asHandles(e.base)
   if (e.kind === 'bezier') return e
   if (e.kind === 'fn') return fitBezier(e)
   return STRAIGHT
@@ -296,7 +322,7 @@ export function asHandles(e: Ease): Handles {
  */
 export function splitEase(e: Ease, p: number): { left: Ease; right: Ease } {
   if (e.kind === 'linear' || e.kind === 'hold') return { left: e, right: e }
-  if (e.kind === 'fn') {
+  if (e.kind === 'fn' || e.kind === 'finish') {
     const a = e.a ?? 0
     const b = e.b ?? 1
     const m = a + (b - a) * p
@@ -326,6 +352,12 @@ export function splitEase(e: Ease, p: number): { left: Ease; right: Ease } {
  */
 export function joinEase(a: Ease, b: Ease): Ease {
   if (a.kind === 'hold') return a
+  if (a.kind === 'finish') {
+    if (b.kind !== 'finish' || !sameEase(a.base, b.base) || !sameFinish(a.finish, b.finish) || Math.abs((a.b ?? 1) - (b.a ?? 0)) > 1e-9) return a
+    const { a: _, b: __, ...whole } = a
+    const from = a.a ?? 0, to = b.b ?? 1
+    return from < 1e-9 && to > 1 - 1e-9 ? whole : { ...whole, a: from, b: to }
+  }
   if (a.kind === 'fn') {
     if (b.kind !== 'fn' || b.fn !== a.fn || !sameParams(a, b) || Math.abs((a.b ?? 1) - (b.a ?? 0)) > 1e-9) return a
     const from = a.a ?? 0
@@ -343,16 +375,19 @@ export function joinEase(a: Ease, b: Ease): Ease {
 
 const eq = (a: number | undefined, b: number | undefined) => Math.abs((a ?? 0) - (b ?? 0)) < 1e-6
 
+export const sameFinish = (a: EaseFinish, b: EaseFinish) => a.kind === b.kind && (a.kind === 'none' || a.amount === b.amount && a.count === b.count && a.span === b.span && a.damping === b.damping)
+
 function sameParams(a: FnEase, b: FnEase) {
   const pa = easeParams(a), pb = easeParams(b)
   return pa && pb ? pa.amount === pb.amount && (pa.family === 'Back' || pa.count === pb.count) : a.amount === b.amount && a.count === b.count
 }
 
 /** Одна и та же кривая. Флаг связанных ручек не считается: он про ключ, а не про форму. */
-export function sameEase(a: Ease, b: Ease) {
+export function sameEase(a: Ease, b: Ease): boolean {
   if (a.kind !== b.kind) return false
   if (a.kind === 'bezier' && b.kind === 'bezier') return eq(a.x1, b.x1) && eq(a.y1, b.y1) && eq(a.x2, b.x2) && eq(a.y2, b.y2)
   if (a.kind === 'fn' && b.kind === 'fn') return a.fn === b.fn && sameParams(a, b) && eq(a.a ?? 0, b.a ?? 0) && eq(a.b ?? 1, b.b ?? 1)
+  if (a.kind === 'finish' && b.kind === 'finish') return sameEase(a.base, b.base) && sameFinish(a.finish, b.finish) && eq(a.a ?? 0, b.a ?? 0) && eq(a.b ?? 1, b.b ?? 1)
   return true
 }
 
@@ -362,8 +397,8 @@ export type KeyShape = 'diamond' | 'hourglass' | 'square'
 
 const STRAIGHT_EPS = 1e-4
 /** Сторона ключа прямая: на ней нет кривой. Точная функция — всегда кривая. */
-export const isStraightOut = (e: Ease) => (e.kind === 'fn' ? false : e.kind === 'bezier' ? Math.abs(e.y1 - e.x1) < STRAIGHT_EPS : true)
-export const isStraightIn = (e: Ease) => (e.kind === 'fn' ? false : e.kind === 'bezier' ? Math.abs(e.y2 - e.x2) < STRAIGHT_EPS : true)
+export const isStraightOut = (e: Ease) => (e.kind === 'fn' || e.kind === 'finish' ? false : e.kind === 'bezier' ? Math.abs(e.y1 - e.x1) < STRAIGHT_EPS : true)
+export const isStraightIn = (e: Ease) => (e.kind === 'fn' || e.kind === 'finish' ? false : e.kind === 'bezier' ? Math.abs(e.y2 - e.x2) < STRAIGHT_EPS : true)
 
 /**
  * Форма значка показывает тип интерполяции. Часы — на любой из сторон ключа есть кривая:
@@ -402,7 +437,11 @@ export const FAMILY_TITLE: Record<EaseFamily, string> = {
 export const familyEase = (family: EaseFamily, side: EaseSide): FnEase => ({ kind: 'fn', fn: `${side}${family}` as EaseFn })
 
 /** Название кривой для людей. */
-export function easeName(e: Ease) {
+export function easeName(e: Ease): string {
+  if (e.kind === 'finish') {
+    const f = e.finish, title = { none: 'Без завершения', overshoot: 'Перелёт', spring: 'Пружина', bounce: 'Отскок' }[f.kind]
+    return `${easeName(e.base)} · ${title}${f.kind === 'none' ? '' : ` ${Number((f.amount * 100).toFixed(2))}%`}${e.a !== undefined || e.b !== undefined ? ' (часть)' : ''}`
+  }
   if (e.kind === 'linear') return 'Линейная'
   if (e.kind === 'hold') return 'Удержание'
   if (e.kind === 'bezier') return sameEase(e, EASY_EASE) ? 'Easy Ease' : 'Своя кривая'

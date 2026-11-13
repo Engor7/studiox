@@ -1,7 +1,7 @@
 /// Правка кривых: чистые функции над ключами одного свойства. Тип ключа меняет его ручки (стороны слева и справа),
 /// пресет кривой — целые отрезки. Ручка входа ключа лежит в кривой прошлого отрезка, ручка выхода — в его собственной.
 import { segmentLength } from './anim'
-import { EASY_EASE, HOLD, LINEAR, STRAIGHT, asHandles, isStraightIn, isStraightOut, type BezierEase, type Handles } from './ease'
+import { EASY_EASE, HOLD, LINEAR, STRAIGHT, asHandles, easeBase, replaceEaseBase, isStraightIn, isStraightOut, type BezierEase, type Handles } from './ease'
 import { propDef, vecAxes } from './props'
 import type { Clip, Ease, Key } from './types'
 
@@ -28,7 +28,7 @@ export function deltaOf(c: Clip, path: string): Delta {
 }
 
 const bezier = (h: Handles, smooth?: boolean): BezierEase => ({ kind: 'bezier', x1: h.x1, y1: h.y1, x2: h.x2, y2: h.y2, smooth })
-const smoothFlag = (e: Ease) => (e.kind === 'bezier' ? e.smooth : undefined)
+const smoothFlag = (e: Ease): boolean | undefined => e.kind === 'finish' ? smoothFlag(e.base) : e.kind === 'bezier' ? e.smooth : undefined
 
 /** Обе стороны отрезка прямые — это обычная линейная. */
 const simplify = (e: BezierEase): Ease => (!e.smooth && isStraightOut(e) && isStraightIn(e) ? LINEAR : e)
@@ -80,7 +80,7 @@ function autoSpeed(keys: Key[], i: number, delta: Delta) {
 
 /** Сменить тип выделенных ключей: меняются их ручки с обеих сторон (Hold — только выход, как в AE). */
 export function retypeKeys(keys: Key[], sel: ReadonlySet<string>, type: KeyType, delta: Delta): Key[] {
-  const out = keys.map((k) => ({ ...k }))
+  const out = keys.map((k) => ({ ...k, ease: easeBase(k.ease) }))
   for (let i = 0; i < keys.length; i++) {
     if (!sel.has(keys[i].id)) continue
     const k = out[i]
@@ -113,7 +113,7 @@ export function retypeKeys(keys: Key[], sel: ReadonlySet<string>, type: KeyType,
       }
     }
   }
-  return out
+  return out.map((k, i) => ({ ...k, ease: k.ease === easeBase(keys[i].ease) ? keys[i].ease : replaceEaseBase(keys[i].ease, k.ease) }))
 }
 
 /**
@@ -135,31 +135,32 @@ export function easeSegments(keys: Key[], sel: ReadonlySet<string>): number[] {
 
 export function applyEase(keys: Key[], sel: ReadonlySet<string>, ease: Ease): Key[] {
   const segs = new Set(easeSegments(keys, sel))
-  return segs.size ? keys.map((k, i) => (segs.has(i) ? { ...k, ease } : k)) : keys
+  return segs.size ? keys.map((k, i) => (segs.has(i) ? { ...k, ease: replaceEaseBase(k.ease, ease) } : k)) : keys
 }
 
 /** Ручки ключа связаны: правка одной меняет другую через скорость. */
-export const isSmooth = (k: Key) => k.ease.kind === 'bezier' && !!k.ease.smooth
+export const isSmooth = (k: Key): boolean => smoothFlag(k.ease) === true
 
 /** Скорость на другой стороне ключа i делается равной скорости на стороне side. */
 function linkOther(keys: Key[], i: number, side: HandleSide, delta: Delta) {
   const k = keys[i]
   const a = keys[i - 1]
   const b = keys[i + 1]
-  if (!a || !b || k.ease.kind !== 'bezier' || a.ease.kind === 'hold' || a.ease.kind === 'fn') return
+  const outEase = easeBase(k.ease), inEase = a && easeBase(a.ease)
+  if (!a || !b || outEase.kind !== 'bezier' || inEase?.kind === 'hold' || inEase?.kind === 'fn') return
   const di = delta(a, k)
   const dOut = delta(k, b)
   if (!di || !dOut) return
   const ti = k.f - a.f
   const to = b.f - k.f
   const hi = asHandles(a.ease)
-  const ho = k.ease
+  const ho = outEase
   if (side === 'out') {
     const w = (ho.y1 / ho.x1) * (dOut / to)
-    keys[i - 1] = { ...a, ease: bezier({ ...hi, y2: 1 - (w * (1 - hi.x2) * ti) / di }, smoothFlag(a.ease)) }
+    keys[i - 1] = { ...a, ease: replaceEaseBase(a.ease, bezier({ ...hi, y2: 1 - (w * (1 - hi.x2) * ti) / di }, smoothFlag(a.ease))) }
   } else {
     const w = ((1 - hi.y2) / (1 - hi.x2)) * (di / ti)
-    keys[i] = { ...k, ease: { ...ho, y1: (w * ho.x1 * to) / dOut } }
+    keys[i] = { ...k, ease: replaceEaseBase(k.ease, { ...ho, y1: (w * ho.x1 * to) / dOut }) }
   }
 }
 
@@ -173,7 +174,7 @@ export function moveHandle(keys: Key[], i: number, side: HandleSide, x: number, 
     side === 'out'
       ? { ...h, x1: Math.min(1, Math.max(MIN_INFLUENCE, x)), y1: y }
       : { ...h, x2: Math.min(1 - MIN_INFLUENCE, Math.max(0, x)), y2: y }
-  out[at] = { ...seg, ease: bezier(next, smoothFlag(seg.ease)) }
+  out[at] = { ...seg, ease: replaceEaseBase(seg.ease, bezier(next, smoothFlag(seg.ease))) }
   if (isSmooth(out[i])) linkOther(out, i, side, delta)
   return out
 }
@@ -183,7 +184,7 @@ export function toggleSmooth(keys: Key[], i: number, side: HandleSide, delta: De
   const out = [...keys]
   const k = keys[i]
   const on = isSmooth(k)
-  out[i] = { ...k, ease: bezier(asHandles(k.ease), !on) }
+  out[i] = { ...k, ease: replaceEaseBase(k.ease, bezier(asHandles(k.ease), !on)) }
   if (!on) linkOther(out, i, side, delta)
   return out
 }

@@ -148,7 +148,16 @@ export type EaseFn =
   | 'inElastic' | 'outElastic' | 'inOutElastic'
   | 'inBounce' | 'outBounce' | 'inOutBounce'
 
-/** Как значение идёт от этого ключа к следующему. Форма значка: linear — ромб, bezier/fn — часы, hold — квадрат. */
+/** Завершение независимо от исходной плавности отрезка. */
+export interface EaseFinish {
+  kind: 'none' | 'overshoot' | 'spring' | 'bounce'
+  amount: number
+  count: number
+  span: number
+  damping: number
+}
+
+/** Как значение идёт от этого ключа к следующему. Форма значка: linear — ромб, кривые — часы, hold — квадрат. */
 export type Ease =
   | { kind: 'linear' }
   | { kind: 'hold' }
@@ -156,6 +165,8 @@ export type Ease =
   | { kind: 'bezier'; x1: number; y1: number; x2: number; y2: number; smooth?: boolean }
   /** a, b — кусок функции; amount — доля изменения, count — колебания/отскоки. Без параметров — прежняя точная функция. */
   | { kind: 'fn'; fn: EaseFn; a?: number; b?: number; amount?: number; count?: number }
+  /** Независимое завершение любой кривой; a/b сохраняют движение при вставке ключа. */
+  | { kind: 'finish'; base: Ease; finish: EaseFinish; a?: number; b?: number }
 
 /** Своя кривая, сохранённая как пресет */
 export interface EasePreset {

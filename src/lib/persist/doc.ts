@@ -6,7 +6,7 @@ import { canCut, clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId } fr
 import { isPathValue } from '../bezier'
 import { allMasks, defsOfKind, defValue, effectDefs, maskDefs, paintDefs, type PropDef } from '../props'
 import { isPainted, revivePaint } from '../paint'
-import { BLEND_MODES, DEFAULT_MATTE, type Asset, type AssetMeta, type Clip, type Effect, type LayerMask, type LineClip, type Project, type Prop, type Subject, type Value } from '../types'
+import { BLEND_MODES, DEFAULT_MATTE, type Asset, type AssetMeta, type Clip, type Ease, type Effect, type LayerMask, type LineClip, type Project, type Prop, type Subject, type Value } from '../types'
 import { effectDef } from '../../render/effects'
 import { LABEL_W_MAX, LABEL_W_MIN, type GraphMode, type MarkRange, type RowView } from '../../store/editor'
 import type { SubjectWork } from '../engine'
@@ -141,6 +141,15 @@ export function toDoc(s: DocSource, seq: number, work: Doc['work'], media: Doc['
 const MIGRATIONS: Record<number, (doc: Record<string, unknown>) => Record<string, unknown>> = {}
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
+
+function validEase(e: unknown, depth = 0): e is Ease {
+  if (!isObj(e) || depth > 8) return false
+  if (e.kind === 'linear' || e.kind === 'hold') return true
+  if (e.kind === 'fn') return typeof e.fn === 'string' && Object.hasOwn(EASE_FNS, e.fn)
+  if (e.kind === 'bezier') return ['x1', 'y1', 'x2', 'y2'].every(k => Number.isFinite(e[k]))
+  if (e.kind !== 'finish' || !isObj(e.finish) || !validEase(e.base, depth + 1)) return false
+  return ['none', 'overshoot', 'spring', 'bounce'].includes(String(e.finish.kind)) && ['amount', 'count', 'span', 'damping'].every(k => Number.isFinite((e.finish as Record<string, unknown>)[k]))
+}
 const num = (x: unknown, d: number) => (typeof x === 'number' && Number.isFinite(x) ? x : d)
 
 function reviveProp(raw: unknown, d: PropDef, project: Project): Prop {
@@ -236,7 +245,6 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     if (!canAnimate(clip) || !isObj(a) || !isObj(a.from)) { clip[edge] = null; continue }
     const base = makeAnim(typeof a.preset === 'string' ? a.preset : 'fade')
     const e = a.ease
-    const validEase = isObj(e) && (e.kind === 'linear' || e.kind === 'hold' || (e.kind === 'fn' && Object.hasOwn(EASE_FNS, e.fn)) || (e.kind === 'bezier' && (['x1', 'y1', 'x2', 'y2'] as const).every(k => Number.isFinite(e[k]))))
     const from = { ...ANIM_NEUTRAL }
     for (const key of Object.keys(from) as (keyof typeof from)[]) from[key] = num(a.from[key], from[key])
     const via: AnimVia[] = []
@@ -255,7 +263,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
       overlap: Math.min(1, Math.max(0, num(tx.overlap, 0))), clip: tx.clip === true,
       ...(typeof tx.pattern === 'string' && ['alternate', 'fan', 'scatter'].includes(tx.pattern) ? { pattern: tx.pattern as 'alternate' | 'fan' | 'scatter' } : {}),
     } : undefined
-    clip[edge] = { preset: typeof a.preset === 'string' ? a.preset : base.preset, frames: Math.max(0, Math.round(num(a.frames, 12))), ease: validEase ? e : base.ease,
+    clip[edge] = { preset: typeof a.preset === 'string' ? a.preset : base.preset, frames: Math.max(0, Math.round(num(a.frames, 12))), ease: validEase(e) ? e : base.ease,
       from, ...(via.length ? { via } : {}), ...(finish ? { finish } : {}), ...(text ? { text } : {}) }
   }
   clip.effects = Array.isArray(clip.effects) ? clip.effects.map(reviveEffect) : []
