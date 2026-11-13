@@ -178,7 +178,7 @@ export function canJoin(a: Clip, b: Clip) {
   if (a.kind === 'text' && b.kind === 'text') return a.text === b.text
   // Части одной фигуры и одной группы: тот же цвет и название
   if (a.kind === 'shape' && b.kind === 'shape') return a.color === b.color && a.name === b.name
-  if (a.kind === 'line' && b.kind === 'line') return a.color === b.color && a.name === b.name && JSON.stringify(a.path) === JSON.stringify(b.path)
+  if (a.kind === 'line' && b.kind === 'line') return a.color === b.color && a.name === b.name && a.cap === b.cap && JSON.stringify(a.heads) === JSON.stringify(b.heads) && JSON.stringify(a.path) === JSON.stringify(b.path)
   if (a.kind === 'group' && b.kind === 'group') return a.color === b.color && a.name === b.name
   if (a.kind === 'light' && b.kind === 'light') return a.color === b.color && a.name === b.name && a.lightType === b.lightType
   if (a.kind === 'adjust' && b.kind === 'adjust') return a.color === b.color && a.name === b.name && a.scope === b.scope && a.scopeTrack === b.scopeTrack && a.area === b.area

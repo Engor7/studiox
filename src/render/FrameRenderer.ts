@@ -15,6 +15,7 @@ import { Target, createImageTexture, formats } from '../gl/core'
 import { colorAt, keyTime, keyWindow, numAt, valueAt, vecAt } from '../lib/anim'
 import { phaseAt } from '../lib/fxClock'
 import { lineDraw, lineHitPoints, lineShape, lineSpans, type LineShape } from '../lib/linePath'
+import { placeHeads, type HeadOptions } from '../lib/lineHeads'
 import { LineRaster, sized } from './line'
 import { isOpaque } from '../lib/opaque'
 import { adjustTrack, canAdjust } from '../lib/adjustScope'
@@ -1015,27 +1016,43 @@ export class FrameRenderer {
       else this.lines.set(c.id, r = { shapeSig: sig, shape, hit: lineHitPoints(shape), coverageSig: '', coverSig: '', sig: '' })
       return shape
     }
+    const heads: HeadOptions = {
+      heads: c.heads, width: params.width, round: c.cap === 'round',
+      sizes: [Math.max(0, numAt(c, 'headStartSize', t, fps, 1)), Math.max(0, numAt(c, 'headEndSize', t, fps, 1))],
+    }
+    // Рамка — путь целиком и наконечники на его концах в полный рост: не прыгает, пока наконечник едет за прорисовкой
+    const frameOf = (sh: LineShape): [number, number, number, number] => {
+      let [x0, y0, x1, y1] = sh.bbox
+      for (const h of placeHeads(sh, heads, 0, 1, 0, false).heads) {
+        x0 = Math.min(x0, h.x - h.ext); y0 = Math.min(y0, h.y - h.ext); x1 = Math.max(x1, h.x + h.ext); y1 = Math.max(y1, h.y + h.ext)
+      }
+      return [x0, y0, x1, y1]
+    }
     let shape = shapeOf(b)
-    const span = Math.max(shape.bbox[2] - shape.bbox[0], shape.bbox[3] - shape.bbox[1]) + 8 / b
-    if (span * b > limit) shape = shapeOf(b = limit / span)
+    let [bx0, by0, bx1, by1] = frameOf(shape)
+    const span = Math.max(bx1 - bx0, by1 - by0) + 8 / b
+    if (span * b > limit) [bx0, by0, bx1, by1] = frameOf(shape = shapeOf(b = limit / span))
     r = r!
-    const [bx0, by0, bx1, by1] = shape.bbox
     const box = shape.n ? { x0: bx0, y0: by0, x1: bx1, y1: by1 } : { x0: 0, y0: 0, x1: 0, y1: 0 }
-    // Видимая часть: «Начало» и «Конец», внутри них — прорисовка появления и исчезновения
+    // Видимая часть: «Начало» и «Конец», внутри них — прорисовка появления и исчезновения; наконечники — на её концах
     const trim = strokeTrim(c, t, fps), anim = animAt(c, t, fps)
-    const s0 = trim.start + (trim.end - trim.start) * clamp(anim.drawStart, 0, 1)
-    const s1 = trim.start + (trim.end - trim.start) * clamp(anim.drawEnd, 0, 1)
-    const spans = lineSpans(s0, s1, trim.offset, shape.closed)
-    if (!shape.n || !spans.length) return { tex: null, x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1, opaque: false, box, key: '', hit: r.hit }
-    // Растр симметричен вокруг рамки: точка градиента в долях рамки совпадает с ручками на холсте
-    const w = Math.ceil((bx1 - bx0) * b) + 4, h = Math.ceil((by1 - by0) * b) + 4
-    const x0 = (bx0 + bx1) / 2 - w / b / 2, y0 = (by0 + by1) / 2 - h / b / 2
-    const coverageSig = `${r.shapeSig}|${JSON.stringify(spans)}|${c.cap}`
+    const placed = placeHeads(shape, heads,
+      trim.start + (trim.end - trim.start) * clamp(anim.drawStart, 0, 1), trim.start + (trim.end - trim.start) * clamp(anim.drawEnd, 0, 1), trim.offset)
+    const spans = lineSpans(placed.s0, placed.s1, trim.offset, shape.closed)
+    if (!shape.n || (!spans.length && !placed.heads.length)) return { tex: null, x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1, opaque: false, box, key: '', hit: r.hit }
+    // Растр симметричен вокруг рамки: точка градиента в долях рамки совпадает с ручками на холсте.
+    // Наконечник посреди изгиба может выйти за рамку — растр тогда шире, но середина та же
+    const cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2
+    let hx = (bx1 - bx0) / 2, hy = (by1 - by0) / 2
+    for (const h of placed.heads) { hx = Math.max(hx, Math.abs(h.x - cx) + h.ext); hy = Math.max(hy, Math.abs(h.y - cy) + h.ext) }
+    const w = Math.min(limit + 8, Math.ceil(2 * hx * b) + 4), h = Math.min(limit + 8, Math.ceil(2 * hy * b) + 4)
+    const x0 = cx - w / b / 2, y0 = cy - h / b / 2
+    const coverageSig = `${r.shapeSig}|${JSON.stringify(spans)}|${c.cap}${placed.heads.length ? `|${JSON.stringify(placed.heads)}|${w}x${h}` : ''}`
     if (!r.coverage || r.coverageSig !== coverageSig) {
       const d = lineDraw(shape, spans, c.cap === 'flat')
       const L = Math.max(1e-6, shape.length * b)
       r.coverage = sized(r.coverage, w, h)
-      this.lineRaster.cover(d, { w, h, x0, y0, scale: b, closed: shape.closed, delta: (Math.PI * shape.maxR * b + 6) / L, reach: (2 * shape.maxR * b + 6) / L }, r.coverage)
+      this.lineRaster.cover(d, { w, h, x0, y0, scale: b, closed: shape.closed, delta: (Math.PI * shape.maxR * b + 6) / L, reach: (2 * shape.maxR * b + 6) / L, heads: placed.heads }, r.coverage)
       r.coverageSig = coverageSig
       this.stats.lineRasters++
     }

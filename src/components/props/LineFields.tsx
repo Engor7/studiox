@@ -1,7 +1,9 @@
-/// Раздел «Линия»: сверху стили, под ними толщина, цвет и концы; сужение, волна и прорисовка свёрнуты.
+/// Раздел «Линия»: сверху стили, под ними толщина, цвет, концы и наконечники; сужение, волна и прорисовка свёрнуты.
 /// Строки — из реестра, с теми же секундомерами. Стиль ставит значения свойств; наведение показывает его прорисовкой на холсте.
-import { useEffect, useId, useRef } from 'react'
-import { useEditor } from '../../store/editor'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
+import { ArrowLeftRight } from 'lucide-react'
+import { useEditor, type FxPreview } from '../../store/editor'
 import { effectiveLocked } from '../../lib/tree'
 import { isDynamic } from '../../lib/behaviors'
 import { makeAnim } from '../../lib/enterExit'
@@ -10,6 +12,8 @@ import { lineShape } from '../../lib/linePath'
 import { pathD } from '../../lib/lineShapes'
 import { applyLineStyle, LINE_STYLES, lineStyleActive, lineStylePreview, styleValues, type LineStyleId } from '../../lib/lineStyles'
 import { patchSelectedClips } from '../../lib/selectionActions'
+import { batchHistory } from '../../lib/history'
+import { LINE_HEADS, type LineHead } from '../../lib/lineHeads'
 import type { BezierPath } from '../../lib/bezier'
 import type { LineClip } from '../../lib/types'
 import { PropLine } from './PropControls'
@@ -19,7 +23,7 @@ import { cx, Disclosure, FieldRow, Select } from '../ui/controls'
 const TAPER = ['widthStart', 'widthEnd', 'widthTaper']
 const WAVE = ['waveAmp', 'waveLength', 'waveSpeed', 'waveEase']
 const TRIM = ['strokeStart', 'strokeEnd', 'strokeOffset']
-const SHORT: Record<string, string> = { widthStart: 'В начале', widthEnd: 'В конце', widthTaper: 'К концам' }
+const SHORT: Record<string, string> = { widthStart: 'В начале', widthEnd: 'В конце', widthTaper: 'К концам', headStartSize: 'Размер в начале', headEndSize: 'Размер в конце' }
 
 export function LineFields({ clip }: { clip: LineClip }) {
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
@@ -35,6 +39,15 @@ export function LineFields({ clip }: { clip: LineClip }) {
           <option value="round">Скруглённые</option><option value="flat">Плоские</option>
         </Select>
       </FieldRow>
+      <FieldRow property label="Наконечники">
+        <HeadPicker clip={clip} end="start" locked={locked} />
+        <button type="button" data-line-heads-swap="" title="Поменять наконечники местами" aria-label="Поменять наконечники местами" disabled={locked || clip.heads.start === clip.heads.end}
+          onMouseDown={(e) => e.preventDefault()} onClick={() => swapHeads(clip.id)}
+          className="flex h-[24px] w-[18px] items-center justify-center rounded text-dim transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-30"><ArrowLeftRight size={12} /></button>
+        <HeadPicker clip={clip} end="end" locked={locked} />
+      </FieldRow>
+      {clip.heads.start !== 'none' && rows(['headStartSize'])}
+      {clip.heads.end !== 'none' && rows(['headEndSize'])}
       <Disclosure title="Сужение" defaultOpen={used(TAPER, { widthStart: 1, widthEnd: 1, widthTaper: 0 })}>{rows(TAPER)}</Disclosure>
       <Disclosure title="Волна" defaultOpen={used(['waveAmp'], { waveAmp: 0 }) || WAVE.some((path) => isDynamic(clip.props[path]))}>{rows(WAVE)}</Disclosure>
       <Disclosure title="Прорисовка" defaultOpen={used(TRIM, { strokeStart: 0, strokeEnd: 1, strokeOffset: 0 })}>{rows(TRIM)}</Disclosure>
@@ -42,35 +55,40 @@ export function LineFields({ clip }: { clip: LineClip }) {
   )
 }
 
+/** Просмотр на холсте при наведении: значения поверх слоя и его прорисовка по кругу (1 с рисуется, полсекунды видна). В проект ничего не пишется. */
+function useLinePreview(clip: LineClip, locked: boolean) {
+  const raf = useRef<number | null>(null)
+  const stop = () => {
+    if (raf.current === null) return
+    cancelAnimationFrame(raf.current)
+    raf.current = null
+    setFxPreview(null)
+    if (useEditor.getState().animPreview?.clipId === clip.id) useEditor.setState({ animPreview: null })
+  }
+  useEffect(() => stop, [clip.id])
+  const start = (preview: FxPreview) => {
+    stop()
+    if (locked) return
+    setFxPreview(preview)
+    const animation = makeAnim('draw', Math.round(useEditor.getState().project.fps || 30)), t0 = performance.now()
+    const tick = () => {
+      const phase = ((performance.now() - t0) / 1500) % 1
+      useEditor.setState({ animPreview: { clipId: clip.id, edge: 'enter', animation, progress: Math.min(1, phase / (2 / 3)) } })
+      if (raf.current !== null) raf.current = requestAnimationFrame(tick)
+    }
+    raf.current = 0
+    tick()
+  }
+  return { start, stop }
+}
+
 /** Шесть стилей плитками. Наведение — линия на холсте в этом стиле прорисовывается по кругу, в проект ничего не пишется. */
 function LineStyles({ clip, locked }: { clip: LineClip; locked: boolean }) {
   const time = useEditor((s) => s.time)
   const project = useEditor((s) => s.project)
   const fps = project.fps || 30
-  const hover = useRef<{ raf: number; id: LineStyleId } | null>(null)
-  const stop = () => {
-    if (!hover.current) return
-    cancelAnimationFrame(hover.current.raf)
-    hover.current = null
-    setFxPreview(null)
-    if (useEditor.getState().animPreview?.clipId === clip.id) useEditor.setState({ animPreview: null })
-  }
-  useEffect(() => stop, [clip.id])
-  const start = (id: LineStyleId) => {
-    stop()
-    if (locked) return
-    const s = useEditor.getState()
-    setFxPreview(lineStylePreview(clip, id, s.time, fps, s.project))
-    // Прорисовка по кругу: 1 с рисуется, полсекунды видна целиком
-    const animation = makeAnim('draw', Math.round(fps)), t0 = performance.now()
-    const tick = () => {
-      const phase = ((performance.now() - t0) / 1500) % 1
-      useEditor.setState({ animPreview: { clipId: clip.id, edge: 'enter', animation, progress: Math.min(1, phase / (2 / 3)) } })
-      if (hover.current) hover.current.raf = requestAnimationFrame(tick)
-    }
-    hover.current = { raf: 0, id }
-    tick()
-  }
+  const { start: show, stop } = useLinePreview(clip, locked)
+  const start = (id: LineStyleId) => { const s = useEditor.getState(); show(lineStylePreview(clip, id, s.time, fps, s.project)) }
   return (
     <div data-line-styles="" role="group" aria-label="Стиль линии" className="mb-2 grid grid-cols-3 gap-1.5" onMouseLeave={stop}>
       {LINE_STYLES.map((st) => (
@@ -134,5 +152,101 @@ function StyleTile({ id, name, title, active, disabled, onEnter, onLeave, onClic
       </svg>
       <span className="max-w-full truncate text-[10px]">{name}</span>
     </button>
+  )
+}
+
+// ---------- Наконечники ----------
+
+const NO_VALUES = {}
+
+function setHead(clipId: string, end: 'start' | 'end', head: LineHead) {
+  batchHistory(() => patchSelectedClips(clipId, (c) => (c.kind === 'line' && c.heads[end] !== head ? { heads: { ...c.heads, [end]: head } } as Partial<LineClip> : null)))
+}
+
+/** Начало и конец меняются местами вместе с размерами и их ключами. */
+function swapHeads(clipId: string) {
+  batchHistory(() => patchSelectedClips(clipId, (c) => c.kind === 'line'
+    ? { heads: { start: c.heads.end, end: c.heads.start }, props: { ...c.props, headStartSize: c.props.headEndSize, headEndSize: c.props.headStartSize } } as Partial<LineClip>
+    : null))
+}
+
+/** Миниатюра наконечника: линия и наконечник справа; у начала — зеркально. */
+export function HeadIcon({ head, flip = false, className }: { head: LineHead; flip?: boolean; className?: string }) {
+  const line = (x: number) => <line x1={3} y1={8} x2={x} y2={8} strokeWidth={2} strokeLinecap="round" />
+  const glyph: Record<LineHead, React.ReactNode> = {
+    none: line(27),
+    arrow: <>{line(19)}<polygon points="28,8 17,1.8 17,14.2" stroke="none" /></>,
+    sharp: <>{line(20)}<polygon points="28.5,8 16,1.5 20,8 16,14.5" stroke="none" /></>,
+    open: <>{line(27)}<polyline points="20.5,1.8 27,8 20.5,14.2" fill="none" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" /></>,
+    bar: <>{line(25.5)}<line x1={25.5} y1={2} x2={25.5} y2={14} strokeWidth={2} strokeLinecap="round" /></>,
+    dot: <>{line(22)}<circle cx={23} cy={8} r={4.6} stroke="none" /></>,
+    ring: <>{line(18.5)}<circle cx={23.2} cy={8} r={4.4} fill="none" strokeWidth={1.7} /></>,
+    target: <>{line(17)}<circle cx={23} cy={8} r={5.4} fill="none" strokeWidth={1.3} /><circle cx={23} cy={8} r={2.4} stroke="none" /></>,
+    diamond: <>{line(22)}<polygon points="29,8 22.5,2.6 16,8 22.5,13.4" stroke="none" /></>,
+    square: <>{line(20)}<rect x={18.5} y={3} width={10} height={10} rx={2} stroke="none" /></>,
+  }
+  return <svg viewBox="0 0 30 16" className={className} fill="currentColor" stroke="currentColor" aria-hidden="true">
+    <g transform={flip ? 'translate(30 0) scale(-1 1)' : undefined}>{glyph[head]}</g>
+  </svg>
+}
+
+const nameOf = (h: LineHead) => LINE_HEADS.find((x) => x.id === h)?.name ?? ''
+
+/** Кнопка с миниатюрой текущего наконечника и сетка вариантов. Наведение на вариант показывает его на холсте прорисовкой. */
+function HeadPicker({ clip, end, locked }: { clip: LineClip; end: 'start' | 'end'; locked: boolean }) {
+  const [open, setOpen] = useState(false)
+  const anchor = useRef<HTMLButtonElement>(null)
+  const where = end === 'start' ? 'в начале' : 'в конце'
+  const head = clip.heads[end]
+  return <>
+    <button ref={anchor} type="button" data-line-head={end} data-head={head} disabled={locked} aria-haspopup="dialog" aria-expanded={open}
+      title={`Наконечник ${where}: ${nameOf(head).toLowerCase()}`} aria-label={`Наконечник ${where}`}
+      onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen(!open)}
+      className={cx('flex h-[24px] w-[52px] items-center justify-center rounded-md bg-bg ring-1 transition-colors disabled:opacity-40', open ? 'text-fg ring-accent/60' : 'text-muted ring-line enabled:hover:text-fg enabled:hover:ring-line-strong')}>
+      <HeadIcon head={head} flip={end === 'start'} className="h-[16px] w-[30px]" />
+    </button>
+    {open && <HeadMenu clip={clip} end={end} anchor={anchor} locked={locked} onClose={() => setOpen(false)} />}
+  </>
+}
+
+function HeadMenu({ clip, end, anchor, locked, onClose }: { clip: LineClip; end: 'start' | 'end'; anchor: RefObject<HTMLButtonElement | null>; locked: boolean; onClose: () => void }) {
+  const panel = useRef<HTMLDivElement>(null)
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null)
+  const [hovered, setHovered] = useState<LineHead | null>(null)
+  const { start, stop } = useLinePreview(clip, locked)
+  const close = () => { stop(); onClose() }
+  useLayoutEffect(() => {
+    const r = anchor.current?.getBoundingClientRect(), w = panel.current?.offsetWidth ?? 0, h = panel.current?.offsetHeight ?? 0
+    if (!r) return
+    const down = window.innerHeight - r.bottom - 12 >= h
+    setAt({ left: Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)), top: down ? r.bottom + 6 : Math.max(8, r.top - 6 - h) })
+  }, [anchor])
+  useEffect(() => {
+    const down = (e: PointerEvent) => { if (!panel.current?.contains(e.target as Node) && !anchor.current?.contains(e.target as Node)) close() }
+    const key = (e: KeyboardEvent) => { if (e.code === 'Escape') { e.stopImmediatePropagation(); close() } }
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('keydown', key, true)
+    return () => { window.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key, true) }
+  })
+  const current = clip.heads[end]
+  const preview = (h: LineHead) => { setHovered(h); start({ clipId: clip.id, values: NO_VALUES, patch: { heads: { ...clip.heads, [end]: h } } as Partial<LineClip> }) }
+  return createPortal(
+    <div ref={panel} data-line-head-menu={end} role="dialog" aria-label={`Наконечник ${end === 'start' ? 'в начале' : 'в конце'}`}
+      className="fixed z-[60] w-[236px] rounded-lg bg-panel p-2 shadow-[0_16px_40px_-8px_#000] ring-1 ring-line-strong"
+      style={{ left: at?.left ?? -9999, top: at?.top ?? -9999 }} onMouseLeave={() => { setHovered(null); stop() }}>
+      <div className="grid grid-cols-5 gap-1">
+        {LINE_HEADS.map((h) => (
+          <button key={h.id} type="button" data-line-head-option={h.id} aria-pressed={current === h.id} title={h.name} aria-label={h.name}
+            onMouseEnter={() => preview(h.id)} onFocus={() => preview(h.id)} onClick={() => { setHead(clip.id, end, h.id); close() }}
+            className={cx('flex h-[34px] items-center justify-center rounded-md bg-bg ring-1 transition-colors', current === h.id ? 'text-accent ring-accent/75' : 'text-muted ring-line/60 hover:text-fg hover:ring-line-strong')}>
+            <HeadIcon head={h.id} flip={end === 'start'} className="h-[18px] w-[34px]" />
+          </button>
+        ))}
+      </div>
+      <div className="mt-1.5 flex h-[16px] items-center justify-between px-0.5 text-[10.5px]">
+        <span data-line-head-name="" className="text-fg/90">{nameOf(hovered ?? current)}</span>
+        <span className="text-dim">{end === 'start' ? 'Начало линии' : 'Конец линии'}</span>
+      </div>
+    </div>, document.body,
   )
 }

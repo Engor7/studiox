@@ -17,6 +17,7 @@ import { sanitizeMattes } from '../matte'
 import { REMOVED_FINISH } from '../../render/effects/ascii/styles'
 import { migrateParticles } from '../../render/effects/ascii/migrate'
 import { reviveGuides, reviveOverlay, type OverlaySettings } from '../overlays'
+import { isLineHead } from '../lineHeads'
 
 export const DOC_VERSION = 1
 
@@ -216,6 +217,8 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   if (clip.kind === 'line') {
     clip.path = reviveLinePath(raw.path)
     clip.cap = clip.cap === 'flat' ? 'flat' : 'round'
+    const heads = isObj(raw.heads) ? raw.heads : {}
+    clip.heads = { start: isLineHead(heads.start) ? heads.start : 'none', end: isLineHead(heads.end) ? heads.end : 'none' }
     clip.strokePaint = revivePaint(raw.strokePaint, clip.strokePaint, true)
   }
   if (clip.kind === 'shape') {

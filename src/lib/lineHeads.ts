@@ -1,0 +1,148 @@
+/// Наконечники линии: у каждого конца свой — стрелки, точка, кольцо, точка в кольце, ромб, квадрат, черта.
+/// Наконечник стоит на видимом конце и едет за прорисовкой; на коротком видимом участке вырастает с нуля.
+/// Остриё — точно в конце пути, линия под наконечником укорочена на «врез». Покрытие наконечника объединяется
+/// с линией (MAX), поэтому стык без двойной прозрачности, а цвет — цвет линии на этом конце.
+import { linePoint, type LineShape } from './linePath'
+
+export type LineHead = 'none' | 'arrow' | 'sharp' | 'open' | 'dot' | 'ring' | 'target' | 'diamond' | 'square' | 'bar'
+
+export const LINE_HEADS: { id: LineHead; name: string }[] = [
+  { id: 'none', name: 'Нет' },
+  { id: 'arrow', name: 'Стрелка' },
+  { id: 'sharp', name: 'Острая' },
+  { id: 'open', name: 'Открытая' },
+  { id: 'bar', name: 'Черта' },
+  { id: 'dot', name: 'Точка' },
+  { id: 'ring', name: 'Кольцо' },
+  { id: 'target', name: 'Точка в кольце' },
+  { id: 'diamond', name: 'Ромб' },
+  { id: 'square', name: 'Квадрат' },
+]
+
+export const isLineHead = (v: unknown): v is LineHead => LINE_HEADS.some((h) => h.id === v)
+
+/** Номер вида в шейдере */
+const KIND: Record<LineHead, number> = { none: 0, arrow: 1, sharp: 2, open: 3, dot: 4, ring: 5, target: 6, diamond: 7, square: 8, bar: 9 }
+
+/** Форма в единицах слоя. Начало координат — конец пути, ось x — наружу вдоль линии. Смысл a–d — у каждого вида свой, как в шейдере. */
+export interface HeadGeom {
+  kind: number
+  a: number
+  b: number
+  c: number
+  d: number
+  /** На сколько укоротить линию под наконечником */
+  cut: number
+  /** Наконечник целиком в круге этого радиуса вокруг конца */
+  ext: number
+  /** Длина вдоль линии: по ней направление и рост на коротком участке */
+  along: number
+}
+
+/**
+ * Форма наконечника. width — толщина линии, size — размер в долях толщины, r — полутолщина линии у самого конца
+ * (после сужения), round — круглый конец линии: от него зависит, насколько её укоротить, чтобы конец не торчал.
+ */
+export function headGeom(head: LineHead, width: number, size: number, r: number, round: boolean): HeadGeom | null {
+  if (head === 'none' || !(size > 0) || !(width > 0)) return null
+  const U = width, B = width * size, kind = KIND[head]
+  switch (head) {
+    case 'arrow': {
+      // Треугольник с чуть скруглёнными углами: остриё в конце, линия уходит внутрь, пока её конец не спрячется
+      const H = 2.8 * B, W = 1.6 * B, k = 0.1 * B, sin = W / Math.hypot(H, W)
+      return { kind, a: H, b: W, c: k, d: 0, cut: Math.min(0.85 * H, (r / sin) * 1.02), ext: Math.hypot(H, W) + k, along: H }
+    }
+    case 'sharp': {
+      // Остриё с вырезом сзади: линия входит в вырез и кончается внутри
+      const H = 3.4 * B, W = 1.75 * B, notch = 0.6 * H, sin = W / Math.hypot(H, W)
+      return { kind, a: H, b: W, c: notch, d: 0, cut: Math.min(0.55 * H, Math.max(0.3 * H, (r / sin) * 1.02)), ext: Math.hypot(H, W), along: H }
+    }
+    case 'open': {
+      // Галочка толщиной линии: линия кончается в самой вершине, круглый стык закрывает её конец
+      const H = 2.2 * B, W = 2 * B
+      return { kind, a: H, b: W, c: U / 2, d: 0, cut: 0, ext: Math.hypot(H, W) + U / 2, along: H }
+    }
+    case 'bar':
+      return { kind, a: 2 * B, b: U / 2, c: 0, d: 0, cut: 0, ext: 2 * B + U / 2, along: U }
+    case 'dot':
+      return { kind, a: 1.5 * B, b: 0, c: 0, d: 0, cut: 0, ext: 1.5 * B, along: 1.5 * B }
+    case 'ring': {
+      // Кольцо впереди конца: конец пути лежит на его средней линии, линия касается кольца
+      const R = 1.6 * B, half = 0.4 * U
+      return { kind, a: R, b: half, c: 0, d: 0, cut: round ? r : 0, ext: 2 * R + half, along: 2 * R }
+    }
+    case 'target': {
+      // Тонкое кольцо, зазор и точка в середине
+      const R = 2 * B, half = 0.3 * U
+      return { kind, a: R, b: half, c: Math.max(0, R - half - 0.55 * B), d: 0, cut: round ? r : 0, ext: 2 * R + half, along: 2 * R }
+    }
+    case 'diamond': {
+      const a = 2.5 * B, b = 1.65 * B, k = 0.08 * B
+      return { kind, a, b, c: k, d: 0, cut: 0, ext: Math.max(a, b), along: a }
+    }
+    case 'square': {
+      const a = 1.5 * B
+      return { kind, a, b: 0, c: 0.28 * a, d: 0, cut: 0, ext: a * Math.SQRT2, along: a }
+    }
+  }
+}
+
+/** Наконечник к рисованию: место (единицы слоя), направление наружу, доля длины для окраски. */
+export interface HeadDraw extends HeadGeom {
+  x: number
+  y: number
+  dx: number
+  dy: number
+  u: number
+}
+
+/**
+ * Где стоит наконечник: точка линии на доле u и направление наружу (sign: 1 — конец, −1 — начало).
+ * Направление — по хорде длиной в половину наконечника назад по линии: на изгибе тело стрелки ложится вдоль линии,
+ * а не по касательной в самом кончике.
+ */
+export function headPlace(sh: LineShape, u: number, sign: 1 | -1, back: number): { x: number; y: number; dx: number; dy: number } {
+  const p = linePoint(sh, u), L = Math.max(1e-9, sh.length)
+  const wrap = (v: number) => (sh.closed ? v - Math.floor(v) : Math.min(1, Math.max(0, v)))
+  for (const k of [1, 0.25, 0.02]) {
+    const q = linePoint(sh, wrap(u - (sign * back * k) / L))
+    const dx = p[0] - q[0], dy = p[1] - q[1], l = Math.hypot(dx, dy)
+    if (l > 1e-6) return { x: p[0], y: p[1], dx: dx / l, dy: dy / l }
+  }
+  return { x: p[0], y: p[1], dx: sign, dy: 0 }
+}
+
+const smooth = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t) }
+
+export interface HeadOptions {
+  heads: { start: LineHead; end: LineHead }
+  /** Размеры начала и конца в долях толщины */
+  sizes: [number, number]
+  width: number
+  round: boolean
+}
+
+/**
+ * Наконечники на концах видимой части [s0, s1] (доли до сдвига, как у lineSpans) и сама видимая часть, укороченная на врезы.
+ * У замкнутого пути целиком концов нет. grow — наконечник вырастает, пока видимая часть короче двух его длин.
+ */
+export function placeHeads(sh: LineShape, o: HeadOptions, s0: number, s1: number, offset: number, grow = true): { heads: HeadDraw[]; s0: number; s1: number } {
+  const a0 = Math.min(1, Math.max(0, s0)), b0 = Math.min(1, Math.max(0, s1))
+  const none = { heads: [], s0, s1 }
+  if (sh.n < 2 || b0 <= a0 || (sh.closed && b0 - a0 >= 1) || (o.heads.start === 'none' && o.heads.end === 'none')) return none
+  // Те же доли, что у видимых участков: начало первого и конец последнего
+  const k = Math.floor(a0 + offset), ua = a0 + offset - k, ub = b0 + offset - k > 1 ? b0 + offset - k - 1 : b0 + offset - k
+  const L = Math.max(1e-9, sh.length), vis = (b0 - a0) * L
+  const heads: HeadDraw[] = [], cut = [0, 0]
+  const ends = [[o.heads.start, o.sizes[0], ua, -1], [o.heads.end, o.sizes[1], ub, 1]] as const
+  ends.forEach(([head, size, u, sign], i) => {
+    const r = linePoint(sh, u)[2], full = headGeom(head, o.width, size, r, o.round)
+    if (!full) return
+    const g = grow ? smooth(vis / (2 * full.along)) : 1
+    const geo = g < 1 ? headGeom(head, o.width, size * g, r, o.round) : full
+    if (!geo) return
+    heads.push({ ...geo, ...headPlace(sh, u, sign, geo.along * 0.5), u })
+    cut[i] = geo.cut
+  })
+  return { heads, s0: a0 + cut[0] / L, s1: b0 - cut[1] / L }
+}

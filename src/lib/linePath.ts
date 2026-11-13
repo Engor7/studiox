@@ -188,6 +188,13 @@ function pointAt(sh: LineShape, u: number, out: number[]) {
   return i
 }
 
+/** Точка линии на доле длины u: x, y и полутолщина там. */
+export function linePoint(sh: LineShape, u: number): [number, number, number] {
+  const q = [0, 0, 0, 0]
+  pointAt(sh, u, q)
+  return [q[0], q[1], q[2]]
+}
+
 /** Отрезки видимых участков и плоские концы к ним. Полный замкнутый путь концов не имеет. */
 export function lineDraw(sh: LineShape, spans: [number, number][], flat: boolean): LineDraw {
   const segs: number[] = []

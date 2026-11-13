@@ -4,6 +4,7 @@
 /// верхний — участки рядом с самым поздним по длине, и нижний — всё, что дальше по пути. Окраска — общий шейдер render/paint.ts.
 import * as THREE from 'three'
 import type { LineDraw } from '../lib/linePath'
+import type { HeadDraw } from '../lib/lineHeads'
 import { PAINT_GLSL, paintUniforms } from './paint'
 
 /** Квад отрезка в пикселях цели: капсула с запасом на сглаживание. y = 0 — верхняя строка, как у всех целей. */
@@ -89,6 +90,102 @@ void main() {
   o = du <= uDelta ? vec4(c, 0.0, 0.0, top) : vec4(0.0, u, c, top);
 }`
 
+/**
+ * Наконечники: до двух на линию, расстояние до формы в пикселях цели. Начало координат — конец пути, x — наружу вдоль линии.
+ * Покрытие и доля длины — как у отрезков, поэтому проходы A и B объединяют их с линией тем же MAX.
+ */
+const HEAD_GLSL = /* glsl */ `
+precision highp float;
+uniform int uHeads;
+uniform vec4 uHP[2];
+uniform vec4 uHS[2];
+uniform float uHK[2];
+uniform float uHU[2];
+out vec4 o;
+float sdSeg(vec2 p, vec2 a, vec2 b) {
+  vec2 pa = p - a, ba = b - a;
+  return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
+}
+float sdTri(vec2 p, vec2 p0, vec2 p1, vec2 p2) {
+  vec2 e0 = p1 - p0, e1 = p2 - p1, e2 = p0 - p2, v0 = p - p0, v1 = p - p1, v2 = p - p2;
+  vec2 q0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0);
+  vec2 q1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0);
+  vec2 q2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
+  float s = sign(e0.x * e2.y - e0.y * e2.x);
+  vec2 d = min(min(vec2(dot(q0, q0), s * (v0.x * e0.y - v0.y * e0.x)), vec2(dot(q1, q1), s * (v1.x * e1.y - v1.y * e1.x))), vec2(dot(q2, q2), s * (v2.x * e2.y - v2.y * e2.x)));
+  return -sqrt(d.x) * sign(d.y);
+}
+/** Четырёхугольник, в том числе вогнутый: острая стрелка с вырезом. */
+float sdQuad(vec2 p, vec2 v0, vec2 v1, vec2 v2, vec2 v3) {
+  vec2 v[4] = vec2[4](v0, v1, v2, v3);
+  float d = dot(p - v[0], p - v[0]), s = 1.0;
+  for (int i = 0; i < 4; i++) {
+    int j = (i + 3) % 4;
+    vec2 e = v[j] - v[i], w = p - v[i], b = w - e * clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
+    d = min(d, dot(b, b));
+    bvec3 c = bvec3(p.y >= v[i].y, p.y < v[j].y, e.x * w.y > e.y * w.x);
+    if (all(c) || all(not(c))) s = -s;
+  }
+  return s * sqrt(d);
+}
+float sdRhombus(vec2 p, vec2 b) {
+  p = abs(p);
+  float h = clamp(((b.x - 2.0 * p.x) * b.x - (b.y - 2.0 * p.y) * b.y) / dot(b, b), -1.0, 1.0);
+  return length(p - 0.5 * b * vec2(1.0 - h, 1.0 + h)) * sign(p.x * b.y + p.y * b.x - b.x * b.y);
+}
+float headSd(float k, vec2 q, vec4 s) {
+  if (k < 1.5) { float r = min(s.z, 0.45 * s.y); return sdTri(q, vec2(-r, 0.0), vec2(-s.x + r, s.y - r), vec2(-s.x + r, r - s.y)) - r; }
+  if (k < 2.5) return sdQuad(q, vec2(0.0), vec2(-s.x, s.y), vec2(-s.z, 0.0), vec2(-s.x, -s.y));
+  if (k < 3.5) return min(sdSeg(q, vec2(0.0), vec2(-s.x, s.y)), sdSeg(q, vec2(0.0), vec2(-s.x, -s.y))) - s.z;
+  if (k < 4.5) return length(q) - s.x;
+  if (k < 5.5) return abs(length(q - vec2(s.x, 0.0)) - s.x) - s.y;
+  if (k < 6.5) { float l = length(q - vec2(s.x, 0.0)); return min(abs(l - s.x) - s.y, l - s.z); }
+  if (k < 7.5) return sdRhombus(q, max(vec2(s.x, s.y) - s.z, vec2(1e-3))) - s.z;
+  if (k < 8.5) { vec2 d = abs(q) - max(s.x - s.z, 1e-3); return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - s.z; }
+  return sdSeg(q, vec2(0.0, -s.x), vec2(0.0, s.x)) - s.y;
+}
+/** Покрытие пикселя наконечниками и доля длины покрывающего. */
+float headCover(vec2 p, out float u) {
+  float c = 0.0;
+  u = 0.0;
+  for (int i = 0; i < 2; i++) {
+    if (i >= uHeads) break;
+    vec2 d = p - uHP[i].xy, t = uHP[i].zw;
+    float ci = clamp(0.5 - headSd(uHK[i], vec2(dot(d, t), dot(d, vec2(-t.y, t.x))), uHS[i]), 0.0, 1.0);
+    if (ci > 0.0) u = max(u, uHU[i]);
+    c = max(c, ci);
+  }
+  return c;
+}`
+
+const HEAD_A_FS = HEAD_GLSL + /* glsl */ `
+void main() {
+  float u, c = headCover(gl_FragCoord.xy, u);
+  if (c <= 0.0) discard;
+  o = vec4(c, u, 0.0, 0.0);
+}`
+
+const HEAD_B_FS = HEAD_GLSL + /* glsl */ `
+precision highp sampler2D;
+uniform sampler2D uTop;
+uniform float uDelta;
+uniform bool uClosed;
+void main() {
+  float u, c = headCover(gl_FragCoord.xy, u);
+  if (c <= 0.0) discard;
+  float top = texelFetch(uTop, ivec2(gl_FragCoord.xy), 0).g, du = top - u;
+  if (uClosed) du = min(abs(du), 1.0 - abs(du));
+  o = du <= uDelta ? vec4(c, 0.0, 0.0, top) : vec4(0.0, u, c, top);
+}`
+
+const QUAD_VS = /* glsl */ `
+in vec3 position;
+out vec2 vUv;
+void main() {
+  vUv = position.xy;
+  gl_Position = vec4(position.xy * 2.0 - 1.0, 0.0, 1.0);
+}`
+
 /** Окраска: верхний слой поверх нижнего, каждый своим цветом по своей доле длины. */
 const PAINT_FS = /* glsl */ `
 precision highp float;
@@ -136,6 +233,8 @@ export interface LinePass {
   delta: number
   /** Сколько отрезков от плоского конца он срезает, доли длины */
   reach: number
+  /** Наконечники в единицах слоя */
+  heads?: HeadDraw[]
 }
 
 export class LineRaster {
@@ -148,6 +247,8 @@ export class LineRaster {
   private quad: THREE.Mesh
   private passA: THREE.RawShaderMaterial
   private passB: THREE.RawShaderMaterial
+  private headA: THREE.RawShaderMaterial
+  private headB: THREE.RawShaderMaterial
   readonly paint: THREE.RawShaderMaterial
   /** Покрытие самой поздней доли: нужно только внутри одного растра, по размеру */
   private scratch = new Map<string, { rt: THREE.WebGLRenderTarget; used: boolean }>()
@@ -160,15 +261,12 @@ export class LineRaster {
     const seg = () => ({ uSize: { value: new THREE.Vector2() }, uCaps: { value: 0 }, uCapP: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uCapU: { value: new Float32Array(4) }, uReach: { value: 0 } })
     this.passA = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: SEG_VS, fragmentShader: PASS_A_FS, uniforms: seg(), ...max })
     this.passB = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: SEG_VS, fragmentShader: PASS_B_FS, uniforms: { ...seg(), uTop: { value: null }, uDelta: { value: 0 }, uClosed: { value: false } }, ...max })
+    const head = () => ({ uHeads: { value: 0 }, uHP: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uHS: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uHK: { value: new Float32Array(2) }, uHU: { value: new Float32Array(2) } })
+    this.headA = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: QUAD_VS, fragmentShader: HEAD_A_FS, uniforms: head(), ...max })
+    this.headB = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: QUAD_VS, fragmentShader: HEAD_B_FS, uniforms: { ...head(), uTop: { value: null }, uDelta: { value: 0 }, uClosed: { value: false } }, ...max })
     this.paint = new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3,
-      vertexShader: /* glsl */ `
-        in vec3 position;
-        out vec2 vUv;
-        void main() {
-          vUv = position.xy;
-          gl_Position = vec4(position.xy * 2.0 - 1.0, 0.0, 1.0);
-        }`,
+      vertexShader: QUAD_VS,
       fragmentShader: PAINT_FS,
       uniforms: { ...paintUniforms(), uTex: { value: null }, uLoop: { value: false } },
       depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NoBlending,
@@ -230,6 +328,24 @@ export class LineRaster {
     m.uniformsNeedUpdate = true
   }
 
+  /** Наконечники поверх отрезков того же прохода: тем же MAX, по всей цели. */
+  private drawHeads(m: THREE.RawShaderMaterial, p: LinePass) {
+    const hs = p.heads ?? []
+    if (!hs.length) return
+    const u = m.uniforms, k = p.scale
+    u.uHeads.value = Math.min(2, hs.length)
+    hs.slice(0, 2).forEach((h, i) => {
+      u.uHP.value[i].set((h.x - p.x0) * k, (h.y - p.y0) * k, h.dx, h.dy)
+      u.uHS.value[i].set(h.a * k, h.b * k, h.c * k, h.d * k)
+      u.uHK.value[i] = h.kind
+      u.uHU.value[i] = h.u
+    })
+    m.uniformsNeedUpdate = true
+    this.quad.material = m
+    this.three.render(this.quadScene, this.cam)
+    this.quad.material = this.paint
+  }
+
   private clearTo(rt: THREE.WebGLRenderTarget) {
     this.three.setRenderTarget(rt)
     this.three.setClearColor(0x000000, 0)
@@ -247,6 +363,7 @@ export class LineRaster {
     this.setSeg(this.passA, d, p)
     this.mesh.material = this.passA
     if (d.count) this.three.render(this.scene, this.cam)
+    this.drawHeads(this.headA, p)
     this.clearTo(out)
     this.setSeg(this.passB, d, p)
     const u = this.passB.uniforms
@@ -255,6 +372,13 @@ export class LineRaster {
     u.uClosed.value = p.closed
     this.mesh.material = this.passB
     if (d.count) this.three.render(this.scene, this.cam)
+    if (p.heads?.length) {
+      const h = this.headB.uniforms
+      h.uTop.value = s.rt.texture
+      h.uDelta.value = p.delta
+      h.uClosed.value = p.closed
+      this.drawHeads(this.headB, p)
+    }
   }
 
   /** Окраска покрытия: uniforms окраски уже выставлены у paint. */
@@ -282,6 +406,8 @@ export class LineRaster {
     this.quad.geometry.dispose()
     this.passA.dispose()
     this.passB.dispose()
+    this.headA.dispose()
+    this.headB.dispose()
     this.paint.dispose()
   }
 }

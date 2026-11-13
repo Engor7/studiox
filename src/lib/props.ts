@@ -103,7 +103,8 @@ const SHAPE: PropDef[] = [
 
 /**
  * Линия. Прорисовка — те же адреса, что у обводки фигуры и текста: общее выделение правит их вместе.
- * Толщина в начале и в конце — доли толщины, между ними ровный переход по длине; сужение к концам сводит оба конца в точку. Волна — свёрнутая группа.
+ * Толщина в начале и в конце — доли толщины, между ними ровный переход по длине; сужение к концам сводит оба конца в точку.
+ * Размер наконечника — в долях толщины, сам вид наконечника — поле слоя. Волна — свёрнутая группа.
  * Сужение, сдвиг и волна редкие: на таймлайне строка появляется только с ключами, в инспекторе у них свои места.
  */
 const LINE: PropDef[] = [
@@ -112,6 +113,8 @@ const LINE: PropDef[] = [
   { path: 'widthEnd', label: 'Толщина в конце', section: 'Линия', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1, rare: true },
   { path: 'widthTaper', label: 'Сужение к концам', section: 'Линия', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0, rare: true },
   { path: 'stroke', label: 'Цвет', section: 'Линия', type: 'color', alpha: true, def: [1, 1, 1, 1] },
+  { path: 'headStartSize', label: 'Наконечник в начале', section: 'Линия', type: 'percent', min: 0, max: 6, step: 0.01, digits: 0, def: 1, rare: true },
+  { path: 'headEndSize', label: 'Наконечник в конце', section: 'Линия', type: 'percent', min: 0, max: 6, step: 0.01, digits: 0, def: 1, rare: true },
   { path: 'strokeStart', label: 'Начало', section: 'Линия', type: 'percent', min: 0, max: 1, step: 0.005, digits: 1, def: 0 },
   { path: 'strokeEnd', label: 'Конец', section: 'Линия', type: 'percent', min: 0, max: 1, step: 0.005, digits: 1, def: 1 },
   { path: 'strokeOffset', label: 'Сдвиг', section: 'Линия', type: 'percent', step: 0.005, digits: 1, def: 0, rare: true },
