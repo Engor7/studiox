@@ -10,8 +10,8 @@ import type { EffectDef, EffectParam, FxContext, FxValues } from './types'
 const MAX_AVG = 8
 /** Отсчётов спектра не больше: шаг между ними — около пикселя, тогда белая линия расходится в сплошную радугу, а не в копии */
 const MAX_TAPS = 64
-/** Интеграл нарастания по всей зоне G(1): Мягкое, Плавное, Резкое */
-const G1 = [0.5, 0.5, 0.25]
+/** Интеграл нарастания по всей зоне G(1): S-образное, S-образное сильнее, Резкое, Плавное (номера — как хранятся в проекте) */
+const G1 = [0.5, 0.5, 0.25, 1 / 3]
 
 /**
  * Оси зоны. x — вдоль оси от начала рамки, y — поперёк от её середины, пиксели цели. Нарастание g(t) и его интеграл G(t) — аналитически:
@@ -24,10 +24,10 @@ uniform float uZone, uC, uS, uY0;
 uniform int uEase, uSides;
 float ease(float t) {
   t = clamp(t, 0.0, 1.0);
-  return uEase == 0 ? t * t * (3.0 - 2.0 * t) : uEase == 1 ? t * t * t * (t * (t * 6.0 - 15.0) + 10.0) : t * t * t;
+  return uEase == 3 ? t * t : uEase == 0 ? t * t * (3.0 - 2.0 * t) : uEase == 1 ? t * t * t * (t * (t * 6.0 - 15.0) + 10.0) : t * t * t;
 }
 float easeSum(float t) {
-  return uEase == 0 ? t * t * t * (1.0 - 0.5 * t) : uEase == 1 ? t * t * t * t * (t * (t - 3.0) + 2.5) : 0.25 * t * t * t * t;
+  return uEase == 3 ? t * t * t / 3.0 : uEase == 0 ? t * t * t * (1.0 - 0.5 * t) : uEase == 1 ? t * t * t * t * (t * (t - 3.0) + 2.5) : 0.25 * t * t * t * t;
 }
 float mainLen() { return 2.0 * (uVertical ? uHalf.y : uHalf.x); }
 vec2 toZone(vec2 p) {
@@ -168,9 +168,12 @@ void main() {
     // Сетка шума — в единицах слоя от середины рамки: при любом качестве кадра та же
     ivec2 cell = ivec2(floor((p - uCenter) / (uNoiseSize * uPx)));
     vec3 h = vec3(pcg(uvec3(uint(cell.x), uint(cell.y), uTick * 7919u + uSeed))) / 4294967296.0;
-    vec3 n = (uNoiseColor ? h : vec3(h.x)) - 0.5;
-    // Зерно лежит на самой картинке: на ореоле размытия и цветной кайме над пустотой оно гаснет вместе с покрытием (сила ∝ a), иначе там «грязь»
-    c.rgb = clamp(c.rgb + n * (uNoise * g * c.a * c.a), 0.0, c.a);
+    vec3 d = ((uNoiseColor ? h : vec3(h.x)) - 0.5) * (uNoise * g * c.a);
+    // Зерно ложится «Перекрытием»: чистые чёрный и белый оно не трогает, на пустом тёмном фоне зерна нет — только на изображении.
+    // Сила ещё и ∝ покрытию: на ореоле размытия и цветной кайме над пустотой оно гаснет вместе с ними
+    vec3 b = clamp(c.rgb / c.a, 0.0, 1.0);
+    b = mix(b * (1.0 + 2.0 * d), b + 2.0 * d * (1.0 - b), step(0.5, b));
+    c.rgb = clamp(b, 0.0, 1.0) * c.a;
   }
   c.rgb *= 1.0 - uDark * g;
   o = c * (1.0 - uFade * g);
@@ -188,7 +191,8 @@ const PARAMS: EffectParam[] = [
   { key: 'color', label: 'Цвет', type: 'number', min: 0, max: 200, step: 0.25, digits: 1, def: 4 },
   { key: 'noise', label: 'Шум', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.06 },
   { key: 'sides', label: 'Края', type: 'select', min: 0, max: 2, def: 0, options: [{ value: 0, label: 'Оба' }, { value: 1, label: 'Левый · верхний' }, { value: 2, label: 'Правый · нижний' }], ...zones },
-  { key: 'ease', label: 'Нарастание', type: 'select', min: 0, max: 2, def: 0, options: [{ value: 0, label: 'Мягкое' }, { value: 1, label: 'Плавное' }, { value: 2, label: 'Резкое' }], ...zones },
+  // Плавное (t²) — по умолчанию: изгиб начинается мягко и круче всего у самого края, без полки. S-образные насыщаются к краю — край ровный, потом подъём, потом снова ровно
+  { key: 'ease', label: 'Нарастание', type: 'select', min: 0, max: 3, def: 3, options: [{ value: 3, label: 'Плавное' }, { value: 0, label: 'S-образное' }, { value: 1, label: 'S-образное сильнее' }, { value: 2, label: 'Резкое' }], ...zones },
   { key: 'center', label: 'Центр растяжки', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.5, ...zones },
   { key: 'blurStart', label: 'Начало размытия', type: 'percent', min: 0, max: 0.95, step: 0.005, digits: 0, def: 0.35, ...zones },
   { key: 'outside', label: 'За краем', type: 'select', min: 0, max: 2, def: 0, options: EDGE_OPTIONS, ...zones },

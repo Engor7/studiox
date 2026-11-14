@@ -10,10 +10,11 @@ const ev = (fn, arg) => page.evaluate(fn, arg)
 const wait = (ms = 120) => page.waitForTimeout(ms)
 
 // ---------- модель «Краёв»: то же, что в шейдере (plan/NOTES.md, «Изгиб») ----------
-const EASE = [(t) => t * t * (3 - 2 * t), (t) => t ** 3 * (t * (t * 6 - 15) + 10), (t) => t ** 3]
+// Номера нарастаний — как в проекте: 0 S-образное, 1 S-образное сильнее, 2 Резкое, 3 Плавное (по умолчанию)
+const EASE = [(t) => t * t * (3 - 2 * t), (t) => t ** 3 * (t * (t * 6 - 15) + 10), (t) => t ** 3, (t) => t * t]
 /** Источник вдоль оси для точки x (пиксели от начала рамки). Текстом: та же функция считается и в странице */
 const SRC = `(x, { L, Z, C, e = 0 }) => {
-  const SUM = [(t) => t ** 3 * (1 - 0.5 * t), (t) => t ** 4 * (t * (t - 3) + 2.5), (t) => 0.25 * t ** 4]
+  const SUM = [(t) => t ** 3 * (1 - 0.5 * t), (t) => t ** 4 * (t * (t - 3) + 2.5), (t) => 0.25 * t ** 4, (t) => t ** 3 / 3]
   const end = x - (L - Z), start = Z - x, d = Math.max(end, start)
   if (d <= 0) return x
   const t = d / Z
@@ -65,7 +66,8 @@ const patch = (id, q) => ev(({ id, q }) => window.__editor.getState().updateClip
 const clipOf = (id) => ev((id) => window.__editor.getState().clips.find((c) => c.id === id), id)
 const writeProp = (id, key, v) => ev(({ id, key, v }) => window.__keys.writeProp(id, key, v), { id, key, v })
 // Всё выключено: «Изгиб» ничего не делает. Проверка включает по одной вещи
-const QUIET = { compress: 1, stretch: 1, blur: 0, color: 0, noise: 0, darken: 0, fade: 0 }
+// Нарастание в проверках формул задано явно: S-образное, если случай не говорит другого
+const QUIET = { compress: 1, stretch: 1, blur: 0, color: 0, noise: 0, darken: 0, fade: 0, ease: 0 }
 const add = (id) => ev((id) => window.__effects.addEffect(id, 'warp'), id)
 const set = (id, fx, values) => ev(({ id, fx, values }) => {
   const S = window.__editor, c = S.getState().clips.find((c) => c.id === id), props = { ...c.props }
@@ -162,7 +164,7 @@ const cards = await ev(async (b64) => {
 const CARD = cards.map((b64, i) => { const f = path.join(FIX, `w2-card-${i + 1}.jpg`); fs.writeFileSync(f, Buffer.from(b64, 'base64')); return f })
 
 // =====================================================================
-section('Геометрия: положение линий сетки по s(u) и растяжка, три нарастания и C < 1')
+section('Геометрия: положение линий сетки по s(u) и растяжка, четыре нарастания и C < 1')
 await reset()
 let id = await image(IMG.grid)
 let fx = await warp(id, { zone: 0.15 })
@@ -186,7 +188,7 @@ async function linesAt(name, m) {
   return got
 }
 const geometry = {}
-for (const [label, e, C] of [['мягкое C=3', 0, 3], ['плавное C=3', 1, 3], ['резкое C=3', 2, 3], ['мягкое C=0,5', 0, 0.5]]) {
+for (const [label, e, C] of [['плавное C=3', 3, 3], ['S-образное C=3', 0, 3], ['S-образное сильнее C=3', 1, 3], ['резкое C=3', 2, 3], ['S-образное C=0,5', 0, 0.5], ['плавное C=0,5', 3, 0.5]]) {
   await set(id, fx, { ease: e, compress: C })
   await snap('g')
   const pts = await linesAt('g', { L, Z, C, e })
@@ -232,6 +234,41 @@ for (const [label, e, C] of [['мягкое C=3', 0, 3], ['плавное C=3', 
   ok(count >= 20 && worst <= 0.5, `растяжка 150%: ${count} линий в трёх столбцах, расхождение ≤ 0,5 px: ${worst.toFixed(3)}`)
 }
 await png('v2-w2-grid')
+
+section('Форма края: «Плавное» — дуга круче к краю, без полки (просьба пользователя)')
+{
+  const edgeOf = async (ease) => {
+    await reset()
+    const bar = await shape({ size: [1280, 300, 0], fill: [0.2, 0.45, 0.8, 1] })
+    const f = await group([bar])
+    await warp(f, { zone: 0.3, stretch: 1.8, ...(ease === undefined ? {} : { ease }) })
+    if (ease === undefined) await ev(({ f }) => { const S = window.__editor, c = S.getState().clips.find((c) => c.id === f); const k = Object.keys(c.props).find((k) => k.endsWith('.ease')); const p = { ...c.props }; delete p[k]; S.getState().updateClip(f, { props: p }) }, { f })
+    await snap('edge')
+    // Верхний край полосы в каждом столбце левой зоны: дробная строка по яркости синего
+    const tops = []
+    for (let x = 0; x < 384; x += 8) {
+      const c = await col('edge', x, 0, 360, 2)
+      let y = 0
+      while (y < 359 && c[y + 1] < 102) y++
+      tops.push(y + (102 - c[y]) / Math.max(1, c[y + 1] - c[y]))
+    }
+    return tops
+  }
+  const smooth = await edgeOf(undefined), sShape = await edgeOf(0)
+  // Наклон края по столбцам от края кадра к середине: у «Плавного» он наибольший у самого края и плавно убывает
+  const slopes = (a) => a.slice(1).map((v, i) => v - a[i])
+  const ss = slopes(smooth), so = slopes(sShape)
+  // Список идёт от края кадра внутрь: наклон убывает (с точностью до доли пикселя на строку)
+  const mono = ss.every((v, i) => !i || v <= ss[i - 1] + 0.35)
+  const t = (x) => (384 - x) / 384
+  ok((await ev(() => window.__fx.EFFECTS.find((d) => d.type === 'warp').params.find((p) => p.key === 'ease').def)) === 3, 'по умолчанию — «Плавное»')
+  ok(mono && ss[0] >= Math.max(...ss) - 0.35 && ss[0] > 1.6 * ss[Math.round(ss.length / 2)], `«Плавное»: наклон края растёт к краю кадра без полки (у края ${ss[0].toFixed(2)}, в середине зоны ${ss[Math.round(ss.length / 2)].toFixed(2)} px на 8 px)`)
+  // Высота по формуле: край на y = 360 − 150·(1 + 0,8·t²) в каждом столбце
+  const err = Math.max(...smooth.map((y, i) => { const x = i * 8 + 0.5; return Math.abs(y - (360 - 150 * (1 + 0.8 * EASE[3](t(x))))) }))
+  ok(err <= 0.75, `«Плавное»: край по формуле растяжки ±0,75 px: ${err.toFixed(2)}`)
+  ok(so[0] < 0.25 * Math.max(...so), `«S-образное» осталось вариантом: у самого края полка (наклон ${so[0].toFixed(2)} против ${Math.max(...so).toFixed(2)})`)
+  await ev(() => window.__editor.getState().setProject({ background: '#000000' }))
+}
 
 section('Середина до байта, нейтральное, каждая ручка отдельно')
 // Фото 1920×1012 вписано в кадр 1280×720: слой 1280×675 по центру, зоны — от его рамки
@@ -405,6 +442,16 @@ await reset()
   ok(below.every((v) => v === 0) && above.some((v) => v !== 128), 'над пустотой шума нет (кадр чёрный до байта), над слоем есть')
 }
 
+await reset()
+{
+  // Зерно «Перекрытием»: на чистом чёрном и белом изображения его нет (просьба пользователя: шум был виден на чёрном)
+  const bw = await image(IMG.edge)
+  await warp(bw, { zone: 0.25, noise: 1, ease: 3 })
+  await snap('bw', 3)
+  const top = await row('bw', 100, 0, 320), bottom = await row('bw', 600, 0, 320)
+  ok(top.every((v) => v === 255) && bottom.every((v) => v === 0), `шум на чистом белом и чёрном не виден: белое ${Math.min(...top)}…${Math.max(...top)}, чёрное ${Math.min(...bottom)}…${Math.max(...bottom)}`)
+}
+
 section('Альфа: край фото над прозрачностью после размытия без ореола')
 {
   const scene = async (bg) => {
@@ -443,7 +490,7 @@ await ev((g) => {
 }, folder)
 const W = 1920, Zc = 0.08 * 1920
 const ffx = await add(folder)
-const CAROUSEL = { zone: 0.08, compress: 3.5, stretch: 1.2, blur: 12, blurStart: 0.35, color: 4, noise: 0.06 }
+const CAROUSEL = { zone: 0.08, compress: 3.5, stretch: 1.2, blur: 12, blurStart: 0.35, color: 4, noise: 0.06, ease: 3 }
 await set(folder, ffx, CAROUSEL)
 {
   // Пиксели, где папка после изгиба пуста: она одинакова над чёрным и белым. Там кадр со всем должен быть фоном до байта
