@@ -185,7 +185,12 @@ try {
   const top = copy.id,
     beforeSplit = await hash()
   const right = await ev(top => window.__cuts.splitClip(top, 2), top)
-  ok((await hash(0)) === beforeSplit && (await hash(90)) === beforeSplit && (await ev(() => window.__editor.getState().subjects.length === 2)), 'разрез: обе части с одинаковой маской кадра 0')
+  // Импорт фото теперь даёт 3 с (f450c6f): сравниваем внутри правой части, а не на конце слоя.
+  const rightFrame = await ev(right => {
+    const s = window.__editor.getState(), c = s.clips.find(c => c.id === right)
+    return Math.floor((c.start + c.duration / 2) * s.project.fps)
+  }, right)
+  ok((await hash(0)) === beforeSplit && (await hash(rightFrame)) === beforeSplit && (await ev(() => window.__editor.getState().subjects.length === 2)), 'разрез: обе части с одинаковой маской кадра 0')
   await wait()
   await page.keyboard.press('Meta+KeyZ')
   await wait()

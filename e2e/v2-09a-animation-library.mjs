@@ -156,8 +156,14 @@ const coplanar=await ev(async({id,plate})=>{
 },{id,plate})
 ok(coplanar.counts.every(n=>n>0)&&coplanar.bad===0,`совпавшие наклонённые плоскости: все внутренние пиксели букв равны независимому тексту до байта ${JSON.stringify(coplanar)}`)
 for(const p of presets){await apply(id,'enter',p.id,30);await hookPng(page,9,path.join(OUT,`v2-09a-type-${p.id}.png`))}
-await apply(id,'enter','spiral-3d',30);await ev(()=>window.__playback.seek(0));await ev(()=>window.__playback.play());await page.waitForTimeout(400)
-ok(await ev(()=>window.__editor.getState().playing&&window.__editor.getState().time>0.2),'Chrome воспроизводит новую пространственную анимацию')
+await apply(id,'enter','spiral-3d',30);await ev(()=>window.__playback.seek(0));await ev(()=>window.__playback.play())
+// Первый Play асинхронно готовит AudioWorklet (START_WAIT=700 мс в playback.ts).
+// Скорость воспроизведения меряем после старта часов, отдельно от этой подготовки.
+await page.waitForFunction(()=>window.__editor.getState().playing&&window.__editor.getState().time>0,null,{timeout:1500})
+const playStart=await ev(()=>window.__editor.getState().time)
+await page.waitForTimeout(400)
+const played=await ev(t=>({playing:window.__editor.getState().playing,advance:window.__editor.getState().time-t}),playStart)
+ok(played.playing&&played.advance>0.2,`Chrome воспроизводит новую пространственную анимацию: ${played.advance.toFixed(3)} с за 400 мс после старта`)
 await ev(()=>window.__playback.pause())
 
 if(process.env.ANIMATION_BEFORE_URL){
