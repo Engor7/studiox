@@ -16,9 +16,16 @@ const color = (edge: AnimEdge) => edge === 'enter' ? '#67c59a' : '#ef8787'
 
 export function AnimationPathOverlay({ k, toProject, hidden }: { k: number; toProject: (p: { clientX: number; clientY: number }) => Point; hidden: boolean }) {
   const clips = useEditor(s => s.clips), selection = useEditor(s => s.selection), project = useEditor(s => s.project), time = useEditor(s => s.time)
-  const pending = useRef<{ kind: Gesture['kind']; path: AnimPathGeometry } | null>(null)
   const paths = useMemo(() => hidden ? [] : clips.filter(c => selection.includes(c.id) && isVisibleAt(clips, c, time)).flatMap(c =>
     (['enter', 'exit'] as const).flatMap(edge => { const path = animationPathGeometry(clips, c, edge, project); return path ? [path] : [] })), [clips, selection, project, time, hidden])
+  // Исчезновение инструмента размонтирует владельца жеста: usePointerDrag закрывает holdHistory,
+  // даже если удалённая SVG-цель больше не получает pointerup/lostpointercapture.
+  return paths.length ? <AnimationPathHandles paths={paths} k={k} toProject={toProject} /> : null
+}
+
+function AnimationPathHandles({ paths, k, toProject }: { paths: AnimPathGeometry[]; k: number; toProject: (p: { clientX: number; clientY: number }) => Point }) {
+  const clips = useEditor(s => s.clips), selection = useEditor(s => s.selection)
+  const pending = useRef<{ kind: Gesture['kind']; path: AnimPathGeometry } | null>(null)
   const targets = (path: AnimPathGeometry) => clips.filter(c => selection.includes(c.id) && c[path.edge]?.origin && !effectiveLocked(clips, c)).map(c => ({ id: c.id, animation: c[path.edge]! }))
   const gesture = usePointerDrag<Gesture>({
     start: p => { const next = pending.current; pending.current = null; return next && targets(next.path).length ? { ...next, start: toProject(p), targets: targets(next.path) } : null },
@@ -41,7 +48,6 @@ export function AnimationPathOverlay({ k, toProject, hidden }: { k: number; toPr
       }
     },
   })
-  if (!paths.length) return null
   const origins = paths.filter((p, i) => paths.findIndex(v => v.edge === p.edge && v.animation.origin!.x === p.animation.origin!.x && v.animation.origin!.y === p.animation.origin!.y) === i)
   const down = (kind: Gesture['kind'], path: AnimPathGeometry) => (e: React.PointerEvent<SVGElement>) => { pending.current = { kind, path }; gesture.onPointerDown(e) }
   return <svg data-animation-paths className="pointer-events-none absolute inset-0 touch-none overflow-visible" width="100%" height="100%">

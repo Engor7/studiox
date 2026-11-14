@@ -102,7 +102,11 @@ ok(Math.abs((await clip('s0')).enter.bend)>.1&&(await clip('s0')).enter.bend===(
 await bend.dblclick();await settle();ok((await clip('s0')).enter.bend===0&&(await clip('s1')).enter.bend===0,'двойной клик по ручке выпрямляет путь')
 await ev(()=>window.AP.applySelectedAnimation('s1','enter','wave'));ok([await clip('s0'),await clip('s1')].every(c=>c.enter.origin)&& (await clip('s1')).enter.preset==='wave','смена пресета сохраняет выбранную точку')
 await ev(()=>window.__keys.writeProp('s0','opacity',.9));const after=await hash();await ev(()=>window.__editor.setState({selection:[]}));ok(after===await hash(),'значки и пути выделения не попадают в framePixels')
-await select(['s0','s1']);await ev(()=>window.__playback.play());await page.waitForTimeout(120);ok(await page.locator('[data-animation-paths]').count()===0,'при воспроизведении пути скрыты');await ev(()=>window.__playback.pause())
+await select(['s0','s1']);await ev(()=>window.__history.resetHistory());const beforeHidden=(await clip('s0')).enter.origin,iconBox=await page.locator('[data-animation-origin=enter]').boundingBox()
+await page.mouse.move(iconBox.x+iconBox.width/2,iconBox.y+iconBox.height/2);await page.mouse.down();await page.mouse.move(iconBox.x+iconBox.width/2+30,iconBox.y+iconBox.height/2+20,{steps:5})
+await ev(()=>window.__playback.play());await page.waitForFunction(()=>window.__editor.getState().playing);await page.waitForTimeout(80);ok(await page.locator('[data-animation-paths]').count()===0,'при воспроизведении пути скрыты');await page.mouse.up();await ev(()=>window.__playback.pause());const afterHidden=(await clip('s0')).enter.origin
+await ev(()=>window.__keys.writeProp('s0','opacity',.5));await settle();await ev(()=>window.__history.undo());const undoValue=await clip('s0');await ev(()=>window.__history.undo());const undoDrag=await clip('s0')
+ok(undoValue.props.opacity.v===.9&&JSON.stringify(undoValue.enter.origin)===JSON.stringify(afterHidden)&&JSON.stringify(undoDrag.enter.origin)===JSON.stringify(beforeHidden),'скрытие инструмента посреди жеста закрывает историю: следующая правка и жест отменяются отдельно')
 await ev(()=>{window.__editor.setState({animPreview:{clipId:'s0',edge:'enter',animation:window.AP.makeAnim('slide',20),progress:.4}})});await settle();ok(await page.locator('[data-animation-paths]').count()===0,'просмотр пресета скрывает пути');await ev(()=>window.__editor.setState({animPreview:null}))
 section('Свойство, смаз, фото и экспорт')
 const beforeResize=await clip('s0')
