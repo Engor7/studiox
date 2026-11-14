@@ -1,7 +1,7 @@
 /// Маски в инспекторе: у слоя — свой раздел, у эффекта — в его карточке. Кнопки видов, строка маски (глаз, режим, инверсия, удалить),
 /// числа свёрнуты, порядок перетаскиванием: от него зависит вычитание и пересечение. Клик по имени — править маску на холсте.
 import { useRef, useState, type PointerEvent as RPointerEvent, type CSSProperties, type ReactNode } from 'react'
-import { Brush, ChevronRight, Eye, EyeOff, GripVertical, PenTool, Trash2 } from 'lucide-react'
+import { Brush, ChevronRight, Eye, EyeOff, GripVertical, PenTool, ScanEye, Trash2 } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { MODE_NAMES, maskName } from '../../lib/layerMasks'
 import { layerSize } from '../../lib/layerOverlay'
@@ -101,6 +101,7 @@ export function MaskTools({ clip, effectId = null }: { clip: Clip; effectId?: st
 }
 
 function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask; onGrip: (e: RPointerEvent<HTMLElement>) => void; dragging: boolean }) {
+  const coverage = useEditor(s => s.showMaskCoverage)
   const selected = useEditor((s) => s.maskSel?.maskId === mask.id && s.maskSel.clipId === clip.id)
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
   const [open, setOpen] = useState(selected)
@@ -163,6 +164,11 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
         </Tool>
       </div>}>
         <div className={cx('pb-1', mask.kind === 'brush' && 'px-1.5')}>
+          <button type="button" data-mask-coverage-toggle="" aria-pressed={selected && coverage} title="Подсветить область выбранной маски на холсте" className={cx('flex h-7 items-center gap-1.5 text-[10.5px] transition-colors hover:text-fg', selected && coverage ? 'text-accent' : 'text-dim')} onClick={() => {
+            const showMaskCoverage = !selected || !coverage
+            useEditor.setState({ showMaskCoverage })
+            if (showMaskCoverage) selectMask(clip.id, mask.id)
+          }}><ScanEye size={13} /><span>Показать маску</span></button>
           {mask.kind === 'brush' && <BrushFields clip={clip} mask={mask} locked={locked} />}
           {maskDefs(mask)
             .filter((d) => d.type !== 'path' && (d.path !== maskPath(mask.id, 'fusion') || valueAt<number>(clip, d.path, useEditor.getState().time, useEditor.getState().project.fps) > 0 || !!clip.props[d.path]?.keys.length))
@@ -243,6 +249,7 @@ export function MaskList({ clip, effectId = null }: { clip: Clip; effectId?: str
 
 /** Маска по другому слою: источник, альфа или яркость, инверсия. Слои «Маска» в списке первыми. */
 export function MatteRow({ clip }: { clip: Clip }) {
+  const outline = useEditor(s => s.showMatteOutline)
   const clips = useEditor((s) => s.clips)
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
   const m = clip.matteFrom
@@ -274,6 +281,10 @@ export function MatteRow({ clip }: { clip: Clip }) {
           </Tool>
         </>
       )}
-    </FieldRow></div>
+    </FieldRow>
+      {m && <button type="button" data-matte-outline-toggle="" aria-pressed={outline} title="Пунктир маски из По слою на холсте" className={cx('flex h-7 items-center gap-1.5 text-[10.5px] transition-colors hover:text-fg', outline ? 'text-accent' : 'text-dim')} onClick={() => useEditor.setState({ showMatteOutline: !outline })}>
+        <ScanEye size={13} /><span>Показать контур маски</span>
+      </button>}
+    </div>
   )
 }

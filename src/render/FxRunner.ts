@@ -1,10 +1,10 @@
 /// Цепочка эффектов слоя: своя цель с запасом вокруг слоя, проходы на половинных числах, результат кэшируется, пока ничего не менялось.
 import * as THREE from 'three'
-import { dropBrushField, makeBrushField } from '../lib/brushField'
+import { BrushMaskRaster } from './brushMask'
 import { toPath2D } from '../lib/bezier'
 import { makePathField, pathFieldLayout } from '../lib/pathField'
 import type { PathValue } from '../lib/types'
-import type { MaskStep } from '../lib/layerMasks'
+import { maskSignature, type MaskStep } from '../lib/layerMasks'
 import { revealMix, revealOn } from './effects/reveal'
 import type { EffectDef, FxAnchor, FxContext, FxImage, FxLut, FxUniform, FxValues } from './effects/types'
 
@@ -263,9 +263,9 @@ void main() { o = mix(texture(uFrom, vUv), texture(uTo, vUv), texture(uMask, vUv
 
 const BRUSH = /* glsl */ `
 uniform sampler2D uField;
-uniform float uWidth;
+uniform float uWidth, uExpand;
 void main() {
-  float d = texture(uField, vUv).r;
+  float d = -texture(uField, vUv).r + uExpand;
   float a = smoothstep(-uWidth * 0.5, uWidth * 0.5, d);
   o = vec4(0.0, 0.0, 0.0, a);
 }`
@@ -378,7 +378,10 @@ export class FxRunner {
   private rasters = new Map<string, { sig: string; img: Img }>()
   /** Готовые маски кадра для корректирующего и группы */
   private frameMasks = new Map<string, { sig: string; img: Img }>()
+  private previewId: string | null = null
+  private preview: { image: Img; box: MaskSpace['box']; sig: string; maskSig: string; manual: boolean } | null = null
   private canvas: OffscreenCanvas | null = null
+  private brushes: BrushMaskRaster
   /** Подставляется в неиспользуемый вход шейдера: цель, в которую пишем, читать нельзя */
   private blank: Img | null = null
   private frame = 0
@@ -386,6 +389,7 @@ export class FxRunner {
   runs = 0
 
   constructor(private three: THREE.WebGLRenderer) {
+    this.brushes = new BrushMaskRaster(three)
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0]), 3))
     geo.setIndex([0, 1, 2, 2, 1, 3])
@@ -679,18 +683,13 @@ export class FxRunner {
   }
 
   private brushShape(key: string, m: MaskStep, sp: MaskSpace, w: number, h: number): Img {
-    const sig = JSON.stringify([m.strokes, m.fusion, sp.box, w, h, m.feather, m.expand, sp.px])
+    const sig = maskSignature({ strokes: m.strokes, fusion: m.fusion, box: sp.box, w, h, feather: m.feather, expand: m.expand, px: sp.px })
     const hit = this.rasters.get(key)
     if (hit?.sig === sig) { hit.img.frame = this.frame; return hit.img }
     if (hit) this.release(hit.img)
-    const data = makeBrushField(key, m.strokes ?? [], m.fusion ?? 0, sp.box, w, h, m.feather, m.expand)
-    const tex = new THREE.DataTexture(data, w, h, THREE.RedFormat, THREE.FloatType)
-    tex.flipY = false
-    tex.minFilter = tex.magFilter = THREE.NearestFilter
-    tex.needsUpdate = true
+    const tex = this.brushes.field(key, m.strokes ?? [], m.fusion ?? 0, m.feather, m.expand, sp, w, h, this.frame)
     const out = this.acquire(w, h)
-    this.draw(BRUSH, { uField: tex, uWidth: Math.max(m.feather, 1 / sp.px) }, out)
-    tex.dispose()
+    this.draw(BRUSH, { uField: tex, uWidth: Math.max(m.feather, 1 / sp.px), uExpand: m.expand }, out)
     this.keep(out)
     this.rasters.set(key, { sig, img: out })
     return out
@@ -705,9 +704,7 @@ export class FxRunner {
     for (const m of list) {
       const out = this.acquire(w, h)
       const shape = m.kind === 'path' ? this.pathShape(`${key}:${m.id}`, m, sp, w, h) : m.kind === 'brush' ? this.brushShape(`${key}:${m.id}`, m, sp, w, h) : null
-      this.draw(
-        MASK,
-        {
+      const uniforms = {
           uAcc: acc ?? blank,
           uShape: shape ?? blank,
           uKind: MASK_KINDS.indexOf(m.kind),
@@ -725,19 +722,51 @@ export class FxRunner {
           uExpand: m.expand,
           uOpacity: m.opacity,
           uPx: 1 / sp.px,
-        },
-        out,
-      )
+        }
+      this.draw(MASK, uniforms, out)
+      if (m.id === this.previewId) {
+        const sig = maskSignature([m, sp, w, h])
+        if (this.preview?.sig !== sig) {
+          let image = this.preview?.image
+          if (!image || image.width !== w || image.height !== h) {
+            if (image) this.release(image)
+            image = this.keep(this.acquire(w, h))
+          }
+          this.draw(MASK, { ...uniforms, uAcc: blank, uFirst: true, uStart: 0, uMode: 0 }, image)
+          this.preview = { image, box: sp.box, sig, maskSig: maskSignature(m), manual: false }
+        }
+      }
       acc = out
     }
     return acc!
   }
 
+  get brushStrokesRendered() { return this.brushes.strokesRendered }
+
+  /** Выбор просмотра — только у рендера холста. Экспорт этот путь не включает. */
+  selectMaskPreview(id: string | null) {
+    if (id === this.previewId) return
+    this.previewId = id
+    if (this.preview) this.release(this.preview.image)
+    this.preview = null
+  }
+
+  /** Неактивный эффект и выключенная маска тоже должны оставаться видимыми при правке. */
+  ensureMaskPreview(m: MaskStep, sp: MaskSpace, w: number, h: number) {
+    if (this.preview?.maskSig === maskSignature(m) && (!this.preview.manual || this.preview.image.width === w && this.preview.image.height === h && this.preview.box.join() === sp.box.join())) return
+    this.frameMask('preview', [m], sp, w, h)
+    if (this.preview) this.preview.manual = true
+  }
+
+  get maskPreview() {
+    return this.preview ? { texture: this.preview.image.rt.texture, box: this.preview.box, id: this.previewId } : null
+  }
+
   /** Маска кадра для корректирующего слоя и группы: размером с кадр, кэш по подписи значений. */
   frameMask(id: string, list: MaskStep[], sp: MaskSpace, w: number, h: number): THREE.Texture {
-    const sig = `${w}x${h}|${sp.box}|${sp.px}|${JSON.stringify(list)}`
+    const sig = `${w}x${h}|${sp.box}|${sp.px}|${maskSignature(list)}`
     const hit = this.frameMasks.get(id)
-    if (hit && hit.sig === sig) {
+    if (hit && hit.sig === sig && (this.preview || !list.some(m => m.id === this.previewId))) {
       hit.img.frame = this.frame
       return hit.img.rt.texture
     }
@@ -757,7 +786,8 @@ export class FxRunner {
    */
   run(id: string, sig: string, steps: FxStep[], src: FxSource, b: number, pxPerUnit: number, rotation: number, at: { time: number; frame: number }, frame?: { width: number; height: number }): FxResult {
     const hit = this.cache.get(id)
-    if (hit && hit.sig === sig) {
+    const needsPreview = !this.preview && (src.masks?.some(m => m.id === this.previewId) || steps.some(s => s.masks?.some(m => m.id === this.previewId)))
+    if (hit && hit.sig === sig && !needsPreview) {
       hit.img.frame = this.frame
       return hit
     }
@@ -901,6 +931,7 @@ export class FxRunner {
   /** Конец кадра: снять кэш удалённых слоёв и освободить то, чем давно не пользовались. */
   endFrame(alive: (id: string) => boolean) {
     this.frame++
+    this.brushes.sweep(this.frame)
     for (const [id, c] of this.cache) {
       if (alive(id) && this.frame - c.img.frame < IDLE_FRAMES) continue
       this.free(c)
@@ -921,7 +952,7 @@ export class FxRunner {
         if (this.frame - r.img.frame < IDLE_FRAMES) continue
         this.release(r.img)
         map.delete(key)
-        if (map === this.rasters) dropBrushField(key)
+        if (map === this.rasters) this.brushes.drop(key)
       }
     }
     if (this.frame % 60) return
@@ -937,11 +968,13 @@ export class FxRunner {
   }
 
   dispose() {
+    this.brushes.dispose()
+    this.preview?.image.rt.dispose()
     for (const c of this.cache.values()) {
       c.img.rt.dispose()
       c.underImg?.rt.dispose()
     }
-    for (const map of [this.rasters, this.frameMasks]) for (const [key, r] of map) { r.img.rt.dispose(); if (map === this.rasters) dropBrushField(key) }
+    for (const map of [this.rasters, this.frameMasks]) for (const [key, r] of map) { r.img.rt.dispose(); if (map === this.rasters) this.brushes.drop(key) }
     this.blank?.rt.dispose()
     for (const list of this.pool.values()) for (const m of list) m.rt.dispose()
     for (const m of this.mats.values()) m.dispose()

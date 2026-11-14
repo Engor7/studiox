@@ -19,7 +19,8 @@ import { headPreview, placeHeads, type HeadOptions } from '../lib/lineHeads'
 import { LineRaster, sized } from './line'
 import { isOpaque } from '../lib/opaque'
 import { adjustTrack, canAdjust } from '../lib/adjustScope'
-import { maskSteps } from '../lib/layerMasks'
+import { maskSignature, maskSteps, type MaskStep } from '../lib/layerMasks'
+import { stageScale, type LayerFrame } from '../lib/layerOverlay'
 import { masks } from '../lib/masks'
 import { baseSize, canCut, type ClipBox } from '../lib/project'
 import { effectDefs, fxPath } from '../lib/props'
@@ -362,6 +363,7 @@ export class FrameRenderer {
   private scene = new THREE.Scene()
   private mesh: THREE.Mesh
   private quadMat: THREE.RawShaderMaterial
+  private maskPreviewMat: THREE.RawShaderMaterial | null = null
   private outMat: THREE.RawShaderMaterial
   private shapeMat: THREE.RawShaderMaterial
   private pathMat: THREE.RawShaderMaterial
@@ -392,7 +394,7 @@ export class FrameRenderer {
   /** Что показывает холст */
   view: ViewInfo | null = null
   /** Для отладки: сколько раз видеослой не удалось показать (нет ни нового, ни прошлого кадра). */
-  readonly stats = { frames: 0, missing: 0, held: 0, uploads: 0, textRasters: 0, shapeRasters: 0, lineRasters: 0, lineShapes: 0, cutoutRasters: 0, fxRuns: 0 }
+  readonly stats = { frames: 0, missing: 0, held: 0, uploads: 0, textRasters: 0, shapeRasters: 0, lineRasters: 0, lineShapes: 0, cutoutRasters: 0, fxRuns: 0, brushStrokes: 0 }
 
   constructor(
     readonly canvas: HTMLCanvasElement | OffscreenCanvas,
@@ -1228,7 +1230,7 @@ export class FrameRenderer {
     const at = this.fxTime(sc)
     // Эффект, который меняется сам, не должен замереть на неподвижной картинке
     const moving = steps.some((s) => s.def.animated?.(s.values)) ? at.frame : ''
-    const sig = `${moving}|${d.key}|${d.x0}|${d.y0}|${d.x1}|${d.y1}|${b}|${rotation.toFixed(3)}|${crop}|${d.box.x0}|${d.box.y0}|${d.box.x1}|${d.box.y1}|${JSON.stringify(steps.map((s) => [s.def.type, s.values, s.data, s.masks]))}|${JSON.stringify(masks)}`
+    const sig = `${moving}|${d.key}|${d.x0}|${d.y0}|${d.x1}|${d.y1}|${b}|${rotation.toFixed(3)}|${crop}|${d.box.x0}|${d.box.y0}|${d.box.x1}|${d.box.y1}|${JSON.stringify(steps.map((s) => [s.def.type, s.values, s.data, maskSignature(s.masks)]))}|${maskSignature(masks)}`
     const c = n.clip
     const asset = c.kind === 'image' ? sc.assets[c.assetId] : undefined
     const solid = (d.opaque && !(c.kind === 'video' && c.cutout?.applied)) || (asset?.kind === 'image' && !(c.kind === 'image' && c.cutout?.applied) && isOpaque(asset.bitmap))
@@ -1532,8 +1534,46 @@ export class FrameRenderer {
 
     this.cleanup(sc)
     this.stats.fxRuns = this.fx.runs
+    this.stats.brushStrokes = this.fx.brushStrokesRendered
     this.fx.endFrame((id) => sc.clips.some((c) => id === c.id || id === `${c.id}:group`))
     return collectBoxes(tree, draws, pose, size, batches)
+  }
+
+  selectMaskPreview(id: string | null) { this.fx.selectMaskPreview(id) }
+
+  /** Только значок холста: та же GPU-текстура покрытия, поверх готового кадра, без чтения пикселей. */
+  drawMaskPreview(frame: LayerFrame, mask?: MaskStep) {
+    if (mask && this.view) {
+      const width = frame.x1 - frame.x0, height = frame.y1 - frame.y0
+      if (width <= 0 || height <= 0) return false
+      const scale = Math.min(Math.max(.01, stageScale(frame, { pose: this.view.pose, project: this.view.size }, (frame.x0 + frame.x1) / 2, (frame.y0 + frame.y1) / 2) * this.W / this.view.size.width), 4096 / Math.max(width, height))
+      this.fx.ensureMaskPreview(mask, { box: [frame.x0, frame.y0, frame.x1, frame.y1], px: scale }, Math.max(1, Math.ceil(width * scale)), Math.max(1, Math.ceil(height * scale)))
+    }
+    const preview = this.fx.maskPreview
+    if (!preview || !this.view) return false
+    const mat = this.maskPreviewMat ??= new THREE.RawShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      vertexShader: `precision highp float;
+        in vec3 position; uniform mat4 uWorld; uniform vec4 uBox;
+        uniform vec3 uEye,uRight,uDown,uForward; uniform vec2 uSize; uniform float uZoom;
+        out vec2 vUv,vLocal;
+        void main(){vUv=position.xy;vLocal=mix(uBox.xy,uBox.zw,vUv);vec3 p=(uWorld*vec4(vLocal,0.,1.)).xyz-uEye;
+          float depth=dot(p,uForward);gl_Position=vec4(2.*dot(p,uRight)*uZoom/uSize.x,-2.*dot(p,uDown)*uZoom/uSize.y,0.,depth);}`,
+      fragmentShader: `precision highp float; in vec2 vUv,vLocal; uniform sampler2D uMask;uniform vec4 uClip;out vec4 o;
+        void main(){if(any(lessThan(vLocal,uClip.xy))||any(greaterThan(vLocal,uClip.zw)))discard;
+          float a=texture(uMask,vUv).a*.32;o=vec4(vec3(1.,210./255.,63./255.)*a,a);}`,
+      uniforms: Object.fromEntries(['uWorld','uBox','uEye','uRight','uDown','uForward','uSize','uZoom','uMask','uClip'].map(k=>[k,{value:null}])),
+      depthTest: false, depthWrite: false, side: THREE.DoubleSide, transparent: true,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    })
+    const u=mat.uniforms,p=this.view.pose
+    u.uWorld.value=new THREE.Matrix4().fromArray(frame.m4);u.uBox.value=preview.box
+    u.uEye.value=p.eye;u.uRight.value=p.right;u.uDown.value=p.down;u.uForward.value=p.forward
+    u.uSize.value=[this.view.size.width,this.view.size.height];u.uZoom.value=p.zoom;u.uMask.value=preview.texture
+    u.uClip.value=[frame.x0,frame.y0,frame.x1,frame.y1]
+    this.three.resetState()
+    this.pass(mat,null,this.camFull)
+    return true
   }
 
   private resize(W: number, H: number, outputW: number, outputH: number) {
@@ -1644,6 +1684,7 @@ export class FrameRenderer {
     this.fx.dispose()
     this.quadMat.dispose()
     this.outMat.dispose()
+    this.maskPreviewMat?.dispose()
     this.shapeMat.dispose()
     this.pathMat.dispose()
     this.paintMat.dispose()

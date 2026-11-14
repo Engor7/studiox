@@ -415,6 +415,7 @@ function outlineD(clip: Clip, mask: LayerMask, frame: LayerFrame, S: (x: number,
  * и пунктиром — источник маски по слою, чтобы было понятно, откуда окно.
  */
 export function MaskOutlines({ boxes, k, view, free }: { boxes: ClipBox[]; k: number; view: OverlayView | null; free: boolean }) {
+  const showMatteOutline = useEditor(s => s.showMatteOutline)
   const clips = useEditor((s) => s.clips)
   const mainId = useEditor((s) => s.selection[s.selection.length - 1])
   const maskSel = useEditor((s) => s.maskSel)
@@ -432,7 +433,7 @@ export function MaskOutlines({ boxes, k, view, free }: { boxes: ClipBox[]; k: nu
   const own = !(free && inFrame(clip)) ? frameOf(clip, boxes, project) : null
   const others = own ? clip.masks.filter((m) => !m.area && m.enabled && m.id !== (maskSel?.clipId === clip.id ? maskSel.maskId : null)) : []
   // Источник маски по слою: у слоя «Маска» — его маски, у остальных — рамка
-  const m = !free && clip.matteFrom
+  const m = !free && showMatteOutline && clip.matteFrom
   const src = m ? clips.find((c) => c.track === m.track && t >= c.start && t < c.start + c.duration) : undefined
   const srcFrame = src ? frameOf(src, boxes, project) : null
   const srcBox = src && src.kind !== 'mask' ? boxes.find((b) => b.id === src.id) : undefined

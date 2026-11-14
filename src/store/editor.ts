@@ -140,6 +140,10 @@ interface EditorState {
   effectRowHeights: Record<string, number>
   /** Маска, которая правится на холсте: только интерфейс. Действует, пока её слой — главный в выделении */
   maskSel: { clipId: string; maskId: string } | null
+  /** Цветная область выбранной маски: настройка просмотра, вне проекта и истории */
+  showMaskCoverage: boolean
+  /** Пунктир источника из По слою: по умолчанию скрыт */
+  showMatteOutline: boolean
   /** Рисование новой линии пером или от руки и слой, который сейчас рисуется: только интерфейс */
   lineTool: { kind: 'pen' | 'free'; clipId: string | null } | null
   /** Линия, точки которой правятся на холсте: только интерфейс. Действует, пока она главная в выделении */
@@ -280,6 +284,8 @@ export const useEditor = create<EditorState>()(
       inspectorEffect: null,
       effectRowHeights: {},
       maskSel: null,
+      showMaskCoverage: true,
+      showMatteOutline: false,
       lineTool: null,
       lineEdit: null,
       space: { mode: 'frame', orbit: { target: [540, 960, 0], dist: 2667, yaw: 0, pitch: 0, zoom: 2667 } },
@@ -429,7 +435,7 @@ export const useEditor = create<EditorState>()(
         return { ...p, project: project as Project }
       },
       partialize: (s) => ({ matting: s.matting, tracker: s.tracker, labelWidth: s.labelWidth, easePresets: s.easePresets,
-        shapePreviewColors: s.shapePreviewColors, shapeInsertColors: s.shapeInsertColors, freehandSmooth: s.freehandSmooth, brushSize: s.brushSize, brushSmooth: s.brushSmooth, shapeFavorites: s.shapeFavorites, shapeRecent: s.shapeRecent, sfxFavorites: s.sfxFavorites, sfxRecent: s.sfxRecent, sfxVolume: s.sfxVolume, sfxHover: s.sfxHover }),
+        shapePreviewColors: s.shapePreviewColors, shapeInsertColors: s.shapeInsertColors, freehandSmooth: s.freehandSmooth, showMaskCoverage: s.showMaskCoverage, showMatteOutline: s.showMatteOutline, brushSize: s.brushSize, brushSmooth: s.brushSmooth, shapeFavorites: s.shapeFavorites, shapeRecent: s.shapeRecent, sfxFavorites: s.sfxFavorites, sfxRecent: s.sfxRecent, sfxVolume: s.sfxVolume, sfxHover: s.sfxHover }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<EditorState> & { modelId?: ModelId }
         const matting = p.matting ?? p.modelId
@@ -446,6 +452,8 @@ export const useEditor = create<EditorState>()(
           sfxVolume: typeof p.sfxVolume === 'number' ? Math.max(0, Math.min(1, p.sfxVolume)) : 0.7,
           shapePreviewColors: p.shapePreviewColors === true,
           shapeInsertColors: p.shapeInsertColors === true,
+          showMaskCoverage: p.showMaskCoverage !== false,
+          showMatteOutline: p.showMatteOutline === true,
           brushSize: typeof p.brushSize === 'number' && Number.isFinite(p.brushSize) ? Math.min(2000, Math.max(1, p.brushSize)) : current.brushSize,
           brushSmooth: typeof p.brushSmooth === 'number' && Number.isFinite(p.brushSmooth) ? Math.min(1, Math.max(0, p.brushSmooth)) : current.brushSmooth,
           freehandSmooth: typeof p.freehandSmooth === 'number' && Number.isFinite(p.freehandSmooth) ? Math.min(1, Math.max(0, p.freehandSmooth)) : current.freehandSmooth,

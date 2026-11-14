@@ -52,17 +52,20 @@ if (process.env.STUDIOX_06H_BASELINE) {
     ok(a.length===24&&a.every((v,i)=>v===b[i]),'24 кадра старых масок слоя/эффекта/3D равны прошлому коммиту до байта')
   } finally {await old.close()}
 }
-section('CPU-растр против независимой формулы')
+section('GPU-растр против независимой формулы')
 const oracle = await ev(async()=>{
-  const url=performance.getEntriesByType('resource').map(e=>e.name).find(n=>n.includes('/src/lib/brushField.ts'))??'/src/lib/brushField.ts', {makeBrushField}=await import(url)
+  const S=window.__editor;S.setState({clips:[],subjects:[],selection:[],maskSel:null});S.getState().setProject({width:160,height:120,quality:1,fps:30,background:'#000000',motionBlur:false})
+  const c=window.__project.newShapeClip(S.getState().project,0,{duration:1},{size:[160,120,0],radius:0,strokeWidth:0,fill:[1,1,1,1]});S.getState().addClip(c)
+  const id=window.__layerMasks.addMask(c.id,'brush',{w:160,h:120})
   const strokes=[{pts:[-60,-32,30,-22,65,30],size:35},{pts:[-55,35,40,-20],size:29},{pts:[-12,-40,15,40],size:12,erase:true},{pts:[-20,-40,35,-25],size:16}]
+  window.__layerMasks.updateMask(c.id,id,{strokes});window.__keys.writeProp(c.id,`mask:${id}.feather`,12);window.__keys.writeProp(c.id,`mask:${id}.expand`,5)
   const min=(a,b,k)=>{const h=Math.max(k-Math.abs(a-b),0)/(k||1);return Math.min(a,b)-h*h*k/4}
   const distance=(s,x,y)=>{let d=Infinity;for(let i=0;i<s.pts.length-2;i+=2){const p=s.pts,dx=p[i+2]-p[i],dy=p[i+3]-p[i+1],u=Math.max(0,Math.min(1,((x-p[i])*dx+(y-p[i+1])*dy)/(dx*dx+dy*dy)));d=Math.min(d,Math.hypot(x-p[i]-u*dx,y-p[i+1]-u*dy)-s.size/2)}return d}
   let worst=0
-  for(const k of [0,24]){const data=makeBrushField('oracle',strokes,k,[-80,-60,80,60],160,120,12,5);for(let y=0;y<120;y++)for(let x=0;x<160;x++){let d=Infinity;for(const s of strokes){const v=distance(s,x-79.5,y-59.5);d=s.erase?-min(-d,v,k):min(d,v,k)}const expected=Math.max(-6,Math.min(6,-d+5));worst=Math.max(worst,Math.abs(expected-data[y*160+x]))}}
+  for(const k of [0,24]){window.__keys.writeProp(c.id,`mask:${id}.fusion`,k);const {data,W,H}=await window.__frame.framePixels(0);for(let y=0;y<H;y++)for(let x=0;x<W;x++){let d=Infinity;for(const s of strokes){const v=distance(s,x-79.5,y-59.5);d=s.erase?-min(-d,v,k):min(d,v,k)}const t=Math.max(0,Math.min(1,.5+(-d+5)/12)),expected=Math.round(255*t*t*(3-2*t));worst=Math.max(worst,Math.abs(expected-data[((H-1-y)*W+x)*4]))}}
   return worst
 })
-ok(oracle<1e-4,`38 400 отсчётов обычного/плавного объединения со стиранием равны точной формуле (${oracle})`)
+ok(oracle<=1,`38 400 отсчётов GPU с обычным/плавным объединением и стиранием равны независимой формуле ±1 уровень (${oracle})`)
 section('Капсулы, растушёвка и общие свойства')
 await reset(); let id = await shape(), m = await mask(id, [line])
 let p = await pixels([[320,180],[320,220],[320,222],[460,180],[462,180],[440,200]])

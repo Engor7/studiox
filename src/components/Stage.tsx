@@ -31,6 +31,8 @@ import { FxOverlay } from './stage/FxOverlay'
 import { GradientOverlay } from './stage/GradientOverlay'
 import { frameOf as layerFrame, fromStage, rememberBoxes, toStage, type LayerFrame, type OverlayView } from '../lib/layerOverlay'
 import { SceneOverlay } from './stage/SceneOverlay'
+import { maskSteps } from '../lib/layerMasks'
+import { selectedMask } from '../lib/maskEdit'
 import { FrameOverlay, OVERLAY_SNAP_SCREEN } from './stage/FrameOverlay'
 import { nearestSnap, overlayCandidates } from '../lib/overlays'
 import { resizeCandidates } from '../lib/multiResize'
@@ -151,6 +153,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   const [panning, setPanning] = useState(false)
   const [boxes, setBoxes] = useState<ClipBox[]>([])
   /** Правится маска выбранного слоя: уголки размера слоя прячутся, чтобы не спорить с ручками маски */
+  const [maskCoverageVisible, setMaskCoverageVisible] = useState(false)
   const maskOn = useEditor((s) => !!s.maskSel && s.selection[s.selection.length - 1] === s.maskSel.clipId)
   const fxOn = useEditor((s) => !!s.fxEdit && s.selection[s.selection.length - 1] === s.fxEdit.clipId)
   /** Рисуется новая линия: рамки и инструмент не мешают перу. Правятся точки линии: уголки прячутся, как у маски */
@@ -215,6 +218,9 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         pace = 16.7
       }
       lastAt = at
+      const own = selectedMask(s)
+      const previewMask = s.showMaskCoverage && !s.playing && !s.animPreview && own && !(s.space.mode === 'free' && (own.clip.kind === 'group' || own.clip.kind === 'adjust' || own.effectId && own.clip.fxTarget === 'back')) ? own : null
+      comp.selectMaskPreview(previewMask?.mask.id ?? null)
       const b = comp.render({
         project: s.project,
         clips: previewAnimation(previewClips(s.clips, s.fxPreview), s.animPreview, renderTime(s.time, s.project.fps || 30), s.project),
@@ -230,6 +236,9 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         grid: s.showGuides,
         blurMax: s.playing ? blurMax : undefined,
       })
+      const coverageFrame = previewMask ? layerFrame(previewMask.clip, b, s.project, !!previewMask.effectId) : null
+      const coverageStep = previewMask ? maskSteps(previewMask.clip, [{ ...previewMask.mask, enabled: true }], renderTime(s.time, s.project.fps || 30), s.project.fps || 30)[0] : undefined
+      setMaskCoverageVisible(!!coverageFrame && !!coverageStep && comp.drawMaskPreview(coverageFrame, coverageStep))
       setBoxes(b)
       rememberBoxes(b)
       viewRef.current = comp.view
@@ -261,6 +270,10 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         s.showGuides !== prev.showGuides ||
         // Тот же кадр проекта рисовать незачем
         frameOf(s.time, s.project.fps) !== frameOf(prev.time, prev.project.fps) ||
+        s.maskSel !== prev.maskSel ||
+        s.showMaskCoverage !== prev.showMaskCoverage ||
+        s.selection !== prev.selection ||
+        s.playing !== prev.playing ||
         s.maskVersion !== prev.maskVersion
       )
         request()
@@ -983,6 +996,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
             ))}
           </svg>
         )}
+        {maskCoverageVisible && <span data-mask-coverage="" hidden aria-hidden="true" />}
         <MotionOverlay boxes={boxes} k={k} unit={unit} toProject={toProject} pass={stagePass} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} />
         <AnimationPathOverlay k={k} toProject={toProject} hidden={playing || free || maskOn || fxOn || lineDrawing || lineEditing || previewingAnimation} />
         <FxOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} free={free} />

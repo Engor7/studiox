@@ -6,6 +6,16 @@ import { effectDef } from '../render/effects'
 import { MASK_KEYS, maskPath, propDef } from './props'
 import type { BrushStroke, Clip, LayerMask, MaskKind, MaskMode, PathValue, Prop, Value, Vec3 } from './types'
 
+// Мазки в сторе неизменяемые. Их версия заменяет повторный обход всей истории кисти при каждом движении руки.
+const strokeIds = new WeakMap<BrushStroke[], number>()
+let strokeSerial = 0
+export const maskSignature = (value: unknown) => JSON.stringify(value, (key, v) => {
+  if (key !== 'strokes' || !Array.isArray(v)) return v
+  let id = strokeIds.get(v)
+  if (id === undefined) { id = ++strokeSerial; strokeIds.set(v, id) }
+  return id
+})
+
 /** Маска в момент кадра: всё, что нужно шейдеру. Углы в радианах, размеры — половины. */
 export interface MaskStep {
   id: string
