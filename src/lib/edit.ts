@@ -18,9 +18,9 @@ import { frameStart, renderTime } from './timecode'
 import { valueAt } from './anim'
 import { captureFrame } from './stillFrame'
 import { shiftAfter, splitClip } from './cuts'
-import { checkpoint } from './history'
+import { batchHistory, checkpoint } from './history'
 import { placeSound } from './soundLibrary'
-import type { Clip, CutClip, ImageAsset, ImageClip, VideoClip } from './types'
+import type { AudioAsset, Clip, CutClip, ImageAsset, ImageClip, VideoAsset, VideoClip } from './types'
 
 const st = () => useEditor.getState()
 
@@ -97,49 +97,78 @@ export const isImageFile = (f: File) => f.type.startsWith('image/') || /\.(png|j
 
 export const isAudioFile = (f: File) => f.type.startsWith('audio/') || /\.(mp3|wav|m4a|aac|flac|ogg|opus|aiff?)$/i.test(f.name)
 
-/** Добавить файлы в проект: каждый — новым слоем с текущего момента. */
-export async function importFiles(files: File[]) {
+let imports: { session: number; tail: Promise<void> } | null = null
+
+/** Добавить пачку с одной позиции, выделить целиком и отменять одним шагом. */
+export function importFiles(files: File[]) {
   const usable = files.filter((f) => isVideoFile(f) || isImageFile(f) || isAudioFile(f))
-  if (!usable.length) return
-  const session = st().session, time = st().time
+  if (!usable.length) return Promise.resolve()
+  const s = st(), session = s.session, start = s.clips.length ? s.time : 0
+  // Повторный drop ждёт предыдущий; новый проект не ждёт чтения файлов старого.
+  if (imports?.session !== session) imports = { session, tail: Promise.resolve() }
+  const queue = imports
   useEditor.setState({ importing: true, importError: null })
-  try {
-    for (const f of usable) {
-      const empty = st().clips.length === 0
-      const start = empty ? 0 : time
-      if (isAudioFile(f)) {
-        const asset = await probeAudio(f, newId('a'))
-        if (st().session !== session) { URL.revokeObjectURL(asset.url); return }
-        placeSound(asset, start)
-        continue
+  const task = queue.tail.then(async () => {
+    const assets: (ImageAsset | VideoAsset | AudioAsset)[] = [], errors: string[] = []
+    try {
+      for (const f of usable) {
+        if (st().session !== session) return
+        try {
+          if (isAudioFile(f)) assets.push(await probeAudio(f, newId('a')))
+          else if (isVideoFile(f)) assets.push(await probeVideo(f, newId('a')))
+          else {
+            const bitmap = await createImageBitmap(f)
+            assets.push({ kind: 'image', id: newId('a'), file: f, name: f.name, bitmap, width: bitmap.width, height: bitmap.height })
+          }
+        } catch (err) {
+          errors.push(`${f.name}: ${err instanceof Error ? err.message : String(err)}`)
+        }
       }
-      if (isVideoFile(f)) {
-        const asset = await probeVideo(f, newId('a'))
-        useEditor.setState((s) => ({ assets: { ...s.assets, [asset.id]: asset } }))
-        copyMedia(asset)
-        registerAsset(asset)
-        thumbs.build(asset)
-        waveforms.build(asset)
-        if (empty && st().project.fpsAuto) st().setProject({ fps: Math.min(60, Math.max(24, Math.round(asset.fps))) })
-        st().addClip(newVideoClip(st().project, asset, start))
-      } else {
-        const bitmap = await createImageBitmap(f)
-        const asset: ImageAsset = { kind: 'image', id: newId('a'), file: f, name: f.name, bitmap, width: bitmap.width, height: bitmap.height }
-        useEditor.setState((s) => ({ assets: { ...s.assets, [asset.id]: asset } }))
-        copyMedia(asset)
-        st().addClip(
-          empty
-            ? newImageClip(st().project, asset, 0, { duration: 5 }, { scale: [1, 1, 1] })
-            : newImageClip(st().project, asset, start),
-        )
+      if (st().session !== session) return
+      // Чтение асинхронное, а изменение документа целиком синхронное: история не делит пачку.
+      if (assets.length) batchHistory(() => {
+        const first = assets[0], ids: string[] = []
+        const fullSize = !st().clips.length && first.kind === 'image'
+        let anchor = st().selection.at(-1) ?? null
+        if (!st().clips.length && st().project.fpsAuto && first.kind === 'video') st().setProject({ fps: Math.min(60, Math.max(24, Math.round(first.fps))) })
+        for (const asset of assets) {
+          if (asset.kind === 'audio') {
+            ids.push(placeSound(asset, start))
+            continue
+          }
+          useEditor.setState((s) => ({ assets: { ...s.assets, [asset.id]: asset } }))
+          copyMedia(asset)
+          if (asset.kind === 'video') {
+            registerAsset(asset)
+            thumbs.build(asset)
+            waveforms.build(asset)
+          }
+          const clip = asset.kind === 'video'
+            ? newVideoClip(st().project, asset, start)
+            : newImageClip(st().project, asset, start, {}, fullSize ? { scale: [1, 1, 1] } : {})
+          // Звуковая строка не меняет папку и место следующего визуального слоя.
+          st().select(anchor)
+          st().addClip(clip)
+          anchor = clip.id
+          ids.push(clip.id)
+        }
+        st().setSelection(ids)
+      })
+      useEditor.setState({ importError: errors.length ? errors.join('\n') : null })
+      playback.syncClips()
+    } catch (err) {
+      if (st().session === session) useEditor.setState({ importError: err instanceof Error ? err.message : String(err) })
+    } finally {
+      // После смены проекта прочитанные bitmap и URL больше никому не принадлежат.
+      if (st().session !== session) for (const asset of assets) {
+        if (asset.kind === 'image') asset.bitmap.close()
+        else URL.revokeObjectURL(asset.url)
       }
+      if (st().session === session && queue.tail === task) useEditor.setState({ importing: false })
     }
-    playback.syncClips()
-  } catch (err) {
-    useEditor.setState({ importError: err instanceof Error ? err.message : String(err) })
-  } finally {
-    useEditor.setState({ importing: false })
-  }
+  })
+  queue.tail = task
+  return task
 }
 
 /** Выбор частоты: проект пересчитан, вырез следует за новыми границами, плейхед показывает кадр новой сетки. */

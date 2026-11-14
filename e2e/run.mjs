@@ -46,6 +46,7 @@ const SUITE = [
   'v2-06h-mask-coverage',
   'v2-06h-brush-performance',
   'v2-06f-matte-outline',
+  'v2-media-import',
 ]
 
 const args = process.argv.slice(2)
