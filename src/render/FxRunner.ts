@@ -384,7 +384,7 @@ export interface FxFrame {
 }
 
 /** Запас за кадром, который просит стек: наибольший по эффектам, пиксели цели. */
-export const overscanOf = (steps: FxStep[], px: number) => Math.max(0, ...steps.map((s) => s.def.overscan?.(s.values, px) ?? 0))
+export const overscanOf = (steps: FxStep[], px: number, frame: { width: number; height: number }) => Math.max(0, ...steps.map((s) => s.def.overscan?.(s.values, px, frame) ?? 0))
 
 /** Размер цели кратен этому: при анимации запаса цели не пересоздаются на каждом кадре. */
 const SIZE_STEP = 64
@@ -926,6 +926,8 @@ export class FxRunner {
         }
       }),
       beneath: !!src.beneath,
+      layer: !frame,
+      bounded: !frame || !!frame.real,
       rect: [fx(box.x0), fy(box.y0), (box.x1 - box.x0) / (x1 - x0), (box.y1 - box.y0) / (y1 - y0)],
       pass: (fragment, uniforms) => {
         const base = Object.values(uniforms).find((v): v is Img => v instanceof Img) ?? first

@@ -5,6 +5,7 @@
 import { MOTION_GLSL, MOTION_PARAMS, motionAnimated, motionOffset, motionUniforms } from './motion'
 import { EDGE_GLSL, EDGE_OPTIONS } from './edgeGlsl'
 import { HASH_GLSL } from './noiseGlsl'
+import { SPECTRUM_GLSL } from './spectrumGlsl'
 import type { EffectDef, EffectParam, FxImage, FxValues } from './types'
 
 /** Показатель преломления стекла. Силу задаёт «Преломление» — путь луча в стекле, а не он: отклонение ограничено при любом уклоне */
@@ -62,6 +63,7 @@ void main() {
 const GLASS = /* glsl */ `
 ${HASH_GLSL}
 ${EDGE_GLSL}
+${SPECTRUM_GLSL}
 uniform sampler2D uInput, uBg, uSil, uShape, uHeight, uShadow, uLens;
 uniform vec4 uReal;
 uniform int uOutside;
@@ -176,7 +178,7 @@ void main() {
       float s = float(i) / ${(TAPS - 1).toFixed(1)};
       float k = (s - 0.5) * uDisp;
       vec4 t = own(vUv + (steep * (1.0 + k) + wide * (1.0 + k * 0.05)) * px, here);
-      vec3 w = vec3(clamp(1.0 - 2.0 * s, 0.0, 1.0), 1.0 - abs(2.0 * s - 1.0), clamp(2.0 * s - 1.0, 0.0, 1.0));
+      vec3 w = spectrum(s);
       sum += vec4(t.rgb * w, t.a * w.g);
       total += w;
     }

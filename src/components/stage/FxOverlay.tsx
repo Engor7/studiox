@@ -17,6 +17,7 @@ import { newVignettePath, vignetteNorm, vignettePoint, vignetteSource } from '..
 import type { PathValue } from '../../lib/types'
 import { PathOverlay } from './PathOverlay'
 import { CenterFxOverlay } from './CenterFxOverlay'
+import { ZonesFxOverlay } from './ZonesFxOverlay'
 
 type P2 = [number, number]
 type Handle = 'center' | 'size' | 'soft' | 'round' | 'width' | 'height' | 'rotate' | 'free'
@@ -55,6 +56,7 @@ export function FxOverlay({ boxes, k, toProject, view, free }: { boxes: ClipBox[
   const frame = clip && frameOf(clip, boxes, project, true)
   const [start, end] = windowOf.split(':').map(Number)
   if (!active || !clip || !effect || !source || !frame || !view || free || playing || locked || time < start || time >= end) return null
+  if (effectDef(effect.type)?.canvas?.zones) return <ZonesFxOverlay key={effect.id} clip={clip} effect={effect} frame={frame} view={view} k={k} toProject={toProject} time={time} fps={project.fps || 30} />
   if (effectDef(effect.type)?.canvas?.center) return <CenterFxOverlay key={effect.id} clip={clip} effect={effect} frame={frame} view={view} k={k} toProject={toProject} time={time} fps={project.fps || 30} />
   if (!effectDef(effect.type)?.canvas?.vignette) return null
   const fps = project.fps || 30

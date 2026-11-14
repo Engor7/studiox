@@ -77,7 +77,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
   const audio = isAudioFx(effect.type)
   const onCanvas = useEditor((s) => s.fxEdit?.clipId === clip.id && s.fxEdit.effectId === effect.id && s.selection[s.selection.length - 1] === clip.id)
   const vignette = usePropValue(clip, fxPath(effect.type, effect.id, 'vignette')) as number
-  const canvas = (def?.canvas?.vignette && vignette >= 0.5) || !!def?.canvas?.center
+  const canvas = (def?.canvas?.vignette && vignette >= 0.5) || !!def?.canvas?.center || !!def?.canvas?.zones
   const Body = FX_BODY[effect.type]
   return (
     <div ref={cardRef} data-effect={effect.id} data-effect-focused={highlighted ? '' : undefined} className={cx('rounded-lg bg-raised/60 ring-1 ring-line', dragging && 'ring-accent/70', !effect.enabled && 'opacity-60')}>

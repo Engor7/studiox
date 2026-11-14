@@ -1539,10 +1539,10 @@ export class FrameRenderer {
         }
         /** Окно для слоя или папки с корректирующими на него: запас, который просят их эффекты, в пределах содержимого и своих областей */
         const viewFor = (n: FrameNode, own: FxStep[], px: number) => {
-          let need = overscanOf(own, px)
+          let need = overscanOf(own, px, { width: v.w, height: v.h })
           const e = extentOf([n])
           for (const a of scoped.get(n) ?? []) {
-            const more = overscanOf(this.fxSteps(a.clip, sc.time, fps), kx)
+            const more = overscanOf(this.fxSteps(a.clip, sc.time, fps), kx, { width: v.w, height: v.h })
             const area = more > 0 ? this.regionOf(a, sc, W, top) : undefined
             if (area) {
               const q = areaBox(area)
@@ -1558,7 +1558,7 @@ export class FrameRenderer {
             const matte = matteOf(a, nv)
             if (matte === null) continue
             const steps = this.fxSteps(a.clip, sc.time, fps)
-            const tex = steps.length ? this.fx.run(a.clip.id, `${this.stats.frames}:${batchId}`, steps, { tex: up.texture, x0: 0, y0: 0, x1: nv.w, y1: nv.h, box: boxIn(nv), opaque: false, frameSource: true, beneath: true, region: this.regionOf(a, sc, W, nv), space: fsp(nv) }, 1, kx, 0, this.fxTime(sc), { width: nv.w, height: nv.h }).tex : up.texture
+            const tex = steps.length ? this.fx.run(a.clip.id, `${this.stats.frames}:${batchId}`, steps, { tex: up.texture, x0: 0, y0: 0, x1: nv.w, y1: nv.h, box: boxIn(nv), opaque: false, frameSource: true, beneath: true, region: this.regionOf(a, sc, W, nv), space: fsp(nv) }, 1, kx, 0, this.fxTime(sc), { width: nv.w, height: nv.h, real: true }).tex : up.texture
             up = this.blendOnto(up, tex, a.clip.blend, a.tf.opacity, { replace: true, mask: fmask(a, nv), matte })
           }
           return up
@@ -1589,7 +1589,7 @@ export class FrameRenderer {
             this.clear(blank)
             const rt = drawNodes(n.children, blank, false, nv)
             // Содержимое рисовалось только что: кэш здесь ни к чему
-            const tex = steps.length ? this.fx.run(`${n.clip.id}:group`, `${this.stats.frames}:${batchId}`, steps, { tex: rt.texture, x0: 0, y0: 0, x1: nv.w, y1: nv.h, box: boxIn(nv), opaque: false, space: fsp(nv) }, 1, px, 0, this.fxTime(sc), { width: nv.w, height: nv.h }).tex : rt.texture
+            const tex = steps.length ? this.fx.run(`${n.clip.id}:group`, `${this.stats.frames}:${batchId}`, steps, { tex: rt.texture, x0: 0, y0: 0, x1: nv.w, y1: nv.h, box: boxIn(nv), opaque: false, space: fsp(nv) }, 1, px, 0, this.fxTime(sc), { width: nv.w, height: nv.h, real: true }).tex : rt.texture
             if (scoped.has(n)) {
               // Собственные эффекты, маски и непрозрачность папки входят во вход коррекции
               const up = this.acquire(nv.w, nv.h)
@@ -1627,7 +1627,7 @@ export class FrameRenderer {
             flush()
             // Под «Всё ниже» картинки за кадром нет: запас — только форме своей области, за краем кадра — правило «За краем»
             const region = this.regionOf(n, sc, W, v)
-            const need = region ? overscanOf(steps, kx) : 0
+            const need = region ? overscanOf(steps, kx, { width: v.w, height: v.h }) : 0
             const rv = region && need > 0 ? overView(v, need, areaBox(region)) : v
             const tex = steps.length ? this.fx.run(n.clip.id, `${this.stats.frames}:${batchId}`, steps, { tex: target.texture, x0: 0, y0: 0, x1: v.w, y1: v.h, box: boxIn(v), opaque: false, beneath: true, region, space: fsp(rv) }, 1, kx, 0, this.fxTime(sc), { width: v.w, height: v.h, pad: rv === v ? undefined : padsOf(v, rv) }).tex : target.texture
             target = this.blendOnto(target, tex, n.clip.blend, n.tf.opacity, { replace: true, mask: fmask(n, v), matte: adjustMatte })
@@ -1649,7 +1649,7 @@ export class FrameRenderer {
             flush()
             batches.set(n, batchId)
             // Силуэт в кадре: та же проекция, обрезка, маски и смаз, но без освещения. Эффектам нужна вся форма — в окне с запасом
-            const sv = overView(v, overscanOf(backSteps, kx), extentOf([n]))
+            const sv = overView(v, overscanOf(backSteps, kx, { width: v.w, height: v.h }), extentOf([n]))
             const coverItem = { ...item, tex: d.cover ?? d.tex!, opaque: false, clip: { ...item.clip, material: { receivesLight: false, castsShadow: false, receivesShadow: false } } }
             const rt = this.space.render([coverItem], spaceCtx(false, sv))
             let cover = this.acquire(sv.w, sv.h)
