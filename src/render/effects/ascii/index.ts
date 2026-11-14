@@ -74,6 +74,8 @@ uniform sampler2D uInput, uCells, uTone, uAtlas;
 uniform vec4 uRect;
 uniform vec2 uGrid, uShift;
 uniform float uAspect, uCount, uMix, uUnderlay, uGlyphOp, uGlyphFade, uBoost;
+uniform float uVariety;
+uniform uint uVariant;
 uniform bool uOverlay, uTransparent, uLight, uVignette, uEdges;
 uniform int uColor, uBlend;
 uniform vec3 uMono, uBg, uPalette[4];
@@ -132,6 +134,13 @@ void main() {
   }
   float y = uLight && !uOverlay ? 1.0 - tone.r : tone.r;
   float index = floor(clamp(y, 0.0, 1.0) * (uCount - 1.0) + 0.5);
+  if (uKind == 0 && uVariety > 0.0 && uCount > 1.0) {
+    ivec2 cellId = base - uMI;
+    float rnd = hash01(pcg(uvec3(uint(cellId.x), uint(cellId.y), uVariant + 73523u)).x);
+    float pick = index + 0.5 + (rnd * 2.0 - 1.0) * uVariety * uCount;
+    // Отражение вместо clamp: крайние знаки не скапливаются, на 100% весь набор равновероятен.
+    index = min(uCount - 1.0, floor(uCount - abs(mod(pick, 2.0 * uCount) - uCount)));
+  }
   vec2 w = max(abs(dx) + abs(dy), vec2(1e-6));
   float width = 1.0 / max(length(vec2(dx.x, dy.x)), 1e-6);
   vec3 color = cellColor(cell, tone.r);
@@ -233,6 +242,7 @@ export const ascii: EffectDef = {
     const drawn = ctx.pass(DRAW, {
       uInput: input, uCells: cells, uTone: outlined, uAtlas: atlas, uEdges: edges,
       uKind: kind, uDither: Math.round(v.dither), ...motion,
+      uVariety: v.variety ?? 0, uVariant: Math.round(v.variant ?? 0) >>> 0,
       uTileGap: v.tileGap, uTileSoft: v.tileSoft, uTileInk: Math.round(v.tileInk), uTileAccent: v.tileAccent, uTileFlip: v.tileFlip,
       uBricks: BRICKS.flatMap(rgb),
       uRect: ctx.rect, uGrid: [cols, rows], uShift: shift, uAspect: aspect, uCount: Array.from(ramp).length,

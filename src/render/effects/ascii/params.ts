@@ -8,6 +8,7 @@ import { PALETTES, rgb } from './palettes'
 const tone = { group: 'Тон', closed: true }
 const color = { group: 'Цвет', closed: true }
 const over = { group: 'Поверх картинки', closed: true }
+const symbols = { group: 'Символы', closed: true, when: (v: FxValues) => STYLES[Math.round(v.style)]?.kind === 'ramp' }
 const tiles = { group: 'Плитки', closed: true, when: (v: Record<string, number>) => Math.round(v.style) === 10 }
 const edges = { group: 'Контуры', closed: true, when: (v: Record<string, number>) => hasOutlines(v.style) }
 const edgeValues = { ...edges, when: (v: Record<string, number>) => hasOutlines(v.style) && v.edges >= 0.5 }
@@ -19,6 +20,8 @@ export const PARAMS: EffectParam[] = [
   { key: 'mix', label: 'Сила', type: 'percent', min: 0, max: 1, digits: 0, def: 1 },
   { key: 'cols', label: 'Колонки', type: 'number', min: 20, max: 400, step: 1, digits: 0, def: 130, when: (v) => !isParticles(v.style) },
   { key: 'spacing', label: 'Расстояние', type: 'number', min: 0.4, max: 0.9, step: 0.005, digits: 2, def: 0.5, when: (v) => v.style < 4.5 },
+  { key: 'variety', label: 'Разнообразие', type: 'percent', min: 0, max: 1, def: 0, ...symbols },
+  { key: 'variant', label: 'Вариант', type: 'number', min: 0, max: 9999, step: 1, digits: 0, def: 0, ...symbols, when: (v) => symbols.when(v) && v.variety > 0 },
   { key: 'font', label: 'Шрифт', type: 'select', def: 0, options: select(['Geist Mono', 'Системный']), group: 'Сетка', closed: true, when: (v) => v.style < 4.5 || Math.round(v.style) === 10 },
   { key: 'dither', label: 'Дизеринг', type: 'select', def: 0, options: select(['Байер 4', 'Байер 8', 'Шум']), when: (v) => Math.round(v.style) === 8 },
   { key: 'tileGap', label: 'Зазор', type: 'percent', min: 0, max: 1, def: 0.3, ...tiles },

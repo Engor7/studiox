@@ -8,7 +8,9 @@ import { toggleTool3d } from '../../lib/edit'
 import { setSelectedFxOn, setSelectedMotionBlur } from '../../lib/effectSelection'
 import { revealEffect } from '../../lib/effects'
 import { fxInfo } from '../../lib/audioFx'
+import { batchHistory } from '../../lib/history'
 import { toggleExpanded, toggleSection } from '../../lib/keys'
+import { selectedClips } from '../../lib/selection'
 import { isObject } from '../../lib/props'
 import { canCut, clipLabel, hasSound, hasSource } from '../../lib/project'
 import type { TrackRow } from '../../lib/tracks'
@@ -99,8 +101,9 @@ export function TrackLabel({
   const setRenaming = (on: boolean) => useEditor.setState({ renamingId: on ? show.id : null })
   const selected = row.clips.some((c) => selection.includes(c.id))
   // Глаз, динамик и замок группы действуют на всё содержимое: дети показывают, что их скрыла группа
-  const allHidden = row.clips.every((c) => effectiveHidden(clips, c))
-  const ownHidden = row.clips.every((c) => c.hidden)
+  const visibilityClips = selected && selection.length > 1 ? row.clips.filter((c) => selection.includes(c.id)) : row.clips
+  const allHidden = visibilityClips.every((c) => effectiveHidden(clips, c))
+  const ownHidden = visibilityClips.every((c) => c.hidden)
   const allLocked = row.clips.every((c) => effectiveLocked(clips, c))
   const ownLocked = row.clips.every((c) => c.locked)
   const cutApplied = row.clips.some((c) => canCut(c) && c.cutout?.applied)
@@ -118,6 +121,14 @@ export function TrackLabel({
   const patchRow = (fn: (c: Clip) => Clip) => {
     const ids = new Set(row.clips.map((c) => c.id))
     useEditor.setState((s) => ({ clips: s.clips.map((c) => (ids.has(c.id) ? fn(c) : c)) }))
+  }
+  const toggleHidden = () => {
+    const s = useEditor.getState()
+    const source = row.clips.find((c) => s.selection.includes(c.id))
+    // Общая правка касается выбранных клипов; одиночный глаз по-прежнему управляет строкой.
+    const targets = source && s.selection.length > 1 ? selectedClips(source.id) : row.clips
+    const ids = new Set(targets.map((c) => c.id))
+    batchHistory(() => useEditor.setState((s) => ({ clips: s.clips.map((c) => ids.has(c.id) ? { ...c, hidden: !ownHidden } : c) })))
   }
   const toggleLock = () => {
     const locked = !ownLocked
@@ -227,7 +238,7 @@ export function TrackLabel({
       ) : (
         <span className="w-[18px] shrink-0" />
       )}
-      <RowSwitch title={ownHidden ? 'Показать на холсте и в экспорте' : allHidden ? 'Скрыто папкой' : 'Скрыть на холсте и в экспорте'} onClick={() => patchRow((c) => ({ ...c, hidden: !ownHidden }))}>
+      <RowSwitch testId="visibility" title={ownHidden ? 'Показать на холсте и в экспорте' : allHidden ? 'Скрыто папкой' : 'Скрыть на холсте и в экспорте'} onClick={toggleHidden}>
         {allHidden ? <EyeOff size={12} /> : <Eye size={12} />}
       </RowSwitch>
       <RowSwitch title={ownLocked ? 'Снять замок' : allLocked ? 'Заблокировано папкой' : 'Замок: нельзя выделить, сдвинуть или изменить'} on={allLocked} onClick={toggleLock}>
