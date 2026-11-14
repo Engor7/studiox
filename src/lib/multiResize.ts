@@ -31,7 +31,7 @@ export function resizeItems(clips: Clip[], candidates: Clip[], boxes: ClipBox[],
   const fps = project.fps || 30, pose = framePose(project)
   return candidates.flatMap(c => {
     const box = boxes.find(b => b.id === c.id)!
-    const t = evalTransform(c, time, fps, project)
+    const t = evalTransform(c, time, fps, project, parentMat4(clips, c, time, fps, project))
     // Размер фигуры растёт от её геометрического центра. У остальных масштаб — от опорной точки.
     const w = c.kind === 'shape' ? applyMat4(box.m4, 0, 0, 0) : applyMat4(parentMat4(clips, c, time, fps, project), ...t.position)
     const screen = toScreen(pose, w, project), k = screen.depth / pose.zoom

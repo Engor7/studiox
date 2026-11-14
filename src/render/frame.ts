@@ -60,8 +60,9 @@ export function evalFrame(clips: Clip[], project: Project, t: number): FrameEval
         out.push({ clip: c, tf: { ...NO_TRANSFORM, opacity: Math.min(1, Math.max(0, numAt(c, 'opacity', t, fps, 1))) }, m4: IDENT4, path, blur: false })
         continue
       }
-      const tf = evalTransform(c, t, fps, project)
-      const m4 = mulMat4(c.link ? parentMat4(clips, c, t, fps, project) : pm, localMat4(tf))
+      const parentMatrix = c.link ? parentMat4(clips, c, t, fps, project) : pm
+      const tf = evalTransform(c, t, fps, project, parentMatrix)
+      const m4 = mulMat4(parentMatrix, localMat4(tf))
       const blur = parentBlur || c.motionBlur
       const node: FrameNode = { clip: c, tf, m4, path, blur }
       if (c.kind === 'group') {

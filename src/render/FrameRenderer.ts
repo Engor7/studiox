@@ -23,7 +23,7 @@ import { maskSteps } from '../lib/layerMasks'
 import { masks } from '../lib/masks'
 import { baseSize, canCut, type ClipBox } from '../lib/project'
 import { effectDefs, fxPath } from '../lib/props'
-import { framePose, toScreen, viewPose, type CamPose } from '../lib/space'
+import { framePose, rayAt, rayPlane, toScreen, v3, viewPose, type CamPose } from '../lib/space'
 import { applyMat4, invMat4, parentMat4, transformAncestors } from '../lib/transform'
 import { BLEND_MODES, type BlendMode, type Clip, type CutClip, type LineClip, type MatteFrom, type ShapeClip, type TextClip, type Value, type Vec3, type VideoClip } from '../lib/types'
 import { matteState } from '../lib/matte'
@@ -785,11 +785,16 @@ export class FrameRenderer {
     const scr = Math.max(...this.axisScale(n, kx, ky))
     const bucket = scaleBucket(scr)
     const animation = textAnimationAt(c, sc.time, fps)
-    const moving = animation ? `|${JSON.stringify(animation)}|${sc.project.width}|${sc.project.height}` : ''
+    const point = animation?.animation.origin
+    const inverse = point ? invMat4(n.m4) : null
+    const hit = point && inverse ? rayPlane(rayAt(framePose(sc.project), point.x, point.y, sc.project), applyMat4(n.m4, 0, 0, 0), v3.cross([n.m4[0], n.m4[1], n.m4[2]], [n.m4[4], n.m4[5], n.m4[6]])) : null
+    const local = hit && inverse ? applyMat4(inverse, ...hit) : null
+    const origin = local ? { x: local[0], y: local[1] } : undefined
+    const moving = animation ? `|${JSON.stringify(animation)}|${sc.project.width}|${sc.project.height}${origin ? `|${origin.x}|${origin.y}` : ''}` : ''
     const sig = textSig(c, p, bucket) + moving
     let t = this.texts.get(c.id)
     if (!t || t.sig !== sig) {
-      const res = nestedTextStroke(params => animation ? rasterAnimatedText(c, params, bucket, animation, sc.project.width, sc.project.height) : rasterText(c, params, bucket), p)
+      const res = nestedTextStroke(params => animation ? rasterAnimatedText(c, params, bucket, animation, sc.project.width, sc.project.height, origin) : rasterText(c, params, bucket), p)
       if (!res) {
         const m = measureText(c, p)
         const box = { x0: -m.w / 2, y0: -m.h / 2, x1: m.w / 2, y1: m.h / 2 }
@@ -812,7 +817,7 @@ export class FrameRenderer {
     if (solid !== p && (solid.fill !== p.fill || solid.stroke !== p.stroke)) {
       const coverSig = textSig(c, solid, bucket) + moving
       if (t.cover?.sig !== coverSig) {
-        const res = nestedTextStroke(params => animation ? rasterAnimatedText(c, params, bucket, animation, sc.project.width, sc.project.height) : rasterText(c, params, bucket), solid)
+        const res = nestedTextStroke(params => animation ? rasterAnimatedText(c, params, bucket, animation, sc.project.width, sc.project.height, origin) : rasterText(c, params, bucket), solid)
         if (res) {
           t.cover ??= { ...this.newRaw(), sig: '' }
           this.upload(t.cover, res.canvas, res.canvas.width, res.canvas.height, true)

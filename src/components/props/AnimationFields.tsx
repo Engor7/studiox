@@ -13,6 +13,7 @@ import { AnimationTiming } from './AnimationTiming'
 
 function AnimationCard({ clip, edge }: { clip: Clip; edge: AnimEdge }) {
   const fps = useEditor(s => s.project.fps) || 30
+  const project = useEditor(s => s.project)
   const [library, setLibrary] = useState(false), anchor = useRef<HTMLButtonElement>(null)
   const a = clip[edge], preset = findAnimPreset(a?.preset)
   const [scope, setScope] = useState<AnimationScope>(clip.kind === 'text' && (!a || a.text) ? 'text' : 'layer')
@@ -32,6 +33,12 @@ function AnimationCard({ clip, edge }: { clip: Clip; edge: AnimEdge }) {
     <button ref={anchor} type="button" data-anim-library-open aria-expanded={library} onMouseDown={e=>e.preventDefault()} onClick={()=>setLibrary(!library)} className="mt-2 flex h-7 w-full items-center gap-2 rounded-md bg-bg/60 px-2 text-[11px] text-muted ring-1 ring-line transition-colors hover:bg-hover hover:text-fg hover:ring-line-strong"><Grid2X2 size={12} /><span className="flex-1 text-left">{scope==='text'?'Все анимации текста':'Все анимации слоя'}</span><span className="font-mono text-[10px] text-dim">{source.length}</span><ChevronDown size={12} /></button>
     {a && <div className="mt-3">
       <div data-anim-duration><FieldRow label="Длительность"><NumberField value={frames/fps} step={1/fps} min={max>0?1/fps:0} max={max/fps} digits={2} unit=" с" title={`${frames} кадр. · потяни указатель на клипе`} onChange={v=>change({frames:Math.round(v*fps)})} /></FieldRow></div>
+      <FieldRow label={edge === 'enter' ? 'Откуда' : 'Куда'}><Select data-anim-origin-mode aria-label={edge === 'enter' ? 'Откуда' : 'Куда'} value={a.origin ? 'point' : 'preset'} onChange={e=>change({origin:e.target.value === 'point' ? {x:project.width/2,y:project.height/2} : undefined})} className="w-[150px]"><option value="preset">Как в пресете</option><option value="point">Из точки</option></Select></FieldRow>
+      {a.origin && <div data-anim-origin-fields>
+        <FieldRow label="Точка"><div className="flex items-center gap-1">{(['x','y'] as const).map(axis=><div key={axis} data-anim-origin-axis={axis} className="flex items-center gap-1"><span className="text-[10px] uppercase text-dim">{axis}</span><NumberField value={a.origin![axis]} step={1} digits={1} onChange={v=>change({origin:{[axis]:v}})} /></div>)}</div></FieldRow>
+        <div data-anim-bend><FieldRow label="Изгиб"><NumberField value={a.bend ?? 0} mul={100} min={-1} max={1} step={0.01} digits={0} unit="%" onChange={bend=>change({bend})} /></FieldRow></div>
+        <div className="mb-2 text-[10px] text-dim">Тяни точку на холсте</div>
+      </div>}
       {a.text && <div data-text-settings className="mt-2.5 space-y-2 border-t border-line pt-2.5">
         <FieldRow label="Единица"><div className="w-[170px]"><Segmented value={a.text.unit} options={[{value:'char',label:'Буква'},{value:'word',label:'Слово'},{value:'line',label:'Строка'}]} onChange={unit=>change({text:{unit:unit as NonNullable<ClipAnim['text']>['unit']}})} /></div></FieldRow>
         <FieldRow label="Порядок"><Select data-text-order aria-label="Порядок текста" value={a.text.order} onChange={e=>change({text:{order:e.target.value as NonNullable<ClipAnim['text']>['order']}})} className="w-[150px]"><option value="start">С начала</option><option value="end">С конца</option><option value="center">Из центра</option><option value="random">Случайно</option></Select></FieldRow>

@@ -237,7 +237,14 @@ function rescalePositions(clips: Clip[], from: Project, to: Project): Clip[] {
   // Глубина — по большей стороне, как и расстояние камеры: Z = 0 по-прежнему как 2D, а камера там же относительно кадра
   const kz = Math.max(to.width, to.height) / Math.max(from.width, from.height)
   const map = (v: Vec3): Vec3 => [v[0] * kx, v[1] * ky, v[2] * kz]
-  return clips.map(c => mapVector(mapVector(c, 'position', map), 'target', map))
+  return clips.map(c => {
+    const clip = mapVector(mapVector(c, 'position', map), 'target', map)
+    for (const edge of ['enter', 'exit'] as const) {
+      const a = clip[edge]
+      if (a?.origin) clip[edge] = { ...a, origin: { x: a.origin.x * kx, y: a.origin.y * ky } }
+    }
+    return clip
+  })
 }
 
 export const useEditor = create<EditorState>()(

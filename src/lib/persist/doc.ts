@@ -266,7 +266,9 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
       ...(typeof tx.pattern === 'string' && ['alternate', 'fan', 'scatter'].includes(tx.pattern) ? { pattern: tx.pattern as 'alternate' | 'fan' | 'scatter' } : {}),
     } : undefined
     clip[edge] = { preset: typeof a.preset === 'string' ? a.preset : base.preset, frames: Math.max(0, Math.round(num(a.frames, 12))), ease: validEase(e) ? e : base.ease,
-      from, ...(via.length ? { via } : {}), ...(finish ? { finish } : {}), ...(text ? { text } : {}) }
+      from, ...(via.length ? { via } : {}), ...(finish ? { finish } : {}), ...(text ? { text } : {}),
+      ...(isObj(a.origin) && Number.isFinite(a.origin.x) && Number.isFinite(a.origin.y) ? { origin: { x: a.origin.x, y: a.origin.y } } : {}),
+      ...(typeof a.bend === 'number' && Number.isFinite(a.bend) ? { bend: Math.max(-1, Math.min(1, a.bend)) } : {}) }
   }
   clip.effects = Array.isArray(clip.effects) ? clip.effects.map(reviveEffect) : []
   if (clip.kind === 'video' || clip.kind === 'audio') {

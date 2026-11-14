@@ -28,6 +28,8 @@ export interface ClipAnim {
   via?: AnimVia[]
   finish?: AnimFinish
   text?: TextAnim
+  origin?: { x: number; y: number }
+  bend?: number
 }
 export interface AnimPreset {
   id: string; name: string; desc: string; group: 'basic' | 'soft' | 'accent' | '3d' | 'line'
@@ -119,6 +121,21 @@ export function animPose(a: ClipAnim, progress: number): Required<AnimFrom> {
   return out
 }
 
+/** Подобие переносит весь путь пресета, включая via; дуга имеет заданную высоту на середине.
+ * Все величины здесь в пикселях: иначе поворот в непропорциональном кадре искажает путь. */
+export function animPath(a: ClipAnim, progress: number, delta: { x: number; y: number }, size: { width: number; height: number }, pose = animPose(a, progress)) {
+  const x = a.from.x * size.width, y = a.from.y * size.height, length2 = x * x + y * y
+  let px = delta.x * (1 - progress), py = delta.y * (1 - progress)
+  if (length2 > 1e-12) {
+    const re = (delta.x * x + delta.y * y) / length2, im = (delta.y * x - delta.x * y) / length2
+    const vx = pose.x * size.width, vy = pose.y * size.height
+    px = re * vx - im * vy; py = im * vx + re * vy
+  }
+  // За концами продолжаем касательную, как animPose: завершение сохраняет свой характер.
+  const arc = (progress < 0 ? 4 * progress : progress > 1 ? 4 * (1 - progress) : 4 * progress * (1 - progress)) * (a.bend ?? 0)
+  return { x: px - delta.y * arc, y: py + delta.x * arc }
+}
+
 /** Даже при обрезке до одного кадра окна не перекрываются. Исходные длины остаются в запасе. */
 export function animFrames(c: Clip, fps: number): [number, number] {
   if (!canAnimate(c)) return [0, 0]
@@ -128,7 +145,7 @@ export function animFrames(c: Clip, fps: number): [number, number] {
   return [x, n - x]
 }
 
-export function animAt(c: Clip, t: number, fps: number) {
+export function animAt(c: Clip, t: number, fps: number, path?: (a: ClipAnim, progress: number, pose: Required<AnimFrom>) => Partial<Pick<AnimFrom, 'x' | 'y' | 'z'>>) {
   const out = { ...ANIM_NEUTRAL }, lengths = animFrames(c, fps), f0 = (t - c.start) * fps
   // renderTime добавляет 1 мкс за границу кадра; настоящие доли выдержки не округляем.
   const f = Math.abs(f0 - Math.round(f0)) <= fps * 1.1e-6 ? Math.round(f0) : f0
@@ -138,7 +155,8 @@ export function animAt(c: Clip, t: number, fps: number) {
     if (!a || n <= 0 || (c.kind === 'text' && a.text)) continue
     const p = Math.min(1, Math.max(0, (edge === 'enter' ? f : last - f) / n))
     if (p >= 1) continue
-    const v = animPose(a, animProgress(a, p))
+    const progress = animProgress(a, p), v = animPose(a, progress)
+    if (a.origin && path) Object.assign(v, path(a, progress, v))
     if (a.finish && a.finish.kind !== 'none' && a.finish.amount > 0) {
       // Характер движения не должен повторно гасить слой или возвращать размытие при каждом отскоке.
       const visual = animPose(a, evalEase(a.ease, p))

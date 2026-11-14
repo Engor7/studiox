@@ -25,6 +25,7 @@ import type { Clip, Vec3 } from '../lib/types'
 import { Gizmo } from './stage/Gizmo'
 import { cx } from './ui/controls'
 import { MotionOverlay } from './stage/MotionOverlay'
+import { AnimationPathOverlay } from './stage/AnimationPathOverlay'
 import { MaskOutlines, MaskOverlay } from './stage/MaskOverlay'
 import { FxOverlay } from './stage/FxOverlay'
 import { GradientOverlay } from './stage/GradientOverlay'
@@ -554,7 +555,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     const l0 = frame && fromStage(frame, view, q.x, q.y)
     if (!clip || !frame || !l0) return
     const t = renderTime(s.time, s.project.fps || 30)
-    const axes = localMat4(evalTransform(clip, t, s.project.fps || 30, s.project))
+    const axes = localMat4(evalTransform(clip, t, s.project.fps || 30, s.project, parentMat4(s.clips, clip, t, s.project.fps || 30, s.project)))
     drag.current = { kind: 'size', id, frame, view, s0: current(clip, 'size'), p0: current(clip, 'position'), axes, sx, sy, l0 }
     e.currentTarget.setPointerCapture(e.pointerId)
   }
@@ -983,6 +984,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
           </svg>
         )}
         <MotionOverlay boxes={boxes} k={k} unit={unit} toProject={toProject} pass={stagePass} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} />
+        <AnimationPathOverlay k={k} toProject={toProject} hidden={playing || free || maskOn || fxOn || lineDrawing || lineEditing || previewingAnimation} />
         <FxOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} free={free} />
         <GradientOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} />
         {viewInfo && <SceneOverlay view={viewInfo} k={k} width={stage.w} height={stage.h} toProject={toProject} pass={stagePass} />}

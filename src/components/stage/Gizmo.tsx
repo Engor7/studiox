@@ -2,14 +2,13 @@
 /// Размеры в экранных пикселях; правка через writeProp сохраняет ключи и один шаг отмены на весь жест.
 import { useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { useEditor } from '../../store/editor'
-import { animAt } from '../../lib/enterExit'
 import { vecAt } from '../../lib/anim'
 import { writeProp } from '../../lib/keys'
 import { formatNumber } from '../../lib/props'
 import { rayAt, rayLine, rayPlane, toScreen, v3, worldPerPixel, type CamPose } from '../../lib/space'
 import type { StagePass } from './MotionOverlay'
 import { renderTime } from '../../lib/timecode'
-import { applyDir, applyMat4, eulerOf, evalTransform, invMat4, parentMat4, rotation3, type Mat4 } from '../../lib/transform'
+import { transformAnimation, applyDir, applyMat4, eulerOf, evalTransform, invMat4, parentMat4, rotation3, type Mat4 } from '../../lib/transform'
 import { effectiveLocked } from '../../lib/tree'
 import type { Clip, Vec3 } from '../../lib/types'
 
@@ -94,8 +93,8 @@ export function Gizmo({ camera, quad, pose, k, unit, size, toProject, pass }: { 
   if (c.kind === 'light' && (camera || c.lightType === 'ambient')) return null
   const t = renderTime(time, fps)
   const pm = parentMat4(clips, c, t, fps, project)
-  const appearance = animAt(c, t, fps)
-  const evaluated = c.kind === 'light' ? null : evalTransform(c, t, fps, project)
+  const appearance = transformAnimation(c, t, fps, project, pm)
+  const evaluated = c.kind === 'light' ? null : evalTransform(c, t, fps, project, pm)
   const pos = evaluated?.position ?? vecAt(c, 'position', t, fps)
   const w0 = applyMat4(pm, pos[0], pos[1], pos[2])
   const hasRot = c.kind !== 'light'

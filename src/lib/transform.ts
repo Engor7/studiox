@@ -1,7 +1,8 @@
 /// Трансформ слоя: M = T(position) · Rz·Ry·Rx · S(scale) · T(−anchor). Чистые функции на любой доле кадра,
 /// без объектов рендера: ими пользуются рендер, попадание на холсте, манипулятор и выделение.
 /// Координаты слоя — пиксели проекта при масштабе 100%, (0,0) — центр слоя, X вправо, Y вниз, Z вглубь.
-import { animAt } from './enterExit'
+import { animAt, animPath } from './enterExit'
+import { framePose, rayAt, rayPlane, toScreen } from './space'
 import { numAt, vecAt } from './anim'
 import { trackIndex } from './tracks'
 import type { Clip, Vec3 } from './types'
@@ -16,10 +17,10 @@ export interface LayerTransform {
   opacity: number
 }
 
-export function evalTransform(c: Clip, t: number, fps: number, size: { width: number; height: number }): LayerTransform {
+export function evalTransform(c: Clip, t: number, fps: number, size: { width: number; height: number }, parent: Mat4 = IDENT4): LayerTransform {
   const r = vecAt(c, 'rotation', t, fps)
-  const a = animAt(c, t, fps)
   const position = vecAt(c, 'position', t, fps)
+  const a = transformAnimation(c, t, fps, size, parent, position)
   const scale = c.props.scale ? vecAt(c, 'scale', t, fps) : [1, 1, 1] as Vec3
   return {
     anchor: vecAt(c, 'anchor', t, fps),
@@ -30,6 +31,21 @@ export function evalTransform(c: Clip, t: number, fps: number, size: { width: nu
     rotZ: r[2] + a.rotate,
     opacity: Math.min(1, Math.max(0, numAt(c, 'opacity', t, fps, 1))) * a.opacity,
   }
+}
+
+/** Абсолютный путь в кадре → прибавка в пространстве родителя, на текущей глубине слоя. */
+export function transformAnimation(c: Clip, t: number, fps: number, size: { width: number; height: number }, parent: Mat4 = IDENT4, position = vecAt(c, 'position', t, fps)) {
+  return animAt(c, t, fps, (a, progress, pose) => {
+    const inv = invMat4(parent)
+    if (!inv || !size.width || !size.height) return {}
+    const camera = framePose(size), base = applyMat4(parent, ...position), end = toScreen(camera, base, size)
+    const offset = animPath(a, progress, { x: a.origin!.x - end.x, y: a.origin!.y - end.y }, size, pose)
+    const depth = applyMat4(parent, position[0], position[1], position[2] + pose.z * size.height)
+    const hit = rayPlane(rayAt(camera, end.x + offset.x, end.y + offset.y, size), depth, camera.forward)
+    if (!hit) return {}
+    const p = applyMat4(inv, ...hit)
+    return { x: (p[0] - position[0]) / size.width, y: (p[1] - position[1]) / size.height, z: (p[2] - position[2]) / size.height }
+  })
 }
 
 /** Матрица 4×4 по столбцам, как у Three.js. */
@@ -177,9 +193,12 @@ export function transformAncestors(clips: Clip[], c: Clip): Clip[] {
 export function parentMat4(clips: Clip[], c: Clip, t: number, fps: number, size: { width: number; height: number }): Mat4 {
   const chain = transformAncestors(clips, c)
   let m = IDENT4
-  for (let i = chain.length - 1; i >= 0; i--) m = mulMat4(m, localMat4(evalTransform(chain[i], t, fps, size)))
+  for (let i = chain.length - 1; i >= 0; i--) m = mulMat4(m, localMat4(evalTransform(chain[i], t, fps, size, m)))
   return m
 }
 
 /** Матрица слоя в мир в момент t. */
-export const worldMat4 = (clips: Clip[], c: Clip, t: number, fps: number, size: { width: number; height: number }) => mulMat4(parentMat4(clips, c, t, fps, size), localMat4(evalTransform(c, t, fps, size)))
+export function worldMat4(clips: Clip[], c: Clip, t: number, fps: number, size: { width: number; height: number }) {
+  const parent = parentMat4(clips, c, t, fps, size)
+  return mulMat4(parent, localMat4(evalTransform(c, t, fps, size, parent)))
+}

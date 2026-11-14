@@ -199,7 +199,7 @@ export function detachRemoved(clips: Clip[], removed: Set<string>, t: number): C
     const before = old.get(c.id)!
     const inv = c.link !== before.link ? invMat4(pm) : null
     const clip = inv ? compensate(c, mulMat4(inv, parentMat4(clips, before, t, fps(), st().project)), t) : c
-    const result = { clip, world: canTransform(clip) ? mulMat4(pm, localMat4(evalTransform(clip, t, fps(), st().project))) : IDENT4 }
+    const result = { clip, world: canTransform(clip) ? mulMat4(pm, localMat4(evalTransform(clip, t, fps(), st().project, pm))) : IDENT4 }
     solved.set(c.id, result)
     return result
   }

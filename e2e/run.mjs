@@ -40,6 +40,7 @@ const SUITE = [
   'v2-l4-align',
   'v2-glass',
   'v2-l5-multi-resize',
+  'v2-09b-anim-path',
 ]
 
 const args = process.argv.slice(2)

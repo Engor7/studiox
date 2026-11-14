@@ -1,5 +1,5 @@
 /// Порядок и время текстовых единиц не зависят от истории воспроизведения.
-import { animFrames, animPose, animProgress, type ClipAnim } from './enterExit'
+import { animFrames, animPath, animPose, animProgress, type ClipAnim } from './enterExit'
 import { evalEase } from './ease'
 import type { Clip } from './types'
 
@@ -48,7 +48,7 @@ export function textUnitProgress(progress: number, rank: number, count: number, 
   return Math.min(1, Math.max(0, progress * (1 + Math.max(0, count - 1) * step) - rank * step))
 }
 
-export function textUnitPose(a: ClipAnim, p: number, index = 0, count = 1, id = '') {
+export function textUnitPose(a: ClipAnim, p: number, index = 0, count = 1, id = '', path?: { delta: { x: number; y: number }; width: number; height: number }) {
   const pattern = a.text?.pattern
   if (pattern) {
     const n = count > 1 ? 2 * index / (count - 1) - 1 : 0
@@ -57,10 +57,14 @@ export function textUnitPose(a: ClipAnim, p: number, index = 0, count = 1, id = 
     const x = pattern === 'scatter' ? noise('x') : pattern === 'fan' ? n : sign
     const y = pattern === 'scatter' ? noise('y') : pattern === 'fan' ? 0.4 + 0.6 * Math.abs(n) : sign
     const r = pattern === 'scatter' ? noise('rotate') : pattern === 'fan' ? n : sign
-    const pose = (v: Partial<ClipAnim['from']>) => ({ ...v, ...(v.x !== undefined ? { x: v.x * x } : {}), ...(v.y !== undefined ? { y: v.y * y } : {}), ...(v.rotate !== undefined ? { rotate: v.rotate * r } : {}) })
+    const pose = (v: Partial<ClipAnim['from']>) => ({ ...v, ...(!a.origin && v.x !== undefined ? { x: v.x * x } : {}), ...(!a.origin && v.y !== undefined ? { y: v.y * y } : {}), ...(v.rotate !== undefined ? { rotate: v.rotate * r } : {}) })
     a = { ...a, from: { ...a.from, ...pose(a.from) }, via: a.via?.map(v => ({ ...v, pose: pose(v.pose) })) }
   }
-  const v = animPose(a, animProgress(a, p))
+  const progress = animProgress(a, p), v = animPose(a, progress)
+  if (a.origin && path) {
+    const offset = animPath(a, progress, path.delta, path, v)
+    v.x = offset.x / path.width; v.y = offset.y / path.height
+  }
   if (a.finish && a.finish.kind !== 'none' && a.finish.amount > 0) {
     const visual = animPose(a, evalEase(a.ease, p))
     v.opacity = visual.opacity

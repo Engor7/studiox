@@ -9,11 +9,11 @@ let ctx: OffscreenCanvasRenderingContext2D | null = null
 // Кэш привязан к самим объектам слоёв, старый проект не удерживается после смены документа.
 const layouts = new WeakMap<TextClip, { sig: string; layout: ReturnType<typeof layoutText> }>()
 
-export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, state: TextAnimationState, width: number, height: number): TextRaster | null {
+export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, state: TextAnimationState, width: number, height: number, origin?: { x: number; y: number }): TextRaster | null {
   if (!l.text.trim()) return null
   const a = state.animation, tx = a.text!
   // Нейтральная поза сохраняет цельную строку, включая лигатуры.
-  if (!a.via?.length && a.from.opacity === 1 && a.from.x === 0 && a.from.y === 0 && a.from.scale === 1 && (a.from.scaleX ?? 1) === 1 && (a.from.scaleY ?? 1) === 1 && a.from.rotate === 0 && a.from.blur === 0) return rasterText(l, p, bucket)
+  if (!a.origin && !a.via?.length && a.from.opacity === 1 && a.from.x === 0 && a.from.y === 0 && a.from.scale === 1 && (a.from.scaleX ?? 1) === 1 && (a.from.scaleY ?? 1) === 1 && a.from.rotate === 0 && a.from.blur === 0) return rasterText(l, p, bucket)
   canvas ??= new OffscreenCanvas(2, 2)
   ctx ??= canvas.getContext('2d', { willReadFrequently: true })!
   const c = ctx
@@ -27,7 +27,7 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
       layouts.set(l, hit)
     }
     const layout = hit.layout, ranks = textRanks(layout.units.length, tx.order, l.id)
-    const poses = layout.units.map((_, i) => textUnitPose(a, textUnitProgress(state.progress, ranks[i], ranks.length, tx.overlap), i, ranks.length, l.id))
+    const poses = layout.units.map((u, i) => textUnitPose(a, textUnitProgress(state.progress, ranks[i], ranks.length, tx.overlap), i, ranks.length, l.id, origin ? { delta: { x: origin.x - (u.x + u.width / 2) / b, y: origin.y - u.y / b }, width, height } : undefined))
     let ex = layout.ex + p.strokeW * b + 2, ey = layout.ey + p.strokeW * b + 2
     const matrices = poses.map((v, i) => {
       const u = layout.units[i], cx = u.x + u.width / 2, cy = u.y
