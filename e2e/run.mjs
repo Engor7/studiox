@@ -41,6 +41,7 @@ const SUITE = [
   'v2-glass',
   'v2-l5-multi-resize',
   'v2-09b-anim-path',
+  'v2-06g-shape-mask',
 ]
 
 const args = process.argv.slice(2)
