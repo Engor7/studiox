@@ -26,6 +26,9 @@ export function CenterFxOverlay({ clip, effect, frame, view, k, toProject, time,
   if (w <= 0 || h <= 0) return null
   const center: P2 = [frame.x0 + w * val(keys.x), frame.y0 + h * val(keys.y)]
   const radius = keys.r ? val(keys.r) : 0
+  // Радиус в долях: у радиального размытия и круглого рыбьего глаза — от половины диагонали, у рыбьего глаза «По рамке» — эллипс через углы рамки
+  const oval = effect.type === 'warp' && val('aspect') >= 0.5
+  const [rx, ry] = oval ? [w / Math.SQRT2, h / Math.SQRT2] : [half, half]
   const S = (x: number, y: number): P2 | null => {
     const p = toStage(frame, view, x, y)
     return p ? [p[0] * k, p[1] * k] : null
@@ -49,7 +52,7 @@ export function CenterFxOverlay({ clip, effect, frame, view, k, toProject, time,
     const d = drag.current, p = d && local(e)
     if (!d || !p) return
     if (d.kind === 'radius') {
-      if (keys.r) set(keys.r, Math.min(1, Math.max(0, d.radius + (Math.hypot(p[0] - d.center[0], p[1] - d.center[1]) - d.distance) / half)))
+      if (keys.r) set(keys.r, Math.min(1, Math.max(0, d.radius + (Math.hypot(p[0] - d.center[0], p[1] - d.center[1]) - d.distance) / rx)))
       return
     }
     const c: P2 = [d.center[0] + p[0] - d.p0[0], d.center[1] + p[1] - d.p0[1]]
@@ -65,14 +68,15 @@ export function CenterFxOverlay({ clip, effect, frame, view, k, toProject, time,
   const handlers = { onPointerMove: move, onPointerUp: end, onPointerCancel: end, onLostPointerCapture: end }
   const points = (a: (P2 | null)[]) => a.filter((p): p is P2 => !!p).map((p) => p.join(',')).join(' ')
   const c = S(...center)
-  const handle = at(0, Math.max(radius * half, 24 / (k * stageScale(frame, view, ...center))))
+  const handle = at(0, Math.max(radius * rx, 24 / (k * stageScale(frame, view, ...center))))
+  const ring = Array.from({ length: 96 }, (_, i) => S(center[0] + Math.cos(i * Math.PI / 48) * radius * rx, center[1] + Math.sin(i * Math.PI / 48) * radius * ry))
   const zoom = effect.type === 'radialBlur' ? val('zoom') : 0
   const spin = effect.type === 'radialBlur' ? val('spin') * Math.PI / 180 : 0
   const hintRadius = Math.min(w, h) * 0.16
   return <svg data-fx-overlay={effect.id} className="pointer-events-none absolute inset-0 touch-none overflow-visible" width="100%" height="100%">
     {keys.r && radius > 0 && <g>
-      <polygon points={points(Array.from({ length: 96 }, (_, i) => at(i * Math.PI / 48, radius * half)))} fill="none" stroke="#111" strokeWidth={3} strokeOpacity={0.55} />
-      <polygon data-fx-clear="" points={points(Array.from({ length: 96 }, (_, i) => at(i * Math.PI / 48, radius * half)))} fill="none" stroke="#fff" strokeWidth={1} strokeDasharray="5 4" />
+      <polygon points={points(ring)} fill="none" stroke="#111" strokeWidth={3} strokeOpacity={0.55} />
+      <polygon data-fx-clear="" points={points(ring)} fill="none" stroke="#fff" strokeWidth={1} strokeDasharray="5 4" />
     </g>}
     {dragging && Array.from({ length: 8 }, (_, i) => {
       const line = points(Array.from({ length: 9 }, (_, j) => {
@@ -85,7 +89,7 @@ export function CenterFxOverlay({ clip, effect, frame, view, k, toProject, time,
       </g>
     })}
     {keys.r && handle && <g data-fx-handle="radius" transform={`translate(${handle[0]} ${handle[1]})`} pointerEvents="all" style={{ cursor: 'ew-resize' }} onPointerDown={(e) => down(e, 'radius')} {...handlers}>
-      <circle r={10} fill="transparent" /><circle r={4} fill="#fff" stroke="#111" strokeWidth={1.5} /><title>Чистый центр · тяни — радиус</title>
+      <circle r={10} fill="transparent" /><circle r={4} fill="#fff" stroke="#111" strokeWidth={1.5} /><title>{effect.type === 'radialBlur' ? 'Чистый центр · тяни — радиус' : 'Радиус · тяни'}</title>
     </g>}
     {c && <g data-fx-handle="center" transform={`translate(${c[0]} ${c[1]})`} pointerEvents="all" style={{ cursor: 'move' }} onPointerDown={(e) => down(e, 'center')} {...handlers}>
       <circle r={12} fill="transparent" /><path d="M-8 0H8M0 -8V8" stroke="#111" strokeWidth={3.5} /><path d="M-8 0H8M0 -8V8" stroke="#fff" strokeWidth={1.5} /><title>Центр эффекта · ⇧ — прилипание к 50%</title>

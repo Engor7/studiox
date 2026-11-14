@@ -50,6 +50,7 @@ const SUITE = [
   'v2-multi-trim',
   'v2-w1-glass-edges',
   'v2-w2-warp',
+  'v2-w3-warp-shapes',
 ]
 
 const args = process.argv.slice(2)

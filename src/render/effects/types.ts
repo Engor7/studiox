@@ -149,8 +149,8 @@ export interface EffectDef {
   name: string
   category: EffectCategory
   params: EffectParam[]
-  /** Что можно править на холсте */
-  canvas?: { vignette?: boolean; center?: { x: string; y: string; r?: string }; zones?: { width: string; axis: string; sides: string } }
+  /** Что можно править на холсте. Зоны с `unless` — пока select с этим ключом не равен значению, иначе — центр */
+  canvas?: { vignette?: boolean; center?: { x: string; y: string; r?: string }; zones?: { width: string; axis: string; sides: string; unless?: [string, number] } }
   /** Значения по умолчанию, зависящие от слоя: поверх def у параметров */
   defaults?: (t: FxTarget) => Record<string, number>
   /** Готовые виды, список сверху карточки. Первый — как у нового эффекта. Параметр, не названный в виде, берёт значение по умолчанию; параметры, которых нет ни в одном виде, не трогаются */

@@ -784,7 +784,8 @@ await reset(1920, 1080, '#ffffff')
     picked.push(await ev(({ g, pfx }) => { const c = window.__editor.getState().clips.find((c) => c.id === g); return window.__effects.fxPresetIndex(c, c.effects.find((e) => e.id === pfx)) }, { g, pfx }))
     await png(`v2-w2-preset-${i}`)
   }
-  ok(presets.length === 3 && picked.join() === '0,1,2', `пресеты из списка карточки: ${presets.join(', ')} → ${picked}`)
+  // W3 дописал свои пресеты после трёх этих: первые три на своих местах, каждый узнаётся по значениям
+  ok(presets.slice(0, 3).join() === 'Сжатие краёв,Призма по краям,Растяжка вверх-вниз' && picked.join() === presets.map((_, i) => i).join(), `пресеты из списка карточки: ${presets.join(', ')} → ${picked}`)
   // Линии зон: кнопка «Править форму на холсте», настоящая мышь. Вид «Сжатие краёв»
   await page.locator(`[data-fx-preset="${pfx}"]`).selectOption('0')
   await wait(150)

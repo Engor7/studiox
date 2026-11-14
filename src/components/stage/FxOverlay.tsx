@@ -56,7 +56,9 @@ export function FxOverlay({ boxes, k, toProject, view, free }: { boxes: ClipBox[
   const frame = clip && frameOf(clip, boxes, project, true)
   const [start, end] = windowOf.split(':').map(Number)
   if (!active || !clip || !effect || !source || !frame || !view || free || playing || locked || time < start || time >= end) return null
-  if (effectDef(effect.type)?.canvas?.zones) return <ZonesFxOverlay key={effect.id} clip={clip} effect={effect} frame={frame} view={view} k={k} toProject={toProject} time={time} fps={project.fps || 30} />
+  const zones = effectDef(effect.type)?.canvas?.zones
+  const zonesOff = zones?.unless && Math.round(valueAt<number>(clip, fxPath(effect.type, effect.id, zones.unless[0]), renderTime(time, project.fps || 30), project.fps || 30, 0)) === zones.unless[1]
+  if (zones && !zonesOff) return <ZonesFxOverlay key={effect.id} clip={clip} effect={effect} frame={frame} view={view} k={k} toProject={toProject} time={time} fps={project.fps || 30} />
   if (effectDef(effect.type)?.canvas?.center) return <CenterFxOverlay key={effect.id} clip={clip} effect={effect} frame={frame} view={view} k={k} toProject={toProject} time={time} fps={project.fps || 30} />
   if (!effectDef(effect.type)?.canvas?.vignette) return null
   const fps = project.fps || 30

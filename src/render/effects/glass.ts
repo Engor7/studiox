@@ -5,11 +5,10 @@
 import { MOTION_GLSL, MOTION_PARAMS, motionAnimated, motionOffset, motionUniforms } from './motion'
 import { EDGE_GLSL, EDGE_OPTIONS } from './edgeGlsl'
 import { HASH_GLSL } from './noiseGlsl'
+import { RIB_GLSL } from './ribGlsl'
 import { SPECTRUM_GLSL } from './spectrumGlsl'
 import type { EffectDef, EffectParam, FxImage, FxValues } from './types'
 
-/** Показатель преломления стекла. Силу задаёт «Преломление» — путь луча в стекле, а не он: отклонение ограничено при любом уклоне */
-const IOR = 1.5
 /** Наименьшее сглаживание высоты, пиксели цели: расстояние до края считается по пикселям, без него линия края и кайма ступенчатые */
 const MIN_SOFT = 1.25
 /** Отсчётов спектра при дисперсии */
@@ -64,6 +63,7 @@ const GLASS = /* glsl */ `
 ${HASH_GLSL}
 ${EDGE_GLSL}
 ${SPECTRUM_GLSL}
+${RIB_GLSL}
 uniform sampler2D uInput, uBg, uSil, uShape, uHeight, uShadow, uLens;
 uniform vec4 uReal;
 uniform int uOutside;
@@ -95,10 +95,6 @@ vec2 rippleSlope(vec2 g, int level) {
   vec2 du = 30.0 * f * f * (f - 1.0) * (f - 1.0);
   return vec2(du.x * mix(b - a, k - e, u.y), du.y * mix(e - a, k - b, u.x));
 }
-// Ребро и плитка: наклон растёт от −1 до 1 поперёк ячейки, как у цилиндрической линзы. У стыка он сходит к нулю за пиксель: шва нет
-float ridge(float f, float soft) {
-  return (2.0 * f - 1.0) * smoothstep(0.0, soft, f) * smoothstep(0.0, soft, 1.0 - f);
-}
 // Уклон рисунка поверхности в осях слоя: длина около единицы при полной силе
 vec2 patternSlope(vec2 q) {
   if (uPattern == 0) return vec2(0.0);
@@ -113,12 +109,6 @@ vec2 patternSlope(vec2 q) {
   }
   float k = uMFlicker > 0.0 ? mix(1.0, 2.0 * cellFlicker(c, 0u), uMFlicker) : 1.0;
   return vec2(ridge(f.x, soft), ridge(f.y, soft)) * k;
-}
-// Куда уходит луч, прошедший поверхность с таким уклоном: тангенс отклонения от прямого взгляда
-vec2 bend(vec2 slope) {
-  vec3 n = normalize(vec3(slope, 1.0));
-  vec3 r = refract(vec3(0.0, 0.0, -1.0), n, ${(1 / IOR).toFixed(6)});
-  return r.xy / max(-r.z, 0.2);
 }
 // Своя картинка слоя: за её краем пусто, поэтому отсчёт ложится поверх несмещённого цвета. Луч за картинкой — по правилу «За краем»
 vec4 own(vec2 uv, vec4 here) {
