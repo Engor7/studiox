@@ -851,7 +851,13 @@ section('Громкость с ключами: кривая на волне, р�
     pb.seek(0.4)
     pb.play()
     const out = []
-    await new Promise((r) => setTimeout(r, 400))
+    // С этапа13 первый Play готовит AudioWorklet/потоки (START_WAIT=700мс).
+    // Усиление меряем после настоящего старта; отсутствие старта — явный провал.
+    const deadline = performance.now() + 1500
+    while (!pb.engine?.started || !pb.engine.audio.has(id) || pb.engine.base === null || pb.audio.currentTime < pb.engine.base) {
+      if (performance.now() >= deadline) throw new Error(`Не начался звук: context=${pb.audio?.state}, started=${pb.engine?.started}, base=${pb.engine?.base}`)
+      await new Promise(requestAnimationFrame)
+    }
     for (let i = 0; i < 16; i++) {
       await new Promise((r) => setTimeout(r, 90))
       const eng = pb.engine
