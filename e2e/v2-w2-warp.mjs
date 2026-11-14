@@ -738,7 +738,7 @@ await reset(1920, 1080, '#ffffff')
     await png(`v2-w2-preset-${i}`)
   }
   ok(presets.length === 3 && picked.join() === '0,1,2', `пресеты из списка карточки: ${presets.join(', ')} → ${picked}`)
-  // Линии зон: кнопка «Править форму на холсте», настоящая мышь. Вид «Карусель»
+  // Линии зон: кнопка «Править форму на холсте», настоящая мышь. Вид «Сжатие краёв»
   await page.locator(`[data-fx-preset="${pfx}"]`).selectOption('0')
   await wait(150)
   await page.locator(`[data-fx-canvas="${pfx}"]`).click()

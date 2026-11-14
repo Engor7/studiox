@@ -201,8 +201,8 @@ const PARAMS: EffectParam[] = [
 
 // Числа сняты с образцов (plan/JOURNAL.md, W2): зона около 8% ширины, размытие со второй трети зоны, растяжка у края 1,2
 const PRESETS: EffectDef['presets'] = [
-  { label: 'Карусель', values: {} },
-  { label: 'Карусель-призма', values: { compress: 4, stretch: 1.25, blur: 14, blurStart: 0.3, color: 22, noise: 0.08 } },
+  { label: 'Сжатие краёв', values: {} },
+  { label: 'Призма по краям', values: { compress: 4, stretch: 1.25, blur: 14, blurStart: 0.3, color: 22, noise: 0.08 } },
   { label: 'Растяжка вверх-вниз', values: { zone: 0.12, compress: 1, stretch: 1.4, blur: 8, blurStart: 0.4, color: 0, noise: 0 } },
 ]
 
