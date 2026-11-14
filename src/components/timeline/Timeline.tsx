@@ -61,7 +61,18 @@ type Drag =
       /** Клик без движения по одному из выделенных: оставить только его */
       reduce: boolean
     }
-  | { kind: 'trim'; id: string; edge: 'start' | 'end'; x0: number; orig: Clip; min: number; max: number }
+  | {
+      kind: 'trim'
+      edge: 'start' | 'end'
+      x0: number
+      orig: Clip
+      base: Clip[]
+      targets: ReadonlySet<string>
+      ignore: ReadonlySet<string>
+      /** Общий сдвиг края в секундах, в пределах каждого выбранного клипа */
+      min: number
+      max: number
+    }
   /** Лесенка: номер ступени у каждого едущего, шаг в кадрах от снимка base в пределах lo..hi */
   | {
       kind: 'ladder'
@@ -932,27 +943,39 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     // Раньше выделения: иначе оно схлопнется до одного клипа
     if (beginLadder(e, c, edge)) return
     const s = useEditor.getState()
-    s.select(c.id)
+    if (effectiveLocked(s.clips, c)) return
+    if (!s.selection.includes(c.id)) s.select(c.id)
     clearKeySelection()
-    const { prev, next } = neighbors(s.clips, c)
-    // Ребёнок может выйти за край группы, только если её строка позволяет ей вырасти
-    const lim = childLimits(s.clips, c)
-    let min: number
-    let max: number
-    if (edge === 'start') {
-      min = Math.max(lim.min, prev ? clipEnd(prev) : 0)
-      if (hasSource(c)) min = Math.max(min, c.start - c.srcIn)
-      max = clipEnd(c) - fr
-    } else {
-      min = c.start + fr
-      max = Math.min(lim.max, next ? next.start : Infinity)
-      if (hasSource(c)) {
-        const d = sourceDuration(assets[c.assetId])
-        if (d !== null) max = Math.min(max, c.start + (d - c.srcIn))
+    const selection = new Set(useEditor.getState().selection)
+    const targets = new Set(s.clips.filter(x => selection.has(x.id) && !effectiveLocked(s.clips, x)).map(x => x.id))
+    const ignore = new Set<string>()
+    let min = -Infinity
+    let max = Infinity
+    for (const x of s.clips) {
+      if (!targets.has(x.id)) continue
+      ignore.add(x.id)
+      for (const p of ancestors(s.clips, x)) ignore.add(p.id)
+      const { prev, next } = neighbors(s.clips, x)
+      const lim = childLimits(s.clips, x, targets)
+      // Один сдвиг на всех: даже соседние выделенные клипы не могут наехать друг на друга.
+      if (edge === 'start') {
+        min = Math.max(min, lim.min - x.start, (prev ? clipEnd(prev) : 0) - x.start)
+        if (hasSource(x)) min = Math.max(min, -x.srcIn)
+        max = Math.min(max, x.duration - fr)
+      } else {
+        min = Math.max(min, fr - x.duration)
+        max = Math.min(max, lim.max - clipEnd(x), (next ? next.start : Infinity) - clipEnd(x))
+        if (hasSource(x)) {
+          const d = sourceDuration(s.assets[x.assetId])
+          if (d !== null) max = Math.min(max, d - x.srcIn - x.duration)
+        }
       }
     }
+    // Граница исходника бывает между кадрами проекта: общий сдвиг остаётся в целых кадрах.
+    min = Math.min(0, Math.ceil(min * fps - 1e-6) / fps)
+    max = Math.max(0, Math.floor(max * fps + 1e-6) / fps)
     capture(e)
-    drag.current = { kind: 'trim', id: c.id, edge, x0: e.clientX, orig: c, min, max }
+    drag.current = { kind: 'trim', edge, x0: e.clientX, orig: c, base: s.clips, targets, ignore, min, max }
   }
 
   const bladeTime = (clientX: number) => Math.max(0, q(snapT(timeAt(clientX), null)))
@@ -1060,23 +1083,21 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
       case 'trim': {
         const o = d.orig
         const dt = (e.clientX - d.x0) / pps
-        const clamp = (t: number) => Math.min(d.max, Math.max(d.min, t))
-        if (d.edge === 'start') {
-          const start = clamp(q(snapT(clamp(o.start + dt), o.id)))
-          const delta = start - o.start
-          // Шкала ключей сдвигается вместе с началом: те же ключи на тех же кадрах ролика
-          const patch: Partial<Clip> = { start, duration: o.duration - delta, animIn: o.animIn + Math.round(delta * fps) }
-          if (hasSource(o)) (patch as { srcIn?: number }).srcIn = o.srcIn + delta
-          s.updateClip(o.id, patch)
-          if (o.parent) useEditor.setState((x) => ({ clips: growParents(x.clips, o.id, fps) }))
-          tip(`начало ${formatTC(start, fps)} · ${formatSpan(o.duration - delta, fps)}`)
-        } else {
-          const end = clamp(q(snapT(clamp(clipEnd(o) + dt), o.id)))
-          s.updateClip(o.id, { duration: end - o.start })
-          if (o.parent) useEditor.setState((x) => ({ clips: growParents(x.clips, o.id, fps) }))
-          tip(`конец ${formatTC(end - fr, fps)} · ${formatSpan(end - o.start, fps)}`)
-        }
-        if (o.kind === 'video') syncClipSubjects(o.id)
+        const at = d.edge === 'start' ? o.start : clipEnd(o)
+        const clamp = (delta: number) => Math.min(d.max, Math.max(d.min, delta))
+        const delta = clamp(q(snapT(at + clamp(dt), d.ignore) - at))
+        // Каждый шаг от исходного снимка: при возврате мыши папки тоже возвращают прежние края.
+        let next = delta ? d.base.map((c) => {
+          if (!d.targets.has(c.id)) return c
+          if (d.edge === 'end') return { ...c, duration: c.duration + delta } as Clip
+          // Шкала ключей сдвигается вместе с началом: ключи остаются на тех же кадрах ролика.
+          return { ...c, start: c.start + delta, duration: c.duration - delta, animIn: c.animIn + Math.round(delta * fps), ...(hasSource(c) ? { srcIn: c.srcIn + delta } : {}) } as Clip
+        }) : d.base
+        for (const id of d.targets) next = growParents(next, id, fps, d.targets)
+        useEditor.setState({ clips: next })
+        for (const c of next) if (d.targets.has(c.id) && c.kind === 'video') syncClipSubjects(c.id)
+        const start = d.edge === 'start'
+        tip(`${start ? 'начало' : 'конец'} ${formatTC(at + delta - (start ? 0 : fr), fps)} · ${formatSpan(o.duration + (start ? -delta : delta), fps)}${d.targets.size > 1 ? ` · ${d.targets.size} сл.` : ''}`)
         autoScroll(e.clientX, NaN)
         return
       }
@@ -1129,7 +1150,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
         if (c) for (const x of withDescendants(useEditor.getState().clips, c)) if (x.kind === 'video') commitClip(x.id)
       }
     }
-    if (d.kind === 'trim' && d.orig.kind === 'video') commitClip(d.id)
+    if (d.kind === 'trim') for (const c of d.base) if (d.targets.has(c.id) && c.kind === 'video') commitClip(c.id)
   }
 
   // ---------- перетаскивание дорожки за название ----------

@@ -62,12 +62,13 @@ export function isVisibleAt(clips: Clip[], c: Clip, t: number) {
 
 /**
  * Куда может уйти ребёнок: группа растёт, если на её строке свободно, иначе ребёнок упирается.
- * Возвращает границы времени для самого клипа.
+ * Возвращает границы времени для самого клипа. stopAt — предки, чьи края ограничиваются отдельно тем же жестом.
  */
-export function childLimits(clips: Clip[], c: Clip): { min: number; max: number } {
+export function childLimits(clips: Clip[], c: Clip, stopAt?: ReadonlySet<string>): { min: number; max: number } {
   let min = 0
   let max = Infinity
   for (const p of ancestors(clips, c)) {
+    if (stopAt?.has(p.id)) break
     const { prev, next } = neighbors(clips, p)
     if (prev) min = Math.max(min, clipEnd(prev))
     if (next) max = Math.min(max, next.start)
@@ -75,13 +76,14 @@ export function childLimits(clips: Clip[], c: Clip): { min: number; max: number 
   return { min, max }
 }
 
-/** Группы вокруг клипа растут, чтобы вместить его. Шкала ключей группы не сдвигается по ролику. */
-export function growParents(clips: Clip[], id: string, fps: number): Clip[] {
+/** Группы растут без сдвига ключей по ролику. stopAt — родители, края которых правят явно тем же жестом. */
+export function growParents(clips: Clip[], id: string, fps: number, stopAt?: ReadonlySet<string>): Clip[] {
   const c = trackIndex(clips).byId.get(id)
   if (!c?.parent) return clips
   let out = clips
   let inner = { start: c.start, end: clipEnd(c) }
   for (const p of ancestors(clips, c)) {
+    if (stopAt?.has(p.id)) break
     const start = Math.min(p.start, inner.start)
     const end = Math.max(clipEnd(p), inner.end)
     if (start < p.start - 1e-6 || end > clipEnd(p) + 1e-6) {
