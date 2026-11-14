@@ -32,6 +32,8 @@ import { frameOf as layerFrame, fromStage, rememberBoxes, toStage, type LayerFra
 import { SceneOverlay } from './stage/SceneOverlay'
 import { FrameOverlay, OVERLAY_SNAP_SCREEN } from './stage/FrameOverlay'
 import { nearestSnap, overlayCandidates } from '../lib/overlays'
+import { resizeCandidates } from '../lib/multiResize'
+import { MultiResizeOverlay } from './stage/MultiResizeOverlay'
 
 /** Прилипание к центру холста, в долях его размера */
 const SNAP = 0.012
@@ -840,14 +842,16 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     if (!b || lineDrawing) return []
     return [{ id, quad: boxQuad(b).map(([x, y]) => [x * k, y * k] as [number, number]) }]
   })
-  const single = frames.length === 1 && selection.length === 1 ? frames[0] : null
+  const resizeClips = resizeCandidates(useEditor.getState().clips, selection, boxes, time)
+  const resizeClip = selection.length === 1 ? selected : resizeClips.length === 1 ? resizeClips[0] : undefined
+  const single = resizeClip && resizeClips.some(c => c.id === resizeClip.id) ? frames.find(f => f.id === resizeClip.id) : null
   const qc = single ? [(single.quad[0][0] + single.quad[2][0]) / 2, (single.quad[0][1] + single.quad[2][1]) / 2] : [0, 0]
   // У фигуры уголки и стороны меняют её размер: обводка и скругление не растягиваются. У видео и картинки стороны растягивают,
   // а с Ctrl или ⌘ ручки обрезают. У остальных уголки — масштаб, как в монтажках
-  const media = selected?.kind === 'video' || selected?.kind === 'image'
+  const media = resizeClip?.kind === 'video' || resizeClip?.kind === 'image'
   const sizeHandles = (() => {
-    if (!single || !viewInfo || !selected || (selected.kind !== 'shape' && !media)) return null
-    const f = layerFrame(selected, boxes, project)
+    if (!single || !viewInfo || !resizeClip || (resizeClip.kind !== 'shape' && !media)) return null
+    const f = layerFrame(resizeClip, boxes, project)
     if (!f) return null
     const view = { pose: viewInfo.pose, project: size }
     const out: { x: number; y: number; sx: number; sy: number }[] = []
@@ -913,7 +917,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
                 points={f.quad.map((p) => p.join(',')).join(' ')}
                 fill="transparent"
                 stroke="var(--color-accent)"
-                strokeWidth={1.5}
+                strokeWidth={resizeClips.length > 1 ? 0.75 : 1.5}
                 pointerEvents="all"
                 className="cursor-move"
                 onPointerDown={onSelectionDown}
@@ -927,6 +931,9 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         )}
         {/* Порядок снизу вверх: рамка, инструмент, уголки, опорная точка и путь. */}
         {!free && gizmo}
+        {!free && !playing && !maskOn && !fxOn && !lineDrawing && !lineEditing && (
+          <MultiResizeOverlay boxes={boxes} k={k} toProject={toProject} pass={stagePass} flash={setOverlaySnap} />
+        )}
         {/* Уголки — размер. Со стороны размер не задают: для этого панель и строка свойства */}
         {single && !free && !maskOn && !fxOn && !lineEditing && sizeHandles && (
           <svg className="pointer-events-none absolute inset-0 touch-none overflow-visible" width={stage.w} height={stage.h}>
@@ -954,7 +961,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
             ))}
           </svg>
         )}
-        {single && !free && !maskOn && !fxOn && !lineEditing && !sizeHandles && selected?.kind !== 'mask' && (
+        {single && !free && !maskOn && !fxOn && !lineEditing && !sizeHandles && resizeClip?.kind !== 'mask' && (
           <svg className="pointer-events-none absolute inset-0 touch-none overflow-visible" width={stage.w} height={stage.h}>
             {single.quad.map(([x, y], i) => (
               <rect

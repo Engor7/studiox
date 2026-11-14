@@ -39,6 +39,7 @@ const SUITE = [
   'v2-k2-split-axes',
   'v2-l4-align',
   'v2-glass',
+  'v2-l5-multi-resize',
 ]
 
 const args = process.argv.slice(2)
