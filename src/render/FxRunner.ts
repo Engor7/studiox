@@ -1,5 +1,6 @@
 /// Цепочка эффектов слоя: своя цель с запасом вокруг слоя, проходы на половинных числах, результат кэшируется, пока ничего не менялось.
 import * as THREE from 'three'
+import { dropBrushField, makeBrushField } from '../lib/brushField'
 import { toPath2D } from '../lib/bezier'
 import { makePathField, pathFieldLayout } from '../lib/pathField'
 import type { PathValue } from '../lib/types'
@@ -217,7 +218,7 @@ void main() {
   vec2 p = mix(uBox.xy, uBox.zw, vUv) - uCenter;
   vec2 q = vec2(uCos * p.x + uSin * p.y, -uSin * p.x + uCos * p.y);
   float m;
-  if (uKind == 3) m = texture(uShape, vUv).a;
+  if (uKind >= 3) m = texture(uShape, vUv).a;
   else {
     float d = uKind == 0 ? rectD(q) : uKind == 1 ? ellipseD(q) : -q.x;
     float t = clamp(-(d - uExpand) / max(uFeather, uPx) + 0.5, 0.0, 1.0);
@@ -260,7 +261,16 @@ const MASK_MIX = /* glsl */ `
 uniform sampler2D uFrom, uTo, uMask;
 void main() { o = mix(texture(uFrom, vUv), texture(uTo, vUv), texture(uMask, vUv).a); }`
 
-const MASK_KINDS = ['rect', 'ellipse', 'linear', 'path']
+const BRUSH = /* glsl */ `
+uniform sampler2D uField;
+uniform float uWidth;
+void main() {
+  float d = texture(uField, vUv).r;
+  float a = smoothstep(-uWidth * 0.5, uWidth * 0.5, d);
+  o = vec4(0.0, 0.0, 0.0, a);
+}`
+
+const MASK_KINDS = ['rect', 'ellipse', 'linear', 'path', 'brush']
 const MASK_MODES = ['add', 'subtract', 'intersect']
 
 /** Где лежит маска относительно цели: координаты маски у краёв цели и пикселей цели на единицу маски. */
@@ -668,6 +678,24 @@ export class FxRunner {
     return this.blur(img, sigma * k)
   }
 
+  private brushShape(key: string, m: MaskStep, sp: MaskSpace, w: number, h: number): Img {
+    const sig = JSON.stringify([m.strokes, m.fusion, sp.box, w, h, m.feather, m.expand, sp.px])
+    const hit = this.rasters.get(key)
+    if (hit?.sig === sig) { hit.img.frame = this.frame; return hit.img }
+    if (hit) this.release(hit.img)
+    const data = makeBrushField(key, m.strokes ?? [], m.fusion ?? 0, sp.box, w, h, m.feather, m.expand)
+    const tex = new THREE.DataTexture(data, w, h, THREE.RedFormat, THREE.FloatType)
+    tex.flipY = false
+    tex.minFilter = tex.magFilter = THREE.NearestFilter
+    tex.needsUpdate = true
+    const out = this.acquire(w, h)
+    this.draw(BRUSH, { uField: tex, uWidth: Math.max(m.feather, 1 / sp.px) }, out)
+    tex.dispose()
+    this.keep(out)
+    this.rasters.set(key, { sig, img: out })
+    return out
+  }
+
   /** Картинка-маска размером с цель, покрытие в альфе. key — чей список: растры контуров кэшируются по нему и маске. */
   private mask(key: string, list: MaskStep[], sp: MaskSpace, w: number, h: number): Img {
     // Первая маска «Вычесть» или «Пересечь» действует на целый слой, как в AE
@@ -676,7 +704,7 @@ export class FxRunner {
     let acc: Img | null = null
     for (const m of list) {
       const out = this.acquire(w, h)
-      const shape = m.kind === 'path' ? this.pathShape(`${key}:${m.id}`, m, sp, w, h) : null
+      const shape = m.kind === 'path' ? this.pathShape(`${key}:${m.id}`, m, sp, w, h) : m.kind === 'brush' ? this.brushShape(`${key}:${m.id}`, m, sp, w, h) : null
       this.draw(
         MASK,
         {
@@ -893,6 +921,7 @@ export class FxRunner {
         if (this.frame - r.img.frame < IDLE_FRAMES) continue
         this.release(r.img)
         map.delete(key)
+        if (map === this.rasters) dropBrushField(key)
       }
     }
     if (this.frame % 60) return
@@ -912,7 +941,7 @@ export class FxRunner {
       c.img.rt.dispose()
       c.underImg?.rt.dispose()
     }
-    for (const map of [this.rasters, this.frameMasks]) for (const r of map.values()) r.img.rt.dispose()
+    for (const map of [this.rasters, this.frameMasks]) for (const [key, r] of map) { r.img.rt.dispose(); if (map === this.rasters) dropBrushField(key) }
     this.blank?.rt.dispose()
     for (const list of this.pool.values()) for (const m of list) m.rt.dispose()
     for (const m of this.mats.values()) m.dispose()

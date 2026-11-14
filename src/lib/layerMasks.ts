@@ -4,7 +4,7 @@ import { valueAt } from './anim'
 import { pointCount } from './bezier'
 import { effectDef } from '../render/effects'
 import { MASK_KEYS, maskPath, propDef } from './props'
-import type { Clip, LayerMask, MaskKind, MaskMode, PathValue, Prop, Value, Vec3 } from './types'
+import type { BrushStroke, Clip, LayerMask, MaskKind, MaskMode, PathValue, Prop, Value, Vec3 } from './types'
 
 /** Маска в момент кадра: всё, что нужно шейдеру. Углы в радианах, размеры — половины. */
 export interface MaskStep {
@@ -21,9 +21,11 @@ export interface MaskStep {
   opacity: number
   /** Только у контура, точки в координатах маски */
   path?: PathValue
+  strokes?: BrushStroke[]
+  fusion?: number
 }
 
-export const MASK_NAMES: Record<MaskKind, string> = { rect: 'Прямоугольник', ellipse: 'Эллипс', linear: 'Линейная', path: 'Контур' }
+export const MASK_NAMES: Record<MaskKind, string> = { rect: 'Прямоугольник', ellipse: 'Эллипс', linear: 'Линейная', path: 'Контур', brush: 'Кисть' }
 export const MODE_NAMES: Record<MaskMode, string> = { add: 'Сложить', subtract: 'Вычесть', intersect: 'Пересечь' }
 
 /** Имя маски для списков: вид и номер, если таких несколько; у маски эффекта — с его названием. */
@@ -49,7 +51,7 @@ export function maskSteps(c: Clip, list: LayerMask[] | undefined, t: number, fps
     const at = <V extends Value>(key: string) => valueAt<V>(c, maskPath(m.id, key), t, fps, maskDefault(key) as V)
     const path = m.kind === 'path' ? at<PathValue>('path') : undefined
     if (path && !pathReady(m, path)) continue
-    const center = m.kind === 'path' ? [0, 0, 0] : at<Vec3>('center')
+    const center = m.kind === 'path' || m.kind === 'brush' ? [0, 0, 0] : at<Vec3>('center')
     const size = m.kind === 'rect' || m.kind === 'ellipse' ? at<Vec3>('size') : [0, 0, 0]
     const half: [number, number] = [Math.max(0, size[0]) / 2, Math.max(0, size[1]) / 2]
     out.push({
@@ -60,11 +62,12 @@ export function maskSteps(c: Clip, list: LayerMask[] | undefined, t: number, fps
       center: [center[0], center[1]],
       half,
       round: m.kind === 'rect' ? Math.min(Math.max(0, at<number>('roundness')), half[0], half[1]) : 0,
-      rot: m.kind === 'path' ? 0 : (at<number>('rotation') * Math.PI) / 180,
+      rot: m.kind === 'path' || m.kind === 'brush' ? 0 : (at<number>('rotation') * Math.PI) / 180,
       feather: Math.max(0, at<number>('feather')),
       expand: at<number>('expand'),
       opacity: Math.min(1, Math.max(0, at<number>('opacity'))),
       path,
+      ...(m.kind === 'brush' ? { strokes: m.strokes ?? [], fusion: Math.min(200, Math.max(0, at<number>('fusion'))) } : {}),
     })
   }
   return out

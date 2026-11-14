@@ -27,6 +27,7 @@ export function setAdjustArea(clipId: string, enabled: boolean) {
 export function addMask(clipId: string, kind: MaskKind, size: { w: number; h: number }, effectId: string | null = null) {
   const id = newId('m')
   const mask: LayerMask = kind === 'path' ? { id, kind, mode: 'add', invert: false, enabled: true, closed: false } : { id, kind, mode: 'add', invert: false, enabled: true }
+  if (kind === 'brush') mask.strokes = []
   patch(clipId, (c) => {
     const list = effectId ? (c.effects.find((e) => e.id === effectId)?.masks ?? []) : c.masks
     return { ...withMasks(c, effectId, [...list, mask]), props: { ...c.props, ...maskProps(mask, newMaskValues(kind, size.w, size.h)) } } as Clip

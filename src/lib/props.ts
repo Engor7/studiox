@@ -237,6 +237,7 @@ export const maskPath = (id: string, key: string) => `mask:${id}.${key}`
 type MaskParam = Omit<PropDef, 'path' | 'section' | 'mask'> & { key: string }
 
 const MASK_PARAMS: MaskParam[] = [
+  { key: 'fusion', label: 'Слияние', type: 'number', min: 0, max: 200, step: 0.5, digits: 1, def: 0 },
   { key: 'path', label: 'Контур', type: 'path', def: [] },
   { key: 'center', label: 'Центр', type: 'vec3', dims: 2, step: 1, digits: 1, def: [0, 0, 0] },
   { key: 'size', label: 'Размер', type: 'vec3', dims: 2, letters: 'ШВ', min: 0, step: 1, digits: 1, def: [400, 400, 0] },
@@ -254,6 +255,7 @@ export const MASK_KEYS: Record<MaskKind, string[]> = {
   ellipse: ['center', 'size', 'rotation', 'feather', 'expand', 'opacity'],
   linear: ['center', 'rotation', 'feather', 'expand', 'opacity'],
   path: ['path', 'feather', 'expand', 'opacity'],
+  brush: ['fusion', 'feather', 'expand', 'opacity'],
 }
 
 const maskDefCache = new Map<string, PropDef | null>()

@@ -1,6 +1,7 @@
 /// Снять редактор со старого проекта, не перезагружая страницу: перезагрузка отзывает доступ к папке.
 /// Здесь всё, что помнит проект по id файла или слоя. Новый кэш такого рода сбрасывается тоже здесь:
 /// иначе после повторного открытия того же проекта те же id покажут старое. Панели и холст создаются заново сами (session).
+import { resetBrushFields } from '../brushField'
 import { useEditor } from '../../store/editor'
 import { clearClipboard } from '../cuts'
 import { resetEngine } from '../engine'
@@ -64,6 +65,7 @@ export function detachProject() {
   playback.syncClips()
   resetEngine()
   masks.reset()
+  resetBrushFields()
   thumbs.reset()
   waveforms.reset()
   filmstrip.reset()

@@ -221,7 +221,7 @@ export interface Effect {
   look?: string
 }
 
-export type MaskKind = 'rect' | 'ellipse' | 'linear' | 'path'
+export type MaskKind = 'rect' | 'ellipse' | 'linear' | 'path' | 'brush'
 
 /** Маска по слою: альфа источника или его яркость по премультиплированным значениям. */
 export interface MatteFrom {
@@ -230,6 +230,13 @@ export interface MatteFrom {
   invert: boolean
 }
 export type MaskMode = 'add' | 'subtract' | 'intersect'
+
+/** Один векторный мазок; size — диаметр в единицах слоя. */
+export interface BrushStroke {
+  pts: number[]
+  size: number
+  erase?: true
+}
 
 /**
  * Маска слоя или эффекта. Числа — обычные свойства слоя с ключами, путь mask:<id>.<параметр>.
@@ -243,6 +250,8 @@ export interface LayerMask {
   enabled: boolean
   /** Контур замкнут. Пока перо рисует, он открыт и не действует, как в AE */
   closed?: boolean
+  /** Сглаженные мазки в единицах слоя, размер — диаметр */
+  strokes?: BrushStroke[]
   /** Собственная область корректирующего: в инспекторе заменяется тумблером */
   area?: boolean
 }

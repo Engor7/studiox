@@ -174,7 +174,7 @@ function revivePath(raw: Record<string, unknown>): Prop {
   return { v, keys } as Prop
 }
 
-const MASK_KINDS = new Set(['rect', 'ellipse', 'linear', 'path'])
+const MASK_KINDS = new Set(['rect', 'ellipse', 'linear', 'path', 'brush'])
 const MASK_MODES = new Set(['add', 'subtract', 'intersect'])
 
 /** Маски: непонятные пропускаются, поля по умолчанию. */
@@ -184,6 +184,10 @@ function reviveMasks(raw: unknown): LayerMask[] {
     if (!isObj(m) || typeof m.id !== 'string' || !MASK_KINDS.has(m.kind as string)) return []
     const mask: LayerMask = { id: m.id, kind: m.kind as LayerMask['kind'], mode: MASK_MODES.has(m.mode as string) ? (m.mode as LayerMask['mode']) : 'add', invert: m.invert === true, enabled: m.enabled !== false }
     if (m.area === true && m.kind === 'rect') mask.area = true
+    if (m.kind === 'brush') mask.strokes = Array.isArray(m.strokes) ? m.strokes.flatMap((s) => {
+      if (!isObj(s) || !Array.isArray(s.pts) || s.pts.length < 2 || s.pts.length % 2 || !s.pts.every((v) => typeof v === 'number' && Number.isFinite(v)) || typeof s.size !== 'number' || !Number.isFinite(s.size) || s.size <= 0) return []
+      return [{ pts: [...s.pts], size: s.size, ...(s.erase === true ? { erase: true as const } : {}) }]
+    }) : []
     return [m.kind === 'path' ? { ...mask, closed: m.closed === true } : mask]
   })
 }

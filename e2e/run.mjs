@@ -42,6 +42,7 @@ const SUITE = [
   'v2-l5-multi-resize',
   'v2-09b-anim-path',
   'v2-06g-shape-mask',
+  'v2-06h-brush-mask',
 ]
 
 const args = process.argv.slice(2)

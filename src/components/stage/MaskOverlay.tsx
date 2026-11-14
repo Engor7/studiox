@@ -14,6 +14,7 @@ import { maskPath } from '../../lib/props'
 import { renderTime } from '../../lib/timecode'
 import { effectiveLocked } from '../../lib/tree'
 import type { Clip, LayerMask, PathValue, Vec3 } from '../../lib/types'
+import { BrushMaskOverlay } from './BrushMaskOverlay'
 import { PathOverlay } from './PathOverlay'
 
 /** Цвет масок на холсте: заметен и на светлом, и на тёмном, рядом с ним тёмная подложка. */
@@ -126,6 +127,8 @@ export function MaskOverlay({ boxes, k, toProject, view, free, area = false }: {
     e.currentTarget.setPointerCapture(e.pointerId)
   }
   const handlers = { onPointerMove: (e: RPointerEvent<Element>) => move(e), onPointerUp: () => (drag.current = null), onPointerCancel: () => (drag.current = null) }
+
+  if (mask.kind === 'brush') return <BrushMaskOverlay key={`${clip.id}:${mask.id}`} clip={clip} mask={mask} frame={frame} view={view} k={k} feather={val<number>('feather')} toProject={toProject} />
 
   if (mask.kind === 'path') return <svg className="pointer-events-none absolute inset-0 touch-none overflow-visible" width="100%" height="100%" data-mask-overlay={mask.kind}>{pathEditor(clip, mask, val<PathValue>('path'), S, local)}</svg>
 
@@ -391,6 +394,7 @@ function outlineD(clip: Clip, mask: LayerMask, frame: LayerFrame, S: (x: number,
     const s = pts.map(([x, y]) => S(x, y)).filter((q): q is P2 => !!q)
     return s.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('') + (close && s.length ? 'Z' : '')
   }
+  if (mask.kind === 'brush') return (mask.strokes ?? []).map(s => line(Array.from({ length: s.pts.length / 2 }, (_, i) => [s.pts[i * 2], s.pts[i * 2 + 1]]), false)).join('')
   if (mask.kind === 'path') return mask.closed ? line(polyline(val<PathValue>('path'), true, 24), true) : ''
   const c = val<Vec3>('center')
   const [cs, sn] = rotOf(val<number>('rotation'))

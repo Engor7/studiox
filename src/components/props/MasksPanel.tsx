@@ -1,7 +1,7 @@
 /// Маски в инспекторе: у слоя — свой раздел, у эффекта — в его карточке. Кнопки видов, строка маски (глаз, режим, инверсия, удалить),
 /// числа свёрнуты, порядок перетаскиванием: от него зависит вычитание и пересечение. Клик по имени — править маску на холсте.
-import { useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
-import { ChevronRight, Eye, EyeOff, GripVertical, PenTool, Trash2 } from 'lucide-react'
+import { useRef, useState, type PointerEvent as RPointerEvent, type CSSProperties, type ReactNode } from 'react'
+import { Brush, ChevronRight, Eye, EyeOff, GripVertical, PenTool, Trash2 } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { MODE_NAMES, maskName } from '../../lib/layerMasks'
 import { layerSize } from '../../lib/layerOverlay'
@@ -11,12 +11,17 @@ import { maskDefs, maskPath } from '../../lib/props'
 import { effectiveLocked } from '../../lib/tree'
 import type { Clip, LayerMask, MaskKind, MaskMode } from '../../lib/types'
 import { Disclosure, FieldRow, Select, cx } from '../ui/controls'
+import { valueAt } from '../../lib/anim'
+import { writeProp } from '../../lib/keys'
+import { checkpoint } from '../../lib/history'
+import { NumberField } from '../ui/NumberField'
 import { KeyNav, PropLine, Stopwatch } from './PropControls'
 
 const EMPTY: LayerMask[] = []
 
 /** Значки видов: рисунок самой маски. */
 export function MaskIcon({ kind, size = 14 }: { kind: MaskKind; size?: number }) {
+  if (kind === 'brush') return <Brush size={size - 1} />
   if (kind === 'path') return <PenTool size={size - 1} />
   return (
     <svg width={size} height={size} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth={1.4}>
@@ -56,6 +61,7 @@ export function MaskGlyph({ size = 14, invert = false }: { size?: number; invert
 }
 
 const KINDS: { kind: MaskKind; title: string }[] = [
+  { kind: 'brush', title: 'Кисть: тяни — рисовать · ⌥ — стирать · [ ] — размер' },
   { kind: 'rect', title: 'Прямоугольная маска' },
   { kind: 'ellipse', title: 'Эллиптическая маска' },
   { kind: 'linear', title: 'Линейная маска: плавный переход, шторка' },
@@ -79,7 +85,7 @@ function Tool({ title, onClick, children, active, disabled, data }: { title: str
   )
 }
 
-/** Четыре кнопки видов: маска появляется по центру слоя и сразу выбрана. */
+/** Кнопки видов: маска появляется по центру слоя и сразу выбрана. */
 export function MaskTools({ clip, effectId = null }: { clip: Clip; effectId?: string | null }) {
   const project = useEditor((s) => s.project)
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
@@ -156,9 +162,10 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
           <Trash2 size={13} />
         </Tool>
       </div>}>
-        <div className="pb-1">
+        <div className={cx('pb-1', mask.kind === 'brush' && 'px-1.5')}>
+          {mask.kind === 'brush' && <BrushFields clip={clip} mask={mask} locked={locked} />}
           {maskDefs(mask)
-            .filter((d) => d.type !== 'path')
+            .filter((d) => d.type !== 'path' && (d.path !== maskPath(mask.id, 'fusion') || valueAt<number>(clip, d.path, useEditor.getState().time, useEditor.getState().project.fps) > 0 || !!clip.props[d.path]?.keys.length))
             .map((d) => (
               <div key={d.path} className="min-h-[28px]">
                 <PropLine clipId={clip.id} path={d.path} variant="inspector" />
@@ -169,6 +176,24 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
       </Disclosure>
     </div>
   )
+}
+
+function BrushFields({ clip, mask, locked }: { clip: Clip; mask: LayerMask; locked: boolean }) {
+  const size = useEditor(s => s.brushSize)
+  const smooth = useEditor(s => s.brushSmooth)
+  const time = useEditor(s => s.time)
+  const fps = useEditor(s => s.project.fps) || 30
+  const path = maskPath(mask.id, 'fusion')
+  const fusion = valueAt<number>(clip, path, time, fps)
+  return <div data-brush-fields="">
+    <FieldRow property label="Размер кисти"><NumberField value={size} min={1} max={2000} step={1} digits={0} disabled={locked} onChange={brushSize => useEditor.setState({ brushSize })} /></FieldRow>
+    <FieldRow property label="Плавность"><span className="w-[80px] shrink-0"><input data-brush-smooth="" aria-label="Плавность кисти" type="range" min={0} max={1} step={0.01} value={smooth} disabled={locked} className="range min-w-0 focus:outline-none" style={{ '--p': `${smooth * 100}%` } as CSSProperties} onChange={e => useEditor.setState({ brushSmooth: Number(e.target.value) })} /></span><span className="w-8 text-right text-[10px] text-dim">{Math.round(smooth * 100)}%</span></FieldRow>
+    <FieldRow property label="Пересечения"><Select data-brush-intersections="" aria-label="Пересечения мазков" disabled={locked} value={fusion > 0 ? 'water' : 'exact'} onChange={e => writeProp(clip.id, path, e.target.value === 'water' ? 24 : 0)}><option value="exact">Ровно</option><option value="water">Как вода</option></Select></FieldRow>
+    <div className="flex items-center gap-2 py-1 text-[10.5px]">
+      <button data-brush-draw="" disabled={locked} title="Тяни — рисовать · ⌥ — стирать · [ ] — размер" className="text-accent hover:text-fg disabled:opacity-30" onClick={() => selectMask(clip.id, mask.id)}>Рисовать</button>
+      <button data-brush-clear="" disabled={locked || !mask.strokes?.length} className="text-dim hover:text-fg disabled:opacity-30" onClick={() => { checkpoint(); updateMask(clip.id, mask.id, { strokes: [] }); checkpoint() }}>Очистить</button>
+    </div>
+  </div>
 }
 
 /** Список масок слоя или эффекта. Порядок сверху вниз — порядок сложения. */
