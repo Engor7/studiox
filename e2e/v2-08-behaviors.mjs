@@ -57,6 +57,9 @@ await ev(({id,b})=>window.B.changeBehavior(id,'opacity',b,{mode:'square'}),{id,b
 ok(close(await val(id,'opacity',14.99),0.9) && close(await val(id,'opacity',15),0.3),'меандр переключается ровно на половине периода')
 await reset(); id = await shape()
 b = await add(id,'opacity','flicker')
+// Рисунок с seed1 воспроизводим: у нового объекта seed зависит от его id/времени создания.
+// Проверяем полный диапазон этого рисунка, не требуем экстремумов от любой случайной выборки.
+await ev(({id,b})=>window.B.changeBehavior(id,'opacity',b,{seed:1}),{id,b})
 let values = await ev(({id})=>Array.from({length:1200},(_,f)=>window.B.numAt(window.__editor.getState().clips.find(c=>c.id===id),'opacity',f/300,30)),{id})
 ok(values.every(v=>v>=0&&v<=1) && Math.min(...values)<0.4 && Math.max(...values)>0.95,'лампочка: провалы, вспышки и границы 0…100%')
 await reset(); id = await shape()

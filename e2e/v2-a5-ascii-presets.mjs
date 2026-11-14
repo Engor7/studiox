@@ -112,11 +112,15 @@ try {
   await ev(() => window.__history.undo())
   await page.locator('[data-ascii-preset="rain"]').hover(); await page.mouse.move(600, 90)
   ok(await stageHash() === oldStage && oldDoc === await doc(), 'уход возвращает холст до байта и не добавляет отмену')
+  const playStart = await ev(() => window.__editor.getState().time)
   await ev(() => window.__playback.play())
+  // Первый Play с этапа13 асинхронно готовит часы; наведение проверяем во время движения.
+  await page.waitForFunction(t => window.__editor.getState().playing && window.__editor.getState().time > t + .01, playStart, { timeout: 1500 })
   await page.locator('[data-ascii-preset="particles"]').hover(); await wait(180)
   const moving = await ev(() => ({ time: window.__editor.getState().time, playing: window.__editor.getState().playing }))
   await page.mouse.move(600, 90); await wait(180)
-  ok(moving.playing && await ev(t => window.__editor.getState().playing && window.__editor.getState().time > t, moving.time), 'воспроизведение продолжается во время и после наведения')
+  const afterHover = await ev(() => ({ time: window.__editor.getState().time, playing: window.__editor.getState().playing }))
+  ok(moving.playing && afterHover.playing && afterHover.time > moving.time, `воспроизведение продолжается во время и после наведения: ${JSON.stringify({ moving, afterHover })}`)
   await ev(() => { window.__playback.pause(); window.__playback.seek(0) })
 
   section('Стили, символы, сегменты и палитры настоящей мышью')
