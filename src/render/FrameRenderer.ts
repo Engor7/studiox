@@ -30,14 +30,14 @@ import { BLEND_MODES, type BlendMode, type Clip, type CutClip, type LineClip, ty
 import { matteState } from '../lib/matte'
 import { effectDef } from './effects'
 import { revealHides } from './effects/reveal'
-import type { FxAnchor, FxValues } from './effects/types'
+import type { FxAnchor, FxRegion, FxValues } from './effects/types'
 import { VIGNETTE_SHAPE, vignetteSource } from './effects/vignette'
 import { activeEffects, evalFrame, type FrameNode } from './frame'
-import { FxRunner, type FxStep, type MaskSpace } from './FxRunner'
+import { FxRunner, overscanOf, type FxStep, type MaskSpace } from './FxRunner'
 import { BLEND_GLSL } from './blendGlsl'
 import { missingBitmap } from './missing'
 import { blurPlan } from './motionBlur'
-import { SpaceRenderer, type SpaceItem } from './Space'
+import { SpaceRenderer, type FrameView, type SpaceItem } from './Space'
 import { rasterText, measureText, scaleBucket, textParams, textSig, glyphStrokes, nestedTextStroke } from './text'
 import { rasterShape } from './shape'
 import { painted, strokeTrim, trimmed } from '../lib/paint'
@@ -226,6 +226,15 @@ void main() {
   o = vec4(uInvert ? 1.0 - m : m);
 }`
 
+/** Окно с запасом за кадром → окно поменьше: точная копия середины, без пересэмплирования. Цели сверху вниз */
+const CROP_FS = /* glsl */ `
+precision highp float;
+precision highp sampler2D;
+uniform sampler2D uTex;
+uniform vec2 uBy;
+out vec4 o;
+void main() { o = texelFetch(uTex, ivec2(gl_FragCoord.xy) + ivec2(uBy), 0); }`
+
 /** Фон заменяется только в силуэте слоя. Покрытие уже содержит его непрозрачность и смаз */
 const BACKDROP_FS = /* glsl */ `
 precision highp float;
@@ -371,6 +380,7 @@ export class FrameRenderer {
   private paintShapeMat: THREE.RawShaderMaterial
   private blendMat: THREE.RawShaderMaterial
   private matteMat: THREE.RawShaderMaterial
+  private cropMat: THREE.RawShaderMaterial
   private backdropMat: THREE.RawShaderMaterial
   private backdropUnderMat: THREE.RawShaderMaterial
   /** Картинка слоя «Маска»: белый пиксель, растянутый на кадр */
@@ -378,6 +388,9 @@ export class FrameRenderer {
   private camFull = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1)
   /** Свободные цели этого кадра */
   private freeTargets: THREE.WebGLRenderTarget[] = []
+  private sizesUsed = new Set<string>()
+  /** Камера прохода для цели не размером с кадр: окно с запасом */
+  private viewCam = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1)
   private videos = new Map<string, VideoRes>()
   private images = new Map<string, ImageRes>()
   private texts = new Map<string, TextRes>()
@@ -394,7 +407,7 @@ export class FrameRenderer {
   /** Что показывает холст */
   view: ViewInfo | null = null
   /** Для отладки: сколько раз видеослой не удалось показать (нет ни нового, ни прошлого кадра). */
-  readonly stats = { frames: 0, missing: 0, held: 0, uploads: 0, textRasters: 0, shapeRasters: 0, lineRasters: 0, lineShapes: 0, cutoutRasters: 0, fxRuns: 0, brushStrokes: 0 }
+  readonly stats = { frames: 0, missing: 0, held: 0, uploads: 0, textRasters: 0, shapeRasters: 0, lineRasters: 0, lineShapes: 0, cutoutRasters: 0, fxRuns: 0, brushStrokes: 0, views: [] as string[] }
 
   constructor(
     readonly canvas: HTMLCanvasElement | OffscreenCanvas,
@@ -533,6 +546,13 @@ export class FrameRenderer {
       blending: THREE.NoBlending,
     })
     this.white.needsUpdate = true
+    this.cropMat = new THREE.RawShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      vertexShader: this.blendMat.vertexShader,
+      fragmentShader: CROP_FS,
+      uniforms: { uTex: { value: null }, uBy: { value: new THREE.Vector2() } },
+      depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NoBlending,
+    })
     this.backdropMat = new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3,
       vertexShader: this.blendMat.vertexShader,
@@ -568,10 +588,13 @@ export class FrameRenderer {
     this.three.render(this.scene, cam)
   }
 
-  private acquire(): THREE.WebGLRenderTarget {
+  /** Цель размером с кадр или, для окна с запасом за кадром, больше. Свободные цели других размеров, не нужные кадр, освобождаются в trimTargets */
+  private acquire(w = this.W, h = this.H): THREE.WebGLRenderTarget {
+    this.sizesUsed.add(`${w}x${h}`)
+    const i = this.freeTargets.findIndex((t) => t.width === w && t.height === h)
     const rt =
-      this.freeTargets.pop() ??
-      new THREE.WebGLRenderTarget(this.W, this.H, {
+      (i >= 0 ? this.freeTargets.splice(i, 1)[0] : undefined) ??
+      new THREE.WebGLRenderTarget(w, h, {
         format: THREE.RGBAFormat,
         // Кадр собирается в плавающих числах: 8 бит только на выходе, с дизерингом
         type: THREE.HalfFloatType,
@@ -602,12 +625,35 @@ export class FrameRenderer {
     u.uTex.value = d.tex
     u.uOpacity.value = opacity
     u.uOpaque.value = false
-    this.pass(this.quadMat, target)
+    this.pass(this.quadMat, target, this.camOf(target))
+  }
+
+  /** Проход в пикселях цели: у цели размером с кадр — прежняя камера, матрица та же до бита. */
+  private camOf(target: THREE.WebGLRenderTarget) {
+    if (target.width === this.W && target.height === this.H) return this.cam
+    const c = this.viewCam
+    if (c.right !== target.width || c.top !== target.height) {
+      c.right = target.width
+      c.top = target.height
+      c.updateProjectionMatrix()
+    }
+    return c
+  }
+
+  /** Конец кадра: свободные цели размеров, которые в этом кадре не понадобились, кроме размера кадра. */
+  private trimTargets() {
+    this.freeTargets = this.freeTargets.filter((t) => {
+      const keep = (t.width === this.W && t.height === this.H) || this.sizesUsed.has(`${t.width}x${t.height}`)
+      if (!keep) t.dispose()
+      return keep
+    })
+    this.sizesUsed.clear()
+    this.space.trim()
   }
 
   /** Картинка на кадр с режимом наложения. Кадр при этом читается, поэтому результат идёт в новую цель, а старая освобождается. */
   private blendOnto(target: THREE.WebGLRenderTarget, top: THREE.Texture, mode: BlendMode, opacity: number, opts: { flip?: boolean; replace?: boolean; mask?: THREE.Texture | null; matte?: THREE.Texture | null } = {}) {
-    const out = this.acquire()
+    const out = this.acquire(target.width, target.height)
     const u = this.blendMat.uniforms
     u.uBase.value = target.texture
     u.uTop.value = top
@@ -627,7 +673,7 @@ export class FrameRenderer {
 
   private mixOnto(target: THREE.WebGLRenderTarget, tex: THREE.Texture, cover: THREE.Texture, matte?: THREE.Texture, under?: THREE.Texture) {
     const mat = under ? this.backdropUnderMat : this.backdropMat
-    const out = this.acquire(), u = mat.uniforms
+    const out = this.acquire(target.width, target.height), u = mat.uniforms
     u.uBase.value = target.texture
     u.uFx.value = tex
     u.uCover.value = cover
@@ -1178,15 +1224,46 @@ export class FrameRenderer {
     return { time: sc.time, frame: Math.round(sc.time * (sc.project.fps || 30)) }
   }
 
-  /** Координаты масок корректирующего слоя и группы: пиксели проекта от центра кадра. */
-  private frameSpace(sc: Scene, W: number): MaskSpace {
+  /** Координаты масок корректирующего слоя и группы: пиксели проекта от центра кадра. В окне с запасом рамка шире кадра. */
+  private frameSpace(sc: Scene, W: number, v?: FrameView): MaskSpace {
     const { width: pw, height: ph } = sc.project
-    return { box: [-pw / 2, -ph / 2, pw / 2, ph / 2], px: W / pw }
+    if (!v) return { box: [-pw / 2, -ph / 2, pw / 2, ph / 2], px: W / pw }
+    const k = W / pw
+    return { box: [-pw / 2 - v.ox / k, -ph / 2 - v.oy / k, -pw / 2 + (v.w - v.ox) / k, -ph / 2 + (v.h - v.oy) / k], px: k }
   }
 
-  private frameMask(n: FrameNode, sc: Scene, W: number, H: number) {
+  private frameMask(n: FrameNode, sc: Scene, W: number, H: number, v?: FrameView) {
     const list = maskSteps(n.clip, n.clip.masks, sc.time, sc.project.fps || 30)
-    return list.length ? this.fx.frameMask(`${n.clip.id}:frame`, list, this.frameSpace(sc, W), W, H) : null
+    return list.length ? this.fx.frameMask(`${n.clip.id}:frame`, list, this.frameSpace(sc, W, v), v?.w ?? W, v?.h ?? H) : null
+  }
+
+  /** Своя область корректирующего (06b) в пикселях окна: эффект строит из неё форму. Нет области или она пустая — undefined */
+  private regionOf(n: FrameNode, sc: Scene, W: number, v: FrameView): FxRegion | undefined {
+    const area = n.clip.masks.find((m) => m.area && m.enabled)
+    const m = area && maskSteps(n.clip, [area], sc.time, sc.project.fps || 30)[0]
+    if (!m || m.kind !== 'rect') return undefined
+    const k = W / sc.project.width
+    // Расширение маски — сдвиг контура: у скруглённого прямоугольника растут и половины, и скругление
+    const hw = m.half[0] + m.expand, hh = m.half[1] + m.expand
+    if (hw <= 0 || hh <= 0) return undefined
+    return {
+      x: (m.center[0] + sc.project.width / 2) * k + v.ox,
+      y: (m.center[1] + sc.project.height / 2) * k + v.oy,
+      width: hw * 2 * k,
+      height: hh * 2 * k,
+      radius: Math.max(0, m.round + m.expand) * k,
+      rotation: (m.rot * 180) / Math.PI,
+      feather: m.feather * k,
+    }
+  }
+
+  /** Середина окна с запасом — в новую цель окна поменьше: точная копия. */
+  private cropTo(big: THREE.Texture, from: FrameView, to: FrameView) {
+    const out = this.acquire(to.w, to.h)
+    this.cropMat.uniforms.uTex.value = big
+    ;(this.cropMat.uniforms.uBy.value as THREE.Vector2).set(from.ox - to.ox, from.oy - to.oy)
+    this.pass(this.cropMat, out, this.camFull)
+    return out
   }
 
   /**
@@ -1256,6 +1333,8 @@ export class FrameRenderer {
     const { W, H, project: p } = sc
     if (W !== this.W || H !== this.H || this.canvas.width !== outputW || this.canvas.height !== outputH) this.resize(W, H, outputW, outputH)
     this.stats.frames++
+    // Окна с запасом за кадром этого кадра: w×h+ox+oy
+    this.stats.views = []
     const editing = !!sc.view && sc.view.mode !== 'frame'
     const size = editing ? (sc.viewSize ?? p) : p
     const kx = W / size.width
@@ -1316,48 +1395,114 @@ export class FrameRenderer {
     this.clear(frame, r, g, b, a)
     const batches = new Map<FrameNode, number>()
     let batchId = 0
+    // Окно вывода: кадр. Папка, которой эффекты просят запас за кадром, рисует содержимое в окно шире, кадр в нём прежний
+    const top: FrameView = { w: W, h: H, ox: 0, oy: 0 }
     // Со стороны смотрят, как всё устроено: смаз только в камере и экспорте
     const blurOn = !editing && p.motionBlur && (p.shutterAngle > 0 || (p.trailFrames > 0 && p.trailGain > 0))
-    const planOf = (n: FrameNode, d: LayerDraw) => (blurOn && n.blur && d.tex ? blurPlan({ clips: sc.clips, clip: n.clip, project: p, W, H, t: sc.time, rect: d }) : null)
-    const spaceCtx = (grid: boolean) => ({ pose, project: p, size, W, H, clips: sc.clips, time: sc.time, active: ev.lights, grid, blurMax: sc.blurMax })
+    const plans = new Map<FrameNode, ReturnType<typeof blurPlan>>()
+    const planOf = (n: FrameNode, d: LayerDraw) => {
+      if (!(blurOn && n.blur && d.tex)) return null
+      if (!plans.has(n)) plans.set(n, blurPlan({ clips: sc.clips, clip: n.clip, project: p, W, H, t: sc.time, rect: d }))
+      return plans.get(n)!
+    }
+    const spaceCtx = (grid: boolean, v: FrameView) => ({ pose, project: p, size, W, H, clips: sc.clips, time: sc.time, active: ev.lights, grid, blurMax: sc.blurMax, view: v === top ? undefined : v })
     const itemOf = (n: FrameNode, d: LayerDraw): SpaceItem => ({ clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: planOf(n, d) })
+    /** Где в кадре то, что нарисуют слои, в пикселях кадра, со смазом. За камерой — без границ */
+    const extentOf = (nodes: FrameNode[]) => {
+      const e = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
+      const put = (x: number, y: number) => {
+        e.x0 = Math.min(e.x0, x)
+        e.y0 = Math.min(e.y0, y)
+        e.x1 = Math.max(e.x1, x)
+        e.y1 = Math.max(e.y1, y)
+      }
+      const add = (n: FrameNode) => {
+        if (n.children) return n.children.forEach(add)
+        const d = draws.get(n)
+        if (!d?.tex || n.clip.kind === 'mask') return
+        for (const [x, y] of [[d.x0, d.y0], [d.x1, d.y0], [d.x1, d.y1], [d.x0, d.y1]]) {
+          const q = toScreen(pose, applyMat4(n.m4, x, y, 0), size)
+          if (q.depth <= 0) {
+            put(-Infinity, -Infinity)
+            put(Infinity, Infinity)
+            return
+          }
+          put(q.x * kx, q.y * ky)
+        }
+        const plan = planOf(n, d)
+        if (!plan) return
+        put(plan.box[0], plan.box[1])
+        put(plan.box[2], plan.box[3])
+      }
+      nodes.forEach(add)
+      return e
+    }
+    const MAX_SIDE = Math.min(8192, this.three.capabilities.maxTextureSize)
+    /**
+     * Окно шире v на запас need пикселей за каждым краем, но не дальше содержимого (рамка e в пикселях кадра) и не больше половины кадра.
+     * Содержимому у самого края — пара пикселей за ним: эффекту виден край формы. Запас кратен 32: цели не пересоздаются на каждом кадре, отступы чётные.
+     */
+    const overView = (v: FrameView, need: number, e: { x0: number; y0: number; x1: number; y1: number }): FrameView => {
+      need = Math.min(need, W / 2)
+      if (need <= 0 || e.x0 > e.x1) return v
+      const side = (beyond: number) => (beyond > -1 ? Math.ceil(Math.min(need, Math.max(0, beyond) + 2) / 32) * 32 : 0)
+      const fit = (a: number, b: number, room: number) => (a + b <= room ? [a, b] : [Math.floor((a * room) / (a + b) / 32) * 32, Math.floor((b * room) / (a + b) / 32) * 32])
+      const [l, r] = fit(side(-(e.x0 + v.ox)), side(e.x1 + v.ox - v.w), MAX_SIDE - v.w)
+      const [t, bt] = fit(side(-(e.y0 + v.oy)), side(e.y1 + v.oy - v.h), MAX_SIDE - v.h)
+      if (!l && !t && !r && !bt) return v
+      const out = { w: v.w + l + r, h: v.h + t + bt, ox: v.ox + l, oy: v.oy + t }
+      this.stats.views.push(`${out.w}x${out.h}+${out.ox}+${out.oy}`)
+      return out
+    }
+    // Окно кадра — прежние координаты масок до бита
+    const fsp = (v: FrameView) => this.frameSpace(sc, W, v === top ? undefined : v)
+    const fmask = (n: FrameNode, v: FrameView) => this.frameMask(n, sc, W, H, v === top ? undefined : v)
+    /** Кадр внутри окна: рамка «самого слоя» для эффектов папки и корректирующего */
+    const boxIn = (v: FrameView) => ({ x0: v.ox, y0: v.oy, x1: v.ox + W, y1: v.oy + H })
+    const areaBox = (g: FxRegion) => {
+      const c = Math.abs(Math.cos((g.rotation * Math.PI) / 180)), s = Math.abs(Math.sin((g.rotation * Math.PI) / 180))
+      const hx = (g.width * c + g.height * s) / 2 + g.feather, hy = (g.width * s + g.height * c) / 2 + g.feather
+      return { x0: g.x - hx, y0: g.y - hy, x1: g.x + hx, y1: g.y + hy }
+    }
+    /** Запас для формы, которой нет в картинке (силуэт фона, своя область): окно p внутри v → отступы для FxRunner */
+    const padsOf = (v: FrameView, p: FrameView): [number, number, number, number] => [p.ox - v.ox, p.oy - v.oy, p.w - p.ox - (v.w - v.ox), p.h - p.oy - (v.h - v.oy)]
     // Маска по другому слою — только в кадре камеры и экспорте. Источники ищутся, только если такие маски есть: обычный путь не меняется
     const matteUse = !editing && sc.clips.some((c) => c.matteFrom) ? matteSources(tree, sc.clips) : null
-    /** Покрытие источника — одно на кадр, сколько бы слоёв его ни брали */
+    /** Покрытие источника — одно на кадр и окно, сколько бы слоёв его ни брали */
     const covers = new Map<string, THREE.WebGLRenderTarget | null>()
     /** Покрытие для слоя: undefined — маска не действует, null — слоя не видно (источника в кадре нет). */
-    const matteOf = (n: FrameNode): THREE.Texture | null | undefined => {
+    const matteOf = (n: FrameNode, v: FrameView): THREE.Texture | null | undefined => {
       const m = n.clip.matteFrom
       if (!matteUse || !m) return undefined
       const state = matteState(sc.clips, m, sc.time)
       if (state === 'off') return undefined
       const src = state === 'on' ? matteUse.nodes.get(m.track) : undefined
-      const key = `${m.track}|${m.mode}|${m.invert}`
-      if (src && !covers.has(key)) covers.set(key, coverOf(src, m))
+      const key = `${m.track}|${m.mode}|${m.invert}|${v.w}x${v.h}+${v.ox}+${v.oy}`
+      if (src && !covers.has(key)) covers.set(key, coverOf(src, m, v))
       const rt = src ? covers.get(key) : null
       // Нет маски — нет слоя, как в AE; с инверсией виден весь
       return rt ? rt.texture : m.invert ? undefined : null
     }
     /** Источник один в чистую цель, из него — покрытие. Папка-источник собирается целиком, её непрозрачность — к покрытию. */
-    const coverOf = (src: FrameNode, m: MatteFrom): THREE.WebGLRenderTarget | null => {
+    const coverOf = (src: FrameNode, m: MatteFrom, v: FrameView): THREE.WebGLRenderTarget | null => {
       let tex: THREE.Texture
       let flip = false
       let release: () => void
       if (src.children) {
-        const blank = this.acquire()
+        const blank = this.acquire(v.w, v.h)
         this.clear(blank)
-        const rt = drawNodes(src.children, blank, false)
+        const rt = drawNodes(src.children, blank, false, v)
         tex = rt.texture
         release = () => this.freeTargets.push(rt)
       } else {
         const d = draws.get(src)
         if (!d?.tex) return null
-        const rt = this.space.render([itemOf(src, d)], spaceCtx(false))
+        const rt = this.space.render([itemOf(src, d)], spaceCtx(false, v))
         tex = rt.texture
         flip = true
         release = () => this.space.release(rt)
       }
-      const out = this.acquire()
+      const out = this.acquire(v.w, v.h)
       const u = this.matteMat.uniforms
       u.uTex.value = tex
       u.uFlip.value = flip
@@ -1368,19 +1513,19 @@ export class FrameRenderer {
       release()
       return out
     }
-    /** Возвращает цель с результатом: режим наложения её подменяет. */
-    const drawNodes = (nodes: FrameNode[], target: THREE.WebGLRenderTarget, root = true): THREE.WebGLRenderTarget => {
+    /** Возвращает цель с результатом: режим наложения её подменяет. v — окно цели. */
+    const drawNodes = (nodes: FrameNode[], target: THREE.WebGLRenderTarget, root = true, v: FrameView = top): THREE.WebGLRenderTarget => {
       // Подряд идущие слои, сквозь неизолированные группы, — одна сцена; группа-картинка разделяет её
       let batch: SpaceItem[] = []
       let grid = root && !!sc.grid && editing
       const flush = () => {
         if (!batch.length && !grid) return
-        const rt = this.space.render(batch, spaceCtx(grid))
+        const rt = this.space.render(batch, spaceCtx(grid, v))
         grid = false
         batch = []
         batchId++
         // Цель сцены — снизу вверх, как у GL: выводится с переворотом
-        this.drawQuad(target, { tex: rt.texture, x0: 0, y0: H, x1: W, y1: 0 }, 1)
+        this.drawQuad(target, { tex: rt.texture, x0: 0, y0: v.h, x1: v.w, y1: 0 }, 1)
         this.space.release(rt)
       }
       const walk = (list: FrameNode[]) => {
@@ -1392,14 +1537,29 @@ export class FrameRenderer {
           const node = list.find((n) => n.clip.track === track && canAdjust(n.clip))
           if (node) scoped.set(node, [...(scoped.get(node) ?? []), a])
         }
-        const applyScoped = (n: FrameNode, input: THREE.WebGLRenderTarget) => {
+        /** Окно для слоя или папки с корректирующими на него: запас, который просят их эффекты, в пределах содержимого и своих областей */
+        const viewFor = (n: FrameNode, own: FxStep[], px: number) => {
+          let need = overscanOf(own, px)
+          const e = extentOf([n])
+          for (const a of scoped.get(n) ?? []) {
+            const more = overscanOf(this.fxSteps(a.clip, sc.time, fps), kx)
+            const area = more > 0 ? this.regionOf(a, sc, W, top) : undefined
+            if (area) {
+              const q = areaBox(area)
+              e.x0 = Math.min(e.x0, q.x0); e.y0 = Math.min(e.y0, q.y0); e.x1 = Math.max(e.x1, q.x1); e.y1 = Math.max(e.y1, q.y1)
+            }
+            need = Math.max(need, more)
+          }
+          return overView(v, need, e)
+        }
+        const applyScoped = (n: FrameNode, input: THREE.WebGLRenderTarget, nv: FrameView) => {
           let up = input
           for (const a of scoped.get(n) ?? []) {
-            const matte = matteOf(a)
+            const matte = matteOf(a, nv)
             if (matte === null) continue
             const steps = this.fxSteps(a.clip, sc.time, fps)
-            const tex = steps.length ? this.fx.run(a.clip.id, `${this.stats.frames}:${batchId}`, steps, { tex: up.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false, frameSource: true, beneath: true, space: this.frameSpace(sc, W) }, 1, kx, 0, this.fxTime(sc), { width: W, height: H }).tex : up.texture
-            up = this.blendOnto(up, tex, a.clip.blend, a.tf.opacity, { replace: true, mask: this.frameMask(a, sc, W, H), matte })
+            const tex = steps.length ? this.fx.run(a.clip.id, `${this.stats.frames}:${batchId}`, steps, { tex: up.texture, x0: 0, y0: 0, x1: nv.w, y1: nv.h, box: boxIn(nv), opaque: false, frameSource: true, beneath: true, region: this.regionOf(a, sc, W, nv), space: fsp(nv) }, 1, kx, 0, this.fxTime(sc), { width: nv.w, height: nv.h }).tex : up.texture
+            up = this.blendOnto(up, tex, a.clip.blend, a.tf.opacity, { replace: true, mask: fmask(a, nv), matte })
           }
           return up
         }
@@ -1415,32 +1575,44 @@ export class FrameRenderer {
               continue
             }
             if (n.tf.opacity <= 0.001) continue
-            const groupMatte = matteOf(n)
+            const groupMatte = matteOf(n, v)
             if (groupMatte === null) continue
             flush()
-            // Группа-картинка: содержимое в свою цель размером с кадр, в тех же экранных координатах, потом непрозрачность к картинке целиком
-            const blank = this.acquire()
-            this.clear(blank)
-            const rt = drawNodes(n.children, blank, false)
             // Эффекты группы — к собранной картинке, в экранных координатах
             // Маски группы — в координатах кадра: со стороны кадра нет, как и для корректирующего
             const steps = this.fxSteps(n.clip, sc.time, fps).map((s) => (editing && s.masks ? { ...s, masks: undefined } : s))
+            const px = Math.max(...this.axisScale(n, kx, ky))
+            // Эффектам нужно то, что за кадром: содержимое рисуется в окно шире, кадр в нём прежний
+            const nv = viewFor(n, steps, px)
+            // Группа-картинка: содержимое в свою цель, в тех же экранных координатах, потом непрозрачность к картинке целиком
+            const blank = this.acquire(nv.w, nv.h)
+            this.clear(blank)
+            const rt = drawNodes(n.children, blank, false, nv)
             // Содержимое рисовалось только что: кэш здесь ни к чему
-            const tex = steps.length ? this.fx.run(`${n.clip.id}:group`, `${this.stats.frames}:${batchId}`, steps, { tex: rt.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false, space: this.frameSpace(sc, W) }, 1, Math.max(...this.axisScale(n, kx, ky)), 0, this.fxTime(sc), { width: W, height: H }).tex : rt.texture
+            const tex = steps.length ? this.fx.run(`${n.clip.id}:group`, `${this.stats.frames}:${batchId}`, steps, { tex: rt.texture, x0: 0, y0: 0, x1: nv.w, y1: nv.h, box: boxIn(nv), opaque: false, space: fsp(nv) }, 1, px, 0, this.fxTime(sc), { width: nv.w, height: nv.h }).tex : rt.texture
             if (scoped.has(n)) {
               // Собственные эффекты, маски и непрозрачность папки входят во вход коррекции
-              const up = this.acquire()
+              const up = this.acquire(nv.w, nv.h)
               this.clear(up)
-              const mask = this.frameMask(n, sc, W, H)
-              const masked = this.blendOnto(up, tex, 'normal', n.tf.opacity, { mask, matte: groupMatte })
-              const out = applyScoped(n, masked)
-              target = this.blendOnto(target, out.texture, n.clip.blend, 1)
+              const mask = fmask(n, nv)
+              const masked = this.blendOnto(up, tex, 'normal', n.tf.opacity, { mask, matte: nv === v ? groupMatte : matteOf(n, nv) })
+              const out = applyScoped(n, masked, nv)
+              const shown = nv === v ? out : this.cropTo(out.texture, nv, v)
+              target = this.blendOnto(target, shown.texture, n.clip.blend, 1)
               this.freeTargets.push(rt, out)
+              if (shown !== out) this.freeTargets.push(shown)
               continue
             }
-            const mask = editing ? null : this.frameMask(n, sc, W, H)
-            if (n.clip.blend === 'normal' && !mask && !groupMatte) this.drawQuad(target, { tex, x0: 0, y0: 0, x1: W, y1: H }, n.tf.opacity)
-            else target = this.blendOnto(target, tex, n.clip.blend, n.tf.opacity, { mask, matte: groupMatte })
+            let shown = tex
+            if (nv !== v) {
+              // Эффекты отработали, запас больше не нужен: в окно — середина
+              const cropped = this.cropTo(tex, nv, v)
+              this.freeTargets.push(cropped)
+              shown = cropped.texture
+            }
+            const mask = editing ? null : fmask(n, v)
+            if (n.clip.blend === 'normal' && !mask && !groupMatte) this.drawQuad(target, { tex: shown, x0: 0, y0: 0, x1: v.w, y1: v.h }, n.tf.opacity)
+            else target = this.blendOnto(target, shown, n.clip.blend, n.tf.opacity, { mask, matte: groupMatte })
             this.freeTargets.push(rt)
             continue
           }
@@ -1450,18 +1622,22 @@ export class FrameRenderer {
             const steps = this.fxSteps(n.clip, sc.time, fps)
             // Без эффектов режим наложения работает с самим кадром: «Экран» осветляет, «Умножение» затемняет
             if (!steps.length && n.clip.blend === 'normal') continue
-            const adjustMatte = matteOf(n)
+            const adjustMatte = matteOf(n, v)
             if (adjustMatte === null) continue
             flush()
-            const tex = steps.length ? this.fx.run(n.clip.id, `${this.stats.frames}:${batchId}`, steps, { tex: target.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false, beneath: true, space: this.frameSpace(sc, W) }, 1, kx, 0, this.fxTime(sc), { width: W, height: H }).tex : target.texture
-            target = this.blendOnto(target, tex, n.clip.blend, n.tf.opacity, { replace: true, mask: this.frameMask(n, sc, W, H), matte: adjustMatte })
+            // Под «Всё ниже» картинки за кадром нет: запас — только форме своей области, за краем кадра — правило «За краем»
+            const region = this.regionOf(n, sc, W, v)
+            const need = region ? overscanOf(steps, kx) : 0
+            const rv = region && need > 0 ? overView(v, need, areaBox(region)) : v
+            const tex = steps.length ? this.fx.run(n.clip.id, `${this.stats.frames}:${batchId}`, steps, { tex: target.texture, x0: 0, y0: 0, x1: v.w, y1: v.h, box: boxIn(v), opaque: false, beneath: true, region, space: fsp(rv) }, 1, kx, 0, this.fxTime(sc), { width: v.w, height: v.h, pad: rv === v ? undefined : padsOf(v, rv) }).tex : target.texture
+            target = this.blendOnto(target, tex, n.clip.blend, n.tf.opacity, { replace: true, mask: fmask(n, v), matte: adjustMatte })
             continue
           }
           const d = draws.get(n)
           if (!d) continue
           const plan = planOf(n, d)
           const visible = d.tex && (n.tf.opacity > 0.001 || plan)
-          const matte = visible ? matteOf(n) : undefined
+          const matte = visible ? matteOf(n, v) : undefined
           // Режиму и маске по слою нужен готовый фон: слой выходит из общей сцены и рисуется один
           const blended = visible && matte !== null && (n.clip.blend !== 'normal' || !!matte || scoped.has(n))
           if (blended) flush()
@@ -1472,14 +1648,20 @@ export class FrameRenderer {
           if (backSteps.length) {
             flush()
             batches.set(n, batchId)
-            // Силуэт в кадре: та же проекция, обрезка, маски и смаз, но без освещения
+            // Силуэт в кадре: та же проекция, обрезка, маски и смаз, но без освещения. Эффектам нужна вся форма — в окне с запасом
+            const sv = overView(v, overscanOf(backSteps, kx), extentOf([n]))
             const coverItem = { ...item, tex: d.cover ?? d.tex!, opaque: false, clip: { ...item.clip, material: { receivesLight: false, castsShadow: false, receivesShadow: false } } }
-            const rt = this.space.render([coverItem], spaceCtx(false))
-            const cover = this.acquire()
+            const rt = this.space.render([coverItem], spaceCtx(false, sv))
+            let cover = this.acquire(sv.w, sv.h)
             this.clear(cover)
-            this.drawQuad(cover, { tex: rt.texture, x0: 0, y0: H, x1: W, y1: 0 }, 1)
+            this.drawQuad(cover, { tex: rt.texture, x0: 0, y0: sv.h, x1: sv.w, y1: 0 }, 1)
             this.space.release(rt)
-            const back = this.fx.run(`${n.clip.id}:back`, `${this.stats.frames}:${batchId}`, backSteps, { tex: target.texture, x0: 0, y0: 0, x1: W, y1: H, opaque: false, solid: true, frameSource: true, beneath: true, space: this.frameSpace(sc, W), cover: cover.texture, anchor: this.anchorOf(n, d.box, kx, ky) }, 1, kx, 0, this.fxTime(sc), { width: W, height: H })
+            const at = this.anchorOf(n, d.box, kx, ky)
+            const back = this.fx.run(`${n.clip.id}:back`, `${this.stats.frames}:${batchId}`, backSteps, { tex: target.texture, x0: 0, y0: 0, x1: v.w, y1: v.h, box: boxIn(v), opaque: false, solid: true, frameSource: true, beneath: true, space: fsp(sv), cover: cover.texture, anchor: { ...at, x: at.x + v.ox, y: at.y + v.oy } }, 1, kx, 0, this.fxTime(sc), { width: v.w, height: v.h, pad: sv === v ? undefined : padsOf(v, sv) })
+            if (sv !== v) {
+              this.freeTargets.push(cover)
+              cover = this.cropTo(cover.texture, sv, v)
+            }
             target = this.mixOnto(target, back.tex, cover.texture, matte ?? undefined, back.under)
             this.freeTargets.push(cover)
           }
@@ -1487,27 +1669,34 @@ export class FrameRenderer {
             batch.push(item)
             continue
           }
-          const rt = this.space.render([item], spaceCtx(false))
+          // Корректирующим на этот слой может понадобиться запас за кадром
+          const nv = scoped.has(n) ? viewFor(n, [], kx) : v
+          const rt = this.space.render([item], spaceCtx(false, nv))
           if (scoped.has(n)) {
-            const blank = this.acquire()
+            const blank = this.acquire(nv.w, nv.h)
             this.clear(blank)
             // texelFetch переворачивает без лишнего пересэмплирования сглаженного края
             const up = this.blendOnto(blank, rt.texture, 'normal', 1, { flip: true })
             this.space.release(rt)
             let masked = up
-            if (matte) {
-              const blank = this.acquire()
+            const nm = nv === v ? matte : matteOf(n, nv)
+            if (nm) {
+              const blank = this.acquire(nv.w, nv.h)
               this.clear(blank)
-              masked = this.blendOnto(blank, up.texture, 'normal', 1, { matte })
+              masked = this.blendOnto(blank, up.texture, 'normal', 1, { matte: nm })
               this.freeTargets.push(up)
             }
-            const out = applyScoped(n, masked)
+            let out = applyScoped(n, masked, nv)
+            if (nv !== v) {
+              this.freeTargets.push(out)
+              out = this.cropTo(out.texture, nv, v)
+            }
             if (n.clip.blend === 'normal') {
-              const blank = this.acquire()
+              const blank = this.acquire(v.w, v.h)
               this.clear(blank)
               const flipped = this.blendOnto(blank, out.texture, 'normal', 1, { flip: true })
               // Та же геометрия вывода, что у обычной сцены: направление прямоугольника меняет округление покрытия края
-              this.drawQuad(target, { tex: flipped.texture, x0: 0, y0: H, x1: W, y1: 0 }, 1)
+              this.drawQuad(target, { tex: flipped.texture, x0: 0, y0: v.h, x1: v.w, y1: 0 }, 1)
               this.freeTargets.push(flipped)
             } else target = this.blendOnto(target, out.texture, n.clip.blend, 1)
             this.freeTargets.push(out)
@@ -1533,6 +1722,7 @@ export class FrameRenderer {
     this.freeTargets.push(frame)
 
     this.cleanup(sc)
+    this.trimTargets()
     this.stats.fxRuns = this.fx.runs
     this.stats.brushStrokes = this.fx.brushStrokesRendered
     this.fx.endFrame((id) => sc.clips.some((c) => id === c.id || id === `${c.id}:group`))

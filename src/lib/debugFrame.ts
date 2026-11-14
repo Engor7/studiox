@@ -38,6 +38,9 @@ function videosReady(t: number) {
   return true
 }
 
+/** Счётчики рендера последнего кадра хука: например окна с запасом за кадром. */
+export const frameStats = () => rig?.comp.stats
+
 /** Пиксели кадра n проекта (RGBA, строки снизу вверх), размер — проекта. */
 export async function framePixels(n: number) {
   const s0 = useEditor.getState()

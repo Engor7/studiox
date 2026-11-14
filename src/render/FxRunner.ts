@@ -6,7 +6,8 @@ import { makePathField, pathFieldLayout } from '../lib/pathField'
 import type { PathValue } from '../lib/types'
 import { maskSignature, type MaskStep } from '../lib/layerMasks'
 import { revealMix, revealOn } from './effects/reveal'
-import type { EffectDef, FxAnchor, FxContext, FxImage, FxLut, FxUniform, FxValues } from './effects/types'
+import { EDGE_GLSL } from './effects/edgeGlsl'
+import type { EffectDef, FxAnchor, FxContext, FxImage, FxLut, FxRegion, FxUniform, FxValues } from './effects/types'
 
 const VS = /* glsl */ `
 in vec3 position;
@@ -57,12 +58,26 @@ void main() {
 /** Сдвиг на целое число пикселей между целями разного размера. За краем источника пусто. */
 const SHIFT = /* glsl */ `
 uniform sampler2D uInput;
-uniform float uBy;
+uniform vec2 uBy;
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy) - ivec2(uBy);
   ivec2 s = textureSize(uInput, 0);
   o = p.x < 0 || p.y < 0 || p.x >= s.x || p.y >= s.y ? vec4(0.0) : texelFetch(uInput, p, 0);
 }`
+
+/** Сдвиг с продлением края: за краем источника — его крайний пиксель. */
+const SHIFT_CLAMP = /* glsl */ `
+uniform sampler2D uInput;
+uniform vec2 uBy;
+void main() { o = texelFetch(uInput, clamp(ivec2(gl_FragCoord.xy) - ivec2(uBy), ivec2(0), textureSize(uInput, 0) - 1), 0); }`
+
+/** Картинка, достроенная за настоящей по правилу «За краем». */
+const EXTEND = /* glsl */ `
+${EDGE_GLSL}
+uniform sampler2D uInput;
+uniform vec4 uReal;
+uniform int uMode;
+void main() { o = edgeTexture(uInput, vUv, uReal, uMode); }`
 
 /** 2×2 за один отсчёт: точка попадает между четырьмя текселями. */
 const DOWN = /* glsl */ `
@@ -328,6 +343,8 @@ export interface FxSource {
   anchor?: FxAnchor
   /** Эффекты действуют на то, что под слоем: корректирующий и фон */
   beneath?: boolean
+  /** Своя область корректирующего в пикселях кадра (координаты выхода) */
+  region?: FxRegion
   /** Рамка самого слоя, если она не совпадает с картинкой: у текста и фигуры картинка шире на обводку */
   box?: { x0: number; y0: number; x1: number; y1: number }
   /** Обрезка: что оставить, в единицах слоя */
@@ -353,6 +370,21 @@ interface Cached extends FxResult {
   img: Img
   underImg?: Img
 }
+
+/**
+ * Путь кадра (папка, корректирующий, фон): результат размером width×height. pad — запас за кадром слева, сверху, справа, снизу:
+ * эффекты идут в цели шире на него, потом в выход попадает только середина. real — у источника есть настоящая картинка
+ * в запасе (содержимое папки нарисовано в цель с запасом); иначе источник размером с выход, а запас пуст: в нём только силуэт.
+ */
+export interface FxFrame {
+  width: number
+  height: number
+  pad?: [number, number, number, number]
+  real?: boolean
+}
+
+/** Запас за кадром, который просит стек: наибольший по эффектам, пиксели цели. */
+export const overscanOf = (steps: FxStep[], px: number) => Math.max(0, ...steps.map((s) => s.def.overscan?.(s.values, px) ?? 0))
 
 /** Размер цели кратен этому: при анимации запаса цели не пересоздаются на каждом кадре. */
 const SIZE_STEP = 64
@@ -575,11 +607,31 @@ export class FxRunner {
   private blurFading(input: Img, sigma: number): Img {
     const margin = Math.ceil(Math.ceil(sigma * 3) / SIZE_STEP) * SIZE_STEP
     const wide = this.acquire(input.width + margin * 2, input.height + margin * 2)
-    this.draw(SHIFT, { uInput: input, uBy: margin }, wide)
+    this.draw(SHIFT, { uInput: input, uBy: [margin, margin] }, wide)
     const blurred = this.blur(wide, sigma)
     this.release(wide)
     const out = this.acquire(input.width, input.height)
-    this.draw(SHIFT, { uInput: blurred, uBy: -margin }, out)
+    this.draw(SHIFT, { uInput: blurred, uBy: [-margin, -margin] }, out)
+    this.release(blurred)
+    return out
+  }
+
+  /**
+   * Гаусс, у которого за краем картинки — её крайний пиксель, как у плотной картинки. Обычный прижимает к краю грубый уровень пирамиды:
+   * его крайний тексел — среднее до 2^уровень пикселей, и форма у края цели продолжается за ним, хотя крайний пиксель пуст.
+   * Результат не зависит от того, где проходит край цели: стекло у края кадра то же, что в середине кадра побольше.
+   */
+  private blurClamped(input: Img, sigma: number): Img {
+    if (sigma < 0.2) return input
+    const margin = Math.ceil(Math.ceil(sigma * 3) / SIZE_STEP) * SIZE_STEP
+    // Стороны кратны 2^8: каждый уровень пирамиды — ровно половина, без сдвига на долю текселя у нечётной стороны
+    const side = (n: number) => Math.ceil((n + margin * 2) / 256) * 256
+    const wide = this.acquire(side(input.width), side(input.height))
+    this.draw(SHIFT_CLAMP, { uInput: input, uBy: [margin, margin] }, wide)
+    const blurred = this.blur(wide, sigma)
+    this.release(wide)
+    const out = this.acquire(input.width, input.height)
+    this.draw(SHIFT, { uInput: blurred, uBy: [-margin, -margin] }, out)
     this.release(blurred)
     return out
   }
@@ -784,7 +836,7 @@ export class FxRunner {
    * b — пикселей цели на единицу слоя, pxPerUnit — то же для параметров: у группы-картинки они разные.
    * at — время кадра для эффектов, которые меняются сами.
    */
-  run(id: string, sig: string, steps: FxStep[], src: FxSource, b: number, pxPerUnit: number, rotation: number, at: { time: number; frame: number }, frame?: { width: number; height: number }): FxResult {
+  run(id: string, sig: string, steps: FxStep[], src: FxSource, b: number, pxPerUnit: number, rotation: number, at: { time: number; frame: number }, frame?: FxFrame): FxResult {
     const hit = this.cache.get(id)
     const needsPreview = !this.preview && (src.masks?.some(m => m.id === this.previewId) || steps.some(s => s.masks?.some(m => m.id === this.previewId)))
     if (hit && hit.sig === sig && !needsPreview) {
@@ -799,10 +851,12 @@ export class FxRunner {
     let w: number
     let h: number
     let scale = b
+    const [pl, pt, pr, pb] = frame?.pad ?? [0, 0, 0, 0]
+    const padded = pl + pt + pr + pb > 0
     if (frame) {
-      ;[x0, y0, x1, y1] = [src.x0, src.y0, src.x1, src.y1]
-      w = frame.width
-      h = frame.height
+      ;[x0, y0, x1, y1] = [src.x0 - pl, src.y0 - pt, src.x1 + pr, src.y1 + pb]
+      w = frame.width + pl + pr
+      h = frame.height + pt + pb
     } else {
       const layer = src.box ?? src
       const size = { width: layer.x1 - layer.x0, height: layer.y1 - layer.y0 }
@@ -829,7 +883,9 @@ export class FxRunner {
     const fx = (v: number) => (v - x0) / (x1 - x0)
     const fy = (v: number) => (v - y0) / (y1 - y0)
     let first = this.acquire(w, h)
-    if (frame && src.frameSource) this.draw(FRAME_SOURCE, { uTex: src.tex }, first)
+    // Источник размером с кадр ложится в середину цели с запасом точной копией, запас пуст
+    if (padded && !frame!.real) this.draw(SHIFT, { uInput: src.tex, uBy: [pl, pt] }, first)
+    else if (frame && src.frameSource) this.draw(FRAME_SOURCE, { uTex: src.tex }, first)
     else this.draw(SOURCE, { uTex: src.tex, uRect: [fx(src.x0), fy(src.y0), (src.x1 - src.x0) / (x1 - x0), (src.y1 - src.y0) / (y1 - y0)], uOpaque: src.opaque }, first)
     if (src.crop) {
       const cropped = this.acquire(w, h)
@@ -849,6 +905,8 @@ export class FxRunner {
     const cover = src.cover ? this.acquire(w, h) : undefined
     if (cover) this.draw(FRAME_SOURCE, { uTex: src.cover! }, cover)
     let under: Img | undefined
+    const real: [number, number, number, number] = padded && !frame!.real ? [pl / w, pt / h, (w - pr) / w, (h - pb) / h] : [0, 0, 1, 1]
+    const shift = <T extends { x: number; y: number }>(a?: T) => a && { ...a, x: a.x + pl, y: a.y + pt }
     const ctx: FxContext = {
       pxPerUnit: px,
       rotation,
@@ -856,7 +914,9 @@ export class FxRunner {
       frame: at.frame,
       solid: !!src.solid || !!frame,
       cover,
-      anchor: src.anchor,
+      anchor: shift(src.anchor),
+      real,
+      region: shift(src.region),
       under: cover && ((img) => {
         if (!under) under = img as Img
         else {
@@ -888,9 +948,16 @@ export class FxRunner {
         }
         return img
       },
-      blur: (input, sigma, fade) => this.blur(input as Img, sigma, fade),
+      // В цели с запасом форма может доходить до её края: продление края по пикселю, а не по грубому уровню пирамиды
+      blur: (input, sigma, fade) => (padded && !fade ? this.blurClamped(input as Img, sigma) : this.blur(input as Img, sigma, fade)),
       grow: (input, radius) => this.grow(input as Img, radius),
       depth: (input, radius) => this.depth(input as Img, radius),
+      extend: (input, mode) => {
+        if (real[0] === 0 && real[1] === 0 && real[2] === 1 && real[3] === 1) return input
+        const out = this.acquire(input.width, input.height)
+        this.draw(EXTEND, { uInput: input as Img, uReal: real, uMode: mode }, out, !!src.frameSource)
+        return out
+      },
       pathField: (path, density, sharp) => this.pathField(`${id}:${fieldIndex}`, path, density, sharp),
       lut3d: (key, size, make) => this.lut(key, size, () => new THREE.Data3DTexture(halves(make()), size, size, size)),
       lut1d: (key, make) =>
@@ -913,7 +980,18 @@ export class FxRunner {
       this.draw(MASK_MIX, { uFrom: img as Img, uTo: out as Img, uMask: this.mask(id, s.masks, space, w, h) }, mixed)
       img = mixed
     }
-    const result = img as Img
+    let result = img as Img
+    // Запас за кадром своё отслужил: в выход — середина, точной копией
+    const crop = (big: Img) => {
+      const out = this.acquire(frame!.width, frame!.height)
+      this.draw(SHIFT, { uInput: big, uBy: [-pl, -pt] }, out)
+      return out
+    }
+    if (padded) {
+      result = crop(result)
+      if (under) under = crop(under)
+      ;[x0, y0, x1, y1] = [src.x0, src.y0, src.x1, src.y1]
+    }
     // Всё, что появилось в этом запуске, кроме результата, — обратно в запас
     for (const m of [...this.live]) if (m !== result && m !== under) this.release(m)
     this.live.length = 0

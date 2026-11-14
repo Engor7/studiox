@@ -48,6 +48,7 @@ const SUITE = [
   'v2-06f-matte-outline',
   'v2-media-import',
   'v2-multi-trim',
+  'v2-w1-glass-edges',
 ]
 
 const args = process.argv.slice(2)

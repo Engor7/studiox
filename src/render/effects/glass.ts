@@ -3,6 +3,7 @@
 /// «Линза» — пологий купол по всей форме — сдвигает и увеличивает то, что внутри. Свет — тонкая кайма и свет, прошедший насквозь.
 /// Длины — в единицах слоя (на фоне — кадра). Рисунок поверхности привязан к слою и шевелится общим блоком движения.
 import { MOTION_GLSL, MOTION_PARAMS, motionAnimated, motionOffset, motionUniforms } from './motion'
+import { EDGE_GLSL, EDGE_OPTIONS } from './edgeGlsl'
 import { HASH_GLSL } from './noiseGlsl'
 import type { EffectDef, EffectParam, FxImage, FxValues } from './types'
 
@@ -35,6 +36,19 @@ const ALPHA = /* glsl */ `
 uniform sampler2D uInput;
 void main() { o = vec4(0.0, 0.0, 0.0, texture(uInput, vUv).a); }`
 
+/** Силуэт своей области корректирующего: скруглённый прямоугольник с поворотом, край сглажен в пиксель. */
+const REGION = /* glsl */ `
+uniform sampler2D uInput;
+uniform vec2 uCenter, uHalf, uTurn;
+uniform float uRadius;
+void main() {
+  vec2 p = vUv * vec2(textureSize(uInput, 0)) - uCenter;
+  vec2 q = vec2(uTurn.x * p.x + uTurn.y * p.y, -uTurn.y * p.x + uTurn.x * p.y);
+  vec2 e = abs(q) - uHalf + uRadius;
+  float d = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - uRadius;
+  o = vec4(0.0, 0.0, 0.0, clamp(0.5 - d, 0.0, 1.0));
+}`
+
 /** Тень отдельной картинкой: на фоне она ложится под слой, за его силуэт. */
 const SHADOW = /* glsl */ `
 uniform sampler2D uShadow;
@@ -47,7 +61,10 @@ void main() {
 
 const GLASS = /* glsl */ `
 ${HASH_GLSL}
+${EDGE_GLSL}
 uniform sampler2D uInput, uBg, uSil, uShape, uHeight, uShadow, uLens;
+uniform vec4 uReal;
+uniform int uOutside;
 uniform bool uBack, uFlat, uShadowOn, uLensOn;
 uniform float uEdge, uBulge, uDepth, uDisp, uEdgeStep, uLensSize, uLensStep, uLensK, uZoom, uTwist;
 uniform vec2 uOffset;
@@ -101,9 +118,9 @@ vec2 bend(vec2 slope) {
   vec3 r = refract(vec3(0.0, 0.0, -1.0), n, ${(1 / IOR).toFixed(6)});
   return r.xy / max(-r.z, 0.2);
 }
-// Своя картинка слоя: за её краем пусто, поэтому отсчёт ложится поверх несмещённого цвета
+// Своя картинка слоя: за её краем пусто, поэтому отсчёт ложится поверх несмещённого цвета. Луч за картинкой — по правилу «За краем»
 vec4 own(vec2 uv, vec4 here) {
-  vec4 c = texture(uBg, uv);
+  vec4 c = edgeTexture(uBg, uv, uReal, uOutside);
   return uBack ? c : vec4(c.rgb + here.rgb * (1.0 - c.a), 1.0);
 }
 void main() {
@@ -238,6 +255,7 @@ const PARAMS: EffectParam[] = [
   { key: 'offsetX', label: 'Смещение X', type: 'number', min: -1000, max: 1000, step: 0.5, digits: 1, def: 0, ...bendGroup },
   { key: 'offsetY', label: 'Смещение Y', type: 'number', min: -1000, max: 1000, step: 0.5, digits: 1, def: 0, ...bendGroup },
   { key: 'twist', label: 'Закрутка', type: 'percent', min: -3, max: 3, step: 0.01, digits: 0, def: 0, ...bendGroup },
+  { key: 'outside', label: 'За краем', type: 'select', min: 0, max: 2, def: 0, options: EDGE_OPTIONS, ...bendGroup },
   { key: 'lightColor', label: 'Цвет света', type: 'color', def: [1, 1, 1, 1], ...light },
   { key: 'rimWidth', label: 'Ширина каймы', type: 'number', min: 0.25, max: 40, step: 0.25, digits: 2, def: 1.5, ...light },
   { key: 'rimBack', label: 'Обратная кайма', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.7, ...light },
@@ -284,6 +302,7 @@ const PRESETS: EffectDef['presets'] = [
   { label: 'Глянец', values: { edge: 12, refraction: 26, lens: 0.2, frost: 6, dispersion: 0.2, rim: 0.6, volume: 0.1, sheen: 0.2, sheenPos: -0.35, sheenWidth: 0.12, tintAmount: 0.1, saturation: 1.15, brightness: 0.05 } },
 ]
 
+const lensOn = (v: FxValues) => v.lens !== 0 || v.twist !== 0 || v.volume > 0
 const turn = (deg: number): [number, number] => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)]
 
 /** Ничего не меняет: ни света, ни цвета, ни искажения. Тогда шаг пропускается, и кадр прежний до бита */
@@ -299,15 +318,24 @@ export const glass: EffectDef = {
   presets: PRESETS,
   // Тень слоя ложится за его край; пара пикселей — чтобы за силуэтом всегда было «снаружи»
   pad: (v) => (v.shadow > 0 ? v.shadowDistance + v.shadowSoft * 1.5 : 0) + 2,
+  // За кадром нужна вся форма в пределах того, что видит стекло у края: край, луч, купол линзы (3σ), матовость, тень
+  overscan: (v, px) => (idle(v) ? 0 : Math.max(v.edge, Math.abs(v.refraction), lensOn(v) ? v.lensSize * 3 : 0, v.frost * 3, v.rim > 0 ? v.rimWidth : 0, v.shadow > 0 ? v.shadowDistance + v.shadowSoft * 1.5 : 0) * px + 2),
   animated: (v) => patterned(v) && v.patAmount !== 0 && motionAnimated(v),
   neutral: idle,
   render(ctx, input, v) {
     if (idle(v)) return input
     const px = ctx.pxPerUnit
     const back = !!ctx.cover
-    // Корректирующий слой: стекло на весь кадр, края у него нет
-    const flat = ctx.beneath && !back
-    const sil = ctx.cover ?? input
+    const region = ctx.beneath && !back ? ctx.region : undefined
+    // Корректирующий слой без своей области: стекло на весь кадр, края у него нет. Со своей областью — форма из неё
+    const flat = ctx.beneath && !back && !region
+    const sil = ctx.cover ?? (region ? ctx.pass(REGION, {
+      uInput: input,
+      uCenter: [region.x, region.y],
+      uHalf: [region.width / 2, region.height / 2],
+      uRadius: Math.min(region.radius, region.width / 2, region.height / 2),
+      uTurn: turn(region.rotation),
+    }) : input)
     const edge = v.edge * px
     const rimWidth = v.rimWidth * px
     let shape: FxImage = input
@@ -317,20 +345,21 @@ export const glass: EffectDef = {
       height = ctx.blur(shape, Math.max(MIN_SOFT, v.soften * edge * 0.5))
     }
     // Купол линзы и тень берут один и тот же силуэт
-    const lensOn = !flat && (v.lens !== 0 || v.twist !== 0 || v.volume > 0)
+    const domed = !flat && lensOn(v)
     const lensSize = v.lensSize * px
-    const alpha = lensOn || (v.shadow > 0 && !flat) ? ctx.pass(ALPHA, { uInput: sil }) : input
-    const lens = lensOn ? ctx.blur(alpha, lensSize) : input
-    const bg = v.frost > 0 ? ctx.blur(input, v.frost * px) : input
+    const shadowOn = v.shadow > 0 && !flat && !region
+    const alpha = domed || shadowOn ? ctx.pass(ALPHA, { uInput: sil }) : input
+    const lens = domed ? ctx.blur(alpha, lensSize) : input
+    // Матовость у края кадра размывает и то, что за ним: картинка достраивается по правилу «За краем»
+    const bg = v.frost > 0 ? ctx.blur(ctx.extend(input, Math.round(v.outside)), v.frost * px) : input
     // 0° — свет сверху, по часовой. На самом слое цель повёрнута вместе с ним: свет остаётся в кадре
     const a = ((v.angle - ctx.rotation) * Math.PI) / 180
     const to: [number, number] = [Math.sin(a), -Math.cos(a)]
     const [w, h] = [input.width, input.height]
-    const anchor = ctx.anchor ?? { x: (ctx.rect[0] + ctx.rect[2] / 2) * w, y: (ctx.rect[1] + ctx.rect[3] / 2) * h, width: ctx.rect[2] * w, height: ctx.rect[3] * h, rotation: 0 }
+    const anchor = ctx.anchor ?? region ?? { x: (ctx.rect[0] + ctx.rect[2] / 2) * w, y: (ctx.rect[1] + ctx.rect[3] / 2) * h, width: ctx.rect[2] * w, height: ctx.rect[3] * h, rotation: 0 }
     const own = turn(anchor.rotation)
     // Полоса блика идёт поперёк света: её ход — половина рамки слоя вдоль него
     const reach = Math.max(1, (Math.abs(to[0] * own[0] + to[1] * own[1]) * anchor.width + Math.abs(-to[0] * own[1] + to[1] * own[0]) * anchor.height) / 2)
-    const shadowOn = v.shadow > 0 && !flat
     let blurred: FxImage = input
     const offset: [number, number] = [(-to[0] * v.shadowDistance * px) / w, (-to[1] * v.shadowDistance * px) / h]
     if (shadowOn) {
@@ -352,10 +381,12 @@ export const glass: EffectDef = {
       uHeight: height,
       uShadow: blurred,
       uLens: lens,
-      uBack: back || flat,
+      uBack: back || ctx.beneath,
       uFlat: flat,
       uShadowOn: shadowOn && !back,
-      uLensOn: lensOn,
+      uLensOn: domed,
+      uReal: ctx.real,
+      uOutside: Math.round(v.outside),
       uLensSize: lensSize,
       // Размытый силуэт меняется медленно: разность через треть σ, иначе в ней остаётся шум половинных чисел
       uLensStep: Math.max(1, lensSize * 0.35),

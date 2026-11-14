@@ -37,6 +37,16 @@ export interface SpaceContext {
   grid: boolean
   /** Предел сэмплов смаза: снижается только на воспроизведении */
   blurMax?: number
+  /** Цель шире кадра: запас за кадром для эффектов папки. Кадр внутри неё прежний до байта */
+  view?: FrameView
+}
+
+/** Окно вывода с запасом за кадром: w×h пикселей цели, кадр W×H лежит в нём с отступом ox, oy (сверху вниз). Отступы чётные: шум тени чередуется по пикселям 2×2 */
+export interface FrameView {
+  w: number
+  h: number
+  ox: number
+  oy: number
 }
 
 /**
@@ -205,16 +215,17 @@ interface LightRes {
 export class SpaceRenderer {
   private scene = new THREE.Scene()
   private persp = new THREE.PerspectiveCamera()
+  private offset = new THREE.Matrix4()
   private geo: THREE.BufferGeometry
   private planes = new Map<string, Plane>()
   private lights = new Map<string, LightRes>()
   private grid: THREE.LineSegments | null = null
-  /** Глубина непрозрачного для смаза: читается в шейдере */
-  private depthRT: THREE.WebGLRenderTarget | null = null
+  /** Глубина непрозрачного для смаза: читается в шейдере. По размеру цели: кадр и окно с запасом бывают в одном кадре */
+  private depthRTs = new Map<string, THREE.WebGLRenderTarget>()
   private gridKey = ''
-  private targets: THREE.WebGLRenderTarget[] = []
-  private W = 0
-  private H = 0
+  /** Свободные цели по размеру. Размер, не нужный целый кадр, освобождается в trim */
+  private targets = new Map<string, THREE.WebGLRenderTarget[]>()
+  private used = new Set<string>()
 
   constructor(private three: THREE.WebGLRenderer) {
     const r = three
@@ -284,6 +295,7 @@ export class SpaceRenderer {
         uDepthAB: { value: new THREE.Vector2() },
         uBias: { value: 0 },
         uH: { value: 1 },
+        uShift: { value: new THREE.Vector2() },
         uOpMean: { value: 1 },
         uOpaque: { value: false },
         uBox: { value: new THREE.Vector4() },
@@ -314,9 +326,12 @@ export class SpaceRenderer {
    */
   private beforeBlur(blurred: SpaceItem[], cam: THREE.Camera, W: number, H: number, lit: boolean) {
     const r = this.three
-    if (!this.depthRT || this.depthRT.width !== W || this.depthRT.height !== H) {
-      this.depthRT?.dispose()
-      this.depthRT = new THREE.WebGLRenderTarget(W, H, { format: THREE.RGBAFormat, type: THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthBuffer: true, stencilBuffer: false, depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType), colorSpace: THREE.NoColorSpace })
+    const key = `${W}x${H}`
+    this.used.add(key)
+    let depthRT = this.depthRTs.get(key)
+    if (!depthRT) {
+      depthRT = new THREE.WebGLRenderTarget(W, H, { format: THREE.RGBAFormat, type: THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthBuffer: true, stencilBuffer: false, depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType), colorSpace: THREE.NoColorSpace })
+      this.depthRTs.set(key, depthRT)
     }
     const planes = [...this.planes.values()]
     const shown = planes.flatMap((p) => [p.soft, p.solid, ...(p.blur ? [p.blur] : [])].map((o) => [o, o.visible] as const))
@@ -326,7 +341,7 @@ export class SpaceRenderer {
       if (p.blur) p.blur.visible = false
     }
     if (this.grid) this.grid.visible = false
-    r.setRenderTarget(this.depthRT)
+    r.setRenderTarget(depthRT)
     r.setClearColor(0x000000, 0)
     r.clear(true, true, false)
     r.render(this.scene, cam)
@@ -560,14 +575,10 @@ export class SpaceRenderer {
   // ---------------- кадр ----------------
 
   private acquire(W: number, H: number) {
-    if (W !== this.W || H !== this.H) {
-      for (const t of this.targets) t.dispose()
-      this.targets = []
-      this.W = W
-      this.H = H
-    }
+    const key = `${W}x${H}`
+    this.used.add(key)
     return (
-      this.targets.pop() ??
+      this.targets.get(key)?.pop() ??
       new THREE.WebGLRenderTarget(W, H, {
         format: THREE.RGBAFormat,
         type: THREE.HalfFloatType,
@@ -585,6 +596,7 @@ export class SpaceRenderer {
   /** Цель с готовой картинкой сцены; вернуть через release. */
   render(items: SpaceItem[], ctx: SpaceContext): THREE.WebGLRenderTarget {
     const { pose, project: p, size, W, H } = ctx
+    const view = ctx.view ?? { w: W, h: H, ox: 0, oy: 0 }
     const blurred = items.filter((it) => it.blur)
     const used = new Set<string>()
     const kx = W / size.width
@@ -644,9 +656,10 @@ export class SpaceRenderer {
         ;(bu.uPx.value as THREE.Vector2).set(it.blur.px[0], it.blur.px[1])
         bu.uBias.value = i * STACK_BIAS
         bu.uH.value = H
+        ;(bu.uShift.value as THREE.Vector2).set(view.ox, view.h - view.oy - H)
         bu.uOpaque.value = it.opaque
         const [x0, y0, x1, y1] = it.blur.box
-        ;(bu.uBox.value as THREE.Vector4).set((x0 / W) * 2 - 1, 1 - (y0 / H) * 2, (x1 / W) * 2 - 1, 1 - (y1 / H) * 2)
+        ;(bu.uBox.value as THREE.Vector4).set(((x0 + view.ox) / view.w) * 2 - 1, 1 - ((y0 + view.oy) / view.h) * 2, ((x1 + view.ox) / view.w) * 2 - 1, 1 - ((y1 + view.oy) / view.h) * 2)
         corners.push(...it.blur.world)
       } else if (pl.blur) pl.blur.visible = false
       const casts = it.clip.material.castsShadow && it.opacity > 0.02
@@ -688,22 +701,25 @@ export class SpaceRenderer {
     cam.matrixWorld.fromArray(cameraWorldMatrix(pose))
     cam.matrixWorldInverse.fromArray(viewMatrix(pose))
     cam.projectionMatrix.fromArray(projMatrix(pose, size, near, far))
+    // Окно шире кадра — как setViewOffset: та же перспектива, видна большая область. Без запаса матрица прежняя до бита
+    if (view.w !== W || view.h !== H || view.ox || view.oy)
+      cam.projectionMatrix.premultiply(this.offset.set(W / view.w, 0, 0, (W + 2 * view.ox) / view.w - 1, 0, H / view.h, 0, 1 - (H + 2 * view.oy) / view.h, 0, 0, 1, 0, 0, 0, 0, 1))
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()
 
     this.updateLights(ctx, casters)
 
     const r = this.three
     if (blurred.length) {
-      this.beforeBlur(blurred, cam, W, H, litNow)
+      this.beforeBlur(blurred, cam, view.w, view.h, litNow)
       const a = (far + near) / (far - near)
       const b = (-2 * far * near) / (far - near)
       for (const it of blurred) {
         const u = this.plane(it.clip.id).blur!.material.uniforms
-        u.uDepthTex.value = this.depthRT!.depthTexture
+        u.uDepthTex.value = this.depthRTs.get(`${view.w}x${view.h}`)!.depthTexture
         ;(u.uDepthAB.value as THREE.Vector2).set(a, b)
       }
     }
-    const rt = this.acquire(W, H)
+    const rt = this.acquire(view.w, view.h)
     r.setRenderTarget(rt)
     r.setClearColor(0x000000, 0)
     r.clear(true, true, false)
@@ -715,14 +731,24 @@ export class SpaceRenderer {
   }
 
   release(rt: THREE.WebGLRenderTarget) {
-    this.targets.push(rt)
+    const key = `${rt.width}x${rt.height}`
+    const list = this.targets.get(key)
+    if (list) list.push(rt)
+    else this.targets.set(key, [rt])
+  }
+
+  /** Конец кадра: цели размеров, которые в этом кадре не понадобились, освобождаются. */
+  trim() {
+    for (const [key, list] of this.targets) if (!this.used.has(key)) { for (const t of list) t.dispose(); this.targets.delete(key) }
+    for (const [key, rt] of this.depthRTs) if (!this.used.has(key)) { rt.dispose(); this.depthRTs.delete(key) }
+    this.used.clear()
   }
 
   dispose() {
     for (const [id, p] of this.planes) this.removePlane(id, p)
     for (const [id, l] of this.lights) this.removeLight(id, l)
-    for (const t of this.targets) t.dispose()
-    this.depthRT?.dispose()
+    for (const list of this.targets.values()) for (const t of list) t.dispose()
+    for (const rt of this.depthRTs.values()) rt.dispose()
     if (this.grid) {
       this.grid.geometry.dispose()
       ;(this.grid.material as THREE.Material).dispose()

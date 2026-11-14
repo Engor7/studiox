@@ -303,11 +303,14 @@ uniform float uOp[${MAX_KEYS}];
 uniform int uK, uKT, uNow, uMax;
 uniform vec2 uPx, uDepthAB, uTau;
 uniform float uBias, uH, uOpMean, uDensity;
+// Где кадр в цели с запасом за кадром, снизу вверх: всё считается в пикселях кадра
+uniform vec2 uShift;
 uniform bool uOpaque;
 out vec4 o;
 void main() {
   // Цель сцены — снизу вверх
-  vec3 p = vec3(gl_FragCoord.x, uH - gl_FragCoord.y, 1.0);
+  vec2 f = gl_FragCoord.xy - uShift;
+  vec3 p = vec3(f.x, uH - f.y, 1.0);
   vec3 q[${MAX_KEYS}];
   for (int i = 0; i < uK; i++) q[i] = uInv[i] * p;
   // Длина пути этого пикселя: у центра вращения короткая, там и считать меньше
@@ -325,7 +328,7 @@ void main() {
   int nT = uKT > 0 ? clamp(int(ceil(lenT / ${TRAIL_STEP.toFixed(2)})), 4, uMax) : 0;
   // Сдвиг по пикселям нужен, только если сэмплов не хватило и шаг вышел шире края: вместо гребёнки почти незаметный шум.
   // При достаточном числе сэмплов сдвиг сам был бы шумом: он смещает весь смаз на долю шага. Детерминирован: пауза и экспорт совпадают
-  float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float ign = fract(52.9829189 * fract(dot(f, vec2(0.06711056, 0.00583715))));
   float jitter = mix(0.5, ign, clamp(len / float(n) / ${SAMPLE_STEP.toFixed(2)} - 1.0, 0.0, 1.0));
   float jitterT = nT > 0 ? mix(0.5, ign, clamp(lenT / float(nT) / ${TRAIL_STEP.toFixed(2)} - 1.0, 0.0, 1.0)) : 0.5;
   vec3 middle = q[uNow];
