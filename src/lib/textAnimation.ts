@@ -3,7 +3,7 @@ import { animFrames, animPath, animPose, animProgress, type ClipAnim } from './e
 import { evalEase } from './ease'
 import type { Clip } from './types'
 
-export interface TextAnimationState { animation: ClipAnim; progress: number }
+export interface TextAnimationState { animation: ClipAnim; progress: number; wordProgress?: number[]; tail?: { animation: ClipAnim; progress: number } }
 // Только временные копии Stage: WeakMap не удерживает слои и не попадает в документ/экспорт.
 export const textAnimationPreviews = new WeakMap<Clip, TextAnimationState>()
 
@@ -16,6 +16,15 @@ export function textAnimationAt(c: Clip, time: number, fps: number): TextAnimati
   const last = Math.max(0, Math.round(c.duration * fps) - 1)
   for (const [i, edge] of (['enter', 'exit'] as const).entries()) {
     const a = c[edge], n = lengths[i]
+    if (edge === 'enter' && a?.text?.unit === 'word' && a.text.timing === 'speech' && c.words?.length) {
+      const wordProgress = c.words.map(w => a.ease.kind === 'hold' ? Number(time - c.start >= w.t0 - 1e-6) : Math.min(1, Math.max(0, (time - c.start - w.t0) / Math.max(1e-6, Math.min(a.text!.wordDuration ?? 0.15, w.t1 - w.t0)))))
+      if (wordProgress.some(p => p < 1)) {
+        const end = c.exit, out = lengths[1]
+        const progress = out > 0 ? Math.min(1, Math.max(0, (last - f) / out)) : 1
+        return { animation: a, progress: 0, wordProgress, ...(end?.text && progress < 1 ? { tail: { animation: end, progress } } : {}) }
+      }
+      continue
+    }
     if (!a?.text || n <= 0) continue
     const progress = Math.min(1, Math.max(0, (edge === 'enter' ? f : last - f) / n))
     if (progress < 1) return { animation: a, progress }

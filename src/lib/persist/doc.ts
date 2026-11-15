@@ -234,6 +234,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   if (clip.kind === 'text') {
     clip.words = reviveWords(raw.words)
     clip.wordIndex = clip.words && Number.isInteger(raw.wordIndex) ? Math.max(0, raw.wordIndex as number) : -1
+    if (!['phrase', 'word', 'accumulate', 'highlight', 'both'].includes(clip.subtitleMode)) clip.subtitleMode = 'phrase'
   }
   if (clip.kind === 'line') {
     clip.path = reviveLinePath(raw.path)
@@ -274,6 +275,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
       order: (['start', 'end', 'center', 'random'] as const).find(v => v === tx.order) ?? 'start',
       overlap: Math.min(1, Math.max(0, num(tx.overlap, 0))), clip: tx.clip === true,
       ...(typeof tx.pattern === 'string' && ['alternate', 'fan', 'scatter'].includes(tx.pattern) ? { pattern: tx.pattern as 'alternate' | 'fan' | 'scatter' } : {}),
+      ...(tx.timing === 'speech' ? { timing: 'speech' as const, wordDuration: Math.min(1, Math.max(0.01, num(tx.wordDuration, 0.15))) } : {}),
     } : undefined
     clip[edge] = { preset: typeof a.preset === 'string' ? a.preset : base.preset, frames: Math.max(0, Math.round(num(a.frames, 12))), ease: validEase(e) ? e : base.ease,
       from, ...(via.length ? { via } : {}), ...(finish ? { finish } : {}), ...(text ? { text } : {}),

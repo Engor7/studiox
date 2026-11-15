@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { Search, X } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { playFrom, setDoc, useSubEditor } from '../../lib/subtitleEditor'
-import { doubtOf, findAll, findRegex, mergePhrase, ranges, replaceAll, setPhraseText, slots, splitPhrase, tokens } from '../../lib/subtitles'
+import { displayOf, doubtOf, findAll, findRegex, mergePhrase, ranges, replaceAll, setPhraseText, slots, splitPhrase, tokens } from '../../lib/subtitles'
 import type { SubtitleDoc } from '../../lib/types'
 import { Button } from '../ui/controls'
 import { clock } from './SubtitlesModal'
@@ -103,7 +103,7 @@ export function SubText() {
   const rows = useMemo(() => {
     if (!doc) return []
     const th = doubtOf(doc.model)
-    const s = slots(doc, 0, fps)
+    const s = slots({ ...doc, display: { ...displayOf(doc), mode: 'phrase' } }, 0, fps)
     return ranges(doc).map(([from, to], i) => {
       const words = doc.words.slice(from, to)
       const hit = matched(words, findOpen ? find : '')

@@ -201,7 +201,7 @@ function PropLineBody({ clip, path, variant, indent, titled, label, compact, chi
   const scale = path === 'scale'
   const twoRows = variant === 'timeline' && compact && path.startsWith('crop')
   // Выбор из списка и устройство узла (импульс реверба) не анимируются
-  const fixed = d.type === 'select' || !!d.fixed
+  const fixed = d.type === 'select' && !d.keyed || !!d.fixed
   const split = !!clip.props[path].split
   const axis = axisOf(path)
   return (

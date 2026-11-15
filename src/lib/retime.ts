@@ -88,7 +88,7 @@ export function retimeProject(clips: Clip[], project: Project, next: number, ass
   const nextProject = { ...project, fps: next }
   return {
     // Фразы субтитров встают на новую сетку от слов папки: время слов в секундах ролика то же
-    clips: retimeSubtitles(clips, clips.map((c) => retimeClip(c, from, next, spans.get(c.id), assets)), nextProject),
+    clips: retimeSubtitles(clips, clips.map((c) => retimeClip(c, from, next, spans.get(c.id), assets)), nextProject, from),
     project: {
       ...project,
       fps: next,

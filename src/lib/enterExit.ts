@@ -19,6 +19,9 @@ export interface TextAnim {
   overlap: number
   clip: boolean
   pattern?: 'alternate' | 'fan' | 'scatter'
+  timing?: 'speech'
+  /** Длина появления слова, секунды. */
+  wordDuration?: number
 }
 export interface ClipAnim {
   preset: string

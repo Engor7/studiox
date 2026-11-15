@@ -38,6 +38,8 @@ export const textSig = (l: TextClip, p: TextParams, bucket: number) =>
 
 export interface TextRaster {
   canvas: OffscreenCanvas
+  /** R — заливка текущего слова, G — подложка; отдельно от обычного покрытия текста. */
+  wordMask?: OffscreenCanvas
   /** Половина размера растра в пикселях проекта при масштабе 100%: квад идёт от −half до +half вокруг центра слоя */
   halfW: number
   halfH: number
@@ -208,6 +210,8 @@ export interface TextUnit {
   bottom: number
   lineTop: number
   lineBottom: number
+  wordIndex: number
+  lineIndex: number
 }
 
 const graphemes = new Intl.Segmenter('ru', { granularity: 'grapheme' })
@@ -276,6 +280,7 @@ export function layoutText(ctx: OffscreenCanvasRenderingContext2D, l: TextClip, 
   const lineH = px * p.lineK, bh = lineH * lines.length
   const units: TextUnit[] = []
   let ex = bw / 2, ey = bh / 2
+  let wordIndex = 0
   lines.forEach((s, i) => {
     const m = metrics[i], y = -bh / 2 + lineH * (i + 0.5)
     const x = (l.align === 'left' ? -bw / 2 : l.align === 'right' ? bw / 2 - m.width : -m.width / 2)
@@ -287,6 +292,7 @@ export function layoutText(ctx: OffscreenCanvasRenderingContext2D, l: TextClip, 
     const parts = unit === 'line' ? [{ text: s, end: s.length }]
       : unit === 'word' ? [...s.matchAll(/\S+/gu)].map(m => ({ text: m[0], end: m.index + m[0].length }))
       : [...graphemes.segment(s)].filter(v => v.segment.trim()).map(v => ({ text: v.segment, end: v.index + v.segment.length }))
+    const wordParts = [...s.matchAll(/\S+/gu)]
     for (const part of parts) {
       if (!part.text.trim()) continue
       const m = ctx.measureText(part.text)
@@ -294,8 +300,9 @@ export function layoutText(ctx: OffscreenCanvasRenderingContext2D, l: TextClip, 
       units.push({ text: part.text, x: ux, y, width: m.width,
         left: ux - m.actualBoundingBoxLeft - stroke - 2, right: ux + m.actualBoundingBoxRight + stroke + 2,
         top: y - m.actualBoundingBoxAscent - stroke - 2, bottom: y + m.actualBoundingBoxDescent + stroke + 2,
-        lineTop, lineBottom })
+        lineTop, lineBottom, wordIndex: wordIndex + Math.max(0, wordParts.findIndex(w => part.end <= w.index + w[0].length)), lineIndex: i })
     }
+    wordIndex += wordParts.length
   })
   return { units, ex, ey, boxW: (bw + stroke * 2) / b, boxH: (bh + stroke * 2) / b }
 }

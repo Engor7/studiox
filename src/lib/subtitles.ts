@@ -6,7 +6,25 @@ import { isVertical, SAFE_MARGINS } from './overlays'
 import { normalize, siblingRows, trackIndex } from './tracks'
 import { pickColor } from './objectColors'
 import { applyMat4, invMat4, worldMat4 } from './transform'
-import type { Clip, GroupClip, Project, SubtitleDoc, SubWord, TextClip, TextWord } from './types'
+import { WORD_DEFS } from './props'
+import { makeAnim } from './enterExit'
+import { newKeyId } from './anim'
+import type { Clip, GroupClip, Project, SubtitleDisplay, SubtitleDoc, SubtitleMode, SubWord, TextClip, TextWord } from './types'
+
+export const SUB_MODES: { value: SubtitleMode; label: string }[] = [
+  { value: 'phrase', label: 'Фраза' }, { value: 'word', label: 'По слову' },
+  { value: 'accumulate', label: 'Накопление' }, { value: 'highlight', label: 'Подсветка' },
+  { value: 'both', label: 'Накопление + подсветка' },
+]
+export const displayOf = (doc: SubtitleDoc): SubtitleDisplay => doc.display ?? { mode: 'phrase', maxWords: 5, props: {}, enter: null, exit: null }
+export const highlighting = (mode: SubtitleMode) => mode === 'highlight' || mode === 'both'
+export const accumulating = (mode: SubtitleMode) => mode === 'accumulate' || mode === 'both'
+
+/** Меняется только настройка; личные значения фраз при перестройке остаются. */
+export function withDisplay(doc: SubtitleDoc, patch: Partial<SubtitleDisplay>): SubtitleDoc {
+  const display = { ...displayOf(doc), ...patch }
+  return { ...doc, display, ...(patch.maxWords !== undefined ? { breaks: autoBreaks(doc.words, display.maxWords) } : {}) }
+}
 
 /** Пауза, после которой фраза кончается и экран пустеет */
 export const PAUSE = 0.6
@@ -47,7 +65,7 @@ const softEnd = (w: string) => /[,;:—–]["»”')\]]*$/.test(w)
  * Деление на фразы по умолчанию: до 5 слов и двух строк по 32 знака, разрыв на паузе и на конце предложения.
  * Когда фраза упёрлась в предел, разрыв переносится назад на запятую, а служебное слово уходит в следующую фразу.
  */
-export function autoBreaks(words: SubWord[]): number[] {
+export function autoBreaks(words: SubWord[], maxWords = MAX_WORDS): number[] {
   const out = words.length ? [0] : []
   let i = 1
   while (i < words.length) {
@@ -57,7 +75,7 @@ export function autoBreaks(words: SubWord[]): number[] {
       out.push(i++)
       continue
     }
-    if (i - from < MAX_WORDS && fits(words.slice(from, i + 1).map((w) => w.text))) {
+    if (i - from < maxWords && fits(words.slice(from, i + 1).map((w) => w.text))) {
       i++
       continue
     }
@@ -85,19 +103,53 @@ export interface PhraseSlot {
   end: number
 }
 
+/** Разбивка показа не меняет ручные границы документа и не выглядит для обратной записи как разрез клипа. */
+export function displayRanges(doc: SubtitleDoc): [number, number][] {
+  const d = displayOf(doc)
+  const source: [number, number][] = d.mode === 'word' && doc.words.length ? [[0, doc.words.length]] : ranges(doc)
+  return source.flatMap(([from, to]): [number, number][] => {
+    if (d.mode !== 'word') {
+      const n = highlighting(d.mode) ? d.maxWords : Infinity
+      const out: [number, number][] = []
+      for (let a = from; a < to; a += n) out.push([a, Math.min(to, a + n)])
+      return out
+    }
+    const out: [number, number][] = []
+    for (let a = from; a < to;) {
+      let b = a + 1
+      while (b < to && doc.words[b].t0 - doc.words[a].t0 < 0.18 - EPS) b++
+      out.push([a, b])
+      a = b
+    }
+    return out
+  })
+}
+
 /**
  * Где стоят фразы на таймлайне. Начало — кадр, в котором звучит первое слово: фраза не опаздывает.
  * Пауза до следующей короче PAUSE — фраза держится до неё (экран не мигает), иначе уходит с последним словом.
  */
 export function slots(doc: SubtitleDoc, origin: number, fps: number): PhraseSlot[] {
-  const r = ranges(doc)
+  let r = displayRanges(doc)
+  const word = displayOf(doc).mode === 'word'
+  const frameOf = (i: number) => Math.floor((origin + doc.words[i].t0) * fps + 1e-3)
+  if (word) {
+    const joined: [number, number][] = []
+    for (const range of r) {
+      const last = joined.at(-1)
+      if (last && frameOf(range[0]) - frameOf(last[0]) < Math.ceil(0.18 * fps - EPS)) last[1] = range[1]
+      else joined.push([...range])
+    }
+    r = joined
+  }
   const a: number[] = []
-  for (const [from] of r) a.push(Math.max(Math.floor((origin + doc.words[from].t0) * fps + 1e-3), (a[a.length - 1] ?? -Infinity) + 1))
+  for (const [from] of r) a.push(Math.max(frameOf(from), (a[a.length - 1] ?? -Infinity) + 1))
   return r.map(([from, to], i) => {
-    const last = doc.words[to - 1].t1
+    const last = Math.max(doc.words[to - 1].t1, word ? doc.words[from].t0 + 0.18 : -Infinity)
     const next = r[i + 1] ? doc.words[r[i + 1][0]].t0 : Infinity
     const held = next - last <= PAUSE
-    const b = held ? a[i + 1] : Math.min(a[i + 1] ?? Infinity, Math.max(a[i] + 1, Math.round((origin + last) * fps)))
+    const end = (word ? Math.ceil : Math.round)((origin + last) * fps - (word ? EPS : 0))
+    const b = held ? a[i + 1] : Math.min(a[i + 1] ?? Infinity, Math.max(a[i] + 1, end))
     return { from, to, start: a[i] / fps, end: b / fps }
   })
 }
@@ -190,12 +242,14 @@ export function editWords(old: SubWord[], texts: string[]): SubWord[] {
 export function setPhraseText(doc: SubtitleDoc, index: number, text: string): SubtitleDoc {
   const r = ranges(doc)[index]
   if (!r) return doc
-  const [from, to] = r
+  return setRangeText(doc, r[0], r[1], text)
+}
+
+function setRangeText(doc: SubtitleDoc, from: number, to: number, text: string): SubtitleDoc {
   const next = editWords(doc.words.slice(from, to), tokens(text))
   const d = next.length - (to - from)
   const words = [...doc.words.slice(0, from), ...next, ...doc.words.slice(to)]
-  let breaks = doc.breaks.map((b, i) => (i > index ? b + d : b))
-  if (!next.length) breaks = breaks.filter((_, i) => i !== index)
+  const breaks = doc.breaks.flatMap(b => b <= from ? [b] : b >= to ? [b + d] : [])
   return { ...doc, words, breaks: dedupe(breaks, words.length) }
 }
 
@@ -303,6 +357,9 @@ export function layoutFolder(clips: Clip[], folderId: string, doc: SubtitleDoc, 
   const track = kids[0]?.track ?? newId('k')
   const template = kids[0]
   const style = phraseStyle(project)
+  const display = displayOf(doc), oldDisplay = old ? displayOf(old) : null
+  const changed = WORD_DEFS.filter(d => JSON.stringify(oldDisplay?.props[d.path]) !== JSON.stringify(display.props[d.path]))
+  const commonProps = Object.fromEntries(WORD_DEFS.map(d => [d.path, display.props[d.path] ?? { v: d.def, keys: [] }])) as TextClip['props']
   // Положение слоя в папке — в её координатах: место в кадре переводится обратной матрицей папки
   const inv = invMat4(worldMat4(clips, g, g.start + 1e-6, fps, project))
   const [px, py] = style.values.position as number[]
@@ -322,13 +379,27 @@ export function layoutFolder(clips: Clip[], folderId: string, doc: SubtitleDoc, 
       : newTextClip(project, s.start, { ...style.fields, parent: folderId, track, color: pickColor(clips, clips.filter((c) => c.parent === folderId)) }, values))
     if (prev) used.add(prev.id)
     const c: TextClip = { ...base, kind: 'text', parent: folderId, track, start: s.start, duration: s.end - s.start, animIn: prev ? prev.animIn + Math.round((s.start - prev.start) * fps) : 0, text, name: textName(text.replace(/\n/g, ' ')), words: rel, wordIndex: s.from }
+    c.subtitleMode = prev && oldDisplay?.mode === display.mode ? prev.subtitleMode : display.mode
+    c.props = { ...c.props }
+    for (const d of prev ? changed : WORD_DEFS) {
+      const p = structuredClone(commonProps[d.path])
+      c.props[d.path] = { ...p, keys: p.keys.map(k => ({ ...k, id: newKeyId(), f: k.f + c.animIn })) }
+    }
+    // У новых смен крупный шрифт; переключение режима сохраняет личный размер, отличный от прежнего автоматического.
+    const wasSize = style.values.fontSize * (oldDisplay?.mode === 'word' ? 1.6 : 1)
+    if (!prev && !template || !c.props.fontSize.keys.length && Math.abs(Number(c.props.fontSize.v) - wasSize) < 0.01) c.props.fontSize = { ...c.props.fontSize, v: style.values.fontSize * (display.mode === 'word' ? 1.6 : 1) }
+    for (const edge of ['enter', 'exit'] as const) {
+      if (prev && JSON.stringify(oldDisplay?.[edge]) === JSON.stringify(display[edge])) continue
+      const a = display[edge]
+      c[edge] = a ? { ...structuredClone(a), frames: Math.min(a.frames, Math.max(1, Math.floor(c.duration * fps / 3))) } : null
+    }
     const anchor = c.props.anchor
     if (!anchor?.keys.length) c.props = { ...c.props, anchor: { ...(anchor ?? { keys: [] }), v: bottomAnchor(c, text.split('\n').length), keys: [] } }
     made.push(c)
   }
   const drop = new Set(kids.filter((k) => !used.has(k.id)).map((k) => k.id))
   const byId = new Map(made.map((c) => [c.id, c]))
-  const out = clips.flatMap((c): Clip[] => (drop.has(c.id) ? [] : c.id === folderId ? [{ ...g, subtitles: doc }] : byId.has(c.id) ? [byId.get(c.id)!] : [c]))
+  const out = clips.flatMap((c): Clip[] => (drop.has(c.id) ? [] : c.id === folderId ? [{ ...g, subtitles: doc, props: { ...g.props, ...commonProps } }] : byId.has(c.id) ? [byId.get(c.id)!] : [c]))
   for (const c of made) if (!clips.some((x) => x.id === c.id)) out.push(c)
   return normalize(out)
 }
@@ -362,16 +433,19 @@ export function syncSubtitles(prev: Clip[], next: Clip[], project: Project): Cli
     const wasKids = phraseKids(prev, g.id)
     if (before.byId.get(g.id) === g && wasKids.length === kids.length && wasKids.every((k, i) => k === kids[i])) continue
     let doc = g.subtitles
+    const was = before.byId.get(g.id)
+    const common = was?.kind === 'group' && was.subtitles === g.subtitles ? WORD_DEFS.filter(d => was.props[d.path] !== g.props[d.path]) : []
+    if (common.length) doc = withDisplay(doc, { props: { ...displayOf(doc).props, ...Object.fromEntries(common.map(d => [d.path, g.props[d.path]])) } })
     const s = slots(doc, g.start, fps)
     // Удалённые фразы уносят свои слова; часть разреза фразы — новая фраза со своего слова
     const gone = wasKids.filter((k) => !after.byId.has(k.id)).map((k) => k.wordIndex)
     const seen = new Map<number, TextClip[]>()
     for (const k of kids) seen.set(k.wordIndex, [...(seen.get(k.wordIndex) ?? []), k])
     const edits: { index: number; apply: (d: SubtitleDoc) => SubtitleDoc }[] = []
-    s.forEach((slot, index) => {
+    s.forEach((slot) => {
       const own = (seen.get(slot.from) ?? []).sort((a, b) => a.start - b.start)
       if (!own.length) {
-        if (gone.includes(slot.from)) edits.push({ index, apply: (d) => setPhraseText(d, index, '') })
+        if (gone.includes(slot.from)) edits.push({ index: slot.from, apply: (d) => setRangeText(d, slot.from, slot.to, '') })
         return
       }
       const k = own[0]
@@ -380,17 +454,17 @@ export function syncSubtitles(prev: Clip[], next: Clip[], project: Project): Cli
         // Разрез фразы: правая часть начинается с первого слова, которое звучит после разреза
         const cut = own[1].start - g.start
         const at = words.findIndex((w) => w.t0 >= cut - EPS)
-        if (at > 0) edits.push({ index, apply: (d) => splitPhrase(d, index, at) })
+        if (at > 0) edits.push({ index: slot.from, apply: (d) => ({ ...d, breaks: [...new Set([...d.breaks, slot.from + at])].sort((a, b) => a - b) }) })
         return
       }
       const end = clipEnd(k)
       if (Math.abs(k.start - slot.start) > half || Math.abs(end - slot.end) > half) {
-        edits.push({ index, apply: (d) => retimePhrase(d, slot.from, slot.to, slot.start - g.start, slot.end - g.start, k.start - g.start, end - g.start) })
+        edits.push({ index: slot.from, apply: (d) => retimePhrase(d, slot.from, slot.to, slot.start - g.start, slot.end - g.start, k.start - g.start, end - g.start) })
       }
       const texts = tokens(k.text)
-      if (texts.length !== words.length || texts.some((t, i) => t !== words[i].text)) edits.push({ index, apply: (d) => setPhraseText(d, index, k.text) })
+      if (texts.length !== words.length || texts.some((t, i) => t !== words[i].text)) edits.push({ index: slot.from, apply: (d) => setRangeText(d, slot.from, slot.to, k.text) })
     })
-    if (!edits.length && kids.every((k) => slotFits(k, s))) continue
+    if (!common.length && !edits.length && kids.every((k) => slotFits(k, s))) continue
     // С конца: правка фразы меняет номера слов только после неё
     for (const e of edits.sort((a, b) => b.index - a.index)) doc = e.apply(doc)
     out = layoutFolder(out ?? next, g.id, doc, project, firstWordIds(next, g))
@@ -409,14 +483,20 @@ function firstWordIds(clips: Clip[], g: GroupClip & { subtitles: SubtitleDoc }) 
 }
 
 /** После смены частоты: начало папки встало на новую сетку, время слов в секундах ролика то же. */
-export function retimeSubtitles(before: Clip[], after: Clip[], project: Project): Clip[] {
+export function retimeSubtitles(before: Clip[], after: Clip[], project: Project, fromFps = project.fps): Clip[] {
   let out = after
   for (const g of after) {
     if (!isSubtitleFolder(g)) continue
     const was = before.find((c) => c.id === g.id)
     const d = was ? was.start - g.start : 0
     const doc = { ...g.subtitles, words: g.subtitles.words.map((w) => ({ ...w, t0: w.t0 + d, t1: w.t1 + d })) }
-    out = layoutFolder(out, g.id, doc, project, firstWordIds(out, g))
+    if (doc.display) {
+      const scale = project.fps / fromFps
+      const display = doc.display
+      const animation = (a: SubtitleDisplay['enter']) => a ? { ...a, frames: Math.max(1, Math.round(a.frames * scale)) } : null
+      doc.display = { ...display, props: Object.fromEntries(Object.entries(display.props).map(([path, p]) => [path, { ...p, keys: p.keys.map(k => ({ ...k, f: Math.round(k.f * scale) })).filter((k, i, a) => i === a.length - 1 || k.f !== a[i + 1].f) }])), enter: animation(display.enter), exit: animation(display.exit) }
+    }
+    out = layoutFolder(out.map(c => c.id === g.id ? { ...g, subtitles: doc } : c), g.id, doc, project, firstWordIds(out, g))
   }
   return out
 }
@@ -458,7 +538,18 @@ export function reviveSubtitles(raw: unknown): SubtitleDoc | null {
     words,
     breaks: dedupe(breaks.length ? breaks : autoBreaks(words), words.length),
     source: { clipIds: strings(src.clipIds), tracks: strings(src.tracks) },
+    ...(r.display ? { display: reviveDisplay(r.display) } : {}),
   }
+}
+
+function reviveDisplay(raw: SubtitleDisplay): SubtitleDisplay {
+  const mode = SUB_MODES.find(m => m.value === raw.mode)?.value ?? 'phrase'
+  const props = Object.fromEntries(WORD_DEFS.flatMap(d => {
+    const p = raw.props?.[d.path]
+    return p && typeof p === 'object' && Array.isArray(p.keys) ? [[d.path, p]] : []
+  }))
+  const animation = (a: SubtitleDisplay['enter']) => a && typeof a.preset === 'string' ? { ...makeAnim(a.preset), ...a } : null
+  return { mode, maxWords: Math.min(8, Math.max(2, Math.round(finite(raw.maxWords, 5)))), props, enter: animation(raw.enter), exit: animation(raw.exit) }
 }
 
 export function reviveWords(raw: unknown): TextWord[] | null {

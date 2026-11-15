@@ -53,6 +53,8 @@ export interface PropDef {
   log?: true
   /** Не анимируется: секундомера и строки на таймлайне нет */
   fixed?: true
+  /** Список с ключами: дискретный выбор по последнему ключу. */
+  keyed?: true
 }
 
 const center = (p: Project): Vec3 => [p.width / 2, p.height / 2, 0]
@@ -83,7 +85,23 @@ const trimDefs = (section: SectionName): PropDef[] => [
   { path: 'strokeOffset', label: 'Сдвиг обводки', section, type: 'percent', step: 0.005, digits: 1, def: 0, rare: true },
 ]
 
+export const WORD_DEFS: PropDef[] = [
+  { path: 'wordHighlight', label: 'Выделять слово', type: 'toggle', def: 1 },
+  { path: 'wordBackground', label: 'Подложка', type: 'toggle', def: 1 },
+  { path: 'wordBackgroundColor', label: 'Цвет подложки', type: 'color', alpha: true, def: [0.44, 0.2, 1, 1] },
+  { path: 'wordRadius', label: 'Скругление', type: 'number', min: 0, max: 1, step: 0.01, digits: 2, unit: ' em', def: 0.16 },
+  { path: 'wordPadX', label: 'Отступ X', type: 'number', min: 0, max: 1, step: 0.01, digits: 2, unit: ' em', def: 0.12 },
+  { path: 'wordPadY', label: 'Отступ Y', type: 'number', min: 0, max: 1, step: 0.01, digits: 2, unit: ' em', def: 0.08 },
+  { path: 'wordColorOn', label: 'Цвет слова', type: 'toggle', def: 0 },
+  { path: 'wordColor', label: 'Цвет', type: 'color', alpha: true, def: [1, 1, 0.25, 1] },
+  { path: 'wordScale', label: 'Увеличение', type: 'percent', min: 1, max: 1.4, step: 0.01, digits: 0, def: 1 },
+  { path: 'wordPast', label: 'Уже сказанные', type: 'percent', min: 0, max: 1, step: 0.01, digits: 0, def: 1 },
+  { path: 'wordFuture', label: 'Ещё не сказанные', type: 'percent', min: 0, max: 1, step: 0.01, digits: 0, def: 1 },
+  { path: 'wordTransition', label: 'Переход', type: 'select', keyed: true, options: [{ value: 0, label: 'Сразу' }, { value: 1, label: 'Плавно' }, { value: 2, label: 'Едет' }], def: 0 },
+].map(d => ({ ...d, section: 'Текст', rare: true }) as PropDef)
+
 const TEXT: PropDef[] = [
+  ...WORD_DEFS,
   ...trimDefs('Текст'),
   { path: 'fontSize', label: 'Размер', section: 'Текст', type: 'number', min: 1, max: 4000, step: 1, digits: 1, def: 220 },
   { path: 'textColor', label: 'Заливка', section: 'Текст', type: 'color', alpha: true, def: [1, 1, 1, 1] },
@@ -146,7 +164,7 @@ const DEFS: Record<Clip['kind'], PropDef[]> = {
   audio: [VOLUME, PAN],
   shape: [...SHAPE, ...TRANSFORM, ...CROP],
   line: [...LINE, ...TRANSFORM, ...CROP],
-  group: TRANSFORM,
+  group: [...TRANSFORM, ...WORD_DEFS],
   light: LIGHT,
   adjust: ADJUST,
   null: TRANSFORM.filter((d) => d.path !== 'opacity'),
@@ -318,6 +336,7 @@ const LIGHT_PATHS: Record<LightClip['lightType'], string[]> = {
 
 /** Свойство видно у этого слоя: у света — по его настройкам. */
 export function defVisible(d: PropDef, c: Clip) {
+  if (d.path.startsWith('word') && (c.kind === 'text' ? !c.words : c.kind === 'group' && !c.subtitles)) return false
   if (c.kind === 'shape' && d.path === 'radius') return !c.geom || c.geom.kind === 'rect'
   if (c.kind === 'light') {
     if (!LIGHT_PATHS[c.lightType].includes(d.path)) return false

@@ -5,9 +5,11 @@ import { notify, useEditor } from '../store/editor'
 import { playback } from './playback'
 import { hasSound } from './project'
 import { recognize, cancelRecognition, type SpeechLang, type SpeechPart, type SpeechProgress } from './speech'
-import { addSubtitleFolder, autoBreaks, isSubtitleFolder, layoutFolder, newWordId, syncSubtitles } from './subtitles'
+import { addSubtitleFolder, autoBreaks, isSubtitleFolder, layoutFolder, newWordId, syncSubtitles, withDisplay } from './subtitles'
+import { batchHistory } from './history'
+import { effectiveLocked } from './tree'
 import type { ModelPack } from './modelFiles'
-import type { Clip, SourceClip, SubtitleDoc } from './types'
+import type { Clip, SourceClip, SubtitleDisplay, SubtitleDoc } from './types'
 
 export interface SubEditor {
   open: boolean
@@ -105,7 +107,8 @@ export async function runRecognition(lang = se().lang) {
     })
     if (!r) return
     const words = r.words.map((w) => ({ id: newWordId(), text: w.text, t0: w.t0, t1: w.t1, conf: w.conf }))
-    const doc: SubtitleDoc = { lang: r.lang, model: r.model, words, breaks: autoBreaks(words), source: { clipIds: sources.map((c) => c.id), tracks: [...new Set(sources.map((c) => c.track))] } }
+    const display = se().doc?.display
+    const doc: SubtitleDoc = { lang: r.lang, model: r.model, words, breaks: autoBreaks(words, display?.maxWords), source: { clipIds: sources.map((c) => c.id), tracks: [...new Set(sources.map((c) => c.track))] }, ...(display ? { display } : {}) }
     if (!words.length) return useSubEditor.setState({ phase: 'error', progress: null, error: `Речи не нашлось: в звуке ${sources.length > 1 ? 'этих слоёв' : 'слоя'} только тишина или музыка. Если речь есть — проверь, тот ли слой выбран, и выбери язык вручную.` })
     useSubEditor.setState({ doc, phase: 'idle', progress: null, edited: false, lang: lang === 'auto' ? 'auto' : r.lang })
   } catch (e) {
@@ -122,6 +125,13 @@ export function cancelRun() {
 /** Правка черновика из окна. */
 export function setDoc(doc: SubtitleDoc) {
   useSubEditor.setState({ doc, edited: true })
+}
+
+export function changeSubtitleDisplay(id: string, patch: Partial<SubtitleDisplay>) {
+  const { clips, project } = ed()
+  const g = clips.find(c => c.id === id)
+  if (!isSubtitleFolder(g) || effectiveLocked(clips, g)) return
+  batchHistory(() => useEditor.setState({ clips: layoutFolder(clips, id, withDisplay(g.subtitles, patch), project) }))
 }
 
 /** «Готово»: новая папка над исходником или новые фразы в той же папке — одним шагом отмены. */

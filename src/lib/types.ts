@@ -382,6 +382,7 @@ export interface TextClip extends ClipCommon, Painted {
   words: TextWord[] | null
   /** Номер первого слова фразы в документе папки субтитров */
   wordIndex: number
+  subtitleMode: SubtitleMode
 }
 
 /** Слово фразы субтитров, с от начала текстового клипа. */
@@ -410,6 +411,17 @@ export interface SubtitleDoc {
   breaks: number[]
   /** Откуда речь: клипы и их строки, для «Распознать заново» */
   source: { clipIds: string[]; tracks: string[] }
+  display?: SubtitleDisplay
+}
+
+export type SubtitleMode = 'phrase' | 'word' | 'accumulate' | 'highlight' | 'both'
+export interface SubtitleDisplay {
+  mode: SubtitleMode
+  maxWords: number
+  /** Общие свойства подсветки; у фразы могут быть свои. Время ключей — от начала фразы. */
+  props: Record<string, Prop>
+  enter: ClipAnim | null
+  exit: ClipAnim | null
 }
 
 export type ShapeGeom = { kind: 'rect' } | { kind: 'ellipse' } | { kind: 'path'; id: string; d: string; vb: [number, number, number, number] }

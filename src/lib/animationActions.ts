@@ -35,7 +35,11 @@ export function applySelectedAnimation(id: string, edge: AnimEdge, preset: strin
   if (!source) return
   const frames = source[edge]?.frames ?? Math.round((s.project.fps || 30) * 0.4)
   checkpoint()
-  for (const c of selectedClips(id)) setAnimation(c.id, edge, preset ? { ...makeAnim(preset, frames), origin: c[edge]?.origin, bend: c[edge]?.bend } : null)
+  for (const c of selectedClips(id)) {
+    const a = preset ? makeAnim(preset, frames) : null
+    if (a?.text && c.kind === 'text' && c[edge]?.text?.timing) a.text = { ...a.text, timing: c[edge].text!.timing, wordDuration: c[edge].text!.wordDuration }
+    setAnimation(c.id, edge, a ? { ...a, origin: c[edge]?.origin, bend: c[edge]?.bend } : null)
+  }
   checkpoint()
 }
 

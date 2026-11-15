@@ -2,12 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Captions, Pause, Play, X } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { refreshModels, useModelFiles } from '../../lib/modelStore'
-import { applySubtitles, cancelRun, closeSubtitles, packsFor, runRecognition, seekSub, togglePlay, useSubEditor } from '../../lib/subtitleEditor'
-import { lineSplit, phraseStyle, slots } from '../../lib/subtitles'
+import { applySubtitles, cancelRun, closeSubtitles, packsFor, runRecognition, seekSub, setDoc, togglePlay, useSubEditor } from '../../lib/subtitleEditor'
+import { slots, withDisplay } from '../../lib/subtitles'
 import type { SpeechLang } from '../../lib/speech'
 import { Button, ProgressBar, Segmented } from '../ui/controls'
 import { ModelInstall } from '../ui/ModelInstall'
 import { SubText } from './SubText'
+import { SubtitleSettings } from './SubtitleSettings'
+import { SubPreviewText } from './SubPreviewText'
 
 const LANGS: { value: SpeechLang; label: string; title: string }[] = [
   { value: 'auto', label: 'Авто', title: 'Язык определится сам: русский или английский' },
@@ -40,6 +42,7 @@ export function SubtitlesModal() {
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector('[data-color-popover]')) return
       if ((e.metaKey || e.ctrlKey) && e.code === 'KeyF') {
         e.preventDefault()
         e.stopPropagation()
@@ -91,6 +94,7 @@ export function SubtitlesModal() {
           </main>
           <aside className="flex w-[400px] shrink-0 flex-col border-l border-line bg-panel">
             <RecognizePanel />
+            {doc && <div className="max-h-[42%] shrink-0 overflow-y-auto border-b border-line p-4"><SubtitleSettings doc={doc} onChange={patch => setDoc(withDisplay(doc, patch))} /></div>}
             <SubText />
           </aside>
         </div>
@@ -115,11 +119,11 @@ export function SubtitlesModal() {
 }
 
 function RecognizePanel() {
+  const doc = useSubEditor((s) => s.doc)
   const lang = useSubEditor((s) => s.lang)
   const phase = useSubEditor((s) => s.phase)
   const progress = useSubEditor((s) => s.progress)
   const stageAt = useSubEditor((s) => s.stageAt)
-  const doc = useSubEditor((s) => s.doc)
   const edited = useSubEditor((s) => s.edited)
   const error = useSubEditor((s) => s.error)
   const files = useModelFiles()
@@ -196,7 +200,6 @@ function SubPreview() {
   const time = useSubEditor((s) => s.time)
   const seek = useSubEditor((s) => s.seek)
   const playing = useSubEditor((s) => s.playing)
-  const doc = useSubEditor((s) => s.doc)
   const clips = useEditor((s) => s.clips)
   const assets = useEditor((s) => s.assets)
   const project = useEditor((s) => s.project)
@@ -248,38 +251,13 @@ function SubPreview() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing, url, cur?.id])
 
-  const fps = project.fps || 30
-  const slot = doc ? slots(doc, 0, fps).find((s) => time >= s.start && time < s.end) : undefined
-  const style = phraseStyle(project)
   const aspect = project.width / project.height
-  const words = slot && doc ? doc.words.slice(slot.from, slot.to) : []
-  const text = slot ? words.map((w) => w.text) : []
-  const lines = text.length ? lineSplit(text) : []
   return (
     <div ref={box} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl bg-stage">
       <div data-sub-frame className="relative max-h-full max-w-full overflow-hidden bg-black" style={{ aspectRatio: `${aspect}`, height: aspect < 1.4 ? '100%' : undefined, width: aspect >= 1.4 ? '100%' : undefined, containerType: 'size' }}>
         {url && <video ref={media} src={url} className={asset?.kind === 'video' ? 'h-full w-full object-contain' : 'hidden'} playsInline preload="auto" />}
         {asset?.kind === 'audio' && <div className="absolute inset-0 flex items-center justify-center text-[12px] text-dim">Звук без картинки</div>}
-        {lines.length > 0 && (
-          <div
-            data-sub-overlay
-            className="pointer-events-none absolute inset-x-0 text-center"
-            style={{
-              bottom: `${(1 - (style.values.position[1] as number) / project.height) * 100}%`,
-              fontFamily: 'Montserrat',
-              fontWeight: 800,
-              color: 'white',
-              fontSize: `${((style.values.fontSize as number) / project.height) * 100}cqh`,
-              lineHeight: 1.1,
-              WebkitTextStroke: `${((style.values.strokeWidth as number) * 2 / project.height) * 100}cqh black`,
-              paintOrder: 'stroke fill',
-            }}
-          >
-            {lines.map((l, i) => (
-              <div key={i}>{l}</div>
-            ))}
-          </div>
-        )}
+        <SubPreviewText />
       </div>
     </div>
   )

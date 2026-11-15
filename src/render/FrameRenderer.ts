@@ -6,6 +6,7 @@
 /// проходом с переворотом. Поэтому цепочка проходов любой длины не переворачивает картинку.
 import { animAt } from '../lib/enterExit'
 import { textAnimationAt } from '../lib/textAnimation'
+import { wordVisualAt } from '../lib/subtitleHighlight'
 import { rasterAnimatedText } from './textAnimation'
 import { gaussBlur } from './effects/gaussBlur'
 import { hasBehaviors } from '../lib/behaviors'
@@ -163,6 +164,32 @@ out vec4 o;
 ${PAINT_GLSL}
 void main() { o = paintCoverage(texture(uTex, vUv).rg, vUv); }`
 
+const WORD_PAINT_FS = /* glsl */ `
+precision highp float;
+precision highp sampler2D;
+in vec2 vUv;
+uniform sampler2D uTex, uWordMask;
+uniform vec4 uWordColor, uWordBackground;
+out vec4 o;
+${PAINT_GLSL}
+void main() {
+  vec2 mask = texture(uTex, vUv).rg, word = texture(uWordMask, vUv).rg;
+  vec2 p = paintPoint(vUv);
+  mask.g *= trimX(p);
+  if (uCover) {
+    mask *= vec2(uFOn ? 1.0 : 0.0, uSOn ? 1.0 : 0.0);
+    float a = mask.r + mask.g * (1.0 - mask.r);
+    o = vec4(a + word.g * (1.0 - a));
+    return;
+  }
+  float h = min(word.r, mask.r);
+  vec4 f = uFPaint(p) * max(0.0, mask.r - h) + vec4(uWordColor.rgb * uWordColor.a, uWordColor.a) * h * (uFOn ? 1.0 : 0.0);
+  vec4 s = uSPaint(p) * mask.g;
+  vec4 text = f + s * (1.0 - f.a);
+  vec4 bg = vec4(uWordBackground.rgb * uWordBackground.a, uWordBackground.a) * word.g;
+  o = text + bg * (1.0 - text.a);
+}`
+
 const PAINT_SHAPE_FS = SHAPE_FS.slice(0, SHAPE_FS.indexOf('void main()')) + PAINT_GLSL + /* glsl */ `
 void main() {
   vec2 p = (vUv - 0.5) * uTexSize;
@@ -300,6 +327,7 @@ interface TextRes extends RawTex {
   boxH: number
   /** Силуэт для эффектов на фон, когда цвет букв полупрозрачен: тот же растр с непрозрачными цветами */
   cover?: RawTex & { sig: string }
+  wordMask?: RawTex
 }
 
 interface ShapeRes {
@@ -377,6 +405,7 @@ export class FrameRenderer {
   private shapeMat: THREE.RawShaderMaterial
   private pathMat: THREE.RawShaderMaterial
   private paintMat: THREE.RawShaderMaterial
+  private wordPaintMat: THREE.RawShaderMaterial
   private paintShapeMat: THREE.RawShaderMaterial
   private blendMat: THREE.RawShaderMaterial
   private matteMat: THREE.RawShaderMaterial
@@ -503,6 +532,9 @@ export class FrameRenderer {
     this.paintMat = this.shapeMat.clone()
     this.paintMat.fragmentShader = PAINT_FS
     this.paintMat.uniforms = { ...paintUniforms(), uTex: { value: null } }
+    this.wordPaintMat = this.paintMat.clone()
+    this.wordPaintMat.fragmentShader = WORD_PAINT_FS
+    this.wordPaintMat.uniforms = { ...paintUniforms(), uTex: { value: null }, uWordMask: { value: null }, uWordColor: { value: new THREE.Vector4() }, uWordBackground: { value: new THREE.Vector4() } }
     this.paintShapeMat = this.shapeMat.clone()
     this.paintShapeMat.fragmentShader = PAINT_SHAPE_FS
     Object.assign(this.paintShapeMat.uniforms, paintUniforms())
@@ -823,8 +855,9 @@ export class FrameRenderer {
   private prepareText(n: FrameNode, c: TextClip, sc: Scene, kx: number, ky: number): LayerDraw | null {
     const fps = sc.project.fps || 30
     const p = textParams(c, sc.time, fps)
+    const words = wordVisualAt(c, sc.time, fps)
     const trim = strokeTrim(c, sc.time, fps)
-    if (painted(c) || trimmed(trim)) {
+    if (words || painted(c) || trimmed(trim)) {
       p.coverage = true
       p.fill = '#ff0000'
       p.stroke = '#00ff00'
@@ -833,16 +866,18 @@ export class FrameRenderer {
     const scr = Math.max(...this.axisScale(n, kx, ky))
     const bucket = scaleBucket(scr)
     const animation = textAnimationAt(c, sc.time, fps)
-    const point = animation?.animation.origin
-    const inverse = point ? invMat4(n.m4) : null
-    const hit = point && inverse ? rayPlane(rayAt(framePose(sc.project), point.x, point.y, sc.project), applyMat4(n.m4, 0, 0, 0), v3.cross([n.m4[0], n.m4[1], n.m4[2]], [n.m4[4], n.m4[5], n.m4[6]])) : null
-    const local = hit && inverse ? applyMat4(inverse, ...hit) : null
-    const origin = local ? { x: local[0], y: local[1] } : undefined
-    const moving = animation ? `|${JSON.stringify(animation)}|${sc.project.width}|${sc.project.height}${origin ? `|${origin.x}|${origin.y}` : ''}` : ''
+    const originOf = (point?: { x: number; y: number }) => {
+      const inverse = point ? invMat4(n.m4) : null
+      const hit = point && inverse ? rayPlane(rayAt(framePose(sc.project), point.x, point.y, sc.project), applyMat4(n.m4, 0, 0, 0), v3.cross([n.m4[0], n.m4[1], n.m4[2]], [n.m4[4], n.m4[5], n.m4[6]])) : null
+      const local = hit && inverse ? applyMat4(inverse, ...hit) : null
+      return local ? { x: local[0], y: local[1] } : undefined
+    }
+    const origin = originOf(animation?.animation.origin), tailOrigin = originOf(animation?.tail?.animation.origin)
+    const moving = (animation ? `|${JSON.stringify(animation)}|${sc.project.width}|${sc.project.height}${origin ? `|${origin.x}|${origin.y}` : ''}${tailOrigin ? `|tail|${tailOrigin.x}|${tailOrigin.y}` : ''}` : '') + (words ? `|words|${JSON.stringify(words)}` : '')
     const sig = textSig(c, p, bucket) + moving
     let t = this.texts.get(c.id)
     if (!t || t.sig !== sig) {
-      const res = nestedTextStroke(params => animation ? rasterAnimatedText(c, params, bucket, animation, sc.project.width, sc.project.height, origin) : rasterText(c, params, bucket), p)
+      const res = nestedTextStroke(params => animation || words ? rasterAnimatedText(c, params, bucket, animation, sc.project.width, sc.project.height, origin, words, tailOrigin) : rasterText(c, params, bucket), p)
       if (!res) {
         const m = measureText(c, p)
         const box = { x0: -m.w / 2, y0: -m.h / 2, x1: m.w / 2, y1: m.h / 2 }
@@ -851,6 +886,14 @@ export class FrameRenderer {
       }
       t ??= { ...this.newRaw(), sig, halfW: 0, halfH: 0, boxW: 0, boxH: 0 }
       this.upload(t, res.canvas, res.canvas.width, res.canvas.height, true)
+      if (res.wordMask) {
+        t.wordMask ??= this.newRaw()
+        this.upload(t.wordMask, res.wordMask, res.wordMask.width, res.wordMask.height, true)
+      } else if (t.wordMask) {
+        this.gl.deleteTexture(t.wordMask.raw)
+        t.wordMask.tex.dispose()
+        t.wordMask = undefined
+      }
       t.sig = sig
       t.halfW = res.halfW
       t.halfH = res.halfH
@@ -865,7 +908,7 @@ export class FrameRenderer {
     if (solid !== p && (solid.fill !== p.fill || solid.stroke !== p.stroke)) {
       const coverSig = textSig(c, solid, bucket) + moving
       if (t.cover?.sig !== coverSig) {
-        const res = nestedTextStroke(params => animation ? rasterAnimatedText(c, params, bucket, animation, sc.project.width, sc.project.height, origin) : rasterText(c, params, bucket), solid)
+        const res = nestedTextStroke(params => animation ? rasterAnimatedText(c, params, bucket, animation, sc.project.width, sc.project.height, origin, undefined, tailOrigin) : rasterText(c, params, bucket), solid)
         if (res) {
           t.cover ??= { ...this.newRaw(), sig: '' }
           this.upload(t.cover, res.canvas, res.canvas.width, res.canvas.height, true)
@@ -1017,8 +1060,16 @@ export class FrameRenderer {
   }
 
   private shadePaint(c: ShapeClip | TextClip, sc: Scene, r: TextRes | PathRes, box: number[]): LayerDraw {
-    const u = this.paintMat.uniforms
+    const mask = 'wordMask' in r ? r.wordMask : undefined
+    const mat = mask ? this.wordPaintMat : this.paintMat
+    const u = mat.uniforms
     u.uTex.value = r.tex
+    if (mask && c.kind === 'text') {
+      u.uWordMask.value = mask.tex
+      const words = wordVisualAt(c, sc.time, sc.project.fps || 30)!
+      u.uWordColor.value.fromArray(words.color)
+      u.uWordBackground.value.fromArray(words.backgroundColor)
+    }
     const state = setPaintUniforms(u, c, sc.time, sc.project.fps || 30, [r.halfW * 2, r.halfH * 2], box)
     const back = c.fxTarget === 'back', sig = `${r.sig}|paint|${state}|${back}`
     let s = this.shapes.get(c.id)
@@ -1026,14 +1077,14 @@ export class FrameRenderer {
       if (s && s.rt.texture.type !== THREE.HalfFloatType) { s.rt.dispose(); s.cover?.dispose(); s = undefined }
       const rt = s?.rt ?? new THREE.WebGLRenderTarget(r.w, r.h, { type: THREE.HalfFloatType, depthBuffer: false, stencilBuffer: false, generateMipmaps: false, colorSpace: THREE.NoColorSpace })
       if (rt.width !== r.w || rt.height !== r.h) rt.setSize(r.w, r.h)
-      this.pass(this.paintMat, rt, this.camFull)
+      this.pass(mat, rt, this.camFull)
       let cover = s?.cover
       const coverSig = `${r.sig}|${c.fillPaint.on}|${c.strokePaint.on}|${c.strokeDir}|${JSON.stringify(strokeTrim(c, sc.time, sc.project.fps || 30))}`
       if (back && (!s?.cover || s.coverSig !== coverSig)) {
         cover ??= rt.clone()
         if (cover.width !== r.w || cover.height !== r.h) cover.setSize(r.w, r.h)
         u.uCover.value = true
-        this.pass(this.paintMat, cover, this.camFull)
+        this.pass(mat, cover, this.camFull)
       } else if (!back) { cover?.dispose(); cover = undefined }
       s = { rt, cover, coverSig, sig, halfW: r.halfW, halfH: r.halfH }
       this.shapes.set(c.id, s)
@@ -1365,7 +1416,7 @@ export class FrameRenderer {
         if (n.children) walkShapes(n.children)
         else if (n.clip.kind === 'shape') draws.set(n, this.prepareShape(n, n.clip, sc, kx, ky))
         else if (n.clip.kind === 'line') draws.set(n, this.prepareLine(n, n.clip, sc, kx, ky))
-        else if (n.clip.kind === 'text' && draws.get(n)?.tex && (painted(n.clip) || trimmed(strokeTrim(n.clip, sc.time, fps)))) {
+        else if (n.clip.kind === 'text' && draws.get(n)?.tex && (this.texts.get(n.clip.id)?.wordMask || painted(n.clip) || trimmed(strokeTrim(n.clip, sc.time, fps)))) {
           const t = this.texts.get(n.clip.id)!
           draws.set(n, this.shadePaint(n.clip, sc, t, [t.boxW, t.boxH]))
         }
@@ -1794,6 +1845,7 @@ export class FrameRenderer {
       if (!ids.has(id)) {
         gl.deleteTexture(t.raw)
         if (t.cover) gl.deleteTexture(t.cover.raw)
+        if (t.wordMask) { gl.deleteTexture(t.wordMask.raw); t.wordMask.tex.dispose() }
         this.texts.delete(id)
       }
     }
@@ -1852,6 +1904,7 @@ export class FrameRenderer {
     for (const t of this.texts.values()) {
       gl.deleteTexture(t.raw)
       if (t.cover) gl.deleteTexture(t.cover.raw)
+      if (t.wordMask) { gl.deleteTexture(t.wordMask.raw); t.wordMask.tex.dispose() }
     }
     for (const im of this.images.values()) gl.deleteTexture(im.raw)
     for (const r of this.paths.values()) gl.deleteTexture(r.raw)
@@ -1878,6 +1931,7 @@ export class FrameRenderer {
     this.shapeMat.dispose()
     this.pathMat.dispose()
     this.paintMat.dispose()
+    this.wordPaintMat.dispose()
     this.paintShapeMat.dispose()
     this.blendMat.dispose()
     this.matteMat.dispose()

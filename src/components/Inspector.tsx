@@ -44,6 +44,9 @@ import {
 } from 'lucide-react'
 import { selectedClip, useEditor } from '../store/editor'
 import { FONTS, fontDef } from '../lib/text'
+import { HighlightFields, SubtitleSettings } from './subs/SubtitleSettings'
+import { changeSubtitleDisplay } from '../lib/subtitleEditor'
+import { SUB_MODES } from '../lib/subtitles'
 import { baseSize, canCut, clipEnd, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
 import { openFolder, openSubtitles } from '../lib/subtitleEditor'
 import { clipDefs, colorToHex, hasImage, hexToColor, isObject, type SectionName } from '../lib/props'
@@ -118,6 +121,7 @@ function GroupCard({ clip }: { clip: GroupClip }) {
       <Button className="w-full !py-1.5 !text-[11.5px]" onClick={() => openFolder(clip.id)}>
         <Captions size={13} /> <span data-edit-subtitles>Изменить текст</span>
       </Button>
+      <SubtitleSettings doc={clip.subtitles} clip={clip} onChange={patch => changeSubtitleDisplay(clip.id, patch)} />
     </div>
   )
   return (
@@ -226,6 +230,10 @@ function ClipInspector({ clip }: { clip: Clip }) {
       {clip.kind === 'text' && (
         <Section title="Текст" icon={<Type size={14} />}>
           <TextFields l={clip} />
+          {!!clip.words?.length && <>
+            <FieldRow label="Показ"><Select data-phrase-mode value={clip.subtitleMode} onChange={e => update(clip.id, { subtitleMode: e.target.value as TextClip['subtitleMode'] })} className="w-[190px]">{SUB_MODES.filter(m => m.value !== 'word').map(m => <option key={m.value} value={m.value}>{m.label}</option>)}</Select></FieldRow>
+            <Disclosure title="Подсветка слова" defaultOpen={false}><HighlightFields clip={clip} /></Disclosure>
+          </>}
         </Section>
       )}
       {clip.kind === 'audio' && (
