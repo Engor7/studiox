@@ -106,8 +106,8 @@ export async function runRecognition(lang = se().lang) {
     if (!r) return
     const words = r.words.map((w) => ({ id: newWordId(), text: w.text, t0: w.t0, t1: w.t1, conf: w.conf }))
     const doc: SubtitleDoc = { lang: r.lang, model: r.model, words, breaks: autoBreaks(words), source: { clipIds: sources.map((c) => c.id), tracks: [...new Set(sources.map((c) => c.track))] } }
+    if (!words.length) return useSubEditor.setState({ phase: 'error', progress: null, error: `Речи не нашлось: в звуке ${sources.length > 1 ? 'этих слоёв' : 'слоя'} только тишина или музыка. Если речь есть — проверь, тот ли слой выбран, и выбери язык вручную.` })
     useSubEditor.setState({ doc, phase: 'idle', progress: null, edited: false, lang: lang === 'auto' ? 'auto' : r.lang })
-    if (!words.length) notify('Речи не нашлось')
   } catch (e) {
     const pack = (e as { pack?: ModelPack }).pack
     useSubEditor.setState({ phase: pack ? 'idle' : 'error', progress: null, error: pack ? null : e instanceof Error ? e.message : String(e) })

@@ -83,7 +83,11 @@ async function run(req: Extract<SpeechRequest, { type: 'run' }>) {
   const vad = await models.vad
   const chunks: (Chunk & { part: number })[] = []
   for (const [i, x] of audio.entries()) {
-    for (const c of speechChunks(await vad.probs(x), energyDb(x), x.length / SR)) chunks.push({ ...c, part: i })
+    const e = energyDb(x)
+    let found = speechChunks(await vad.probs(x), e, x.length / SR)
+    // Детектор не услышал речь, а звук есть (речь тихая или под громкой музыкой): слушает сама модель, кусками до 20 с
+    if (!found.length && e.some((v) => v > -45)) found = speechChunks(new Float32Array(Math.floor(x.length / 512)).fill(1), e, x.length / SR)
+    for (const c of found) chunks.push({ ...c, part: i })
     if (cancelled()) return post({ type: 'canceled', id })
   }
   const speech = chunks.reduce((s, c) => s + c.b - c.a, 0)

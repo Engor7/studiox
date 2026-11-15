@@ -184,7 +184,7 @@ function RecognizePanel() {
           <Captions size={14} /> <span data-sub-run>{doc ? 'Распознать заново' : 'Распознать'}</span>
         </Button>
       )}
-      {error && <p className="text-[11px] leading-snug text-accent">{error}</p>}
+      {error && <p data-sub-error className="rounded-lg bg-raised/60 px-3 py-2 text-[11.5px] leading-snug text-warn ring-1 ring-line">{error}</p>}
     </div>
   )
 }

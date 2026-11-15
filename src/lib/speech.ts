@@ -28,6 +28,15 @@ let active: { id: number; resolve: (r: SpeechResult | null) => void; reject: (e:
 function ensure() {
   if (worker) return worker
   worker = new Worker(new URL('../workers/speech.worker.ts', import.meta.url), { type: 'module' })
+  // Воркер упал целиком (не загрузился, кончилась память видеокарты): задача не должна висеть, следующий запуск — с новым воркером
+  worker.onerror = (e) => {
+    e.preventDefault()
+    const job = active
+    active = null
+    worker?.terminate()
+    worker = null
+    job?.reject(new Error(`Распознавание прервалось: ${e.message || 'ошибка воркера'}`))
+  }
   worker.onmessage = (e: MessageEvent<SpeechResponse>) => {
     const m = e.data
     if (!active || m.id !== active.id) return
