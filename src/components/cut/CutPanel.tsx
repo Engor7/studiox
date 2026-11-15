@@ -5,6 +5,7 @@ import {
   Loader2,
   MousePointerClick,
   Brush,
+  PenTool,
   Play,
   Plus,
   RotateCcw,
@@ -175,8 +176,9 @@ function SubjectEditor({ s, still }: { s: Subject; still: boolean }) {
   const selection = useCutSelect()
 
   const tools: { value: PromptTool; label: ReactNode; title: string }[] = [
-    { value: 'add', label: <><MousePointerClick size={12} /> Выбор</>, title: 'Навести и выбрать объект (V)' },
-    { value: 'brush', label: <><Brush size={12} /> Кисть</>, title: 'Точная правка маски (B). ⌥ — стереть' },
+    { value: 'add', label: <><MousePointerClick size={12} /> Выбор</>, title: 'Выбрать кликом или обвести мышью (V)' },
+    { value: 'pen', label: <><PenTool size={12} /> Перо</>, title: 'Обвести по точкам (P). Enter — замкнуть, Esc — отменить' },
+    { value: 'brush', label: <><Brush size={12} /> Кисть</>, title: 'Провести по объекту или поправить маску (B). ⌥ — убрать' },
   ]
 
   return (
@@ -205,11 +207,12 @@ function SubjectEditor({ s, still }: { s: Subject; still: boolean }) {
             <div className="space-y-2">
               <Segmented size="sm" value={tool} onChange={(t) => setCut({ tool: t, editing: true })} options={tools} />
               <p className="text-[11px] leading-snug text-dim">
-                Наведи — увидишь объект. Клик — выбрать, ⇧ — добавить, ⌥ — убрать. Колёсико — крупнее или мельче.
+                {tool === 'pen' ? 'Ставь точки вокруг объекта. Клик по первой, двойной клик или Enter — выделить. Esc — отменить.' : tool === 'brush' ? selection.brushMode === 'object' ? 'Проведи по предмету — выделится целиком. ⇧ — добавить, ⌥ — убрать.' : 'Закрась нужное. ⌥ — стереть, [ и ] — размер.' : 'Кликни или обведи объект. ⇧ — добавить, ⌥ — убрать. Колёсико — крупнее или мельче.'}
               </p>
               {tool === 'brush' && <>
+                <div data-cut-brush-mode><Segmented size="sm" value={selection.brushMode} onChange={brushMode => useCutSelect.setState({ brushMode })} options={[{ value: 'object', label: 'Объект', title: 'Выделить предмет целиком по мазку' }, { value: 'exact', label: 'Точно', title: 'Точная правка под кистью' }]} /></div>
                 <Slider label="Размер кисти" value={selection.brushSize} min={1} max={600} defaultValue={40} format={v => `${Math.round(v)} px`} onChange={brushSize => useCutSelect.setState({ brushSize })} hint="[ и ] — изменить размер; ⌥ — стереть" />
-                <Slider label="Мягкость" value={selection.softness} min={0} max={1} defaultValue={0} format={v => `${Math.round(v * 100)}%`} onChange={softness => useCutSelect.setState({ softness })} />
+                {selection.brushMode === 'exact' && <Slider label="Мягкость" value={selection.softness} min={0} max={1} defaultValue={0} format={v => `${Math.round(v * 100)}%`} onChange={softness => useCutSelect.setState({ softness })} />}
               </>}
               {selection.error && <p data-cut-error className="text-[11px] text-accent">{selection.error}</p>}
               {loadState && !loadState.ready && (

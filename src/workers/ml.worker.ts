@@ -13,6 +13,7 @@ import { Matting, type Draw } from './matting'
 import { ModelFileError } from './fetchModel'
 import { SamTracker, type Bank, type FrameMemory, type Encoded } from './sam'
 import { SelectModel } from './select'
+import { decodeRegion } from './region'
 import { readCutResult } from '../lib/cutEdits'
 import { objectVariant } from '../lib/cutRefine'
 import { alphaToGrid, bbox, expandRect, fuseWithMatting, logitsToGrid, pack, sampleAlpha } from './compose'
@@ -295,6 +296,24 @@ async function correctFrame(req: Extract<WorkerRequest, { type: 'correct' }>) {
   })
   const logits = new Float32Array(0)
   post({ type: 'selected', reqId: req.reqId, masks: [{ pixels, logits, score: 0, area: 0 }], width: req.previous.width, height: req.previous.height, ms: performance.now() - start }, [pixels.buffer])
+}
+
+async function regionFrame(req: Extract<WorkerRequest, { type: 'region' }>) {
+  const start = performance.now(), v = await needVideo(req.assetId), model = await selectionModel()
+  const variants = await gpu(async () => {
+    const sample = await v.randomSink.getSample(ts(v, req.frame))
+    if (!sample) throw new Error('Не удалось прочитать кадр')
+    try {
+      await model.encode(`${req.assetId}:${req.frame}`, fullFrame(sample), v.spec.width, v.spec.height)
+      return decodeRegion(model, req.region, v.spec.width, v.spec.height)
+    } finally { sample.close() }
+  })
+  const { maskW: width, maskH: height } = v.spec
+  const masks = variants.map(mask => {
+    const logits = cleanCutLogits(mask.logits, 256, [])
+    return { ...mask, logits, pixels: cutAlpha(logits, 256, width, height) }
+  })
+  post({ type: 'selected', reqId: req.reqId, masks, width, height, ms: performance.now() - start }, masks.flatMap(m => [m.pixels.buffer, m.logits.buffer] as ArrayBuffer[]))
 }
 
 async function predict(req: Extract<WorkerRequest, { type: 'predict' }>) {
@@ -581,6 +600,9 @@ scope.onmessage = (e) => {
       break
     case 'select':
       selectFrame(msg).catch(err => fail(err, { reqId: msg.reqId }))
+      break
+    case 'region':
+      regionFrame(msg).catch(err => fail(err, { reqId: msg.reqId }))
       break
     case 'track':
     case 'refine':

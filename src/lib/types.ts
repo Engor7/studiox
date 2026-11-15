@@ -482,6 +482,7 @@ export type CutEdit =
   | { kind: 'brush'; points: { x: number; y: number }[]; size: number; softness: number; erase: boolean }
   | { kind: 'variant'; index: number }
   | { kind: 'box'; box: PromptBox }
+  | { kind: 'region'; points: { x: number; y: number }[]; tool: 'lasso' | 'pen' | 'objectBrush'; size: number; mode: 'replace' | 'add' | 'remove' }
 
 export interface CutResult {
   /** Вероятности корректора; хранятся отдельно от непрозрачности предмета. */

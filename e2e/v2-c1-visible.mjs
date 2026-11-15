@@ -142,7 +142,7 @@ try {
   ok(clean.haze === 0 && clean.solid > 10000 && clean.clear > 10000, `нет дымки вдали от контура: ${JSON.stringify(clean)}`)
 
   section('Кисть до нажатия, в процессе и при изменении размера')
-  await page.keyboard.press('Digit1'); await page.keyboard.press('KeyB'); await at(.15, .15)
+  await page.keyboard.press('Digit1'); await page.keyboard.press('KeyB'); await page.locator('[data-cut-brush-mode]').getByRole('button', { name: 'Точно', exact: true }).click(); await at(.15, .15)
   ok(await page.locator('[data-cut-brush]').count() === 1, 'B показывает круг ещё до нажатия')
   const radius = Number(await page.locator('[data-cut-brush-outer]').getAttribute('r'))
   ok(Math.abs(radius - 20 / 854 * r.width) < .01, 'диаметр круга соответствует 40 исходным пикселям при вписывании')

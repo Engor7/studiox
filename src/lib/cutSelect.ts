@@ -5,7 +5,8 @@ import { cleanCutLogits } from './cutTopology'
 import { cutAlpha, correctedCutAlpha } from './cutAlpha'
 import { create } from 'zustand'
 import { useEditor } from '../store/editor'
-import { commitSelection, selectAt, correctAt, syncSelection, createSubject, removeSubject, restoreSubjects } from './engine'
+import { commitSelection, selectAt, selectRegion, correctAt, syncSelection, createSubject, removeSubject, restoreSubjects } from './engine'
+import type { CutRegion } from './cutRegion'
 import { masks, type Packed } from './masks'
 import { objectVariant, refineCutMask, selectionPrior } from './cutRefine'
 import { readCutResult, saveCutResult } from './cutEdits'
@@ -22,8 +23,10 @@ interface State {
   softness: number
   marks: string | null
   painted: number
+  brushMode: 'object' | 'exact'
+  pendingRegion: CutRegion | null
 }
-export const useCutSelect = create<State>(() => ({ preview: null, busy: false, error: null, brushSize: 40, softness: 0, marks: null, painted: 0 }))
+export const useCutSelect = create<State>(() => ({ preview: null, busy: false, error: null, brushSize: 40, softness: 0, marks: null, painted: 0, brushMode: 'object', pendingRegion: null }))
 const st = () => useEditor.getState()
 let serial = 0, running = false, raf = 0, lastStart = -Infinity
 let operation = 0
@@ -110,6 +113,7 @@ async function pump() {
 }
 
 export function hoverCut(id: string, frame: number, x: number, y: number, mode: Mode) {
+  if (useCutSelect.getState().pendingRegion) return
   const sub = subject(id)
   const selected = sub && masks.subjectMask(sub, frame)
   // Подтверждённый выбор остаётся на месте по дороге к панели. Поправки требуют ⇧/⌥.
@@ -150,7 +154,7 @@ function commit(p: Preview, edit: CutEdit, edits?: CutEdit[]) {
   if (!m || !subject(p.id)) return
   ++operation
   const before = snap(p.id, p.frame)
-  choice = edit.kind === 'click' || edit.kind === 'variant' ? p : null
+  choice = edit.kind === 'click' || edit.kind === 'variant' || edit.kind === 'region' ? p : null
   commitSelection(p.id, p.frame, saveCutResult(m.pixels, m.logits, p.width, p.height, m.confidence), edit)
   if (edits) {
     const clicks = edits.filter(e => e.kind === 'click')
@@ -194,6 +198,7 @@ function restore(s: Snap) {
 
 export function undoCut(forward = false) {
   ++operation
+  useCutSelect.setState({ pendingRegion: null })
   const from = forward ? redo : undo, into = forward ? undo : redo, step = from.pop()
   if (step) {
     if (step.kind === 'mask') restore(forward ? step.after : step.before)
@@ -220,7 +225,39 @@ export function resetCutSelection() {
   undo.length = redo.length = 0
   if (raf) cancelAnimationFrame(raf)
   raf = 0
-  useCutSelect.setState({ busy: false, error: null, marks: null })
+  useCutSelect.setState({ busy: false, error: null, marks: null, pendingRegion: null })
+}
+
+type RegionEdit = Extract<CutEdit, { kind: 'region' }>
+async function inferRegion(id: string, frame: number, edit: RegionEdit, previous?: Uint8Array | null): Promise<Preview | null> {
+  const s = subject(id)
+  if (!s) return null
+  const old = previous === undefined ? masks.subjectMask({ ...s, detail: false }, frame) : previous
+  if (edit.mode === 'remove' && !old) return null
+  const out = await selectRegion(s.assetId, frame, { points: edit.points, kind: edit.tool === 'objectBrush' ? 'stroke' : 'loop', size: edit.size })
+  const index = objectVariant(out.masks)
+  if (!out.masks[index]?.area) return null
+  const variants = out.masks.map(mask => {
+    const pixels = mask.pixels.slice()
+    if (edit.mode !== 'replace' && old) for (let i = 0; i < pixels.length; i++) pixels[i] = edit.mode === 'remove' ? Math.min(old[i], 255 - pixels[i]) : Math.max(old[i], pixels[i])
+    return { ...mask, pixels, logits: selectionPrior(pixels, out.width, out.height) }
+  })
+  return { id, frame, point: { ...edit.points[0], label: edit.mode === 'remove' ? 0 : 1 }, mode: edit.mode, variants, index, width: out.width, height: out.height }
+}
+
+/** Вся обводка — одна атомарная правка и один опорный кадр, независимо от числа подсказок сети. */
+export async function regionCut(id: string, frame: number, points: RegionEdit['points'], tool: RegionEdit['tool'], mode: Mode, size = 40) {
+  if (!points.length || (tool !== 'objectBrush' && points.length < 3)) return
+  const session = st().session, token = ++operation
+  clearCutHover()
+  const pending: CutRegion = { points, kind: tool === 'objectBrush' ? 'stroke' : 'loop', size }
+  useCutSelect.setState({ pendingRegion: pending, error: null })
+  const edit: RegionEdit = { kind: 'region', points, tool, size, mode }
+  try {
+    const result = await inferRegion(id, frame, edit)
+    if (result && token === operation && session === st().session && st().cut.subjectId === id && cutPlayer.frame() === frame) commit(result, edit)
+  } catch (error) { if (token === operation) useCutSelect.setState({ error: error instanceof Error ? error.message : String(error) }) }
+  finally { if (useCutSelect.getState().pendingRegion === pending) useCutSelect.setState({ pendingRegion: null }) }
 }
 
 export function brushCut(id: string, frame: number, points: { x: number; y: number }[], size: number, softness: number, erase: boolean) {
@@ -250,6 +287,7 @@ export function showCutMarks(id: string | null) {
 }
 
 export async function removeCutEdit(id: string, frame: number, index: number) {
+  showCutMarks(null)
   const s = subject(id), dims = masks.dims(id)
   const k = s?.keyframes.find(k => k.frame === frame), asset = s && st().assets[s.assetId]
   if (!s || !dims || !k?.edits || !asset || asset.kind === 'missing' || asset.kind === 'audio') return
@@ -273,6 +311,8 @@ export async function removeCutEdit(id: string, frame: number, index: number) {
       } else if (edit.kind === 'box') {
         const out = await selectAt(s.assetId, frame, null, null, [], edit.box)
         result = { id, frame, point: { x: .5, y: .5, label: 1 }, mode: 'replace', variants: out.masks, index: objectVariant(out.masks), width: out.width, height: out.height }
+      } else if (edit.kind === 'region') {
+        result = await inferRegion(id, frame, edit, old?.pixels ?? null)
       } else if (edit.kind === 'variant' && result) result = chooseVariant(result, Math.min(result.variants.length - 1, edit.index))
       done.push(edit)
       if (token !== operation || session !== st().session || !subject(id)) return

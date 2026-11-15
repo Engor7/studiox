@@ -45,6 +45,7 @@ export function CutModal() {
       if (isTyping(e.target)) return
       const s = useEditor.getState()
       const sid = s.cut.subjectId
+      if (!window.dispatchEvent(new CustomEvent('cut-pen-key', { detail: e, cancelable: true }))) { e.preventDefault(); e.stopPropagation(); return }
       if ((e.metaKey || e.ctrlKey) && e.code === 'KeyZ') {
         if (sid) {
           e.preventDefault()
@@ -68,8 +69,8 @@ export function CutModal() {
         trackSubject(sid)
       } else if (e.code === 'KeyN') {
         newCutObject(clipId, 'tracked')
-      } else if (e.code === 'KeyB' || e.code === 'KeyV') {
-        s.setCut({ tool: e.code === 'KeyB' ? 'brush' : 'add', editing: true })
+      } else if (e.code === 'KeyB' || e.code === 'KeyV' || e.code === 'KeyP') {
+        s.setCut({ tool: e.code === 'KeyB' ? 'brush' : e.code === 'KeyP' ? 'pen' : 'add', editing: true })
       } else if (e.code === 'BracketLeft' || e.code === 'BracketRight') {
         useCutSelect.setState(x => ({ brushSize: Math.max(1, Math.min(600, x.brushSize + (e.code === 'BracketRight' ? 5 : -5))) }))
       } else if (/^Digit[1-4]$/.test(e.code)) {

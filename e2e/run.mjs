@@ -55,6 +55,7 @@ const SUITE = [
   'v2-w2-warp',
   'v2-w3-warp-shapes',
   'v2-deep-glow',
+  'v2-c2-cut-region',
 ]
 
 const args = process.argv.slice(2)

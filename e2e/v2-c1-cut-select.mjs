@@ -105,7 +105,8 @@ try {
   ok(pixels.every((v, i) => v === first[i]) && pixels.length === first.length, 'отмена удаления метки возвращает точный результат')
   const beforeDrag = await ev(() => JSON.stringify(window.__editor.getState().subjects))
   await at(.4, .4); await page.mouse.down(); await at(.6, .6); await page.mouse.up()
-  ok(await ev(before => JSON.stringify(window.__editor.getState().subjects) === before, beforeDrag), 'протягивание в выборе ничего не выделяет')
+  await page.waitForFunction(() => !window.__cutSelect.useCutSelect.getState().pendingRegion)
+  ok(await ev(before => JSON.stringify(window.__editor.getState().subjects) === before, beforeDrag), 'прямой штрих без площади ничего не выделяет')
 
   section('Точная кисть')
   await page.keyboard.down('Meta'); await page.mouse.wheel(0, -200); await page.keyboard.up('Meta')
@@ -114,7 +115,8 @@ try {
   await page.keyboard.down('Meta'); await page.mouse.wheel(0, 200); await page.keyboard.up('Meta')
 
   await page.keyboard.press('KeyB')
-  ok(await ev(() => window.__editor.getState().cut.tool === 'brush'), 'B включает точную кисть')
+  ok(await ev(() => window.__editor.getState().cut.tool === 'brush'), 'B включает кисть')
+  await page.locator('[data-cut-brush-mode]').getByRole('button', { name: 'Точно', exact: true }).click()
   const size = await ev(() => window.__cutSelect.useCutSelect.getState().brushSize)
   await page.keyboard.press('BracketRight')
   ok(await ev(size => window.__cutSelect.useCutSelect.getState().brushSize === size + 5, size), '] увеличивает размер кисти')

@@ -64,11 +64,19 @@ export class SelectModel {
 
   refine(previous: MaskPixels, points: PromptPoint[]) { return this.refiner.run(previous, points) }
 
+  objectBox(point: PromptPoint) { return this.finder.boxAt(point) }
+
   async decode(point: PromptPoint | null, prior: Float32Array | null, context: PromptPoint[] = [], box?: PromptBox) {
     if (!this.encoded) throw new Error('Кадр ещё не закодирован')
     if (!box && !prior && point) box = this.finder.boxAt(point)
     const corners = box ? [{ x: Math.min(box.x0, box.x1), y: Math.min(box.y0, box.y1), label: 2 }, { x: Math.max(box.x0, box.x1), y: Math.max(box.y0, box.y1), label: 3 }] : []
     const points = [...corners, ...context.slice(0, 3), ...(point ? [point] : [])]
+    return this.decodePrompts(points, prior, !!box)
+  }
+
+  /** Несколько пространственных подсказок области; старый путь клика сохраняет свой контекст. */
+  async decodePrompts(points: { x: number; y: number; label: number }[], prior: Float32Array | null = null, box = false) {
+    if (!this.encoded) throw new Error('Кадр ещё не закодирован')
     const inputs = {
       input_points: new ort.Tensor('float32', Float32Array.from(points.flatMap(p => [p.x * 1024, p.y * 1024])), [1, 1, points.length, 2]),
       input_labels: new ort.Tensor('int64', BigInt64Array.from(points, p => BigInt(p.label)), [1, 1, points.length]),

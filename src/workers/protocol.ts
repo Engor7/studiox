@@ -2,6 +2,7 @@ import type { ModelId } from '../lib/models'
 import type { ModelPack } from '../lib/modelFiles'
 import type { TrackerId } from '../lib/trackers'
 import type { Keyframe, MaskPixels, SubjectKind, PromptPoint, PromptBox } from '../lib/types'
+import type { CutRegion } from '../lib/cutRegion'
 
 export interface SelectionMask {
   pixels: Uint8Array
@@ -43,6 +44,7 @@ export type WorkerRequest =
   | { type: 'warmup'; tracker: TrackerId }
   | { type: 'select'; reqId: number; assetId: string; frame: number; point: PromptPoint | null; prior: Float32Array | null; context: PromptPoint[]; box?: PromptBox }
   | { type: 'correct'; reqId: number; assetId: string; frame: number; previous: MaskPixels; points: PromptPoint[] }
+  | { type: 'region'; reqId: number; assetId: string; frame: number; region: CutRegion }
   /** Маска на одном кадре по подсказкам ключевого кадра — мгновенный предпросмотр. */
   | { type: 'predict'; reqId: number; tracker: TrackerId; subject: SubjectSpec; frame: number }
   /** Отслеживание: вперёд от fwdFrom до конца отрезка и назад от bwdFrom до начала. */

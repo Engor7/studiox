@@ -9,9 +9,21 @@ import { markModel } from './modelStore'
 import { packedCutResult } from './cutEdits'
 import type { Keyframe, PromptBox, PromptPoint, Subject, SubjectRuntime, ImageAsset, VideoAsset, CutClip, CutResult, CutEdit, MaskPixels } from './types'
 import type { SubjectSpec, WorkerRequest, WorkerResponse } from '../workers/protocol'
+import type { CutRegion } from './cutRegion'
 
 type Selected = Extract<WorkerResponse, { type: 'selected' }>
 const selectionRequests = new Map<number, { resolve: (value: Selected) => void; reject: (error: Error) => void }>()
+
+export function selectRegion(assetId: string, frame: number, region: CutRegion) {
+  const asset = st().assets[assetId]
+  if (!asset || (asset.kind !== 'video' && asset.kind !== 'image')) return Promise.reject(new Error('Нет исходника'))
+  const reqId = ++reqSeq
+  return new Promise<Selected>((resolve, reject) => {
+    selectionRequests.set(reqId, { resolve, reject })
+    send({ type: 'open', video: videoSpec(asset) })
+    send({ type: 'region', reqId, assetId, frame, region })
+  })
+}
 
 export function selectAt(assetId: string, frame: number, point: PromptPoint | null, prior: Float32Array | null = null, context: PromptPoint[] = [], box?: PromptBox) {
   const asset = st().assets[assetId]

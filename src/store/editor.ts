@@ -37,7 +37,7 @@ export interface ModelLoad {
 }
 
 /** Инструмент выделения: добавить в объект, убрать из объекта, рамка вокруг объекта */
-export type PromptTool = 'add' | 'remove' | 'box' | 'brush'
+export type PromptTool = 'add' | 'remove' | 'box' | 'brush' | 'pen'
 
 /** Окно «Вырезать объект» */
 export interface CutState {
