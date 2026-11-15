@@ -73,7 +73,8 @@ const place = async (file) => {
 const TAU = Math.PI * 2
 function splashShift(v, X, Y, W, H, px) {
   const size = v.size, far = Math.hypot(W / 2, H / 2) / px, w = v.width, L = v.rings
-  const R = -w + v.progress * (far / size + 2 * w + L), fade = 1 - v.decay * v.progress
+  const end = Math.min(1, Math.max(0, (v.progress - 0.8) / 0.2))
+  const R = -w + v.progress * (far / size + w), fade = (1 - v.decay * v.progress) * (1 - end * end * (3 - 2 * end))
   const s = R + w, p = v.progress, t = Math.min(1, Math.max(0, (p - 0.75) / 0.25))
   const dent = v.depth * (1 - Math.exp(-s / 0.12)) * Math.exp(-s / 0.9) * Math.cos(TAU * 0.45 * s) * (1 - t * t * (3 - 2 * t)), dr = 0.9 * Math.max(0.3, w)
   const c = [W / 2 / px / size, H / 2 / px / size]
@@ -212,6 +213,21 @@ for (const quality of [1, 2]) {
   ok(moved > 120 * quality, `качество ×${quality}: волна двигает полосы на ${moved} пикселях строки`)
   ok(worst <= 3, `качество ×${quality}: каждый пиксель строки — по формуле сдвига, худший ${worst.toFixed(2)} уровня в x=${at}`)
   if (quality === 1) await png('v2-ripple-lines')
+  if (quality > 1) continue
+  // Ход 85%: гребень у края кадра, волна ещё видна — к последнему ключу она уходит за край, а не пропадает на середине
+  await setFx(id, f, { progress: 0.85 })
+  await snap('late')
+  const late = await row('late', Y)
+  let lateWorst = 0, edge = 0
+  for (let X = 4; X < W - 4; X++) {
+    const { sx } = splashShift({ ...v, progress: 0.85 }, X, Y, W, H, 1)
+    if (Math.abs(sx) > 1 && (X < W * 0.1 || X > W * 0.9)) edge++
+    const u = X + sx, i = Math.floor(u), fr = u - i
+    // Выборка за краем картинки — правило «За краем» (отражение), формула полос там не действует
+    if (u < 1 || u > W - 2) continue
+    lateWorst = Math.max(lateWorst, Math.abs(late[X] - (src(i) * (1 - fr) + src(i + 1) * fr)))
+  }
+  ok(edge > 20 && lateWorst <= 3, `ход 85%: волна у края кадра (${edge} пикселей сдвинуто в крайних 10%), по формуле ±3, худший ${lateWorst.toFixed(2)}`)
 }
 
 section('Свет по нормали')
@@ -357,14 +373,20 @@ section('Превью против экспорта')
     S.getState().updateClip(id, { props })
   }, { id, fx: f })
   const file = await exportTo(page, 'v2-ripple')
-  let worst = Infinity
+  // Порог 36 дБ — как у остальных сверок «кадр файла против рендера» (потеря H.264 на радужных кольцах с 4:2:0).
+  // Плюс время: свой кадр рендера ближе к кадру файла, чем кадр через 4 — волна в файле там же, где в превью
+  let worst = Infinity, margin = Infinity
   for (const n of [5, 30, 52]) {
-    const a = path.join(OUT, `v2-ripple-hook-${n}.png`), b = path.join(OUT, `v2-ripple-exp-${n}.png`)
+    const a = path.join(OUT, `v2-ripple-hook-${n}.png`), b = path.join(OUT, `v2-ripple-exp-${n}.png`), c = path.join(OUT, `v2-ripple-hook-${n + 4}.png`)
     await hookPng(page, n, a)
+    await hookPng(page, n + 4, c)
     exportFrame(file, n, b)
-    worst = Math.min(worst, psnrOf(a, b))
+    const own = psnrOf(a, b)
+    worst = Math.min(worst, own)
+    margin = Math.min(margin, own - psnrOf(c, b))
   }
-  ok(worst > 38, `кадры экспорта совпадают с рендером (PSNR не ниже ${worst.toFixed(1)} дБ; потеря — только кодек)`)
+  ok(worst > 36, `кадры экспорта совпадают с рендером: PSNR не ниже ${worst.toFixed(1)} дБ`)
+  ok(margin > 3, `и по времени: свой кадр ближе соседнего через 4 на ${margin.toFixed(1)} дБ и больше`)
 }
 
 section('Пресеты глазами: фото и текст')
