@@ -16,7 +16,8 @@ const DIR = path.join(ROOT, 'public', 'models')
 const OLD = process.env.STUDIOX_BEFORE_URL
 const NEW = process.env.STUDIOX_E2E_URL ?? 'http://localhost:5174/'
 const VIEW = { width: 1512, height: 1100 }
-const FILE_COUNT = 20
+// S1 добавил 10 файлов распознавания/выравнивания к 20 файлам вырезания.
+const FILE_COUNT = 30
 const MODNET = MODEL_PACKS.modnet.files[0]
 const MODNET_PATH = path.join(DIR, MODNET.path)
 const cli = (...args) => spawnSync('node', ['scripts/models.mjs', ...args], { cwd: ROOT, encoding: 'utf8' })
@@ -87,8 +88,14 @@ async function maskRun(page, points) {
   await done(auto, 'fine', 1)
   out.autoError = await failed(auto)
   out.autoFine = await digest(auto, 'fine', [0])
-  await page.getByRole('button', { name: 'Применить — убрать фон', exact: true }).click()
+  // C4: края считаются до применения. В OLD оставлен прежний путь сравнения.
+  const modern = await page.locator('[data-cut-run]').count() > 0
+  if (modern) {
+    await ev(sid => window.__editor.getState().setCut({ subjectId: sid }), tracked)
+    await page.locator('[data-cut-run] button').last().click()
+  } else await page.getByRole('button', { name: 'Применить — убрать фон', exact: true }).click()
   await done(tracked, 'fine', 1)
+  if (modern) await page.getByRole('button', { name: 'Убрать фон', exact: true }).click()
   out.refineError = await failed(tracked)
   out.photoFine = await digest(tracked, 'fine', [0])
 
@@ -101,13 +108,14 @@ async function maskRun(page, points) {
   await openCut(video)
   const vs = await prompt('video', 0.5, 0.5)
   await page.waitForFunction((sid) => window.__editor.getState().lastPredict?.subjectId === sid || !!window.__editor.getState().subjects.find(s => s.id === sid)?.keyframes[0]?.result || window.__editor.getState().runtime[sid]?.error, vs, { timeout: 400000 })
-  await page.getByRole('button', { name: 'Прогнать по всему слою', exact: true }).click()
+  if (modern) await page.locator('[data-cut-run] button').last().click()
+  else await page.getByRole('button', { name: 'Прогнать по всему слою', exact: true }).click()
   await done(vs, 'fine', 15)
   out.videoError = await failed(vs)
   const frames = Array.from({ length: 15 }, (_, i) => i)
   out.videoCoarse = await digest(vs, 'coarse', frames)
   out.videoFine = await digest(vs, 'fine', frames)
-  await page.getByRole('button', { name: 'Применить — убрать фон', exact: true }).click()
+  await page.getByRole('button', { name: /^(Применить — убрать фон|Убрать фон)$/ }).click()
   return out
 }
 
@@ -270,7 +278,7 @@ try {
   ok(fs.existsSync(MODNET_PATH) && (await sha256(MODNET_PATH)) === MODNET.sha256, '«Установить» положил файл MODNet через обработчик, SHA-256 совпадает со списком')
   ok(!/не установлена/.test(await page.getByRole('button', { name: /^MODNet/ }).innerText()), 'после установки подпись «не установлена» исчезла')
   await restoreModnet()
-  await page.getByRole('button', { name: 'Досчитать', exact: true }).click()
+  await page.locator('[data-cut-run] button').last().click()
   await page.waitForFunction((sid) => window.__masks.count(sid, 'fine') === 1 && window.__editor.getState().runtime[sid]?.phase === 'idle', autoSid, { timeout: 120000 })
   ok(await ev(() => window.__editor.getState().modelLoad.matting?.name === 'MODNet'), 'установленный MODNet сразу работает: «Главный объект» посчитан')
   log.external.length = 0
@@ -318,12 +326,14 @@ try {
   await page.route('**/api/models/state', (r) => r.abort())
   // Воркер держит загруженную сеть: сначала считает BEN2, тогда MODNet читается с диска заново
   const recompute = async () => {
+    await page.locator(`[data-cut-object="${autoSid}"] [title="Дополнительно"]`).click()
     await page.getByRole('button', { name: 'Пересчитать всё' }).click()
     await page.waitForFunction((sid) => window.__editor.getState().runtime[sid]?.phase === 'idle', autoSid, { timeout: 60000 })
   }
   await page.getByRole('button', { name: /^BEN2/ }).click()
   await recompute()
   await page.getByRole('button', { name: /^MODNet/ }).click()
+  await page.locator(`[data-cut-object="${autoSid}"] [title="Дополнительно"]`).click()
   await page.getByRole('button', { name: 'Пересчитать всё' }).click()
   await page.waitForFunction(() => document.querySelector('[data-model-install="modnet"]')?.dataset.state === 'corrupt', null, { timeout: 30000 })
   const bad = page.locator('[data-model-install="modnet"]')
@@ -339,6 +349,7 @@ try {
   fs.truncateSync(MODNET_PATH, 5_000_000)
   await ev(() => window.__edit.closeCutout())
   await page.getByRole('button', { name: /Изменить вырез|Продолжить вырезание|Вырезать объект/ }).first().click()
+  await page.getByRole('button', { name: /^Нейросети:/ }).click()
   await page.waitForSelector('[data-model-install="modnet"][data-state="corrupt"]')
   await page.locator('[data-model-install="modnet"]').getByRole('button', { name: 'Переустановить' }).click()
   await page.waitForFunction(() => !document.querySelector('[data-model-install="modnet"]'), null, { timeout: 300000 })

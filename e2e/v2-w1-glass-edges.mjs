@@ -1,10 +1,16 @@
 // W1: запас за кадром у папки, корректирующего и фона; правило «За краем»; стекло у краёв кадра, на весь экран и в своей области корректирующего.
-// Старый код для сверки до байта — worktree на коммите перед этапом, dev-сервер на порту W1_BASE (по умолчанию 5175).
+// Старый код для сверки до байта запускается автоматически на закреплённом коммите перед W1; W1_BASE оставлен для ручного сравнения.
+import { referenceServer } from './reference-server.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { exportTo, finish, FIX, importFile, ok, open, OUT, section } from './lib.mjs'
 
-const BASE = `http://localhost:${process.env.W1_BASE ?? 5175}/`
+let reference = null
+const baselineUrl = async () => {
+  if (process.env.W1_BASE) return `http://localhost:${process.env.W1_BASE}/`
+  reference = await referenceServer('f2ed79634417137927e699fd17f9affcbc5ed12b')
+  return reference.url
+}
 const app = await open({ viewport: { width: 1512, height: 1100 } })
 const { page, errors } = app
 const ev = (fn, arg) => page.evaluate(fn, arg)
@@ -185,7 +191,7 @@ ok(wideViews[0] === `${1280 + 2 * want[0]}x${720 + 2 * want[1]}+${want[0]}+${wan
 await png('w1-folder-scene', 6)
 
 // Старый код: та же папка без запаса
-baseApp = await open({ viewport: { width: 1512, height: 1100 }, url: BASE })
+baseApp = await open({ viewport: { width: 1512, height: 1100 }, url: await baselineUrl() })
 const B = helpers(baseApp.page)
 await folderScene(B, 0)
 ok((await B.hash(6)) === plain, 'та же папка без запаса — до байта как в коде до этапа')
@@ -530,6 +536,7 @@ await png('w1-region-corner')
 void before
 } finally {
   await baseApp?.close()
+  await reference?.close()
   ok(errors.length === 0, `нет ошибок в консоли: ${errors.slice(0, 3).join(' | ')}`)
   await app.close()
   finish()

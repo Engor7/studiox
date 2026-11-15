@@ -113,7 +113,7 @@ try {
   })
   ok(bg === 0, 'фон не окрашен цветом объекта')
   await at(.1, .2, 12); await at(.8, .12, 12); await at(.95, .8, 12)
-  await page.getByRole('button', { name: 'Применить — убрать фон', exact: true }).hover()
+  await page.getByRole('button', { name: 'Убрать фон', exact: true }).hover()
   await page.waitForTimeout(150)
   const routed = await overlay(), afterRoute = await bytes()
   ok(routed.digest === highlighted.digest, 'маршрут через другие объекты к кнопкам не подменяет показанный выбор')
@@ -185,7 +185,8 @@ try {
   ok(await page.locator('[data-cut-brush]').count() === 1, 'возвращение на холст возвращает круг')
   await page.keyboard.press('KeyV')
   ok(await page.locator('[data-cut-brush]').count() === 0, 'V убирает круг кисти')
-  await page.keyboard.press('KeyN'); await page.keyboard.press('KeyB'); await at(.9, .15); await page.mouse.down(); await page.mouse.up()
+  // C2: на пустом объекте B открывает «Объект»; здесь нужен точный мазок вторым цветом.
+  await page.keyboard.press('KeyN'); await page.keyboard.press('KeyB'); await page.locator('[data-cut-brush-mode]').getByRole('button', { name: 'Точно', exact: true }).click(); await at(.9, .15); await page.mouse.down(); await page.mouse.up()
   await page.mouse.move(r.x - 5, r.y)
   const colors = await ev(() => {
     const c = document.querySelector('[data-cut-overlay]'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
@@ -200,7 +201,7 @@ try {
   ok(colors.pink > 1000 && colors.cyan > 50, `оба объекта одновременно подсвечены разными цветами: ${JSON.stringify(colors)}`)
   await shot('v2-c1-two-colors')
   await ev(() => window.__editor.setState(s => ({ subjects: s.subjects.map(x => ({ ...x, detail: false })) })))
-  await page.getByRole('button', { name: 'Применить — убрать фон', exact: true }).click()
+  await page.getByRole('button', { name: 'Убрать фон', exact: true }).click()
   ok(await page.locator('[data-cut-preview]').count() === 0 && await ev(() => !!window.__editor.getState().clips[0].cutout), 'цельный сценарий заканчивается применённым вырезом')
   await ev(() => {
     const S = window.__editor, c = S.getState().clips[0]
