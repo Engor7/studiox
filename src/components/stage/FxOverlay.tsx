@@ -59,7 +59,9 @@ export function FxOverlay({ boxes, k, toProject, view, free }: { boxes: ClipBox[
   const zones = effectDef(effect.type)?.canvas?.zones
   const zonesOff = zones?.unless && Math.round(valueAt<number>(clip, fxPath(effect.type, effect.id, zones.unless[0]), renderTime(time, project.fps || 30), project.fps || 30, 0)) === zones.unless[1]
   if (zones && !zonesOff) return <ZonesFxOverlay key={effect.id} clip={clip} effect={effect} frame={frame} view={view} k={k} toProject={toProject} time={time} fps={project.fps || 30} />
-  if (effectDef(effect.type)?.canvas?.center) return <CenterFxOverlay key={effect.id} clip={clip} effect={effect} frame={frame} view={view} k={k} toProject={toProject} time={time} fps={project.fps || 30} />
+  const pivot = effectDef(effect.type)?.canvas?.center
+  if (pivot?.unless && Math.round(valueAt<number>(clip, fxPath(effect.type, effect.id, pivot.unless[0]), renderTime(time, project.fps || 30), project.fps || 30, 0)) === pivot.unless[1]) return null
+  if (pivot) return <CenterFxOverlay key={effect.id} clip={clip} effect={effect} frame={frame} view={view} k={k} toProject={toProject} time={time} fps={project.fps || 30} />
   if (!effectDef(effect.type)?.canvas?.vignette) return null
   const fps = project.fps || 30
   const t = renderTime(time, fps)

@@ -1,12 +1,14 @@
 /// Общие строки параметров и связь форм виньеток для стандартных и собственных карточек.
+import { Fragment } from 'react'
+import { Crosshair } from 'lucide-react'
 import { isDynamic } from '../../lib/behaviors'
-import { setVignetteLink } from '../../lib/effects'
+import { setFxEdit, setVignetteLink } from '../../lib/effects'
 import { shownFxDefs, type PropDef } from '../../lib/props'
 import { useEditor } from '../../store/editor'
 import { effectiveLocked } from '../../lib/tree'
 import { effectDef } from '../../render/effects'
 import type { Clip, Effect } from '../../lib/types'
-import { FieldRow, Select, Disclosure } from '../ui/controls'
+import { FieldRow, Select, Disclosure, cx } from '../ui/controls'
 import { MotionPresets } from './MotionPresets'
 import { PropLine } from './PropControls'
 
@@ -44,7 +46,29 @@ export function EffectParams({ clip, effect, only }: { clip: Clip; effect: Effec
         {part.group === 'Движение' && <MotionPresets clip={clip} effect={effect} />}
         <ParamRows clip={clip} defs={part.defs} />
       </Disclosure>
-    ) : <ParamRows key={part.defs[0].path} clip={clip} defs={part.defs} />,
+    ) : <Fragment key={part.defs[0].path}>
+      <ParamRows clip={clip} defs={part.defs} />
+      {placeAfter(effect, part.defs) && <PlacePoint clip={clip} effect={effect} />}
+    </Fragment>,
+  )
+}
+
+/** Точку эффекта ставят на холсте (волна): маленькая кнопка сразу под её полями */
+const placeAfter = (effect: Effect, defs: { path: string }[]) => {
+  const center = effectDef(effect.type)?.canvas?.center
+  return !!center?.place && defs.some((d) => d.path.endsWith(`.${center.y}`))
+}
+
+function PlacePoint({ clip, effect }: { clip: Clip; effect: Effect }) {
+  const onCanvas = useEditor((s) => s.fxEdit?.clipId === clip.id && s.fxEdit.effectId === effect.id && s.selection[s.selection.length - 1] === clip.id)
+  return (
+    <div className="flex justify-end pb-1">
+      <button type="button" data-fx-place-button={effect.id} aria-pressed={onCanvas} onMouseDown={(e) => e.preventDefault()} onClick={() => setFxEdit(clip.id, onCanvas ? null : effect.id)}
+        title={onCanvas ? 'Готово (Esc)' : 'Точка на холсте: тяни маркер или кликни, куда поставить'}
+        className={cx('flex h-[20px] items-center gap-1 rounded-[4px] px-1.5 text-[11px] transition-colors', onCanvas ? 'bg-accent/15 text-accent' : 'text-dim hover:bg-hover hover:text-fg')}>
+        <Crosshair size={12} />Точка
+      </button>
+    </div>
   )
 }
 

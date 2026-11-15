@@ -64,6 +64,19 @@ export function CenterFxOverlay({ clip, effect, frame, view, k, toProject, time,
     set(keys.x, Math.min(2, Math.max(-1, (c[0] - frame.x0) / w)))
     set(keys.y, Math.min(2, Math.max(-1, (c[1] - frame.y0) / h)))
   }
+  // Клик мимо ручки ставит центр в эту точку и сразу тянет его дальше
+  const place = (e: RPointerEvent<SVGElement>) => {
+    if (e.button !== 0) return
+    const p = local(e)
+    if (!p) return
+    e.preventDefault()
+    e.stopPropagation()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    set(keys.x, Math.min(2, Math.max(-1, (p[0] - frame.x0) / w)))
+    set(keys.y, Math.min(2, Math.max(-1, (p[1] - frame.y0) / h)))
+    drag.current = { kind: 'center', p0: p, center: p, radius, distance: 0 }
+    setDragging(true)
+  }
   const end = () => { drag.current = null; setDragging(false) }
   const handlers = { onPointerMove: move, onPointerUp: end, onPointerCancel: end, onLostPointerCapture: end }
   const points = (a: (P2 | null)[]) => a.filter((p): p is P2 => !!p).map((p) => p.join(',')).join(' ')
@@ -74,6 +87,7 @@ export function CenterFxOverlay({ clip, effect, frame, view, k, toProject, time,
   const spin = effect.type === 'radialBlur' ? val('spin') * Math.PI / 180 : 0
   const hintRadius = Math.min(w, h) * 0.16
   return <svg data-fx-overlay={effect.id} className="pointer-events-none absolute inset-0 touch-none overflow-visible" width="100%" height="100%">
+    {keys.place && <rect data-fx-place="" x="-100%" y="-100%" width="300%" height="300%" fill="transparent" pointerEvents="all" style={{ cursor: 'crosshair' }} onPointerDown={place} {...handlers}><title>Клик — поставить точку здесь</title></rect>}
     {keys.r && radius > 0 && <g>
       <polygon points={points(ring)} fill="none" stroke="#111" strokeWidth={3} strokeOpacity={0.55} />
       <polygon data-fx-clear="" points={points(ring)} fill="none" stroke="#fff" strokeWidth={1} strokeDasharray="5 4" />
@@ -92,7 +106,7 @@ export function CenterFxOverlay({ clip, effect, frame, view, k, toProject, time,
       <circle r={10} fill="transparent" /><circle r={4} fill="#fff" stroke="#111" strokeWidth={1.5} /><title>{effect.type === 'radialBlur' ? 'Чистый центр · тяни — радиус' : 'Радиус · тяни'}</title>
     </g>}
     {c && <g data-fx-handle="center" transform={`translate(${c[0]} ${c[1]})`} pointerEvents="all" style={{ cursor: 'move' }} onPointerDown={(e) => down(e, 'center')} {...handlers}>
-      <circle r={12} fill="transparent" /><path d="M-8 0H8M0 -8V8" stroke="#111" strokeWidth={3.5} /><path d="M-8 0H8M0 -8V8" stroke="#fff" strokeWidth={1.5} /><title>Центр эффекта · ⇧ — прилипание к 50%</title>
+      <circle r={12} fill="transparent" />{keys.place && <><circle r={14} fill="none" stroke="#111" strokeWidth={3} strokeOpacity={0.55} /><circle r={14} fill="none" stroke="#fff" strokeWidth={1.25} /></>}<path d="M-8 0H8M0 -8V8" stroke="#111" strokeWidth={3.5} /><path d="M-8 0H8M0 -8V8" stroke="#fff" strokeWidth={1.5} /><title>Центр эффекта · ⇧ — прилипание к 50%</title>
     </g>}
   </svg>
 }
