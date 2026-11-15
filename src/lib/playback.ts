@@ -369,11 +369,10 @@ class Playback {
   // ---------------- кадр для композитора ----------------
 
   /** Источник кадра для видеослоя (для композитора). */
-  source(c: VideoClip): SceneVideo | null {
+  source(c: VideoClip, time = this.frameTime()): SceneVideo | null {
     const e = this.entries.get(c.id)
     if (!e) return null
     const a = e.asset
-    const time = this.frameTime()
     const want = frameAt(a.frameTimes, srcTime(c, time))
     const eng = this.engine
     if (eng) {
@@ -484,6 +483,9 @@ class Playback {
     else this.align(time)
     this.emit()
   }
+
+  /** Кадры отдельного окна без изменения плейхеда и истории проекта. Звук окна играет своим плеером. */
+  preview(t: number) { this.align(t) }
 
   /** Шаг на кадр проекта. */
   step(dir: number) {

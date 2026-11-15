@@ -2,28 +2,32 @@
 /// Правка фразы в окне, в инспекторе, на холсте или на таймлайне пишется обратно в документ одними правилами:
 /// заменённое слово сохраняет время, новое делит время соседа, удалённое уносит своё.
 import { clipEnd, newGroupClip, newId, newTextClip, textName } from './project'
-import { isVertical, SAFE_MARGINS } from './overlays'
+import { effectiveZone, isVertical, safeRects, SAFE_MARGINS } from './overlays'
+import { propDef, defValue, WORD_DEFS } from './props'
+import { measureText, textParams } from '../render/text'
 import { normalize, siblingRows, trackIndex } from './tracks'
 import { pickColor } from './objectColors'
 import { applyMat4, invMat4, worldMat4 } from './transform'
-import { WORD_DEFS } from './props'
 import { makeAnim } from './enterExit'
 import { newKeyId } from './anim'
-import type { Clip, GroupClip, Project, SubtitleDisplay, SubtitleDoc, SubtitleMode, SubWord, TextClip, TextWord } from './types'
+import type { Clip, GroupClip, Project, SubtitleDisplay, SubtitleDoc, SubtitleMode, SubtitleLayout, SubtitlePlacement, SubWord, TextClip, TextWord } from './types'
 
 export const SUB_MODES: { value: SubtitleMode; label: string }[] = [
   { value: 'phrase', label: 'Фраза' }, { value: 'word', label: 'По слову' },
   { value: 'accumulate', label: 'Накопление' }, { value: 'highlight', label: 'Подсветка' },
   { value: 'both', label: 'Накопление + подсветка' },
 ]
-export const displayOf = (doc: SubtitleDoc): SubtitleDisplay => doc.display ?? { mode: 'phrase', maxWords: 5, props: {}, enter: null, exit: null }
+export const DEFAULT_SUB_LAYOUT: SubtitleLayout = { lines: 2, chars: 32, pause: 0.6, sentences: true, commas: false, punctuation: 'keep', casing: 'keep', fillers: false }
+export const layoutOf = (doc: SubtitleDoc) => ({ ...DEFAULT_SUB_LAYOUT, ...doc.display?.layout })
+export const placementOf = (project: Pick<Project, 'width' | 'height'>): SubtitlePlacement => ({ edge: 'bottom', offset: 0, width: 0.88, zone: isVertical(project) ? 'reels' : 'titles' })
+export const displayOf = (doc: Pick<SubtitleDoc, 'display'>): SubtitleDisplay => doc.display ?? { mode: 'phrase', maxWords: 5, props: {}, enter: null, exit: null }
 export const highlighting = (mode: SubtitleMode) => mode === 'highlight' || mode === 'both'
 export const accumulating = (mode: SubtitleMode) => mode === 'accumulate' || mode === 'both'
 
 /** Меняется только настройка; личные значения фраз при перестройке остаются. */
 export function withDisplay(doc: SubtitleDoc, patch: Partial<SubtitleDisplay>): SubtitleDoc {
   const display = { ...displayOf(doc), ...patch }
-  return { ...doc, display, ...(patch.maxWords !== undefined ? { breaks: autoBreaks(doc.words, display.maxWords) } : {}) }
+  return { ...doc, display, ...(patch.maxWords !== undefined || patch.layout ? { breaks: autoBreaks(doc.words, display.maxWords, display.layout) } : {}) }
 }
 
 /** Пауза, после которой фраза кончается и экран пустеет */
@@ -42,7 +46,8 @@ const sentenceEnd = (w: string) => /[.!?…]["»”')\]]*$/.test(w)
 export const tokens = (text: string) => text.split(/\s+/).filter(Boolean)
 
 /** Строки фразы: одна, если влезает; иначе две с разрывом там, где длинная из них короче всего. */
-export function lineSplit(texts: string[]): string[] {
+export function lineSplit(texts: string[], layout?: SubtitleLayout): string[] {
+  if (layout) return balancedLines(texts, layout)
   const one = texts.join(' ')
   if (one.length <= LINE_CHARS || texts.length < 2) return [one]
   let best = 1
@@ -65,7 +70,8 @@ const softEnd = (w: string) => /[,;:—–]["»”')\]]*$/.test(w)
  * Деление на фразы по умолчанию: до 5 слов и двух строк по 32 знака, разрыв на паузе и на конце предложения.
  * Когда фраза упёрлась в предел, разрыв переносится назад на запятую, а служебное слово уходит в следующую фразу.
  */
-export function autoBreaks(words: SubWord[], maxWords = MAX_WORDS): number[] {
+export function autoBreaks(words: SubWord[], maxWords = MAX_WORDS, layout?: SubtitleLayout): number[] {
+  if (layout) return configuredBreaks(words, maxWords, layout)
   const out = words.length ? [0] : []
   let i = 1
   while (i < words.length) {
@@ -147,7 +153,7 @@ export function slots(doc: SubtitleDoc, origin: number, fps: number): PhraseSlot
   return r.map(([from, to], i) => {
     const last = Math.max(doc.words[to - 1].t1, word ? doc.words[from].t0 + 0.18 : -Infinity)
     const next = r[i + 1] ? doc.words[r[i + 1][0]].t0 : Infinity
-    const held = next - last <= PAUSE
+    const held = !doc.approximate && next - last <= layoutOf(doc).pause
     const end = (word ? Math.ceil : Math.round)((origin + last) * fps - (word ? EPS : 0))
     const b = held ? a[i + 1] : Math.min(a[i + 1] ?? Infinity, Math.max(a[i] + 1, end))
     return { from, to, start: a[i] / fps, end: b / fps }
@@ -251,6 +257,23 @@ function setRangeText(doc: SubtitleDoc, from: number, to: number, text: string):
   const words = [...doc.words.slice(0, from), ...next, ...doc.words.slice(to)]
   const breaks = doc.breaks.flatMap(b => b <= from ? [b] : b >= to ? [b + d] : [])
   return { ...doc, words, breaks: dedupe(breaks, words.length) }
+}
+
+/** Правка показанного текста сохраняет скрытые знаки и междометия у нетронутых слов. */
+function setShownRangeText(doc: SubtitleDoc, from: number, to: number, text: string): SubtitleDoc {
+  if (!doc.display?.layout) return setRangeText(doc, from, to, text)
+  const shown = shownWords(doc, from, to), byId = new Map(shown.map(w => [w.id, w]))
+  const raw = new Map(doc.words.slice(from, to).map(w => [w.id, w]))
+  const next = editWords(shown, tokens(text)).map(w => w.text === byId.get(w.id)?.text ? { ...w, text: raw.get(w.id)!.text } : w)
+  const hidden = doc.words.slice(from, to).filter(w => !byId.has(w.id))
+  for (const w of hidden) {
+    const index = doc.words.findIndex(x => x.id === w.id)
+    const after = doc.words.slice(index + 1, to).find(x => next.some(n => n.id === x.id))
+    const at = after ? next.findIndex(n => n.id === after.id) : next.length
+    next.splice(at, 0, w)
+  }
+  const n = next.length - (to - from)
+  return { ...doc, words: [...doc.words.slice(0, from), ...next, ...doc.words.slice(to)], breaks: dedupe(doc.breaks.map(b => b >= to ? b + n : b), doc.words.length + n) }
 }
 
 /** Начала фраз без повторов и пустых фраз, первая с 0. */
@@ -358,8 +381,9 @@ export function layoutFolder(clips: Clip[], folderId: string, doc: SubtitleDoc, 
   const template = kids[0]
   const style = phraseStyle(project)
   const display = displayOf(doc), oldDisplay = old ? displayOf(old) : null
-  const changed = WORD_DEFS.filter(d => JSON.stringify(oldDisplay?.props[d.path]) !== JSON.stringify(display.props[d.path]))
-  const commonProps = Object.fromEntries(WORD_DEFS.map(d => [d.path, display.props[d.path] ?? { v: d.def, keys: [] }])) as TextClip['props']
+  const commonPaths = [...new Set([...WORD_DEFS.map(d => d.path), ...Object.keys(display.props), ...Object.keys(oldDisplay?.props ?? {})])]
+  const changed = commonPaths.filter(path => JSON.stringify(oldDisplay?.props[path]) !== JSON.stringify(display.props[path]))
+  const commonProps = Object.fromEntries(commonPaths.map(path => [path, display.props[path] ?? { v: propDef(path) ? defValue(propDef(path)!, project) : 0, keys: [] }])) as TextClip['props']
   // Положение слоя в папке — в её координатах: место в кадре переводится обратной матрицей папки
   const inv = invMat4(worldMat4(clips, g, g.start + 1e-6, fps, project))
   const [px, py] = style.values.position as number[]
@@ -370,9 +394,10 @@ export function layoutFolder(clips: Clip[], folderId: string, doc: SubtitleDoc, 
   for (const s of slots(doc, g.start, fps)) {
     const words = doc.words.slice(s.from, s.to)
     const prev = byFirst.get(words[0].id)
-    const lines = lineSplit(words.map((w) => w.text))
-    const rel: TextWord[] = words.map((w) => ({ text: w.text, t0: g.start + w.t0 - s.start, t1: g.start + w.t1 - s.start }))
-    const same = prev && prev.words!.length === words.length && prev.words!.every((w, i) => w.text === words[i].text)
+    const shown = shownWords(doc, s.from, s.to)
+    const lines = lineSplit(shown.map(w => w.text), display.layout)
+    const rel: TextWord[] = shown.map((w) => ({ text: w.text, t0: g.start + w.t0 - s.start, t1: g.start + w.t1 - s.start }))
+    const same = prev && JSON.stringify(oldDisplay?.layout) === JSON.stringify(display.layout) && tokens(prev.text).join(' ') === shown.map(w => w.text).join(' ')
     const text = same ? prev.text : lines.join('\n')
     const base = prev ?? (template
       ? { ...template, id: newId('t'), color: template.color, props: Object.fromEntries(Object.entries(template.props).map(([p, v]) => [p, { ...v, keys: [] }])), enter: null, exit: null }
@@ -381,25 +406,27 @@ export function layoutFolder(clips: Clip[], folderId: string, doc: SubtitleDoc, 
     const c: TextClip = { ...base, kind: 'text', parent: folderId, track, start: s.start, duration: s.end - s.start, animIn: prev ? prev.animIn + Math.round((s.start - prev.start) * fps) : 0, text, name: textName(text.replace(/\n/g, ' ')), words: rel, wordIndex: s.from }
     c.subtitleMode = prev && oldDisplay?.mode === display.mode ? prev.subtitleMode : display.mode
     c.props = { ...c.props }
-    for (const d of prev ? changed : WORD_DEFS) {
-      const p = structuredClone(commonProps[d.path])
-      c.props[d.path] = { ...p, keys: p.keys.map(k => ({ ...k, id: newKeyId(), f: k.f + c.animIn })) }
+    for (const path of prev ? changed : commonPaths) {
+      const p = structuredClone(commonProps[path])
+      c.props[path] = { ...p, keys: p.keys.map(k => ({ ...k, id: newKeyId(), f: k.f + c.animIn })) }
     }
     // У новых смен крупный шрифт; переключение режима сохраняет личный размер, отличный от прежнего автоматического.
     const wasSize = style.values.fontSize * (oldDisplay?.mode === 'word' ? 1.6 : 1)
-    if (!prev && !template || !c.props.fontSize.keys.length && Math.abs(Number(c.props.fontSize.v) - wasSize) < 0.01) c.props.fontSize = { ...c.props.fontSize, v: style.values.fontSize * (display.mode === 'word' ? 1.6 : 1) }
+    if (!display.props.fontSize && (!prev && !template || !c.props.fontSize.keys.length && Math.abs(Number(c.props.fontSize.v) - wasSize) < 0.01)) c.props.fontSize = { ...c.props.fontSize, v: style.values.fontSize * (display.mode === 'word' ? 1.6 : 1) }
     for (const edge of ['enter', 'exit'] as const) {
       if (prev && JSON.stringify(oldDisplay?.[edge]) === JSON.stringify(display[edge])) continue
       const a = display[edge]
       c[edge] = a ? { ...structuredClone(a), frames: Math.min(a.frames, Math.max(1, Math.floor(c.duration * fps / 3))) } : null
     }
+    applyAppearance(c, display, oldDisplay, !!prev)
+    if (display.placement) placePhrase(c, display.placement, project, inv, !prev || JSON.stringify(oldDisplay?.placement) !== JSON.stringify(display.placement))
     const anchor = c.props.anchor
-    if (!anchor?.keys.length) c.props = { ...c.props, anchor: { ...(anchor ?? { keys: [] }), v: bottomAnchor(c, text.split('\n').length), keys: [] } }
+    if (!anchor?.keys.length) c.props = { ...c.props, anchor: { ...(anchor ?? { keys: [] }), v: display.placement ? phraseAnchor(c, display.placement.edge) : bottomAnchor(c, text.split('\n').length), keys: [] } }
     made.push(c)
   }
   const drop = new Set(kids.filter((k) => !used.has(k.id)).map((k) => k.id))
   const byId = new Map(made.map((c) => [c.id, c]))
-  const out = clips.flatMap((c): Clip[] => (drop.has(c.id) ? [] : c.id === folderId ? [{ ...g, subtitles: doc, props: { ...g.props, ...commonProps } }] : byId.has(c.id) ? [byId.get(c.id)!] : [c]))
+  const out = clips.flatMap((c): Clip[] => (drop.has(c.id) ? [] : c.id === folderId ? [{ ...g, subtitles: doc, props: { ...g.props, ...Object.fromEntries(WORD_DEFS.map(d => [d.path, commonProps[d.path]])) } }] : byId.has(c.id) ? [byId.get(c.id)!] : [c]))
   for (const c of made) if (!clips.some((x) => x.id === c.id)) out.push(c)
   return normalize(out)
 }
@@ -449,12 +476,12 @@ export function syncSubtitles(prev: Clip[], next: Clip[], project: Project): Cli
         return
       }
       const k = own[0]
-      const words = doc.words.slice(slot.from, slot.to)
+      const words = shownWords(doc, slot.from, slot.to)
       if (own.length > 1) {
         // Разрез фразы: правая часть начинается с первого слова, которое звучит после разреза
         const cut = own[1].start - g.start
         const at = words.findIndex((w) => w.t0 >= cut - EPS)
-        if (at > 0) edits.push({ index: slot.from, apply: (d) => ({ ...d, breaks: [...new Set([...d.breaks, slot.from + at])].sort((a, b) => a - b) }) })
+        if (at > 0) edits.push({ index: slot.from, apply: (d) => ({ ...d, breaks: [...new Set([...d.breaks, doc.words.findIndex(w => w.id === words[at].id)])].sort((a, b) => a - b) }) })
         return
       }
       const end = clipEnd(k)
@@ -462,9 +489,9 @@ export function syncSubtitles(prev: Clip[], next: Clip[], project: Project): Cli
         edits.push({ index: slot.from, apply: (d) => retimePhrase(d, slot.from, slot.to, slot.start - g.start, slot.end - g.start, k.start - g.start, end - g.start) })
       }
       const texts = tokens(k.text)
-      if (texts.length !== words.length || texts.some((t, i) => t !== words[i].text)) edits.push({ index: slot.from, apply: (d) => setRangeText(d, slot.from, slot.to, k.text) })
+      if (texts.length !== words.length || texts.some((t, i) => t !== words[i].text)) edits.push({ index: slot.from, apply: (d) => setShownRangeText(d, slot.from, slot.to, k.text) })
     })
-    if (!common.length && !edits.length && kids.every((k) => slotFits(k, s))) continue
+    if (!common.length && !edits.length && kids.every((k) => slotFits(k, s, doc))) continue
     // С конца: правка фразы меняет номера слов только после неё
     for (const e of edits.sort((a, b) => b.index - a.index)) doc = e.apply(doc)
     out = layoutFolder(out ?? next, g.id, doc, project, firstWordIds(next, g))
@@ -473,9 +500,9 @@ export function syncSubtitles(prev: Clip[], next: Clip[], project: Project): Cli
 }
 
 /** Клип стоит на своём месте и с теми же словами — перестраивать незачем. */
-function slotFits(k: TextClip, s: PhraseSlot[]) {
+function slotFits(k: TextClip, s: PhraseSlot[], doc: SubtitleDoc) {
   const slot = s.find((x) => x.from === k.wordIndex)
-  return !!slot && k.words!.length === slot.to - slot.from
+  return !!slot && k.words!.length === shownWords(doc, slot.from, slot.to).length
 }
 
 function firstWordIds(clips: Clip[], g: GroupClip & { subtitles: SubtitleDoc }) {
@@ -539,20 +566,120 @@ export function reviveSubtitles(raw: unknown): SubtitleDoc | null {
     breaks: dedupe(breaks.length ? breaks : autoBreaks(words), words.length),
     source: { clipIds: strings(src.clipIds), tracks: strings(src.tracks) },
     ...(r.display ? { display: reviveDisplay(r.display) } : {}),
+    ...(r.approximate === true ? { approximate: true } : {}),
   }
 }
 
 function reviveDisplay(raw: SubtitleDisplay): SubtitleDisplay {
   const mode = SUB_MODES.find(m => m.value === raw.mode)?.value ?? 'phrase'
-  const props = Object.fromEntries(WORD_DEFS.flatMap(d => {
-    const p = raw.props?.[d.path]
-    return p && typeof p === 'object' && Array.isArray(p.keys) ? [[d.path, p]] : []
-  }))
+  const props = Object.fromEntries(Object.entries(raw.props ?? {}).flatMap(([path, p]) => propDef(path) && p && typeof p === 'object' && Array.isArray(p.keys) ? [[path, p]] : []))
   const animation = (a: SubtitleDisplay['enter']) => a && typeof a.preset === 'string' ? { ...makeAnim(a.preset), ...a } : null
-  return { mode, maxWords: Math.min(8, Math.max(2, Math.round(finite(raw.maxWords, 5)))), props, enter: animation(raw.enter), exit: animation(raw.exit) }
+  return { mode, maxWords: Math.min(10, Math.max(1, Math.round(finite(raw.maxWords, 5)))), props, enter: animation(raw.enter), exit: animation(raw.exit), ...reviveSubtitleOptions(raw) }
 }
 
 export function reviveWords(raw: unknown): TextWord[] | null {
   if (!Array.isArray(raw)) return null
   return raw.flatMap((w) => (w && typeof w.text === 'string' ? [{ text: w.text, t0: finite(w.t0), t1: Math.max(finite(w.t0), finite(w.t1)) }] : []))
+}
+
+// ---------------- настройки показа S3 ----------------
+
+/** Фильтр не трогает документ и его времена. Даже скрытое междометие остаётся доступным в «Тексте». */
+export function shownWords(doc: SubtitleDoc, from: number, to: number): SubWord[] {
+  const l = layoutOf(doc)
+  let leading = true
+  return doc.words.slice(from, to).flatMap(w => {
+    const plain = w.text.toLocaleLowerCase('ru').replace(/[^\p{L}]/gu, '')
+    const filler = l.fillers && (['uh', 'um'].includes(plain) || leading && ['э', 'ээ', 'эм', 'мм', 'ну'].includes(plain))
+    if (filler) return []
+    leading = false
+    let text = w.text
+    if (l.punctuation === 'none') text = text.replace(/\p{P}/gu, '')
+    if (l.punctuation === 'commas') text = text.replace(/[.,…—–]/gu, '')
+    if (l.casing === 'upper') text = text.toLocaleUpperCase('ru')
+    if (l.casing === 'lower') text = text.toLocaleLowerCase('ru')
+    return text ? [{ ...w, text }] : []
+  })
+}
+
+function balancedLines(texts: string[], l: SubtitleLayout): string[] {
+  const one = texts.join(' ')
+  if (l.lines === 1 || one.length <= l.chars || texts.length < 2) return [one]
+  let best = 1, score = Infinity
+  for (let k = 1; k < texts.length; k++) {
+    const a = texts.slice(0, k).join(' '), b = texts.slice(k).join(' ')
+    const overflow = Math.max(0, a.length - l.chars) + Math.max(0, b.length - l.chars)
+    const cost = overflow * 10000 + (clingy(texts[k - 1]) || texts[k - 1] === 'I' ? 1000 : 0) + (texts.length >= 4 && (k === 1 || k === texts.length - 1) ? 100 : 0) + Math.abs(k - (texts.length - k)) * 100 + Math.abs(a.length - b.length)
+    if (cost < score) { best = k; score = cost }
+  }
+  return [texts.slice(0, best).join(' '), texts.slice(best).join(' ')]
+}
+
+function configuredBreaks(words: SubWord[], maxWords: number, l: SubtitleLayout): number[] {
+  const out = words.length ? [0] : []
+  const textFits = (a: number, b: number) => {
+    const doc = { words, display: { layout: l } } as SubtitleDoc
+    const texts = shownWords(doc, a, b).map(w => w.text)
+    return texts.length <= 1 || balancedLines(texts, l).every(line => line.length <= l.chars)
+  }
+  let i = 1
+  while (i < words.length) {
+    const a = out[out.length - 1], prev = words[i - 1]
+    if (words[i].t0 - prev.t1 > l.pause || l.sentences && sentenceEnd(prev.text) || l.commas && softEnd(prev.text)) { out.push(i++); continue }
+    if (i - a < maxWords && textFits(a, i + 1)) { i++; continue }
+    let k = i
+    while (k - 1 > a && (clingy(words[k - 1].text) || words[k - 1].text === 'I')) k--
+    out.push(k); i = k + 1
+  }
+  return out
+}
+
+function applyAppearance(c: TextClip, d: SubtitleDisplay, old: SubtitleDisplay | null, existing: boolean) {
+  const a = d.appearance
+  if (!a) return
+  for (const key of ['fontFamily', 'fontWeight', 'italic', 'fillPaint', 'strokePaint'] as const) {
+    if (!existing || JSON.stringify(old?.appearance?.[key]) !== JSON.stringify(a[key])) Object.assign(c, { [key]: structuredClone(a[key]) })
+  }
+  c.uppercase = false
+  if (!existing || JSON.stringify(old?.appearance?.effects) !== JSON.stringify(a.effects)) {
+    const shared = new Set([...(old?.appearance?.effects ?? []), ...a.effects].map(e => e.id))
+    c.effects = [...structuredClone(a.effects), ...c.effects.filter(e => !shared.has(e.id))]
+    c.fxOn = true
+  }
+}
+
+function phraseAnchor(c: TextClip, edge: SubtitlePlacement['edge']): [number, number, number] {
+  const h = measureText(c, textParams(c, c.start, 30)).h
+  const plate = c.effects.find(e => e.enabled && e.type === 'subtitlePlate')
+  const pad = plate ? Number(c.props[`fx:subtitlePlate:${plate.id}.padY`]?.v ?? 0) : 0
+  return [0, edge === 'bottom' ? h / 2 + pad : edge === 'top' ? -h / 2 - pad : 0, 0]
+}
+
+function placePhrase(c: TextClip, p: SubtitlePlacement, project: Project, inv: number[] | null, move: boolean) {
+  const r = safeRects(project.width, project.height, effectiveZone(project, p.zone)).at(-1)!
+  const max = Math.min(project.width * p.width, r.w)
+  const m = measureText(c, textParams(c, c.start, project.fps))
+  if (m.w > max && !c.props.fontSize.keys.length) c.props.fontSize = { ...c.props.fontSize, v: Number(c.props.fontSize.v) * max / m.w }
+  if (!move) return
+  const x = r.x + r.w / 2, y = (p.edge === 'bottom' ? r.y + r.h : p.edge === 'top' ? r.y : r.y + r.h / 2) + p.offset * project.height
+  c.props.position = { v: inv ? applyMat4(inv, x, y, 0) : [x, y, 0], keys: [] }
+}
+
+function reviveSubtitleOptions(raw: SubtitleDisplay): Partial<SubtitleDisplay> {
+  const out: Partial<SubtitleDisplay> = {}
+  if (raw.layout) {
+    const l = raw.layout, d = DEFAULT_SUB_LAYOUT
+    out.layout = { lines: l.lines === 1 ? 1 : 2, chars: Math.min(60, Math.max(12, Math.round(finite(l.chars, 32)))), pause: Math.min(2, Math.max(0.2, finite(l.pause, 0.6))), sentences: l.sentences !== false, commas: l.commas === true, punctuation: ['none', 'commas'].includes(l.punctuation) ? l.punctuation : d.punctuation, casing: ['upper', 'lower'].includes(l.casing) ? l.casing : d.casing, fillers: l.fillers === true }
+  }
+  if (raw.placement) {
+    const p = raw.placement
+    out.placement = { edge: ['top', 'center'].includes(p.edge) ? p.edge : 'bottom', offset: Math.min(1, Math.max(-1, finite(p.offset))), width: Math.min(1, Math.max(0.1, finite(p.width, 0.88))), zone: ['reels', 'tiktok', 'shorts', 'titles', 'all'].includes(p.zone) ? p.zone : 'reels' }
+  }
+  if (raw.appearance && typeof raw.appearance.fontFamily === 'string') out.appearance = structuredClone(raw.appearance)
+  return out
+}
+
+/** Просмотр стиля меняет только временные клипы холста. Экспорт всегда получает сохранённый документ. */
+export function previewSubtitles(clips: Clip[], preview: { folderId: string; doc: SubtitleDoc } | null, project: Project) {
+  return preview ? layoutFolder(clips, preview.folderId, preview.doc, project) : clips
 }

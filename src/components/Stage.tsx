@@ -1,3 +1,4 @@
+import { previewSubtitles } from '../lib/subtitles'
 import { previewAnimation } from '../lib/animationPreview'
 import { addLibraryShape, SHAPE_DRAG } from '../lib/shapeLibrary'
 import { useEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
@@ -223,14 +224,14 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       comp.selectMaskPreview(previewMask?.mask.id ?? null)
       const b = comp.render({
         project: s.project,
-        clips: previewAnimation(previewClips(s.clips, s.fxPreview), s.animPreview, renderTime(s.time, s.project.fps || 30), s.project),
+        clips: previewAnimation(previewClips(previewSubtitles(s.clips, s.subtitlePreview, s.project), s.fxPreview), s.animPreview, renderTime(s.time, s.project.fps || 30), s.project),
         assets: s.assets,
         subjects: s.subjects,
         // Показываем кадры проекта, как в экспорте
-        time: renderTime(s.time, s.project.fps || 30),
+        time: renderTime(s.subtitlePreview?.time ?? s.time, s.project.fps || 30),
         W,
         H,
-        video: (c) => playback.source(c),
+        video: (c) => playback.source(c, s.subtitlePreview?.time),
         view: s.space,
         viewSize: sizeRef.current.view,
         grid: s.showGuides,
@@ -262,6 +263,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       if (
         s.clips !== prev.clips ||
         s.fxPreview !== prev.fxPreview ||
+        s.subtitlePreview !== prev.subtitlePreview ||
         s.animPreview !== prev.animPreview ||
         s.assets !== prev.assets ||
         s.subjects !== prev.subjects ||

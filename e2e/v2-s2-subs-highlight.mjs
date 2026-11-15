@@ -187,6 +187,7 @@ await page.locator('[data-sub-animation="enter"] select').selectOption('text-foc
 ok(await ev(()=>window.__editor.getState().clips.filter(c=>c.words).every(c=>c.enter?.text?.unit==='word'&&c.enter.text.timing==='speech'&&c.enter.frames<=c.duration*30/3)),'общий пресет мышью: по словам речи у всех фраз, край не длиннее трети фразы')
 await page.locator('[data-edit-subtitles]').click()
 await page.waitForSelector('[data-subtitles]')
+await page.locator('[data-subtitles] [role=tablist]').getByRole('button',{name:'Вид',exact:true}).click()
 const draftBefore=await ev(()=>JSON.stringify(window.__editor.getState().clips))
 for(const mode of ['phrase','word','accumulate','highlight','both']){
  await page.locator('[data-subtitles] [data-sub-mode]').selectOption(mode)
@@ -315,6 +316,7 @@ await ev(()=>{window.__keys.writeProp(window.s2real,'wordFuture',.5);window.__ke
 await shot('v2-s2-video-dim-rounded')
 await ev(()=>window.__subEditor.openFolder(window.s2real))
 await ev(t=>window.__subEditor.seekSub(t),real.times[2].t0+.1)
+await page.locator('[data-subtitles] [role=tablist]').getByRole('button',{name:'Вид',exact:true}).click()
 await page.locator('[data-subtitles] [data-sub-settings]').getByRole('button',{name:'Подсветка слова',exact:true}).click()
 await page.locator('[data-sub-prop="wordBackgroundColor"] [data-color-trigger]').click()
 await page.locator('[data-color-input]').fill('#31CFA0')

@@ -5,7 +5,7 @@ import { notify, useEditor } from '../store/editor'
 import { playback } from './playback'
 import { hasSound } from './project'
 import { recognize, cancelRecognition, type SpeechLang, type SpeechPart, type SpeechProgress } from './speech'
-import { addSubtitleFolder, autoBreaks, isSubtitleFolder, layoutFolder, newWordId, syncSubtitles, withDisplay } from './subtitles'
+import { addSubtitleFolder, autoBreaks, DEFAULT_SUB_LAYOUT, displayOf, placementOf, isSubtitleFolder, layoutFolder, newWordId, syncSubtitles, withDisplay } from './subtitles'
 import { batchHistory } from './history'
 import { effectiveLocked } from './tree'
 import type { ModelPack } from './modelFiles'
@@ -20,6 +20,7 @@ export interface SubEditor {
   /** Начало папки на таймлайне, с: от него считаются слова */
   origin: number
   lang: SpeechLang
+  preview: { doc: SubtitleDoc; time: number } | null
   doc: SubtitleDoc | null
   /** Текст правили после распознавания */
   edited: boolean
@@ -42,7 +43,7 @@ export interface SubEditor {
   replace: string
 }
 
-const CLOSED: SubEditor = { open: false, folderId: null, sources: [], origin: 0, lang: 'auto', doc: null, edited: false, phase: 'idle', progress: null, stageAt: 0, error: null, time: 0, playing: false, stopAt: null, seek: 0, span: 0, findOpen: false, find: '', replace: '' }
+const CLOSED: SubEditor = { open: false, folderId: null, sources: [], origin: 0, lang: 'auto', preview: null, doc: null, edited: false, phase: 'idle', progress: null, stageAt: 0, error: null, time: 0, playing: false, stopAt: null, seek: 0, span: 0, findOpen: false, find: '', replace: '' }
 
 export const useSubEditor = create<SubEditor>(() => CLOSED)
 
@@ -81,6 +82,7 @@ export function openFolder(id: string) {
 export function closeSubtitles() {
   cancelRecognition()
   useSubEditor.setState(CLOSED)
+  playback.preview(ed().time)
 }
 
 /** Куски файлов под распознавание: каждый клип с его обрезкой и местом во времени папки. */
@@ -107,8 +109,8 @@ export async function runRecognition(lang = se().lang) {
     })
     if (!r) return
     const words = r.words.map((w) => ({ id: newWordId(), text: w.text, t0: w.t0, t1: w.t1, conf: w.conf }))
-    const display = se().doc?.display
-    const doc: SubtitleDoc = { lang: r.lang, model: r.model, words, breaks: autoBreaks(words, display?.maxWords), source: { clipIds: sources.map((c) => c.id), tracks: [...new Set(sources.map((c) => c.track))] }, ...(display ? { display } : {}) }
+    const display = se().doc?.display ?? { ...displayOf({}), layout: { ...DEFAULT_SUB_LAYOUT }, placement: { ...placementOf(ed().project), ...(ed().overlay.zone !== 'all' ? { zone: ed().overlay.zone } : {}) } }
+    const doc: SubtitleDoc = { lang: r.lang, model: r.model, words, breaks: autoBreaks(words, display?.maxWords, display?.layout), source: { clipIds: sources.map((c) => c.id), tracks: [...new Set(sources.map((c) => c.track))] }, ...(display ? { display } : {}) }
     if (!words.length) return useSubEditor.setState({ phase: 'error', progress: null, error: `Речи не нашлось: в звуке ${sources.length > 1 ? 'этих слоёв' : 'слоя'} только тишина или музыка. Если речь есть — проверь, тот ли слой выбран, и выбери язык вручную.` })
     useSubEditor.setState({ doc, phase: 'idle', progress: null, edited: false, lang: lang === 'auto' ? 'auto' : r.lang })
   } catch (e) {

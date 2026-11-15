@@ -15,7 +15,7 @@ import { frameStart, snapToFrame } from '../lib/timecode'
 import { aliveKeys, retimeProject, retimeRange } from '../lib/retime'
 import { fits, moveTrack, normalize, siblingRows, toNewTrack, trackIds, trackIndex } from '../lib/tracks'
 import { effectiveLocked, growParents } from '../lib/tree'
-import type { Asset, Clip, EasePreset, Project, Subject, SubjectRuntime, TextClip, Value, Vec3, ViewMode } from '../lib/types'
+import type { Asset, Clip, EasePreset, Project, SubtitleStyle, SubtitleDoc, Subject, SubjectRuntime, TextClip, Value, Vec3, ViewMode } from '../lib/types'
 
 export interface ExportState {
   status: 'idle' | 'running' | 'done' | 'error'
@@ -129,6 +129,8 @@ interface EditorState {
   /** Свойства, выбранные для графиков (`clipId:path`). Действует, пока выделение объектов то же самое: тот же массив. */
   graphFocus: { selection: string[]; items: string[] } | null
   /** Свои кривые: хранятся между запусками */
+  subtitleStyles: SubtitleStyle[]
+  subtitlePreview: { folderId: string; doc: SubtitleDoc; time: number } | null
   easePresets: EasePreset[]
   /** Просмотр значения при наведении: только холст, в проект и отмену не попадает */
   animPreview: AnimationPreview | null
@@ -276,6 +278,8 @@ export const useEditor = create<EditorState>()(
       graphOpen: false,
       graphMode: 'value',
       graphFocus: null,
+      subtitleStyles: [],
+      subtitlePreview: null,
       easePresets: [],
       animPreview: null,
       fxPreview: null,
@@ -434,7 +438,7 @@ export const useEditor = create<EditorState>()(
         const { shutterAngle: _a, shutterPhase: _b, ...project } = p.project as Project & { shutterPhase?: number }
         return { ...p, project: project as Project }
       },
-      partialize: (s) => ({ matting: s.matting, tracker: s.tracker, labelWidth: s.labelWidth, easePresets: s.easePresets,
+      partialize: (s) => ({ matting: s.matting, tracker: s.tracker, labelWidth: s.labelWidth, easePresets: s.easePresets, subtitleStyles: s.subtitleStyles,
         shapePreviewColors: s.shapePreviewColors, shapeInsertColors: s.shapeInsertColors, freehandSmooth: s.freehandSmooth, showMaskCoverage: s.showMaskCoverage, showMatteOutline: s.showMatteOutline, brushSize: s.brushSize, brushSmooth: s.brushSmooth, shapeFavorites: s.shapeFavorites, shapeRecent: s.shapeRecent, sfxFavorites: s.sfxFavorites, sfxRecent: s.sfxRecent, sfxVolume: s.sfxVolume, sfxHover: s.sfxHover }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<EditorState> & { modelId?: ModelId }
@@ -445,6 +449,7 @@ export const useEditor = create<EditorState>()(
           tracker: p.tracker && p.tracker in TRACKERS ? p.tracker : current.tracker,
           project: { ...current.project, ...p.project },
           labelWidth: typeof p.labelWidth === 'number' ? Math.min(LABEL_W_MAX, Math.max(LABEL_W_MIN, p.labelWidth)) : current.labelWidth,
+          subtitleStyles: Array.isArray(p.subtitleStyles) ? p.subtitleStyles.filter(v => v && typeof v.id === 'string' && v.display) : [],
           easePresets: Array.isArray(p.easePresets) ? p.easePresets : current.easePresets,
           sfxFavorites: Array.isArray(p.sfxFavorites) ? p.sfxFavorites.filter((v) => typeof v === 'string') : [],
           sfxRecent: Array.isArray(p.sfxRecent) ? p.sfxRecent.filter((v) => typeof v === 'string').slice(0, 30) : [],

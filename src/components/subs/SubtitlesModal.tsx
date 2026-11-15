@@ -3,12 +3,14 @@ import { Captions, Pause, Play, X } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { refreshModels, useModelFiles } from '../../lib/modelStore'
 import { applySubtitles, cancelRun, closeSubtitles, packsFor, runRecognition, seekSub, setDoc, togglePlay, useSubEditor } from '../../lib/subtitleEditor'
+import { effectiveZone, safeRects } from '../../lib/overlays'
 import { slots, withDisplay } from '../../lib/subtitles'
 import type { SpeechLang } from '../../lib/speech'
 import { Button, ProgressBar, Segmented } from '../ui/controls'
 import { ModelInstall } from '../ui/ModelInstall'
 import { SubText } from './SubText'
 import { SubtitleSettings } from './SubtitleSettings'
+import { SubtitleFiles } from './SubtitleFiles'
 import { SubPreviewText } from './SubPreviewText'
 
 const LANGS: { value: SpeechLang; label: string; title: string }[] = [
@@ -27,6 +29,7 @@ export const clock = (t: number) => {
 
 /** Окно «Субтитры»: распознать речь, проверить и поправить текст, положить фразы на таймлайн. */
 export function SubtitlesModal() {
+  const [tab, setTab] = useState<'text' | 'view'>('text')
   const open = useSubEditor((s) => s.open)
   const folderId = useSubEditor((s) => s.folderId)
   const sources = useSubEditor((s) => s.sources)
@@ -36,13 +39,14 @@ export function SubtitlesModal() {
   const name = useMemo(() => (folderId ? clips.find((c) => c.id === folderId)?.name : clips.find((c) => c.id === sources[0])?.name) ?? '', [clips, folderId, sources])
 
   useEffect(() => {
+    if (open) setTab('text')
     if (open) void refreshModels()
   }, [open])
 
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
-      if (document.querySelector('[data-color-popover]')) return
+      if (document.querySelector('[data-color-popover], [data-sub-style-library]')) return
       if ((e.metaKey || e.ctrlKey) && e.code === 'KeyF') {
         e.preventDefault()
         e.stopPropagation()
@@ -93,9 +97,8 @@ export function SubtitlesModal() {
             <SubScrubber />
           </main>
           <aside className="flex w-[400px] shrink-0 flex-col border-l border-line bg-panel">
-            <RecognizePanel />
-            {doc && <div className="max-h-[42%] shrink-0 overflow-y-auto border-b border-line p-4"><SubtitleSettings doc={doc} onChange={patch => setDoc(withDisplay(doc, patch))} /></div>}
-            <SubText />
+            {doc && <div role="tablist" aria-label="Настройки субтитров" className="shrink-0 border-b border-line p-3"><Segmented value={tab} onChange={setTab} options={[{ value: 'text', label: 'Текст' }, { value: 'view', label: 'Вид' }]} /></div>}
+            {tab === 'text' || !doc ? <><RecognizePanel /><SubText /><SubtitleFiles /></> : <div data-sub-view className="min-h-0 flex-1 overflow-y-auto p-4"><SubtitleSettings doc={doc} onChange={patch => setDoc(withDisplay(doc, patch))} /></div>}
           </aside>
         </div>
         <div className="flex shrink-0 items-center gap-2 border-t border-line bg-panel px-4 py-3">
@@ -199,7 +202,8 @@ function SubPreview() {
   const origin = useSubEditor((s) => s.origin)
   const time = useSubEditor((s) => s.time)
   const seek = useSubEditor((s) => s.seek)
-  const playing = useSubEditor((s) => s.playing)
+  const playing = useSubEditor((s) => s.playing && !s.preview)
+  const preview = useSubEditor(s => s.preview)
   const clips = useEditor((s) => s.clips)
   const assets = useEditor((s) => s.assets)
   const project = useEditor((s) => s.project)
@@ -207,7 +211,7 @@ function SubPreview() {
   const box = useRef<HTMLDivElement>(null)
   const list = useMemo(() => clips.filter((c) => sources.includes(c.id)).sort((a, b) => a.start - b.start), [clips, sources])
   const at = (t: number) => list.find((c) => origin + t >= c.start - 1e-6 && origin + t < c.start + c.duration - 1e-6) ?? null
-  const cur = at(time) ?? list[0] ?? null
+  const cur = at(preview?.time ?? time) ?? list[0] ?? null
   const asset = cur && (cur.kind === 'video' || cur.kind === 'audio') ? assets[cur.assetId] : undefined
   const url = asset && (asset.kind === 'video' || asset.kind === 'audio') ? asset.url : undefined
   const srcOf = (t: number) => (cur && (cur.kind === 'video' || cur.kind === 'audio') ? cur.srcIn + (origin + t - cur.start) : 0)
@@ -216,9 +220,9 @@ function SubPreview() {
   useEffect(() => {
     const v = media.current
     if (!v || !cur) return
-    v.currentTime = Math.max(0, srcOf(useSubEditor.getState().time))
+    v.currentTime = Math.max(0, srcOf(useSubEditor.getState().preview?.time ?? useSubEditor.getState().time))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seek, url])
+  }, [seek, url, preview])
 
   useEffect(() => {
     const v = media.current
@@ -255,9 +259,10 @@ function SubPreview() {
   return (
     <div ref={box} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl bg-stage">
       <div data-sub-frame className="relative max-h-full max-w-full overflow-hidden bg-black" style={{ aspectRatio: `${aspect}`, height: aspect < 1.4 ? '100%' : undefined, width: aspect >= 1.4 ? '100%' : undefined, containerType: 'size' }}>
-        {url && <video ref={media} src={url} className={asset?.kind === 'video' ? 'h-full w-full object-contain' : 'hidden'} playsInline preload="auto" />}
+        {url && <video ref={media} src={url} className="hidden" playsInline preload="auto" />}
         {asset?.kind === 'audio' && <div className="absolute inset-0 flex items-center justify-center text-[12px] text-dim">Звук без картинки</div>}
         <SubPreviewText />
+        <SubSafeZones />
       </div>
     </div>
   )
@@ -304,3 +309,13 @@ function SubScrubber() {
   )
 }
 
+
+/** Та же таблица зон, что на холсте; линии остаются только в интерфейсе. */
+function SubSafeZones() {
+  const p = useEditor(s => s.project), o = useEditor(s => s.overlay)
+  if (!o.enabled || !o.safeOn) return null
+  const rects = safeRects(p.width, p.height, effectiveZone(p, o.zone))
+  return <svg data-sub-safe className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${p.width} ${p.height}`}>
+    {rects.map((r, i) => <rect key={i} x={r.x} y={r.y} width={r.w} height={r.h} rx={2} fill="none" stroke="white" strokeOpacity={0.65} strokeWidth={1} vectorEffect="non-scaling-stroke" />)}
+  </svg>
+}

@@ -16,11 +16,12 @@ import { pixels } from './pixels'
 import { radialBlur } from './radialBlur'
 import { REVEAL_PARAMS } from './reveal'
 import { outline } from './outline'
+import { subtitlePlate } from './subtitlePlate'
 import { warp } from './warp'
 import type { EffectDef } from './types'
 
 /** Переход есть у всех: последней группой карточки. */
-export const EFFECTS: EffectDef[] = [gaussBlur, radialBlur, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, film, ascii, glass, warp, deepGlow, dropShadow, outline]
+export const EFFECTS: EffectDef[] = [gaussBlur, radialBlur, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, film, ascii, glass, warp, deepGlow, dropShadow, outline, subtitlePlate]
   .map((def) => ({ ...def, params: [...def.params, ...REVEAL_PARAMS] }))
 
 export const effectDef = (type: string) => EFFECTS.find((e) => e.type === type)

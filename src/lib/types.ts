@@ -1,5 +1,5 @@
 import type { ClipAnim } from './enterExit'
-import type { FrameGuides } from './overlays'
+import type { FrameGuides, SafeZone } from './overlays'
 import type { LineHead } from './lineHeads'
 
 export interface MatteSettings {
@@ -412,6 +412,8 @@ export interface SubtitleDoc {
   /** Откуда речь: клипы и их строки, для «Распознать заново» */
   source: { clipIds: string[]; tracks: string[] }
   display?: SubtitleDisplay
+  /** Импорт SRT: времена слов разделены по длине, а не распознаны. */
+  approximate?: boolean
 }
 
 export type SubtitleMode = 'phrase' | 'word' | 'accumulate' | 'highlight' | 'both'
@@ -422,7 +424,37 @@ export interface SubtitleDisplay {
   props: Record<string, Prop>
   enter: ClipAnim | null
   exit: ClipAnim | null
+  layout?: SubtitleLayout
+  appearance?: SubtitleAppearance
+  placement?: SubtitlePlacement
 }
+
+export interface SubtitleLayout {
+  lines: 1 | 2
+  chars: number
+  pause: number
+  sentences: boolean
+  commas: boolean
+  punctuation: 'keep' | 'none' | 'commas'
+  casing: 'keep' | 'upper' | 'lower'
+  fillers: boolean
+}
+export interface SubtitleAppearance {
+  fontFamily: string
+  fontWeight: number
+  italic: boolean
+  fillPaint: Paint
+  strokePaint: Paint
+  /** Только эффекты общего вида; остальные эффекты фразы сохраняются. */
+  effects: Effect[]
+}
+export interface SubtitlePlacement {
+  edge: 'bottom' | 'center' | 'top'
+  offset: number
+  width: number
+  zone: SafeZone
+}
+export interface SubtitleStyle { id: string; name: string; group: string; display: SubtitleDisplay }
 
 export type ShapeGeom = { kind: 'rect' } | { kind: 'ellipse' } | { kind: 'path'; id: string; d: string; vb: [number, number, number, number] }
 

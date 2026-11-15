@@ -9,6 +9,7 @@ import { displayOf, highlighting, SUB_MODES } from '../../lib/subtitles'
 import { seekSub, useSubEditor } from '../../lib/subtitleEditor'
 import type { Clip, GroupClip, SubtitleDisplay, SubtitleDoc, TextClip } from '../../lib/types'
 import { Disclosure, FieldRow, Select, cx } from '../ui/controls'
+import { SubtitleDesign } from './SubtitleDesign'
 import { NumberField, PropLine, ValueFields } from '../props/PropControls'
 
 export function HighlightFields({ clip, row }: { clip?: Clip; row?: (d: PropDef) => React.ReactNode }) {
@@ -33,11 +34,11 @@ export function SubtitleSettings({ doc, onChange, clip }: { doc: SubtitleDoc; on
   const project = useEditor(s => s.project)
   const display = displayOf(doc)
   const draft = newTextClip(project, 0, { duration: 3600, props: Object.fromEntries(WORD_DEFS.map(d => [d.path, display.props[d.path] ?? { v: d.def, keys: [] }])) as TextClip['props'] })
-  const set = (c: TextClip) => onChange({ props: c.props })
+  const set = (c: TextClip) => onChange({ props: { ...display.props, ...Object.fromEntries(Object.entries(c.props).filter(([path, p]) => p !== draft.props[path])) } })
   return <div data-sub-settings className="space-y-2">
     <FieldRow label="Показ"><Select data-sub-mode value={display.mode} onChange={e => onChange({ mode: e.target.value as SubtitleDisplay['mode'] })} className="w-[190px]">{SUB_MODES.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}</Select></FieldRow>
+    <SubtitleDesign doc={doc} onChange={onChange} clip={clip} />
     {highlighting(display.mode) && <>
-      <FieldRow label="Слов во фразе"><NumberField value={display.maxWords} min={2} max={8} step={1} digits={0} onChange={maxWords => onChange({ maxWords: Math.round(maxWords) })} /></FieldRow>
       <Disclosure title="Подсветка слова" defaultOpen={false}>
         <HighlightFields clip={clip ?? draft} row={clip ? undefined : d => <DraftProp key={d.path} clip={draft} d={d} onChange={set} />} />
       </Disclosure>
@@ -63,7 +64,7 @@ export function SubtitleSettings({ doc, onChange, clip }: { doc: SubtitleDoc; on
   </div>
 }
 
-function DraftProp({ clip, d, onChange }: { clip: TextClip; d: PropDef; onChange: (c: TextClip) => void }) {
+export function DraftProp({ clip, d, onChange, children }: { clip: TextClip; d: PropDef; onChange: (c: TextClip) => void; children?: React.ReactNode }) {
   const fps = useEditor(s => s.project.fps) || 30
   const time = useSubEditor(s => s.time)
   const p = clip.props[d.path], f = editFrame(clip, time, fps)
@@ -78,6 +79,6 @@ function DraftProp({ clip, d, onChange }: { clip: TextClip; d: PropDef; onChange
       <button type="button" className={cx(button, p.keys.some(k => k.f === f) && 'text-accent')} title="Поставить или убрать ключ" onClick={() => onChange(toggleKeyAt(clip, d.path, time, fps))}><Diamond size={10} /></button>
       <button type="button" className={button} title="К следующему ключу" onClick={() => { const k = p.keys.find(k => k.f > f); if (k) seekSub(keyTime(clip, k.f, fps)) }}><ChevronRight size={12} /></button>
     </div>}
-    <ValueFields d={d} clip={clip} value={baseAt(clip, d.path, f)} showHex onChange={v => onChange(setPropValue(clip, d.path, v, time, fps))} />
+    {children ?? <ValueFields d={d} clip={clip} value={baseAt(clip, d.path, f)} showHex onChange={v => onChange(setPropValue(clip, d.path, v, time, fps))} />}
   </div>
 }

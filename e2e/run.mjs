@@ -59,6 +59,7 @@ const SUITE = [
   'v2-s1-subs-speech',
   'v2-c4-cut-finish',
   'v2-s2-subs-highlight',
+  'v2-s3-subs-style',
 ]
 
 const args = process.argv.slice(2)

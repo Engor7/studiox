@@ -14,6 +14,7 @@ import { attachToNewNull, groupSelection, linkTargets, setLink, takeOutOfGroup, 
 import { canTransform } from '../../lib/transform'
 import { copySelectedKeys, deleteSelectedKeys, findKeys, selectedShape, setKeyType, straightenPaths } from '../../lib/keys'
 import { clipEnd, hasSound } from '../../lib/project'
+import { downloadSubtitles } from '../../lib/subtitleFiles'
 import { openFolder, openSubtitles } from '../../lib/subtitleEditor'
 import { formatSpan, formatTC } from '../../lib/timecode'
 import { EPS, trackIndex, type TrackRow } from '../../lib/tracks'
@@ -118,7 +119,7 @@ export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Re
     { label: 'Склеить с соседним', hint: '⌘J', icon: <Link2 size={13} />, disabled: !partner, onClick: () => partner && cuts.joinPair(partner[0].id, partner[1].id) },
     ...soundMenu(c, assets),
     ...(hasSound(c, assets) ? [{ label: 'Создать субтитры', icon: <Captions size={13} />, onClick: () => openSubtitles(many) }] : []),
-    ...(c.kind === 'group' && c.subtitles ? [{ sep: true } as MenuItem, { label: 'Изменить текст субтитров', icon: <Captions size={13} />, onClick: () => openFolder(c.id) }] : []),
+    ...(c.kind === 'group' && c.subtitles ? [{ sep: true } as MenuItem, { label: 'Изменить текст субтитров', icon: <Captions size={13} />, onClick: () => openFolder(c.id) }, { label: 'Скачать субтитры', items: [{ label: 'SRT', onClick: () => downloadSubtitles(c.subtitles!, c.start, fps) }, { label: 'VTT', onClick: () => downloadSubtitles(c.subtitles!, c.start, fps, true) }] }] : []),
     { sep: true },
     { label: 'Копировать', hint: '⌘C', icon: <Copy size={13} />, onClick: () => cuts.copyClips(many) && notify(many.length > 1 ? 'Клипы скопированы — ⌘V вставит их с плейхеда' : 'Клип скопирован — ⌘V вставит его с плейхеда') },
     { label: 'Вырезать', hint: '⌘X', onClick: () => cuts.copyClips(many) && cuts.deleteClips(many, false) },
