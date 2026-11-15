@@ -438,6 +438,16 @@ section('Время: смена рисунка, кэш, детерминизм')
   await snap('far', 97)
   await snap('f5-jump', 5)
   ok((await diff('f5', 'f5-jump')).cnt === 0, 'кадр 5 после прыжка на 97: до байта')
+  // Просьба 2026-11-15: «Неподвижный» — рисунок стоит при любой скорости и при движении из группы «Движение»
+  await setFx(id, fx, { still: 1, mDriftX: 40, mJitter: 3, mFlicker: 0.6 })
+  for (const n of [0, 2, 7, 30]) await snap(`st${n}`, n)
+  ok((await diff('st0', 'st2')).cnt === 0 && (await diff('st0', 'st7')).cnt === 0 && (await diff('st0', 'st30')).cnt === 0, 'Неподвижный: кадры 0, 2, 7, 30 одинаковы до байта при смене 24, плывёт, дрожании и мерцании')
+  ok((await diff('st0', 'f0')).cnt === 0, 'Неподвижный: тот же рисунок, что у первого кадра')
+  const frozen = await runsOver([0, 2, 7, 30])
+  ok(frozen.at(-1) === 0, `Неподвижный: кэш слоя не пересчитывается: ${frozen}`)
+  await setFx(id, fx, { still: 0, mDriftX: 0, mJitter: 0, mFlicker: 0 })
+  await snap('back2', 2)
+  ok((await diff('f2', 'back2')).cnt === 0, 'выключили — шум снова меняется, кадр 2 как раньше')
   await ev(async () => {
     window.__playback.seek(0)
     window.__playback.play()
@@ -911,5 +921,28 @@ section('На фотографии: скриншоты и экспорт в фа
 }
 
 ok(errors.length === 0, `ошибок в консоли нет: ${errors.length}`)
+section('Неподвижный: включается мышью')
+{
+  const id = await ev(() => {
+    const S = window.__editor, P = S.getState().project
+    S.setState({ clips: [], selection: [] })
+    const c = window.__project.newShapeClip(P, 0, { duration: 2 }, { radius: 40, size: [700, 500, 0], fill: [0.5, 0.5, 0.55, 1] })
+    S.getState().addClip(c)
+    window.__effects.addEffect(c.id, 'noise')
+    S.getState().setSelection([c.id])
+    return c.id
+  })
+  await page.waitForTimeout(300)
+  const fx = await ev((id) => window.__editor.getState().clips.find((c) => c.id === id).effects[0].id, id)
+  await page.locator(`[data-prop="fx:noise:${fx}.still"]`).scrollIntoViewIfNeeded()
+  ok(await page.getByText('Смена в секунду').first().isVisible(), 'до включения «Смена в секунду» видна')
+  await page.locator(`[data-prop="fx:noise:${fx}.still"] [role=switch]`).click()
+  await page.waitForTimeout(200)
+  const v = await ev(({ id, fx }) => window.__editor.getState().clips.find((c) => c.id === id).props[`fx:noise:${fx}.still`]?.v, { id, fx })
+  ok(v === 1, `клик включил «Неподвижный»: ${v}`)
+  ok(!(await page.getByText('Смена в секунду').first().isVisible().catch(() => false)), 'строка «Смена в секунду» скрыта: она бы не действовала')
+  await shot('v2-06c-noise-still')
+}
+
 await app.close()
 finish()

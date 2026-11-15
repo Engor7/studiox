@@ -110,7 +110,9 @@ const PARAMS: EffectParam[] = [
   { key: 'color', label: 'Цвет', type: 'select', min: 0, max: 3, def: 0, options: [{ value: 0, label: 'Серый' }, { value: 1, label: 'Цветной' }, { value: 2, label: 'Один цвет' }, { value: 3, label: 'Два цвета' }] },
   { key: 'c1', label: 'Цвет 1', type: 'color', def: [1, 1, 1, 1], when: (v) => v.color >= 1.5 },
   { key: 'c2', label: 'Цвет 2', type: 'color', def: [0, 0, 0, 1], when: (v) => v.color >= 2.5 },
-  { key: 'speed', label: 'Смена в секунду', type: 'number', min: 0, max: 60, step: 1, digits: 1, def: 24, rate: true },
+  // Просьба 2026-11-15: шум, который не шумит. Смена 0 это и делала, но по названию не найти, а «Движение» всё равно шевелило рисунок
+  { key: 'still', label: 'Неподвижный', type: 'toggle', min: 0, max: 1, def: 0 },
+  { key: 'speed', label: 'Смена в секунду', type: 'number', min: 0, max: 60, step: 1, digits: 1, def: 24, rate: true, when: (v) => v.still < 0.5 },
   { key: 'seed', label: 'Зерно', type: 'number', min: 0, max: 9999, step: 1, digits: 0, def: 1 },
   { key: 'detail', label: 'Детализация', type: 'number', min: 1, max: OCTAVES, step: 1, digits: 0, def: 1, ...form },
   { key: 'density', label: 'Плотность', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1, ...form },
@@ -119,7 +121,8 @@ const PARAMS: EffectParam[] = [
   { key: 'shadows', label: 'В тенях', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1, ...where },
   { key: 'lights', label: 'В светах', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1, ...where },
   ...VIGNETTE_PARAMS,
-  ...MOTION_PARAMS,
+  // Неподвижному движение рисунка не действует: строки скрыты, а скрытая скорость не копит фазу и не меняет подпись кэша
+  ...MOTION_PARAMS.map((p) => (p.key === 'mX' || p.key === 'mY' ? p : { ...p, when: (v: FxValues) => v.still < 0.5 && (p.when?.(v) ?? true) })),
 ]
 
 const PRESETS: EffectDef['presets'] = [
@@ -134,6 +137,9 @@ const PRESETS: EffectDef['presets'] = [
 /** Номер смены рисунка — по накопленной фазе скорости. Запас 1e-6 — чтобы кадр, стоящий ровно на смене, не остался в прошлой из-за округления деления. */
 const tick = (v: FxValues) => Math.floor(v.speedPhase + 1e-6)
 
+/** Неподвижный: рисунок первого кадра. Сдвиг остаётся — это место рисунка, а не движение; плывёт, дрожание и мерцание стоят */
+const frozen = (v: FxValues): FxValues => (v.still < 0.5 ? v : Object.assign({}, v, { speedPhase: 0, mDriftXPhase: 0, mDriftYPhase: 0, mJitter: 0, mFlicker: 0 }))
+
 export const noise: EffectDef = {
   type: 'noise',
   name: 'Шум',
@@ -141,9 +147,10 @@ export const noise: EffectDef = {
   canvas: { vignette: true },
   params: PARAMS,
   presets: PRESETS,
-  animated: (v) => v.amount > 0 && (v.speed > 0 || motionAnimated(v)),
-  render(ctx, input, v) {
-    if (v.amount <= 0) return input
+  animated: (v) => v.amount > 0 && v.still < 0.5 && (v.speed > 0 || motionAnimated(v)),
+  render(ctx, input, values) {
+    if (values.amount <= 0) return input
+    const v = frozen(values)
     const a = (v.angle * Math.PI) / 180
     const k = 2 ** (v.stretch * 3)
     // Смещение — в ячейки той же сетки, что в шейдере: поворот, вытягивание, размер
