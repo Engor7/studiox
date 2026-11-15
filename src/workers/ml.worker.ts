@@ -374,6 +374,7 @@ const cancelled = new Set<number>()
 const isCancelled = (job: Job) => cancelled.has(job.jobId)
 
 function sendMask(job: Job, subjectId: string, frame: number, layer: 'coarse' | 'fine', data: ArrayBuffer | null) {
+  if (isCancelled(job)) return
   post({ type: 'mask', jobId: job.jobId, subjectId, frame, layer, data }, data ? [data] : [])
 }
 
@@ -381,6 +382,7 @@ async function trackJob(job: Extract<Job, { type: 'track' }>) {
   const { subject: spec } = job
   const v = await needVideo(spec.assetId)
   const sam = await getTracker(job.tracker)
+  if (isCancelled(job)) return
   const mem = memFor(spec, job.tracker)
   const A = spec.anchor
   if (A < spec.start || A > spec.end) throw new Error('Опорный кадр вне отрезка объекта')
@@ -471,6 +473,7 @@ async function refineJob(job: Extract<Job, { type: 'refine' }>) {
   const { subject: spec } = job
   const v = await needVideo(spec.assetId)
   const mat = await getMatting(job.matting)
+  if (isCancelled(job)) return
   const mem = mems.get(spec.id)
   const frames = [...job.frames].sort((a, b) => a - b).filter((f) => mem?.coarse.has(f))
   post({ type: 'job-start', jobId: job.jobId, total: frames.length })
@@ -525,6 +528,7 @@ async function refineJob(job: Extract<Job, { type: 'refine' }>) {
 async function autoJob(job: Extract<Job, { type: 'auto' }>) {
   const v = await needVideo(job.subject.assetId)
   const mat = await getMatting(job.matting)
+  if (isCancelled(job)) return
   const frames = [...job.frames].sort((a, b) => a - b)
   post({ type: 'job-start', jobId: job.jobId, total: frames.length })
   const { maskW: gw, maskH: gh, width: W, height: H } = v.spec

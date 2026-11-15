@@ -60,6 +60,7 @@ interface JobInfo {
   anchor: number
   lastFwd: number | null
   lastBwd: number | null
+  started: number
 }
 const jobs = new Map<number, JobInfo>()
 /** Текущая задача объекта (одна на объект) */
@@ -191,6 +192,10 @@ function onMessage(msg: WorkerResponse) {
       if (!job || current.get(job.subjectId) !== job.id) return
       const subj = subjectById(job.subjectId)
       if (!subj || msg.frame < subj.start || msg.frame > subj.end) return
+      // При досчёте трекер восстанавливает память от опорного. Готовые кадры не заменяем.
+      if (job.kind === 'track' && (msg.frame >= job.anchor
+        ? job.fwdFrom === null || msg.frame < job.fwdFrom
+        : job.bwdFrom === null || msg.frame > job.bwdFrom)) return
       masks.set(msg.subjectId, msg.frame, msg.layer, msg.data as Packed)
       if (job.kind === 'track') {
         if (job.fwdFrom !== null && msg.frame >= job.anchor) job.lastFwd = msg.frame
@@ -218,7 +223,7 @@ function onMessage(msg: WorkerResponse) {
         return
       }
       patchRuntime(s.id, { phase: 'idle' })
-      if (job.kind === 'track' && s.detail) refineSubject(s.id)
+      if (job.kind === 'track' && s.detail && st().cut.clipId === s.clipId) refineSubject(s.id)
       break
     }
     case 'error': {
@@ -271,10 +276,11 @@ function cancelJob(subjectId: string) {
   patchRuntime(subjectId, { phase: 'idle' })
 }
 
-function startJob(job: Omit<JobInfo, 'id' | 'lastFwd' | 'lastBwd'>, req: (id: number) => WorkerRequest) {
+function startJob(job: Omit<JobInfo, 'id' | 'lastFwd' | 'lastBwd' | 'started'>, req: (id: number) => WorkerRequest) {
+  if (st().cut.clipId !== subjectById(job.subjectId)?.clipId) return
   cancelJob(job.subjectId)
   const id = ++jobSeq
-  jobs.set(id, { ...job, id, lastFwd: null, lastBwd: null })
+  jobs.set(id, { ...job, id, lastFwd: null, lastBwd: null, started: performance.now() })
   current.set(job.subjectId, id)
   patchRuntime(job.subjectId, { phase: 'queued', done: 0, total: 0, error: null })
   send(req(id))
@@ -476,10 +482,9 @@ export function updateSubject(id: string, p: Partial<Pick<Subject, 'name' | 'col
   scheduleFlush()
   if (s.kind !== 'tracked') return
   if (p.edge !== undefined && p.edge !== s.edge) {
+    cancelJob(id)
     masks.clearLayer(id, 'fine')
-    if (s.detail && current.get(id) === undefined) refineSubject(id)
   }
-  if (p.detail === true && !s.detail && current.get(id) === undefined) refineSubject(id)
   if (p.detail === false && runtimeOf(id).phase === 'refining') cancelJob(id)
 }
 
@@ -655,17 +660,10 @@ export function syncClipSubjects(clipId: string) {
   for (const s of st().subjects) if (s.clipId === clipId) setSubjectRange(s.id, a, b)
 }
 
-/** После правки слоя: досчитать новые кадры у объектов, которые уже считались. */
+/** После правки слоя обновляем только границы. Расчёт запускает кнопка окна. */
 export function commitClip(clipId: string) {
-  for (const s of st().subjects) if (s.clipId === clipId) commitRange(s.id)
-}
-
-/** Досчитать новые кадры, если объект уже считался. */
-function commitRange(id: string) {
-  const s = subjectById(id)
-  if (!s) return
-  if (s.kind === 'auto') return runAuto(id)
-  if (s.anchor >= 0 && masks.count(id, 'coarse') > 0) trackSubject(id)
+  stopClip(clipId)
+  syncClipSubjects(clipId)
 }
 
 function missing(id: string, from: number, to: number, layer: 'coarse' | 'fine') {
@@ -697,6 +695,10 @@ export function trackSubject(id: string) {
     const m = missing(id, s.start, s.anchor, 'coarse')
     if (m.length) bwd = m[m.length - 1]
   }
+  // Опорный кадр уже выбран; назад нужны кадры перед ним. Иначе после Стоп
+  // готовый опорный кадр ошибочно выглядит как новая правка вместо досчёта.
+  if (bwd === s.anchor) bwd--
+  if (bwd !== null && bwd < s.start) bwd = null
   if (fwd === null && bwd === null) {
     if (s.detail) refineSubject(id)
     return
@@ -761,6 +763,22 @@ export function recomputeSubject(id: string) {
 
 export function stopSubject(id: string) {
   cancelJob(id)
+  latestPredict.delete(id)
+}
+
+/** Остановить все объекты слоя, в том числе ожидающие в очереди воркера. */
+export function stopClip(clipId: string) {
+  for (const s of st().subjects) if (s.clipId === clipId) stopSubject(s.id)
+}
+
+export function trackClip(clipId: string) {
+  for (const s of st().subjects) if (s.clipId === clipId && s.enabled && (s.kind === 'auto' || s.anchor >= 0)) trackSubject(s.id)
+}
+
+export function remainingSeconds(id: string) {
+  const jobId = current.get(id), job = jobId === undefined ? undefined : jobs.get(jobId)
+  const rt = runtimeOf(id)
+  return job && rt.done > 0 ? Math.ceil((performance.now() - job.started) / 1000 / rt.done * Math.max(0, rt.total - rt.done)) : null
 }
 
 export function isBusy(id: string) {
@@ -822,7 +840,6 @@ export function restoreSubjects(snap: Subject[]) {
   useEditor.setState((x) => ({ subjects: snap, runtime: { ...x.runtime, ...runtime } }))
   for (const id of touched) {
     seedWorker(id)
-    commitRange(id)
   }
   scheduleFlush()
 }
@@ -849,15 +866,12 @@ export function pendingWork(): Record<string, SubjectWork> {
 
 /**
  * Запуск: объекты из сохранённого проекта, их маски уже в банке. Память трекера не сохраняется, правка соберёт её от опорного кадра.
- * Шедший расчёт продолжается в фоне. Всё остальное ждёт, как и до перезагрузки: загружать нейросети при запуске незачем.
+ * Прерванный расчёт ждёт явного нажатия «Досчитать» в окне.
  */
 export function reviveSubjects(list: Subject[], work: Record<string, SubjectWork>) {
   const runtime: Record<string, SubjectRuntime> = {}
   for (const s of list) runtime[s.id] = { ...IDLE_RUNTIME, dirtyFwd: work[s.id]?.fwd ?? null, dirtyBwd: work[s.id]?.bwd ?? null }
   useEditor.setState({ subjects: list, runtime })
-  for (const s of list) {
-    if (work[s.id]?.running && assetOf(s.assetId) && (s.kind === 'auto' || s.anchor >= 0)) trackSubject(s.id)
-  }
 }
 
 /** Объекты слоя для буфера обмена: метаданные + копии масок под служебными id. */

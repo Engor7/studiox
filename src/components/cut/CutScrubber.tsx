@@ -63,7 +63,7 @@ export function CutScrubber({ clip, asset }: { clip: VideoClip; asset: VideoAsse
         <button type="button" title="Кадр назад (←)" onClick={() => cutPlayer.step(-1)} className="flex h-7 w-7 items-center justify-center rounded-lg text-muted hover:bg-raised hover:text-fg">
           <StepBack size={14} />
         </button>
-        <button type="button" title="Пробел" onClick={() => cutPlayer.toggle()} className="flex h-7 w-7 items-center justify-center rounded-full bg-fg text-bg">
+        <button type="button" title="Воспроизвести / пауза" onClick={() => cutPlayer.toggle()} className="flex h-7 w-7 items-center justify-center rounded-full bg-fg text-bg">
           {playing ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" className="ml-0.5" />}
         </button>
         <button type="button" title="Кадр вперёд (→)" onClick={() => cutPlayer.step(1)} className="flex h-7 w-7 items-center justify-center rounded-lg text-muted hover:bg-raised hover:text-fg">

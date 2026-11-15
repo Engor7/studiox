@@ -1,10 +1,10 @@
 import { useEffect } from 'react'
 import { Layers, Scissors, X } from 'lucide-react'
-import { IDLE_RUNTIME, useEditor } from '../../store/editor'
-import { masks } from '../../lib/masks'
+import { useEditor } from '../../store/editor'
+import { cutBusy, cutCoverage } from '../../lib/cutStatus'
 import { applyCutout, closeCutout } from '../../lib/edit'
 import { cutPlayer } from '../../lib/cutPlayer'
-import { trackSubject } from '../../lib/engine'
+import { stopClip, trackClip } from '../../lib/engine'
 import { undoCut, useCutSelect, newCutObject } from '../../lib/cutSelect'
 import { canCut } from '../../lib/project'
 import { refreshModels } from '../../lib/modelStore'
@@ -34,7 +34,7 @@ export function CutModal() {
   const runtime = useEditor((s) => s.runtime)
   useEditor((s) => s.maskVersion)
 
-  // Установлены ли нужные нейросети — видно сразу при открытии, а не после первого клика
+  // Состояние локальных моделей обновляется при открытии окна.
   useEffect(() => {
     if (clipId) void refreshModels()
   }, [clipId])
@@ -56,27 +56,29 @@ export function CutModal() {
       if (e.metaKey || e.ctrlKey) return
       e.stopPropagation()
       if (e.code === 'Space') {
-        e.preventDefault()
-        cutPlayer.toggle()
+        e.preventDefault() // Пробел удерживается для перемещения кадра.
       } else if (e.code === 'ArrowLeft') {
         e.preventDefault()
         cutPlayer.step(e.shiftKey ? -10 : -1)
       } else if (e.code === 'ArrowRight') {
         e.preventDefault()
         cutPlayer.step(e.shiftKey ? 10 : 1)
-      } else if (e.code === 'Enter' && sid) {
+      } else if (e.code === 'Enter') {
         e.preventDefault()
-        trackSubject(sid)
+        if (s.subjects.some(sub => sub.clipId === clipId && cutBusy(s.runtime[sub.id]))) stopClip(clipId)
+        else trackClip(clipId)
       } else if (e.code === 'KeyN') {
         newCutObject(clipId, 'tracked')
       } else if (e.code === 'KeyB' || e.code === 'KeyV' || e.code === 'KeyP') {
+        if (e.code === 'KeyB') window.dispatchEvent(new Event('cut-brush-open'))
         s.setCut({ tool: e.code === 'KeyB' ? 'brush' : e.code === 'KeyP' ? 'pen' : 'add', editing: true })
       } else if (e.code === 'BracketLeft' || e.code === 'BracketRight') {
-        useCutSelect.setState(x => ({ brushSize: Math.max(1, Math.min(600, x.brushSize + (e.code === 'BracketRight' ? 5 : -5))) }))
+        useCutSelect.setState(x => ({ brushSize: Math.max(1, Math.min(600, x.brushSize + (e.code === 'BracketRight' ? 1 : -1) * (x.brushSize <= 10 ? 1 : x.brushSize <= 100 ? 5 : 10))) }))
       } else if (/^Digit[1-4]$/.test(e.code)) {
         s.setCut({ view: VIEWS[Number(e.code.slice(-1)) - 1].value })
       } else if (e.code === 'Escape') {
-        closeCutout()
+        if (s.subjects.some(sub => sub.clipId === clipId && cutBusy(s.runtime[sub.id]))) stopClip(clipId)
+        else closeCutout()
       }
     }
     window.addEventListener('keydown', onKey, true)
@@ -86,16 +88,13 @@ export function CutModal() {
   if (!clip || !asset || (asset.kind === 'missing' || asset.kind === 'audio')) return null
   const subjects = allSubjects.filter((s) => s.clipId === clip.id)
   const enabled = subjects.filter((s) => s.enabled)
-  const busy = subjects.some((s) => ['tracking', 'refining', 'queued'].includes((runtime[s.id] ?? IDLE_RUNTIME).phase))
-  const incomplete = enabled.some((s) => {
-    const layer = s.kind === 'auto' || s.detail ? 'fine' : 'coarse'
-    return masks.count(s.id, s.kind === 'tracked' ? 'coarse' : layer) < s.end - s.start + 1
-  })
+  const busy = subjects.some((s) => cutBusy(runtime[s.id]))
+  const coverage = cutCoverage(subjects)
   const pointed = enabled.some((s) => s.kind === 'auto' || s.anchor >= 0)
-  const canApply = pointed
+  const canApply = coverage.done > 0
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+    <div data-cut-modal className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
       <div className="flex h-full max-h-[980px] w-full max-w-[1680px] flex-col overflow-hidden rounded-2xl bg-bg shadow-2xl ring-1 ring-line">
         <div className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-panel px-4">
           <Scissors size={15} className="text-accent" />
@@ -122,23 +121,23 @@ export function CutModal() {
         </div>
 
         <div className="flex shrink-0 items-center gap-2 border-t border-line bg-panel px-4 py-3">
-          <p className="mr-auto text-[11.5px] text-dim">
+          <p data-cut-status className="mr-auto text-[11.5px] text-dim">
             {!pointed
               ? 'Кликни по человеку, предмету или животному на кадре — он подсветится.'
               : busy
-                ? 'Идёт расчёт — можно применять: вырез досчитается в фоне.'
-                : incomplete && clip.kind === 'video'
-                  ? 'Проверь выделение и нажми «Прогнать по всему слою» — или сразу «Применить»: досчитается в фоне.'
-                  : 'Проверь результат в режимах «Вырез» и «Маска», затем примени.'}
+                ? `Идёт расчёт · посчитано ${coverage.done} из ${coverage.total} кадров. Применение остановит расчёт.`
+                : coverage.done < coverage.total
+                  ? `Посчитано ${coverage.done} из ${coverage.total} кадров — на остальных объекта не будет`
+                  : 'Всё посчитано'}
           </p>
           <Button variant="ghost" onClick={closeCutout}>
             Отмена
           </Button>
           <Button disabled={!canApply} onClick={() => applyCutout('layer')} title="Оригинал остаётся снизу, вырез — новым слоем сверху. Удобно ставить текст между ними.">
-            <Layers size={14} /> Вырезать на новый слой
+            <Layers size={14} /> На новый слой
           </Button>
           <Button variant="primary" disabled={!canApply} onClick={() => applyCutout('apply')} title="У этого слоя останутся только выбранные объекты">
-            <Scissors size={14} /> Применить — убрать фон
+            <Scissors size={14} /> Убрать фон
           </Button>
         </div>
       </div>

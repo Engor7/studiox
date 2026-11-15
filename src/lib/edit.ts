@@ -2,7 +2,8 @@
 import { notify, useEditor } from '../store/editor'
 import { probeAudio, probeVideo } from './media'
 import { audible, canCut, clipDefaults, clipEnd, cloneClip, hasSound, hasSource, newCutout, newId, newImageClip, newVideoClip } from './project'
-import { commitClip, copySubjects, createSubject, moveSubjects, registerAsset, removeClipSubjects, removeSubject, syncClipSubjects, trackSubject } from './engine'
+import { commitClip, copySubjects, createSubject, moveSubjects, registerAsset, removeClipSubjects, removeSubject, stopClip, syncClipSubjects } from './engine'
+import { masks } from './masks'
 import { copyMedia } from './persist/autosave'
 import { playback } from './playback'
 import { isObject } from './props'
@@ -293,6 +294,7 @@ export function openCutout(clipId: string) {
 export function closeCutout() {
   const { clipId } = st().cut
   if (clipId) {
+    stopClip(clipId)
     const clip = st().clips.find((c): c is CutClip => c.id === clipId && canCut(c))
     const hasSubjects = st().subjects.some((s) => s.clipId === clipId)
     // Пустой неприменённый вырез не храним
@@ -310,6 +312,7 @@ export function applyCutout(mode: 'apply' | 'layer') {
   const { clipId } = st().cut
   const clip = st().clips.find((c): c is CutClip => c.id === clipId && canCut(c))
   if (!clip || !clip.cutout) return
+  stopClip(clip.id)
   let layerId = clip.id
   if (mode === 'apply') {
     st().updateClip(clip.id, { cutout: { ...clip.cutout, applied: true } })
@@ -321,15 +324,27 @@ export function applyCutout(mode: 'apply' | 'layer') {
       ...(clip.kind === 'video' ? { muted: true } : {}),
       cutout: { ...clip.cutout, applied: true },
     })
+    const asset = st().assets[clip.assetId]
+    if (layer.kind === 'video' && asset?.kind === 'video') {
+      const frames = st().subjects.filter(s => s.clipId === clip.id && s.enabled)
+        .flatMap(s => [...masks.frames(s.id, s.kind === 'auto' ? 'fine' : 'coarse')])
+      if (!frames.length) return
+      const first = Math.min(...frames), last = Math.max(...frames)
+      const srcIn = Math.max(layer.srcIn, asset.frameTimes[first])
+      const srcEnd = Math.min(layer.srcIn + layer.duration, asset.frameTimes[last + 1] ?? asset.duration)
+      layer.start += srcIn - layer.srcIn
+      layer.srcIn = srcIn
+      layer.duration = srcEnd - srcIn
+    }
     st().select(clip.id)
     st().addClip(layer)
     moveSubjects(clip.id, layer.id)
+    syncClipSubjects(layer.id)
     st().updateClip(clip.id, { cutout: null })
   }
   st().setCut({ clipId: null, subjectId: null, editing: false })
+  resetCutSelection()
   playback.syncClips()
-  // Что не досчитано — досчитается в фоне (уже посчитанное не трогается)
-  for (const s of st().subjects) if (s.clipId === layerId) trackSubject(s.id)
 }
 
 /** Вернуть фон слою. Объекты и маски остаются — вырез можно снова применить. */

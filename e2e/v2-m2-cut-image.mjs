@@ -27,6 +27,20 @@ const modelDone = async (fine = false) => {
   const error = await ev(() => window.__editor.getState().runtime[window.__m2sid]?.error)
   if (error) throw new Error(error)
 }
+// C4: применение останавливает расчёт. Сначала явно считаем края в открытом окне.
+const finishCut = async () => {
+  const needed = await ev(() => {
+    const s = window.__editor.getState()
+    return s.subjects.some(sub => sub.clipId === s.cut.clipId && sub.enabled && window.__masks.count(sub.id, sub.kind === 'auto' || sub.detail ? 'fine' : 'coarse') < sub.end - sub.start + 1)
+  })
+  if (!needed) return
+  const run = page.locator('[data-cut-run] button').last()
+  if ((await run.textContent()).trim() !== 'Стоп') await run.click()
+  await page.waitForFunction(() => {
+    const s = window.__editor.getState()
+    return s.subjects.filter(sub => sub.clipId === s.cut.clipId && sub.enabled).every(sub => s.runtime[sub.id]?.phase === 'idle' && window.__masks.count(sub.id, sub.kind === 'auto' || sub.detail ? 'fine' : 'coarse') === sub.end - sub.start + 1)
+  }, null, { timeout: 240000 })
+}
 const iou = () => ev(() => {
   const s = window.__editor.getState(),
     sub = s.subjects.find(x => x.id === window.__m2sid),
@@ -117,8 +131,9 @@ try {
     exact: true
   }).click()
   await shot('v2-m2-matte')
+  await finishCut()
   await page.getByRole('button', {
-    name: 'Применить — убрать фон',
+    name: 'Убрать фон',
     exact: true
   }).click()
   await modelDone(true)
@@ -167,7 +182,7 @@ try {
   }).click()
   ok(await ev(() => window.__masks.count(window.__editor.getState().cut.subjectId, 'fine') === 1), 'изменить вырез открывает готовую маску без расчёта')
   await page.getByRole('button', {
-    name: 'Вырезать на новый слой',
+    name: 'На новый слой',
     exact: true
   }).click()
   await wait()
@@ -350,7 +365,7 @@ try {
     return max
   })
   ok(exportMax === 0, 'эффект над вырезом: экспорт до кодирования равен превью до байта')
-  // Неприменённый объект должен пережить перезагрузку и продолжить уточнение после применения.
+  // Неприменённый объект должен пережить перезагрузку и уточнить края по кнопке до применения.
   await ev(top => {
     window.__edit.restoreBackground(top)
     window.__edit.openCutout(top)
@@ -366,8 +381,9 @@ try {
     window.__m2sid = window.__editor.getState().cut.subjectId
   }, top)
   ok(await ev(() => window.__masks.count(window.__m2sid, 'coarse') === 1), 'неприменённый вырез после перезагрузки виден без пересчёта')
+  await finishCut()
   await page.getByRole('button', {
-    name: 'Применить — убрать фон',
+    name: 'Убрать фон',
     exact: true
   }).click()
   await modelDone(true)
@@ -379,7 +395,7 @@ try {
     window.__engine.removeSubject(window.__editor.getState().cut.subjectId)
   }, top)
   await page.getByRole('button', {
-    name: 'Главный объект',
+    name: 'Авто',
     exact: true
   }).click()
   await ev(() => {
@@ -603,8 +619,9 @@ try {
     }
   })
   await modelDone()
+  await finishCut()
   await page.getByRole('button', {
-    name: 'Применить — убрать фон',
+    name: 'Убрать фон',
     exact: true
   }).click()
   await ev(() => window.__persist.flush())
@@ -619,7 +636,7 @@ try {
       sub = s.subjects[0],
       a = s.assets[sub.assetId]
     return a.height >= 4000 && window.__masks.has(sub.id, 0, 'fine')
-  }), 'фото ≥4000 px: уточнение продолжается после перезагрузки посреди расчёта')
+  }), 'фото ≥4000 px: рассчитанные по кнопке края сохраняются после применения и перезагрузки')
   await ev(portraitId => {
     window.__edit.openCutout(portraitId)
     window.__editor.getState().setCut({
@@ -684,8 +701,9 @@ try {
     }
   })
   await modelDone()
+  await finishCut()
   await page.getByRole('button', {
-    name: 'Применить — убрать фон',
+    name: 'Убрать фон',
     exact: true
   }).click()
   await modelDone(true)
@@ -715,8 +733,9 @@ try {
     }
   })
   await modelDone()
+  await finishCut()
   await page.getByRole('button', {
-    name: 'Применить — убрать фон',
+    name: 'Убрать фон',
     exact: true
   }).click()
   await page.waitForFunction(() => {
@@ -777,7 +796,7 @@ try {
   })
   await modelDone()
   await page.getByRole('button', {
-    name: 'Прогнать по всему слою',
+    name: 'Прогнать по видео',
     exact: true
   }).click()
   // Два последовательных задания: SAM, затем BEN2. На исходном c8a29da BEN2
@@ -800,8 +819,9 @@ try {
     ok(await ev(layer => window.__masks.count(window.__m2sid, layer) === 180, layer), `видеовырез: все 180 кадров ${layer}`)
   }
   ok(await ev(() => window.__masks.count(window.__m2sid, 'fine') === 180), 'видеовырез: все 180 кадров прошли SAM и BEN2')
+  await finishCut()
   await page.getByRole('button', {
-    name: 'Применить — убрать фон',
+    name: 'Убрать фон',
     exact: true
   }).click()
   await shot('v2-m2-video')

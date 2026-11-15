@@ -62,6 +62,7 @@ import { neighbors, trackCount, trackIndexOf } from '../lib/tracks'
 import { frameStart, toFrames } from '../lib/timecode'
 import { deleteClip, moveClipTime, settleClip, splitAt } from '../lib/cuts'
 import { commitClip, syncClipSubjects } from '../lib/engine'
+import { cutCoverage } from '../lib/cutStatus'
 import { TimecodeInput } from './ui/TimecodeInput'
 import { canFreezeFrame, deleteCutout, duplicateClip, openCutout, restoreBackground, toggleTool3d } from '../lib/edit'
 import { ContextMenu, freezeMenu, parentMenu } from './timeline/menus'
@@ -314,7 +315,9 @@ function MaterialFields({ clip }: { clip: Clip }) {
 
 function CutoutCard({ clip }: { clip: CutClip }) {
   const allSubjects = useEditor((s) => s.subjects)
+  useEditor(s => s.maskVersion)
   const subjects = allSubjects.filter((x) => x.clipId === clip.id)
+  const coverage = cutCoverage(subjects)
   const applied = !!clip.cutout?.applied
   const lost = useEditor((s) => s.assets[clip.assetId]?.kind === 'missing')
   if (lost) return null
@@ -337,6 +340,10 @@ function CutoutCard({ clip }: { clip: CutClip }) {
               <RotateCcw size={13} /> Вернуть фон
             </Button>
           </div>
+          {clip.kind === 'video' && coverage.done < coverage.total && <div data-cut-incomplete className="space-y-1 text-[11px] text-dim">
+            <p>Вырез посчитан на {coverage.done} из {coverage.total} кадров</p>
+            <button className="text-accent hover:underline" onClick={() => openCutout(clip.id)}>Досчитать</button>
+          </div>}
         </div>
       ) : (
         <div className="space-y-2">

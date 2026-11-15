@@ -57,6 +57,7 @@ const SUITE = [
   'v2-deep-glow',
   'v2-c2-cut-region',
   'v2-s1-subs-speech',
+  'v2-c4-cut-finish',
 ]
 
 const args = process.argv.slice(2)
