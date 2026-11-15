@@ -235,7 +235,7 @@ export function resetEffect(clipId: string, id: string) {
 }
 
 /** Значения, которые ставит готовый вид: всё, что названо хотя бы в одном виде эффекта. */
-function presetValues(c: Clip, e: Effect, index: number): Record<string, Prop> | null {
+export function presetValues(c: Clip, e: Effect, index: number): Record<string, Prop> | null {
   const presets = fxInfo(e.type)?.presets
   if (!presets?.[index]) return null
   const base = defaults(e.type, e.id, c)

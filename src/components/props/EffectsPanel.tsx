@@ -7,7 +7,7 @@ import { AUDIO_CATEGORIES } from '../../lib/audioFx/types'
 import { SoundLooksButton } from './SoundLooks'
 import { addSelectedEffect } from '../../lib/effectSelection'
 import { EqGraph } from './EqGraph'
-import { canBackdrop, fxPresetIndex, setFxEdit } from '../../lib/effects'
+import { canBackdrop, fxPresetIndex, presetValues, setFxEdit, setFxPreview } from '../../lib/effects'
 import { applySelectedFxPreset, moveSelectedEffect, removeSelectedEffect, resetSelectedEffect, setSelectedEffectEnabled, setSelectedFxTarget } from '../../lib/effectSelection'
 import { fxPath } from '../../lib/props'
 import { useEditor } from '../../store/editor'
@@ -35,6 +35,7 @@ function FxPresets({ clip, effect }: { clip: Clip; effect: Effect }) {
   const presets = fxInfo(effect.type)?.presets
   if (!presets) return null
   const current = fxPresetIndex(clip, effect)
+  if (presets.every((p) => p.id)) return <FxPresetGallery clip={clip} effect={effect} current={current} locked={locked} />
   return (
     <FieldRow label="Пресет">
         <Select data-fx-preset={effect.id} aria-label="Пресет" title="Готовый вид: ставит параметры разом, дальше их можно менять" value={current} disabled={locked} onChange={(e) => applySelectedFxPreset(clip.id, effect.id, Number(e.target.value))} className="w-[140px]">
@@ -42,6 +43,29 @@ function FxPresets({ clip, effect }: { clip: Clip; effect: Effect }) {
           {presets.map((p, i) => <option key={p.label} value={i}>{p.label}</option>)}
         </Select>
     </FieldRow>
+  )
+}
+
+/** Пресеты плитками с миниатюрой: наведение показывает вид на холсте, клик ставит его одним шагом */
+function FxPresetGallery({ clip, effect, current, locked }: { clip: Clip; effect: Effect; current: number; locked: boolean }) {
+  const presets = fxInfo(effect.type)!.presets!
+  useEffect(() => () => setFxPreview(null), [clip.id, effect.id])
+  const preview = (i: number) => {
+    if (locked) return
+    const values = presetValues(clip, effect, i)
+    if (values) setFxPreview({ clipId: clip.id, values: Object.fromEntries(Object.entries(values).map(([path, p]) => [path, p.v])) })
+  }
+  return (
+    <div data-fx-presets={effect.id} aria-label="Пресеты" className="ascii-presets mb-2 flex gap-1 overflow-x-auto pt-1 pb-1" onMouseLeave={() => setFxPreview(null)}>
+      {presets.map((p, i) => <button type="button" key={p.id} data-fx-preset-tile={p.id} aria-label={`Пресет: ${p.label}`} aria-pressed={current === i} disabled={locked}
+        title={`${p.label} · наведи для просмотра, нажми для применения`} onMouseDown={(e) => e.preventDefault()}
+        onMouseEnter={() => preview(i)} onMouseLeave={() => setFxPreview(null)} onFocus={() => preview(i)} onBlur={() => setFxPreview(null)}
+        onClick={() => { setFxPreview(null); applySelectedFxPreset(clip.id, effect.id, i) }}
+        className={cx('flex w-[76px] shrink-0 flex-col items-center gap-1 rounded-md p-1 transition-colors disabled:opacity-40', current === i ? 'bg-accent/15 text-fg ring-1 ring-accent/60 ring-inset' : 'text-muted hover:bg-hover hover:text-fg')}>
+        <img src={`/fx-presets/${effect.type}/${p.id}.webp`} width={56} height={56} alt="" draggable={false} className="h-14 w-14 rounded bg-bg object-cover" />
+        <span className="w-full truncate text-center text-[10px] leading-4">{p.label}</span>
+      </button>)}
+    </div>
   )
 }
 

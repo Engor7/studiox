@@ -22,6 +22,7 @@ const setFx = (id, fx, values) => ev(({ id, fx, values }) => {
 }, { id, fx, values })
 const presetValues = (index) => ev((index) => {
   const def = window.__fx.EFFECTS.find((e) => e.type === 'ripple'), values = {}
+  if (typeof index === 'string') index = def.presets.findIndex((p) => p.id === index)
   for (const p of def.params) if (def.presets.some((s) => p.key in s.values)) values[p.key] = def.presets[index].values[p.key] ?? p.def
   return values
 }, index)
@@ -103,6 +104,29 @@ section('Эффект в меню и карточка')
   ok(c.effects.length === 1 && c.effects[0].type === 'ripple', 'эффект добавился')
   const edges = await ev(({ id, fx }) => window.__editor.getState().clips.find((c) => c.id === id).props[`fx:ripple:${fx}.edges`]?.v, { id, fx: c.effects[0].id })
   ok(edges === 0, `у фото края по умолчанию ровные (${edges})`)
+  // Пресеты плитками с миниатюрами: у каждого своя картинка, клик ставит вид
+  const tiles = page.locator('[data-fx-preset-tile]')
+  const ids = await ev(() => window.__fx.EFFECTS.find((e) => e.type === 'ripple').presets.map((p) => p.id))
+  ok(await tiles.count() === ids.length && ids.length >= 12, `пресеты плитками: ${await tiles.count()} из ${ids.length}`)
+  const broken = await page.evaluate(async () => {
+    const imgs = [...document.querySelectorAll('[data-fx-preset-tile] img')]
+    await Promise.all(imgs.map((i) => i.decode().catch(() => {})))
+    return imgs.filter((i) => !i.naturalWidth).map((i) => i.src)
+  })
+  ok(broken.length === 0, `все миниатюры загрузились (${broken.join(', ') || 'без пропусков'})`)
+  await page.locator('[data-fx-preset-tile=shock]').hover()
+  await wait(200)
+  const preview = await ev(() => !!window.__editor.getState().fxPreview)
+  ok(preview, 'наведение на плитку — просмотр на холсте')
+  await shot('v2-ripple-gallery-hover')
+  await page.locator('[data-fx-preset-tile=shock]').click()
+  await wait(200)
+  ok(await page.locator('[data-fx-preset-tile=shock]').getAttribute('aria-pressed') === 'true', 'клик по плитке ставит «Ударную волну»')
+  await page.mouse.move(5, 5)
+  await wait(100)
+  ok(await ev(() => !window.__editor.getState().fxPreview), 'мышь ушла — просмотра нет')
+  await setFx(id, c.effects[0].id, await presetValues(0))
+  await wait(200)
   await shot('v2-ripple-inspector')
   // Точка исхода волны: кнопка «Править на холсте», клик по холсту ставит центр туда, где клик
   ok(await page.locator('[data-fx-place-button]').count() === 0, 'у ткани точки нет — и кнопки нет')
@@ -326,7 +350,7 @@ section('Превью против экспорта')
   await reset([1080, 1080])
   const id = await place(path.join(FIX, 'photo.jpg'))
   const f = await addFx(id)
-  await setFx(id, f, await presetValues(8))
+  await setFx(id, f, await presetValues('glow'))
   await ev(({ id, fx }) => {
     const S = window.__editor, c = S.getState().clips.find((c) => c.id === id), props = { ...c.props }
     props[`fx:ripple:${fx}.progress`] = { v: 0, keys: [{ id: 'pa', f: 0, v: 0.1, ease: { kind: 'linear' } }, { id: 'pb', f: 59, v: 0.9, ease: { kind: 'linear' } }] }
@@ -348,16 +372,16 @@ section('Пресеты глазами: фото и текст')
   await reset([1080, 1350])
   const id = await place(path.join(FIX, 'photo.jpg'))
   const f = await addFx(id)
-  const NAMES = ['fabric', 'silk', 'water', 'circles', 'one', 'two', 'splash', 'drop', 'glow', 'reveal']
-  for (let i = 0; i < NAMES.length; i++) {
-    await setFx(id, f, await presetValues(i))
-    await png(`v2-ripple-photo-${NAMES[i]}`, 20)
+  const NAMES = await ev(() => window.__fx.EFFECTS.find((e) => e.type === 'ripple').presets.map((p) => p.id))
+  for (const name of NAMES) {
+    await setFx(id, f, await presetValues(name))
+    await png(`v2-ripple-photo-${name}`, 20)
   }
   // Одна волна по ходу на фото во весь кадр: в центре мягкая вмятина, без острия
   await reset([1920, 1080])
   const wid = await place(path.join(FIX, 'photo.jpg'))
   const wf = await addFx(wid)
-  await setFx(wid, wf, await presetValues(4))
+  await setFx(wid, wf, await presetValues('one'))
   for (const p of [0.05, 0.12, 0.25, 0.45]) {
     await setFx(wid, wf, { progress: p })
     await png(`v2-ripple-one-${Math.round(p * 100)}`)
@@ -374,7 +398,7 @@ section('Пресеты глазами: фото и текст')
   ok(te === 1, `у текста края по умолчанию колышутся (${te})`)
   await setFx(tid, tf, { amount: 26, size: 300, light: 0.5 })
   await png('v2-ripple-text-fabric', 20)
-  await setFx(tid, tf, await presetValues(8))
+  await setFx(tid, tf, await presetValues('glow'))
   await png('v2-ripple-text-glow', 20)
 }
 

@@ -124,16 +124,20 @@ const PARAMS: EffectParam[] = [
 ]
 
 const PRESETS: EffectDef['presets'] = [
-  { label: 'Ткань', values: {} },
-  { label: 'Шёлк на ветру', values: { amount: 40, size: 520, folds: 1, speed: 0.35, light: 0.55, angle: 10 } },
-  { label: 'Вода', values: { amount: 10, size: 140, folds: 1, speed: 0.4, light: 0.15, chroma: 0.2, edges: 0 } },
-  { label: 'Круги на воде', values: { form: 1, amount: 12, size: 110, speed: 0.6, decay: 0.4, light: 0.3, edges: 0 } },
-  { label: 'Одна волна', values: { form: 2, amount: 40, size: 420, width: 0.9, rings: 1, depth: 0.5, progress: 0.35, decay: 0.4, light: 0.3, chroma: 0.12, edges: 0 } },
-  { label: 'Две волны', values: { form: 2, amount: 36, size: 360, width: 0.8, rings: 2, depth: 0.6, progress: 0.35, decay: 0.4, light: 0.3, chroma: 0.12, edges: 0 } },
-  { label: 'Всплеск', values: { form: 2, amount: 60, size: 280, width: 0.5, rings: 3, depth: 0.8, progress: 0.4, decay: 0.3, light: 0.3, chroma: 0.35, edges: 0 } },
-  { label: 'Капля', values: { form: 2, amount: 35, size: 120, width: 0.4, rings: 6, depth: 1.2, progress: 0.35, decay: 0.6, light: 0.4, chroma: 0.15, edges: 0 } },
-  { label: 'Сияние', values: { form: 2, amount: 45, size: 360, width: 0.6, rings: 2, depth: 0.5, progress: 0.4, decay: 0.2, light: 0.1, chroma: 0.5, glow: 0.7, rainbow: 1, edges: 0 } },
-  { label: 'Появление волной', values: { form: 2, amount: 50, size: 300, width: 0.6, rings: 2, depth: 0.6, progress: 0.5, decay: 0.5, light: 0.25, chroma: 0.3, glow: 0.25, reveal: 1 } },
+  { id: 'fabric', label: 'Ткань', values: {} },
+  { id: 'silk', label: 'Шёлк на ветру', values: { amount: 40, size: 520, folds: 1, speed: 0.35, light: 0.55, angle: 10 } },
+  { id: 'flag', label: 'Флаг', values: { amount: 55, size: 700, folds: 0.8, speed: 0.5, light: 0.75, angle: 0 } },
+  { id: 'water', label: 'Вода', values: { amount: 10, size: 140, folds: 1, speed: 0.4, light: 0.15, chroma: 0.2, edges: 0 } },
+  { id: 'mirage', label: 'Мираж', values: { amount: 7, size: 70, folds: 1, speed: 0.8, light: 0, chroma: 0.7, edges: 0 } },
+  { id: 'circles', label: 'Круги на воде', values: { form: 1, amount: 12, size: 110, speed: 0.6, decay: 0.4, light: 0.3, edges: 0 } },
+  { id: 'pulse', label: 'Пульс', values: { form: 1, amount: 22, size: 320, speed: 0.3, decay: 0.2, light: 0.2, chroma: 0.4, glow: 0.35, rainbow: 1, edges: 0 } },
+  { id: 'one', label: 'Одна волна', values: { form: 2, amount: 55, size: 420, width: 0.9, rings: 1, depth: 0.6, progress: 0.2, decay: 0.4, light: 0.45, chroma: 0.12, edges: 0 } },
+  { id: 'two', label: 'Две волны', values: { form: 2, amount: 50, size: 360, width: 0.8, rings: 2, depth: 0.6, progress: 0.22, decay: 0.4, light: 0.4, chroma: 0.12, edges: 0 } },
+  { id: 'splash', label: 'Всплеск', values: { form: 2, amount: 60, size: 280, width: 0.5, rings: 3, depth: 0.8, progress: 0.22, decay: 0.3, light: 0.3, chroma: 0.35, edges: 0 } },
+  { id: 'drop', label: 'Капля', values: { form: 2, amount: 35, size: 120, width: 0.4, rings: 6, depth: 1.2, progress: 0.2, decay: 0.6, light: 0.4, chroma: 0.15, edges: 0 } },
+  { id: 'shock', label: 'Ударная волна', values: { form: 2, amount: 70, size: 260, width: 0.35, rings: 1, depth: 1, progress: 0.2, decay: 0.5, light: 0.45, chroma: 0.3, glow: 0.3, glowColor: [1, 1, 1, 1], edges: 0 } },
+  { id: 'glow', label: 'Сияние', values: { form: 2, amount: 45, size: 360, width: 0.6, rings: 2, depth: 0.5, progress: 0.22, decay: 0.2, light: 0.1, chroma: 0.5, glow: 0.7, rainbow: 1, edges: 0 } },
+  { id: 'reveal', label: 'Появление волной', values: { form: 2, amount: 50, size: 300, width: 0.6, rings: 2, depth: 0.6, progress: 0.25, decay: 0.5, light: 0.25, chroma: 0.3, glow: 0.25, reveal: 1 } },
 ]
 
 /** Ничего не меняет: нет ни сдвига, ни света, ни сияния, а у всплеска без проявления волна ещё не началась или уже ушла */

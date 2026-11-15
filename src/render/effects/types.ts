@@ -153,8 +153,9 @@ export interface EffectDef {
   canvas?: { vignette?: boolean; center?: { x: string; y: string; r?: string; place?: true; unless?: [string, number] }; zones?: { width: string; axis: string; sides: string; unless?: [string, number] } }
   /** Значения по умолчанию, зависящие от слоя: поверх def у параметров */
   defaults?: (t: FxTarget) => Record<string, number>
-  /** Готовые виды, список сверху карточки. Первый — как у нового эффекта. Параметр, не названный в виде, берёт значение по умолчанию; параметры, которых нет ни в одном виде, не трогаются */
-  presets?: { label: string; values: Record<string, number | Color> }[]
+  /** Готовые виды, список сверху карточки. Первый — как у нового эффекта. Параметр, не названный в виде, берёт значение по умолчанию; параметры, которых нет ни в одном виде, не трогаются.
+   * С `id` у всех видов карточка показывает их плитками с миниатюрой `/fx-presets/<тип>/<id>.webp` (scripts/build-fx-thumbs.mjs) и просмотром на холсте при наведении */
+  presets?: { label: string; id?: string; values: Record<string, number | Color> }[]
   /** Запас вокруг слоя, единицы слоя: то, что эффект рисует за его краем. box — размер прямоугольника слоя в тех же единицах */
   pad?: (v: FxValues, box: { width: number; height: number }) => number
   /**

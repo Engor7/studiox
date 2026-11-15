@@ -19,7 +19,7 @@ export const audioFxDef = (type: string) => AUDIO_FX.find((d) => d.type === type
 export { isAudioFx }
 
 /** Описание любого эффекта, визуального или звукового: путь fx: у них общий, общие имя и параметры. */
-export function fxInfo(type: string): { name: string; params: EffectParam[]; audio: boolean; presets?: { label: string; values: Record<string, number | Color> }[] } | undefined {
+export function fxInfo(type: string): { name: string; params: EffectParam[]; audio: boolean; presets?: { label: string; id?: string; values: Record<string, number | Color> }[] } | undefined {
   const v = effectDef(type)
   if (v) return { name: v.name, params: v.params, audio: false, presets: v.presets }
   const a = audioFxDef(type)
