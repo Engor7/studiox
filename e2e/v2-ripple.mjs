@@ -125,6 +125,12 @@ section('Эффект в меню и карточка')
   ok(Math.hypot(at.x - target.x, at.y - target.y) <= 1.5, `клик по холсту ставит точку туда: маркер в ${at.x.toFixed(1)}, ${at.y.toFixed(1)}, клик ${target.x}, ${target.y}`)
   ok(cxy[0] < 0.5 && cxy[1] > 0.5, `центр левее и ниже середины: ${cxy.map((v) => v?.toFixed(3))}`)
   await shot('v2-ripple-place')
+  // «Пустить»: ключи хода от плейхеда — 0% сейчас, 100% через 3 с
+  await ev(() => window.__playback.seek(0))
+  await page.locator('[data-fx-launch]').click()
+  await wait(200)
+  const keys = await ev(({ id, fx }) => window.__editor.getState().clips.find((c) => c.id === id).props[`fx:ripple:${fx}.progress`].keys.map((k) => [k.f, k.v]), { id, fx: c.effects[0].id })
+  ok(keys.length === 2 && keys[0][0] === 0 && keys[0][1] === 0 && keys[1][0] === 90 && keys[1][1] === 1, `«Пустить» ставит ход 0% на плейхеде и 100% через 3 с: ${JSON.stringify(keys)}`)
   await page.keyboard.press('Escape')
 }
 
@@ -320,7 +326,7 @@ section('Превью против экспорта')
   await reset([1080, 1080])
   const id = await place(path.join(FIX, 'photo.jpg'))
   const f = await addFx(id)
-  await setFx(id, f, await presetValues(6))
+  await setFx(id, f, await presetValues(8))
   await ev(({ id, fx }) => {
     const S = window.__editor, c = S.getState().clips.find((c) => c.id === id), props = { ...c.props }
     props[`fx:ripple:${fx}.progress`] = { v: 0, keys: [{ id: 'pa', f: 0, v: 0.1, ease: { kind: 'linear' } }, { id: 'pb', f: 59, v: 0.9, ease: { kind: 'linear' } }] }
@@ -342,10 +348,19 @@ section('Пресеты глазами: фото и текст')
   await reset([1080, 1350])
   const id = await place(path.join(FIX, 'photo.jpg'))
   const f = await addFx(id)
-  const NAMES = ['fabric', 'silk', 'water', 'circles', 'splash', 'drop', 'glow', 'reveal']
+  const NAMES = ['fabric', 'silk', 'water', 'circles', 'one', 'two', 'splash', 'drop', 'glow', 'reveal']
   for (let i = 0; i < NAMES.length; i++) {
     await setFx(id, f, await presetValues(i))
     await png(`v2-ripple-photo-${NAMES[i]}`, 20)
+  }
+  // Одна волна по ходу на фото во весь кадр: в центре мягкая вмятина, без острия
+  await reset([1920, 1080])
+  const wid = await place(path.join(FIX, 'photo.jpg'))
+  const wf = await addFx(wid)
+  await setFx(wid, wf, await presetValues(4))
+  for (const p of [0.05, 0.12, 0.25, 0.45]) {
+    await setFx(wid, wf, { progress: p })
+    await png(`v2-ripple-one-${Math.round(p * 100)}`)
   }
   await reset([1080, 1080])
   const tid = await ev(() => {
@@ -359,7 +374,7 @@ section('Пресеты глазами: фото и текст')
   ok(te === 1, `у текста края по умолчанию колышутся (${te})`)
   await setFx(tid, tf, { amount: 26, size: 300, light: 0.5 })
   await png('v2-ripple-text-fabric', 20)
-  await setFx(tid, tf, await presetValues(6))
+  await setFx(tid, tf, await presetValues(8))
   await png('v2-ripple-text-glow', 20)
 }
 

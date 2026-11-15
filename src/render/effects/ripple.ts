@@ -128,6 +128,8 @@ const PRESETS: EffectDef['presets'] = [
   { label: 'Шёлк на ветру', values: { amount: 40, size: 520, folds: 1, speed: 0.35, light: 0.55, angle: 10 } },
   { label: 'Вода', values: { amount: 10, size: 140, folds: 1, speed: 0.4, light: 0.15, chroma: 0.2, edges: 0 } },
   { label: 'Круги на воде', values: { form: 1, amount: 12, size: 110, speed: 0.6, decay: 0.4, light: 0.3, edges: 0 } },
+  { label: 'Одна волна', values: { form: 2, amount: 40, size: 420, width: 0.9, rings: 1, depth: 0.5, progress: 0.35, decay: 0.4, light: 0.3, chroma: 0.12, edges: 0 } },
+  { label: 'Две волны', values: { form: 2, amount: 36, size: 360, width: 0.8, rings: 2, depth: 0.6, progress: 0.35, decay: 0.4, light: 0.3, chroma: 0.12, edges: 0 } },
   { label: 'Всплеск', values: { form: 2, amount: 60, size: 280, width: 0.5, rings: 3, depth: 0.8, progress: 0.4, decay: 0.3, light: 0.3, chroma: 0.35, edges: 0 } },
   { label: 'Капля', values: { form: 2, amount: 35, size: 120, width: 0.4, rings: 6, depth: 1.2, progress: 0.35, decay: 0.6, light: 0.4, chroma: 0.15, edges: 0 } },
   { label: 'Сияние', values: { form: 2, amount: 45, size: 360, width: 0.6, rings: 2, depth: 0.5, progress: 0.4, decay: 0.2, light: 0.1, chroma: 0.5, glow: 0.7, rainbow: 1, edges: 0 } },
