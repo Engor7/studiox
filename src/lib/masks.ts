@@ -167,6 +167,17 @@ class MaskBank {
     this.unions.clear()
   }
 
+  deleteFrame(id: string, frame: number) {
+    const t = this.tracks.get(id)
+    if (!t) return
+    for (const layer of ['coarse', 'fine'] as const) {
+      t[layer].delete(frame)
+      this.decoded.delete(`${id}|${layer}|${frame}`)
+    }
+    this.revision++
+    this.unions.clear()
+  }
+
   /** Отрезок объекта стал [start, end]: маски вне него убираются в запас, маски из запаса внутри — возвращаются. */
   fitRange(id: string, start: number, end: number) {
     const t = this.tracks.get(id)

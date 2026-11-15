@@ -473,6 +473,23 @@ export interface Keyframe {
   frame: number
   points: PromptPoint[]
   box: PromptBox | null
+  edits?: CutEdit[]
+  result?: CutResult
+}
+
+export type CutEdit =
+  | { kind: 'click'; point: PromptPoint; mode: 'replace' | 'add' | 'remove'; variant: number }
+  | { kind: 'brush'; points: { x: number; y: number }[]; size: number; softness: number; erase: boolean }
+  | { kind: 'variant'; index: number }
+  | { kind: 'box'; box: PromptBox }
+
+export interface CutResult {
+  /** Вероятности корректора; хранятся отдельно от непрозрачности предмета. */
+  confidence?: string
+  width: number
+  height: number
+  mask: string
+  logits: string
 }
 
 /**

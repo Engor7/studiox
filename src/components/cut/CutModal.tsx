@@ -4,7 +4,8 @@ import { IDLE_RUNTIME, useEditor } from '../../store/editor'
 import { masks } from '../../lib/masks'
 import { applyCutout, closeCutout } from '../../lib/edit'
 import { cutPlayer } from '../../lib/cutPlayer'
-import { trackSubject, undoPrompt } from '../../lib/engine'
+import { trackSubject } from '../../lib/engine'
+import { undoCut, useCutSelect, newCutObject } from '../../lib/cutSelect'
 import { canCut } from '../../lib/project'
 import { refreshModels } from '../../lib/modelStore'
 import type { CutClip, ViewMode } from '../../lib/types'
@@ -14,7 +15,7 @@ import { CutScrubber } from './CutScrubber'
 import { CutPanel } from './CutPanel'
 
 const VIEWS: { value: ViewMode; label: string; title: string }[] = [
-  { value: 'overlay', label: 'Подсветка', title: 'Фон подсвечен — видно, что вырезано (1)' },
+  { value: 'overlay', label: 'Подсветка', title: 'Выбранные объекты подсвечены своим цветом (1)' },
   { value: 'cutout', label: 'Вырез', title: 'Только объекты, фон прозрачный (2)' },
   { value: 'matte', label: 'Маска', title: 'Ч/б маска (3)' },
   { value: 'original', label: 'Оригинал', title: 'Исходник (4)' },
@@ -47,7 +48,7 @@ export function CutModal() {
       if ((e.metaKey || e.ctrlKey) && e.code === 'KeyZ') {
         if (sid) {
           e.preventDefault()
-          undoPrompt(sid, cutPlayer.frame())
+          undoCut(e.shiftKey)
         }
         return
       }
@@ -56,22 +57,25 @@ export function CutModal() {
       if (e.code === 'Space') {
         e.preventDefault()
         cutPlayer.toggle()
-      } else if (e.key === 'ArrowLeft') {
+      } else if (e.code === 'ArrowLeft') {
         e.preventDefault()
         cutPlayer.step(e.shiftKey ? -10 : -1)
-      } else if (e.key === 'ArrowRight') {
+      } else if (e.code === 'ArrowRight') {
         e.preventDefault()
         cutPlayer.step(e.shiftKey ? 10 : 1)
-      } else if (e.key === 'Enter' && sid) {
+      } else if (e.code === 'Enter' && sid) {
         e.preventDefault()
         trackSubject(sid)
-      } else if (s.cut.editing && (e.code === 'KeyQ' || e.code === 'KeyW' || e.code === 'KeyE')) {
-        s.setCut({ tool: e.code === 'KeyQ' ? 'add' : e.code === 'KeyW' ? 'remove' : 'box' })
-      } else if (e.key >= '1' && e.key <= '4') {
-        s.setCut({ view: VIEWS[Number(e.key) - 1].value })
-      } else if (e.key === 'Escape') {
-        if (s.cut.editing) s.setCut({ editing: false })
-        else closeCutout()
+      } else if (e.code === 'KeyN') {
+        newCutObject(clipId, 'tracked')
+      } else if (e.code === 'KeyB' || e.code === 'KeyV') {
+        s.setCut({ tool: e.code === 'KeyB' ? 'brush' : 'add', editing: true })
+      } else if (e.code === 'BracketLeft' || e.code === 'BracketRight') {
+        useCutSelect.setState(x => ({ brushSize: Math.max(1, Math.min(600, x.brushSize + (e.code === 'BracketRight' ? 5 : -5))) }))
+      } else if (/^Digit[1-4]$/.test(e.code)) {
+        s.setCut({ view: VIEWS[Number(e.code.slice(-1)) - 1].value })
+      } else if (e.code === 'Escape') {
+        closeCutout()
       }
     }
     window.addEventListener('keydown', onKey, true)

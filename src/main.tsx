@@ -75,7 +75,8 @@ function installDebug() {
     import('./lib/audioFx/transitions'),
     import('./lib/audioFx/character'),
     import('./lib/audioFx/looks'),
-  ]).then(([e, m, eng, p, ed, cp, th, cu, hi, au, wf, fs, tv, ke, an, pr, df, ex, gr, pj, tr, tk, te, ea, cv, gh, pa, sp, nv, fxl, mbl, fxr, sv, fo, fm, rl, hd, lk, tc, me, lm, bz, ach, afx, asp, lo, fsel, atr, ach2, alk]) => {
+    import('./lib/cutSelect'),
+  ]).then(([e, m, eng, p, ed, cp, th, cu, hi, au, wf, fs, tv, ke, an, pr, df, ex, gr, pj, tr, tk, te, ea, cv, gh, pa, sp, nv, fxl, mbl, fxr, sv, fo, fm, rl, hd, lk, tc, me, lm, bz, ach, afx, asp, lo, fsel, atr, ach2, alk, cs]) => {
     Object.assign(window, {
       __editor: e.useEditor,
       __masks: m.masks,
@@ -83,6 +84,7 @@ function installDebug() {
       __playback: p.playback,
       __edit: ed,
       __cut: cp.cutPlayer,
+      __cutSelect: cs,
       __thumbs: th.thumbs,
       __cuts: cu,
       __history: hi,

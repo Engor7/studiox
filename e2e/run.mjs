@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const LOGS = path.join(HERE, 'out', 'run')
-const SERVER = 'http://localhost:5174/'
+const SERVER = process.env.STUDIOX_E2E_URL ?? 'http://localhost:5174/'
 
 // Порядок прежнего скрипта e2e: в нём проверки шли все этапы. Новая проверка этапа — в конец.
 const SUITE = [
@@ -48,6 +48,9 @@ const SUITE = [
   'v2-06f-matte-outline',
   'v2-media-import',
   'v2-multi-trim',
+  'v2-c1-cut-select',
+  'v2-c1-quality',
+  'v2-c1-visible',
   'v2-w1-glass-edges',
   'v2-w2-warp',
   'v2-w3-warp-shapes',

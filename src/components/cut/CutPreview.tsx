@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
+import { paintCutBrush } from '../../lib/cutBrush'
 import { Renderer } from '../../gl/Renderer'
 import { useEditor } from '../../store/editor'
 import { masks } from '../../lib/masks'
 import { frameAt } from '../../lib/frames'
 import { cutContext, cutPlayer } from '../../lib/cutPlayer'
 import { thumbs } from '../../lib/thumbs'
-import { addPoint, addPoints, removePoint, setBox } from '../../lib/engine'
-import { DEFAULT_MATTE, type PromptBox, type PromptPoint, type Subject, type VideoAsset, type ImageAsset, type CutClip } from '../../lib/types'
+import { brushCut, clearCutHover, clickCut, cycleCutVariant, hoverCut, useCutSelect, removeCutEdit, showCutMarks, warmCutFrame } from '../../lib/cutSelect'
+import { DEFAULT_MATTE, type Subject, type VideoAsset, type ImageAsset, type CutClip } from '../../lib/types'
 
 function hexToRgb(hex: string): [number, number, number] {
   const n = parseInt(hex.replace('#', ''), 16)
@@ -16,21 +17,20 @@ function hexToRgb(hex: string): [number, number, number] {
 /** Рисует маску объекта цветом: заливка (в режиме выделения) и контур. */
 function paintMask(mask: Uint8Array, w: number, h: number, color: string, fill: boolean, out: ImageData) {
   const [r, g, b] = hexToRgb(color)
-  const d = out.data
+  const d = new Uint32Array(out.data.buffer)
+  const palette = Uint32Array.from({ length: 256 }, (_, a) => r | g << 8 | b << 16 | (fill ? Math.round(a * .45) : 0) << 24)
   for (let y = 0; y < h; y++) {
     const row = y * w
     for (let x = 0; x < w; x++) {
       const i = row + x
       const a = mask[i]
       const inside = a >= 128
+      const left = x ? mask[i - 1] >= 128 : false
+      const up = y ? mask[i - w] >= 128 : false
       const right = x + 1 < w ? mask[i + 1] >= 128 : inside
       const down = y + 1 < h ? mask[i + w] >= 128 : inside
-      const edge = inside !== right || inside !== down
-      const j = i * 4
-      d[j] = r
-      d[j + 1] = g
-      d[j + 2] = b
-      d[j + 3] = edge ? 255 : fill ? Math.round(a * 0.45) : 0
+      const edge = inside !== right || inside !== down || inside !== left || inside !== up
+      d[i] = edge ? inside ? 0xffffffff : 0xff141414 : palette[a]
     }
   }
 }
@@ -38,17 +38,25 @@ function paintMask(mask: Uint8Array, w: number, h: number, color: string, fill: 
 /** Превью исходника в окне выреза: режимы маски + подсказки нейросети кликами. */
 export function CutPreview({ clip, asset }: { clip: CutClip; asset: VideoAsset | ImageAsset }) {
   const cut = useEditor((s) => s.cut)
+  const frame = cutPlayer.frame()
+  const selection = useCutSelect()
   const allSubjects = useEditor((s) => s.subjects)
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const overlayRef = useRef<HTMLCanvasElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
+  const [zoom, setZoom] = useState(1)
   const [stage, setStage] = useState({ w: 0, h: 0 })
   const [gesture, setGesture] = useState<Gesture | null>(null)
   const [altDown, setAltDown] = useState(false)
+  const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null)
+  const liveRef = useRef<{ id: string; frame: number; pixels: Uint8Array; width: number; height: number } | null>(null)
+  const liveVersion = useRef(0)
   const gestureRef = useRef<Gesture | null>(null)
   const requestRef = useRef<() => void>(() => {})
   const sizeRef = useRef({ W: 1, H: 1 })
+
+  useEffect(() => { clearCutHover(); liveRef.current = null; gestureRef.current = null; setGesture(null); requestRef.current() }, [cut.tool, cut.subjectId, frame])
 
   useEffect(() => {
     const canvas = canvasRef.current!
@@ -60,7 +68,9 @@ export function CutPreview({ clip, asset }: { clip: CutClip; asset: VideoAsset |
     const ovMaskCtx = ovMask.getContext('2d')!
     let ovImage: ImageData | null = null
     let ovKey = ''
+    let sourceViewKey = ''
     let srcKey = 0
+    let viewGeneration = 0
     let hasFrame = asset.kind === 'image'
     let mediaTime = 0
     let raf = 0
@@ -75,49 +85,60 @@ export function CutPreview({ clip, asset }: { clip: CutClip; asset: VideoAsset |
       const s = useEditor.getState()
       const subjects = s.subjects.filter((x) => x.clipId === c.clip.id)
       const frame = c.asset.kind === 'video' ? Math.min(c.f1, Math.max(c.f0, frameAt(c.asset.frameTimes, mediaTime))) : 0
-      const getMask = (i: number) => masks.union(subjects, i)
+      const hover = useCutSelect.getState().preview
+      const active = hover?.id === s.cut.subjectId && hover?.frame === frame ? hover : null
+      const live = liveRef.current?.id === s.cut.subjectId && liveRef.current.frame === frame ? liveRef.current : null
+      const replacement = live ?? (active ? { pixels: active.variants[active.index].pixels, width: active.width, height: active.height } : null)
+      const getMask = (i: number) => {
+        if (!replacement) return masks.union(subjects, i)
+        const data = replacement.pixels.slice()
+        for (const sub of subjects) {
+          if (!sub.enabled || sub.id === s.cut.subjectId) continue
+          const other = masks.subjectMask(sub, i)
+          if (other) for (let j = 0; j < data.length; j++) data[j] = Math.max(data[j], other[j])
+        }
+        return { data, width: replacement.width, height: replacement.height }
+      }
       const { W, H } = sizeRef.current
-      renderer.render({
+      const original = s.cut.view === 'overlay' || s.cut.view === 'original'
+      const sourceView = `${srcKey}|${W}|${H}`
+      // Наведение меняет только отдельную подсветку; исходник уже нарисован.
+      if (!original || sourceViewKey !== sourceView) renderer.render({
         source: src,
         sourceKey: srcKey,
         sourceWidth: c.asset.width,
         sourceHeight: c.asset.height,
-        maskIndex: getMask(frame) ? frame : -1,
-        maskGeneration: masks.generation,
+        maskIndex: s.cut.view === 'overlay' || s.cut.view === 'original' ? -1 : getMask(frame) ? frame : -1,
+        maskGeneration: ++viewGeneration,
         getMask,
         matte: c.clip.cutout?.matte ?? DEFAULT_MATTE,
-        view: s.cut.view,
+        view: s.cut.view === 'overlay' ? 'original' : s.cut.view,
         checker: true,
         width: W,
         height: H,
       })
-      // Подсветка выбранного объекта
-      const subject = subjects.find((x) => x.id === s.cut.subjectId) ?? null
+      sourceViewKey = original ? sourceView : ''
+      // Цвет — только у объектов и только в «Подсветке»; диагностические виды ничем не закрыты.
       const dpr = Math.min(window.devicePixelRatio || 1, 2)
-      const ow = Math.round(overlay.clientWidth * dpr)
-      const oh = Math.round(overlay.clientHeight * dpr)
-      if (overlay.width !== ow || overlay.height !== oh) {
-        overlay.width = ow
-        overlay.height = oh
-        ovKey = ''
-      }
-      const mask = subject ? masks.subjectMask(subject, frame) : null
-      const dims = subject ? masks.dims(subject.id) : null
-      const key = subject && mask && dims ? `${subject.id}|${frame}|${masks.generation}|${subject.color}|${s.cut.editing}|${ow}` : 'none'
+      const ow = Math.round(overlay.clientWidth * dpr), oh = Math.round(overlay.clientHeight * dpr)
+      if (overlay.width !== ow || overlay.height !== oh) { overlay.width = ow; overlay.height = oh; ovKey = '' }
+      const key = `${frame}|${masks.generation}|${s.cut.view}|${s.cut.subjectId}|${ow}|${oh}|${useCutSelect.getState().painted}|${active?.index}|${liveVersion.current}|${subjects.map(x => `${x.id}:${x.enabled}:${x.color}`).join()}`
       if (key === ovKey) return
       ovKey = key
       ovCtx.clearRect(0, 0, ow, oh)
-      if (!subject || !mask || !dims) return
-      if (ovMask.width !== dims.w || ovMask.height !== dims.h) {
-        ovMask.width = dims.w
-        ovMask.height = dims.h
-        ovImage = null
+      if (s.cut.view === 'overlay') for (const sub of subjects) {
+        if (!sub.enabled) continue
+        const mask = sub.id === s.cut.subjectId && replacement ? replacement.pixels : masks.subjectMask(sub, frame)
+        const dims = sub.id === s.cut.subjectId && replacement ? { w: replacement.width, h: replacement.height } : masks.dims(sub.id)
+        if (!mask || !dims) continue
+        if (ovMask.width !== dims.w || ovMask.height !== dims.h) { ovMask.width = dims.w; ovMask.height = dims.h; ovImage = null }
+        ovImage ??= new ImageData(dims.w, dims.h)
+        paintMask(mask, dims.w, dims.h, sub.color, true, ovImage)
+        ovMaskCtx.putImageData(ovImage, 0, 0)
+        ovCtx.imageSmoothingEnabled = true
+        ovCtx.drawImage(ovMask, 0, 0, ow, oh)
       }
-      ovImage ??= new ImageData(dims.w, dims.h)
-      paintMask(mask, dims.w, dims.h, subject.color, s.cut.editing, ovImage)
-      ovMaskCtx.putImageData(ovImage, 0, 0)
-      ovCtx.imageSmoothingEnabled = true
-      ovCtx.drawImage(ovMask, 0, 0, ow, oh)
+      overlay.dataset.painted = String(performance.now())
     }
     const request = () => {
       if (!raf) raf = requestAnimationFrame(() => render(null))
@@ -184,6 +205,12 @@ export function CutPreview({ clip, asset }: { clip: CutClip; asset: VideoAsset |
     }
     v?.addEventListener('loadeddata', onLoaded)
     v?.addEventListener('seeked', onSeeked)
+    const offSelection = useCutSelect.subscribe((next, previous) => {
+      if (next.preview !== previous.preview) {
+        cancelAnimationFrame(raf)
+        render(null)
+      }
+    })
     const unsub = useEditor.subscribe((s, prev) => {
       if (s.maskVersion !== prev.maskVersion || s.subjects !== prev.subjects || s.clips !== prev.clips || s.cut.view !== prev.cut.view || s.cut.subjectId !== prev.cut.subjectId || s.cut.editing !== prev.cut.editing) request()
     })
@@ -197,6 +224,7 @@ export function CutPreview({ clip, asset }: { clip: CutClip; asset: VideoAsset |
       v?.removeEventListener('loadeddata', onLoaded)
       v?.removeEventListener('seeked', onSeeked)
       unsub()
+      offSelection()
       offThumbs()
       cutPlayer.onSeek = null
       cutPlayer.attach(null)
@@ -230,114 +258,91 @@ export function CutPreview({ clip, asset }: { clip: CutClip; asset: VideoAsset |
   }, [stage.w, stage.h, asset.width, asset.height])
 
   useEffect(() => {
-    const on = (e: KeyboardEvent) => setAltDown(e.altKey)
+    const on = (e: KeyboardEvent) => {
+      setAltDown(e.altKey)
+      if (e.type === 'keyup' && /^(Alt|Shift)(Left|Right)$/.test(e.code) && !e.altKey && !e.shiftKey && useCutSelect.getState().preview?.mode !== 'replace') clearCutHover()
+    }
     const off = () => setAltDown(false)
-    window.addEventListener('keydown', on)
-    window.addEventListener('keyup', on)
+    window.addEventListener('keydown', on, true)
+    window.addEventListener('keyup', on, true)
     window.addEventListener('blur', off)
     return () => {
-      window.removeEventListener('keydown', on)
-      window.removeEventListener('keyup', on)
+      window.removeEventListener('keydown', on, true)
+      window.removeEventListener('keyup', on, true)
       window.removeEventListener('blur', off)
     }
   }, [])
 
+  useEffect(() => {
+    const el = wrapRef.current!
+    const wheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault()
+        setZoom(z => Math.min(4, Math.max(1, z * Math.exp(-e.deltaY * .002))))
+      } else if (useEditor.getState().cut.editing) {
+        e.preventDefault()
+        cycleCutVariant(e.deltaY > 0 ? 1 : -1)
+      }
+    }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
+  }, [])
+
   const subjects = allSubjects.filter((x) => x.clipId === clip.id)
   const subject: Subject | null = subjects.find((x) => x.id === cut.subjectId) ?? null
-  const frame = cutPlayer.frame()
   const promptMode = cut.editing && subject?.kind === 'tracked'
-  const keyframe = promptMode ? subject!.keyframes.find((k) => k.frame === frame) : undefined
-  const tool = cut.tool
-
+  useEffect(() => { if (promptMode) warmCutFrame(asset.id, frame) }, [asset.id, frame, promptMode])
+  const keyframe = subject?.keyframes.find(k => k.frame === frame)
   const norm = (e: RPointerEvent) => {
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    return {
-      nx: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
-      ny: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)),
-    }
+    const r = e.currentTarget.getBoundingClientRect()
+    return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }
   }
   const begin = (g: Gesture | null) => {
     gestureRef.current = g
     setGesture(g)
+    const dims = subject && masks.dims(subject.id)
+    liveRef.current = g?.brush && g.base && dims && subject ? { id: subject.id, frame, width: dims.w, height: dims.h, pixels: paintCutBrush(g.base, dims.w, dims.h, asset.width, asset.height, g.path, selection.brushSize, selection.softness, g.erase) } : null
+    liveVersion.current++
+    requestRef.current()
   }
-
+  const mode = (alt: boolean, shift: boolean) => alt ? 'remove' as const : shift ? 'add' as const : 'replace' as const
   const onPointerDown = (e: RPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || !promptMode) return
-    const { nx, ny } = norm(e)
     cutPlayer.pause()
-    const effective = e.altKey ? (tool === 'remove' ? 'add' : tool === 'add' ? 'remove' : tool) : tool
-    begin({ sx: nx, sy: ny, label: effective === 'remove' ? 0 : 1, box: effective === 'box', path: [{ x: nx, y: ny }], moved: false })
+    const p = norm(e)
+    if (cut.tool === 'brush') clearCutHover()
+    const dims = subject && masks.dims(subject.id)
+    begin({ base: subject && dims ? masks.subjectMask(subject, frame)?.slice() ?? new Uint8Array(dims.w * dims.h) : undefined, path: [p], moved: false, erase: e.altKey, brush: cut.tool === 'brush', mode: mode(e.altKey, e.shiftKey) })
     e.currentTarget.setPointerCapture(e.pointerId)
   }
-
   const onPointerMove = (e: RPointerEvent<HTMLDivElement>) => {
-    const g = gestureRef.current
-    if (!g) return
-    const { nx, ny } = norm(e)
-    const dist = Math.hypot((nx - g.sx) * stage.w, (ny - g.sy) * stage.h)
-    const last = g.path[g.path.length - 1]
-    const step = Math.hypot((nx - last.x) * stage.w, (ny - last.y) * stage.h)
-    const next: Gesture = { ...g, moved: g.moved || dist > 6 }
-    if (!g.box && step > Math.max(14, Math.min(stage.w, stage.h) * 0.04)) next.path = [...g.path, { x: nx, y: ny }]
-    if (g.box) next.path = [g.path[0], { x: nx, y: ny }]
-    begin(next)
+    if (e.metaKey || e.ctrlKey) return
+    const p = norm(e), g = gestureRef.current
+    if (cut.tool === 'brush') setPointer(p)
+    if (!g) {
+      if (promptMode && subject && cut.tool !== 'brush') hoverCut(subject.id, frame, p.x, p.y, mode(e.altKey, e.shiftKey))
+      return
+    }
+    const first = g.path[0], last = g.path[g.path.length - 1]
+    const moved = g.moved || Math.hypot((p.x - first.x) * stage.w, (p.y - first.y) * stage.h) > 4
+    if (Math.hypot((p.x - last.x) * stage.w, (p.y - last.y) * stage.h) >= 1) begin({ ...g, moved, path: [...g.path, p] })
   }
-
   const onPointerUp = (e: RPointerEvent<HTMLDivElement>) => {
-    const g = gestureRef.current
+    const g = gestureRef.current, p = norm(e)
     begin(null)
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
     if (!g || !subject) return
-    const { nx, ny } = norm(e)
-    if (g.box) {
-      if (!g.moved) return
-      const box: PromptBox = { x0: Math.min(g.sx, nx), y0: Math.min(g.sy, ny), x1: Math.max(g.sx, nx), y1: Math.max(g.sy, ny) }
-      if ((box.x1 - box.x0) * stage.w < 8 || (box.y1 - box.y0) * stage.h < 8) return
-      setBox(subject.id, frame, box)
-      return
-    }
-    if (!g.moved) {
-      const pts = keyframe?.points ?? []
-      const hit = pts.findIndex((p) => Math.hypot((p.x - nx) * stage.w, (p.y - ny) * stage.h) < 10)
-      if (hit >= 0) removePoint(subject.id, frame, hit)
-      else addPoint(subject.id, frame, { x: nx, y: ny, label: g.label })
-      return
-    }
-    const path = [...g.path]
-    const lastP = path[path.length - 1]
-    if (Math.hypot((nx - lastP.x) * stage.w, (ny - lastP.y) * stage.h) > 6) path.push({ x: nx, y: ny })
-    const pts: PromptPoint[] = path.slice(0, 24).map((p) => ({ x: p.x, y: p.y, label: g.label }))
-    addPoints(subject.id, frame, pts)
+    if (g.brush) brushCut(subject.id, frame, [...g.path, p], selection.brushSize, selection.softness, g.erase)
+    else if (!g.moved) void clickCut(subject.id, frame, p.x, p.y, g.mode)
   }
-
-  const effectiveTool = altDown && tool !== 'box' ? (tool === 'add' ? 'remove' : 'add') : tool
-  const cursor = promptMode
-    ? effectiveTool === 'box'
-      ? 'crosshair'
-      : effectiveTool === 'remove'
-        ? 'url("data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22><circle cx=%2212%22 cy=%2212%22 r=%229%22 fill=%22%23ff4d6d%22 stroke=%22white%22 stroke-width=%222%22/><rect x=%227%22 y=%2211%22 width=%2210%22 height=%222%22 fill=%22white%22/></svg>") 12 12, crosshair'
-        : 'url("data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22><circle cx=%2212%22 cy=%2212%22 r=%229%22 fill=%22%233ddc97%22 stroke=%22white%22 stroke-width=%222%22/><rect x=%227%22 y=%2211%22 width=%2210%22 height=%222%22 fill=%22white%22/><rect x=%2211%22 y=%227%22 width=%222%22 height=%2210%22 fill=%22white%22/></svg>") 12 12, crosshair'
-    : 'default'
-
-  const drawBox = (b: PromptBox, dashed: boolean, color: string) => (
-    <rect
-      x={Math.min(b.x0, b.x1) * stage.w}
-      y={Math.min(b.y0, b.y1) * stage.h}
-      width={Math.abs(b.x1 - b.x0) * stage.w}
-      height={Math.abs(b.y1 - b.y0) * stage.h}
-      fill="none"
-      stroke={color}
-      strokeWidth={2}
-      strokeDasharray={dashed ? '6 4' : undefined}
-      rx={3}
-    />
-  )
+  const cursor = promptMode ? cut.tool === 'brush' ? 'none' : altDown ? 'cell' : 'crosshair' : 'default'
 
   return (
-    <div ref={wrapRef} className="relative flex min-h-0 flex-1 items-center justify-center">
-      <div className="relative overflow-hidden rounded-lg bg-black ring-1 ring-line" style={{ width: stage.w, height: stage.h }}>
+    <div ref={wrapRef} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+      <div className="relative overflow-hidden rounded-lg bg-black ring-1 ring-line" style={{ width: stage.w, height: stage.h, transform: `scale(${zoom})` }}>
         {asset.kind === 'video' && <video ref={videoRef} src={asset.url} className="absolute inset-0 h-full w-full opacity-0" playsInline muted preload="auto" />}
         <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
-        <canvas ref={overlayRef} className="pointer-events-none absolute inset-0 h-full w-full" />
+        <canvas data-cut-overlay ref={overlayRef} className="pointer-events-none absolute inset-0 h-full w-full" />
         <div
           className="absolute inset-0 touch-none select-none"
           data-cut-preview
@@ -346,32 +351,26 @@ export function CutPreview({ clip, asset }: { clip: CutClip; asset: VideoAsset |
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={() => begin(null)}
+          onPointerLeave={() => { setPointer(null); if (!gestureRef.current) clearCutHover() }}
         >
-          {promptMode && (
-            <svg className="pointer-events-none absolute inset-0" width={stage.w} height={stage.h}>
-              {keyframe?.box && drawBox(keyframe.box, false, subject!.color)}
-              {gesture?.box && gesture.moved &&
-                drawBox({ x0: gesture.sx, y0: gesture.sy, x1: gesture.path[1]?.x ?? gesture.sx, y1: gesture.path[1]?.y ?? gesture.sy }, true, '#fff')}
-              {gesture && !gesture.box && gesture.moved && (
-                <polyline
-                  points={gesture.path.map((p) => `${p.x * stage.w},${p.y * stage.h}`).join(' ')}
-                  fill="none"
-                  stroke={gesture.label ? '#3ddc97' : '#ff4d6d'}
-                  strokeWidth={10}
-                  strokeOpacity={0.55}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              )}
-              {keyframe?.points.map((p, i) => (
-                <g key={i} transform={`translate(${p.x * stage.w} ${p.y * stage.h})`}>
-                  <circle r={7.5} fill={p.label ? '#3ddc97' : '#ff4d6d'} stroke="#fff" strokeWidth={2} />
-                  <rect x={-3.5} y={-1} width={7} height={2} fill="#fff" />
-                  {p.label === 1 && <rect x={-1} y={-3.5} width={2} height={7} fill="#fff" />}
-                </g>
-              ))}
+          {promptMode && cut.tool === 'brush' && pointer && (
+            <svg data-cut-brush data-erase={gesture?.erase ?? altDown} className="pointer-events-none absolute inset-0" width={stage.w} height={stage.h} style={{ overflow: 'visible' }}>
+              <g transform={`translate(${pointer.x * stage.w},${pointer.y * stage.h})`} fill="none" strokeWidth={1 / zoom}>
+                <circle data-cut-brush-outer r={selection.brushSize / asset.width * stage.w / 2} stroke="#111" strokeWidth={3 / zoom} />
+                <circle r={selection.brushSize / asset.width * stage.w / 2} stroke="white" />
+                {selection.softness > 0 && <circle data-cut-brush-inner r={selection.brushSize / asset.width * stage.w / 2 * (1 - selection.softness)} stroke="white" strokeDasharray={`${2 / zoom} ${2 / zoom}`} />}
+                <path d={`M ${-3 / zoom} 0 H ${3 / zoom}${(gesture?.erase ?? altDown) ? '' : ` M 0 ${-3 / zoom} V ${3 / zoom}`}`} stroke="black" strokeWidth={3 / zoom} />
+                <path d={`M ${-3 / zoom} 0 H ${3 / zoom}${(gesture?.erase ?? altDown) ? '' : ` M 0 ${-3 / zoom} V ${3 / zoom}`}`} stroke="white" />
+              </g>
             </svg>
           )}
+          {selection.marks === subject?.id && keyframe?.edits?.map((edit, i) => {
+            const point = edit.kind === 'click' ? edit.point : edit.kind === 'brush' ? edit.points[0] : edit.kind === 'box' ? { x: (edit.box.x0 + edit.box.x1) / 2, y: (edit.box.y0 + edit.box.y1) / 2 } : null
+            return point && <button type="button" title={edit.kind === 'brush' ? 'Удалить мазок' : 'Удалить эту правку'} data-cut-edit={i} data-cut-edit-kind={edit.kind} key={i} onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); void removeCutEdit(subject!.id, frame, i) }} onPointerEnter={() => showCutMarks(subject!.id)} onPointerLeave={() => showCutMarks(null)} className="absolute h-2.5 w-2.5 rounded-full border border-white bg-black/50 hover:bg-accent" style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%`, transform: 'translate(-50%,-50%)' }} />
+          })}
+          {selection.busy && <span data-cut-busy className="pointer-events-none absolute bottom-3 left-3 rounded-md bg-black/70 px-2 py-1 text-[11px] text-white">Подготовка выделения…</span>}
+          {selection.preview && selection.preview.variants.length > 1 && <span data-cut-variant className="pointer-events-none absolute bottom-3 right-3 rounded-md bg-black/70 px-2 py-1 text-[11px] text-white">{selection.preview.index + 1} / {selection.preview.variants.length} · Колёсико — крупнее или мельче</span>}
+
         </div>
       </div>
     </div>
@@ -379,10 +378,10 @@ export function CutPreview({ clip, asset }: { clip: CutClip; asset: VideoAsset |
 }
 
 interface Gesture {
-  sx: number
-  sy: number
-  label: 0 | 1
-  box: boolean
+  base?: Uint8Array
   path: { x: number; y: number }[]
   moved: boolean
+  erase: boolean
+  brush: boolean
+  mode: 'replace' | 'add' | 'remove'
 }

@@ -20,7 +20,7 @@ const modelDone = async (fine = false) => {
   await page.waitForFunction(fine => {
     const s = window.__editor.getState(),
       sub = s.subjects.find(x => x.id === window.__m2sid)
-    return sub && ((fine ? window.__masks.has(sub.id, 0, 'fine') && s.runtime[sub.id]?.phase === 'idle' : s.lastPredict?.subjectId === sub.id) || s.runtime[sub.id]?.phase === 'error')
+    return sub && ((fine ? window.__masks.has(sub.id, 0, 'fine') && s.runtime[sub.id]?.phase === 'idle' : s.lastPredict?.subjectId === sub.id || !!sub.keyframes.find(k => k.frame === 0)?.result) || s.runtime[sub.id]?.phase === 'error')
   }, fine, {
     timeout: 240000
   })
@@ -379,7 +379,7 @@ try {
     window.__engine.removeSubject(window.__editor.getState().cut.subjectId)
   }, top)
   await page.getByRole('button', {
-    name: 'Авто: главный объект',
+    name: 'Главный объект',
     exact: true
   }).click()
   await ev(() => {

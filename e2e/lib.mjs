@@ -45,7 +45,7 @@ export function finish() {
 }
 
 /** Открыть приложение в новом профиле. */
-export async function open({ viewport = { width: 1512, height: 945 }, dsf = 2, url = 'http://localhost:5174/' } = {}) {
+export async function open({ viewport = { width: 1512, height: 945 }, dsf = 2, url = process.env.STUDIOX_E2E_URL ?? 'http://localhost:5174/' } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'studiox-e2e-'))
   const ctx = await chromium.launchPersistentContext(dir, {
     viewport,

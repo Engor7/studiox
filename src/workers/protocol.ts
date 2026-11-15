@@ -1,7 +1,16 @@
 import type { ModelId } from '../lib/models'
 import type { ModelPack } from '../lib/modelFiles'
 import type { TrackerId } from '../lib/trackers'
-import type { Keyframe, SubjectKind } from '../lib/types'
+import type { Keyframe, MaskPixels, SubjectKind, PromptPoint, PromptBox } from '../lib/types'
+
+export interface SelectionMask {
+  pixels: Uint8Array
+  logits: Float32Array
+  score: number
+  area: number
+  confidence?: Uint8Array
+  primary?: boolean
+}
 
 /** То, что воркеру нужно знать об объекте. */
 export interface SubjectSpec {
@@ -32,6 +41,8 @@ export type WorkerRequest =
   | { type: 'open'; video: VideoSpec }
   | { type: 'close'; assetId: string }
   | { type: 'warmup'; tracker: TrackerId }
+  | { type: 'select'; reqId: number; assetId: string; frame: number; point: PromptPoint | null; prior: Float32Array | null; context: PromptPoint[]; box?: PromptBox }
+  | { type: 'correct'; reqId: number; assetId: string; frame: number; previous: MaskPixels; points: PromptPoint[] }
   /** Маска на одном кадре по подсказкам ключевого кадра — мгновенный предпросмотр. */
   | { type: 'predict'; reqId: number; tracker: TrackerId; subject: SubjectSpec; frame: number }
   /** Отслеживание: вперёд от fwdFrom до конца отрезка и назад от bwdFrom до начала. */
@@ -49,6 +60,7 @@ export type WorkerRequest =
   | { type: 'seed'; subjectId: string; tracker: TrackerId; anchor: number; frames: number[]; data: (ArrayBuffer | null)[] }
 
 export type WorkerResponse =
+  | { type: 'selected'; reqId: number; masks: SelectionMask[]; width: number; height: number; ms: number }
   | { type: 'model-progress'; kind: ModelKind; name: string; loaded: number; total: number }
   | { type: 'model-ready'; kind: ModelKind; name: string; device: string }
   | {

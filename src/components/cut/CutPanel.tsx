@@ -1,17 +1,15 @@
 import { useState, type ReactNode } from 'react'
 import {
-  Crosshair,
   Eye,
   EyeOff,
   Loader2,
   MousePointerClick,
-  Minus,
+  Brush,
   Play,
   Plus,
   RotateCcw,
   Settings2,
   Square,
-  SquareDashed,
   Trash2,
   Undo2,
   Wand2,
@@ -23,19 +21,16 @@ import { MODELS, MODEL_ORDER, type ModelId } from '../../lib/models'
 import { TRACKERS, TRACKER_ORDER } from '../../lib/trackers'
 import { packMB, type ModelPack } from '../../lib/modelFiles'
 import { useModelFiles } from '../../lib/modelStore'
+import { undoCut, clearCutFrame, useCutSelect, showCutMarks, newCutObject, deleteCutObject } from '../../lib/cutSelect'
 import { masks } from '../../lib/masks'
 import { cutPlayer } from '../../lib/cutPlayer'
 import {
-  clearKeyframe,
-  createSubject,
   recomputeSubject,
   refineSubject,
-  removeSubject,
   setMatting,
   setTracker,
   stopSubject,
   trackSubject,
-  undoPrompt,
   updateSubject,
 } from '../../lib/engine'
 import type { Subject, SubjectRuntime, CutClip } from '../../lib/types'
@@ -72,18 +67,18 @@ export function CutPanel({ clip }: { clip: CutClip }) {
   return (
     <>
       <Section title="Что вырезаем" icon={<MousePointerClick size={14} />}>
-        <ModelInstall packs={[TRACKERS[tracker].pack, MODELS[matting].pack]} />
+        <ModelInstall packs={['sam2.1-select', 'cut-objects', 'cut-refine', TRACKERS[tracker].pack, MODELS[matting].pack]} />
         {subjects.length === 0 ? (
           <div className="space-y-2 rounded-xl border border-dashed border-line-strong p-3 text-[12px] text-muted">
             <p>
               Нажми «Объект» и кликни по человеку, предмету или животному на кадре. Можно несколько объектов — например, ещё и
               человека на заднем плане.
             </p>
-            <Button variant="primary" className="w-full" onClick={() => createSubject(clip.id, 'tracked')}>
+            <Button variant="primary" className="w-full" onClick={() => newCutObject(clip.id, 'tracked')}>
               <MousePointerClick size={14} /> Объект
             </Button>
-            <Button className="w-full" onClick={() => createSubject(clip.id, 'auto')}>
-              <Wand2 size={14} /> Авто: главный объект
+            <Button className="w-full" title="Лучше всего — человек на переднем плане" onClick={() => newCutObject(clip.id, 'auto')}>
+              <Wand2 size={14} /> Главный объект
             </Button>
           </div>
         ) : (
@@ -96,7 +91,10 @@ export function CutPanel({ clip }: { clip: CutClip }) {
                 return (
                   <div
                     key={s.id}
-                    onClick={() => useEditor.getState().setCut({ subjectId: s.id })}
+                    data-cut-object={s.id}
+                    onPointerEnter={() => showCutMarks(s.id)}
+                    onPointerLeave={() => showCutMarks(null)}
+                    onClick={() => useEditor.getState().setCut({ subjectId: s.id, editing: s.kind === 'tracked', tool: 'add' })}
                     className={cx(
                       'group flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 ring-1 transition-colors',
                       selectedId === s.id ? 'bg-accent-soft ring-accent/50' : 'bg-raised ring-line hover:ring-line-strong',
@@ -132,7 +130,7 @@ export function CutPanel({ clip }: { clip: CutClip }) {
                       className="text-dim opacity-0 group-hover:opacity-100 hover:text-accent"
                       onClick={(e) => {
                         e.stopPropagation()
-                        removeSubject(s.id)
+                        deleteCutObject(s.id)
                       }}
                     >
                       <Trash2 size={13} />
@@ -142,10 +140,10 @@ export function CutPanel({ clip }: { clip: CutClip }) {
               })}
             </div>
             <div className="grid grid-cols-2 gap-1.5">
-              <Button className="!py-1.5 !text-[11.5px]" onClick={() => createSubject(clip.id, 'tracked')} title="Ещё один объект — например, второй человек на заднем плане">
+              <Button className="!py-1.5 !text-[11.5px]" onClick={() => newCutObject(clip.id, 'tracked')} title="Ещё один объект — например, второй человек на заднем плане">
                 <Plus size={13} /> Объект
               </Button>
-              <Button className="!py-1.5 !text-[11.5px]" onClick={() => createSubject(clip.id, 'auto')} title="Главный объект кадра — без кликов">
+              <Button className="!py-1.5 !text-[11.5px]" onClick={() => newCutObject(clip.id, 'auto')} title="Лучше всего — человек на переднем плане">
                 <Wand2 size={13} /> Авто
               </Button>
             </div>
@@ -163,7 +161,6 @@ export function CutPanel({ clip }: { clip: CutClip }) {
 
 function SubjectEditor({ s, still }: { s: Subject; still: boolean }) {
   const rt = useEditor((x) => x.runtime[s.id] ?? IDLE_RUNTIME)
-  const editing = useEditor((x) => x.cut.editing)
   const tool = useEditor((x) => x.cut.tool)
   useEditor((x) => x.cut.srcTime)
   const lastPredict = useEditor((x) => x.lastPredict)
@@ -175,11 +172,11 @@ function SubjectEditor({ s, still }: { s: Subject; still: boolean }) {
   const coarse = masks.count(s.id, 'coarse')
   const span = s.end - s.start + 1
   const setCut = useEditor.getState().setCut
+  const selection = useCutSelect()
 
   const tools: { value: PromptTool; label: ReactNode; title: string }[] = [
-    { value: 'add', label: <><Plus size={12} /> Добавить</>, title: 'Клик или мазок — это объект (Q)' },
-    { value: 'remove', label: <><Minus size={12} /> Убрать</>, title: 'Клик или мазок — это НЕ объект (W). Alt — временно' },
-    { value: 'box', label: <><SquareDashed size={12} /> Рамка</>, title: 'Обвести объект рамкой (E)' },
+    { value: 'add', label: <><MousePointerClick size={12} /> Выбор</>, title: 'Навести и выбрать объект (V)' },
+    { value: 'brush', label: <><Brush size={12} /> Кисть</>, title: 'Точная правка маски (B). ⌥ — стереть' },
   ]
 
   return (
@@ -205,22 +202,16 @@ function SubjectEditor({ s, still }: { s: Subject; still: boolean }) {
 
       {s.kind === 'tracked' ? (
         <>
-          <Button
-            variant={editing ? 'primary' : 'secondary'}
-            className="w-full"
-            onClick={() => setCut({ editing: !editing })}
-            title="В этом режиме клики по кадру уточняют объект"
-          >
-            <Crosshair size={14} /> {editing ? 'Выделение кликами: вкл' : 'Уточнить на кадре'}
-          </Button>
-
-          {editing && (
             <div className="space-y-2">
-              <Segmented size="sm" value={tool} onChange={(t) => setCut({ tool: t })} options={tools} />
+              <Segmented size="sm" value={tool} onChange={(t) => setCut({ tool: t, editing: true })} options={tools} />
               <p className="text-[11px] leading-snug text-dim">
-                Клик — точка, протяни — мазок, <b className="text-muted">Alt</b> — наоборот, клик по точке — удалить. Один клик часто
-                берёт только часть (например, футболку) — отметь 2–3 места или обведи рамкой.
+                Наведи — увидишь объект. Клик — выбрать, ⇧ — добавить, ⌥ — убрать. Колёсико — крупнее или мельче.
               </p>
+              {tool === 'brush' && <>
+                <Slider label="Размер кисти" value={selection.brushSize} min={1} max={600} defaultValue={40} format={v => `${Math.round(v)} px`} onChange={brushSize => useCutSelect.setState({ brushSize })} hint="[ и ] — изменить размер; ⌥ — стереть" />
+                <Slider label="Мягкость" value={selection.softness} min={0} max={1} defaultValue={0} format={v => `${Math.round(v * 100)}%`} onChange={softness => useCutSelect.setState({ softness })} />
+              </>}
+              {selection.error && <p data-cut-error className="text-[11px] text-accent">{selection.error}</p>}
               {loadState && !loadState.ready && (
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px] text-muted">
@@ -245,16 +236,15 @@ function SubjectEditor({ s, still }: { s: Subject; still: boolean }) {
               </div>
               {kf && (
                 <div className="flex gap-1.5">
-                  <Button className="flex-1 !py-1.5 !text-[11.5px]" onClick={() => undoPrompt(s.id, frame)} title="⌘Z">
+                  <Button className="flex-1 !py-1.5 !text-[11.5px]" onClick={() => undoCut()} title="⌘Z">
                     <Undo2 size={12} /> Отменить
                   </Button>
-                  <Button className="flex-1 !py-1.5 !text-[11.5px]" onClick={() => clearKeyframe(s.id, frame)}>
+                  <Button className="flex-1 !py-1.5 !text-[11.5px]" onClick={() => clearCutFrame(s.id, frame)}>
                     <Trash2 size={12} /> Очистить кадр
                   </Button>
                 </div>
               )}
             </div>
-          )}
 
           {busy ? (
             <div className="space-y-1.5">
@@ -347,7 +337,7 @@ function SubjectEditor({ s, still }: { s: Subject; still: boolean }) {
         <Button className="flex-1 !py-1.5 !text-[11px]" disabled={busy || (s.kind === 'tracked' && s.anchor < 0)} onClick={() => recomputeSubject(s.id)}>
           <RotateCcw size={12} /> Пересчитать всё
         </Button>
-        <Button variant="danger" className="!py-1.5 !text-[11px]" onClick={() => removeSubject(s.id)}>
+        <Button variant="danger" className="!py-1.5 !text-[11px]" onClick={() => deleteCutObject(s.id)}>
           <Trash2 size={12} />
         </Button>
       </div>
@@ -379,7 +369,7 @@ function ModelSettings() {
       {open && (
         <div className="space-y-3 border-t border-line p-3">
           <div className="space-y-1.5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-dim">Отслеживание (SAM 2.1)</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-dim">Ведение по видео (SAM 2.1)</div>
             {TRACKER_ORDER.map((id) => {
               const t = TRACKERS[id]
               return (

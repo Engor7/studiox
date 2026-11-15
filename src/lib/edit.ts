@@ -2,7 +2,7 @@
 import { notify, useEditor } from '../store/editor'
 import { probeAudio, probeVideo } from './media'
 import { audible, canCut, clipDefaults, clipEnd, cloneClip, hasSound, hasSource, newCutout, newId, newImageClip, newVideoClip } from './project'
-import { commitClip, copySubjects, createSubject, moveSubjects, registerAsset, removeClipSubjects, removeSubject, syncClipSubjects, trackSubject, warmTracker } from './engine'
+import { commitClip, copySubjects, createSubject, moveSubjects, registerAsset, removeClipSubjects, removeSubject, syncClipSubjects, trackSubject } from './engine'
 import { copyMedia } from './persist/autosave'
 import { playback } from './playback'
 import { isObject } from './props'
@@ -19,6 +19,7 @@ import { valueAt } from './anim'
 import { captureFrame } from './stillFrame'
 import { shiftAfter, splitClip } from './cuts'
 import { batchHistory, checkpoint } from './history'
+import { resetCutSelection } from './cutSelect'
 import { placeSound } from './soundLibrary'
 import type { AudioAsset, Clip, CutClip, ImageAsset, ImageClip, VideoAsset, VideoClip } from './types'
 
@@ -263,8 +264,16 @@ export function openCutout(clipId: string) {
     return
   }
   playback.pause()
-  warmTracker()
+  resetCutSelection()
   if (!clip.cutout) st().updateClip(clipId, { cutout: newCutout() })
+  // Старый документ меняется только при редактировании выреза, не при обычном открытии проекта.
+  useEditor.setState(s => ({ subjects: s.subjects.map(sub => sub.clipId !== clipId || !sub.keyframes.some(k => !k.edits) ? sub : {
+    ...sub,
+    keyframes: sub.keyframes.map(k => ({ ...k, edits: k.edits ?? [
+      ...(k.box ? [{ kind: 'box' as const, box: k.box }] : []),
+      ...k.points.map((point, i) => ({ kind: 'click' as const, point, mode: i ? point.label ? 'add' as const : 'remove' as const : 'replace' as const, variant: -1 })),
+    ] })),
+  }) }))
   const subjects = st().subjects.filter((s) => s.clipId === clipId)
   // Начинаем с кадра под плейхедом (если он внутри слоя) — так проще кликнуть по нужному моменту
   const t = st().time
@@ -272,7 +281,7 @@ export function openCutout(clipId: string) {
   st().setCut({
     clipId,
     subjectId: subjects[0]?.id ?? null,
-    editing: subjects.length === 0,
+    editing: subjects[0]?.kind !== 'auto',
     tool: 'add',
     view: 'overlay',
     srcTime: clip.kind === 'image' ? 0 : inside ? clip.srcIn + (t - clip.start) : clip.srcIn,
@@ -290,6 +299,7 @@ export function closeCutout() {
     if (clip?.cutout && !clip.cutout.applied && !hasSubjects) st().updateClip(clipId, { cutout: null })
   }
   st().setCut({ clipId: null, subjectId: null, editing: false })
+  resetCutSelection()
 }
 
 /**

@@ -6,6 +6,7 @@ import { clearClipboard } from '../cuts'
 import { resetEngine } from '../engine'
 import { filmstrip } from '../filmstrip'
 import { resetHistory } from '../history'
+import { resetCutSelection } from '../cutSelect'
 import { clearKeyClipboard } from '../keys'
 import { masks } from '../masks'
 import { playback } from '../playback'
@@ -63,6 +64,7 @@ export function detachProject() {
   // Слоёв больше нет: плееры уходят вместе с ними
   playback.syncClips()
   resetEngine()
+  resetCutSelection()
   masks.reset()
   thumbs.reset()
   waveforms.reset()

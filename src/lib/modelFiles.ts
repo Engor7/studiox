@@ -1,7 +1,7 @@
 /// Файлы нейросетей. Сами файлы лежат в папке программы `public/models/` (вне git, копию хранит
 /// пользователь), здесь — что где лежит, откуда ставится (ревизия закреплена), размер и SHA-256.
 /// Читают воркер (только путь и размер), dev-сервер и `pnpm models`: ставят только эти адреса в эти пути.
-export type ModelPack = 'sam2.1-small' | 'sam2.1-tiny' | 'ben2' | 'birefnet-lite' | 'modnet'
+export type ModelPack = 'sam2.1-small' | 'sam2.1-tiny' | 'ben2' | 'birefnet-lite' | 'modnet' | 'sam2.1-select' | 'cut-objects' | 'cut-refine'
 
 export interface ModelFile {
   /** путь внутри `public/models/` */
@@ -25,6 +25,9 @@ const hf = (repo: string, rev: string) => ({
   file: (path: string, from: string, size: number, sha256: string): ModelFile => ({ path, url: `https://huggingface.co/${repo}/resolve/${rev}/${from}`, size, sha256 }),
 })
 
+const selection = hf('Geo-IA/evo-sam2.1-onnx', 'b3234dc2bf3cfd9475755d20a5dd11308c56e6ae')
+const detector = hf('onnx-community/yolov10n', 'b706cad689f375e5081007e6cdc169be6df5d1c5')
+const scene = hf('Xenova/segformer-b0-finetuned-ade-512-512', 'd3e5499fa8701ff0453ca940a8dfeae39b2f1504')
 const samSmall = hf('diffusionstudio/sam2.1-small-video-onnx-fp16', '927ecec6e6ae2727d0af7720eefdb07f2efe4689')
 const samTiny = hf('diffusionstudio/sam2.1-tiny-video-onnx-fp16', '66673b5db39371b7dd7847f4d3bc0d4f4179b79e')
 const ben2 = hf('onnx-community/BEN2-ONNX', 'c552aa82688edce09f0ac9d2e31ad53d9d629010')
@@ -33,6 +36,33 @@ const birefnet = hf('jiabins0303/birefnet-lite-1024-webgpu', '1ad01cef0f4101a285
 const modnet = hf('Xenova/modnet', 'fa2fa546052fba4c08921230a26cc69a333fca12')
 
 export const MODEL_PACKS: Record<ModelPack, ModelPackDef> = {
+  'cut-refine': {
+    name: 'Уточнение объекта',
+    purpose: 'Исправление маски кликами с сохранением подтверждённых частей',
+    license: 'MIT (Samsung Electronics, 2021)',
+    source: 'https://github.com/supervisely-ecosystem/ritm-interactive-segmentation/tree/15f772053c09c797bfa70756ed121aa536f147fa',
+    files: [{ path: 'cut-refine/checkpoint.pth', url: 'https://github.com/supervisely-ecosystem/ritm-interactive-segmentation/releases/download/v0.1/coco_lvis_h18s_itermask.pth', size: 17310610, sha256: '9eab3ce5c4cbf1d9f99aded7c8de49c2e17b11f8a268428a7d924a98684bf16b' }],
+  },
+  'cut-objects': {
+    name: 'Целые объекты',
+    purpose: 'Рамки отдельных предметов, людей, зданий и деревьев для выбора наведением',
+    license: 'AGPL-3.0 (YOLOv10) / NVIDIA Source Code License, non-commercial (SegFormer)',
+    source: detector.source,
+    files: [
+      detector.file('cut-objects/detector_fp16.onnx', 'onnx/model_fp16.onnx', 4739018, '21d7921d1f2359a87d38cff7e9c970daa50618e892cc779376d25cc9a4a4e924'),
+      scene.file('cut-objects/scene_fp16.onnx', 'onnx/model_fp16.onnx', 7939696, 'c6ee378a26bb782f960161ab2d99885db168334ec2ab3429ac36afdcc0f2b038'),
+    ],
+  },
+  'sam2.1-select': {
+    name: 'SAM 2.1 · выбор объекта',
+    purpose: 'Подсветка наведением, варианты маски и уточнение с прошлым результатом',
+    license: 'Apache-2.0',
+    source: selection.source,
+    files: [
+      selection.file('sam2.1-select/vision_encoder_fp16.onnx', 'sam2.1_hiera_small/vision_encoder_fp16.onnx', 81596539, '3609044469d71210402e3dd5846574e3ade8262dd5aa28a6d56f324e2ca1f123'),
+      selection.file('sam2.1-select/prompt_encoder_mask_decoder_fp16.onnx', 'sam2.1_hiera_small/prompt_encoder_mask_decoder_fp16.onnx', 8755200, '3f317abb535d74642596ccce91e85226191cd5067fb69b3b9eb569bee46c143f'),
+    ],
+  },
   'sam2.1-small': {
     name: 'SAM 2.1 Small',
     purpose: 'Выбор объекта кликом и его отслеживание по видео («Точно»)',

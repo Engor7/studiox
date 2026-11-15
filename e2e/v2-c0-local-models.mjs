@@ -14,8 +14,9 @@ const DIR = path.join(ROOT, 'public', 'models')
 // STUDIOX_BEFORE_URL=http://localhost:5175/ — прошлый коммит (модели из Hugging Face, шрифты из Google Fonts)
 // на git worktree: кадры текста и маски сравниваются с ним до байта.
 const OLD = process.env.STUDIOX_BEFORE_URL
-const NEW = 'http://localhost:5174/'
+const NEW = process.env.STUDIOX_E2E_URL ?? 'http://localhost:5174/'
 const VIEW = { width: 1512, height: 1100 }
+const FILE_COUNT = 20
 const MODNET = MODEL_PACKS.modnet.files[0]
 const MODNET_PATH = path.join(DIR, MODNET.path)
 const cli = (...args) => spawnSync('node', ['scripts/models.mjs', ...args], { cwd: ROOT, encoding: 'utf8' })
@@ -61,6 +62,7 @@ async function maskRun(page, points) {
     else {
       const box = await page.locator('[data-cut-preview]').boundingBox()
       await page.locator('[data-cut-preview]').click({ position: { x: box.width * fx, y: box.height * fy } })
+      await page.waitForFunction(sid => window.__editor.getState().subjects.find(s => s.id === sid)?.keyframes[0]?.points.length > 0, sid, { timeout: 120000 })
       points[key] = await ev((sid) => window.__editor.getState().subjects.find((s) => s.id === sid).keyframes[0].points[0], sid)
     }
     return sid
@@ -77,7 +79,7 @@ async function maskRun(page, points) {
   const photo = await ev(() => window.__editor.getState().clips.at(-1).id)
   await openCut(photo)
   const tracked = await prompt('photo', 0.5, 0.42)
-  await page.waitForFunction((sid) => window.__editor.getState().lastPredict?.subjectId === sid || window.__editor.getState().runtime[sid]?.error, tracked, { timeout: 400000 })
+  await page.waitForFunction((sid) => window.__editor.getState().lastPredict?.subjectId === sid || !!window.__editor.getState().subjects.find(s => s.id === sid)?.keyframes[0]?.result || window.__editor.getState().runtime[sid]?.error, tracked, { timeout: 400000 })
   out.photoError = await failed(tracked)
   out.photoCoarse = await digest(tracked, 'coarse', [0])
   await page.getByRole('button', { name: 'Авто', exact: true }).click()
@@ -98,7 +100,7 @@ async function maskRun(page, points) {
   })
   await openCut(video)
   const vs = await prompt('video', 0.5, 0.5)
-  await page.waitForFunction((sid) => window.__editor.getState().lastPredict?.subjectId === sid || window.__editor.getState().runtime[sid]?.error, vs, { timeout: 400000 })
+  await page.waitForFunction((sid) => window.__editor.getState().lastPredict?.subjectId === sid || !!window.__editor.getState().subjects.find(s => s.id === sid)?.keyframes[0]?.result || window.__editor.getState().runtime[sid]?.error, vs, { timeout: 400000 })
   await page.getByRole('button', { name: 'Прогнать по всему слою', exact: true }).click()
   await done(vs, 'fine', 15)
   out.videoError = await failed(vs)
@@ -147,7 +149,7 @@ async function fontRun(page) {
 
 const rawGet = (p, headers = {}) =>
   new Promise((done, fail) => {
-    const req = http.request({ host: 'localhost', port: 5174, path: p, method: headers.method ?? 'GET', headers }, (res) => {
+    const req = http.request({ host: new URL(NEW).hostname, port: new URL(NEW).port || 80, path: p, method: headers.method ?? 'GET', headers }, (res) => {
       let body = ''
       res.on('data', (c) => (body += c)).on('end', () => done({ status: res.statusCode, body }))
     })
@@ -183,7 +185,8 @@ const ev = (fn, arg) => page.evaluate(fn, arg)
 try {
   section('Список моделей и папка')
   const files = MODEL_PACK_ORDER.flatMap((p) => MODEL_PACKS[p].files)
-  ok(files.length === 15 && files.every((f) => /^https:\/\/huggingface\.co\/[\w.-]+\/[\w.-]+\/resolve\/[0-9a-f]{40}\//.test(f.url) && /^[0-9a-f]{64}$/.test(f.sha256) && f.size > 0), 'у всех 15 файлов адрес на закреплённой ревизии (40 знаков коммита), SHA-256 и размер')
+  const ritmRelease = 'https://github.com/supervisely-ecosystem/ritm-interactive-segmentation/releases/download/v0.1/coco_lvis_h18s_itermask.pth'
+  ok(files.length === FILE_COUNT && files.every((f) => (/^https:\/\/huggingface\.co\/[\w.-]+\/[\w.-]+\/resolve\/[0-9a-f]{40}\//.test(f.url) || f.path === 'cut-refine/checkpoint.pth' && f.url === ritmRelease && MODEL_PACKS['cut-refine'].source.endsWith('/15f772053c09c797bfa70756ed121aa536f147fa')) && /^[0-9a-f]{64}$/.test(f.sha256) && f.size > 0), `у всех ${FILE_COUNT} файлов закреплённый источник, SHA-256 и размер`)
   ok(MODEL_PACK_ORDER.every((p) => MODEL_PACKS[p].license && MODEL_PACKS[p].purpose && MODEL_PACKS[p].files.every((f) => f.path.startsWith(`${p}/`))), 'у каждой модели лицензия, назначение и файлы в своей папке')
   ok(Math.round(packBytes('ben2') / 1e6) === 219 && Math.round(packBytes('sam2.1-small') / 1e6) === 112 && Math.round(packBytes('modnet') / 1e6) === 26, 'размеры для подписей: BEN2 219, SAM Small 112, MODNet 26 МБ')
   // Сама папка: она может быть и ссылкой на внешний диск, тогда git не смотрит за неё
@@ -191,7 +194,7 @@ try {
   const fontsTracked = spawnSync('git', ['check-ignore', '-q', 'public/fonts/inter/cyrillic.woff2'], { cwd: ROOT }).status === 1
   ok(ignored && fontsTracked, 'public/models/ вне git, public/fonts/ в git')
   const check0 = cli('--check')
-  ok(check0.status === 0 && check0.stdout.includes('Все 15 файлов на месте и целы'), `pnpm models --check: всё установлено и сверено (${check0.stdout.trim().split('\n').at(-1)})`)
+  ok(check0.status === 0 && check0.stdout.includes(`Все ${FILE_COUNT} файлов на месте и целы`), `pnpm models --check: всё установлено и сверено (${check0.stdout.trim().split('\n').at(-1)})`)
 
   section('Без интернета и без кэша браузера')
   const log = await offline(ctx)
@@ -212,8 +215,8 @@ try {
   ok(fresh.photoCoarse[0].length === 64 && fresh.autoFine[0].length === 64 && fresh.photoFine[0].length === 64, 'на фото есть маска клика, главного объекта и уточнённых краёв')
   ok(fresh.videoCoarse.every((h) => h.length === 64) && fresh.videoFine.every((h) => h.length === 64), 'на видео все 15 кадров отслежены и уточнены')
   const loadedModels = [...new Set(log.models)].sort()
-  const expect = [...MODEL_PACKS['sam2.1-small'].files, ...MODEL_PACKS.ben2.files].map((f) => `/models/${f.path}`).sort()
-  ok(JSON.stringify(loadedModels) === JSON.stringify(expect), `модели взяты из /models/: ${loadedModels.length} файлов SAM 2.1 Small и BEN2`)
+  const expect = [...MODEL_PACKS['sam2.1-small'].files, ...MODEL_PACKS['sam2.1-select'].files, ...MODEL_PACKS['cut-objects'].files, ...MODEL_PACKS['cut-refine'].files, ...MODEL_PACKS.ben2.files].map((f) => `/models/${f.path}`).sort()
+  ok(JSON.stringify(loadedModels) === JSON.stringify(expect), `модели взяты из /models/: ${loadedModels.length} файлов SAM 2.1 Small, выбора объекта и BEN2`)
   ok(log.external.length === 0, `запросов к чужим адресам: ${log.external.length} ${log.external.slice(0, 3).join(' ')}`)
   ok((await ev(() => caches.keys())).length === 0, 'Cache Storage остался пустым: модели не кэшируются')
 
@@ -328,7 +331,7 @@ try {
   await bad.screenshot({ path: path.join(OUT, 'v2-c0-corrupt-row.png') })
   await page.unroute('**/api/models/state')
   const found = cli('--check')
-  ok(found.status === 1 && found.stdout.includes('✗ modnet/model.onnx — размер 12,0 МБ вместо 25,9 МБ') && found.stdout.includes('Не в порядке: 1 из 15'), `pnpm models --check находит обрезанный файл: «${found.stdout.split('\n').find((l) => l.startsWith('✗'))}»`)
+  ok(found.status === 1 && found.stdout.includes('✗ modnet/model.onnx — размер 12,0 МБ вместо 25,9 МБ') && found.stdout.includes(`Не в порядке: 1 из ${FILE_COUNT}`), `pnpm models --check находит обрезанный файл: «${found.stdout.split('\n').find((l) => l.startsWith('✗'))}»`)
   const fixed = cli('modnet')
   ok(fixed.status === 0 && fixed.stdout.includes('докачано с 12,0 МБ') && (await sha256(MODNET_PATH)) === MODNET.sha256, `pnpm models чинит докачкой с места обрыва: «${fixed.stdout.split('\n').find((l) => l.startsWith('✓ modnet'))}»`)
   ok(cli('--check').status === 0, 'после починки --check чистый')
@@ -350,7 +353,7 @@ try {
   ok(refetch.status === 0 && (await sha256(MODNET_PATH)) === MODNET.sha256 && !refetch.stdout.includes('докачано'), 'pnpm models качает его заново целиком')
   const t2 = Date.now()
   const again = cli()
-  ok(again.status === 0 && again.stdout.includes('Все 15 файлов на месте, ничего не скачано') && !again.stdout.includes('↓') && Date.now() - t2 < 10000, `повторный запуск ничего не качает (${Date.now() - t2} мс)`)
+  ok(again.status === 0 && again.stdout.includes(`Все ${FILE_COUNT} файлов на месте, ничего не скачано`) && !again.stdout.includes('↓') && Date.now() - t2 < 10000, `повторный запуск ничего не качает (${Date.now() - t2} мс)`)
   ok(!fs.existsSync(`${MODNET_PATH}.part`), 'временных .part не осталось')
 
   await ev(() => window.__edit.closeCutout())

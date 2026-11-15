@@ -12,7 +12,12 @@ import { TRACKERS, type TrackerId } from '../lib/trackers'
 import { Matting, type Draw } from './matting'
 import { ModelFileError } from './fetchModel'
 import { SamTracker, type Bank, type FrameMemory, type Encoded } from './sam'
+import { SelectModel } from './select'
+import { readCutResult } from '../lib/cutEdits'
+import { objectVariant } from '../lib/cutRefine'
 import { alphaToGrid, bbox, expandRect, fuseWithMatting, logitsToGrid, pack, sampleAlpha } from './compose'
+import { cleanCutLogits } from '../lib/cutTopology'
+import { cutAlpha } from '../lib/cutAlpha'
 import type { SubjectSpec, VideoSpec, WorkerRequest, WorkerResponse } from './protocol'
 
 ort.env.wasm.wasmPaths = {
@@ -77,6 +82,7 @@ function closeVideo(assetId: string) {
   videos.delete(assetId)
   void p?.then((v) => v.dispose()).catch(() => {})
   if (held?.assetId === assetId) held = null
+  void selection?.then(model => gpu(async () => model.clear())).catch(() => {})
 }
 
 function needVideo(assetId: string) {
@@ -130,9 +136,9 @@ function getTracker(id: TrackerId) {
       m.version++
     }
     held = null
-    const t = await SamTracker.load(def, (loaded, total) =>
+    const t = await gpu(() => SamTracker.load(def, (loaded, total) =>
       post({ type: 'model-progress', kind: 'tracker', name: def.model, loaded, total }),
-    )
+    ))
     post({ type: 'model-ready', kind: 'tracker', name: def.model, device: 'webgpu' })
     return t
   })()
@@ -150,9 +156,9 @@ function getMatting(id: ModelId) {
   const def = MODELS[id]
   const promise = (async () => {
     if (prev) await prev.promise.then((m) => gpu(() => m.release())).catch(() => {})
-    const m = await Matting.load(id, (loaded, total) =>
+    const m = await gpu(() => Matting.load(id, (loaded, total) =>
       post({ type: 'model-progress', kind: 'matting', name: def.name, loaded, total }),
-    )
+    ))
     post({ type: 'model-ready', kind: 'matting', name: def.name, device: m.device })
     return m
   })()
@@ -238,6 +244,59 @@ const spanOf = (spec: SubjectSpec) => spec.end - spec.start + 1
 
 let held: { assetId: string; frame: number; trackerId: TrackerId; enc: Encoded; cond: { key: string; feats: ort.Tensor } | null } | null = null
 
+let selection: Promise<SelectModel> | null = null
+async function selectionModel() {
+  selection ??= gpu(() => SelectModel.load((loaded, total) => post({ type: 'model-progress', kind: 'tracker', name: 'Выбор объекта', loaded, total }))).then(model => {
+    post({ type: 'model-ready', kind: 'tracker', name: 'Выбор объекта', device: 'webgpu' })
+    return model
+  }).catch(error => { selection = null; throw error })
+  return selection
+}
+
+async function selectFrame(req: Extract<WorkerRequest, { type: 'select' }>) {
+  const start = performance.now(), v = await needVideo(req.assetId), model = await selectionModel()
+  const variants = await gpu(async () => {
+    const sample = await v.randomSink.getSample(ts(v, req.frame))
+    if (!sample) throw new Error('Не удалось прочитать кадр')
+    try {
+      await model.encode(`${req.assetId}:${req.frame}`, fullFrame(sample), v.spec.width, v.spec.height)
+      return req.point || req.box ? await model.decode(req.point, req.prior, req.context, req.box) : []
+    } finally { sample.close() }
+  })
+  const { maskW: width, maskH: height } = v.spec
+  let masks = variants.map(({ logits, score }) => {
+    let area = 0
+    for (const value of logits) if (value > 0) area++
+    return { pixels: new Uint8Array(0) as Uint8Array, logits, score, area }
+  }).sort((a, b) => a.area - b.area)
+  if (masks.length > 3) {
+    const primary = masks[objectVariant(masks)]
+    const kept = [...new Set([masks[0], primary, masks[masks.length - 1]])]
+    for (const m of [...masks].sort((a, b) => b.score - a.score)) if (kept.length < 3 && !kept.includes(m)) kept.push(m)
+    masks = kept.sort((a, b) => a.area - b.area).map(m => ({ ...m, primary: m === primary }))
+  }
+  const shown = masks[objectVariant(masks)]
+  if (shown) {
+    shown.logits = cleanCutLogits(shown.logits, 256, req.point ? [req.point] : [])
+    shown.pixels = cutAlpha(shown.logits, 256, width, height)
+  }
+  post({ type: 'selected', reqId: req.reqId, masks, width, height, ms: performance.now() - start }, masks.flatMap(m => [m.pixels.buffer, m.logits.buffer] as ArrayBuffer[]))
+}
+
+async function correctFrame(req: Extract<WorkerRequest, { type: 'correct' }>) {
+  const start = performance.now(), v = await needVideo(req.assetId), model = await selectionModel()
+  const pixels = await gpu(async () => {
+    const sample = await v.randomSink.getSample(ts(v, req.frame))
+    if (!sample) throw new Error('Не удалось прочитать кадр')
+    try {
+      await model.encode(`${req.assetId}:${req.frame}`, fullFrame(sample), v.spec.width, v.spec.height)
+      return model.refine(req.previous, req.points)
+    } finally { sample.close() }
+  })
+  const logits = new Float32Array(0)
+  post({ type: 'selected', reqId: req.reqId, masks: [{ pixels, logits, score: 0, area: 0 }], width: req.previous.width, height: req.previous.height, ms: performance.now() - start }, [pixels.buffer])
+}
+
 async function predict(req: Extract<WorkerRequest, { type: 'predict' }>) {
   const t0 = performance.now()
   const { subject: spec, frame } = req
@@ -265,6 +324,7 @@ async function predict(req: Extract<WorkerRequest, { type: 'predict' }>) {
       }
     }
     const kf = spec.keyframes.find((k) => k.frame === frame)
+    if (kf?.result) return { grid: readCutResult(kf.result).pixels, score: 10, iou: 1 }
     const prompt = kf && (kf.points.length > 0 || kf.box) ? { points: kf.points, box: kf.box } : null
     const dec = await sam.decode(h.enc, feats, prompt)
     const grid = dec.visible ? logitsToGrid(dec.logits, sam.S, v.spec.maskW, v.spec.maskH) : null
@@ -346,7 +406,20 @@ async function trackJob(job: Extract<Job, { type: 'track' }>) {
           const prompt = kf && (kf.points.length > 0 || kf.box) ? { points: kf.points, box: kf.box } : null
           const feats = f === A || !bank ? sam.noMemory(enc) : await sam.attend(enc, bank, f, spanOf(spec))
           const dec = await sam.decode(enc, feats, prompt)
-          const isCond = f === A || !!prompt
+          const edited = kf?.result ? readCutResult(kf.result).pixels : null
+          if (edited) {
+            const field = new Float32Array(S * S)
+            for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+              const a = edited[Math.min(maskH - 1, Math.floor((y + .5) / S * maskH)) * maskW + Math.min(maskW - 1, Math.floor((x + .5) / S * maskW))] / 255
+              field[y * S + x] = Math.log(Math.max(.0001, a) / Math.max(.0001, 1 - a))
+            }
+            dec.highRes.dispose()
+            dec.highRes = new ort.Tensor('float32', field, [1, 1, S, S])
+            dec.logits = field
+            dec.score = 10
+            dec.visible = dec.reliable = true
+          }
+          const isCond = f === A || !!prompt || !!edited
           let entry: FrameMemory | null = null
           if (isCond) {
             entry = await sam.remember(enc, dec, f, true)
@@ -358,7 +431,7 @@ async function trackJob(job: Extract<Job, { type: 'track' }>) {
           }
           mem.frames.set(f, entry)
           mem.version++
-          return dec.visible ? logitsToGrid(dec.logits, S, maskW, maskH) : null
+          return edited ?? (dec.visible ? logitsToGrid(dec.logits, S, maskW, maskH) : null)
         } finally {
           sample.close()
         }
@@ -502,6 +575,12 @@ scope.onmessage = (e) => {
       break
     case 'predict':
       predict(msg).catch((err) => fail(err, { reqId: msg.reqId }))
+      break
+    case 'correct':
+      correctFrame(msg).catch(err => fail(err, { reqId: msg.reqId }))
+      break
+    case 'select':
+      selectFrame(msg).catch(err => fail(err, { reqId: msg.reqId }))
       break
     case 'track':
     case 'refine':

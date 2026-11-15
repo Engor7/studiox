@@ -6,8 +6,34 @@ import { masks, type Packed } from './masks'
 import { canCut, clipFrameRange } from './project'
 import { maskGrid } from './media'
 import { markModel } from './modelStore'
-import type { Keyframe, PromptBox, PromptPoint, Subject, SubjectRuntime, ImageAsset, VideoAsset, CutClip } from './types'
+import { packedCutResult } from './cutEdits'
+import type { Keyframe, PromptBox, PromptPoint, Subject, SubjectRuntime, ImageAsset, VideoAsset, CutClip, CutResult, CutEdit, MaskPixels } from './types'
 import type { SubjectSpec, WorkerRequest, WorkerResponse } from '../workers/protocol'
+
+type Selected = Extract<WorkerResponse, { type: 'selected' }>
+const selectionRequests = new Map<number, { resolve: (value: Selected) => void; reject: (error: Error) => void }>()
+
+export function selectAt(assetId: string, frame: number, point: PromptPoint | null, prior: Float32Array | null = null, context: PromptPoint[] = [], box?: PromptBox) {
+  const asset = st().assets[assetId]
+  if (!asset || (asset.kind !== 'video' && asset.kind !== 'image')) return Promise.reject(new Error('Нет исходника'))
+  const reqId = ++reqSeq
+  return new Promise<Selected>((resolve, reject) => {
+    selectionRequests.set(reqId, { resolve, reject })
+    send({ type: 'open', video: videoSpec(asset) })
+    send({ type: 'select', reqId, assetId, frame, point, prior, context, box })
+  })
+}
+
+export function correctAt(assetId: string, frame: number, previous: MaskPixels, points: PromptPoint[]) {
+  const asset = st().assets[assetId]
+  if (!asset || (asset.kind !== 'video' && asset.kind !== 'image')) return Promise.reject(new Error('Нет исходника'))
+  const reqId = ++reqSeq
+  return new Promise<Selected>((resolve, reject) => {
+    selectionRequests.set(reqId, { resolve, reject })
+    send({ type: 'open', video: videoSpec(asset) })
+    send({ type: 'correct', reqId, assetId, frame, previous, points })
+  })
+}
 
 let worker: Worker | null = null
 let reqSeq = 0
@@ -38,6 +64,8 @@ function getWorker() {
     worker = new Worker(new URL('../workers/ml.worker.ts', import.meta.url), { type: 'module' })
     worker.onmessage = (e: MessageEvent<WorkerResponse>) => onMessage(e.data)
     worker.onerror = (e) => {
+      for (const request of selectionRequests.values()) request.reject(new Error(e.message || 'Воркер упал'))
+      selectionRequests.clear()
       console.error('ML worker crashed', e)
       for (const id of current.keys()) patchRuntime(id, { phase: 'error', error: e.message || 'Воркер упал' })
       current.clear()
@@ -109,6 +137,17 @@ function patchRuntime(id: string, p: Partial<SubjectRuntime>, immediate = true) 
 // ---------------- сообщения воркера ----------------
 
 function onMessage(msg: WorkerResponse) {
+  if (msg.type === 'selected') {
+    selectionRequests.get(msg.reqId)?.resolve(msg)
+    selectionRequests.delete(msg.reqId)
+    return
+  }
+  if (msg.type === 'error' && msg.reqId !== undefined && selectionRequests.has(msg.reqId)) {
+    selectionRequests.get(msg.reqId)!.reject(new Error(msg.message))
+    selectionRequests.delete(msg.reqId)
+    if (msg.model) markModel(msg.model.pack, msg.model.state)
+    return
+  }
   switch (msg.type) {
     case 'model-progress':
       useEditor.setState((s) => ({
@@ -233,6 +272,8 @@ function startJob(job: Omit<JobInfo, 'id' | 'lastFwd' | 'lastBwd'>, req: (id: nu
 
 /** Другой проект: воркер со всеми видео и памятью трекера не нужен, новый создастся, когда понадобится. */
 export function resetEngine() {
+  for (const request of selectionRequests.values()) request.reject(new Error('Проект закрыт'))
+  selectionRequests.clear()
   worker?.terminate()
   worker = null
   jobs.clear()
@@ -444,6 +485,39 @@ function predict(s: Subject, frame: number) {
   send({ type: 'predict', reqId, tracker: st().tracker, subject: spec(s), frame })
 }
 
+/** Готовая правка не возвращается в старый декодер с накопленными точками. */
+export function commitSelection(id: string, frame: number, result: CutResult, edit: CutEdit) {
+  const s = subjectById(id)
+  if (!s || s.kind !== 'tracked' || frame < s.start || frame > s.end) return
+  if (current.has(id)) cancelJob(id)
+  latestPredict.delete(id)
+  const old = s.keyframes.find(k => k.frame === frame)
+  const point = edit.kind === 'click' && edit.mode === 'replace' ? edit.point : old?.points[0]
+  const next: Keyframe = { frame, points: point ? [point] : [], box: null, edits: [...(old?.edits ?? []), edit], result }
+  const keyframes = [...s.keyframes.filter(k => k.frame !== frame), next].sort((a, b) => a.frame - b.frame)
+  const anchor = s.anchor < 0 ? frame : s.anchor
+  setSubject(id, { keyframes, anchor })
+  masks.set(id, frame, 'coarse', packedCutResult(result))
+  markDirty({ ...s, anchor, keyframes }, frame)
+  if (st().assets[s.assetId]?.kind === 'image') patchRuntime(id, { dirtyFwd: null, dirtyBwd: null })
+  send({ type: 'forget', subjectId: id })
+  seedWorker(id)
+  scheduleFlush()
+}
+
+export function syncSelection(id: string, frame: number) {
+  cancelJob(id)
+  latestPredict.delete(id)
+  const s = subjectById(id)
+  if (s) {
+    markDirty(s, frame)
+    if (st().assets[s.assetId]?.kind === 'image') patchRuntime(id, { dirtyFwd: null, dirtyBwd: null })
+  }
+  send({ type: 'forget', subjectId: id })
+  seedWorker(id)
+  scheduleFlush()
+}
+
 /** Меняет подсказки на кадре и сразу показывает результат. */
 function editKeyframe(id: string, frame: number, edit: (k: Keyframe) => Keyframe) {
   const s = subjectById(id)
@@ -451,7 +525,7 @@ function editKeyframe(id: string, frame: number, edit: (k: Keyframe) => Keyframe
   // Правка во время расчёта этого объекта делает его результат неактуальным
   if (current.get(id) !== undefined) cancelJob(id)
   const old = s.keyframes.find((k) => k.frame === frame) ?? { frame, points: [], box: null }
-  const next = edit(old)
+  const next = { ...edit(old), result: undefined, edits: undefined }
   const empty = next.points.length === 0 && !next.box
   let keyframes = s.keyframes.filter((k) => k.frame !== frame)
   if (!empty) keyframes = [...keyframes, next].sort((a, b) => a.frame - b.frame)
