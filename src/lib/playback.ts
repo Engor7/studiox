@@ -236,6 +236,16 @@ class Playback {
       const inside = t < wb - 1e-4
       if (inside && c.kind === 'video' && asset.kind === 'video' && !eng.video.has(c.id)) eng.video.set(c.id, new VideoStream(c, asset, from, to, () => this.emit()))
       if (inside && ctx && this.master && this.workletsDone && audible(clips, c, assets) && !eng.audio.has(c.id)) {
+        if (eng.started && eng.base === null && ctx.state === 'running') {
+          const stamp = ctx.getOutputTimestamp()
+          const now = performance.now()
+          const sounding = stamp.contextTime && stamp.performanceTime
+            ? stamp.contextTime + (now - stamp.performanceTime) / 1000
+            : ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0)
+          // Звук появился после тихого начала: привязываем его к уже идущим часам без скачка времени.
+          eng.base = sounding - Math.max(0, (now - eng.p0) / 1000)
+          eng.lastAudibleAt = now
+        }
         const a = new AudioStream(ctx, c, asset, eng.t0, from, to, st().project.fps || 30, [wa, wb], this.master)
         if (eng.base !== null) a.begin(eng.base)
         eng.audio.set(c.id, a)
@@ -321,10 +331,14 @@ class Playback {
         return !!c && c.start < t + 0.5 && c.start + c.duration > t
       }
       const ctx0 = this.audio
+      const { clips, assets } = st()
+      // Сцена без звука не ждёт устройство и модули эффектов. Контекст уже создан жестом Play:
+      // если звук добавят во время просмотра, потоки по-прежнему смогут начать по общим часам.
+      const needsAudio = clips.some((c) => audible(clips, c, assets) && effectiveWindow(clips, c)[1] + chainTail(c) > t)
       // Звуковые потоки заводятся после загрузки модуля эффектов: дозаводим их здесь
       if (ctx0 && this.workletsDone) this.updateStreams(t)
       const ready =
-        (!ctx0 || (ctx0.state === 'running' && this.workletsDone)) &&
+        (!needsAudio || !ctx0 || (ctx0.state === 'running' && this.workletsDone)) &&
         [...eng.video].every(([id, v]) => !active(id) || v.ready) &&
         [...eng.audio].every(([id, a]) => !active(id) || a.ready)
       if (!ready && performance.now() - t0 < START_WAIT) {
@@ -334,7 +348,7 @@ class Playback {
       const ctx = this.audio
       eng.started = true
       eng.p0 = performance.now() + 40
-      if (ctx && ctx.state === 'running') {
+      if (needsAudio && ctx && ctx.state === 'running') {
         eng.base = ctx.currentTime + 0.04
         for (const a of eng.audio.values()) a.begin(eng.base)
       }

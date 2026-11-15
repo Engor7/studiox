@@ -60,6 +60,8 @@ const SUITE = [
   'v2-c4-cut-finish',
   'v2-s2-subs-highlight',
   'v2-s3-subs-style',
+  'v2-16-final',
+  'v2-16-project',
 ]
 
 const args = process.argv.slice(2)
