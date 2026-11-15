@@ -113,6 +113,30 @@ section('Нейтральность и прибавка света')
   await png('v2-deep-glow-soft')
 }
 
+section('Сочность: цвета свечения гуще и ярче')
+{
+  const { t, ring } = await neonScene()
+  const f1 = await addFx(t), f2 = await addFx(ring)
+  await snap('v0')
+  await setFx(t, f1, { vivid: 0.0001 }); await setFx(ring, f2, { vivid: 0.0001 })
+  await snap('vtiny')
+  ok((await diff('v0', 'vtiny')).max <= 1, 'Сочность 0,0001: не больше единицы')
+  for (const v of [0.5, 1]) {
+    await setFx(t, f1, { vivid: v }); await setFx(ring, f2, { vivid: v })
+    await snap(`v${v}`)
+    await png(`v2-deep-glow-vivid-${v * 100}`)
+  }
+  // Ореол над текстом: красный ярче, зелёный не растёт — оттенок гуще, свет сильнее
+  const a = await px('v0', 0.5, 0.22), b = await px('v1', 0.5, 0.22)
+  ok(b[0] > a[0] + 15 && b[1] <= a[1] + 2, `ореол над текстом: ${a} → ${b}`)
+  const ca = await px('v0', 0.5, 0.667), cb = await px('v1', 0.5, 0.667)
+  // Оттенок свечения прежний: справа от кольца, где только его свет, соотношение зелёного к синему над фоном то же
+  const ra = await px('v0', 0.8, 0.667), rb = await px('v1', 0.8, 0.667)
+  const hue = (p) => (p[1] - 5) / Math.max(1, p[2] - 10)
+  ok(Math.abs(hue(ra) - hue(rb)) < 0.12 && rb[2] > ra[2] + 5, `голубое остаётся голубым, только ярче: ${ra} → ${rb}`)
+  ok(cb[2] > ca[2] + 10 && cb[2] - ca[2] > 2 * (cb[0] - ca[0]), `голубое свечение кольца гуще: ${ca} → ${cb}`)
+}
+
 section('Пресеты')
 const NAMES = ['soft', 'neon', 'haze', 'anamorph', 'prism', 'sun']
 {
@@ -203,6 +227,48 @@ section('Корректирующий слой над фото')
   const peak = await ev(() => { const A = window.__snaps['adj-only'].data; let m = 0; for (let i = 0; i < A.length; i += 4) m = Math.max(m, A[i + 2]); return m })
   ok(sky[2] <= 3 && peak > 60, `только свечение: небо пустое (${sky}), огни светятся (${peak})`)
   await png('v2-deep-glow-adjust')
+}
+
+section('Смаз со следом: полупрозрачное не ложится само на себя')
+{
+  // Просьба 2026-11-15: квадрат с «Спираль 3D», свечение или тень. Под смазом со следом ореол был ярче на 22% и обрывался в конце появления
+  const run = (type, values) => ev(async ({ type, values }) => {
+    const S = window.__editor
+    window.__playback.pause()
+    S.setState({ clips: [], selection: [] })
+    S.getState().setProject({ width: 1080, height: 1080, fps: 30, quality: 1, background: '#202028', motionBlur: true, shutterAngle: 360, trailFrames: 4, trailGain: 1 })
+    const c = window.__project.newShapeClip(S.getState().project, 0, { duration: 3, motionBlur: false }, { radius: 0, size: [300, 300, 0], fill: [1, 0.3, 0.6, 1] })
+    S.getState().addClip(c)
+    window.__animations.applyAnimation(c.id, 'enter', 'spiral-3d', 30)
+    if (type) {
+      const fx = window.__effects.addEffect(c.id, type)
+      const props = { ...S.getState().clips[0].props }
+      for (const k in values) props[`fx:${type}:${fx}.${k}`] = { v: values[k], keys: [] }
+      S.getState().updateClip(c.id, { props })
+    }
+    const energy = async (n) => {
+      const { data } = await window.__frame.framePixels(n)
+      let e = 0
+      for (let i = 0; i < data.length; i += 4) e += Math.abs(data[i] - 32) + Math.abs(data[i + 1] - 32) + Math.abs(data[i + 2] - 40)
+      return e
+    }
+    const out = {}
+    for (const n of [10, 20, 29, 31]) {
+      S.getState().updateClip(c.id, { motionBlur: false })
+      const off = await energy(n)
+      S.getState().updateClip(c.id, { motionBlur: true })
+      out[n] = (await energy(n)) / off
+    }
+    return out
+  }, { type, values })
+  const plain = await run(null, {})
+  for (const [type, values, name] of [['deepGlow', {}, 'свечение'], ['dropShadow', { distance: 60, softness: 60 }, 'тень']]) {
+    const r = await run(type, values)
+    const f = (x) => `${((x - 1) * 100).toFixed(1)}%`
+    ok(Math.abs(r[29] - 1) < 0.01 && Math.abs(r[31] - 1) < 0.01, `${name}: в конце появления со смазом как без него (${f(r[29])}, ${f(r[31])})`)
+    // Пока движется, след прибавляет столько же, сколько у квадрата без эффекта, а не вдвое больше
+    ok(r[20] - 1 < (plain[20] - 1) * 1.6 + 0.01, `${name}: в движении след не плотнее обычного (${f(r[20])} при ${f(plain[20])} без эффекта)`)
+  }
 }
 
 section('Карточка в инспекторе')

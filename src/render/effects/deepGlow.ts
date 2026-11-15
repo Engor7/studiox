@@ -53,7 +53,7 @@ void main() {
 const COMPOSE = /* glsl */ `
 uniform sampler2D uInput${Array.from({ length: ALL }, (_, i) => `, uG${i}`).join('')};
 ${Array.from({ length: ALL }, (_, i) => `uniform vec4 uA${i};\nuniform vec2 uB${i};\nuniform vec3 uW${i};`).join('\n')}
-uniform float uHot;
+uniform float uHot, uVivid;
 uniform bool uOnly;
 ${COLOR_GLSL}
 vec4 bspline(sampler2D tex, vec2 t) {
@@ -68,16 +68,27 @@ vec4 bspline(sampler2D tex, vec2 t) {
     + s0.x * s1.y * texture(tex, vec2(c0.x, c1.y)) + s1.x * s1.y * texture(tex, c1);
 }
 vec3 hot(vec3 x) {
-  // Ниже единицы — точно то же число. Выше: срезанная энергия переливается в остальные каналы, насыщенное ядро белеет как раскалённое
-  vec3 c = min(x, vec3(1.0));
+  // Ниже единицы — точно то же число. Выше: срезанная энергия переливается в остальные каналы, насыщенное ядро белеет как раскалённое.
+  // С сочностью срез идёт по самому яркому каналу, а переливание в белое слабее: оттенок не съезжает и не выгорает
+  float m = maxOf(x);
+  if (m <= 1.0) return x;
+  vec3 c = mix(min(x, vec3(1.0)), x / max(m, 1.0), uVivid);
   float over = dot(max(x - 1.0, 0.0), vec3(1.0));
-  return c + (1.0 - c) * (1.0 - exp(-over * uHot * 2.0));
+  return c + (1.0 - c) * (1.0 - exp(-over * uHot * (1.0 - 0.7 * uVivid) * 2.0));
 }
 void main() {
   vec4 c = texture(uInput, vUv);
   vec2 p = vUv * vec2(textureSize(uInput, 0));
   vec3 g = vec3(0.0);
 ${Array.from({ length: ALL }, (_, i) => `  g += uW${i} * bspline(uG${i}, vec2(dot(uA${i}.xy, p), dot(uA${i}.zw, p)) + uB${i}).rgb;`).join('\n')}
+  if (uVivid > 0.0) {
+    // Сочность: из света уходит белая примесь (доля самого слабого канала), соотношение цветных — то же, поэтому оттенок прежний,
+    // только гуще; сверху — больше света. Серый свет так и остаётся серым: цвета в нём нет
+    float m = maxOf(g);
+    vec3 n = g / max(m, 1e-6);
+    float w = min(minOf(n) * uVivid, 0.999);
+    g = (n - w) / (1.0 - w) * m * (1.0 + 2.0 * uVivid);
+  }
   // Прибавка считается по виду слоя на чёрном: на непрозрачном это просто свет поверх, на прозрачном — тот же свет с альфой.
   // Где свечения нет, разность точно ноль и слой остаётся до байта
   vec3 x0 = toLin(c.rgb);
@@ -124,7 +135,7 @@ export const deepGlow: EffectDef = {
   category: 'Стилизация',
   presets: [
     { label: 'Мягкое', values: {} },
-    { label: 'Неон', values: { intensity: 2.2, radius: 70, halo: 0.38, sat: 1.5, hot: 0.85 } },
+    { label: 'Неон', values: { intensity: 2.2, vivid: 0.35, radius: 70, halo: 0.38, sat: 1.5, hot: 0.85 } },
     { label: 'Дымка', values: { intensity: 0.9, radius: 420, halo: 0.78, sat: 0.85, hot: 0.2 } },
     { label: 'Анаморф', values: { intensity: 1.8, radius: 420, halo: 0.5, stretch: 1, tint: [0.45, 0.7, 1, 1], tintMix: 0.75, hot: 0.6 } },
     { label: 'Призма', values: { intensity: 1.5, radius: 160, halo: 0.5, chroma: 0.8, sat: 1.2, hot: 0.5 } },
@@ -132,6 +143,7 @@ export const deepGlow: EffectDef = {
   ],
   params: [
     { key: 'intensity', label: 'Сила', type: 'percent', min: 0, max: 5, def: 1 },
+    { key: 'vivid', label: 'Сочность', type: 'percent', min: 0, max: 1, def: 0 },
     { key: 'radius', label: 'Радиус', type: 'number', min: 0, max: 800, step: 0.5, digits: 1, def: 120 },
     { key: 'halo', label: 'Ореол', type: 'percent', min: 0, max: 1, def: 0.5 },
     { key: 'thresh', label: 'Порог', type: 'percent', min: 0, max: 1, def: 0 },
@@ -163,7 +175,7 @@ export const deepGlow: EffectDef = {
     const top = v.radius * ctx.pxPerUnit
     const k = 2 ** (v.stretch * 4)
     const w = weights(v.halo, v.chroma)
-    const uniforms: Record<string, number | boolean | number[] | FxImage> = { uInput: input, uHot: v.hot, uOnly: v.only >= 0.5 }
+    const uniforms: Record<string, number | boolean | number[] | FxImage> = { uInput: input, uHot: v.hot, uVivid: v.vivid, uOnly: v.only >= 0.5 }
     // Направление в кадре, а не на слое: 0° — по горизонтали, против часовой. Строки сверху вниз
     const phi = ((v.angle + ctx.rotation) * Math.PI) / 180
     const axis = [Math.cos(phi), -Math.sin(phi)]
