@@ -1,0 +1,222 @@
+// «Глубокое свечение»: нейтральность, свет только прибавляется, хвост за формой, растяжение по оси, 4K как Full HD, пресеты глазами.
+import fs from 'node:fs'
+import path from 'node:path'
+import zlib from 'node:zlib'
+import { finish, FIX, importFile, ok, open, OUT, section } from './lib.mjs'
+
+const app = await open({ viewport: { width: 1512, height: 1100 } })
+const { page, shot, errors } = app
+const ev = (fn, arg) => page.evaluate(fn, arg)
+const reset = (size = [1080, 1080], quality = 1) => ev(({ size, quality }) => {
+  window.__playback.pause()
+  window.__editor.setState({ clips: [], subjects: [], selection: [], keySelection: new Set(), rowView: {}, sectionOpen: {}, fxEdit: null, maskSel: null, range: null, graphOpen: false, graphFocus: null, stageView: { scale: null, ox: 0, oy: 0 } })
+  window.__editor.getState().setProject({ width: size[0], height: size[1], fps: 30, quality, background: '#05050a', motionBlur: false })
+  window.__playback.seek(0)
+}, { size, quality })
+const added = (make, values = {}) => ev(({ make, values }) => {
+  const S = window.__editor, P = S.getState().project, pj = window.__project
+  const c = new Function('pj', 'P', 'values', `return (${make})(pj, P, values)`)(pj, P, values)
+  S.getState().addClip(c)
+  return c.id
+}, { make: make.toString(), values })
+const text = (values) => added((pj, P, values) => pj.newTextClip(P, 0, { duration: 2, text: 'GLOW' }, values), values)
+const shapeClip = (values) => added((pj, P, values) => pj.newShapeClip(P, 0, { duration: 2 }, values), values)
+const addFx = (id) => ev((id) => window.__effects.addEffect(id, 'deepGlow'), id)
+const setFx = (id, fx, values) => ev(({ id, fx, values }) => {
+  const S = window.__editor, c = S.getState().clips.find((c) => c.id === id), props = { ...c.props }
+  for (const k in values) props[`fx:deepGlow:${fx}.${k}`] = { v: values[k], keys: [] }
+  S.getState().updateClip(id, { props })
+}, { id, fx, values })
+const preset = (id, fx, index) => ev(({ id, fx, index }) => {
+  const def = window.__fx.EFFECTS.find((e) => e.type === 'deepGlow')
+  const values = {}
+  for (const p of def.params) if (def.presets.some((s) => p.key in s.values)) values[p.key] = def.presets[index].values[p.key] ?? p.def
+  return values
+}, { id, fx, index })
+const snap = (name) => ev(async (name) => { window.__snaps ??= {}; window.__snaps[name] = await window.__frame.framePixels(0) }, name)
+const px = (name, x, y) => ev(({ name, x, y }) => {
+  const { data, W, H } = window.__snaps[name], i = ((H - 1 - Math.round(y * (H - 1))) * W + Math.round(x * (W - 1))) * 4
+  return Array.from(data.slice(i, i + 4))
+}, { name, x, y })
+const diff = (a, b) => ev(({ a, b }) => {
+  const A = window.__snaps[a].data, B = window.__snaps[b].data
+  let max = 0, count = 0, darker = 0
+  for (let i = 0; i < A.length; i++) {
+    const d = B[i] - A[i]
+    max = Math.max(max, Math.abs(d))
+    if (d) count++
+    if (d < -1 && i % 4 !== 3) darker++
+  }
+  return { max, count, darker }
+}, { a, b })
+const png = async (name) => fs.writeFileSync(path.join(OUT, `${name}.png`), Buffer.from(await ev(() => window.__frame.framePng(0)), 'base64'))
+
+// Ночной город: тёмный фон, цветные огни разного размера, тонкие яркие линии
+function night(file, w, h) {
+  const raw = Buffer.alloc((w * 4 + 1) * h)
+  const lights = Array.from({ length: 70 }, (_, i) => {
+    const r = (n) => (Math.sin(i * 12.9898 + n * 78.233) * 43758.5453) % 1
+    const a = Math.abs
+    return { x: a(r(1)) * w, y: h * 0.35 + a(r(2)) * h * 0.6, s: 1.5 + a(r(3)) * 6, c: [[255, 190, 90], [90, 180, 255], [255, 80, 160], [255, 255, 240]][i % 4] }
+  })
+  for (let y = 0; y < h; y++) {
+    raw[y * (w * 4 + 1)] = 0
+    for (let x = 0; x < w; x++) {
+      let c = [8 + y * 0.02, 10 + y * 0.025, 22 + y * 0.03]
+      for (const l of lights) {
+        const d = Math.hypot(x - l.x, y - l.y), k = Math.max(0, Math.min(1, l.s - d))
+        c = c.map((v, j) => v + (l.c[j] - v) * k)
+      }
+      if (Math.abs(y - h * 0.8) < 1.5 && x > w * 0.15 && x < w * 0.85) c = [255, 120, 60]
+      raw.set([...c.map((v) => Math.min(255, Math.round(v))), 255], y * (w * 4 + 1) + 1 + x * 4)
+    }
+  }
+  const crc = (buf) => { let c = ~0; for (const b of buf) { c ^= b; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)) } return ~c >>> 0 }
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length)
+    const td = Buffer.concat([Buffer.from(type), data]), c = Buffer.alloc(4); c.writeUInt32BE(crc(td))
+    return Buffer.concat([len, td, c])
+  }
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr.set([8, 6, 0, 0, 0], 8)
+  fs.writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]))
+}
+
+const neonScene = async () => {
+  await reset()
+  const t = await text({ textColor: [1, 0.18, 0.62, 1], fontSize: 260, position: [540, 420, 0] })
+  const ring = await shapeClip({ size: [520, 140, 0], radius: 70, fill: [0, 0, 0, 0], strokeWidth: 6, stroke: [0.2, 0.85, 1, 1], position: [540, 720, 0] })
+  return { t, ring }
+}
+
+section('Нейтральность и прибавка света')
+{
+  const { t, ring } = await neonScene()
+  await snap('none')
+  const f1 = await addFx(t), f2 = await addFx(ring)
+  await setFx(t, f1, { intensity: 0 }); await setFx(ring, f2, { intensity: 0 })
+  await snap('zero')
+  ok((await diff('none', 'zero')).count === 0, 'Сила 0: кадр до байта')
+  await setFx(t, f1, { intensity: 0.0001 }); await setFx(ring, f2, { intensity: 0.0001 })
+  await snap('tiny')
+  const d = await diff('none', 'tiny')
+  ok(d.max <= 1, `Сила 0,0001: отличие не больше единицы (${d.max})`)
+  await setFx(t, f1, { intensity: 1 }); await setFx(ring, f2, { intensity: 1 })
+  await snap('glow')
+  const g = await diff('none', 'glow')
+  // Прозрачный слой ложится обычным наложением: под цветным свечением слабый канал фона чуть приглушается, не больше самого фона
+  ok(g.max >= 60 && (await ev(() => { const A = window.__snaps.none.data, B = window.__snaps.glow.data; let m = 0; for (let i = 0; i < A.length; i++) if (i % 4 !== 3) m = Math.max(m, A[i] - B[i]); return m })) <= 10, 'на прозрачном слое фон темнеет не больше своей яркости')
+  const far = await px('glow', 0.02, 0.02), bg = await px('none', 0.02, 0.02)
+  ok(far.slice(0, 3).every((v, i) => Math.abs(v - bg[i]) <= 1), `угол кадра не тронут: ${far} / ${bg}`)
+  const near = await px('glow', 0.5, 0.25), base = await px('none', 0.5, 0.25)
+  ok(near[0] > base[0] + 8, `над текстом розовое свечение: ${near} / ${base}`)
+  ok(near[0] > near[1], 'свечение цвета текста')
+  await png('v2-deep-glow-soft')
+}
+
+section('Пресеты')
+const NAMES = ['soft', 'neon', 'haze', 'anamorph', 'prism', 'sun']
+{
+  const { t, ring } = await neonScene()
+  const f1 = await addFx(t), f2 = await addFx(ring)
+  for (let i = 0; i < NAMES.length; i++) {
+    const v = await preset(t, f1, i)
+    await setFx(t, f1, v); await setFx(ring, f2, v)
+    await png(`v2-deep-glow-${NAMES[i]}`)
+  }
+}
+
+section('Растяжение по оси')
+{
+  await reset()
+  const dot = await shapeClip({ size: [24, 24, 0], radius: 12, fill: [1, 1, 1, 1], position: [540, 540, 0] })
+  const f = await addFx(dot)
+  await setFx(dot, f, { radius: 300, stretch: 0.8, angle: 0, intensity: 2 })
+  await snap('h')
+  const hx = await px('h', 0.5 + 200 / 1080, 0.5), hy = await px('h', 0.5, 0.5 + 200 / 1080)
+  ok(hx[0] > hy[0] + 10, `горизонтальная полоса: вбок ${hx[0]}, вверх ${hy[0]}`)
+  await setFx(dot, f, { angle: 90 })
+  await snap('v')
+  const vx = await px('v', 0.5 + 200 / 1080, 0.5), vy = await px('v', 0.5, 0.5 + 200 / 1080)
+  ok(vy[0] > vx[0] + 10, `угол 90°: полоса вертикальная (${vy[0]} / ${vx[0]})`)
+  await png('v2-deep-glow-streak-90')
+  // Направление в кадре: повёрнутый слой не крутит полосу
+  await setFx(dot, f, { angle: 0 })
+  await ev((id) => window.__keys.writeProp(id, 'rotation', [0, 0, 45]), dot)
+  await snap('rot')
+  const rx = await px('rot', 0.5 + 200 / 1080, 0.5), ry = await px('rot', 0.5, 0.5 + 200 / 1080)
+  ok(rx[0] > ry[0] + 10, `слой повёрнут на 45°, полоса по-прежнему горизонтальна (${rx[0]} / ${ry[0]})`)
+}
+
+section('4K как Full HD')
+{
+  const at = async (q) => {
+    await reset([1080, 1080], q)
+    const t = await text({ textColor: [1, 0.18, 0.62, 1], fontSize: 260, position: [540, 540, 0] })
+    await setFx(t, await addFx(t), { radius: 150 })
+    await snap(`q${q}`)
+    return Promise.all([0.5, 0.36, 0.3, 0.2, 0.1].map((y) => px(`q${q}`, 0.5, y)))
+  }
+  const a = await at(1), b = await at(2)
+  ok(a.every((p, i) => Math.abs(p[0] - b[i][0]) <= 4 && Math.abs(p[2] - b[i][2]) <= 4), `профиль свечения совпадает: ${a.map((p) => p[0])} / ${b.map((p) => p[0])}`)
+}
+
+section('Ночное фото: светится яркое')
+{
+  const file = path.join(FIX, 'night.png')
+  if (!fs.existsSync(file)) night(file, 1080, 1080)
+  await reset()
+  await importFile(page, file, 1)
+  const id = await ev(() => {
+    const S = window.__editor, c = S.getState().clips.at(-1), P = S.getState().project
+    window.__keys.writeProp(c.id, 'position', [P.width / 2, P.height / 2, 0])
+    S.getState().updateClip(c.id, { duration: 2 })
+    return c.id
+  })
+  await snap('night')
+  const f = await addFx(id)
+  const thresh = await ev(({ id, f }) => window.__editor.getState().clips.find((c) => c.id === id).props[`fx:deepGlow:${f}.thresh`]?.v, { id, f })
+  ok(thresh > 0.3, `на фото порог по умолчанию: ${thresh}`)
+  await setFx(id, f, {})
+  await snap('night-glow')
+  const sky = await px('night', 0.5, 0.1), sky2 = await px('night-glow', 0.5, 0.1)
+  ok(Math.abs(sky[2] - sky2[2]) <= 3, `тёмное небо почти не светлеет: ${sky} → ${sky2}`)
+  const n = await diff('night', 'night-glow')
+  ok(n.darker === 0 && n.max > 40, `на фото свет только прибавляется (темнее: ${n.darker}, сильнее всего +${n.max})`)
+  await png('v2-deep-glow-night')
+  for (const i of [3, 5]) {
+    await setFx(id, f, { ...(await preset(id, f, i)), thresh: 0.6, intensity: (await preset(id, f, i)).intensity * 1.6 })
+    await png(`v2-deep-glow-night-${NAMES[i]}`)
+  }
+}
+
+section('Корректирующий слой над фото')
+{
+  const adj = await added((pj, P) => pj.newAdjustClip(P, 0, { duration: 2 }))
+  const f = await addFx(adj)
+  await snap('adj')
+  const d = await diff('night', 'adj')
+  ok(d.darker === 0 && d.max > 40, `корректирующий: свет только прибавляется (+${d.max})`)
+  await setFx(adj, f, { only: 1 })
+  await snap('adj-only')
+  // Как в AE: выход корректирующего заменяет то, что под ним, остаётся один свет. Смешивать его — наложением слоя
+  const sky = await px('adj-only', 0.5, 0.1)
+  const peak = await ev(() => { const A = window.__snaps['adj-only'].data; let m = 0; for (let i = 0; i < A.length; i += 4) m = Math.max(m, A[i + 2]); return m })
+  ok(sky[2] <= 3 && peak > 60, `только свечение: небо пустое (${sky}), огни светятся (${peak})`)
+  await png('v2-deep-glow-adjust')
+}
+
+section('Карточка в инспекторе')
+{
+  const { t } = await neonScene()
+  await addFx(t)
+  await ev((id) => window.__editor.getState().setSelection([id]), t)
+  await page.waitForTimeout(400)
+  await page.getByText('Глубокое свечение').first().scrollIntoViewIfNeeded()
+  await page.waitForTimeout(200)
+  await shot('v2-deep-glow-card')
+  ok(await page.getByText('Глубокое свечение').first().isVisible(), 'карточка эффекта видна')
+}
+
+ok(errors.length === 0, `нет ошибок в консоли ${errors.slice(0, 3).join(' | ')}`)
+await app.close()
+finish()

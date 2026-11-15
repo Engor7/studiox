@@ -2,6 +2,7 @@
 import { ascii } from './ascii'
 import { colorCorrect } from './colorCorrect'
 import { curves } from './curves'
+import { deepGlow } from './deepGlow'
 import { desaturate } from './desaturate'
 import { dim } from './dim'
 import { dropShadow } from './dropShadow'
@@ -19,7 +20,7 @@ import { warp } from './warp'
 import type { EffectDef } from './types'
 
 /** Переход есть у всех: последней группой карточки. */
-export const EFFECTS: EffectDef[] = [gaussBlur, radialBlur, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, film, ascii, glass, warp, dropShadow, outline]
+export const EFFECTS: EffectDef[] = [gaussBlur, radialBlur, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, film, ascii, glass, warp, deepGlow, dropShadow, outline]
   .map((def) => ({ ...def, params: [...def.params, ...REVEAL_PARAMS] }))
 
 export const effectDef = (type: string) => EFFECTS.find((e) => e.type === type)
