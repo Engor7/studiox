@@ -780,13 +780,25 @@ try {
     name: 'Прогнать по всему слою',
     exact: true
   }).click()
-  await page.waitForFunction(() => {
-    const s = window.__editor.getState(),
-      sub = s.subjects[0]
-    return s.runtime[sub.id]?.phase === 'error' || s.runtime[sub.id]?.phase === 'idle' && window.__masks.count(sub.id, 'fine') === 180
-  }, null, {
-    timeout: 300000
-  })
+  // Два последовательных задания: SAM, затем BEN2. На исходном c8a29da BEN2
+  // занимает 1,18 с/кадр; 180×(SAM+BEN2) уже превышают общий старый таймер 300 с.
+  // Каждый проход ограничен 300 с, остановка прогресса обнаруживается раньше — за 30 с.
+  for (const layer of ['coarse', 'fine']) {
+    const started = Date.now()
+    let progressAt = started, previous = -1
+    while (true) {
+      const state = await ev(layer => {
+        const s = window.__editor.getState(), sub = s.subjects[0]
+        return { count: window.__masks.count(sub.id, layer), runtime: s.runtime[sub.id] }
+      }, layer)
+      if (state.runtime?.phase === 'error') throw new Error(state.runtime.error)
+      if (state.count === 180 && (layer === 'coarse' || state.runtime?.phase === 'idle')) break
+      if (state.count > previous) { previous = state.count; progressAt = Date.now() }
+      if (Date.now() - progressAt > 30000 || Date.now() - started > 300000) throw new Error(`Видеовырез ${layer} остановился: ${JSON.stringify(state)}`)
+      await page.waitForTimeout(500)
+    }
+    ok(await ev(layer => window.__masks.count(window.__m2sid, layer) === 180, layer), `видеовырез: все 180 кадров ${layer}`)
+  }
   ok(await ev(() => window.__masks.count(window.__m2sid, 'fine') === 180), 'видеовырез: все 180 кадров прошли SAM и BEN2')
   await page.getByRole('button', {
     name: 'Применить — убрать фон',
