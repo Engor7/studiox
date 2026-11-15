@@ -120,4 +120,5 @@ function installDebug() {
       __folder: { ...fo, ...fm, ...rl, recallFolder: hd.recallFolder },
     })
   })
+  void Promise.all([import('./lib/speech'), import('./lib/subtitles'), import('./lib/subtitleEditor')]).then(([speech, subs, subEditor]) => Object.assign(window, { __speech: speech, __subs: subs, __subEditor: subEditor }))
 }

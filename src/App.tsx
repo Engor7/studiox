@@ -21,6 +21,8 @@ import { Inspector } from './components/Inspector'
 import { ViewPanel } from './components/stage/ViewPanel'
 import { isObject } from './lib/props'
 import { CutModal } from './components/cut/CutModal'
+import { SubtitlesModal } from './components/subs/SubtitlesModal'
+import { initSubtitleSync, useSubEditor } from './lib/subtitleEditor'
 import { CanvasButton } from './components/CanvasMenu'
 import { SoundsButton } from './components/library/SoundsButton'
 import { ExportDialog } from './components/ExportDialog'
@@ -34,9 +36,10 @@ const isTyping = (el: EventTarget | null) =>
 function useHotkeys() {
   useEffect(() => {
     initHistory()
+    initSubtitleSync()
     const onKey = (e: KeyboardEvent) => {
       const s = useEditor.getState()
-      const blocked = s.exportOpen || s.cut.clipId || s.askSave || s.relinkOpen || s.opening
+      const blocked = s.exportOpen || s.cut.clipId || s.askSave || s.relinkOpen || s.opening || useSubEditor.getState().open
       const mod = e.metaKey || e.ctrlKey
       // ⌘S работает и из поля ввода, и браузеру никогда не достаётся: иначе он предложит сохранить страницу
       if (mod && e.code === 'KeyS') {
@@ -420,6 +423,7 @@ export default function App() {
         <div className="rounded-2xl bg-panel px-6 py-4 text-[16px] font-semibold shadow-2xl ring-1 ring-line">Отпусти — файлы станут слоями</div>
       </div>
       <CutModal />
+      <SubtitlesModal />
       <ExportDialog />
       <SaveAskDialog />
       <RelinkDialog />

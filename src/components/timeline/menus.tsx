@@ -1,7 +1,7 @@
 /// Контекстные меню таймлайна: само меню и пункты для клипа, дорожки, линейки и ключей.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Brackets, Check, ChevronRight, Copy, FolderMinus, FolderPlus, FoldHorizontal, Link2, Scissors, SquareSplitHorizontal, Trash2, Unlink, Volume2, VolumeX, Sparkles } from 'lucide-react'
+import { Brackets, Captions, Check, ChevronRight, Copy, FolderMinus, FolderPlus, FoldHorizontal, Link2, Scissors, SquareSplitHorizontal, Trash2, Unlink, Volume2, VolumeX, Sparkles } from 'lucide-react'
 import { notify, useEditor } from '../../store/editor'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../../lib/audio'
 import * as cuts from '../../lib/cuts'
@@ -14,6 +14,7 @@ import { attachToNewNull, groupSelection, linkTargets, setLink, takeOutOfGroup, 
 import { canTransform } from '../../lib/transform'
 import { copySelectedKeys, deleteSelectedKeys, findKeys, selectedShape, setKeyType, straightenPaths } from '../../lib/keys'
 import { clipEnd, hasSound } from '../../lib/project'
+import { openFolder, openSubtitles } from '../../lib/subtitleEditor'
 import { formatSpan, formatTC } from '../../lib/timecode'
 import { EPS, trackIndex, type TrackRow } from '../../lib/tracks'
 import { canMatte } from '../../lib/matte'
@@ -116,6 +117,8 @@ export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Re
     ...(c.kind === 'video' ? [{ label: 'Стоп-кадр', disabled: !canFreezeFrame(c, ph, clips, assets), items: freezeMenu(c.id) }] : []),
     { label: 'Склеить с соседним', hint: '⌘J', icon: <Link2 size={13} />, disabled: !partner, onClick: () => partner && cuts.joinPair(partner[0].id, partner[1].id) },
     ...soundMenu(c, assets),
+    ...(hasSound(c, assets) ? [{ label: 'Создать субтитры', icon: <Captions size={13} />, onClick: () => openSubtitles(many) }] : []),
+    ...(c.kind === 'group' && c.subtitles ? [{ sep: true } as MenuItem, { label: 'Изменить текст субтитров', icon: <Captions size={13} />, onClick: () => openFolder(c.id) }] : []),
     { sep: true },
     { label: 'Копировать', hint: '⌘C', icon: <Copy size={13} />, onClick: () => cuts.copyClips(many) && notify(many.length > 1 ? 'Клипы скопированы — ⌘V вставит их с плейхеда' : 'Клип скопирован — ⌘V вставит его с плейхеда') },
     { label: 'Вырезать', hint: '⌘X', onClick: () => cuts.copyClips(many) && cuts.deleteClips(many, false) },

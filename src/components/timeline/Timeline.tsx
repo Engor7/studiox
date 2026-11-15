@@ -10,6 +10,8 @@ import { addLibrarySound, SOUND_DRAG, soundDrag } from '../../lib/soundLibrary'
 import { formatTime } from '../../lib/media'
 import { masks } from '../../lib/masks'
 import { clipEnd, hasSound, hasSource, projectDuration, sourceDuration } from '../../lib/project'
+import { isPhrase, isSubtitleFolder } from '../../lib/subtitles'
+import { openFolder } from '../../lib/subtitleEditor'
 import { commitClip, syncClipSubjects } from '../../lib/engine'
 import { EPS, fits, moveTracks, neighbors, siblingRows, toNewTrack, trackIndex, tracksOf } from '../../lib/tracks'
 import { ancestors, childLimits, effectiveHidden, effectiveLocked, effectiveWindow, growParents, withDescendants } from '../../lib/tree'
@@ -747,6 +749,9 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     const r = tracksRef.current!.getBoundingClientRect()
     const row = displayRowAt(layoutOf(useEditor.getState()).L, e.clientY - r.top)
     const t = timeAt(e.clientX)
+    // Фраза субтитров: двойной клик открывает текст всей папки
+    const phrase = row?.kind === 'track' ? row.row.clips.find((c) => isPhrase(c) && t >= c.start && t < clipEnd(c)) : undefined
+    if (phrase?.parent && isSubtitleFolder(useEditor.getState().clips.find((c) => c.id === phrase.parent))) return openFolder(phrase.parent)
     if (row?.kind === 'track' && row.row.clips.some((c) => c.kind === 'group' && t >= c.start && t < clipEnd(c))) toggleExpanded(row.track)
   }
 

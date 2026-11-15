@@ -156,3 +156,10 @@ input[data-sound-volume]:focus-visible {
 .prop-row { display: flex; min-width: 0; align-items: center; column-gap: 4px; }
 .prop-slot { width: 15px; flex-shrink: 0; }
 .prop-label { margin-left: 1px; }
+
+/* Текст субтитров в окне: слово — кликом, звучащее подсвечено, сомнительное подчёркнуто пунктиром */
+.subtext .sw { border-radius: 4px; padding: 1px 1px; margin: 0 -1px; cursor: pointer; transition: background-color 80ms; }
+.subtext .sw:hover { background: var(--color-hover); }
+.subtext .sw-doubt { text-decoration: underline dotted var(--color-warn); text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+.subtext .sw-hit { background: color-mix(in srgb, var(--color-warn) 28%, transparent); }
+.subtext .sw[data-on] { background: var(--color-accent); color: white; }

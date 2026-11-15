@@ -3,6 +3,7 @@
 /// Не трогаем: маски и Subject (кадры исходного файла), кривые ключей (нормированы), shutterAngle (это угол).
 import { clipEnd, hasSource, sourceDuration } from './project'
 import { snapToFrame } from './timecode'
+import { retimeSubtitles } from './subtitles'
 import type { MarkRange } from '../store/editor'
 import { MAX_TRAIL_FRAMES, type Asset, type Clip, type Key, type Project } from './types'
 
@@ -84,8 +85,10 @@ export function retimeProject(clips: Clip[], project: Project, next: number, ass
   const from = project.fps || 30
   const spans = clipSpans(clips, next)
   const trail = project.trailFrames
+  const nextProject = { ...project, fps: next }
   return {
-    clips: clips.map((c) => retimeClip(c, from, next, spans.get(c.id), assets)),
+    // Фразы субтитров встают на новую сетку от слов папки: время слов в секундах ролика то же
+    clips: retimeSubtitles(clips, clips.map((c) => retimeClip(c, from, next, spans.get(c.id), assets)), nextProject),
     project: {
       ...project,
       fps: next,

@@ -7,6 +7,7 @@ import { resetEngine } from '../engine'
 import { filmstrip } from '../filmstrip'
 import { resetHistory } from '../history'
 import { resetCutSelection } from '../cutSelect'
+import { closeSubtitles } from '../subtitleEditor'
 import { clearKeyClipboard } from '../keys'
 import { masks } from '../masks'
 import { playback } from '../playback'
@@ -66,6 +67,7 @@ export function detachProject() {
   resetEngine()
   resetCutSelection()
   masks.reset()
+  closeSubtitles()
   thumbs.reset()
   waveforms.reset()
   filmstrip.reset()

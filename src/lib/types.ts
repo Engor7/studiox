@@ -378,6 +378,38 @@ export interface TextClip extends ClipCommon, Painted {
   italic: boolean
   align: 'left' | 'center' | 'right'
   uppercase: boolean
+  /** Фраза субтитров: слова со временем от начала клипа. null — обычный текст */
+  words: TextWord[] | null
+  /** Номер первого слова фразы в документе папки субтитров */
+  wordIndex: number
+}
+
+/** Слово фразы субтитров, с от начала текстового клипа. */
+export interface TextWord {
+  text: string
+  t0: number
+  t1: number
+}
+
+/** Слово документа субтитров, с от начала папки. id не меняется при правке текста: по нему фраза узнаётся при перестройке. */
+export interface SubWord {
+  id: string
+  text: string
+  t0: number
+  t1: number
+  /** Уверенность модели 0…1; правленное вручную — 1 */
+  conf: number
+}
+
+/** Документ субтитров папки — источник истины: фразы-клипы строятся из него, правки фраз пишутся обратно. */
+export interface SubtitleDoc {
+  lang: 'ru' | 'en'
+  model: string
+  words: SubWord[]
+  /** Номера первых слов фраз по возрастанию, первый — 0 */
+  breaks: number[]
+  /** Откуда речь: клипы и их строки, для «Распознать заново» */
+  source: { clipIds: string[]; tracks: string[] }
 }
 
 export type ShapeGeom = { kind: 'rect' } | { kind: 'ellipse' } | { kind: 'path'; id: string; d: string; vb: [number, number, number, number] }
@@ -420,6 +452,8 @@ export interface GroupClip extends ClipCommon {
   kind: 'group'
   /** Динамик группы: выключает звук всего содержимого */
   muted: boolean
+  /** Папка субтитров: слова со временем и деление на фразы */
+  subtitles: SubtitleDoc | null
 }
 
 /** Корректирующий слой: своей картинки и трансформа нет, его эффекты действуют на всё, что под ним. */

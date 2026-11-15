@@ -20,6 +20,7 @@ import { REMOVED_FINISH } from '../../render/effects/ascii/styles'
 import { migrateParticles } from '../../render/effects/ascii/migrate'
 import { reviveGuides, reviveOverlay, type OverlaySettings } from '../overlays'
 import { isLineHead } from '../lineHeads'
+import { reviveSubtitles, reviveWords } from '../subtitles'
 
 export const DOC_VERSION = 1
 
@@ -228,6 +229,11 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     clip.fillPaint = revivePaint(raw.fillPaint, clip.fillPaint)
     clip.strokePaint = revivePaint(raw.strokePaint, { ...clip.strokePaint, on: hasStroke })
     clip.strokeDir = clip.strokeDir === 'x' || clip.strokeDir === 'sequence' ? clip.strokeDir : 'path'
+  }
+  if (clip.kind === 'group') clip.subtitles = reviveSubtitles(raw.subtitles)
+  if (clip.kind === 'text') {
+    clip.words = reviveWords(raw.words)
+    clip.wordIndex = clip.words && Number.isInteger(raw.wordIndex) ? Math.max(0, raw.wordIndex as number) : -1
   }
   if (clip.kind === 'line') {
     clip.path = reviveLinePath(raw.path)

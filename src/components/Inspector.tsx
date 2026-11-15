@@ -9,6 +9,7 @@ import {
   ArrowDown,
   ArrowUp,
   Blend,
+  Captions,
   ChevronDown,
   ChevronsDown,
   ChevronsUp,
@@ -44,6 +45,7 @@ import {
 import { selectedClip, useEditor } from '../store/editor'
 import { FONTS, fontDef } from '../lib/text'
 import { baseSize, canCut, clipEnd, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
+import { openFolder, openSubtitles } from '../lib/subtitleEditor'
 import { clipDefs, colorToHex, hasImage, hexToColor, isObject, type SectionName } from '../lib/props'
 import { EffectsPanel } from './props/EffectsPanel'
 import { LineFields } from './props/LineFields'
@@ -87,9 +89,36 @@ export function Inspector() {
   )
 }
 
+/** Субтитры по звуку слоя; при нескольких выделенных — по всем со звуком, одной папкой. */
+function SpeechCard({ clip }: { clip: SourceClip }) {
+  const sound = useEditor((s) => hasSound(clip, s.assets))
+  const selection = useEditor((s) => s.selection)
+  if (!sound) return null
+  const ids = selection.includes(clip.id) ? selection : [clip.id]
+  return (
+    <div className="border-b border-line p-4">
+      <Button className="w-full" onClick={() => openSubtitles(ids)}>
+        <Captions size={14} /> <span data-make-subtitles>Субтитры</span>
+      </Button>
+    </div>
+  )
+}
+
 function GroupCard({ clip }: { clip: GroupClip }) {
   const count = useEditor((s) => descendants(s.clips, clip.id).length)
   const fps = useEditor((s) => s.project.fps) || 30
+  if (clip.subtitles) return (
+    <div className="space-y-2 border-b border-line p-4">
+      <div className="flex items-center gap-2 text-[12.5px]">
+        <Captions size={14} className="text-muted" />
+        <span className="font-semibold">Субтитры</span>
+        <span className="ml-auto text-[11px] text-dim">{clip.subtitles.breaks.length} фраз · {clip.subtitles.lang === 'en' ? 'English' : 'русский'}</span>
+      </div>
+      <Button className="w-full !py-1.5 !text-[11.5px]" onClick={() => openFolder(clip.id)}>
+        <Captions size={13} /> <span data-edit-subtitles>Изменить текст</span>
+      </Button>
+    </div>
+  )
   return (
     <div className="space-y-2 border-b border-line p-4">
       <div className="flex items-center gap-2 text-[12.5px]">
@@ -192,6 +221,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
         </Section>
       )}
       {canCut(clip) && <CutoutCard clip={clip} />}
+      {(clip.kind === 'video' || clip.kind === 'audio') && <SpeechCard clip={clip} />}
       {clip.kind === 'text' && (
         <Section title="Текст" icon={<Type size={14} />}>
           <TextFields l={clip} />

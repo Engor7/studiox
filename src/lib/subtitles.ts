@@ -1,0 +1,467 @@
+/// Субтитры: документ слов у папки — источник истины, фразы-клипы строятся из него.
+/// Правка фразы в окне, в инспекторе, на холсте или на таймлайне пишется обратно в документ одними правилами:
+/// заменённое слово сохраняет время, новое делит время соседа, удалённое уносит своё.
+import { clipEnd, newGroupClip, newId, newTextClip, textName } from './project'
+import { isVertical, SAFE_MARGINS } from './overlays'
+import { normalize, siblingRows, trackIndex } from './tracks'
+import { pickColor } from './objectColors'
+import { applyMat4, invMat4, worldMat4 } from './transform'
+import type { Clip, GroupClip, Project, SubtitleDoc, SubWord, TextClip, TextWord } from './types'
+
+/** Пауза, после которой фраза кончается и экран пустеет */
+export const PAUSE = 0.6
+export const MAX_WORDS = 5
+export const LINE_CHARS = 32
+/**
+ * Слова ниже этой уверенности подчёркнуты в окне: их стоит проверить. Порог свой у модели, по замеру S1 на FLEURS:
+ * GigaAM 0,7 — подчёркнуто 13% ошибок и 3,6% верных слов (при 0,8 — уже 9% верных, пунктир на каждом «о» и «а»);
+ * Parakeet 0,9 — 29% ошибок и 2% верных.
+ */
+export const doubtOf = (model: string) => (model.startsWith('parakeet') ? 0.9 : 0.7)
+
+const EPS = 1e-6
+const sentenceEnd = (w: string) => /[.!?…]["»”')\]]*$/.test(w)
+export const tokens = (text: string) => text.split(/\s+/).filter(Boolean)
+
+/** Строки фразы: одна, если влезает; иначе две с разрывом там, где длинная из них короче всего. */
+export function lineSplit(texts: string[]): string[] {
+  const one = texts.join(' ')
+  if (one.length <= LINE_CHARS || texts.length < 2) return [one]
+  let best = 1
+  let bestLen = Infinity
+  for (let k = 1; k < texts.length; k++) {
+    const len = Math.max(texts.slice(0, k).join(' ').length, texts.slice(k).join(' ').length)
+    if (len < bestLen) [best, bestLen] = [k, len]
+  }
+  return [texts.slice(0, best).join(' '), texts.slice(best).join(' ')]
+}
+
+const fits = (texts: string[]) => texts.length === 1 || lineSplit(texts).every((l) => l.length <= LINE_CHARS)
+
+/** Служебные слова, которые читаются со следующим: фраза ими не кончается */
+const CLINGY = new Set(['а', 'и', 'но', 'да', 'или', 'в', 'во', 'на', 'к', 'ко', 'с', 'со', 'о', 'об', 'у', 'за', 'по', 'из', 'от', 'до', 'не', 'ни', 'что', 'чтобы', 'как', 'the', 'a', 'an', 'to', 'of', 'in', 'on', 'at', 'and', 'or', 'but', 'for', 'with', 'from', 'by'])
+const clingy = (w: string) => !/[.,!?;:…—–]$/.test(w) && CLINGY.has(w.toLowerCase().replace(/[^\p{L}]/gu, ''))
+const softEnd = (w: string) => /[,;:—–]["»”')\]]*$/.test(w)
+
+/**
+ * Деление на фразы по умолчанию: до 5 слов и двух строк по 32 знака, разрыв на паузе и на конце предложения.
+ * Когда фраза упёрлась в предел, разрыв переносится назад на запятую, а служебное слово уходит в следующую фразу.
+ */
+export function autoBreaks(words: SubWord[]): number[] {
+  const out = words.length ? [0] : []
+  let i = 1
+  while (i < words.length) {
+    const from = out[out.length - 1]
+    const prev = words[i - 1]
+    if (words[i].t0 - prev.t1 > PAUSE || sentenceEnd(prev.text)) {
+      out.push(i++)
+      continue
+    }
+    if (i - from < MAX_WORDS && fits(words.slice(from, i + 1).map((w) => w.text))) {
+      i++
+      continue
+    }
+    let k = i
+    for (let j = i; j >= from + 2; j--) if (softEnd(words[j - 1].text)) { k = j; break }
+    while (k - 1 > from && clingy(words[k - 1].text)) k--
+    out.push(k)
+    i = k + 1
+  }
+  return out
+}
+
+/** Фразы документа: [первое слово, после последнего). */
+export function ranges(doc: Pick<SubtitleDoc, 'words' | 'breaks'>): [number, number][] {
+  return doc.breaks.map((b, i) => [b, doc.breaks[i + 1] ?? doc.words.length])
+}
+
+export const phraseText = (words: Pick<SubWord, 'text'>[]) => lineSplit(words.map((w) => w.text)).join('\n')
+
+export interface PhraseSlot {
+  from: number
+  to: number
+  /** Границы клипа на таймлайне, с, на сетке кадров */
+  start: number
+  end: number
+}
+
+/**
+ * Где стоят фразы на таймлайне. Начало — кадр, в котором звучит первое слово: фраза не опаздывает.
+ * Пауза до следующей короче PAUSE — фраза держится до неё (экран не мигает), иначе уходит с последним словом.
+ */
+export function slots(doc: SubtitleDoc, origin: number, fps: number): PhraseSlot[] {
+  const r = ranges(doc)
+  const a: number[] = []
+  for (const [from] of r) a.push(Math.max(Math.floor((origin + doc.words[from].t0) * fps + 1e-3), (a[a.length - 1] ?? -Infinity) + 1))
+  return r.map(([from, to], i) => {
+    const last = doc.words[to - 1].t1
+    const next = r[i + 1] ? doc.words[r[i + 1][0]].t0 : Infinity
+    const held = next - last <= PAUSE
+    const b = held ? a[i + 1] : Math.min(a[i + 1] ?? Infinity, Math.max(a[i] + 1, Math.round((origin + last) * fps)))
+    return { from, to, start: a[i] / fps, end: b / fps }
+  })
+}
+
+// ---------------- правка слов ----------------
+
+let wordCounter = 0
+export const newWordId = () => `w${Date.now().toString(36)}${(++wordCounter).toString(36)}`
+
+const weight = (w: string) => Math.max(1, w.replace(/[^\p{L}\p{N}]/gu, '').length)
+
+/** Делит отрезок между словами по их длине: длинное слово звучит дольше. */
+function share(t0: number, t1: number, texts: string[]): [number, number][] {
+  const total = texts.reduce((a, w) => a + weight(w), 0)
+  let acc = 0
+  return texts.map((w) => {
+    const a = t0 + ((t1 - t0) * acc) / total
+    acc += weight(w)
+    return [a, t0 + ((t1 - t0) * acc) / total]
+  })
+}
+
+/** Общие слова по порядку (LCS по точному тексту): пары [старое, новое]. */
+function common(a: string[], b: string[]): [number, number][] {
+  const n = a.length
+  const m = b.length
+  const d: number[][] = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0))
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) d[i][j] = a[i] === b[j] ? d[i + 1][j + 1] + 1 : Math.max(d[i + 1][j], d[i][j + 1])
+  const out: [number, number][] = []
+  for (let i = 0, j = 0; i < n && j < m; ) {
+    if (a[i] === b[j]) out.push([i++, j++])
+    else if (d[i + 1][j] >= d[i][j + 1]) i++
+    else j++
+  }
+  return out
+}
+
+/**
+ * Новый текст на месте старых слов. Совпавшие слова остаются собой. Между совпадениями:
+ * слов столько же — заменены по порядку и сохраняют время; меньше — лишние старые удалены с их временем;
+ * больше — последнее старое делит своё время с добавленными, а вставка без старых делит время соседа.
+ */
+export function editWords(old: SubWord[], texts: string[]): SubWord[] {
+  const pairs = [...common(old.map((w) => w.text), texts), [old.length, texts.length] as [number, number]]
+  const out: SubWord[] = []
+  /** номер в out слова, чьё время делит вставка без старых: [номер, вставка перед ним] */
+  const pending: { at: number; words: string[]; before: boolean }[] = []
+  let i = 0
+  let j = 0
+  for (const [pi, pj] of pairs) {
+    const o = old.slice(i, pi)
+    const nw = texts.slice(j, pj)
+    if (o.length && nw.length) {
+      const keep = nw.length > o.length ? o.length - 1 : nw.length
+      for (let k = 0; k < keep; k++) out.push({ ...o[k], text: nw[k], conf: nw[k] === o[k].text ? o[k].conf : 1 })
+      if (nw.length > o.length) {
+        const last = o[o.length - 1]
+        const rest = nw.slice(keep)
+        share(last.t0, last.t1, rest).forEach(([a, b], k) => out.push({ id: k ? newWordId() : last.id, text: rest[k], t0: a, t1: b, conf: 1 }))
+      }
+    } else if (nw.length) {
+      // Вставка без старых слов: делит время соседа — прошлого слова, а в самом начале — следующего
+      pending.push({ at: out.length, words: nw, before: out.length === 0 })
+      out.push(...nw.map((text) => ({ id: newWordId(), text, t0: 0, t1: 0, conf: 1 })))
+    }
+    if (pi < old.length) out.push({ ...old[pi], text: texts[pj] })
+    i = pi + 1
+    j = pj + 1
+  }
+  for (const p of pending) {
+    const n = p.words.length
+    const host = p.before ? p.at + n : p.at - 1
+    const h = out[host]
+    if (!h) {
+      // Фраза была пустой: времени взять неоткуда, слова встают в точку
+      continue
+    }
+    const parts = share(h.t0, h.t1, p.before ? [...p.words, h.text] : [h.text, ...p.words])
+    const own = p.before ? parts[n] : parts[0]
+    out[host] = { ...h, t0: own[0], t1: own[1] }
+    p.words.forEach((_, k) => {
+      const [a, b] = parts[p.before ? k : k + 1]
+      out[p.at + k] = { ...out[p.at + k], t0: a, t1: b }
+    })
+  }
+  return out
+}
+
+/** Текст фразы заменён: слова по правилам, деление остальных фраз сохраняется. Пустая фраза пропадает. */
+export function setPhraseText(doc: SubtitleDoc, index: number, text: string): SubtitleDoc {
+  const r = ranges(doc)[index]
+  if (!r) return doc
+  const [from, to] = r
+  const next = editWords(doc.words.slice(from, to), tokens(text))
+  const d = next.length - (to - from)
+  const words = [...doc.words.slice(0, from), ...next, ...doc.words.slice(to)]
+  let breaks = doc.breaks.map((b, i) => (i > index ? b + d : b))
+  if (!next.length) breaks = breaks.filter((_, i) => i !== index)
+  return { ...doc, words, breaks: dedupe(breaks, words.length) }
+}
+
+/** Начала фраз без повторов и пустых фраз, первая с 0. */
+function dedupe(breaks: number[], n: number): number[] {
+  const out: number[] = []
+  for (const b of breaks) if (b < n && b !== out[out.length - 1]) out.push(b)
+  if (out.length && out[0] !== 0) out[0] = 0
+  return n ? out : []
+}
+
+/** Enter в середине фразы: новая фраза с k-го слова. */
+export function splitPhrase(doc: SubtitleDoc, index: number, k: number): SubtitleDoc {
+  const r = ranges(doc)[index]
+  if (!r || k <= 0 || r[0] + k >= r[1]) return doc
+  return { ...doc, breaks: [...doc.breaks.slice(0, index + 1), r[0] + k, ...doc.breaks.slice(index + 1)] }
+}
+
+/** Backspace в начале фразы: склеить с прошлой. */
+export function mergePhrase(doc: SubtitleDoc, index: number): SubtitleDoc {
+  if (index <= 0 || index >= doc.breaks.length) return doc
+  return { ...doc, breaks: doc.breaks.filter((_, i) => i !== index) }
+}
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+export const findRegex = (find: string) => new RegExp(escape(find), 'giu')
+
+/** Сколько раз встречается и где: номера фраз. */
+export function findAll(doc: SubtitleDoc, find: string): { count: number; phrases: number[] } {
+  if (!find) return { count: 0, phrases: [] }
+  let count = 0
+  const phrases: number[] = []
+  ranges(doc).forEach(([a, b], i) => {
+    const n = doc.words.slice(a, b).map((w) => w.text).join(' ').match(findRegex(find))?.length ?? 0
+    if (n) phrases.push(i)
+    count += n
+  })
+  return { count, phrases }
+}
+
+/** Найти и заменить по всему тексту; время слов — по правилам правки. */
+export function replaceAll(doc: SubtitleDoc, find: string, repl: string): SubtitleDoc {
+  if (!find) return doc
+  let out = doc
+  const r = ranges(doc)
+  for (let i = r.length - 1; i >= 0; i--) {
+    const text = doc.words.slice(r[i][0], r[i][1]).map((w) => w.text).join(' ')
+    const next = text.replace(findRegex(find), repl)
+    if (next !== text) out = setPhraseText(out, i, next)
+  }
+  return out
+}
+
+/** Время слов фразы из отрезка [a, b] в [a2, b2]: сдвиг или растяжение фразы на таймлайне. */
+function retimePhrase(doc: SubtitleDoc, from: number, to: number, a: number, b: number, a2: number, b2: number): SubtitleDoc {
+  const k = b - a > EPS ? (b2 - a2) / (b - a) : 1
+  const map = (t: number) => a2 + (t - a) * k
+  return { ...doc, words: doc.words.map((w, i) => (i >= from && i < to ? { ...w, t0: map(w.t0), t1: map(w.t1) } : w)) }
+}
+
+// ---------------- фразы на таймлайне ----------------
+
+export const isPhrase = (c: Clip): c is TextClip => c.kind === 'text' && !!c.words && c.wordIndex >= 0
+export const isSubtitleFolder = (c: Clip | undefined): c is GroupClip & { subtitles: SubtitleDoc } => c?.kind === 'group' && !!c.subtitles
+
+const phraseKids = (clips: Clip[], folder: string) => (trackIndex(clips).kids.get(folder) ?? []).filter(isPhrase)
+
+/** Вид фразы по умолчанию: Montserrat 800, белый с чёрной обводкой, по центру над нижней безопасной зоной. */
+export function phraseStyle(project: Pick<Project, 'width' | 'height'>) {
+  // Строка в LINE_CHARS знаков Montserrat 800 (около 0,62 em на знак) влезает в безопасную ширину кадра
+  const vertical = isVertical(project)
+  const safe = vertical ? project.width * (1 - SAFE_MARGINS.reels[0] - SAFE_MARGINS.reels[2]) : project.width * 0.8
+  const size = Math.round(Math.min(safe / (LINE_CHARS * 0.62), project.height * 0.075))
+  const bottom = vertical ? project.height * (1 - SAFE_MARGINS.reels[3]) : project.height * 0.92
+  return {
+    fields: { fontFamily: 'Montserrat', fontWeight: 800, uppercase: false, align: 'center' as const },
+    values: { fontSize: size, strokeWidth: Math.max(1, Math.round(size * 0.09)), textColor: [1, 1, 1, 1], strokeColor: [0, 0, 0, 1], lineHeight: 1.1, position: [project.width / 2, bottom, 0] },
+  }
+}
+
+/** Опорная точка внизу текста: фраза в две строки растёт вверх, а не за безопасную зону. */
+function bottomAnchor(c: TextClip, lines: number): [number, number, number] {
+  const px = Number(c.props.fontSize?.v ?? 220)
+  const k = Number(c.props.lineHeight?.v ?? 0.95)
+  const sw = Number(c.props.strokeWidth?.v ?? 0)
+  return [0, (px * k * lines) / 2 + sw, 0]
+}
+
+/**
+ * Фразы папки из её документа. Фраза узнаётся по первому слову: у неё остаются id, вид и ручной сдвиг.
+ * firstIds — первое слово каждой прежней фразы, если документ папки уже заменён (разрез папки).
+ */
+export function layoutFolder(clips: Clip[], folderId: string, doc: SubtitleDoc, project: Project, firstIds?: Map<string, string>): Clip[] {
+  const fps = project.fps || 30
+  const g = clips.find((c): c is GroupClip => c.id === folderId && c.kind === 'group')
+  if (!g) return clips
+  const kids = phraseKids(clips, folderId)
+  const old = g.subtitles
+  const first = firstIds ?? new Map(kids.flatMap((k) => (old?.words[k.wordIndex] ? [[k.id, old.words[k.wordIndex].id]] : [])))
+  const byFirst = new Map<string, TextClip>()
+  for (const k of [...kids].sort((a, b) => a.start - b.start)) {
+    const id = first.get(k.id)
+    if (id && !byFirst.has(id)) byFirst.set(id, k)
+  }
+  const track = kids[0]?.track ?? newId('k')
+  const template = kids[0]
+  const style = phraseStyle(project)
+  // Положение слоя в папке — в её координатах: место в кадре переводится обратной матрицей папки
+  const inv = invMat4(worldMat4(clips, g, g.start + 1e-6, fps, project))
+  const [px, py] = style.values.position as number[]
+  const local = inv ? applyMat4(inv, px, py, 0) : [px, py, 0]
+  const values = { ...style.values, position: local }
+  const used = new Set<string>()
+  const made: TextClip[] = []
+  for (const s of slots(doc, g.start, fps)) {
+    const words = doc.words.slice(s.from, s.to)
+    const prev = byFirst.get(words[0].id)
+    const lines = lineSplit(words.map((w) => w.text))
+    const rel: TextWord[] = words.map((w) => ({ text: w.text, t0: g.start + w.t0 - s.start, t1: g.start + w.t1 - s.start }))
+    const same = prev && prev.words!.length === words.length && prev.words!.every((w, i) => w.text === words[i].text)
+    const text = same ? prev.text : lines.join('\n')
+    const base = prev ?? (template
+      ? { ...template, id: newId('t'), color: template.color, props: Object.fromEntries(Object.entries(template.props).map(([p, v]) => [p, { ...v, keys: [] }])), enter: null, exit: null }
+      : newTextClip(project, s.start, { ...style.fields, parent: folderId, track, color: pickColor(clips, clips.filter((c) => c.parent === folderId)) }, values))
+    if (prev) used.add(prev.id)
+    const c: TextClip = { ...base, kind: 'text', parent: folderId, track, start: s.start, duration: s.end - s.start, animIn: prev ? prev.animIn + Math.round((s.start - prev.start) * fps) : 0, text, name: textName(text.replace(/\n/g, ' ')), words: rel, wordIndex: s.from }
+    const anchor = c.props.anchor
+    if (!anchor?.keys.length) c.props = { ...c.props, anchor: { ...(anchor ?? { keys: [] }), v: bottomAnchor(c, text.split('\n').length), keys: [] } }
+    made.push(c)
+  }
+  const drop = new Set(kids.filter((k) => !used.has(k.id)).map((k) => k.id))
+  const byId = new Map(made.map((c) => [c.id, c]))
+  const out = clips.flatMap((c): Clip[] => (drop.has(c.id) ? [] : c.id === folderId ? [{ ...g, subtitles: doc }] : byId.has(c.id) ? [byId.get(c.id)!] : [c]))
+  for (const c of made) if (!clips.some((x) => x.id === c.id)) out.push(c)
+  return normalize(out)
+}
+
+/** Новая папка субтитров над верхним из исходных клипов, во всю их длину. */
+export function addSubtitleFolder(clips: Clip[], doc: SubtitleDoc, sources: Clip[], project: Project): { clips: Clip[]; id: string } {
+  const order = new Map(clips.map((c, i) => [c.id, i]))
+  const top = [...sources].sort((a, b) => order.get(a.id)! - order.get(b.id)!).at(-1)!
+  const start = Math.min(...sources.map((c) => c.start))
+  const end = Math.max(...sources.map(clipEnd))
+  const track = newId('k')
+  const g = newGroupClip(project, start, { name: `Субтитры · ${top.name}`, duration: end - start, track, parent: top.parent, color: pickColor(clips, clips.filter((c) => c.track === top.track)), subtitles: null })
+  const rank = siblingRows(clips, top.track).flatMap((r) => (r.id === top.track ? [r.id, track] : [r.id]))
+  const placed = normalize([...clips, g], rank)
+  return { clips: layoutFolder(placed, g.id, doc, project), id: g.id }
+}
+
+/**
+ * Обратная запись: фразы-клипы, которые правили мимо документа (текст в инспекторе или на холсте, сдвиг или растяжение
+ * на таймлайне, удаление, разрез), меняют слова документа. Затем фразы строятся заново. null — менять нечего.
+ */
+export function syncSubtitles(prev: Clip[], next: Clip[], project: Project): Clip[] | null {
+  const fps = project.fps || 30
+  const half = 0.5 / fps
+  let out: Clip[] | null = null
+  const before = trackIndex(prev)
+  const after = trackIndex(next)
+  for (const g of next) {
+    if (!isSubtitleFolder(g)) continue
+    const kids = phraseKids(next, g.id)
+    const wasKids = phraseKids(prev, g.id)
+    if (before.byId.get(g.id) === g && wasKids.length === kids.length && wasKids.every((k, i) => k === kids[i])) continue
+    let doc = g.subtitles
+    const s = slots(doc, g.start, fps)
+    // Удалённые фразы уносят свои слова; часть разреза фразы — новая фраза со своего слова
+    const gone = wasKids.filter((k) => !after.byId.has(k.id)).map((k) => k.wordIndex)
+    const seen = new Map<number, TextClip[]>()
+    for (const k of kids) seen.set(k.wordIndex, [...(seen.get(k.wordIndex) ?? []), k])
+    const edits: { index: number; apply: (d: SubtitleDoc) => SubtitleDoc }[] = []
+    s.forEach((slot, index) => {
+      const own = (seen.get(slot.from) ?? []).sort((a, b) => a.start - b.start)
+      if (!own.length) {
+        if (gone.includes(slot.from)) edits.push({ index, apply: (d) => setPhraseText(d, index, '') })
+        return
+      }
+      const k = own[0]
+      const words = doc.words.slice(slot.from, slot.to)
+      if (own.length > 1) {
+        // Разрез фразы: правая часть начинается с первого слова, которое звучит после разреза
+        const cut = own[1].start - g.start
+        const at = words.findIndex((w) => w.t0 >= cut - EPS)
+        if (at > 0) edits.push({ index, apply: (d) => splitPhrase(d, index, at) })
+        return
+      }
+      const end = clipEnd(k)
+      if (Math.abs(k.start - slot.start) > half || Math.abs(end - slot.end) > half) {
+        edits.push({ index, apply: (d) => retimePhrase(d, slot.from, slot.to, slot.start - g.start, slot.end - g.start, k.start - g.start, end - g.start) })
+      }
+      const texts = tokens(k.text)
+      if (texts.length !== words.length || texts.some((t, i) => t !== words[i].text)) edits.push({ index, apply: (d) => setPhraseText(d, index, k.text) })
+    })
+    if (!edits.length && kids.every((k) => slotFits(k, s))) continue
+    // С конца: правка фразы меняет номера слов только после неё
+    for (const e of edits.sort((a, b) => b.index - a.index)) doc = e.apply(doc)
+    out = layoutFolder(out ?? next, g.id, doc, project, firstWordIds(next, g))
+  }
+  return out
+}
+
+/** Клип стоит на своём месте и с теми же словами — перестраивать незачем. */
+function slotFits(k: TextClip, s: PhraseSlot[]) {
+  const slot = s.find((x) => x.from === k.wordIndex)
+  return !!slot && k.words!.length === slot.to - slot.from
+}
+
+function firstWordIds(clips: Clip[], g: GroupClip & { subtitles: SubtitleDoc }) {
+  return new Map(phraseKids(clips, g.id).flatMap((k) => (g.subtitles.words[k.wordIndex] ? [[k.id, g.subtitles.words[k.wordIndex].id]] : [])))
+}
+
+/** После смены частоты: начало папки встало на новую сетку, время слов в секундах ролика то же. */
+export function retimeSubtitles(before: Clip[], after: Clip[], project: Project): Clip[] {
+  let out = after
+  for (const g of after) {
+    if (!isSubtitleFolder(g)) continue
+    const was = before.find((c) => c.id === g.id)
+    const d = was ? was.start - g.start : 0
+    const doc = { ...g.subtitles, words: g.subtitles.words.map((w) => ({ ...w, t0: w.t0 + d, t1: w.t1 + d })) }
+    out = layoutFolder(out, g.id, doc, project, firstWordIds(out, g))
+  }
+  return out
+}
+
+/** Разрез папки субтитров: слова до момента t — левой части, остальные — правой; фраза на стыке делится по слову. */
+/** left и right — части папки, как их режет splitClip (свои ключи, края анимации); документ им даётся здесь. */
+export function splitFolder(clips: Clip[], g: GroupClip & { subtitles: SubtitleDoc }, t: number, left: GroupClip, right: GroupClip, project: Project): Clip[] {
+  const doc = g.subtitles
+  const rel = t - g.start
+  const found = doc.words.findIndex((w) => w.t0 >= rel - EPS)
+  const cut = found < 0 ? doc.words.length : found
+  const first = firstWordIds(clips, g)
+  const leftDoc: SubtitleDoc = { ...doc, words: doc.words.slice(0, cut), breaks: dedupe(doc.breaks.filter((b) => b < cut), cut) }
+  const rightWords = doc.words.slice(cut).map((w) => ({ ...w, t0: w.t0 - rel, t1: w.t1 - rel }))
+  const rightDoc: SubtitleDoc = { ...doc, words: rightWords, breaks: dedupe([0, ...doc.breaks.filter((b) => b > cut).map((b) => b - cut)], rightWords.length) }
+  const rightId = right.id
+  const moved = new Set(phraseKids(clips, g.id).filter((c) => c.wordIndex >= cut).map((c) => c.id))
+  let out = clips.flatMap((c): Clip[] => (c.id === g.id ? [left, { ...right, subtitles: null }] : moved.has(c.id) ? [{ ...c, parent: rightId }] : [c]))
+  out = layoutFolder(out, g.id, leftDoc, project, first)
+  return layoutFolder(out, rightId, rightDoc, project, first)
+}
+
+// ---------------- старый проект ----------------
+
+const finite = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d)
+
+export function reviveSubtitles(raw: unknown): SubtitleDoc | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Partial<SubtitleDoc>
+  const words: SubWord[] = Array.isArray(r.words)
+    ? r.words.flatMap((w) => (w && typeof w.text === 'string' && w.text ? [{ id: typeof w.id === 'string' ? w.id : newWordId(), text: w.text, t0: finite(w.t0), t1: Math.max(finite(w.t0), finite(w.t1)), conf: Math.min(1, Math.max(0, finite(w.conf, 1))) }] : []))
+    : []
+  const breaks = Array.isArray(r.breaks) ? r.breaks.filter((b): b is number => Number.isInteger(b) && b >= 0).sort((a, b) => a - b) : []
+  const src = r.source && typeof r.source === 'object' ? r.source : { clipIds: [], tracks: [] }
+  const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+  return {
+    lang: r.lang === 'en' ? 'en' : 'ru',
+    model: typeof r.model === 'string' ? r.model : '',
+    words,
+    breaks: dedupe(breaks.length ? breaks : autoBreaks(words), words.length),
+    source: { clipIds: strings(src.clipIds), tracks: strings(src.tracks) },
+  }
+}
+
+export function reviveWords(raw: unknown): TextWord[] | null {
+  if (!Array.isArray(raw)) return null
+  return raw.flatMap((w) => (w && typeof w.text === 'string' ? [{ text: w.text, t0: finite(w.t0), t1: Math.max(finite(w.t0), finite(w.t1)) }] : []))
+}

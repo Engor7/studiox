@@ -4,6 +4,7 @@
 import { useEditor } from '../store/editor'
 import { joinProps, withFreshKeys } from './anim'
 import { cloneTree, shiftTrees } from './groups'
+import { isSubtitleFolder, splitFolder } from './subtitles'
 import { clearKeyClipboard } from './keys'
 import { retimeClip } from './retime'
 import { pickColor } from './objectColors'
@@ -26,7 +27,7 @@ import {
 } from './engine'
 import { duplicateClip, muteIfOverlaps, removeClip } from './edit'
 import { playback } from './playback'
-import type { Clip } from './types'
+import type { Clip, GroupClip } from './types'
 
 const st = () => useEditor.getState()
 const fps = () => st().project.fps || 30
@@ -103,6 +104,11 @@ export function splitClip(id: string, t: number): string | null {
   const left = { ...piece(c, c.start, t), exit: null, ...inner('fadeOut') } as Clip
   // Часть — тот же объект и тот же цвет, но свои ключи: выделяются отдельно от левой части
   const right = withFreshKeys({ ...piece(c, t, clipEnd(c), newId(c.kind[0])), enter: null, ...inner('fadeIn') } as Clip)
+  // Папка субтитров режется по словам: фраза на стыке делится по слову, а не пополам по тексту
+  if (isSubtitleFolder(c)) {
+    useEditor.setState((s) => ({ clips: splitFolder(s.clips, c, t, left as GroupClip, right as GroupClip, s.project) }))
+    return right.id
+  }
   // Группа: режутся и дети на границе; дети целиком после границы уходят к правой части. Строки содержимого части делят
   const kids = c.kind === 'group' ? [...(trackIndex(st().clips).kids.get(id) ?? [])] : []
   useEditor.setState((s) => ({ clips: s.clips.flatMap((x) => (x.id === id ? [left, right] : [x])) }))

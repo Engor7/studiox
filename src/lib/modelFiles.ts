@@ -1,7 +1,7 @@
 /// Файлы нейросетей. Сами файлы лежат в папке программы `public/models/` (вне git, копию хранит
 /// пользователь), здесь — что где лежит, откуда ставится (ревизия закреплена), размер и SHA-256.
 /// Читают воркер (только путь и размер), dev-сервер и `pnpm models`: ставят только эти адреса в эти пути.
-export type ModelPack = 'sam2.1-small' | 'sam2.1-tiny' | 'ben2' | 'birefnet-lite' | 'modnet' | 'sam2.1-select' | 'cut-objects' | 'cut-refine'
+export type ModelPack = 'sam2.1-small' | 'sam2.1-tiny' | 'ben2' | 'birefnet-lite' | 'modnet' | 'sam2.1-select' | 'cut-objects' | 'cut-refine' | 'speech-ru' | 'speech-en' | 'speech-align' | 'speech-vad'
 
 export interface ModelFile {
   /** путь внутри `public/models/` */
@@ -34,8 +34,52 @@ const ben2 = hf('onnx-community/BEN2-ONNX', 'c552aa82688edce09f0ac9d2e31ad53d9d6
 // Экспорт с переписанным графом (Split-деревья, GatherND→Gather), чтобы 1024 работал на WebGPU. Веса не изменены.
 const birefnet = hf('jiabins0303/birefnet-lite-1024-webgpu', '1ad01cef0f4101a285c5a3e0bd7f15597d93403f')
 const modnet = hf('Xenova/modnet', 'fa2fa546052fba4c08921230a26cc69a333fca12')
+const gigaam = hf('istupakov/gigaam-v3-onnx', '322c3b29492673eb7d0b434bfa9dfb8653e34d02')
+const parakeet = hf('ysdede/parakeet-tdt-0.6b-v3-onnx', 'e5356bf6e24bdb7a269536b0e9e7869bc034b893')
+const wav2vec2 = hf('Xenova/wav2vec2-base-960h', 'a19f851b3d42865797e410752b4c570c871e4825')
+const silero = hf('onnx-community/silero-vad', 'e71cae966052b992a7eca6b17738916ce0eca4ec')
 
 export const MODEL_PACKS: Record<ModelPack, ModelPackDef> = {
+  'speech-ru': {
+    name: 'GigaAM v3',
+    purpose: 'Субтитры: русская речь в текст со знаками и временем слов',
+    license: 'MIT (SberDevices)',
+    source: gigaam.source,
+    files: [
+      gigaam.file('speech-ru/encoder.onnx', 'v3_e2e_rnnt_encoder.onnx', 885084534, 'cd60b3764a832e8560ae6d3ad0b10adc1a42ffae412b9476f25620aae4f4a508'),
+      gigaam.file('speech-ru/decoder.onnx', 'v3_e2e_rnnt_decoder.onnx', 4599910, '7b0a16d67fd2cb37061decc93c69e364a9ab27afee3c57495d55b1c974cf7231'),
+      gigaam.file('speech-ru/joint.onnx', 'v3_e2e_rnnt_joint.onnx', 2712896, '602ff7017a93311aad34df1437c8d7f49911353c13d6eae7a6ee7b041339465c'),
+      gigaam.file('speech-ru/vocab.txt', 'v3_e2e_rnnt_vocab.txt', 13354, '39abae20e692998290c574e606f11a9edef2902a1995463fcff63d1490cf22b7'),
+    ],
+  },
+  'speech-en': {
+    name: 'Parakeet TDT v3',
+    purpose: 'Субтитры: английская речь в текст со знаками и временем слов',
+    license: 'CC BY 4.0 (NVIDIA)',
+    source: parakeet.source,
+    files: [
+      parakeet.file('speech-en/encoder.onnx', 'encoder-model.fp16.onnx', 1238960452, 'a2bdeeb99cb7e5548818e823127b33854dd0c26f5d0c8da91effdd895ea0e717'),
+      parakeet.file('speech-en/decoder_joint.onnx', 'decoder_joint-model.fp16.onnx', 36266140, 'b33a73b7c1d71b9d5a0911f5cb478be3dcbf79f53355c531ab1cd1dcd68ad8ef'),
+      parakeet.file('speech-en/vocab.txt', 'vocab.txt', 102132, 'ba8e4007c65f4bb4358ffe2ecc13d9ccc7a10351151065242b5c3a943e685742'),
+    ],
+  },
+  'speech-align': {
+    name: 'wav2vec2',
+    purpose: 'Субтитры: точное время английских слов',
+    license: 'Apache-2.0 (Meta)',
+    source: wav2vec2.source,
+    files: [
+      wav2vec2.file('speech-align/model_fp16.onnx', 'onnx/model_fp16.onnx', 189192204, '378348ee38b739cc77e77e3fb8502f0f40ed53da0dbf7401b24c25c8fafe03de'),
+      wav2vec2.file('speech-align/vocab.json', 'vocab.json', 358, '4178db26b3c7570f6a47f14ac6a1c7b32950b8c2800fb097287e53776934f1c5'),
+    ],
+  },
+  'speech-vad': {
+    name: 'Silero VAD',
+    purpose: 'Субтитры: где в звуке речь, а где тишина и музыка',
+    license: 'MIT',
+    source: silero.source,
+    files: [silero.file('speech-vad/model.onnx', 'onnx/model.onnx', 2243022, 'a4a068cd6cf1ea8355b84327595838ca748ec29a25bc91fc82e6c299ccdc5808')],
+  },
   'cut-refine': {
     name: 'Уточнение объекта',
     purpose: 'Исправление маски кликами с сохранением подтверждённых частей',
