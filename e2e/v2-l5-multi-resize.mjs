@@ -131,6 +131,14 @@ for (const angle of [90, 30]) {
     && same(c.props.rotation.v, [0, 0, angle]) && near(out.photo.pivot[0], b.x0 + (p[0] - b.x0) * 1.4, 0.5) && near(out.photo.pivot[1], p[1], 0.5), `${angle}°: растёт ближайшая собственная ось, поворот сохраняется, опорная точка по формуле`)
   if (angle === 30) {
     await page.keyboard.press('Meta+KeyZ')
+    // Отмена меняет стор сразу, рамка приходит с кадром Stage. Следующий жест берёт уже нарисованную ручку.
+    await page.waitForFunction(b => {
+      const frame = document.querySelector('[data-multi-resize-frame]'), k = document.querySelector('[data-stage-input]').getBoundingClientRect().width / 960
+      if (!frame) return false
+      const x = Number(frame.getAttribute('x')) / k, y = Number(frame.getAttribute('y')) / k
+      const w = Number(frame.getAttribute('width')) / k, h = Number(frame.getAttribute('height')) / k
+      return [x - b.x0, y - b.y0, x + w - b.x1, y + h - b.y1].every(d => Math.abs(d) <= 0.5)
+    }, b)
     await drag(1, 1, (b.x1 - b.x0) * 0.5, (b.y1 - b.y0) * 0.5)
     ok(boundsEqual((await boxes()).photo, mapped(bs.photo, 1.5, 1.5, b.x0, b.y0)), '30°: пропорциональный жест точно масштабирует повёрнутый слой')
   }

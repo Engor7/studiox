@@ -7,6 +7,13 @@ import { asciiVideo } from './ascii-fixtures.mjs'
 
 const app = await open({ viewport: { width: 1512, height: 1000 } })
 const { page, shot, errors } = app
+// Только служебный reload Vite при разрыве его WebSocket; настоящие перезагрузки ниже остаются.
+await page.route('**/@vite/client', async route => {
+  const response = await route.fetch()
+  await route.fulfill({ response, body: (await response.text()).replaceAll('location.reload();', "console.debug('[S2] dev reload skipped');") })
+})
+await page.reload()
+await page.waitForFunction(() => !!window.__editor && !!window.__frame)
 const ev = (fn, arg) => page.evaluate(fn, arg)
 const init = () => ev(async () => {
   window.S2 = { ...await import('/src/lib/subtitles.ts'), ...await import('/src/lib/subtitleHighlight.ts'), ...await import('/src/lib/textAnimation.ts'), ...await import('/src/render/text.ts'), ...await import('/src/lib/enterExit.ts'), ...await import('/src/lib/text.ts') }
