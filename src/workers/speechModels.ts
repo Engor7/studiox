@@ -43,28 +43,47 @@ function argmax(a: Float32Array, from: number, len: number) {
 
 /** Части слов в слова: часть с ▁ начинает новое слово. Конец слова — начало следующей части или кадр после последней. */
 function toWords(tokens: { s: string; t: number; p: number }[], frame: number, end: number): RawWord[] {
-  const out: (RawWord & { n: number; last: number })[] = []
+  type Acc = RawWord & { n: number; last: number; at: number[] }
+  const out: Acc[] = []
   for (const tk of tokens) {
     const starts = tk.s.startsWith('▁')
     const s = tk.s.replace(/▁/g, '')
     if (starts || !out.length) {
-      if (!s && starts) {
-        // Отдельный пробел: следующая часть начинает слово
-        out.push({ text: '', t0: tk.t, t1: tk.t + frame, conf: 0, n: 0, last: tk.t })
-        continue
-      }
-      out.push({ text: s, t0: tk.t, t1: tk.t + frame, conf: tk.p, n: 1, last: tk.t })
-    } else {
-      const w = out[out.length - 1]
-      if (!w.text) w.t0 = tk.t
-      w.text += s
-      w.conf += tk.p
-      w.n++
-      w.last = tk.t
+      // Отдельный пробел: следующая часть начинает слово
+      out.push({ text: s, t0: tk.t, t1: tk.t + frame, conf: s ? tk.p : 0, n: s ? 1 : 0, last: tk.t, at: [...s].map(() => tk.t) })
+      continue
     }
+    const w = out[out.length - 1]
+    if (!w.text) w.t0 = tk.t
+    w.text += s
+    w.conf += tk.p
+    w.n++
+    w.last = tk.t
+    w.at.push(...[...s].map(() => tk.t))
   }
-  const words = out.filter((w) => w.text)
+  const words = out.filter((w) => w.text).flatMap(splitChain)
   return words.map((w, i) => ({ text: w.text, t0: w.t0, t1: Math.min(i + 1 < words.length ? words[i + 1].t0 : end, w.last + frame), conf: w.conf / Math.max(1, w.n) }))
+}
+
+/**
+ * Пение «на-на-на…» модель пишет одним словом через дефис на десятки частей — фраза становится простынёй.
+ * Цепочку длиннее трёх частей делим на слова по три, у каждого — время его первой буквы.
+ */
+function splitChain<W extends RawWord & { n: number; last: number; at: number[] }>(w: W): W[] {
+  const parts = w.text.split('-')
+  if (parts.length <= 3) return [w]
+  const out: W[] = []
+  let pos = 0
+  for (let k = 0; k < parts.length; k += 3) {
+    const text = parts.slice(k, k + 3).join('-') + (k + 3 < parts.length ? '-' : '')
+    const len = parts.slice(k, k + 3).join('-').length + (k + 3 < parts.length ? 1 : 0)
+    const at = w.at.slice(pos, pos + len)
+    // Конец — по последней букве: дефис модель часто отдаёт уже следующему пропеву, и пауза между ними пропадала бы
+    const core = at.slice(0, parts.slice(k, k + 3).join('-').length)
+    out.push({ ...w, text, t0: at[0] ?? w.t0, last: core[core.length - 1] ?? w.last, at })
+    pos += len
+  }
+  return out
 }
 
 // ---------------- детектор речи ----------------
