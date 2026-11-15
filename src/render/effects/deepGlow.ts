@@ -53,7 +53,7 @@ void main() {
 const COMPOSE = /* glsl */ `
 uniform sampler2D uInput${Array.from({ length: ALL }, (_, i) => `, uG${i}`).join('')};
 ${Array.from({ length: ALL }, (_, i) => `uniform vec4 uA${i};\nuniform vec2 uB${i};\nuniform vec3 uW${i};`).join('\n')}
-uniform float uHot, uVivid;
+uniform float uHot, uVivid, uBright;
 uniform bool uOnly;
 ${COLOR_GLSL}
 vec4 bspline(sampler2D tex, vec2 t) {
@@ -88,6 +88,13 @@ ${Array.from({ length: ALL }, (_, i) => `  g += uW${i} * bspline(uG${i}, vec2(do
     vec3 n = g / max(m, 1e-6);
     float w = min(minOf(n) * uVivid, 0.999);
     g = (n - w) / (1.0 - w) * m * (1.0 + 2.0 * uVivid);
+  }
+  if (uBright > 0.0) {
+    // Яркость: усиление с мягким потолком по самому яркому каналу, m·(1 + k)/(1 + k·m). Слабый и средний свет ярче в 1 + k раз,
+    // единица остаётся единицей, пересвет не выше (1 + k)/k — ореол ярче, а ядро не выгорает в белое, как от «Силы».
+    // Степень меньше единицы поднимала дальний хвост в туман на весь кадр. Оттенок тот же: все каналы умножаются на одно число
+    float k = 4.0 * uBright;
+    g *= (1.0 + k) / (1.0 + k * maxOf(g));
   }
   // Прибавка считается по виду слоя на чёрном: на непрозрачном это просто свет поверх, на прозрачном — тот же свет с альфой.
   // Где свечения нет, разность точно ноль и слой остаётся до байта
@@ -144,6 +151,7 @@ export const deepGlow: EffectDef = {
   params: [
     { key: 'intensity', label: 'Сила', type: 'percent', min: 0, max: 5, def: 1 },
     { key: 'vivid', label: 'Сочность', type: 'percent', min: 0, max: 1, def: 0 },
+    { key: 'bright', label: 'Яркость', type: 'percent', min: 0, max: 1, def: 0 },
     { key: 'radius', label: 'Радиус', type: 'number', min: 0, max: 800, step: 0.5, digits: 1, def: 120 },
     { key: 'halo', label: 'Ореол', type: 'percent', min: 0, max: 1, def: 0.5 },
     { key: 'thresh', label: 'Порог', type: 'percent', min: 0, max: 1, def: 0 },
@@ -160,8 +168,8 @@ export const deepGlow: EffectDef = {
   // На видео и фото светится яркое, у текста и фигур — вся форма. Огни на фото малы по площади: их свету нужна сила больше
   defaults: (t): Record<string, number> => (t.solid ? { thresh: 0.6, intensity: 2.5 } : {}),
   neutral: (v) => !v.intensity || !v.radius,
-  // Хвост крупной октавы заметен до ~2σ, при широком ореоле — до 3,5σ. У красного в радуге σ больше
-  pad: (v) => v.radius * 2 ** v.chroma * (2 + 1.5 * v.halo) + 2,
+  // Хвост крупной октавы заметен до ~2σ, при широком ореоле — до 3,5σ, яркость (до 5×) — ещё на σ дальше. У красного в радуге σ больше
+  pad: (v) => v.radius * 2 ** v.chroma * (2 + 1.5 * v.halo + v.bright) + 2,
   render(ctx, input, v) {
     if (!v.intensity || !v.radius) return input
     const tint = [srgbToLinear(v.tint[0]), srgbToLinear(v.tint[1]), srgbToLinear(v.tint[2])]
@@ -175,7 +183,7 @@ export const deepGlow: EffectDef = {
     const top = v.radius * ctx.pxPerUnit
     const k = 2 ** (v.stretch * 4)
     const w = weights(v.halo, v.chroma)
-    const uniforms: Record<string, number | boolean | number[] | FxImage> = { uInput: input, uHot: v.hot, uVivid: v.vivid, uOnly: v.only >= 0.5 }
+    const uniforms: Record<string, number | boolean | number[] | FxImage> = { uInput: input, uHot: v.hot, uVivid: v.vivid, uBright: v.bright, uOnly: v.only >= 0.5 }
     // Направление в кадре, а не на слое: 0° — по горизонтали, против часовой. Строки сверху вниз
     const phi = ((v.angle + ctx.rotation) * Math.PI) / 180
     const axis = [Math.cos(phi), -Math.sin(phi)]

@@ -137,6 +137,51 @@ section('Сочность: цвета свечения гуще и ярче')
   ok(cb[2] > ca[2] + 10 && cb[2] - ca[2] > 2 * (cb[0] - ca[0]), `голубое свечение кольца гуще: ${ca} → ${cb}`)
 }
 
+section('Яркость: ореол светит дальше, ядро не выгорает, оттенок тот же')
+{
+  const { t, ring } = await neonScene()
+  const f1 = await addFx(t), f2 = await addFx(ring)
+  await snap('b0')
+  await setFx(t, f1, { bright: 0.0001 }); await setFx(ring, f2, { bright: 0.0001 })
+  await snap('btiny')
+  ok((await diff('b0', 'btiny')).max <= 1, 'Яркость 0,0001: не больше единицы')
+  for (const v of [0.5, 1]) {
+    await setFx(t, f1, { bright: v }); await setFx(ring, f2, { bright: v })
+    await snap(`b${v}`)
+    await png(`v2-deep-glow-bright-${v * 100}`)
+  }
+  const a = await px('b0', 0.5, 0.12), b = await px('b1', 0.5, 0.12)
+  ok(b[0] > a[0] + 20, `ореол над текстом ярче: ${a} → ${b}`)
+  // Ядро не белеет: внутри штриха «L» зелёный (слабый канал розового) с «Яркостью» намного ниже, чем от прибавки «Силой»
+  await setFx(t, f1, { bright: 0, intensity: 5 }); await setFx(ring, f2, { bright: 0, intensity: 5 })
+  await snap('sila')
+  const byBright = await px('b1', 0.318, 0.371), byForce = await px('sila', 0.318, 0.371)
+  ok(byBright[1] + 40 < byForce[1], `внутри буквы: «Яркость» ${byBright}, «Сила» 500% ${byForce} — от силы белеет`)
+  await setFx(t, f1, { intensity: 1 }); await setFx(ring, f2, { intensity: 1 })
+  await ev((id) => window.__editor.getState().updateClip(id, { hidden: true }), ring)
+  // Оттенок — в линейном свете на чёрном фоне, где пиксель и есть свет: соотношение каналов прежнее
+  await ev(() => window.__editor.getState().setProject({ ...window.__editor.getState().project, background: '#000000' }))
+  const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }
+  const ratio = (p) => lin(p[2]) / lin(p[0])
+  const hueAt = async (bright) => {
+    await setFx(t, f1, { bright }); await setFx(ring, f2, { bright })
+    await snap('bh')
+    return ratio(await px('bh', 0.5, 0.2))
+  }
+  const h0 = await hueAt(0), h1 = await hueAt(1)
+  await ev((id) => window.__editor.getState().updateClip(id, { hidden: false }), ring)
+  ok(Math.abs(h1 / h0 - 1) < 0.04, `оттенок ореола тот же: синий/красный ${h0.toFixed(3)} → ${h1.toFixed(3)}`)
+  // Самый тяжёлый случай для запаса: широкий ореол и полная яркость — хвост не обрезан краем цели
+  await setFx(t, f1, { bright: 1, halo: 1, radius: 300 }); await setFx(ring, f2, { bright: 1, halo: 1, radius: 300 })
+  await snap('bwide')
+  await png('v2-deep-glow-bright-wide')
+  // Вертикаль левее всех фигур: там только хвост, ступенька на нём — обрезанный запас
+  const row = await ev(() => { const { data, W, H } = window.__snaps.bwide; const out = []; for (let y = 0; y < H; y += 4) { const i = ((H - 1 - y) * W + 40) * 4; out.push(data[i], data[i + 2]) } return out })
+  let jump = 0
+  for (let i = 2; i < row.length; i++) jump = Math.max(jump, Math.abs(row[i] - row[i - 2]))
+  ok(jump <= 3, `хвост слева гладкий, без обрыва (наибольший шаг ${jump} за 4 px)`)
+}
+
 section('Пресеты')
 const NAMES = ['soft', 'neon', 'haze', 'anamorph', 'prism', 'sun']
 {
