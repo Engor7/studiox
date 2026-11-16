@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "library": "node scripts/build-library.mjs",
     "models": "node scripts/models.mjs",
-    "e2e": "node e2e/run.mjs"
+    "e2e": "node e2e/run.mjs",
+    "smoke": "node e2e/run.mjs --v3"
   },
   "dependencies": {
     "fflate": "^0.8.3",
