@@ -44,9 +44,28 @@ export function finish() {
   process.exitCode = fails ? 1 : 0
 }
 
+/**
+ * Профили Chrome проверок: в каждый грузятся модели, до 300 МБ. Лежат на виду, рядом с проектом в studioX-tmp/profiles,
+ * а не в скрытом системном темпе: там их брошенные копии съели 6,7 ГБ незаметно. Упавшая или убитая проверка не доходит до close,
+ * поэтому свои профили удаляются и при выходе процесса, а брошенные старше суток — при следующем запуске
+ * (моложе не трогаем: рядом может идти чужой прогон).
+ */
+export const TMP = path.resolve(HERE, '../../studioX-tmp')
+const PROFILES = path.join(TMP, 'profiles')
+fs.mkdirSync(PROFILES, { recursive: true })
+const profiles = new Set()
+process.on('exit', () => { for (const dir of profiles) fs.rmSync(dir, { recursive: true, force: true }) })
+for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => process.exit(130))
+for (const base of [PROFILES, os.tmpdir()]) for (const name of fs.readdirSync(base)) {
+  if (!name.startsWith('studiox-e2e-')) continue
+  const dir = path.join(base, name)
+  try { if (Date.now() - fs.statSync(dir).mtimeMs > 86400e3) fs.rmSync(dir, { recursive: true, force: true }) } catch {}
+}
+
 /** Открыть приложение в новом профиле. */
 export async function open({ viewport = { width: 1512, height: 945 }, dsf = 2, url = process.env.STUDIOX_E2E_URL ?? 'http://localhost:5174/' } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'studiox-e2e-'))
+  const dir = fs.mkdtempSync(path.join(PROFILES, 'studiox-e2e-'))
+  profiles.add(dir)
   const ctx = await chromium.launchPersistentContext(dir, {
     viewport,
     deviceScaleFactor: dsf,
@@ -76,6 +95,7 @@ export async function open({ viewport = { width: 1512, height: 945 }, dsf = 2, u
   const close = async () => {
     await ctx.close()
     fs.rmSync(dir, { recursive: true, force: true })
+    profiles.delete(dir)
   }
   /** Снимок экрана, tl — только таймлайн. */
   const shot = async (name, tl = false) => {

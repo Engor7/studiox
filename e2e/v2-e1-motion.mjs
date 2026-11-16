@@ -1,5 +1,5 @@
 // Этап E1: движение эффектов на шуме. Сдвиг рисунка — по поиску совпадения кадров, путь — по интегралу скорости,
-// дрожание и мерцание — по их формулам, нейтральность — против прошлого коммита (второй dev-сервер на :5175, см. GUIDE.md).
+// дрожание и мерцание — по их формулам, нейтральность — против прошлого коммита (второй dev-сервер на :5175, см. docs/GUIDE.md).
 import fs from 'node:fs'
 import path from 'node:path'
 import { exportFrame, exportTo, finish, FIX, hookPng, ok, open, OUT, psnrOf, section } from './lib.mjs'
@@ -133,7 +133,7 @@ const runsOver = (frames) =>
 // ---------------------------------------------------------------------------------------------
 section('Нейтрально: прошлый коммит, почти ноль, кэш')
 {
-  // Сверка с прошлым коммитом — приёмка этапа: второй dev-сервер на нём (git worktree, GUIDE.md), адрес в E1_BEFORE.
+  // Сверка с прошлым коммитом — приёмка этапа: второй dev-сервер на нём (git worktree, docs/GUIDE.md), адрес в E1_BEFORE.
   // Сделана с f72af60 (журнал). Постоянно нейтральность держат проверки ниже и сверка ячеек с JS в v2-06c-noise
   const before = process.env.E1_BEFORE
   const old = before ? await open({ viewport: { width: 1200, height: 800 }, url: before }) : null

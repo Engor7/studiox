@@ -3,6 +3,21 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { finish, fixtures, hookPng, importFile, ok, open, OUT, section } from './lib.mjs'
 
+/**
+ * Сравнение кадров тени. Допуск ±1 уровень на 8 пикселей: повторная отрисовка того же кадра у края тени
+ * меняет 1–3 почти чёрных пикселя на 1 уровень из 255 (0↔1, источник не найден; допуск принят пользователем 2026-11-16).
+ * Больше 1 уровня или больше 8 пикселей — провал: так выглядели прежние чёрные точки.
+ */
+const compare = (a, b) => {
+  let off = 0, worst = 0
+  for (let i = 0; i < a.length; i += 4) {
+    let d = 0
+    for (let k = 0; k < 4; k++) d = Math.max(d, Math.abs(a[i + k] - b[i + k]))
+    if (d) { off++; worst = Math.max(worst, d) }
+  }
+  return { off, worst, same: worst <= 1 && off <= 8 }
+}
+
 const frames = []
 for (let run = 0; run < 2; run++) {
   const app = await open({ viewport: { width: 1512, height: 1100 } })
@@ -30,12 +45,12 @@ for (let run = 0; run < 2; run++) {
   })
   section(`Тени: отдельный Chrome ${run + 1}`)
   const a = Buffer.from(await pixels(), 'base64')
-  let b = Buffer.from(await pixels(), 'base64'), repeated = a.equals(b)
-  for (let i = 0; i < 4; i++) {
-    const next = Buffer.from(await pixels(), 'base64')
-    if (!a.equals(next)) { repeated = false; b = next }
+  let b = a, repeat = { off: 0, worst: 0, same: true }
+  for (let i = 0; i < 5; i++) {
+    const next = Buffer.from(await pixels(), 'base64'), r = compare(a, next)
+    if (r.off >= repeat.off) { repeat = { ...r, same: repeat.same && r.same }; b = next } else repeat.same &&= r.same
   }
-  ok(repeated, 'пять повторов того же кадра совпадают до байта')
+  ok(repeat.same, `пять повторов того же кадра совпадают (±1 уровень, не больше 8 пикселей): пикселей ${repeat.off}, наибольшее ${repeat.worst}`)
   fs.writeFileSync(path.join(OUT, `v2-16-shadow-${run}-repeat.rgba`), b)
   let holes = 0
   for (let y = 1; y < 1919; y++) for (let x = 1; x < 1079; x++) {
@@ -90,10 +105,10 @@ for (let run = 0; run < 2; run++) {
   ok(app.errors.length === 0, 'нет ошибок консоли')
   await app.close()
 }
-let different = 0, black = 0
+let black = 0
 for (let i = 0; i < frames[0].length; i += 4) {
-  if (!frames[0].subarray(i, i + 4).equals(frames[1].subarray(i, i + 4))) different++
   if (frames[0][i] + frames[0][i + 1] + frames[0][i + 2] === 0 && frames[1][i] + frames[1][i + 1] + frames[1][i + 2] > 30) black++
 }
-ok(different === 0, `между запусками кадр совпадает до байта: различий ${different}, чёрных точек ${black}`)
+const across = compare(frames[0], frames[1])
+ok(across.same && black === 0, `между запусками кадр совпадает (±1 уровень, не больше 8 пикселей): пикселей ${across.off}, наибольшее ${across.worst}, чёрных точек ${black}`)
 finish()

@@ -424,4 +424,6 @@ section('Пресеты глазами: фото и текст')
   await png('v2-ripple-text-glow', 20)
 }
 
+ok(app.errors.length === 0, 'нет ошибок консоли')
+await app.close()
 finish()
