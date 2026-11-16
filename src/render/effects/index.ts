@@ -22,6 +22,7 @@ import { radialBlur } from './radialBlur'
 import { REVEAL_PARAMS } from './reveal'
 import { ripple } from './ripple'
 import { outline } from './outline'
+import { smear } from './smear'
 import { soft } from './soft'
 import { sparkles } from './sparkles'
 import { subtitlePlate } from './subtitlePlate'
@@ -31,7 +32,7 @@ import { warp } from './warp'
 import type { EffectDef } from './types'
 
 /** Переход есть у всех: последней группой карточки. */
-export const EFFECTS: EffectDef[] = [gaussBlur, radialBlur, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, pixelate, glitch, crt, sparkles, thermal, film, ascii, glass, warp, ripple, colorWave, nebula, deepGlow, soft, sweep, dropShadow, outline, subtitlePlate]
+export const EFFECTS: EffectDef[] = [gaussBlur, radialBlur, smear, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, pixelate, glitch, crt, sparkles, thermal, film, ascii, glass, warp, ripple, colorWave, nebula, deepGlow, soft, sweep, dropShadow, outline, subtitlePlate]
   .map((def) => ({ ...def, params: [...def.params, ...REVEAL_PARAMS] }))
 
 export const effectDef = (type: string) => EFFECTS.find((e) => e.type === type)
