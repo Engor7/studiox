@@ -3,7 +3,7 @@
 import type { Color, PathValue } from '../../lib/types'
 
 /** Разделы меню «Добавить эффект», в порядке показа. */
-export const EFFECT_CATEGORIES = ['Размытие', 'Цвет', 'Стилизация'] as const
+export const EFFECT_CATEGORIES = ['Размытие', 'Цвет', 'Стилизация', 'Свет', 'Фон', 'Переход', 'Частицы'] as const
 export type EffectCategory = (typeof EFFECT_CATEGORIES)[number]
 
 export interface EffectParam {
@@ -167,6 +167,8 @@ export interface EffectDef {
   sampleWidth?: (v: FxValues) => number
   /** В значения кадра идёт ещё `t` — секунды шкалы слоя, как у ключей: эффект сам идёт по времени (от «Начала» до «Конца»), разрез и обрезка его не двигают */
   layerTime?: true
+  /** В значения кадра идёт `cp` — ход по длине клипа: 0 на первом кадре, 1 на последнем */
+  clipProgress?: true
   /** Картинка зависит от времени и при тех же значениях: кэш слоя живёт один кадр */
   animated?: (v: FxValues) => boolean
   /** Шаг точно тождественен: можно пропустить и подготовку цели. Иначе одна только пересэмплировка SOURCE меняет округление цвета */

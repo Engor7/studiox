@@ -1,7 +1,8 @@
 /// Панель инструментов таймлайна, полоса отрезка I/O, масштаб, время.
 import { useEffect, useState, type CSSProperties } from 'react'
-import { Brackets, ChartSpline, ChevronsLeftRight, Contrast, Copy, FolderPlus, FoldHorizontal, Lightbulb, Link2, Magnet, MousePointer2, Pause, Play, Plus, Redo2, Repeat2, Scissors, Spline, Square, SquareSplitHorizontal, StepBack, StepForward, Trash2, Type, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { Brackets, ChartSpline, ChevronsLeftRight, Contrast, Copy, FolderPlus, FoldHorizontal, Grid3x3, Lightbulb, Link2, Magnet, MousePointer2, Pause, Play, Plus, Redo2, Repeat2, Scissors, Spline, Square, SquareSplitHorizontal, StepBack, StepForward, Trash2, Type, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { addLibraryShape } from '../../lib/shapeLibrary'
+import { addBackground, backgroundTypes } from '../../lib/background'
 import { ShapesButton } from '../library/LibraryPanel'
 import { LineMenuButton } from './LineMenu'
 import { notify, useEditor } from '../../store/editor'
@@ -38,6 +39,8 @@ export function Toolbar({
   fitPps: number
   maxPps: number
 }) {
+  'use no memo'
+  // Реестр эффектов дополняется: список фонов нельзя замораживать при первом показе.
   const playing = useEditor((s) => s.playing)
   const loopPlayback = useEditor((s) => s.loopPlayback)
   const tool = useEditor((s) => s.tool)
@@ -49,6 +52,8 @@ export function Toolbar({
   const notice = useEditor((s) => s.notice)
   const [shown, setShown] = useState<string | null>(null)
   const [lightMenu, setLightMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  const [backgroundMenu, setBackgroundMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  const backgrounds = backgroundTypes()
   useEffect(() => {
     if (!notice) return
     setShown(notice.text)
@@ -144,6 +149,17 @@ export function Toolbar({
           </AddBtn>
           <ShapesButton />
         </div>
+        {backgrounds.length > 0 && <AddBtn data-add-background="" onClick={(e) => {
+          const r = (e?.currentTarget as HTMLElement | undefined)?.getBoundingClientRect()
+          setBackgroundMenu({
+            x: r?.left ?? 400,
+            y: (r?.bottom ?? 400) + 4,
+            items: backgrounds.map((d) => ({ label: d.name, onClick: () => { addBackground(d.type) } })),
+          })
+        }} title="Фон — слой во весь кадр с узором: сетка, точки, рельеф">
+          <Grid3x3 size={13} /> Фон
+        </AddBtn>}
+        {backgroundMenu && <ContextMenu x={backgroundMenu.x} y={backgroundMenu.y} items={backgroundMenu.items} onClose={() => setBackgroundMenu(null)} />}
         <AddBtn onClick={addEmptyLayer} title="Папка — перетащи в неё слои. Сгруппировать выделенное — ⌘G">
           <FolderPlus size={13} /> Папка
         </AddBtn>

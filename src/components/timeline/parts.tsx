@@ -141,9 +141,10 @@ export function RangeBtn({ children, onClick, title, primary }: { children: Reac
   )
 }
 
-export function AddBtn({ children, onClick, title }: { children: ReactNode; onClick: (e?: ReactMouseEvent<HTMLButtonElement>) => void; title: string }) {
+export function AddBtn({ children, onClick, title, ...attrs }: { children: ReactNode; onClick: (e?: ReactMouseEvent<HTMLButtonElement>) => void; title: string }) {
   return (
     <button
+      {...attrs}
       type="button"
       title={title}
       onClick={onClick}

@@ -23,6 +23,7 @@ async function start() {
 void start()
 
 function installDebug() {
+  void import('./lib/background').then((m) => Object.assign(window, { __background: m }))
   // Отладочный доступ из консоли / e2e-тестов
   void Promise.all([
     import('./store/editor'),

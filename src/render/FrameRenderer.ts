@@ -1265,6 +1265,10 @@ export class FrameRenderer {
         values[`${p.key}Phase`] = p.when && !p.when(values as FxValues) ? 0 : phaseAt(c, d.path, time, fps, d.def as number, d.min, d.max)
       })
       if (def.layerTime) values.t = lfAt(c, time, fps) / fps
+      if (def.clipProgress) {
+        const n = Math.floor((time - c.start) * fps + 1e-6), frames = Math.max(1, Math.round(c.duration * fps))
+        values.cp = frames > 1 ? Math.min(1, Math.max(0, n / (frames - 1))) : 1
+      }
       // Пока слой не появился, шаг нужен и без самого эффекта: впереди фронта пусто
       if (def.neutral?.(values as FxValues) && !revealHides(values as FxValues)) return []
       const masks = maskSteps(c, e.masks, time, fps)
