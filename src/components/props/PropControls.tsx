@@ -63,7 +63,8 @@ export function ValueFields({ d, clip, value, onChange, disabled, showHex, autoE
     )
   }
   if (d.type === 'select') {
-    const width = d.fx?.type === 'ascii' && d.group ? 'w-[120px]'
+    const width = d.fx?.type === 'rim' && d.path.endsWith('.placement') ? 'w-[140px]'
+      : d.fx?.type === 'ascii' && d.group ? 'w-[120px]'
       : d.path.endsWith('.vShape') || d.fx?.type === 'ascii' ? 'w-[140px]' : 'w-[120px]'
     return (
       <div className="shrink-0">

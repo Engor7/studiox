@@ -71,6 +71,7 @@ const SUITE = [
   'v2-glitch-screen',
   'v2-sparkles',
   'v2-thermal',
+  'v2-rim-outline',
 ]
 
 const args = process.argv.slice(2)

@@ -1,19 +1,25 @@
-/// Бегущие блики снаружи силуэта: тонкая кромка огибает край и плавно исчезает вдали от света.
+/// Бегущие блики огибают силуэт снаружи или осветляют готовую обводку, плавно затухая вдали от света.
 import type { EffectDef, FxValues } from './types'
 
 const LIGHT = /* glsl */ `
-uniform sampler2D uInput, uGrown;
+uniform sampler2D uInput, uField;
 uniform vec4 uRect, uC1, uC2;
 uniform vec2 uBox;
-uniform float uSize, uTurn, uSecondTurn, uSecond;
-uniform int uCount;
+uniform float uSize, uTurn, uSecondTurn, uSecond, uWidth, uPx;
+uniform int uCount, uPlacement;
 
 float beam(float t) {
   float d = abs(fract(t + 0.5) - 0.5);
   return 1.0 - smoothstep(0.0, uSize * 0.5, d);
 }
 void main() {
-  float edge = max(0.0, texture(uGrown, vUv).a - texture(uInput, vUv).a);
+  float alpha = texture(uInput, vUv).a;
+  float edge;
+  if (uPlacement == 1) {
+    float depth = texture(uField, vUv).r / uPx;
+    float aa = 0.75 / uPx;
+    edge = alpha * (1.0 - smoothstep(uWidth - aa, uWidth + aa, depth));
+  } else edge = max(0.0, texture(uField, vUv).a - alpha);
   vec2 p = ((vUv - uRect.xy) / uRect.zw - 0.5) * uBox;
   float angle = abs(p.x) + abs(p.y) > 1e-6 ? atan(p.y, p.x) : 0.0;
   float t = angle / 6.2831853 - uTurn;
@@ -26,11 +32,15 @@ void main() {
 const COMPOSE = /* glsl */ `
 uniform sampler2D uInput, uLight, uGlow;
 uniform float uAmount, uGlowMix;
+uniform int uPlacement;
 void main() {
   vec4 base = texture(uInput, vUv);
   vec3 rim = texture(uLight, vUv).rgb * uAmount;
   vec3 glow = texture(uGlow, vUv).rgb * uGlowMix * uAmount;
-  vec3 rgb = clamp(base.rgb + rim + glow * (1.0 - base.a), 0.0, 1.0);
+  vec3 rgb;
+  if (uPlacement == 1) rgb = base.rgb + (vec3(base.a) - base.rgb) * clamp(rim, 0.0, 1.0);
+  else rgb = base.rgb + rim;
+  rgb = clamp(rgb + glow * (1.0 - base.a), 0.0, 1.0);
   o = vec4(rgb, max(base.a, max(rgb.r, max(rgb.g, rgb.b))));
 }`
 
@@ -42,6 +52,7 @@ export const rim: EffectDef = {
   type: 'rim', name: 'Кромка', category: 'Свет',
   params: [
     { key: 'amount', label: 'Сила', type: 'percent', min: 0, max: 2, step: 0.005, digits: 0, def: 1 },
+    { key: 'placement', label: 'Расположение', type: 'select', def: 0, options: ['Снаружи', 'Поверх обводки'].map((label, value) => ({ value, label })) },
     { key: 'width', label: 'Толщина', type: 'number', min: 0, max: 60, step: 0.1, digits: 1, def: 2 },
     { key: 'runSize', label: 'Длина блика', type: 'percent', min: 0.02, max: 1, step: 0.005, digits: 0, def: 0.4 },
     { key: 'c1', label: 'Цвет', type: 'color', def: [1, 1, 1, 1] },
@@ -63,18 +74,20 @@ export const rim: EffectDef = {
   ],
   neutral: v => v.amount <= 0 || v.width <= 0,
   animated: v => v.speed !== 0,
-  pad: v => v.width + (v.glow > 0 ? v.glowSize * 3 : 0) + 2,
+  pad: v => (v.placement === 1 ? 0 : v.width) + (v.glow > 0 ? v.glowSize * 3 : 0) + 2,
   render(ctx, input, v) {
     if (v.amount <= 0 || v.width <= 0) return input
     const px = ctx.pxPerUnit
+    const placement = Math.round(v.placement)
+    const field = placement === 1 ? ctx.depth(input, (v.width + 2) * px) : ctx.grow(input, v.width * px)
     const light = ctx.pass(LIGHT, {
-      uInput: input, uGrown: ctx.grow(input, v.width * px), uRect: ctx.rect,
+      uInput: input, uField: field, uRect: ctx.rect, uPlacement: placement, uWidth: v.width, uPx: px,
       uBox: [ctx.rect[2] * input.width / px, ctx.rect[3] * input.height / px],
       uC1: [...v.c1], uC2: [...v.c2], uCount: Math.round(v.lines), uSize: v.runSize,
       uSecond: v.strength2, uSecondTurn: (v.angle2 / 360) % 1,
       uTurn: (v.angle / 360) % 1 + (v.speedPhase ?? 0) % 1,
     })
     const blurred = v.glow > 0 ? ctx.blur(light, v.glowSize * px) : light
-    return ctx.pass(COMPOSE, { uInput: input, uLight: light, uGlow: blurred, uAmount: v.amount, uGlowMix: v.glow })
+    return ctx.pass(COMPOSE, { uInput: input, uLight: light, uGlow: blurred, uAmount: v.amount, uGlowMix: v.glow, uPlacement: placement })
   },
 }
