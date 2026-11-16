@@ -1,4 +1,4 @@
-// Миниатюры пресетов эффекта плитками: node scripts/build-fx-thumbs.mjs <тип>. Общая сцена — фото e2e/fixtures/photo.jpg во весь кадр 1920×1080,
+// Миниатюры пресетов эффекта плитками: node scripts/build-fx-thumbs.mjs <тип> [кадр, по умолчанию 15]. Общая сцена — фото e2e/fixtures/photo.jpg во весь кадр 1920×1080,
 // эффект в настоящем размере, миниатюра — средний квадрат 112×112. Запускать с dev-сервером на :5174.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -6,6 +6,8 @@ import { execFileSync } from 'node:child_process'
 import { open, importFile, hookPng, FIX, OUT } from '../e2e/lib.mjs'
 
 const type = process.argv[2]
+// Эффект с ходом во времени снимают на своём кадре: у «Цветной волны» на 15-м кольцо уже ушло за край миниатюры
+const frameNo = Number(process.argv[3] ?? 15)
 if (!type) throw new Error('Тип эффекта: node scripts/build-fx-thumbs.mjs ripple')
 const dest = path.resolve('public/fx-presets', type)
 fs.mkdirSync(dest, { recursive: true })
@@ -31,7 +33,7 @@ try {
       applyFxPreset(ids.id, ids.fx, index)
     }, { ids, index })
     const frame = path.join(OUT, `fx-thumb-${type}-${preset.id}.png`)
-    await hookPng(page, 15, frame)
+    await hookPng(page, frameNo, frame)
     // Системный ffmpeg бывает без libwebp: он уменьшает PNG, WebP кодирует сам Chrome
     const scaled = execFileSync('ffmpeg', ['-loglevel', 'error', '-i', frame, '-vf', 'crop=1080:1080,scale=112:112:flags=lanczos', '-f', 'image2pipe', '-c:v', 'png', '-'])
     const webp = await page.evaluate(async (b64) => {

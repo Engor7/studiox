@@ -13,7 +13,7 @@ import { hasBehaviors } from '../lib/behaviors'
 import * as THREE from 'three'
 import { Renderer } from '../gl/Renderer'
 import { Target, createImageTexture, formats } from '../gl/core'
-import { colorAt, keyTime, keyWindow, numAt, valueAt, vecAt } from '../lib/anim'
+import { colorAt, keyTime, keyWindow, lfAt, numAt, valueAt, vecAt } from '../lib/anim'
 import { phaseAt } from '../lib/fxClock'
 import { lineDraw, lineHitPoints, lineShape, lineSpans, type LineShape } from '../lib/linePath'
 import { headPreview, placeHeads, type HeadOptions } from '../lib/lineHeads'
@@ -1264,6 +1264,7 @@ export class FrameRenderer {
         const d = effectDefs(e.type, e.id)[i]
         values[`${p.key}Phase`] = p.when && !p.when(values as FxValues) ? 0 : phaseAt(c, d.path, time, fps, d.def as number, d.min, d.max)
       })
+      if (def.layerTime) values.t = lfAt(c, time, fps) / fps
       // Пока слой не появился, шаг нужен и без самого эффекта: впереди фронта пусто
       if (def.neutral?.(values as FxValues) && !revealHides(values as FxValues)) return []
       const masks = maskSteps(c, e.masks, time, fps)

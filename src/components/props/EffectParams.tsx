@@ -70,12 +70,28 @@ function launch(clip: Clip, effect: Effect) {
   s.updateClip(clip.id, { props: { ...clip.props, [path]: { v: 0, keys } } })
 }
 
+/** Цветная волна с плейхеда: «Начало» — кадр под плейхедом в шкале слоя, длина хода прежняя. Одним шагом отмены */
+function startHere(clip: Clip, effect: Effect, start: number, end: number) {
+  const s = useEditor.getState(), fps = s.project.fps || 30
+  const at = Math.round(lfAt(clip, s.time, fps)) / fps, len = end > start ? end - start : 3
+  const path = (k: string) => fxPath(effect.type, effect.id, k)
+  s.updateClip(clip.id, { props: { ...clip.props, [path('start')]: { v: at, keys: [] }, [path('end')]: { v: at + len, keys: [] } } })
+}
+
 function PlacePoint({ clip, effect }: { clip: Clip; effect: Effect }) {
   const onCanvas = useEditor((s) => s.fxEdit?.clipId === clip.id && s.fxEdit.effectId === effect.id && s.selection[s.selection.length - 1] === clip.id)
   const form = usePropValue(clip, fxPath(effect.type, effect.id, 'form')) as number
   const splash = effect.type === 'ripple' && Math.round(form) === 2
+  const wave = effect.type === 'colorWave'
+  const start = usePropValue(clip, fxPath(effect.type, effect.id, 'start')) as number
+  const end = usePropValue(clip, fxPath(effect.type, effect.id, 'end')) as number
   return (
     <div className="flex justify-end gap-1 pb-1">
+      {wave && <button type="button" data-fx-start-here={effect.id} onMouseDown={(e) => e.preventDefault()} onClick={() => startHere(clip, effect, start, end)}
+        title="Начало волны — на плейхеде, длина прежняя"
+        className="flex h-[20px] items-center gap-1 rounded-[4px] px-1.5 text-[11px] text-dim transition-colors hover:bg-hover hover:text-fg">
+        <Play size={11} />С плейхеда
+      </button>}
       {splash && <button type="button" data-fx-launch={effect.id} onMouseDown={(e) => e.preventDefault()} onClick={() => launch(clip, effect)}
         title={`Ключи «Хода» от плейхеда: волна расходится за ${LAUNCH} с, плавно замедляясь`}
         className="flex h-[20px] items-center gap-1 rounded-[4px] px-1.5 text-[11px] text-dim transition-colors hover:bg-hover hover:text-fg">
