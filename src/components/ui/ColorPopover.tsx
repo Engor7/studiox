@@ -207,7 +207,7 @@ function ColorTrack({ kind, value, hsv, onHsv, onChange }: { kind: 'sv' | 'hue' 
     : kind === 'hue' ? 'linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)'
       : `linear-gradient(to right, transparent, ${colorToCss([value[0], value[1], value[2], 1])}), ${checker}`
   return <div ref={track} data-color-track={kind} role="slider" tabIndex={0} aria-label={kind === 'sv' ? 'Насыщенность и яркость' : kind === 'hue' ? 'Оттенок' : 'Прозрачность'} aria-valuemin={0} aria-valuemax={kind === 'hue' ? 360 : 100} aria-valuenow={kind === 'hue' ? hsv[0] : (kind === 'alpha' ? value[3] : hsv[1]) * 100}
-    className={cx('relative touch-none rounded cursor-crosshair ring-1 ring-white/10 outline-none focus-visible:ring-accent', kind === 'sv' ? 'h-[144px] w-full' : 'h-[12px] w-full')}
+    className={cx('relative touch-none cursor-crosshair ring-1 ring-white/10 outline-none focus-visible:ring-accent', kind === 'sv' ? 'h-[144px] w-full rounded' : 'h-[18px] w-full rounded-[5px]')}
     style={{ background } as CSSProperties} {...drag} onPointerDown={e => { e.currentTarget.focus(); drag.onPointerDown(e) }} onKeyDown={e => {
       if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) return
       e.preventDefault(); e.stopPropagation()
@@ -218,6 +218,6 @@ function ColorTrack({ kind, value, hsv, onHsv, onChange }: { kind: 'sv' | 'hue' 
         else onHsv([hsv[0], clamp01(hsv[1] + (e.code === 'ArrowLeft' || e.code === 'ArrowRight' ? step / 100 : 0)), clamp01(hsv[2] + (e.code === 'ArrowUp' || e.code === 'ArrowDown' ? step / 100 : 0))])
       })
     }}>
-    <span className="pointer-events-none absolute h-[10px] w-[10px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[1.5px] border-white shadow-[0_0_2px_1px_#0009]" style={{ left: `${(kind === 'sv' ? hsv[1] : kind === 'hue' ? hsv[0] / 360 : value[3]) * 100}%`, top: kind === 'sv' ? `${(1 - hsv[2]) * 100}%` : '50%' }} />
+    <span className={cx('pointer-events-none absolute -translate-x-1/2', kind === 'sv' ? 'h-[10px] w-[10px]' : 'h-[14px] w-[14px]', '-translate-y-1/2 rounded-full border-[1.5px] border-white shadow-[0_0_2px_1px_#0009]')} style={{ left: `${(kind === 'sv' ? hsv[1] : kind === 'hue' ? hsv[0] / 360 : value[3]) * 100}%`, top: kind === 'sv' ? `${(1 - hsv[2]) * 100}%` : '50%' }} />
   </div>
 }
