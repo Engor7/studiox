@@ -158,7 +158,7 @@ section('Кольца в виде «Камера»')
   ok((await rings()) === 3 && (await arrows()) === 3, 'у выделенного слоя с 3D три кольца и три стрелки')
   ok((await page.locator('[data-selection-handle]').count()) === 4, 'и четыре уголка размера')
   const sw = await ev(() => document.querySelector('[data-gizmo="rotate:2"] [data-ring-half="front"] path:last-child').getAttribute('stroke-width'))
-  ok(Number(sw) === 1.75, `единая толщина колец: ${sw} px`)
+  ok(Number(sw) === 2.5, `единая толщина колец: ${sw} px`)
   await shot('v2-00a-rings-9x16')
 
   // Кольцо Z: только поворот Z, на дугу в 55°

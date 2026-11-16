@@ -191,7 +191,7 @@ for (const mode of ['frame', 'free']) {
     const b = document.querySelector('[data-stage-input]').getBoundingClientRect()
     return { text: document.querySelector('[data-gizmo-value]').textContent, opacity: document.querySelector('[data-gizmo="move:0"]').getAttribute('opacity'), inside: v.left >= b.left && v.right <= b.right && v.top >= b.top && v.bottom <= b.bottom }
   })
-  ok(await radius() === R0 && Number(hot) === 2.5 && during.opacity === '0.25' && /^X [−\d,]+°$/.test(during.text) && during.inside, `радиус фиксирован ${R0}, наведение +0,75 px, остальные приглушены, подпись ${during.text} внутри холста`)
+  ok(await radius() === R0 && Number(hot) === 3.5 && during.opacity === '0.25' && /^X [−\d,]+°$/.test(during.text) && during.inside, `радиус фиксирован ${R0}, наведение +1 px, остальные приглушены, подпись ${during.text} внутри холста`)
   await shot(`v2-05a-${mode}-drag`)
   const close = await page.locator('[data-ring]').first().boundingBox()
   await page.screenshot({ path: path.join(OUT, `v2-05a-${mode}-close.png`), clip: { x: close.x - 45, y: close.y - 45, width: close.width + 90, height: close.height + 90 } })

@@ -16,6 +16,7 @@ const AXIS_COLOR = ['#ff5f5f', '#52d66e', '#4f9bff']
 const AXIS_HOT = ['#ff9b9b', '#94eca6', '#9cc7ff']
 const LABEL = ['X', 'Y', 'Z']
 // Косая проекция сохраняет X/Y ровными и круг Z круглым; глубина уходит влево вверх.
+// Честная ортогональная проекция пробовалась 2026-11-16 и отвергнута пользователем: косая понятнее.
 const TILT = { right: [1, 0, -0.4] as Vec3, down: [0, 1, -0.35] as Vec3, forward: v3.norm([0.4, 0.35, 1]) }
 const ARM_FROM = 14
 /** Ось со стороны короче 20 px смотрит на зрителя: вместо неё круглая ручка глубины. */
@@ -115,13 +116,14 @@ export function Gizmo({ camera, quad, pose, k, unit, size, toProject, pass }: { 
     return [q.x * k, q.y * k]
   }
   const o = P(w0)
-  const viewDir = camera ? TILT.forward : v3.norm(v3.sub(w0, pose.eye))
+  const eye = v3.norm(v3.sub(w0, pose.eye))
+  const viewDir = camera ? TILT.forward : eye
   const screenDir = (v: Vec3): Point => [v3.dot(v, TILT.right), v3.dot(v, TILT.down)]
   // v измеряется в экранных пикселях, но направлен по мировым осям.
   const S = (v: Vec3): Point => camera ? [o[0] + v3.dot(v, TILT.right), o[1] + v3.dot(v, TILT.down)] : P(v3.add(w0, v, wpp))
   const radius = drag.current?.radius ?? (quad ? Math.min(150, Math.max(60, 0.35 * Math.max(...quad.map((p, i) => Math.hypot(p[0] - quad[(i + 1) % quad.length][0], p[1] - quad[(i + 1) % quad.length][1]))))) : 88)
   const arm = 0.72 * radius
-  const headSize = Math.min(15, Math.max(10, 0.16 * radius))
+  const headSize = Math.min(18, Math.max(12, 0.18 * radius))
   const along = (i: number, px: number) => S(v3.add([0, 0, 0], axes[i], px))
 
   const feedback = (e: RPointerEvent<SVGElement>, h: Handle, value: number) => {
@@ -247,36 +249,43 @@ export function Gizmo({ camera, quad, pose, k, unit, size, toProject, pass }: { 
       return `${n ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)}`
     }).join('')
     let hit = '', gap = true
-    for (let a = 0; a <= 72; a++) {
-      const [x, y] = point(a / 72 * Math.PI * 2)
+    for (let a = 0; a <= 180; a++) {
+      const [x, y] = point(a / 180 * Math.PI * 2)
       if (Math.hypot(x - o[0], y - o[1]) < CENTER_GAP) gap = true
       else {
         hit += `${gap ? 'M' : 'L'}${x.toFixed(2)} ${y.toFixed(2)}`
         gap = false
       }
     }
-    // Обе половины делят одни и те же точные концы: при любом ракурсе стык без разрыва.
+    // Обе половины делят одни и те же точные концы: при любом ракурсе стык без разрыва. Концы плоские: круглые заходили тенью на соседнюю половину засечкой
     const seam = Math.atan2(-v3.dot(u, viewDir), v3.dot(v, viewDir))
     const firstBack = v3.dot(v3.add(v3.add([0, 0, 0], u, Math.cos(seam + Math.PI / 2)), v, Math.sin(seam + Math.PI / 2)), viewDir) > 0
-    const back = path(seam + (firstBack ? 0 : Math.PI), Math.PI, 36)
-    const front = path(seam + (firstBack ? Math.PI : 0), Math.PI, 36)
+    // 90 точек на половину: на узких концах эллипса по 36 были видны изломы
+    const back = path(seam + (firstBack ? 0 : Math.PI), Math.PI, 90)
+    const front = path(seam + (firstBack ? Math.PI : 0), Math.PI, 90)
     const id = `rotate:${i}`
-    const width = 1.75 + (hot === id || active === id ? 0.75 : 0)
+    const width = 2.5 + (hot === id || active === id ? 1 : 0)
+    const facing = Math.abs(v3.dot(axis, viewDir)) > 0.95
     parts.push(
       <g key={id} data-gizmo={id} opacity={opacity(id)} style={{ cursor: active === id ? 'grabbing' : 'grab' }} onPointerDown={(e) => start(e, { kind: 'rotate', axis: i })} {...hover(id)}>
         <title>{`Поворот вокруг ${LABEL[i]}: тяни, Shift — шагами по 15°`}</title>
         <path data-ring="" d={path(0, Math.PI * 2, 72)} stroke="none" fill="none" pointerEvents="none" />
         <path data-gizmo-hit="" d={hit} stroke="transparent" strokeWidth={12} fill="none" pointerEvents="stroke" />
-        {[[back, 0.35, 'back'], [front, 1, 'front']].map(([d, a, half]) => <g key={half} data-ring-half={half} opacity={a as number} pointerEvents="none">
-          <path d={d as string} stroke="rgba(0,0,0,0.5)" strokeWidth={width + 1.75} fill="none" strokeLinecap="round" />
-          <path d={d as string} stroke={color(id, i)} strokeWidth={width} fill="none" strokeLinecap="round" />
-        </g>)}
+        {/* Задняя половина тусклее, той же толщины: разная толщина на стыке выглядела изломом. Кольцо лицом к зрителю — целиком в силу */}
+        <g data-ring-half="back" opacity={facing ? 1 : 0.4} pointerEvents="none">
+          <path d={back} stroke="rgba(8,8,12,0.45)" strokeWidth={width + 2} fill="none" strokeLinecap="butt" />
+          <path d={back} stroke={color(id, i)} strokeWidth={width} fill="none" strokeLinecap="butt" />
+        </g>
+        <g data-ring-half="front" pointerEvents="none">
+          <path d={front} stroke="rgba(8,8,12,0.45)" strokeWidth={width + 2} fill="none" strokeLinecap="butt" />
+          <path d={front} stroke={color(id, i)} strokeWidth={width} fill="none" strokeLinecap="butt" />
+        </g>
       </g>,
     )
   }
   for (const i of [0, 1, 2].sort((p, q) => axisLen(q) - axisLen(p))) {
     const id = `move:${i}`
-    const width = 2.25 + (hot === id || active === id ? 0.75 : 0)
+    const width = 3 + (hot === id || active === id ? 1 : 0)
     // В «Камере» даже короткая наклонённая Z остаётся стрелкой; ручка нужна лишь при настоящем вырождении.
     const dolly = camera ? Math.hypot(...screenDir(axes[i])) < 0.1 : axisLen(i) < AXIS_MIN
     if (dolly) {
@@ -288,9 +297,9 @@ export function Gizmo({ camera, quad, pose, k, unit, size, toProject, pass }: { 
         <g key={id} data-gizmo={id} data-dolly="" opacity={opacity(id)} pointerEvents="all" style={{ cursor: 'ns-resize' }} onPointerDown={(e) => start(e, { kind: 'dolly', axis: i })} {...hover(id)}>
           <title>{`Перемещение по ${LABEL[i]}: ось смотрит на тебя. Тяни вверх или вправо — дальше, вниз или влево — ближе, Shift — шагами`}</title>
           <circle cx={cx} cy={cy} r={DOLLY_R + 3} fill="transparent" />
-          <circle cx={cx} cy={cy} r={DOLLY_R} fill="rgba(0,0,0,0.5)" stroke={color(id, i)} strokeWidth={width} />
+          <circle cx={cx} cy={cy} r={DOLLY_R} fill="rgba(8,8,12,0.55)" stroke={color(id, i)} strokeWidth={width * 0.8} />
           <circle cx={cx} cy={cy} r={2.5} fill={color(id, i)} />
-          <text x={cx + 13} y={cy + 3.5} fontSize={10} fill={color(id, i)} stroke="#15151c" strokeWidth={3} paintOrder="stroke" pointerEvents="none">{LABEL[i]}</text>
+          <text x={cx + 14} y={cy + 4} fontSize={11} fontWeight={600} fill={color(id, i)} stroke="rgba(12,12,16,0.85)" strokeWidth={3.5} strokeLinejoin="round" paintOrder="stroke" pointerEvents="none">{LABEL[i]}</text>
         </g>,
       )
       continue
@@ -298,17 +307,22 @@ export function Gizmo({ camera, quad, pose, k, unit, size, toProject, pass }: { 
     const a = along(i, ARM_FROM), b = along(i, arm), tip = along(i, arm + headSize)
     const nx = -(tip[1] - b[1]), ny = tip[0] - b[0]
     const n = Math.hypot(nx, ny) || 1
-    const w = Math.min(5, n * 0.4)
+    // Наконечник — сплошной треугольник шириной в 0,9 своей длины; у короткой наклонённой оси сужается вместе с ней
+    const w = Math.min(headSize * 0.45, n * 0.45)
     const head = `M${b[0] + nx / n * w} ${b[1] + ny / n * w}L${tip[0]} ${tip[1]}L${b[0] - nx / n * w} ${b[1] - ny / n * w}Z`
-    const d = `M${a[0]} ${a[1]}L${b[0]} ${b[1]}${head}`
+    // Древко кончается под основанием наконечника: круглый конец линии не торчит из-за его краёв
+    const shaftEnd = along(i, arm + 1)
+    const d = `M${a[0]} ${a[1]}L${shaftEnd[0]} ${shaftEnd[1]}`
     const len = Math.hypot(tip[0] - o[0], tip[1] - o[1]) || 1
     parts.push(
       <g key={id} data-gizmo={id} opacity={opacity(id)} style={{ cursor: active === id ? 'grabbing' : 'grab' }} onPointerDown={(e) => start(e, { kind: 'move', axis: i })} {...hover(id)}>
         <title>{`Перемещение по ${LABEL[i]}: тяни, Shift — шагами`}</title>
-        <path data-gizmo-hit="" d={d} stroke="transparent" strokeWidth={13} fill="none" pointerEvents="stroke" />
-        <path d={d} stroke="rgba(0,0,0,0.5)" strokeWidth={width + 2} fill="none" strokeLinecap="round" pointerEvents="none" />
-        <path d={d} stroke={color(id, i)} strokeWidth={width} fill="none" strokeLinecap="round" pointerEvents="none" />
-        <text x={tip[0] + (tip[0] - o[0]) / len * 11} y={tip[1] + (tip[1] - o[1]) / len * 11 + 3.5} textAnchor="middle" fontSize={10} fill={color(id, i)} stroke="#15151c" strokeWidth={3} paintOrder="stroke" pointerEvents="none">{LABEL[i]}</text>
+        <path data-gizmo-hit="" d={`${d}${head}`} stroke="transparent" strokeWidth={13} fill="none" pointerEvents="stroke" />
+        <path d={d} stroke="rgba(8,8,12,0.45)" strokeWidth={width + 2} fill="none" strokeLinecap="round" pointerEvents="none" />
+        <path d={head} fill="rgba(8,8,12,0.45)" stroke="rgba(8,8,12,0.45)" strokeWidth={2} strokeLinejoin="round" pointerEvents="none" />
+        <path data-axis-shaft="" d={d} stroke={color(id, i)} strokeWidth={width} fill="none" strokeLinecap="round" pointerEvents="none" />
+        <path data-axis-head="" d={head} fill={color(id, i)} stroke={color(id, i)} strokeWidth={1} strokeLinejoin="round" pointerEvents="none" />
+        <text x={tip[0] + (tip[0] - o[0]) / len * 12} y={tip[1] + (tip[1] - o[1]) / len * 12 + 4} textAnchor="middle" fontSize={11} fontWeight={600} fill={color(id, i)} stroke="rgba(12,12,16,0.85)" strokeWidth={3.5} strokeLinejoin="round" paintOrder="stroke" pointerEvents="none">{LABEL[i]}</text>
       </g>,
     )
   }
