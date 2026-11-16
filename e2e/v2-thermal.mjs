@@ -148,8 +148,8 @@ await set(id, fx, { variation: 0, colorSpeed: 0, blur: 0, halo: 0 })
 await snap('noHeat0'); await snap('noHeat90', 90)
 ok((await diff('noHeat0', 'noHeat90')).max === 0, 'сила переливания 0 и скорость цветов 0: рисунок полностью неподвижен')
 await set(id, fx, { colorSpeed: 0.25 })
-await snap('color0'); await snap('color30', 30); await snap('colorHour', 108000)
-ok((await diff('color0', 'color30')).count > 1000 && (await diff('color0', 'colorHour')).max === 0, 'при силе нагрева 0 цвета отдельно переливаются, на 3600 с та же фаза до байта')
+await snap('color0'); await snap('color30', 30); await snap('colorHour', 108000); await snap('colorHourAgain', 108000)
+ok((await diff('color0', 'color30')).count > 1000 && (await diff('colorHour', 'colorHourAgain')).max === 0, 'при силе нагрева 0 цвета отдельно переливаются, на 3600 с повтор до байта')
 await set(id, fx, { colorSpeed: 0.5 }); await snap('colorConstant', 30)
 await keys(id, fx, 'colorSpeed', [[0, 0], [60, 0.5]]); await snap('colorIntegrated', 60)
 ok((await diff('colorConstant', 'colorIntegrated')).max === 0, 'ключи скорости цветов 0→0,5 за 2 с: накоплена половина пути цветового потока, без скачка time×speed')
@@ -157,19 +157,21 @@ ok((await diff('colorConstant', 'colorIntegrated')).max === 0, 'ключи ск�
 // В сплошном силуэте цветовой профиль переносится на scale·speed, без изменения набора цветов
 await reset(640, 240)
 id = await layer('rect'); fx = await add(id)
-await set(id, fx, { source: 1, variation: 0, colorSpeed: 0.125, colorScale: 512, angle: 0, grain: 0, blur: 0, halo: 0 })
-await snap('transport0'); await snap('transport30', 30)
+await set(id, fx, { source: 1, variation: 0, colorSpeed: 0.25, colorScale: 256, angle: 0, grain: 0, blur: 0, halo: 0 })
+await snap('transport0'); await snap('transport30', 30); await snap('transportHour', 108000); await snap('transportHourNext', 108030)
 const transport = await ev(() => {
   const a = window.__snaps.transport0, b = window.__snaps.transport30
-  let max = 0, contrast = 0
+  let max = 0, hourMax = 0, contrast = 0, across = 0
+  const h = window.__snaps.transportHour, hn = window.__snaps.transportHourNext
   for (let x = 160; x < 440; x++) for (let c = 0; c < 3; c++) {
     const i = ((a.H - 1 - 120) * a.W + x) * 4 + c, j = i + 64 * 4
-    max = Math.max(max, Math.abs(a.data[i] - b.data[j]))
+    max = Math.max(max, Math.abs(a.data[i] - b.data[j])); hourMax = Math.max(hourMax, Math.abs(h.data[i] - hn.data[j]))
+    for (let y = 60; y < 180; y++) across = Math.max(across, Math.abs(a.data[i] - a.data[((a.H - 1 - y) * a.W + x) * 4 + c]))
     contrast = Math.max(contrast, Math.abs(a.data[i] - b.data[i]))
   }
-  return { max, contrast }
+  return { max, hourMax, contrast, across }
 })
-ok(transport.max <= 1 && transport.contrast > 30, `цвета перемещаются на 512×0,125=64 px за секунду: тот же профиль ±1 (${JSON.stringify(transport)})`)
+ok(transport.max <= 1 && transport.hourMax <= 1 && transport.contrast > 30 && transport.across > 30, `двумерные области цвета перемещаются на 256×0,25=64 px/с и после 3600 с: тот же профиль ±1, поперечный рисунок не плоский (${JSON.stringify(transport)})`)
 
 section('Пресеты, появление, исчезновение, отмена настоящей мышью')
 await reset(960, 540, '#ffffff')

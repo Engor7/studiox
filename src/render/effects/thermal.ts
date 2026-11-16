@@ -47,9 +47,11 @@ uniform sampler2D uInput, uField, uSoftInput;
 uniform vec4 uRect;
 uniform vec2 uSize, uBox, uDir, uClock, uOffset;
 uniform vec4 uPal[6];
-uniform float uAmount, uTone, uScale, uSoft, uGrain, uTravel, uPx, uVariation, uHalo, uColorPhase, uColorScale, uColorAmount;
+uniform float uAmount, uTone, uScale, uSoft, uGrain, uTravel, uPx, uVariation, uHalo, uColorScale, uColorAmount;
 uniform int uMove;
 uniform bool uColorOn;
+uniform ivec2 uColorI;
+uniform vec2 uColorF;
 const float TAU = 6.28318530718;
 vec4 temperature(float t) {
   float p = clamp(t, 0.0, 1.0) * 5.0;
@@ -76,6 +78,23 @@ float colorFlow(vec2 p) {
   }
   return moving;
 }
+float dyeHash(ivec2 cell, uint salt) {
+  return hash01(pcg(uvec3(uvec2(cell), uRvSeed * 747796405u + salt)).x);
+}
+float dyeNoise(vec2 p, ivec2 base, uint salt) {
+  ivec2 cell = ivec2(floor(p)) + base;
+  vec2 f = fract(p);
+  f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  return mix(mix(dyeHash(cell, salt), dyeHash(cell + ivec2(1, 0), salt), f.x), mix(dyeHash(cell + ivec2(0, 1), salt), dyeHash(cell + ivec2(1, 1), salt), f.x), f.y);
+}
+float colorCloud(vec2 p) {
+  vec2 q = p / uColorScale - uColorF;
+  ivec2 base = -uColorI;
+  vec2 bend = vec2(dyeNoise(q, base, 31u), dyeNoise(q, base, 47u)) - 0.5;
+  // Мягкие двумерные области: без одномерного фронта, повторяющихся полос и синусоидальной раскраски
+  float n = 0.8 * dyeNoise(q + bend * 1.2, base, 67u) + 0.2 * dyeNoise(q * 2.0 + 3.7, base * 2, 71u);
+  return smoothstep(0.3, 0.85, n);
+}
 void main() {
   vec4 src = texture(uInput, vUv);
   vec2 q = (vUv - uRect.xy) / uRect.zw;
@@ -91,12 +110,8 @@ void main() {
   float density = clamp(f.r, 0.0, 1.0);
   float movement = sin(colorFlow(p) * TAU);
   float heat = density - (uTone - 0.35) * 0.8 + movement * uVariation * (0.3 + density * 0.7);
-  // Цветовой поток действительно переносится по слою: за цикл проходит uColorScale единиц в направлении uDir
-  if (uColorOn) {
-    float q = fract(dot(p, uDir) / uColorScale - uColorPhase + 0.5) - 0.5;
-    float band = exp(-0.5 * (q / 0.14) * (q / 0.14));
-    heat -= band * uColorAmount * (0.25 + density * 0.75);
-  }
+  // Переносим целое двумерное поле цвета. Доли шага остаются точными и на часовом таймлайне
+  if (uColorOn) heat -= colorCloud(p) * uColorAmount * (0.25 + density * 0.75);
   vec4 color = temperature(heat - front * uTravel * 0.3);
   float visible = smoothstep(0.0, 1.0, clamp(show + (f.g - 0.5) * front * uTravel, 0.0, 1.0));
   float opacity = f.g > 1e-6 ? clamp(f.a / f.g, 0.0, 1.0) : 0.0;
@@ -131,7 +146,7 @@ const params: EffectParam[] = [
   { key: 'grain', label: 'Зернистость', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.08, ...look },
   { key: 'move', label: 'Движение нагрева', type: 'select', def: 0, options: ['Течение тепла', 'Горячие пятна', 'Обход контура', 'Блики', 'Пульсация'].map((label, value) => ({ value, label })), ...motion },
   { key: 'colorAmount', label: 'Сила цветового потока', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.65, ...motion },
-  { key: 'colorScale', label: 'Размер цветового потока', type: 'number', min: 20, max: 2000, step: 1, digits: 0, def: 520, ...motion },
+  { key: 'colorScale', label: 'Размер цветового потока', type: 'number', min: 20, max: 2000, step: 1, digits: 0, def: 220, ...motion },
   { key: 'scale', label: 'Размер перелива', type: 'number', min: 10, max: 1000, step: 1, digits: 0, def: 180, ...motion },
   { key: 'angle', label: 'Направление', type: 'angle', step: 1, digits: 0, def: -25, ...motion },
   { key: 'travel', label: 'Плавность появления', type: 'percent', min: 0, max: 3, step: 0.01, digits: 0, def: 0.35, ...motion },
@@ -169,6 +184,9 @@ export const thermal: EffectDef = {
     const pal = own(v) ? Array.from({ length: 6 }, (_, i) => [...v[`color${i}`]]) : (PALETTES[Math.round(v.palette)] ?? PALETTES[0]).colors.map(hex)
     const phase = v.speedPhase ?? 0, angle = v.angle * Math.PI / 180
     const seed = Math.floor(v.seed)
+    const colorPhase = v.colorSpeedPhase ?? 0
+    const colorOffset = [colorPhase * Math.cos(angle), colorPhase * Math.sin(angle)]
+    const colorI = colorOffset.map(Math.floor)
     return ctx.pass(FRAGMENT, {
       uInput: input, uField: field, uSoftInput: softInput, uRect: ctx.rect,
       // Координаты в единицах слоя, независимо от качества кадра и масштаба превью
@@ -178,7 +196,7 @@ export const thermal: EffectDef = {
       uOffset: [seed ? wrap(seed * 0.61803398875) * TAU : 0, seed ? wrap(seed * 0.41421356237) * TAU : 0],
       uPal: pal.flat(), uAmount: v.amount, uTone: v.tone,
       uSoft: v.soft, uGrain: v.grain, uMove: Math.round(v.move), uTravel: v.travel, uVariation: v.variation, uHalo: v.halo,
-      uColorPhase: wrap(v.colorSpeedPhase ?? 0), uColorScale: v.colorScale, uColorAmount: v.colorAmount,
+      uColorI: colorI, uColorF: colorOffset.map((x, i) => x - colorI[i]), uColorScale: v.colorScale, uColorAmount: v.colorAmount,
       uColorOn: v.colorAmount > 0 && (v.colorSpeed > 0 || (v.colorSpeedPhase ?? 0) !== 0),
       ...revealUniforms(ctx, v, input),
     })
