@@ -13,7 +13,7 @@ import { PALETTES } from '../../render/effects/ascii/palettes'
 import { reviveAscii, STYLES } from '../../render/effects/ascii/styles'
 import { useEditor } from '../../store/editor'
 import { Disclosure, cx } from '../ui/controls'
-import { ParamRows, VignetteLink } from './EffectParams'
+import { ParamRows, RevealSweep, VignetteLink } from './EffectParams'
 import { MotionPresets } from './MotionPresets'
 import { usePropValue } from './PropControls'
 
@@ -116,6 +116,7 @@ export function AsciiCard({ clip, effect }: { clip: Clip; effect: Effect; childr
         </> : <>
           {title === 'Форма виньетки' && <VignetteLink clip={clip} effect={effect} />}
           {title === 'Движение' && <MotionPresets clip={clip} effect={effect} />}
+          {title === 'Переход' && <RevealSweep clip={clip} effect={effect} />}
           <ParamRows clip={clip} defs={group} />
         </>}
       </AsciiGroup>

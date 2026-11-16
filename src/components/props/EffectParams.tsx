@@ -45,6 +45,7 @@ export function EffectParams({ clip, effect, only }: { clip: Clip; effect: Effec
       <Disclosure key={part.group} title={part.group} defaultOpen={!part.defs[0].closed || part.defs.some((d) => isChanged(clip, d))}>
         {part.group === 'Форма виньетки' && <VignetteLink clip={clip} effect={effect} />}
         {part.group === 'Движение' && <MotionPresets clip={clip} effect={effect} />}
+        {part.group === 'Переход' && <RevealSweep clip={clip} effect={effect} />}
         <ParamRows clip={clip} defs={part.defs} />
       </Disclosure>
     ) : <Fragment key={part.defs[0].path}>
@@ -68,6 +69,51 @@ function launch(clip: Clip, effect: Effect) {
   const ease = { kind: 'bezier' as const, x1: 0.2, y1: 0.45, x2: 0.35, y2: 1 }
   const keys = [{ id: newKeyId(), f, v: 0, ease }, { id: newKeyId(), f: f + Math.round(LAUNCH * fps), v: 1, ease: { kind: 'linear' as const } }]
   s.updateClip(clip.id, { props: { ...clip.props, [path]: { v: 0, keys } } })
+}
+
+/**
+ * Появление и исчезновение через эффект: «Появление» доходит до 100% быстрее, «Снятие» идёт следом и дольше —
+ * эффект прокатывается волной и открывает слой. Исчезновение — то же назад во времени. Секунды; хвост клипа короче — ход сжимается
+ */
+const SWEEP = { in: [0, 0.8], out: [0.35, 1.5] } as const
+const SWEEP_EASE = { kind: 'bezier' as const, x1: 0.4, y1: 0, x2: 0.2, y2: 1 }
+
+/** Ключи «Появления» и «Снятия» с плейхеда одним шагом отмены. Прежние ключи этих двух параметров внутри хода заменяются */
+export function sweepReveal(clip: Clip, effect: Effect, vanish: boolean) {
+  const s = useEditor.getState(), fps = s.project.fps || 30
+  const f0 = Math.round(lfAt(clip, s.time, fps)), end = Math.round(lfAt(clip, clip.start + clip.duration, fps))
+  const k = Math.min(1, Math.max(0.1, (end - f0) / fps / SWEEP.out[1]))
+  const at = (t: number) => f0 + Math.round(t * k * fps)
+  const T = SWEEP.out[1]
+  // Исчезновение — зеркало появления во времени: сначала эффект возвращается на слой, потом сходит сам
+  const ramp = ([a, b]: readonly [number, number]) => (vanish ? [{ f: at(T - b), v: 1 }, { f: at(T - a), v: 0 }] : [{ f: at(a), v: 0 }, { f: at(b), v: 1 }])
+  const props = { ...clip.props }
+  for (const [key, span] of [['rvIn', SWEEP.in], ['rvOut', SWEEP.out]] as const) {
+    const path = fxPath(effect.type, effect.id, key)
+    const added = ramp(span)
+    const keys = (props[path]?.keys ?? []).filter((x) => x.f < at(0) || x.f > at(T))
+    keys.push(...added.map((x) => ({ id: newKeyId(), f: x.f, v: x.v, ease: SWEEP_EASE })))
+    keys.sort((a, b) => a.f - b.f)
+    props[path] = { ...props[path], v: keys[0].v, keys }
+  }
+  s.updateClip(clip.id, { props })
+}
+
+export function RevealSweep({ clip, effect }: { clip: Clip; effect: Effect }) {
+  const locked = useEditor((s) => effectiveLocked(s.clips, clip))
+  const button = 'flex h-[20px] items-center gap-1 rounded-[4px] px-1.5 text-[11px] text-dim transition-colors hover:bg-hover hover:text-fg disabled:opacity-40'
+  return (
+    <div className="flex justify-end gap-1 pb-1">
+      <button type="button" data-fx-sweep-in={effect.id} disabled={locked} onMouseDown={(e) => e.preventDefault()} onClick={() => sweepReveal(clip, effect, false)}
+        title="Ключи с плейхеда: слой собирается из эффекта, эффект сходит волной следом" className={button}>
+        <Play size={11} />Появление
+      </button>
+      <button type="button" data-fx-sweep-out={effect.id} disabled={locked} onMouseDown={(e) => e.preventDefault()} onClick={() => sweepReveal(clip, effect, true)}
+        title="Ключи с плейхеда: эффект накрывает слой волной и уходит вместе с ним" className={button}>
+        <Play size={11} />Исчезновение
+      </button>
+    </div>
+  )
 }
 
 /** Цветная волна с плейхеда: «Начало» — кадр под плейхедом в шкале слоя, длина хода прежняя. Одним шагом отмены */
