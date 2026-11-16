@@ -318,6 +318,23 @@ export function reopenAsset(asset: VideoAsset | ImageAsset) {
   worker?.postMessage({ type: 'open', video: videoSpec(asset) } satisfies WorkerRequest)
 }
 
+/** Нейросети выреза держат память: воркер жив и сейчас ничего не считает. */
+export const modelsIdle = () => !!worker && !jobs.size && !selectionRequests.size && !st().cut.clipId
+
+/** Выгрузить нейросети выреза из памяти. Понадобятся — новый воркер загрузит их и сам откроет все видео. */
+export function unloadModels() {
+  if (!modelsIdle()) return
+  worker!.terminate()
+  worker = null
+  current.clear()
+  latestPredict.clear()
+}
+
+/** Файла больше нет в проекте. Воркер, созданный позже, сам откроет только оставшиеся. */
+export function closeAsset(assetId: string) {
+  worker?.postMessage({ type: 'close', assetId } satisfies WorkerRequest)
+}
+
 const COLORS = ['#ff4d6d', '#4cc9f0', '#ffd60a', '#3ddc97', '#c77dff', '#f77f00']
 
 const clipOf = (id: string) => st().clips.find((c): c is CutClip => c.id === id && canCut(c))

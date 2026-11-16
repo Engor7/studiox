@@ -14,6 +14,8 @@ const media = new Map<string, Promise<Media>>()
 
 /** Другой проект: те же id могут значить другие файлы. */
 export const closeMedia = () => media.clear()
+/** Файла больше нет в проекте. */
+export const dropMedia = (assetId: string) => media.delete(assetId)
 
 /** Дорожки файла (открываются один раз на видео). */
 function openMedia(asset: SoundAsset): Promise<Media> {

@@ -60,6 +60,7 @@ export function detachProject() {
     notice: null,
     askSave: false,
     relinkOpen: false,
+    storageOpen: false,
     soundsOpen: false,
   }))
   // Слоёв больше нет: плееры уходят вместе с ними

@@ -207,6 +207,21 @@ export function copyMedia(a: MediaAsset) {
     .finally(() => bump(-1))
 }
 
+/**
+ * Убрать с диска копии файлов и маски, которых в проекте больше нет. Сначала пишется документ без них:
+ * если уборка оборвётся, остаток уберёт уборка при запуске.
+ */
+export function dropStored(media: string[], subjects: string[]) {
+  if (!enabled) return Promise.resolve()
+  clearTimer()
+  if (dirty) writeDoc(snapshot())
+  for (const id of subjects) flushedMasks.delete(id)
+  return enqueue(() => disk.removeStored(media, subjects))
+}
+
+/** Записи хранилища, которые программа больше не читает: от прежних версий. */
+export const dropForeign = () => enqueue(disk.removeForeign)
+
 // ---------------- запуск ----------------
 
 /** После восстановления: уборка и фоновые копии файлов. Копировать после уборки: она смотрит на список файлов. */

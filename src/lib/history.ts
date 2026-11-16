@@ -126,6 +126,9 @@ export function redo() {
   apply(next)
 }
 
+/** Всё, что может вернуть отмена или повтор: файлы и маски отсюда ещё понадобятся. */
+export const historySnaps = (): { clips: Clip[]; subjects: Subject[] }[] => [...undoStack, ...redoStack, base]
+
 /** Другой проект: прошлого нет, шаг идёт от того, что открыто сейчас. */
 export function resetHistory() {
   if (timer) clearTimeout(timer)

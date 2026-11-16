@@ -78,6 +78,14 @@ function openVideo(spec: VideoSpec) {
   return p
 }
 
+function closeVideo(assetId: string) {
+  const p = videos.get(assetId)
+  videos.delete(assetId)
+  void p?.then((v) => v.dispose()).catch(() => {})
+  if (held?.assetId === assetId) held = null
+  void selection?.then(model => gpu(async () => model.clear())).catch(() => {})
+}
+
 function needVideo(assetId: string) {
   const v = videos.get(assetId)
   if (!v) throw new Error('Источник не открыт')
@@ -581,6 +589,9 @@ scope.onmessage = (e) => {
   switch (msg.type) {
     case 'open':
       openVideo(msg.video).catch((err) => fail(err))
+      break
+    case 'close':
+      closeVideo(msg.assetId)
       break
     case 'warmup':
       getTracker(msg.tracker).catch((err) => fail(err))

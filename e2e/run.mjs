@@ -65,6 +65,7 @@ const SUITE = [
   'v2-16-final',
   'v2-16-project',
   'v2-color-wave',
+  'v2-storage',
 ]
 
 const args = process.argv.slice(2)

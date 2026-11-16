@@ -40,6 +40,8 @@ class Waveforms {
           if (w) w.done = true
           return
         }
+        // Файл убрали из проекта, пока волна считалась
+        if (!this.waves.has(msg.assetId)) return
         let max = 0
         for (const v of msg.peaks) if (v > max) max = v
         this.waves.set(msg.assetId, { peaks: msg.peaks, max, done: msg.done })
@@ -60,6 +62,11 @@ class Waveforms {
 
   get(assetId: string): Wave | null {
     return this.waves.get(assetId) ?? null
+  }
+
+  /** Файла больше нет в проекте. Досчитывающаяся волна отбрасывается по приходу. */
+  drop(assetId: string) {
+    this.waves.delete(assetId)
   }
 
   /** Для useSyncExternalStore: волна дополнилась — перерисовать. */

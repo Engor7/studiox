@@ -6,6 +6,7 @@ import { Search, X } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { playFrom, setDoc, useSubEditor } from '../../lib/subtitleEditor'
 import { displayOf, doubtOf, findAll, findRegex, mergePhrase, ranges, replaceAll, setPhraseText, slots, splitPhrase, tokens } from '../../lib/subtitles'
+import { plural } from '../../lib/plural'
 import type { SubtitleDoc } from '../../lib/types'
 import { Button } from '../ui/controls'
 import { clock } from './SubtitlesModal'
@@ -198,12 +199,6 @@ export function SubText() {
       </div>
     </div>
   )
-}
-
-const plural = (n: number, one: string, few: string, many: string) => {
-  const a = n % 10
-  const b = n % 100
-  return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 10 || b >= 20) ? few : many
 }
 
 function FindBar({ doc }: { doc: SubtitleDoc }) {

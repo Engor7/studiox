@@ -71,3 +71,13 @@ export function cancelRecognition() {
   active = null
   job.resolve(null)
 }
+
+/** Нейросети речи держат память: воркер жив и сейчас ничего не распознаёт. */
+export const speechIdle = () => !!worker && !active
+
+/** Выгрузить нейросети речи из памяти. Следующее распознавание загрузит их заново. */
+export function unloadSpeech() {
+  if (!speechIdle()) return
+  worker!.terminate()
+  worker = null
+}

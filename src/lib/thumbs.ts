@@ -71,6 +71,25 @@ class Thumbs {
     this.getWorker().postMessage(req)
   }
 
+  /** Файла больше нет в проекте: его кадры не нужны. */
+  drop(assetId: string) {
+    if (!this.assets.delete(assetId)) return
+    this.worker?.postMessage({ type: 'cancel', assetId } satisfies ThumbsRequest)
+    for (const [key, bmp] of this.bitmaps) {
+      if (!key.startsWith(`${assetId}:`)) continue
+      bmp.close()
+      this.bitmaps.delete(key)
+    }
+  }
+
+  /** Сколько памяти занято: сжатые кадры и распакованные. */
+  bytes() {
+    let n = 0
+    for (const a of this.assets.values()) for (const b of a.blobs) n += b?.size ?? 0
+    for (const key of this.bitmaps.keys()) n += this.assets.get(key.slice(0, key.lastIndexOf(':')))?.bytes ?? 0
+    return n
+  }
+
   /** Сколько кадров уже разложено. */
   ready(assetId: string) {
     let n = 0

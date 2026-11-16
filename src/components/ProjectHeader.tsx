@@ -1,6 +1,6 @@
 /// Шапка: меню «Файл», название проекта с точкой несохранённых изменений, напоминание о потерянных файлах.
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, FilePlus2, FolderOpen, Save, SaveAll } from 'lucide-react'
+import { AlertTriangle, FilePlus2, FolderOpen, HardDrive, Save, SaveAll } from 'lucide-react'
 import { hasUnsaved, useEditor } from '../store/editor'
 import { openProject, saveProject, saveProjectAs, startNewProject } from '../lib/persist/fileMenu'
 import { lostAssets } from '../lib/project'
@@ -18,6 +18,8 @@ export function FileMenu() {
     { sep: true },
     { label: 'Сохранить', hint: '⌘S', icon: <Save size={13} />, onClick: () => void saveProject() },
     { label: 'Сохранить как…', hint: '⇧⌘S', icon: <SaveAll size={13} />, onClick: () => void saveProjectAs() },
+    { sep: true },
+    { label: 'Место на диске…', icon: <HardDrive size={13} />, onClick: () => useEditor.setState({ storageOpen: true }) },
   ]
   return (
     <>

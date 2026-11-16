@@ -193,5 +193,51 @@ export async function wipe() {
   for (const c of copies) c.abort()
   await Promise.all([...copies].map((c) => c.done))
   const r = await root()
-  for (const name of ['autosave', 'media', 'masks']) await r.removeEntry(name, { recursive: true }).catch(() => {})
+  for (const name of OWN) await r.removeEntry(name, { recursive: true }).catch(() => {})
+}
+
+// ---------------- место ----------------
+
+/** Папки программы в корне. Всё остальное в хранилище — от прежних версий. */
+const OWN = ['autosave', 'media', 'masks']
+
+async function sizeOf(h: FileSystemHandle): Promise<number> {
+  if (h instanceof FileSystemFileHandle) return (await h.getFile()).size
+  let n = 0
+  for await (const child of (h as FileSystemDirectoryHandle).values()) n += await sizeOf(child)
+  return n
+}
+
+/** Сколько занято: копии файлов по id (вместе с временами кадров), маски по объектам, документ и чужие записи. */
+export async function storedSizes() {
+  const media = new Map<string, number>()
+  for await (const h of (await dir('media')).values()) {
+    const id = h.name.replace(/\.times$/, '')
+    media.set(id, (media.get(id) ?? 0) + (await sizeOf(h)))
+  }
+  const masks = new Map<string, number>()
+  for await (const h of (await dir('masks')).values()) masks.set(h.name, await sizeOf(h))
+  const autosave = await sizeOf(await dir('autosave'))
+  let foreign = 0
+  for await (const h of (await root()).values()) if (!OWN.includes(h.name)) foreign += await sizeOf(h)
+  for (const name of (await globalThis.caches?.keys()) ?? []) {
+    const cache = await caches.open(name)
+    for (const req of await cache.keys()) foreign += (await (await cache.match(req))?.blob())?.size ?? 0
+  }
+  return { media, masks, autosave, foreign }
+}
+
+/** Удалить копии файлов и маски объектов. Файл, который ещё пишется, уберёт sweep при запуске. */
+export async function removeStored(media: string[], subjects: string[]) {
+  const m = await dir('media')
+  for (const id of media) for (const name of [id, `${id}.times`]) await m.removeEntry(name).catch(() => {})
+  const k = await dir('masks')
+  for (const id of subjects) await k.removeEntry(id, { recursive: true }).catch(() => {})
+}
+
+/** Удалить всё, что лежит в хранилище не от программы: чужие папки в корне и кэши. */
+export async function removeForeign() {
+  const r = await root()
+  for (const name of await names(r)) if (!OWN.includes(name)) await r.removeEntry(name, { recursive: true }).catch(() => {})
+  for (const name of (await globalThis.caches?.keys()) ?? []) await caches.delete(name)
 }

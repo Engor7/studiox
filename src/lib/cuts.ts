@@ -484,6 +484,8 @@ export const hasClipboard = () => !!clipboard
 export const clearClipboard = () => {
   clipboard = null
 }
+/** Слои в буфере: их файлы ещё понадобятся при вставке. */
+export const clipboardClips = () => clipboard?.items.flatMap((x) => [x.clip, ...x.tree]) ?? []
 
 function clipboardItem(c: Clip, offset: number, tag: string, root?: Clip): ClipboardItem {
   const clips = st().clips

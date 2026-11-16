@@ -27,7 +27,7 @@ import { CanvasButton } from './components/CanvasMenu'
 import { SoundsButton } from './components/library/SoundsButton'
 import { ExportDialog } from './components/ExportDialog'
 import { FileMenu, LostFiles, ProjectTitle } from './components/ProjectHeader'
-import { OpeningOverlay, RelinkDialog, SaveAskDialog } from './components/ProjectDialogs'
+import { OpeningOverlay, RelinkDialog, SaveAskDialog, StorageDialog } from './components/ProjectDialogs'
 import { Button, cx } from './components/ui/controls'
 
 const isTyping = (el: EventTarget | null) =>
@@ -39,7 +39,7 @@ function useHotkeys() {
     initSubtitleSync()
     const onKey = (e: KeyboardEvent) => {
       const s = useEditor.getState()
-      const blocked = s.exportOpen || s.cut.clipId || s.askSave || s.relinkOpen || s.opening || useSubEditor.getState().open
+      const blocked = s.exportOpen || s.cut.clipId || s.askSave || s.relinkOpen || s.storageOpen || s.opening || useSubEditor.getState().open
       const mod = e.metaKey || e.ctrlKey
       // ⌘S работает и из поля ввода, и браузеру никогда не достаётся: иначе он предложит сохранить страницу
       if (mod && e.code === 'KeyS') {
@@ -427,6 +427,7 @@ export default function App() {
       <ExportDialog />
       <SaveAskDialog />
       <RelinkDialog />
+      <StorageDialog />
       <OpeningOverlay />
     </div>
   )

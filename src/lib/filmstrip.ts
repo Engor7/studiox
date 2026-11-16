@@ -35,6 +35,15 @@ class Filmstrip {
     this.bump()
   }
 
+  /** Файла больше нет в проекте. */
+  drop(assetId: string) {
+    for (const [key, bmp] of this.cache) {
+      if (!key.startsWith(`${assetId}:`)) continue
+      bmp.close()
+      this.cache.delete(key)
+    }
+  }
+
   constructor() {
     // Разложились новые кадры видео — можно дорисовать пустые миниатюры
     thumbs.onArrived(() => this.bump())

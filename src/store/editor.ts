@@ -108,6 +108,8 @@ interface EditorState {
   askSave: boolean
   /** Открыто окно ненайденных файлов */
   relinkOpen: boolean
+  /** Открыто окно «Место на диске» */
+  storageOpen: boolean
   project: Project
   assets: Record<string, Asset>
   /** Слои снизу вверх: последний — поверх всех */
@@ -266,6 +268,7 @@ export const useEditor = create<EditorState>()(
       opening: false,
       askSave: false,
       relinkOpen: false,
+      storageOpen: false,
       project: DEFAULT_PROJECT,
       assets: {},
       clips: [],
