@@ -1,4 +1,4 @@
-// «Мягкость»: нейтральность, дымка не мылит тёмное, свет расползается, тени поднимаются, край фото без каймы, текст светится наружу, пресеты глазами.
+// «Mist»: нейтральность, дымка не мылит тёмное, свет расползается, тени поднимаются, край фото без каймы, текст светится наружу, пресеты глазами.
 import fs from 'node:fs'
 import path from 'node:path'
 import { finish, FIX, importFile, ok, open, OUT, section } from './lib.mjs'
@@ -66,8 +66,8 @@ section('Эффект в меню и карточка')
   await wait()
   const menu = page.locator('div.fixed.z-\\[60\\]')
   const text = await menu.textContent()
-  ok(text.indexOf('Мягкость') > text.indexOf('Стилизация'), '«Мягкость» в разделе «Стилизация»')
-  await menu.getByRole('button', { name: 'Мягкость', exact: true }).click()
+  ok(text.indexOf('Mist') > text.indexOf('Стилизация'), '«Mist» в разделе «Стилизация»')
+  await menu.getByRole('button', { name: 'Mist', exact: true }).click()
   await wait(300)
   const c = await ev((id) => window.__editor.getState().clips.find((c) => c.id === id), id)
   ok(c.effects.length === 1 && c.effects[0].type === 'soft', 'эффект добавился')
