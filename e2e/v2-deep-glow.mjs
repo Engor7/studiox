@@ -1,4 +1,4 @@
-// «Глубокое свечение»: нейтральность, свет только прибавляется, хвост за формой, растяжение по оси, 4K как Full HD, пресеты глазами.
+// «Deep Glow»: нейтральность, свет только прибавляется, хвост за формой, растяжение по оси, 4K как Full HD, пресеты глазами.
 import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
@@ -322,10 +322,10 @@ section('Карточка в инспекторе')
   await addFx(t)
   await ev((id) => window.__editor.getState().setSelection([id]), t)
   await page.waitForTimeout(400)
-  await page.getByText('Глубокое свечение').first().scrollIntoViewIfNeeded()
+  await page.getByText('Deep Glow').first().scrollIntoViewIfNeeded()
   await page.waitForTimeout(200)
   await shot('v2-deep-glow-card')
-  ok(await page.getByText('Глубокое свечение').first().isVisible(), 'карточка эффекта видна')
+  ok(await page.getByText('Deep Glow').first().isVisible(), 'карточка эффекта видна')
 }
 
 ok(errors.length === 0, `нет ошибок в консоли ${errors.slice(0, 3).join(' | ')}`)

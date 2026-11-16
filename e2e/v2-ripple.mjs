@@ -1,4 +1,4 @@
-// «Волна»: нейтральность, сдвиг всплеска по формуле до пикселя (и при качестве ×2), свет по нормали, проявление,
+// «Ripple»: нейтральность, сдвиг всплеска по формуле до пикселя (и при качестве ×2), свет по нормали, проявление,
 // ровные и колышущиеся края, повтор кадра и перезагрузка, превью против экспорта, пресеты на фото и тексте глазами.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -98,8 +98,8 @@ section('Эффект в меню и карточка')
   await wait()
   const menu = page.locator('div.fixed.z-\\[60\\]')
   const text = await menu.textContent()
-  ok(text.indexOf('Волна') > text.indexOf('Стилизация'), '«Волна» в разделе «Стилизация»')
-  await menu.getByRole('button', { name: 'Волна', exact: true }).click()
+  ok(text.indexOf('Ripple') > text.indexOf('Стилизация'), '«Ripple» в разделе «Стилизация»')
+  await menu.getByRole('button', { name: 'Ripple', exact: true }).click()
   await wait(300)
   const c = await ev((id) => window.__editor.getState().clips.find((c) => c.id === id), id)
   ok(c.effects.length === 1 && c.effects[0].type === 'ripple', 'эффект добавился')

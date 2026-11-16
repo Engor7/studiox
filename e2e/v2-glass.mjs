@@ -1,4 +1,4 @@
-// Эффект «Стекло»: преломление, линза, дисперсия, цвет, свет, узор и тень — по формулам; фон и сам слой, текст, 3D, ключи, экспорт, интерфейс.
+// Эффект «Glass»: преломление, линза, дисперсия, цвет, свет, узор и тень — по формулам; фон и сам слой, текст, 3D, ключи, экспорт, интерфейс.
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -119,7 +119,7 @@ const def = await ev(() => {
   const d = window.__fx.EFFECTS.find((e) => e.type === 'glass')
   return { name: d.name, category: d.category, groups: [...new Set(d.params.map((p) => p.group).filter(Boolean))], first: Object.keys(d.presets[0].values).length }
 })
-ok(def.name === 'Стекло' && def.category === 'Стилизация' && def.first === 0, `эффект «Стекло» в разделе «Стилизация», первый пресет — значения по умолчанию`)
+ok(def.name === 'Glass' && def.category === 'Стилизация' && def.first === 0, `эффект «Glass» в разделе «Стилизация», первый пресет — значения по умолчанию`)
 ok(['Искажение', 'Свет', 'Цвет', 'Поверхность', 'Тень', 'Движение', 'Переход'].every((g) => def.groups.includes(g)), `группы настроек: ${def.groups.join(', ')}`)
 
 await reset()
@@ -516,7 +516,7 @@ await wait(300)
 await page.locator('[data-add-effect]').click()
 await wait()
 const menu = page.locator('div.fixed.z-\\[60\\]')
-await menu.getByRole('button', { name: 'Стекло', exact: true }).click()
+await menu.getByRole('button', { name: 'Glass', exact: true }).click()
 await wait(200)
 c = await clip(id)
 ok(c.effects[0]?.type === 'glass' && c.fxTarget === 'back' && c.props.fill.v[3] === 0, 'меню «Добавить эффект → Стекло» настоящей мышью: фигура стала стеклом')

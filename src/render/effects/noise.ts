@@ -1,4 +1,4 @@
-/// «Шум»: зерно, пятна, пылинки. Рисунок привязан к слою, а не к пикселям цели: в превью и в экспорте он один и тот же.
+/// «Grain»: зерно, пятна, пылинки. Рисунок привязан к слою, а не к пикселям цели: в превью и в экспорте он один и тот же.
 /// Случайность только от целочисленного хэша ячейки, номера смены, зерна и октавы: кадр не зависит от того, как к нему пришли.
 import { BLEND_MODES, type BlendMode } from '../../lib/types'
 import { BLEND_GLSL } from '../blendGlsl'
@@ -142,7 +142,7 @@ const frozen = (v: FxValues): FxValues => (v.still < 0.5 ? v : Object.assign({},
 
 export const noise: EffectDef = {
   type: 'noise',
-  name: 'Шум',
+  name: 'Grain',
   category: 'Стилизация',
   canvas: { vignette: true },
   params: PARAMS,

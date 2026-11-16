@@ -1,4 +1,4 @@
-// Этап 06c: эффект «Шум» и время в эффектах. Разброс и связь соседей — по формулам равномерного шума в квадратных ячейках,
+// Этап 06c: эффект «Grain» и время в эффектах. Разброс и связь соседей — по формулам равномерного шума в квадратных ячейках,
 // нейтральность, детерминизм (дважды, после прыжка, после перезагрузки, на разрезе), кэш, альфа, порядок с размытием, масштаб, экспорт.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -784,9 +784,9 @@ section('Карточка в инспекторе и правка виньетк
   await wait(150)
   const menu = page.locator('div.fixed.z-\\[60\\]')
   const text = await menu.textContent()
-  ok(text.indexOf('Шум') > text.indexOf('Стилизация') && text.indexOf('Стилизация') >= 0, `«Шум» в меню, в разделе «Стилизация»: ${text}`)
+  ok(text.indexOf('Grain') > text.indexOf('Стилизация') && text.indexOf('Стилизация') >= 0, `«Grain» в меню, в разделе «Стилизация»: ${text}`)
   await shot('v2-06c-menu')
-  await menu.getByRole('button', { name: /^Шум/ }).click()
+  await menu.getByRole('button', { name: /^Grain/ }).click()
   await wait(200)
   const fx = await ev((id) => window.__editor.getState().clips.find((c) => c.id === id).effects[0]?.id, id)
   const card = page.locator(`[data-effect="${fx}"]`)

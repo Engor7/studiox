@@ -73,7 +73,7 @@ try {
   c = await state()
   ok(['a', 'b', 'adjust'].every(id => !effect(c, id, 'gaussBlur').enabled), 'глаз эффекта выключает соответствующие эффекты по их собственным id')
   await card(blurB).getByTitle('Включить эффект', { exact: true }).click()
-  await addFx('Шум')
+  await addFx('Grain')
   c = await state()
   const noiseB = effect(c, 'b', 'noise').id
   await card(noiseB).locator('[data-fx-preset]').selectOption('1')

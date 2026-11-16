@@ -1,4 +1,4 @@
-// «Цветная волна»: меню и карточка, «С плейхеда» мышью, нейтральность вне хода до байта, фронт по формуле до пикселя,
+// «Shockwave»: меню и карточка, «С плейхеда» мышью, нейтральность вне хода до байта, фронт по формуле до пикселя,
 // проявление, разрез слоя, повтор и перезагрузка, качество ×2, превью против экспорта, пресеты на фото и тексте глазами.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -82,8 +82,8 @@ section('Эффект в меню и карточка, «С плейхеда» �
   await wait()
   const menu = page.locator('div.fixed.z-\\[60\\]')
   const text = await menu.textContent()
-  ok(text.indexOf('Цветная волна') > text.indexOf('Стилизация'), '«Цветная волна» в разделе «Стилизация»')
-  await menu.getByRole('button', { name: 'Цветная волна', exact: true }).click()
+  ok(text.indexOf('Shockwave') > text.indexOf('Стилизация'), '«Shockwave» в разделе «Стилизация»')
+  await menu.getByRole('button', { name: 'Shockwave', exact: true }).click()
   await wait(300)
   const c = await ev((id) => window.__editor.getState().clips.find((c) => c.id === id), id)
   ok(c.effects.length === 1 && c.effects[0].type === 'colorWave', 'эффект добавился')
