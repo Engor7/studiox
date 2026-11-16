@@ -56,6 +56,7 @@ const SUITE = [
   'v2-w3-warp-shapes',
   'v2-deep-glow',
   'v2-ripple',
+  'v2-soft',
   'v2-c2-cut-region',
   'v2-s1-subs-speech',
   'v2-c4-cut-finish',
