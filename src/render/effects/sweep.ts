@@ -41,7 +41,7 @@ export const sweep: EffectDef = {
   params: [
     { key: 'amount', label: 'Сила', type: 'percent', min: 0, max: 2, step: 0.005, digits: 0, def: 0.8 },
     { key: 'pos', label: 'Положение', type: 'percent', min: -0.5, max: 1.5, step: 0.005, digits: 0, def: 0.5, when: v => v.speed <= 0 },
-    { key: 'speed', label: 'Проходов в секунду', type: 'number', min: 0, max: 5, step: 0.05, digits: 2, def: 0.5, rate: true },
+    { key: 'speed', label: 'Проходов в секунду', type: 'number', min: 0, max: 5, step: 0.05, digits: 2, def: 0, rate: true },
     { key: 'pause', label: 'Пауза между проходами', type: 'percent', min: 0, max: 0.9, step: 0.005, digits: 0, def: 0.5 },
     { key: 'angle', label: 'Наклон', type: 'angle', step: 1, digits: 0, def: 20 },
     { key: 'width', label: 'Ширина', type: 'percent', min: 0.01, max: 1, step: 0.005, digits: 0, def: 0.18 },

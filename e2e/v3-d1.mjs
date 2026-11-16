@@ -6,12 +6,13 @@ await smoke(async (h) => {
   await h.reset()
   const id = await h.photo()
   await h.snap('base')
-  const fx = await h.fx(id, 'sweep', { amount: 0, speed: 0, pos: 0.5 })
+  const fx = await h.fx(id, 'sweep')
+  await h.snap('on')
+  await h.differs('base', 'on', 'блик виден на фотографии сразу после добавления')
+  await h.fxSet(id, 'sweep', fx, { amount: 0 })
   await h.snap('zero')
   await h.same('base', 'zero', 'сила 0 не меняет фотографию')
   await h.fxSet(id, 'sweep', fx, { amount: 0.8 })
-  await h.snap('on')
-  await h.differs('base', 'on', 'блик виден на фотографии')
   const base = await h.px('base', 0.5, 0.5), lit = await h.px('on', 0.5, 0.5)
   const corners = await Promise.all([[0.05, 0.35], [0.95, 0.35], [0.05, 0.65], [0.95, 0.65]].map(async ([x, y]) => {
     const a = await h.px('base', x, y), b = await h.px('on', x, y)
@@ -37,7 +38,7 @@ await smoke(async (h) => {
   await h.reset()
   const text = await h.text('БЛИК', { position: [540, 675, 0], fontSize: 220, textColor: [0.18, 0.32, 0.6, 1] })
   await h.snap('text-base')
-  const textFx = await h.fx(text, 'sweep', { speed: 0, pos: 0.5 })
+  const textFx = await h.fx(text, 'sweep')
   await h.snap('text-on')
   const silhouette = await h.ev(() => {
     const a = window.__snaps['text-base'].data, b = window.__snaps['text-on'].data
