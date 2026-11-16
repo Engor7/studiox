@@ -67,6 +67,7 @@ const SUITE = [
   'v2-color-wave',
   'v2-storage',
   'v2-nebula',
+  'v2-glitch-screen',
 ]
 
 const args = process.argv.slice(2)
