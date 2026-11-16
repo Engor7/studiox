@@ -66,16 +66,33 @@ const float TAU = 6.28318530718;
 float angleOf(vec2 v) { return dot(v, v) > 0.0 ? atan(v.y, v.x) : 0.0; }
 `
 
+/** Палитра в OKLab: плавный переход между соседними цветами по кругу */
+const PALETTE_GLSL = /* glsl */ `
+uniform vec3 uPal[8];
+uniform int uPalN;
+vec3 paletteAt(float u) {
+  float x = fract(u) * float(uPalN);
+  int i = min(int(floor(x)), uPalN - 1), j = (i + 1) % uPalN;
+  return mix(uPal[i], uPal[j], smoothstep(0.0, 1.0, fract(x)));
+}
+vec3 oklabToSrgb(vec3 c) {
+  float l = c.x + 0.3963377774 * c.y + 0.2158037573 * c.z, m = c.x - 0.1055613458 * c.y - 0.0638541728 * c.z, s = c.x - 0.0894841775 * c.y - 1.291485548 * c.z;
+  l = l * l * l; m = m * m * m; s = s * s * s;
+  vec3 lin = clamp(vec3(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s), 0.0, 1.0);
+  return mix(12.92 * lin, 1.055 * pow(lin, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), lin));
+}
+`
+
 const FRAGMENT = /* glsl */ `
 uniform sampler2D uInput, uNear, uFar, uSparks;
 uniform vec4 uRect;
 uniform vec2 uBox, uOrigin;
 uniform float uPx, uCorner, uTilt, uSquash, uRadius, uSwell, uEnergy, uPull, uGlow, uRim, uClear, uHairClear, uTime, uK, uSeam;
 uniform float uAmp, uLensW, uAberr, uBlurMax, uBlurNear, uBlurAhead, uBlurBehind, uLead, uTail, uBand, uRimW, uRimSoft, uHairW;
-uniform vec3 uPal[8];
-uniform int uPalN, uReveal;
+uniform int uReveal;
 uniform bool uLaunched, uBoxless, uBlurred, uSparked;
 ${GLSL_COMMON}
+${PALETTE_GLSL}
 float sdBox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r; }
 // Фронт — эллипс от точки (круг без «Вытянутости»), край колышется. d > 0 — впереди фронта, n — нормаль наружу, q — точка в осях фронта
 struct Front { float d; vec2 n; vec2 q; float g; };
@@ -107,17 +124,6 @@ vec4 level(vec2 off, float tn, float tf) {
   if (tn > 0.0) c = mix(c, at(uNear, off), tn);
   if (tf > 0.0) c = mix(c, at(uFar, off), tf);
   return c;
-}
-vec3 paletteAt(float u) {
-  float x = fract(u) * float(uPalN);
-  int i = min(int(floor(x)), uPalN - 1), j = (i + 1) % uPalN;
-  return mix(uPal[i], uPal[j], smoothstep(0.0, 1.0, fract(x)));
-}
-vec3 oklabToSrgb(vec3 c) {
-  float l = c.x + 0.3963377774 * c.y + 0.2158037573 * c.z, m = c.x - 0.1055613458 * c.y - 0.0638541728 * c.z, s = c.x - 0.0894841775 * c.y - 1.291485548 * c.z;
-  l = l * l * l; m = m * m * m; s = s * s * s;
-  vec3 lin = clamp(vec3(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s), 0.0, 1.0);
-  return mix(12.92 * lin, 1.055 * pow(lin, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), lin));
 }
 float gauss(float x) { return exp(-x * x); }
 void main() {
@@ -176,7 +182,7 @@ void main() {
     rimA = gauss(inset / (uRimW * thick)) * reached * kept * uRim * (0.72 + 0.28 * shimmer);
     float line = 1.0 - smoothstep(uHairW * 0.5, uHairW * 0.5 + 0.8 / uPx, inset);
     float hairKept = smoothstep(-uRimSoft, uRimSoft, f.d + (uRadius - uHairClear) / f.g);
-    hairA = line * reached * hairKept * uRim * 0.85 * mix(0.55, 1.0, smoothstep(0.2, 1.4, thick));
+    hairA = uHairW <= 0.0 ? 0.0 : line * reached * hairKept * uRim * 0.85 * mix(0.55, 1.0, smoothstep(0.2, 1.4, thick));
   }
   float a = (1.0 - (1.0 - bandA) * (1.0 - rimA)) * mask;
   hairA *= mask;
@@ -204,50 +210,70 @@ void main() {
   o = res;
 }`
 
-/** Искры летят от точки вместе с фронтом, каждая своей скоростью, качаются и мерцают. Всё от номера искры, без случайности */
+/**
+ * Искры летят от точки вместе с фронтом, каждая своей скоростью, качаются и мерцают. Всё от номера искры, без случайности.
+ * Цвет: белые, как волна (по углу вылета, течёт со временем) или свой
+ */
 const SPARK_VERTEX = /* glsl */ `
 uniform vec4 uRect;
 uniform vec2 uTarget, uOrigin, uPointRange;
-uniform float uPx, uFly, uRadius, uR0, uK, uSpread, uLife, uSize, uTime, uTilt, uSquash;
+uniform float uPx, uFly, uRadius, uR0, uK, uSpread, uReach, uLife, uSize, uVary, uTime, uTilt, uSquash, uBright, uHalo, uTwinkle, uFade;
+uniform int uColorMode;
+uniform vec3 uTint;
 out float vA;
 out float vR;
+out float vG;
 out float vPt;
+out vec3 vColor;
 ${GLSL_COMMON}
+${PALETTE_GLSL}
 float h(float k) { return fract(float(gl_VertexID + 1) * k); }
 void main() {
   float head = h(0.1618033989) * TAU, pace = 0.4 + 0.65 * sqrt(h(0.7548776662)), drift = 12.0 + 45.0 * h(0.569840291);
   float sway = 3.0 + 10.0 * h(0.4142135624), swayHz = 2.0 + 3.0 * h(0.7320508076), tw = 7.0 + 10.0 * h(0.2360679775);
   float ph = h(0.3819660113) * TAU, life = uLife * (0.45 + 0.55 * h(0.6457513111));
-  float hs = h(0.8774), size = uSize * (0.55 + 0.45 * hs * hs), bright = 0.35 + 0.65 * h(0.6055512755);
-  float a = (1.0 - smoothstep(life * 0.55, life, uFly)) * bright * (0.75 + 0.25 * sin(uTime * tw + ph)) * smoothstep(0.0, 0.08, uFly);
+  float hs = h(0.8774), size = uSize * mix(1.0, hs * hs, uVary), bright = 0.35 + 0.65 * h(0.6055512755);
+  float twinkle = 1.0 - uTwinkle + uTwinkle * sin(uTime * tw + ph);
+  float a = (1.0 - smoothstep(life * 0.55, life, uFly)) * bright * twinkle * smoothstep(0.0, 0.08, uFly) * uFade;
   float sw = sway * max(uK, 0.3) * sin(swayHz * uFly + ph) * min(uFly / 0.25, 1.0);
-  float rr = uR0 + (uRadius - uR0) * pace * uSpread + drift * uK * uFly;
+  float rr = uR0 + (uRadius - uR0) * pace * uSpread + drift * uK * uFly * uReach;
   float co = cos(head), si = sin(head);
   vec2 l = vec2((co * rr - si * sw) / uSquash, si * rr + co * sw);
   float cs = cos(uTilt), sn = sin(uTilt);
   vec2 p = uOrigin + vec2(cs * l.x - sn * l.y, sn * l.x + cs * l.y);
   vec2 uv = uRect.xy + p * uPx / uTarget;
-  vA = a;
+  vColor = uColorMode == 0 ? vec3(1.0) : uColorMode == 2 ? uTint : oklabToSrgb(paletteAt(head / TAU + uTime * 0.1) * vec3(1.0, 1.15, 1.15));
+  vA = min(a * uBright, 1.0);
   vR = size * 0.5 * uPx;
-  vPt = clamp(ceil((size + 1.0 / uPx) * uPx) + 2.0, uPointRange.x, uPointRange.y);
+  vG = uHalo > 0.0 ? max(vR * 3.0, 1.0) : 0.0;
+  vPt = clamp(ceil(2.0 * max(vR + 1.0, vG * 2.5)) + 2.0, uPointRange.x, uPointRange.y);
   gl_PointSize = vPt;
   gl_Position = a > 0.0 ? vec4(uv * 2.0 - 1.0, 0.0, 1.0) : vec4(2.0, 2.0, 0.0, 1.0);
 }`
 
+/** Ядро с ровным краем и мягкое свечение вокруг */
 const SPARK_FRAGMENT = /* glsl */ `
+uniform float uHalo;
 in float vA;
 in float vR;
+in float vG;
 in float vPt;
+in vec3 vColor;
 out vec4 o;
 void main() {
-  float cov = clamp(vR - length(gl_PointCoord - 0.5) * vPt + 0.5, 0.0, 1.0) * vA;
-  o = vec4(vec3(cov), cov);
+  float r = length(gl_PointCoord - 0.5) * vPt;
+  float core = clamp(vR - r + 0.5, 0.0, 1.0);
+  float halo = vG > 0.0 ? uHalo * 0.6 * exp(-(r / vG) * (r / vG)) : 0.0;
+  float cov = min(core + halo, 1.0) * vA;
+  o = vec4(vColor * cov, cov);
 }`
 
 const HIDDEN = /* glsl */ `
 void main() { o = vec4(0.0); }`
 
 const look = { group: 'Вид', closed: true }
+const spark = { group: 'Искры', closed: true }
+const sparking = (v: FxValues) => v.sparks > 0
 const own = (v: FxValues) => Math.round(v.palette) === OWN
 
 const PARAMS: EffectParam[] = [
@@ -273,8 +299,19 @@ const PARAMS: EffectParam[] = [
   { key: 'rim', label: 'Свечение края', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.7, ...look },
   { key: 'rimWidth', label: 'Ширина края', type: 'percent', min: 0.2, max: 4, step: 0.01, digits: 0, def: 1, ...look, when: (v) => v.rim > 0 },
   { key: 'corner', label: 'Скругление края', type: 'number', min: 0, max: 2000, step: 1, digits: 0, def: 0, ...look, when: (v) => v.rim > 0 },
-  { key: 'sparks', label: 'Искры', type: 'number', min: 0, max: 400, step: 1, digits: 0, def: 90, ...look },
+  { key: 'lensWidth', label: 'Ширина линзы', type: 'percent', min: 0.2, max: 4, step: 0.01, digits: 0, def: 1, ...look, when: (v) => v.lens > 0 || v.blur > 0 },
+  { key: 'hair', label: 'Тонкая линия', type: 'percent', min: 0, max: 6, step: 0.01, digits: 0, def: 1, ...look, when: (v) => v.rim > 0 },
   { key: 'wobble', label: 'Колыхание', type: 'percent', min: 0, max: 4, step: 0.01, digits: 0, def: 1, ...look },
+  { key: 'sparks', label: 'Количество', type: 'number', min: 0, max: 600, step: 1, digits: 0, def: 90, ...spark },
+  { key: 'sparkSize', label: 'Размер', type: 'percent', min: 0.2, max: 10, step: 0.01, digits: 0, def: 1.5, ...spark, when: sparking },
+  { key: 'sparkVary', label: 'Разброс размера', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.45, ...spark, when: sparking },
+  { key: 'sparkColor', label: 'Цвет', type: 'select', min: 0, max: 2, def: 0, ...spark, when: sparking, options: [{ value: 0, label: 'Белые' }, { value: 1, label: 'Как волна' }, { value: 2, label: 'Свой' }] },
+  { key: 'sparkTint', label: 'Свой цвет', type: 'color', def: [1, 0.86, 0.55, 1], ...spark, when: (v) => sparking(v) && Math.round(v.sparkColor) === 2 },
+  { key: 'sparkBright', label: 'Яркость', type: 'percent', min: 0, max: 3, step: 0.005, digits: 0, def: 1, ...spark, when: sparking },
+  { key: 'sparkGlow', label: 'Свечение', type: 'percent', min: 0, max: 2, step: 0.005, digits: 0, def: 0.4, ...spark, when: sparking },
+  { key: 'sparkLife', label: 'Время жизни', type: 'percent', min: 0.2, max: 3, step: 0.01, digits: 0, def: 1, ...spark, when: sparking },
+  { key: 'sparkReach', label: 'Разлёт', type: 'percent', min: 0, max: 3, step: 0.01, digits: 0, def: 1, ...spark, when: sparking },
+  { key: 'sparkTwinkle', label: 'Мерцание', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.25, ...spark, when: sparking },
 ]
 
 const PRESETS: EffectDef['presets'] = [
@@ -282,7 +319,7 @@ const PRESETS: EffectDef['presets'] = [
   { id: 'ocean', label: 'Океан', values: { palette: 1 } },
   { id: 'mint', label: 'Мята', values: { palette: 2 } },
   { id: 'ember', label: 'Угли', values: { palette: 3 } },
-  { id: 'electric', label: 'Электро', values: { palette: 4, chroma: 1.6, sparks: 160 } },
+  { id: 'electric', label: 'Электро', values: { palette: 4, chroma: 1.6, sparks: 160, sparkColor: 1, sparkGlow: 0.9, sparkBright: 1.4 } },
   { id: 'strong', label: 'Сильная', values: { strength: 1.6, lens: 1.6, blur: 1.6, chroma: 1.8, band: 0.9, bandWidth: 1.5, sparks: 120 } },
   { id: 'soft', label: 'Мягкая', values: { strength: 0.6, lens: 0.6, blur: 0.6, chroma: 0.5, band: 0.55, bandWidth: 1.4, rim: 0.5, sparks: 40, ease: 1 } },
   { id: 'wide', label: 'Широкая', values: { scale: 2, bandWidth: 1.6, sparks: 140 } },
@@ -373,27 +410,31 @@ export const colorWave: EffectDef = {
     const farImg = blurred || boxless ? ctx.blur(input, blurMax * px) : input
     const count = Math.round(v.sparks)
     let sparks: FxImage = input
-    const sparked = count > 0 && w.launched && w.fly < w.sparkLife
-    if (sparked) {
-      sparks = ctx.points(SPARK_VERTEX, SPARK_FRAGMENT, {
-        uRect: r, uTarget: [input.width, input.height], uOrigin: [w.ox, w.oy], uPx: px, uFly: w.fly, uRadius: w.radius, uR0: w.r0,
-        uK: k, uSpread: BASE.spread, uLife: w.sparkLife, uSize: BASE.sparkSize * Math.min(1.3, Math.max(0.7, 0.6 + 0.4 * k)), uTime: w.time,
-        uTilt: w.tilt, uSquash: w.squash,
-      }, count, input)
-    }
     const pal = paletteOf(v)
     const flat = new Array(24).fill(0)
     pal.slice(0, 8).forEach((c, i) => flat.splice(i * 3, 3, ...c))
+    const life = w.sparkLife * v.sparkLife
+    const sparked = count > 0 && v.sparkBright > 0 && w.launched && w.fly < life
+    if (sparked) {
+      sparks = ctx.points(SPARK_VERTEX, SPARK_FRAGMENT, {
+        uRect: r, uTarget: [input.width, input.height], uOrigin: [w.ox, w.oy], uPx: px, uFly: w.fly, uRadius: w.radius, uR0: w.r0,
+        uK: k, uSpread: BASE.spread * v.sparkReach, uReach: v.sparkReach, uLife: life, uSize: BASE.sparkSize * k * v.sparkSize, uVary: v.sparkVary,
+        uTime: w.time, uTilt: w.tilt, uSquash: w.squash, uBright: v.sparkBright, uHalo: v.sparkGlow, uTwinkle: v.sparkTwinkle,
+        // К концу хода искры гаснут вместе с краем: после «Конца» кадр прежний, без обрыва
+        uFade: 1 - smooth(0.9, 1, w.time / w.D),
+        uColorMode: Math.round(v.sparkColor), uTint: v.sparkTint.slice(0, 3), uPal: flat, uPalN: Math.min(pal.length, 8),
+      }, count, input)
+    }
     return ctx.pass(FRAGMENT, {
       uInput: input, uNear: near, uFar: farImg, uSparks: sparks,
       uRect: r, uBox: [box.width, box.height], uOrigin: [w.ox, w.oy], uPx: px,
       uCorner: Math.min(v.corner, box.width / 2, box.height / 2),
       uTilt: w.tilt, uSquash: w.squash, uRadius: w.radius, uSwell: w.swell, uEnergy: w.energy, uPull: w.pull, uGlow: w.glow,
       uRim: w.rim, uClear: w.clear, uHairClear: w.hairClear, uTime: w.time, uK: k, uSeam: BASE.seam * k,
-      uAmp: BASE.amplitude * k * s * v.lens, uLensW: BASE.lensWidth * k, uAberr: BASE.aberration * s * v.chroma,
+      uAmp: BASE.amplitude * k * s * v.lens, uLensW: BASE.lensWidth * k * v.lensWidth, uAberr: BASE.aberration * s * v.chroma,
       uBlurMax: blurMax, uBlurNear: blurNear, uBlurAhead: BASE.blurAhead * k, uBlurBehind: BASE.blurBehind * k,
       uLead: BASE.lead * k * v.bandWidth, uTail: BASE.tail * k * v.bandWidth, uBand: v.band,
-      uRimW: Math.max(BASE.rimWidth * k * v.rimWidth, 2.5 / px), uRimSoft: BASE.rimSoftness * k, uHairW: BASE.hairWidth * k,
+      uRimW: Math.max(BASE.rimWidth * k * v.rimWidth, 2.5 / px), uRimSoft: BASE.rimSoftness * k, uHairW: BASE.hairWidth * k * v.hair,
       uPal: flat, uPalN: Math.min(pal.length, 8), uReveal: Math.round(v.reveal),
       uLaunched: w.launched, uBoxless: boxless, uBlurred: blurred, uSparked: sparked,
     })
