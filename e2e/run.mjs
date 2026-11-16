@@ -68,6 +68,7 @@ const SUITE = [
   'v2-storage',
   'v2-nebula',
   'v2-glitch-screen',
+  'v2-sparkles',
 ]
 
 const args = process.argv.slice(2)
