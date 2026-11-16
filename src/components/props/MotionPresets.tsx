@@ -4,22 +4,29 @@ import { writeSelectedProp } from '../../lib/selectionActions'
 import { fxPath } from '../../lib/props'
 import { effectiveLocked } from '../../lib/tree'
 import type { Clip, Effect } from '../../lib/types'
+import { effectDef } from '../../render/effects'
 import { MOTION_PARAMS, MOTION_PRESET_KEYS, MOTION_PRESETS } from '../../render/effects/motion'
 import { useEditor } from '../../store/editor'
 import { cx } from '../ui/controls'
 import { usePropValue } from './PropControls'
 
 const DEFS = Object.fromEntries(MOTION_PARAMS.map((p) => [p.key, p.def as number]))
-const target = (i: number) => Object.fromEntries(MOTION_PRESET_KEYS.map((k) => [k, MOTION_PRESETS[i].values[k] ?? DEFS[k]]))
+/** Свои скорости эффекта в группе «Движение» (у Nebula — Клубится, Полёт, Вращение): «Нет» останавливает и их, остальные варианты их не трогают */
+const ownRates = (type: string) => (effectDef(type)?.params ?? []).filter((p) => p.group === 'Движение' && p.rate && !MOTION_PRESET_KEYS.includes(p.key)).map((p) => p.key)
+const target = (i: number, own: string[]) => ({
+  ...Object.fromEntries(MOTION_PRESET_KEYS.map((k) => [k, MOTION_PRESETS[i].values[k] ?? DEFS[k]])),
+  ...(i === 0 ? Object.fromEntries(own.map((k) => [k, 0])) : {}),
+})
 
 export function MotionPresets({ clip, effect }: { clip: Clip; effect: Effect }) {
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
+  const own = ownRates(effect.type)
   const values: Record<string, number> = {}
-  // Число ключей постоянно: хуки в цикле по неизменному списку
-  for (const k of MOTION_PRESET_KEYS) values[k] = usePropValue(clip, fxPath(effect.type, effect.id, k)) as number
-  const current = MOTION_PRESETS.findIndex((_, i) => Object.entries(target(i)).every(([k, v]) => Math.abs(values[k] - v) < 1e-9))
+  // Число ключей постоянно: хуки в цикле по неизменному для типа эффекта списку
+  for (const k of [...MOTION_PRESET_KEYS, ...own]) values[k] = usePropValue(clip, fxPath(effect.type, effect.id, k)) as number
+  const current = MOTION_PRESETS.findIndex((_, i) => Object.entries(target(i, own)).every(([k, v]) => Math.abs(values[k] - v) < 1e-9))
   const pick = (i: number) => {
-    for (const [k, v] of Object.entries(target(i))) writeSelectedProp(clip.id, fxPath(effect.type, effect.id, k), v)
+    for (const [k, v] of Object.entries(target(i, own))) writeSelectedProp(clip.id, fxPath(effect.type, effect.id, k), v)
   }
   return (
     <div className="mb-1 flex h-[26px] min-w-0 items-center">

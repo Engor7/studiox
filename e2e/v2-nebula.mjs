@@ -162,7 +162,8 @@ ok((await diff('seed7', 'seed7again')).max === 0, 'один вариант — �
 await png('v2-nebula-seed7', 30)
 
 section('Общее движение: кнопки в карточке работают')
-await setFx(id, fx, { boil: 0, seed: 0 })
+// Клубится включено: «Нет» должно остановить и его, а не только общий блок
+await setFx(id, fx, { boil: 0.3, seed: 0 })
 await ev((id) => { window.__editor.getState().setSelection([id]); window.__playback.seek(1) }, id)
 await wait(400)
 /** Раскрыть группу карточки по заголовку, если свёрнута */
@@ -181,7 +182,8 @@ await page.locator('[data-motion-preset="Нет"]').click()
 await wait(200)
 await snap('none0', 0)
 await snap('none15', 15)
-ok((await diff('none0', 'none15')).max === 0, 'Нет: кадры снова одинаковы до байта')
+ok((await diff('none0', 'none15')).max === 0, 'Нет: всё стоит, кадры одинаковы до байта')
+ok((await ev(({ id, fx }) => window.__editor.getState().clips.find((c) => c.id === id).props[`fx:nebula:${fx}.boil`].v, { id, fx })) === 0, '«Нет» обнулило и своё «Клубится»')
 await page.locator('[data-motion-preset="Мерцает"]').click()
 await wait(200)
 await snap('flicker0', 0)
