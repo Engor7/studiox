@@ -40,7 +40,6 @@ export type ModelKind = 'tracker' | 'matting'
 
 export type WorkerRequest =
   | { type: 'open'; video: VideoSpec }
-  | { type: 'close'; assetId: string }
   | { type: 'warmup'; tracker: TrackerId }
   | { type: 'select'; reqId: number; assetId: string; frame: number; point: PromptPoint | null; prior: Float32Array | null; context: PromptPoint[]; box?: PromptBox }
   | { type: 'correct'; reqId: number; assetId: string; frame: number; previous: MaskPixels; points: PromptPoint[] }

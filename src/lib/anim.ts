@@ -36,13 +36,6 @@ export const editFrame = (c: Clip, t: number, fps: number) => clampToWindow(c, l
 /** Момент таймлайна, в который показывается кадр шкалы f. */
 export const keyTime = (c: Clip, f: number, fps: number) => c.start + (f - c.animIn) / fps
 
-export const isAnimated = (p: Prop | undefined) => !!p && p.keys.length > 0
-
-export const hasKeys = (c: Clip) => {
-  for (const path in c.props) if (c.props[path].keys.length) return true
-  return false
-}
-
 /** Ключи свойства, которые видны в окне клипа. */
 export function visibleKeys<V extends Value>(p: Prop<V>, c: Clip, fps: number): Key<V>[] {
   const [a, b] = keyWindow(c, fps)

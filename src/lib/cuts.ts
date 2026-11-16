@@ -318,19 +318,6 @@ export function trimToPlayhead(side: 'start' | 'end') {
   return true
 }
 
-/** Сдвинуть клип на frames кадров (не заезжая на соседей по дорожке). */
-export function nudgeClip(id: string, frames: number) {
-  const c = clipById(id)
-  if (!c || effectiveLocked(st().clips, c)) return
-  const { prev, next } = neighbors(st().clips, c)
-  let start = q(c.start + frames * frame())
-  start = Math.max(start, 0, prev ? clipEnd(prev) : 0)
-  if (next) start = Math.min(start, next.start - c.duration)
-  start = Math.max(0, start)
-  if (Math.abs(start - c.start) <= EPS) return
-  moveClipTime(id, start)
-}
-
 /** Сдвинуть клип по времени: группу — вместе с содержимым; ребёнок при этом растит свои группы. */
 export function moveClipTime(id: string, start: number) {
   const c = clipById(id)

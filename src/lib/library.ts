@@ -39,7 +39,6 @@ export { SFX_CATEGORIES }
 const BASE = `${import.meta.env.BASE_URL}library`
 
 export const shapeSvgUrl = (entry: ShapeEntry) => `${BASE}/shapes/svg/${entry.cat}/${entry.id}.svg`
-export const shapePathUrl = (id: string) => `${BASE}/shapes/paths/${id}.json`
 export const sfxUrl = (entry: SfxEntry) => `${BASE}/sfx/${entry.cat}/${entry.id}.${entry.ext}`
 
 /** Загружает каталог один раз; неудачная попытка не кэшируется, следующий вызов повторит её. */

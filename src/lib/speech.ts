@@ -71,5 +71,3 @@ export function cancelRecognition() {
   active = null
   job.resolve(null)
 }
-
-export const recognizing = () => !!active

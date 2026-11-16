@@ -99,8 +99,6 @@ export function ranges(doc: Pick<SubtitleDoc, 'words' | 'breaks'>): [number, num
   return doc.breaks.map((b, i) => [b, doc.breaks[i + 1] ?? doc.words.length])
 }
 
-export const phraseText = (words: Pick<SubWord, 'text'>[]) => lineSplit(words.map((w) => w.text)).join('\n')
-
 export interface PhraseSlot {
   from: number
   to: number

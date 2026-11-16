@@ -30,7 +30,7 @@ import { clipDefs, hotkeyPaths, linkedFxShape, propDef } from './props'
 import { effectDef } from '../render/effects'
 import { newVignettePath } from '../render/effects/vignette'
 import { playback } from './playback'
-import type { Asset, Clip, Ease, EaseFinish, Key, Prop, Value, Vec3 } from './types'
+import type { Asset, Clip, Ease, EaseFinish, Key, Value, Vec3 } from './types'
 
 const st = () => useEditor.getState()
 const fps = () => st().project.fps || 30
@@ -594,14 +594,4 @@ export function revealAnimated() {
   for (const c of hidden) if (shown.has(c.track)) openFolders(rowView, s.clips, c)
   if (!shown.size) notify('Анимированных свойств нет')
   useEditor.setState({ rowView })
-}
-
-// ---------------- пресеты: помощники ----------------
-
-/** Заменить ключи свойства в окне кадров [a, b] новыми. */
-export function replaceInWindow(p: Prop, a: number, b: number, add: Pick<Key, 'f' | 'v' | 'ease'>[]): Prop {
-  const keys = p.keys.filter((k) => k.f < a || k.f > b)
-  for (const k of add) keys.push({ id: newKeyId(), f: k.f, v: k.v, ease: k.ease })
-  keys.sort((x, y) => x.f - y.f)
-  return { ...p, keys }
 }

@@ -24,7 +24,3 @@ export function seekTime(times: Float64Array, i: number, fps: number): number {
   const next = k + 1 < n ? times[k + 1] : times[k] + 1 / (fps || 30)
   return times[k] + Math.min(next - times[k], 1 / (fps || 30)) * 0.3
 }
-
-export function clampFrame(times: Float64Array, i: number) {
-  return Math.min(times.length - 1, Math.max(0, Math.round(i)))
-}

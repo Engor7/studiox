@@ -25,9 +25,3 @@ export function zoomFit() {
   view.anchor = null
   useEditor.setState({ zoom: null })
 }
-
-/** Крупно — чтобы были видны отдельные кадры. */
-export function zoomFrames() {
-  const fps = useEditor.getState().project.fps || 30
-  zoomTo(fps * 28)
-}

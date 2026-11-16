@@ -181,11 +181,3 @@ export function toNewTrack(clips: Clip[], ids: string[], above?: string | null):
   for (const c of moved) if (set.has(c.id) && c.kind === 'group') moved = rehome(moved, c.id)
   return { clips: flatten(moved, rank), track }
 }
-
-/** Перенести клип на существующую дорожку (место должно быть свободно). */
-export function toTrack(clips: Clip[], id: string, track: string): Clip[] {
-  let out = clips.map((c) => (c.id === id ? { ...c, track } : c))
-  const c = out.find((x) => x.id === id)
-  if (c?.kind === 'group') out = rehome(out, id)
-  return normalize(out, trackIds(clips))
-}

@@ -318,10 +318,6 @@ export function reopenAsset(asset: VideoAsset | ImageAsset) {
   worker?.postMessage({ type: 'open', video: videoSpec(asset) } satisfies WorkerRequest)
 }
 
-export function unregisterAsset(assetId: string) {
-  send({ type: 'close', assetId })
-}
-
 const COLORS = ['#ff4d6d', '#4cc9f0', '#ffd60a', '#3ddc97', '#c77dff', '#f77f00']
 
 const clipOf = (id: string) => st().clips.find((c): c is CutClip => c.id === id && canCut(c))
@@ -577,34 +573,12 @@ export function addPoint(id: string, frame: number, p: PromptPoint) {
   editKeyframe(id, frame, (k) => ({ ...k, points: [...k.points, p] }))
 }
 
-export function addPoints(id: string, frame: number, ps: PromptPoint[]) {
-  if (ps.length) editKeyframe(id, frame, (k) => ({ ...k, points: [...k.points, ...ps] }))
-}
-
 export function removePoint(id: string, frame: number, index: number) {
   editKeyframe(id, frame, (k) => ({ ...k, points: k.points.filter((_, i) => i !== index) }))
 }
 
-export function setBox(id: string, frame: number, box: PromptBox | null) {
-  editKeyframe(id, frame, (k) => ({ ...k, box }))
-}
-
 export function clearKeyframe(id: string, frame: number) {
   editKeyframe(id, frame, (k) => ({ ...k, points: [], box: null }))
-}
-
-export function undoPrompt(id: string, frame: number) {
-  const k = subjectById(id)?.keyframes.find((x) => x.frame === frame)
-  if (!k) return
-  if (k.points.length) editKeyframe(id, frame, (x) => ({ ...x, points: x.points.slice(0, -1) }))
-  else if (k.box) editKeyframe(id, frame, (x) => ({ ...x, box: null }))
-}
-
-/** Показать маску трекера на кадре без подсказок (например, перед правкой). */
-export function previewFrame(id: string, frame: number) {
-  const s = subjectById(id)
-  if (!s || s.kind !== 'tracked' || s.anchor < 0) return
-  predict(s, frame)
 }
 
 /** Первый (или последний, если back) кадр без маски трекера в [a, b]. */
@@ -914,9 +888,4 @@ export function pasteSubjects(copy: SubjectsCopy, toClip: string) {
   syncClipSubjects(toClip)
   for (const a of added) seedWorker(a.id)
   scheduleFlush()
-}
-
-/** Маска объекта на кадре для подсветки при выделении. */
-export function subjectMaskAt(s: Subject, frame: number) {
-  return masks.subjectMask(s, frame)
 }

@@ -475,19 +475,3 @@ export function patchOnnx(model: Uint8Array, maxOutputs = 6): { bytes: Uint8Arra
   }
   return { bytes: mw.finish(), info }
 }
-
-/** Диагностика: операции с большим числом входов/выходов. */
-export function wideOps(model: Uint8Array, threshold = 8) {
-  let graphField: Field | null = null
-  for (const f of fields(model)) if (f.field === 7) graphField = f
-  if (!graphField) return []
-  const out: { op: string; name: string; inputs: number; outputs: number }[] = []
-  for (const f of fields(model, graphField.valueStart, graphField.end)) {
-    if (f.field !== 1) continue
-    const n = parseNode(model, f)
-    if (n.inputs.length + n.outputs.length > threshold) {
-      out.push({ op: n.opType, name: n.name, inputs: n.inputs.length, outputs: n.outputs.length })
-    }
-  }
-  return out
-}
