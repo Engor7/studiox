@@ -13,12 +13,20 @@ await smoke(async (h) => {
   await h.snap('grid')
   const at = (x, y) => [0.5 + x / 1080, 0.5 + y / 1350]
   const base = await h.px('base', ...at(32, 32)), empty = await h.px('grid', ...at(32, 32))
-  ok(empty.every((v, i) => v === base[i]), `в центре клетки заливка прежняя: ${empty}`)
   const minor = await h.px('grid', ...at(64, 32)), major = await h.px('grid', ...at(0, 32))
   ok(minor[2] > base[2] + 6 && major[2] > minor[2] + 10, `крупная линия заметнее тонкой: ${major} > ${minor}`)
   const gap = await h.px('grid', ...at(0, 9)), node = await h.px('grid', ...at(0, 0))
-  ok(gap.every((v, i) => Math.abs(v - base[i]) <= 2) && node[0] > major[0] + 20, `у плюса в узле отступ: ${gap}, узел ${node}`)
+  ok(empty.every((v, i) => v === base[i]) && gap.every((v, i) => Math.abs(v - base[i]) <= 2) && node[0] > major[0] + 20,
+    `между линиями заливка прежняя: ${empty}; у плюса отступ: ${gap}, узел ${node}`)
   await h.png('v3-c1-grid')
+  await h.set(id, 'fill', [0, 0, 0, 0])
+  await h.snap('clear')
+  await h.fxSet(id, 'bgGrid', fx, { where: 1 })
+  await h.snap('inside')
+  const [seen, hole, hidden] = [await h.px('clear', ...at(0, 32)), await h.px('clear', ...at(32, 32)), await h.px('inside', ...at(0, 32))]
+  ok(seen[0] > 40 && hole[0] < 3 && hidden[0] < 3, `без заливки сетка видна: ${seen}, между линиями пусто: ${hole}; «По заливке» прячет: ${hidden}`)
+  await h.fxSet(id, 'bgGrid', fx, { where: 0 })
+  await h.set(id, 'fill', [0.05, 0.2, 0.6, 1])
 
   section('Фон на таймлайне')
   await h.page.waitForFunction(() => !!window.__background)

@@ -1,5 +1,6 @@
 /// «Сетка» поверх заливки: клетка, пунктир, точки, плюсы, строки или шахматка; крупная сетка с аккуратными знаками в узлах.
 /// Вид: честная перспектива пола, мягкое затухание, подсветка пятном и клетки, которые загораются и гаснут.
+/// По умолчанию сетка лежит на всём прямоугольнике слоя и видна без заливки; «По заливке» — только внутри силуэта.
 /// Линия тоньше пикселя рисуется шириной в пиксель с меньшей непрозрачностью: так нет ряби и пропадающих линий.
 /// Движение разделено на целые ячейки и остаток ради точности длинного таймлайна.
 import { MOTION_GLSL, MOTION_PARAMS, motionAnimated, motionOffset, motionUniforms } from './motion'
@@ -16,7 +17,7 @@ uniform float uAmount, uOpacity, uWidth, uDashes, uDash;
 uniform float uMajorWidth, uMajorOpacity, uMarkSize, uGap, uTilt, uFade, uLight, uSpotR;
 uniform float uLit, uLitOpacity, uLitF;
 uniform uint uLitI, uSeed;
-uniform int uPattern, uMajor, uMarks, uMarkAt, uMask;
+uniform int uPattern, uMajor, uMarks, uMarkAt, uMask, uWhere;
 
 // Полоса полуширины hw на расстоянии d при размере пикселя px: тоньше пикселя — шириной в пиксель, но бледнее.
 float band(float d, float hw, float px) {
@@ -122,7 +123,10 @@ void main() {
     vis *= mix(1.0, 0.08 + 1.5 * spot, uLight);
   }
   float cover = clamp(max(a, lit) * vis, 0.0, 1.0) * uColor.a * uAmount;
-  o = vec4(mix(rgb, uColor.rgb, cover) * base.a, base.a);
+  if (uWhere == 1) { o = vec4(mix(rgb, uColor.rgb, cover) * base.a, base.a); return; }
+  // Рисунок поверх слоя в его рамке: на непрозрачной заливке то же, что «По заливке», без заливки — сама сетка.
+  cover *= float(all(greaterThanEqual(q, vec2(0.0))) && all(lessThanEqual(q, vec2(1.0))));
+  o = vec4(uColor.rgb * cover, cover) + base * (1.0 - cover);
 }`
 
 const major = { group: 'Крупная сетка', closed: true }
@@ -163,6 +167,7 @@ export const bgGrid: EffectDef = {
     { key: 'lit', label: 'Загораются', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0, ...cells },
     { key: 'litOpacity', label: 'Яркость клеток', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.14, ...cells, when: (v) => v.lit > 0 },
     { key: 'litRate', label: 'Смена', type: 'number', min: 0, max: 5, step: 0.05, digits: 2, unit: '/с', def: 0.4, rate: true, ...cells, when: (v) => v.lit > 0 },
+    { key: 'where', label: 'Где', type: 'select', def: 0, options: ['Весь слой', 'По заливке'].map((label, value) => ({ value, label })), ...view },
     { key: 'tilt', label: 'Пол вдаль', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0, ...view },
     { key: 'ratio', label: 'Вытянуть клетку', type: 'percent', min: -1, max: 1, step: 0.005, digits: 0, def: 0, ...view },
     { key: 'angle', label: 'Поворот', type: 'angle', step: 1, digits: 0, def: 0, ...view },
@@ -204,7 +209,7 @@ export const bgGrid: EffectDef = {
       uPattern: pattern, uDashes: Math.max(1, Math.round(v.dashes)), uDash: v.dash,
       uMajor: pattern === 5 ? 0 : Math.max(0, Math.round(v.major)), uMajorWidth: v.majorWidth, uMajorOpacity: v.majorOpacity,
       uMarks: Math.round(v.marks), uMarkAt: Math.round(v.markAt), uGap: v.gap, uMarkSize: pattern === 3 ? v.markSize : v.markArm,
-      uMask: Math.round(v.mask), uFade: v.fade, uTilt: v.tilt,
+      uWhere: Math.round(v.where), uMask: Math.round(v.mask), uFade: v.fade, uTilt: v.tilt,
       uLight: v.light, uSpot: [v.cx + 0.22 * Math.sin(roam), v.cy + 0.12 * Math.sin(2 * roam)], uSpotR: v.spot * 0.6,
       uLit: v.lit, uLitOpacity: v.litOpacity, uLitI: Math.floor(lit) >>> 0, uLitF: lit - Math.floor(lit),
       uSeed: Math.floor(v.seed) >>> 0,
