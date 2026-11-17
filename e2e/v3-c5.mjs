@@ -32,6 +32,8 @@ await smoke(async (h) => {
   await h.moves(0, 40, 'разводы текут')
   await h.stable(40)
   await h.png('v3-c5-petrol', 40)
+  await bg.preset('Розовый')
+  await h.png('v3-c5-pink', 40)
 
   section('Плёнка поверх фото')
   await h.reset()

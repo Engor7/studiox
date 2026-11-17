@@ -14,6 +14,8 @@ await smoke(async (h) => {
   await h.moves(0, 60, '«Глубина» дышит')
   await h.stable(30)
   await h.png('v3-c4-deep', 30)
+  await deep.preset('Спираль')
+  await h.png('v3-c4-spiral', 30)
 
   section('Мягкий градиент')
   await h.reset()
