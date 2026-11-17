@@ -490,7 +490,7 @@ export const windowLight: EffectDef = {
     { key: 'flutter', label: 'Трепет листьев', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.4, ...wind },
     { key: 'shimmer', label: 'Переливы света', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.3, ...wind },
   ],
-  canvas: { center: { x: 'cx', y: 'cy', r: 'size', place: true } },
+  canvas: { box: { x: 'cx', y: 'cy', size: 'size', angle: 'angle', aspect: 'aspect', skew: 'skew', half: 0.7 } },
   presets: [
     { label: 'Окно утром', values: {} },
     { label: 'Арка', values: { pattern: 1, rows: 2 } },

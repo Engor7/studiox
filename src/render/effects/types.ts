@@ -160,7 +160,8 @@ export interface EffectDef {
   category: EffectCategory
   params: EffectParam[]
   /** Что можно править на холсте. Зоны с `unless` — пока select с этим ключом не равен значению, иначе — центр. Центр с `unless` при этом значении скрыт; `place` — клик по холсту ставит центр туда */
-  canvas?: { vignette?: boolean; center?: { x: string; y: string; r?: string; place?: true; unless?: [string, number] }; zones?: { width: string; axis: string; sides: string; unless?: [string, number] } }
+  /** box — рамка света: центр, размер от половины диагонали, поворот, пропорции log2 и скос; half — полуразмер рамки при пропорциях 0 в долях размера */
+  canvas?: { vignette?: boolean; box?: { x: string; y: string; size: string; angle: string; aspect: string; skew: string; half: number }; center?: { x: string; y: string; r?: string; place?: true; unless?: [string, number] }; zones?: { width: string; axis: string; sides: string; unless?: [string, number] } }
   /** Корректирующему слою нужны силуэты слоёв под ним, кроме нижнего: свет от окна гнёт их тени на фон */
   objects?: (v: FxValues) => boolean
   /** Значения по умолчанию, зависящие от слоя: поверх def у параметров */

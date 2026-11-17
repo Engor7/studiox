@@ -28,19 +28,31 @@ await smoke(async (h) => {
   await h.fxSet(id, TYPE, fx, { pattern: 2, angle: -10, soft: 12 })
   await h.png('v3-c6-blinds', 10)
 
-  section('Ручка центра мышью')
-  await h.fxSet(id, TYPE, fx, { pattern: 0, angle: 50, soft: 28 })
+  section('Рамка света мышью')
+  await h.fxSet(id, TYPE, fx, { pattern: 0, angle: 50, soft: 28, cx: 0.46, cy: 0.55, size: 0.55 })
   await h.ev(({ id, fx }) => { window.__editor.getState().setSelection([id]); window.__effects.setFxEdit(id, fx) }, { id, fx })
   await h.wait(300)
-  const handle = await h.page.locator('[data-fx-handle="center"]').boundingBox()
-  const from = [handle.x + handle.width / 2, handle.y + handle.height / 2]
-  await h.page.mouse.move(...from)
-  await h.page.mouse.down()
-  for (let i = 1; i <= 8; i++) await h.page.mouse.move(from[0] + 100 * i / 8, from[1])
-  await h.page.mouse.up()
-  await h.wait()
-  const cx = await h.ev(({ id, fx }) => window.__editor.getState().clips.find((c) => c.id === id).props[`fx:windowLight:${fx}.cx`].v, { id, fx })
-  ok(cx > 0.55, `ручка центра на 100 пикселей вправо: центр X ${cx.toFixed(3)}`)
+  const drag = async (name, dx, dy) => {
+    const box = await h.page.locator(`[data-fx-handle="${name}"]`).boundingBox()
+    const from = [box.x + box.width / 2, box.y + box.height / 2]
+    await h.page.mouse.move(...from)
+    await h.page.mouse.down()
+    for (let i = 1; i <= 8; i++) await h.page.mouse.move(from[0] + dx * i / 8, from[1] + dy * i / 8)
+    await h.page.mouse.up()
+    await h.wait()
+  }
+  const value = (key) => h.ev(({ id, fx, key }) => window.__editor.getState().clips.find((c) => c.id === id).props[`fx:windowLight:${fx}.${key}`].v, { id, fx, key })
+  await drag('center', 100, 0)
+  const cx = await value('cx')
+  // Угол рамки тянется от центра наружу — размер растёт; круг над рамкой уводится вбок — свет поворачивается
+  const knob = await h.page.locator('[data-fx-handle="size:1"]').boundingBox(), mid = await h.page.locator('[data-fx-handle="center"]').boundingBox()
+  const out = [knob.x - mid.x, knob.y - mid.y], len = Math.hypot(...out)
+  await drag('size:1', out[0] / len * 60, out[1] / len * 60)
+  const size = await value('size')
+  await drag('rotate', -120, 0)
+  const angle = await value('angle')
+  ok(cx > 0.5 && size > 0.6 && Math.abs(angle - 50) > 10 && await h.page.locator('[data-fx-box]').count() === 1,
+    `рамка на холсте: центр X ${cx.toFixed(3)}, размер ${size.toFixed(3)}, поворот ${angle.toFixed(1)}°`)
   await h.ev(() => window.__effects.setFxEdit(null, null))
 
   section('Виды')
