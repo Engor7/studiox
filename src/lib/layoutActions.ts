@@ -1,12 +1,12 @@
 /// Команды раскладки: каждый вызов меняет документ одним шагом отмены.
 import { notify, useEditor } from '../store/editor'
 import { alignCandidates, alignItem, alignShift, boxBounds, parentShift, unionBounds } from './align'
-import { baseAt, editFrame, vecAt } from './anim'
+import { baseAt, editFrame, numAt, vecAt } from './anim'
 import { compensate } from './groups'
 import { batchHistory, holdHistory } from './history'
 import { writeProp } from './keys'
 import { stageBoxes } from './layerOverlay'
-import { layoutRows, layoutValues, slotOf, slotPose } from './layout'
+import { layoutDefault, layoutRows, layoutValues, slotOf, slotPose } from './layout'
 import { axisPath } from './propAxes'
 import { invMat4, mulMat4, parentMat4 } from './transform'
 import { resizeItems } from './multiResize'
@@ -23,13 +23,24 @@ export function setLayout(groupId: string, kind: LayoutKind | null) {
   if (group?.kind !== 'group' || effectiveLocked(s.clips, group)) return
   batchHistory(() => {
     const props = { ...group.props }
-    if (kind) for (const [path, p] of Object.entries(layoutValues(kind, s.project))) props[path] ??= p
+    if (kind) for (const [path, p] of Object.entries(layoutValues(kind, s.project))) {
+      const old = props[path]
+      if (!old || !old.keys.length && !old.behaviors?.length && old.v === layoutDefault(group.layout?.kind ?? null, path)) props[path] = p
+    }
     else for (const path of Object.keys(props)) if (path.startsWith('lay.')) delete props[path]
     if (kind && !group.layout && !group.props['lay.cell']) {
       const bounds = stageBoxes().filter(b => s.clips.some(c => c.id === b.id && c.parent === groupId && !c.link)).map(boxBounds)
       if (bounds.length) props['lay.cell'] = { v: [Math.max(1, ...bounds.map(b => b.x1 - b.x0)), Math.max(1, ...bounds.map(b => b.y1 - b.y0)), 0], keys: [] }
     }
     s.updateClip(groupId, { layout: kind ? { kind, orient: group.layout?.orient ?? 'none', fitCell: group.layout?.fitCell ?? null } : null, props })
+    if (kind === 'ring' || kind === 'helix') {
+      const position = vecAt(group, 'position', s.time, s.project.fps), zPath = axisPath('position', 2)
+      if (!group.props.position.keys.length && !group.props[zPath]?.keys.length && position[2] === 0) {
+        const radius = numAt(st().clips.find(c => c.id === groupId)!, 'lay.radius', s.time, s.project.fps)
+        if (group.props.position.split) writeProp(groupId, zPath, radius)
+        else writeProp(groupId, 'position', [position[0], position[1], radius])
+      }
+    }
     if (kind && !group.layout) for (const c of s.clips) {
       if (slotOf(st().clips, c, s.time, s.project.fps) && c.parent === groupId && !hasPositionKeys(c)) writeProp(c.id, 'position', center())
     }
@@ -59,17 +70,18 @@ function arrangeFlat(kind: LayoutKind, origin?: [number, number]) {
   if (!bounds || entries.length < 2) return null
   const cx = origin?.[0] ?? (bounds.x0 + bounds.x1) / 2, cy = origin?.[1] ?? (bounds.y0 + bounds.y1) / 2
   const mid = (b: typeof bounds, axis: 'x' | 'y') => axis === 'x' ? (b.x0 + b.x1) / 2 : (b.y0 + b.y1) / 2
-  entries.sort((a, b) => kind === 'grid'
+  const grid = kind === 'grid' || kind === 'screen'
+  entries.sort((a, b) => grid
     ? Math.abs(mid(a.b, 'y') - mid(b.b, 'y')) > 1 ? mid(a.b, 'y') - mid(b.b, 'y') : mid(a.b, 'x') - mid(b.b, 'x')
     : Math.abs(mid(a.b, kind === 'row' ? 'x' : 'y') - mid(b.b, kind === 'row' ? 'x' : 'y')) > 1
       ? mid(a.b, kind === 'row' ? 'x' : 'y') - mid(b.b, kind === 'row' ? 'x' : 'y') : 0)
-  const cols = kind === 'grid' ? Math.max(1, Math.min(50, entries.length, Math.round(options.cols))) : kind === 'row' ? entries.length : 1
+  const cols = grid ? Math.max(1, Math.min(50, entries.length, Math.round(options.cols))) : kind === 'row' ? entries.length : 1
   const rows = Math.ceil(entries.length / cols), widths = Array(cols).fill(0), heights = Array(rows).fill(0)
   for (const [i, e] of entries.entries()) {
     widths[i % cols] = Math.max(widths[i % cols], e.b.x1 - e.b.x0)
     heights[Math.floor(i / cols)] = Math.max(heights[Math.floor(i / cols)], e.b.y1 - e.b.y0)
   }
-  const gapY = kind === 'grid' ? options.gapY : options.gap
+  const gapY = grid ? options.gapY : options.gap
   const w = widths.reduce((a, b) => a + b, 0) + options.gap * (cols - 1)
   const h = heights.reduce((a, b) => a + b, 0) + gapY * (rows - 1)
   batchHistory(() => {
@@ -90,6 +102,9 @@ function arrangeFlat(kind: LayoutKind, origin?: [number, number]) {
 export function changeSelectionLayout(patch: SelectionLayoutPatch) {
   const s = st(), same = s.selection.length === s.selectionLayout.ids.length && s.selection.every(id => s.selectionLayout.ids.includes(id))
   const next = { ...s.selectionLayout, kind: same ? s.selectionLayout.kind : null, ...patch }
+  if (patch.kind && patch.kind !== s.selectionLayout.kind) for (const key of ['radius', 'depthStep'] as const) {
+    if (!(key in patch) && next[key] === layoutDefault(s.selectionLayout.kind, `lay.${key}`)) next[key] = layoutDefault(patch.kind, `lay.${key}`) as number
+  }
   if (!same) {
     next.poses = {}
     next.origin = null
@@ -155,7 +170,8 @@ async function arrangePendingForms() {
       ? s.selectionLayout.ids.indexOf(a.c.id) - s.selectionLayout.ids.indexOf(b.c.id)
       : kind === 'stack' ? boxes.findIndex(box => box.id === b.c.id) - boxes.findIndex(box => box.id === a.c.id)
         : a.b.x0 - b.b.x0 || a.b.y0 - b.b.y0)
-    const flat = ['row', 'column', 'grid'].includes(kind), jitter = kind === 'grid' && s.selectionLayout.chaos > 0
+    const flat = ['row', 'column', 'grid'].includes(kind) || kind === 'screen' && Math.abs(s.selectionLayout.curve) < 0.01
+    const jitter = kind === 'grid' && s.selectionLayout.chaos > 0
     const poses: Record<string, SelectionPose> = {}
     for (const [i, { c }] of entries.entries()) {
       const pose = flat && !jitter ? { pos: [0, 0, 0] as Vec3, rot: [0, 0, 0] as Vec3, scale: 1, opacity: 1 }

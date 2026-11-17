@@ -492,7 +492,7 @@ export interface LineClip extends ClipCommon {
  * Группа — обычный слой: свой трансформ, ключи, глаз, замок. Пустой слой — это группа без содержимого.
  * Своей картинки нет: содержимое наследует трансформ, а окно времени группы — окно на содержимое.
  */
-export type LayoutKind = 'row' | 'column' | 'grid' | 'circle' | 'arc' | 'spiral' | 'stack'
+export type LayoutKind = 'row' | 'column' | 'grid' | 'circle' | 'arc' | 'spiral' | 'stack' | 'ring' | 'helix' | 'sphere' | 'screen' | 'tunnel'
 export interface GroupLayout {
   kind: LayoutKind
   orient: 'none' | 'tangent' | 'radial'

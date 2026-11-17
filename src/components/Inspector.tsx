@@ -70,7 +70,7 @@ import { TimecodeInput } from './ui/TimecodeInput'
 import { canFreezeFrame, deleteCutout, duplicateClip, openCutout, restoreBackground, toggleTool3d } from '../lib/edit'
 import { ContextMenu, freezeMenu, parentMenu } from './timeline/menus'
 import { ungroupSelection } from '../lib/groups'
-import { bakeLayout, fitToCell, layoutDefs, setLayout } from '../lib/layout'
+import { bakeLayout, fitToCell, LAYOUT_3D, layoutDefs, setLayout } from '../lib/layout'
 import { childLimits, descendants, effectiveLocked, growParents } from '../lib/tree'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../lib/audio'
 import { isAudioFx } from '../lib/audioFx/types'
@@ -153,13 +153,15 @@ function GroupCard({ clip }: { clip: GroupClip }) {
           onChange={e => void setLayout(clip.id, (e.target.value || null) as LayoutKind | null)} className="w-[160px]">
           <option value="">Нет</option><option value="row">Ряд</option><option value="column">Колонка</option><option value="grid">Сетка</option>
           <option value="circle">Круг</option><option value="arc">Дуга</option><option value="spiral">Спираль</option><option value="stack">Стопка</option>
+          <option value="ring">Кольцо 3D</option><option value="helix">Винт</option><option value="sphere">Сфера</option><option value="screen">Экран</option><option value="tunnel">Туннель</option>
         </Select>
       </FieldRow>
       {clip.layout && <>
-        {['circle', 'arc', 'spiral'].includes(clip.layout.kind) && <FieldRow label="Поворот элементов">
-          <Select data-layout-orient="" aria-label="Поворот элементов" value={clip.layout.orient} disabled={locked} className="w-[160px]"
+        {['circle', 'arc', 'spiral', ...LAYOUT_3D].includes(clip.layout.kind) && <FieldRow label="Поворот элементов">
+          <Select data-layout-orient="" aria-label="Поворот элементов" value={LAYOUT_3D.includes(clip.layout.kind) && clip.layout.orient !== 'none' ? 'radial' : clip.layout.orient} disabled={locked} className="w-[160px]"
             onChange={e => patchSelectedClips(clip.id, c => c.kind === 'group' && c.layout ? { layout: { ...c.layout, orient: e.target.value as NonNullable<GroupClip['layout']>['orient'] } } : {})}>
-            <option value="none">Не поворачивать</option><option value="tangent">По касательной</option><option value="radial">От центра</option>
+            {LAYOUT_3D.includes(clip.layout.kind) ? <><option value="none">Лицом к зрителю</option><option value="radial">По форме</option></>
+              : <><option value="none">Не поворачивать</option><option value="tangent">По касательной</option><option value="radial">От центра</option></>}
           </Select>
         </FieldRow>}
         {layoutDefs(clip).map(d => <PropLine key={d.path} clipId={clip.id} path={d.path} variant="inspector" />)}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useEditor } from '../../store/editor'
 import { alignCandidates, boxBounds } from '../../lib/align'
-import { changeSelectionLayout, layoutKindDefs, resizeSelected, type SelectionLayoutPatch } from '../../lib/layout'
+import { changeSelectionLayout, LAYOUT_3D, layoutKindDefs, resizeSelected, type SelectionLayoutPatch } from '../../lib/layout'
 import { stageBoxes } from '../../lib/layerOverlay'
 import type { LayoutKind } from '../../lib/types'
 import { Button, FieldRow, Select } from '../ui/controls'
@@ -34,22 +34,24 @@ export function SelectionLayoutPanel() {
         onChange={e => void changeSelectionLayout({ kind: (e.target.value || null) as LayoutKind | null })}>
         <option value="">Свободно</option><option value="row">Ряд</option><option value="column">Колонка</option><option value="grid">Сетка</option>
         <option value="circle">Круг</option><option value="arc">Дуга</option><option value="spiral">Спираль</option><option value="stack">Стопка</option>
+        <option value="ring">Кольцо 3D</option><option value="helix">Винт</option><option value="sphere">Сфера</option><option value="screen">Экран</option><option value="tunnel">Туннель</option>
       </Select>
     </FieldRow>
-    {(!kind || ['row', 'column', 'grid'].includes(kind)) && <FieldRow label={kind === 'grid' ? 'Между столбцами' : 'Отступ'}>
+    {(!kind || ['row', 'column', 'grid', 'screen'].includes(kind)) && <FieldRow label={kind === 'grid' || kind === 'screen' ? 'Между столбцами' : 'Отступ'}>
       <span data-selection-layout-gap=""><NumberField value={options.gap} step={1} digits={1} min={-2000} max={4000} disabled={free}
         onChange={gap => void changeSelectionLayout({ gap })} /></span>
     </FieldRow>}
-    {kind === 'grid' && <>
+    {(kind === 'grid' || kind === 'screen') && <>
       <FieldRow label="Между рядами"><span data-selection-layout-gap-y=""><NumberField value={options.gapY} step={1} digits={1} min={-2000} max={4000} disabled={free}
         onChange={gapY => void changeSelectionLayout({ gapY })} /></span></FieldRow>
       <FieldRow label="Столбцов"><span data-selection-layout-cols=""><NumberField value={options.cols} step={1} digits={0} min={1} max={50} disabled={free}
         onChange={cols => void changeSelectionLayout({ cols: Math.round(cols) })} /></span></FieldRow>
     </>}
-    {kind && ['circle', 'arc', 'spiral'].includes(kind) && <FieldRow label="Поворот элементов">
-      <Select data-selection-layout-orient="" aria-label="Поворот элементов выделения" className="w-[160px]" value={options.orient} disabled={free}
+    {kind && ['circle', 'arc', 'spiral', ...LAYOUT_3D].includes(kind) && <FieldRow label="Поворот элементов">
+      <Select data-selection-layout-orient="" aria-label="Поворот элементов выделения" className="w-[160px]" value={LAYOUT_3D.includes(kind) && options.orient !== 'none' ? 'radial' : options.orient} disabled={free}
         onChange={e => void changeSelectionLayout({ orient: e.target.value as typeof options.orient })}>
-        <option value="none">Не поворачивать</option><option value="tangent">По касательной</option><option value="radial">От центра</option>
+        {LAYOUT_3D.includes(kind) ? <><option value="none">Лицом к зрителю</option><option value="radial">По форме</option></>
+          : <><option value="none">Не поворачивать</option><option value="tangent">По касательной</option><option value="radial">От центра</option></>}
       </Select>
     </FieldRow>}
     {kind && layoutKindDefs(kind).filter(d => !['lay.cell', 'lay.gap', 'lay.gapY', 'lay.cols'].includes(d.path)).map(d => {
