@@ -40,9 +40,10 @@ await smoke(async h => {
   await h.snap('selection-grid2')
   const gridChaos = (await h.diff('selection-grid1', 'selection-grid2')).count > 0
   await call('arrangeSelected', 'row')
-  const restored = await h.ev(() => window.__editor.getState().clips.every(c => c.props.size.v[0] === 120 && c.props.rotation.v[2] === 0))
+  const finalPoses = await h.ev(() => window.__editor.getState().clips.map(c => ({ size: c.props.size.v[0], rotation: c.props.rotation.v[2] })))
+  const restored = finalPoses.every(p => p.size === 120 && p.rotation === 0)
   ok(repeated && shrunk && gridChaos && restored,
-    `выделение: повтор спирали до байта, размер 60, хаос сетки от зерна, возврат исходного размера и поворота: ${[repeated, shrunk, gridChaos, restored].join('/')}`)
+    `выделение: повтор спирали до байта, размер 60, хаос сетки от зерна, возврат исходного размера и поворота: ${[repeated, shrunk, gridChaos, restored].join('/')}${restored ? '' : ` ${JSON.stringify(finalPoses)}`}`)
 
   section('Круг, дуга и спираль')
   await h.reset([W, H])
