@@ -66,11 +66,6 @@ float band(float d, float hw) {
   float h = max(hw, uAa);
   return (1.0 - smoothstep(h - uAa, h + uAa, d)) * min(1.0, hw / h);
 }
-vec4 rnd4(int i, uint salt) {
-  uvec3 h = pcg(uvec3(uint(i + 4096), uSeed, salt));
-  uvec3 g = pcg(h);
-  return vec4(hash01(h.x), hash01(h.y), hash01(h.z), hash01(g.x));
-}
 
 // Окно из стёкол cols × rows с переплётом; у арки верх — полукруг с веером.
 float panes(vec2 u, bool arch) {
@@ -157,9 +152,9 @@ float canopy(vec2 u) {
   return smoothstep(th - 0.05, th + 0.05, n);
 }
 
-// Ветки: дерево за окном нарисовано заранее (drawTree) в квадрат координат окна, ствол входит сверху — со стороны окна.
-// Ветер гнёт его тем сильнее, чем дальше от ствола; трепет мелко дрожит концами веток и листьями.
-float branches(vec2 w) {
+// Ветки и пальма нарисованы заранее (drawTree, drawPalm) в квадрат координат окна, растут сверху — со стороны окна.
+// Ветер гнёт их тем сильнее, чем дальше от корня; трепет мелко дрожит концами веток, листьями и перьями.
+float drawn(vec2 w) {
   float bend = clamp((TREE - w.y) / (2.0 * TREE), 0.0, 1.0);
   vec2 sway = vec2(vnoiseP(w * 0.5 + vec2(uGust * 1.2, 0.0), 75u, P), vnoiseP(w * 0.5 + vec2(uGust * 1.2, 6.0), 76u, P)) - 0.5;
   vec2 tremble = vec2(vnoiseP(w * 6.0 + vec2(uFlick, 0.0), 77u, P), vnoiseP(w * 6.0 + vec2(uFlick, 3.0), 78u, P)) - 0.5;
@@ -202,40 +197,6 @@ float lattice(vec2 u) {
   return fill(min(d, min(f.x, f.y) - uBar * 0.5));
 }
 
-// Пальма: веер из семи листьев от корня за окном. Каждый лист — дуга-черешок с перьями, перья смотрят к концу листа.
-float palm(vec2 u) {
-  vec2 root = vec2(-1.15, 1.05);
-  float shade = 0.0;
-  float wave = uFlutter * clamp(uWind * 2.0, 0.0, 1.0) * 0.5 * (vnoiseP(u * 3.0 + vec2(uFlick, 0.0), 84u, P) - 0.5);
-  for (int k = 0; k < 7; k++) {
-    vec4 r = rnd4(k, 81u);
-    float th = mix(-2.0, 0.55, (float(k) + 0.5 + (r.x - 0.5) * 0.6) / 7.0);
-    th += uWind * 0.07 * (vnoiseP(vec2(uGust * 1.3, float(k) * 5.1), 82u, P) - 0.5) * 2.0;
-    float len = mix(1.7, 2.6, r.y);
-    float R = 1.0 / mix(0.12, 0.4, r.z);
-    vec2 dir = vec2(cos(th), sin(th)), nr = vec2(dir.y, -dir.x);
-    vec2 C = root + nr * R;
-    vec2 v0 = root - C, v = u - C;
-    float cr = v.x * v0.y - v.y * v0.x, dt = dot(v0, v);
-    float phi = abs(cr) + abs(dt) > 1e-6 ? atan(cr, dt) : 0.0;
-    float x = phi * R / len;
-    if (x <= 0.0 || x >= 1.0) continue;
-    float t = length(v) - R;
-    float at = abs(t);
-    float rib = band(at, 0.012 * (1.0 - 0.7 * x));
-    float lh = 0.32 * sqrt(max(sin(3.14159265 * x), 0.0)) * smoothstep(0.05, 0.2, x);
-    float sp = 0.13 * uLeaf;
-    float w = phi * R + at * 1.2 + at * at * 2.0 + wave * at;
-    float cell = w / sp;
-    float rr = rnd(ivec2(int(floor(cell)) + 4096, k * 2 + (t > 0.0 ? 1 : 0)), 83u);
-    float lenK = lh * mix(0.7, 1.1, rr);
-    float tip = clamp(at / max(lenK, 1e-4), 0.0, 1.0);
-    float blade = band(abs(fract(cell) - 0.5) * sp * 0.6, sp * 0.3 * pow(1.0 - tip, 0.7) * mix(0.45, 1.0, smoothstep(0.0, 0.2, tip))) * step(at, lenK) * step(0.07, rr);
-    shade = max(shade, max(rib, blade));
-  }
-  return clamp(1.0 - shade * uDensity * 1.6, 0.0, 1.0);
-}
-
 // Края ячеек Вороного: точки ходят по кругам с целыми скоростями, петля по свёрнутой фазе без шва.
 float cellEdge(vec2 x, uint salt) {
   ivec2 i = ivec2(floor(x));
@@ -272,8 +233,7 @@ void main() {
     // Тени вытянуты вдоль лучей
     vec2 w = windWarp(u / vec2(1.0, uStretch));
     if (uPattern == 3) L = leaves(w);
-    else if (uPattern == 4) L = branches(w);
-    else if (uPattern == 5) L = palm(w);
+    else if (uPattern == 4 || uPattern == 5) L = drawn(w);
     else if (uPattern == 6) L = water(w);
     else if (uPattern == 7) L = panes(u, false) * (1.0 - 0.8 * canopy(w));
     else if (uPattern == 8) L = stripes(u, w);
@@ -353,19 +313,80 @@ function stream(seed: number, salt: number) {
   return () => hash01(pcg(n++, seed, salt)[0])
 }
 
-/**
- * Дерево за окном: ствол входит сверху квадрата координат окна (−TREE..TREE), ветвится до тонких прутьев, на концах — листья
- * по густоте. Белое на чёрном, рисуется один раз на зерно, густоту и размер листьев.
- */
-function drawTree(seed: number, density: number, leafSize: number) {
+/** Холст атласа: чёрный квадрат координат окна −TREE..TREE, рисовать белым; at — точка окна в пиксели холста. */
+function atlasCanvas() {
   const N = 2048, k = N / (2 * TREE)
   const canvas = new OffscreenCanvas(N, N), g = canvas.getContext('2d')!
   g.fillStyle = '#000'
   g.fillRect(0, 0, N, N)
   g.fillStyle = g.strokeStyle = '#fff'
   g.lineCap = g.lineJoin = 'round'
-  const rand = stream(seed, 0x7a3)
   const at = (x: number, y: number): [number, number] => [(x + TREE) * k, (TREE - y) * k]
+  return { canvas, g, k, at }
+}
+
+/**
+ * Пальма за окном: веер изогнутых черешков от корня сверху, на каждом по обе стороны узкие заострённые перья.
+ * Перья свисают в одну сторону под своим весом, длиннее к середине листа, есть пропуски — поэтому без симметричной «ёлочки».
+ */
+function drawPalm(seed: number, density: number, leafSize: number) {
+  const { canvas, g, k, at } = atlasCanvas()
+  const rand = stream(seed, 0x51a)
+  const root: [number, number] = [0.3 + (rand() - 0.5) * 0.3, TREE + 0.15]
+  const fronds = 6
+  for (let f = 0; f < fronds; f++) {
+    const a = -Math.PI / 2 + (((f + 0.5) / fronds) - 0.5) * 2.9 + (rand() - 0.5) * 0.25
+    const len = 2.2 + rand() * 1.1
+    const dir = [Math.cos(a), Math.sin(a)]
+    // Черешок — квадратичная кривая, конец клонится вниз
+    const p1 = [root[0] + dir[0] * len * 0.55, root[1] + dir[1] * len * 0.55]
+    const p2 = [root[0] + dir[0] * len, root[1] + dir[1] * len - len * (0.25 + rand() * 0.2)]
+    const point = (t: number) => [0, 1].map((i) => (1 - t) ** 2 * root[i] + 2 * (1 - t) * t * p1[i] + t * t * p2[i])
+    const tangent = (t: number) => {
+      const d = [0, 1].map((i) => 2 * (1 - t) * (p1[i] - root[i]) + 2 * t * (p2[i] - p1[i]))
+      const l = Math.hypot(d[0], d[1]) || 1
+      return [d[0] / l, d[1] / l]
+    }
+    for (let i = 0; i < 24; i++) {
+      const t0 = i / 24, t1 = (i + 1) / 24
+      g.lineWidth = Math.max(0.03 * (1 - t0 * 0.8) * k, 1.2)
+      g.beginPath()
+      g.moveTo(...at(...(point(t0) as [number, number])))
+      g.lineTo(...at(...(point(t1) as [number, number])))
+      g.stroke()
+    }
+    const width = 0.032 * leafSize * (0.6 + density * 0.8)
+    for (let t = 0.2; t < 0.98; t += 0.026 + rand() * 0.01) {
+      const [bx, by] = point(t), [tx, ty] = tangent(t)
+      for (const side of [-1, 1]) {
+        if (rand() < 0.05 + (1 - density) * 0.2) continue
+        const nx = -ty * side, ny = tx * side
+        const beta = 0.75 + (rand() - 0.5) * 0.25
+        const ex = tx * Math.cos(beta) + nx * Math.sin(beta), ey = ty * Math.cos(beta) + ny * Math.sin(beta)
+        const l = 0.6 * Math.sin(Math.PI * (t * 0.85 + 0.1)) ** 0.6 * leafSize * (0.8 + rand() * 0.4)
+        // Перо свисает вниз: конец ниже прямой, середина держит форму
+        const tip = [bx + ex * l, by + ey * l - l * (0.3 + rand() * 0.15)]
+        const mid = [bx + ex * l * 0.55, by + ey * l * 0.55]
+        const px = -ey, py = ex
+        g.beginPath()
+        g.moveTo(...at(bx + px * width * 0.5, by + py * width * 0.5))
+        g.quadraticCurveTo(...at(mid[0] + px * width * 0.6, mid[1] + py * width * 0.6), ...at(tip[0], tip[1]))
+        g.quadraticCurveTo(...at(mid[0] - px * width * 0.6, mid[1] - py * width * 0.6), ...at(bx - px * width * 0.5, by - py * width * 0.5))
+        g.closePath()
+        g.fill()
+      }
+    }
+  }
+  return canvas
+}
+
+/**
+ * Дерево за окном: ствол входит сверху квадрата координат окна (−TREE..TREE), ветвится до тонких прутьев, на концах — листья
+ * по густоте. Белое на чёрном, рисуется один раз на зерно, густоту и размер листьев.
+ */
+function drawTree(seed: number, density: number, leafSize: number) {
+  const { canvas, g, k, at } = atlasCanvas()
+  const rand = stream(seed, 0x7a3)
   const leaf = (x: number, y: number, a: number, len: number) => {
     g.save()
     g.translate(...at(x, y))
@@ -486,7 +507,7 @@ export const windowLight: EffectDef = {
     { label: 'Яркое солнце', values: { ...stripes, light: 0.95, shadow: 0.75, prism: 0.25 } },
     { label: 'Ветки зимой', values: { pattern: 4, density: 0.05, soft: 10, shadow: 0.45, wind: 0.25, stretch: 1.3 } },
     { label: 'Ветки с листьями', values: { pattern: 4, density: 0.7, soft: 14, shadow: 0.5, stretch: 1.3 } },
-    { label: 'Пальма', values: { pattern: 5, soft: 10, softGrow: 0.3, stretch: 1.4, shadow: 0.55, angle: 10, size: 0.42 } },
+    { label: 'Пальма', values: { pattern: 5, soft: 8, softGrow: 0.4, stretch: 1.2, shadow: 0.55, size: 0.42 } },
     { label: 'Окно и листва', values: { pattern: 7, soft: 24, density: 0.3 } },
     { label: 'Тюль', values: { pattern: 9, soft: 18, light: 0.5 } },
     { label: 'Решётка', values: { pattern: 10, cols: 4, soft: 14 } },
@@ -517,8 +538,8 @@ export const windowLight: EffectDef = {
     const wind = fold('windRate', PERIOD)
     const p = pattern(v)
     const density = Math.round(v.density * 50) / 50, leaf = Math.round(v.leaf * 50) / 50
-    const tree = p === 4
-      ? ctx.atlas(`windowLight:${seed}|${density}|${leaf}`, () => drawTree(seed, density, leaf))
+    const tree = p === 4 ? ctx.atlas(`windowLight:tree:${seed}|${density}|${leaf}`, () => drawTree(seed, density, leaf))
+      : p === 5 ? ctx.atlas(`windowLight:palm:${seed}|${density}|${leaf}`, () => drawPalm(seed, density, leaf))
       : ctx.atlas('windowLight:none', () => new OffscreenCanvas(1, 1))
     const mask = ctx.passTo(MASK, {
       ...common, uPattern: p, uHalf: [0.7 * 2 ** -v.aspect, 0.7 * 2 ** v.aspect], uTree: tree,
