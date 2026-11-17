@@ -7,7 +7,7 @@ import { MODELS, type ModelId } from '../lib/models'
 import type { SpaceView } from '../lib/space'
 import type { StageView } from '../lib/stageView'
 import type { AlignReference } from '../lib/align'
-import type { SelectionLayout } from '../lib/layout'
+import { selectionLayoutDefaults, type SelectionLayout } from '../lib/layout'
 import { DEFAULT_OVERLAY, type OverlaySettings } from '../lib/overlays'
 import { TRACKERS, type TrackerId } from '../lib/trackers'
 import { DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId, newTextClip } from '../lib/project'
@@ -317,7 +317,7 @@ export const useEditor = create<EditorState>()(
       shapeRecent: [],
       stageView: { scale: null, ox: 0, oy: 0 },
       alignReference: null,
-      selectionLayout: { kind: null, gap: 40, gapY: 40, cols: 3, ids: [] },
+      selectionLayout: selectionLayoutDefaults(),
       stageFit: 0,
       stageHand: false,
       time: 0,

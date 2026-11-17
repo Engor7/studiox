@@ -7,11 +7,14 @@ import { restoreSubjects } from './engine'
 import { aliveKeys, retimeRange } from './retime'
 import { snapToFrame } from './timecode'
 import type { Clip, Project, Subject } from './types'
+import type { SelectionLayout } from './layout'
 
 interface Snap {
   clips: Clip[]
   subjects: Subject[]
   project: Project
+  // Применённые повороты и масштаб раскладки должны откатываться вместе со свойствами слоёв.
+  selectionLayout: SelectionLayout
   key?: string
 }
 
@@ -21,7 +24,7 @@ const SETTLE_MS = 280
 const st = () => useEditor.getState()
 let undoStack: Snap[] = []
 let redoStack: Snap[] = []
-let base: Snap = { clips: [], subjects: [], project: st().project }
+let base: Snap = { clips: [], subjects: [], project: st().project, selectionLayout: st().selectionLayout }
 let timer: ReturnType<typeof setTimeout> | null = null
 let restoring = false
 let pointerDown = false
@@ -29,7 +32,7 @@ let started = false
 let batching = false
 let gestures = 0
 
-const now = (): Snap => ({ clips: st().clips, subjects: st().subjects, project: st().project })
+const now = (): Snap => ({ clips: st().clips, subjects: st().subjects, project: st().project, selectionLayout: st().selectionLayout })
 const keyOf = (x: Snap) => (x.key ??= JSON.stringify([x.clips, x.subjects, x.project]))
 
 function publish() {
@@ -99,12 +102,12 @@ function apply(x: Snap) {
       const selection = s.selection.every((id) => x.clips.some((c) => c.id === id)) ? s.selection : s.selection.filter((id) => x.clips.some((c) => c.id === id))
       // Плейхед и отрезок не в истории: вернулась другая частота — они идут на её сетку
       const grid = x.project.fps === s.project.fps ? null : { time: snapToFrame(s.time, x.project.fps), range: retimeRange(s.range, x.project.fps) }
-      return { clips: x.clips, project: x.project, selection, keySelection: aliveKeys(x.clips, s.keySelection), ...grid }
+      return { clips: x.clips, project: x.project, selectionLayout: x.selectionLayout, selection, keySelection: aliveKeys(x.clips, s.keySelection), ...grid }
     })
   } finally {
     restoring = false
   }
-  base = { clips: st().clips, subjects: st().subjects, project: st().project, key: x.key }
+  base = { ...now(), key: x.key }
   publish()
 }
 

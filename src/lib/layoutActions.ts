@@ -6,12 +6,12 @@ import { compensate } from './groups'
 import { batchHistory, holdHistory } from './history'
 import { writeProp } from './keys'
 import { stageBoxes } from './layerOverlay'
-import { layoutRows, layoutValues, slotOf } from './layout'
+import { layoutRows, layoutValues, slotOf, slotPose } from './layout'
 import { axisPath } from './propAxes'
 import { invMat4, mulMat4, parentMat4 } from './transform'
 import { resizeItems } from './multiResize'
 import { effectiveLocked, isVisibleAt } from './tree'
-import type { SelectionLayout } from './layout'
+import type { SelectionLayoutPatch, SelectionPose, SlotPose } from './layout'
 import type { Clip, LayoutKind, Vec3 } from './types'
 
 const st = () => useEditor.getState()
@@ -29,7 +29,7 @@ export function setLayout(groupId: string, kind: LayoutKind | null) {
       const bounds = stageBoxes().filter(b => s.clips.some(c => c.id === b.id && c.parent === groupId && !c.link)).map(boxBounds)
       if (bounds.length) props['lay.cell'] = { v: [Math.max(1, ...bounds.map(b => b.x1 - b.x0)), Math.max(1, ...bounds.map(b => b.y1 - b.y0)), 0], keys: [] }
     }
-    s.updateClip(groupId, { layout: kind ? { kind, fitCell: group.layout?.fitCell ?? null } : null, props })
+    s.updateClip(groupId, { layout: kind ? { kind, orient: group.layout?.orient ?? 'none', fitCell: group.layout?.fitCell ?? null } : null, props })
     if (kind && !group.layout) for (const c of s.clips) {
       if (slotOf(st().clips, c, s.time, s.project.fps) && c.parent === groupId && !hasPositionKeys(c)) writeProp(c.id, 'position', center())
     }
@@ -44,6 +44,12 @@ export function arrangeSelected(kind: LayoutKind, origin?: [number, number]) {
     return only.id
   }
   if (selected.length < 2 || s.space.mode !== 'frame') return null
+  if (!['row', 'column', 'grid'].includes(kind) || kind === 'grid' && s.selectionLayout.chaos || Object.keys(s.selectionLayout.poses).length) return arrangeForm(kind, origin)
+  return arrangeFlat(kind, origin)
+}
+
+function arrangeFlat(kind: LayoutKind, origin?: [number, number]) {
+  const s = st(), selected = alignCandidates(s.clips, s.selection, s.time)
   const options = { ...s.selectionLayout, kind, ids: [...s.selection] }, boxes = stageBoxes()
   const entries = selected.flatMap(c => {
     const box = boxes.find(b => b.id === c.id), item = box && alignItem(box, boxes, s.project)
@@ -81,11 +87,103 @@ export function arrangeSelected(kind: LayoutKind, origin?: [number, number]) {
   return null
 }
 
-export function changeSelectionLayout(patch: Partial<Pick<SelectionLayout, 'kind' | 'gap' | 'gapY' | 'cols'>>) {
+export function changeSelectionLayout(patch: SelectionLayoutPatch) {
   const s = st(), same = s.selection.length === s.selectionLayout.ids.length && s.selection.every(id => s.selectionLayout.ids.includes(id))
   const next = { ...s.selectionLayout, kind: same ? s.selectionLayout.kind : null, ...patch }
+  if (!same) {
+    next.poses = {}
+    next.origin = null
+    next.formCell = null
+  }
   useEditor.setState({ selectionLayout: next })
-  if (next.kind) arrangeSelected(next.kind)
+  if (next.kind) return arrangeSelected(next.kind)
+}
+
+let pendingForm: { kind: LayoutKind; origin?: [number, number]; session: number; ids: string[] } | null = null
+let forming: Promise<void> | null = null
+
+function arrangeForm(kind: LayoutKind, origin?: [number, number]) {
+  const s = st(), release = holdHistory()
+  pendingForm = { kind, origin, session: s.session, ids: [...s.selection] }
+  forming ??= arrangePendingForms().finally(() => { forming = null })
+  return forming.finally(release)
+}
+
+function applySelectionPose(c: Clip, pose: SlotPose, old?: SelectionPose): SelectionPose {
+  const s = st(), frame = editFrame(c, s.time, s.project.fps)
+  const rotation = baseAt(c, 'rotation', frame) as Vec3
+  const path = c.kind === 'shape' ? 'size' : 'scale', scale = baseAt(c, path, frame) as Vec3
+  // Пересчёт от исходного значения сохраняет точный размер при возврате из спирали и стопки.
+  const baseRotation = rotation.map((v, i) => old && v === old.baseRotation[i] + old.rot[i] ? old.baseRotation[i] : v - (old?.rot[i] ?? 0)) as Vec3
+  const baseScale = scale.map((v, i) => i === 2 ? v : old && v === old.baseScale[i] * old.scale ? old.baseScale[i] : v / (old?.scale ?? 1)) as Vec3
+  const nextRotation = baseRotation.map((v, i) => v + pose.rot[i]) as Vec3
+  const nextScale = baseScale.map((v, i) => i < 2 ? v * pose.scale : v) as Vec3
+  if (nextRotation.some((v, i) => v !== rotation[i])) writeProp(c.id, 'rotation', nextRotation)
+  if (nextScale.some((v, i) => v !== scale[i])) writeProp(c.id, path, nextScale)
+  return { ...pose, baseRotation, baseScale }
+}
+
+function offsetSelectionPose(id: string, delta: Vec3) {
+  const s = st(), c = s.clips.find(c => c.id === id)
+  if (!c) return
+  const shift = parentShift(s.clips, c, s.time, s.project.fps, s.project, delta)
+  if (!shift) return
+  const position = baseAt(c, 'position', editFrame(c, s.time, s.project.fps)) as Vec3
+  writeProp(c.id, 'position', position.map((v, i) => v + shift[i]) as Vec3)
+}
+
+async function arrangePendingForms() {
+  while (pendingForm) {
+    const request = pendingForm
+    pendingForm = null
+    const s = st(), { kind } = request
+    const stillSelected = () => st().session === request.session && st().selection.length === request.ids.length && request.ids.every(id => st().selection.includes(id))
+    if (!stillSelected()) continue
+    const boxes = stageBoxes(), candidates = alignCandidates(s.clips, s.selection, s.time)
+    const entries = candidates.flatMap(c => {
+      const box = boxes.find(b => b.id === c.id)
+      return box ? [{ c, b: boxBounds(box) }] : []
+    })
+    const bounds = unionBounds(entries.map(e => e.b))
+    if (!bounds || entries.length < 2) continue
+    const active = s.selection.length === s.selectionLayout.ids.length && s.selection.every(id => s.selectionLayout.ids.includes(id))
+    const prev = active ? s.selectionLayout.poses : {}
+    const origin = request.origin ?? (active ? s.selectionLayout.origin : null) ?? [(bounds.x0 + bounds.x1) / 2, (bounds.y0 + bounds.y1) / 2]
+    const cell: Vec3 = active && s.selectionLayout.formCell ? s.selectionLayout.formCell
+      : [Math.max(...entries.map(e => e.b.x1 - e.b.x0)), Math.max(...entries.map(e => e.b.y1 - e.b.y0)), 0]
+    entries.sort((a, b) => active && Object.keys(prev).length
+      ? s.selectionLayout.ids.indexOf(a.c.id) - s.selectionLayout.ids.indexOf(b.c.id)
+      : kind === 'stack' ? boxes.findIndex(box => box.id === b.c.id) - boxes.findIndex(box => box.id === a.c.id)
+        : a.b.x0 - b.b.x0 || a.b.y0 - b.b.y0)
+    const flat = ['row', 'column', 'grid'].includes(kind), jitter = kind === 'grid' && s.selectionLayout.chaos > 0
+    const poses: Record<string, SelectionPose> = {}
+    for (const [i, { c }] of entries.entries()) {
+      const pose = flat && !jitter ? { pos: [0, 0, 0] as Vec3, rot: [0, 0, 0] as Vec3, scale: 1, opacity: 1 }
+        : slotPose(kind, i, entries.length, { ...s.selectionLayout, cell, fitCell: null })
+      if (jitter) {
+        const regular = slotPose(kind, i, entries.length, { ...s.selectionLayout, cell, fitCell: null, chaos: 0 })
+        pose.pos = pose.pos.map((v, axis) => v - regular.pos[axis]) as Vec3
+      }
+      poses[c.id] = applySelectionPose(c, pose, prev[c.id])
+    }
+    // Рамки после поворота и уменьшения нужны для точного переноса центра, в том числе у смещённой опоры.
+    await nextBoxes()
+    if (!stillSelected()) continue
+    const now = st(), next = stageBoxes()
+    if (!flat) for (const { c } of entries) {
+      const clip = now.clips.find(clip => clip.id === c.id), box = next.find(b => b.id === c.id), item = box && alignItem(box, next, now.project)
+      if (!clip || !item) continue
+      const pose = poses[c.id]
+      offsetSelectionPose(c.id, [alignShift(item, 'x', 0.5, origin[0] + pose.pos[0]), alignShift(item, 'y', 0.5, origin[1] + pose.pos[1]), pose.pos[2] - (prev[c.id]?.pos[2] ?? 0)])
+    }
+    else {
+      for (const { c } of entries) if (prev[c.id]?.pos[2]) offsetSelectionPose(c.id, [0, 0, -prev[c.id].pos[2]])
+      arrangeFlat(kind, origin)
+      if (jitter) for (const { c } of entries) offsetSelectionPose(c.id, poses[c.id].pos)
+    }
+    useEditor.setState({ selectionLayout: { ...st().selectionLayout, kind, ids: entries.map(e => e.c.id), poses: flat && !jitter ? {} : poses, origin: flat && !jitter ? null : origin, formCell: flat && !jitter ? null : cell } })
+    if (pendingForm) await nextBoxes()
+  }
 }
 
 let pendingSize: { axis: 'width' | 'height'; value?: number; session: number; ids: string[] } | null = null
@@ -130,7 +228,7 @@ async function resizeSelection(axis: 'width' | 'height', value?: number) {
   const now = st(), options = now.selectionLayout
   if (now.session !== s.session || now.clips === s.clips || now.selection.length !== s.selection.length || !s.selection.every(id => now.selection.includes(id))) return
   if (options.kind && bounds && options.ids.length === now.selection.length && now.selection.every(id => options.ids.includes(id))) {
-    arrangeSelected(options.kind, [(bounds.x0 + bounds.x1) / 2, (bounds.y0 + bounds.y1) / 2])
+    await arrangeSelected(options.kind, options.origin ?? [(bounds.x0 + bounds.x1) / 2, (bounds.y0 + bounds.y1) / 2])
   }
 }
 

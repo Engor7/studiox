@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useEditor } from '../../store/editor'
 import { alignCandidates, boxBounds } from '../../lib/align'
-import { changeSelectionLayout, resizeSelected } from '../../lib/layout'
+import { changeSelectionLayout, layoutKindDefs, resizeSelected, type SelectionLayoutPatch } from '../../lib/layout'
 import { stageBoxes } from '../../lib/layerOverlay'
 import type { LayoutKind } from '../../lib/types'
 import { Button, FieldRow, Select } from '../ui/controls'
@@ -33,18 +33,43 @@ export function SelectionLayoutPanel() {
       <Select data-selection-layout-kind="" aria-label="Раскладка выделения" className="w-[160px]" value={kind ?? ''} disabled={free}
         onChange={e => void changeSelectionLayout({ kind: (e.target.value || null) as LayoutKind | null })}>
         <option value="">Свободно</option><option value="row">Ряд</option><option value="column">Колонка</option><option value="grid">Сетка</option>
+        <option value="circle">Круг</option><option value="arc">Дуга</option><option value="spiral">Спираль</option><option value="stack">Стопка</option>
       </Select>
     </FieldRow>
-    <FieldRow label={kind === 'grid' ? 'Между столбцами' : 'Отступ'}>
+    {(!kind || ['row', 'column', 'grid'].includes(kind)) && <FieldRow label={kind === 'grid' ? 'Между столбцами' : 'Отступ'}>
       <span data-selection-layout-gap=""><NumberField value={options.gap} step={1} digits={1} min={-2000} max={4000} disabled={free}
         onChange={gap => void changeSelectionLayout({ gap })} /></span>
-    </FieldRow>
+    </FieldRow>}
     {kind === 'grid' && <>
       <FieldRow label="Между рядами"><span data-selection-layout-gap-y=""><NumberField value={options.gapY} step={1} digits={1} min={-2000} max={4000} disabled={free}
         onChange={gapY => void changeSelectionLayout({ gapY })} /></span></FieldRow>
       <FieldRow label="Столбцов"><span data-selection-layout-cols=""><NumberField value={options.cols} step={1} digits={0} min={1} max={50} disabled={free}
         onChange={cols => void changeSelectionLayout({ cols: Math.round(cols) })} /></span></FieldRow>
     </>}
+    {kind && ['circle', 'arc', 'spiral'].includes(kind) && <FieldRow label="Поворот элементов">
+      <Select data-selection-layout-orient="" aria-label="Поворот элементов выделения" className="w-[160px]" value={options.orient} disabled={free}
+        onChange={e => void changeSelectionLayout({ orient: e.target.value as typeof options.orient })}>
+        <option value="none">Не поворачивать</option><option value="tangent">По касательной</option><option value="radial">От центра</option>
+      </Select>
+    </FieldRow>}
+    {kind && layoutKindDefs(kind).filter(d => !['lay.cell', 'lay.gap', 'lay.gapY', 'lay.cols'].includes(d.path)).map(d => {
+      const key = d.path.slice(4) as keyof SelectionLayoutPatch, value = options[key]
+      const mul = d.type === 'percent' ? 100 : 1
+      return <FieldRow key={d.path} label={d.label}>
+        {Array.isArray(value) ? value.slice(0, 2).map((v, i) => <span key={i} data-selection-layout-param={`${key}-${i}`}>
+          <NumberField value={v} step={d.step} digits={d.digits} disabled={free} onChange={n => {
+            const next = [...value]
+            next[i] = n
+            void changeSelectionLayout({ [key]: next })
+          }} />
+        </span>) : <span data-selection-layout-param={key}>
+          <NumberField value={(value as number) * mul} step={(d.step ?? 1) * mul} digits={d.digits}
+            unit={d.type === 'percent' ? '%' : d.type === 'angle' ? '°' : ''}
+            min={d.min === undefined ? undefined : d.min * mul} max={d.max === undefined ? undefined : d.max * mul} disabled={free}
+            onChange={n => void changeSelectionLayout({ [key]: n / mul })} />
+        </span>}
+      </FieldRow>
+    })}
     <FieldRow label="Размер элементов">
       <span className="text-[10px] text-dim">Ш</span><span data-selection-layout-width=""><NumberField value={size.width} step={1} digits={1} min={1} disabled={free || !size.width}
         title="Максимальная ширина · ввод задаёт ширину каждому с сохранением пропорций" onChange={value => void resizeSelected('width', value)} /></span>

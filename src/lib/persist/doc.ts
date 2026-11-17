@@ -235,8 +235,11 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   if (clip.kind === 'group') {
     clip.subtitles = reviveSubtitles(raw.subtitles)
     const l = raw.layout
-    const kind = isObj(l) ? (['row', 'column', 'grid'] as const).find(k => k === l.kind) : null
-    clip.layout = kind && isObj(l) ? { kind, fitCell: Array.isArray(l.fitCell) && l.fitCell.length === 2 && l.fitCell.every(v => typeof v === 'number' && Number.isFinite(v) && v > 0) ? [l.fitCell[0], l.fitCell[1]] : null } : null
+    const kind = isObj(l) ? (['row', 'column', 'grid', 'circle', 'arc', 'spiral', 'stack'] as const).find(k => k === l.kind) : null
+    clip.layout = kind && isObj(l) ? {
+      kind, orient: l.orient === 'tangent' || l.orient === 'radial' ? l.orient : 'none',
+      fitCell: Array.isArray(l.fitCell) && l.fitCell.length === 2 && l.fitCell.every(v => typeof v === 'number' && Number.isFinite(v) && v > 0) ? [l.fitCell[0], l.fitCell[1]] : null,
+    } : null
   }
   if (clip.kind === 'text') {
     clip.words = reviveWords(raw.words)

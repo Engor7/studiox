@@ -152,9 +152,16 @@ function GroupCard({ clip }: { clip: GroupClip }) {
         <Select data-layout-kind="" aria-label="Раскладка" value={clip.layout?.kind ?? ''} disabled={locked}
           onChange={e => void setLayout(clip.id, (e.target.value || null) as LayoutKind | null)} className="w-[160px]">
           <option value="">Нет</option><option value="row">Ряд</option><option value="column">Колонка</option><option value="grid">Сетка</option>
+          <option value="circle">Круг</option><option value="arc">Дуга</option><option value="spiral">Спираль</option><option value="stack">Стопка</option>
         </Select>
       </FieldRow>
       {clip.layout && <>
+        {['circle', 'arc', 'spiral'].includes(clip.layout.kind) && <FieldRow label="Поворот элементов">
+          <Select data-layout-orient="" aria-label="Поворот элементов" value={clip.layout.orient} disabled={locked} className="w-[160px]"
+            onChange={e => patchSelectedClips(clip.id, c => c.kind === 'group' && c.layout ? { layout: { ...c.layout, orient: e.target.value as NonNullable<GroupClip['layout']>['orient'] } } : {})}>
+            <option value="none">Не поворачивать</option><option value="tangent">По касательной</option><option value="radial">От центра</option>
+          </Select>
+        </FieldRow>}
         {layoutDefs(clip).map(d => <PropLine key={d.path} clipId={clip.id} path={d.path} variant="inspector" />)}
         <div className="flex gap-2 pt-1">
           <Button data-layout-fit="" disabled={locked} className="flex-1 !py-1.5 !text-[11.5px]" onClick={() => void fitToCell(clip.id)}>Один размер</Button>
