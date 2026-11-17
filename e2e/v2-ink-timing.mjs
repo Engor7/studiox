@@ -1,9 +1,10 @@
-// «Гуашь» и «Чернила»: время в секундах, точные границы, ручные ключи, пигмент, инспектор и экспорт.
+// Два вида «Гуаши»: время в секундах, точные границы, ручные ключи, пигмент, инспектор и экспорт пятна.
 import { ok, section, smoke } from './smoke.mjs'
 
 await smoke(async h => {
-  for (const type of ['ink', 'inkWash']) {
-    section(`${type}: длительность, появление с начала и уход у конца`)
+  for (const label of ['Обычный', 'Чернила']) {
+    const type = 'ink'
+    section(`${label}: длительность, появление с начала и уход у конца`)
     await h.reset([720, 480], 30)
     const lower = await h.shape([1, 0, 0, 1], [720, 480])
     await h.patch(lower, { duration: 6 })
@@ -16,8 +17,8 @@ await smoke(async h => {
       window.__keys.writeProp(id, 'scale', [scale, scale, 1])
     }, id)
     await h.snap('base', 30)
-    const fx = await h.fx(id, type, { dir: 1, duration: 0.4, swirl: 0 })
     const def = await h.fxDef(type)
+    const fx = await h.fx(id, type, { ...def.presets.find(p => p.label === label).values, dir: 1, duration: 0.4, swirl: 0 })
     ok(def.category === 'Переход' && def.params.some(p => p.key === 'duration' && p.def === 0.5), `${def.name}: время по умолчанию 0,5 с, независимо от длины слоя`)
     await h.snap('in-zero', 30)
     await h.same('lower', 'in-zero', 'первый кадр появления — точная пустота')
@@ -66,18 +67,18 @@ await smoke(async h => {
     ok((await h.clip(id)).props[path].v === 0.4, 'одна отмена возвращает прежние 0,4 с')
     await h.ev(() => window.__playback.seek(36 / 30))
     await h.page.locator(`[data-effect="${fx}"]`).scrollIntoViewIfNeeded()
-    if (type === 'inkWash') await h.shot('v2-ink-timing-panel')
-    await h.png(type === 'ink' ? 'v2-ink-timing-gouache' : 'v2-ink-timing-ink', 36)
+    if (label === 'Чернила') await h.shot('v2-ink-timing-panel')
+    await h.png(label === 'Обычный' ? 'v2-ink-timing-gouache' : 'v2-ink-timing-ink', 36)
     const different = []
     for (const [i, preset] of def.presets.entries()) {
       await h.fxSet(id, type, fx, Object.fromEntries(def.params.filter(q => def.presets.some(s => q.key in s.values)).map(q => [q.key, preset.values[q.key] ?? q.def])))
       await h.snap(`preset${i}`, 36)
       if (i) different.push((await h.diff(`preset${i - 1}`, `preset${i}`)).count > 0)
     }
-    ok(def.presets.length === 5 && different.every(Boolean), 'пять готовых видов рисуются и отличаются от соседнего')
+    ok(def.presets.length === 13 && different.every(Boolean), 'тринадцать готовых видов рисуются и отличаются от соседнего')
 
-    if (type === 'inkWash') {
-      section('Чернила: короткий слой, повтор и экспорт')
+    if (label === 'Чернила') {
+      section('Сухая кисть: короткий слой, повтор и экспорт')
       await h.patch(id, { start: 0, duration: 0.6 })
       await h.patch(lower, { duration: 0.6 })
       await h.fxSet(id, type, fx, { duration: 0.1 })
@@ -107,17 +108,17 @@ await smoke(async h => {
         }
         return { count: captured.size, changed }
       })
-      ok(exported.count === 4 && exported.changed === 0, `чернильное появление 0,1 с в экспорте равно превью до байта: ${JSON.stringify(exported)}`)
+      ok(exported.count === 4 && exported.changed === 0, `растущее пятно 0,1 с в экспорте равно превью до байта: ${JSON.stringify(exported)}`)
     }
-    await h.reloadKeeps(type === 'ink' ? 36 : 1)
+    await h.reloadKeeps(label === 'Обычный' ? 36 : 1)
   }
 
   section('Цвет и прозрачность чернильного пигмента')
   await h.reset([128, 128])
   const id = await h.shape([1, 1, 1, 1], [128, 128])
-  const fx = await h.fx(id, 'inkWash', { auto: 0, p: 0.5, swirl: 0, flow: 0, drift: 0, blur: 0, ring: 0, density: 0 })
+  const fx = await h.fx(id, 'ink', { auto: 0, p: 0.5, swirl: 0, flow: 0, drift: 0, blur: 0, ring: 0, density: 0 })
   await h.snap('plain')
-  await h.fxSet(id, 'inkWash', fx, { density: 1, pigment: [0, 0, 1, 1] })
+  await h.fxSet(id, 'ink', fx, { density: 1, pigment: [0, 0, 1, 1] })
   await h.snap('blue')
   const pigment = await h.ev(() => {
     const a = window.__snaps.plain.data, b = window.__snaps.blue.data
@@ -130,7 +131,7 @@ await smoke(async h => {
     return { count, max }
   })
   ok(pigment.count > 10 && pigment.max <= 1, `полная плотность даёт чистый синий и сохраняет альфу: ${JSON.stringify(pigment)}, допуск один уровень округления`)
-  await h.fxSet(id, 'inkWash', fx, { pigment: [0, 0, 1, 0] })
+  await h.fxSet(id, 'ink', fx, { pigment: [0, 0, 1, 0] })
   await h.snap('transparent')
   await h.same('plain', 'transparent', 'прозрачный пигмент равен нулевой плотности до байта')
 })

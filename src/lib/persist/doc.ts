@@ -10,6 +10,7 @@ import { allMasks, defsOfKind, defValue, effectDefs, maskDefs, paintDefs, type P
 import { isPainted, revivePaint } from '../paint'
 import { BLEND_MODES, DEFAULT_MATTE, type Asset, type AssetMeta, type Clip, type Ease, type Effect, type LayerMask, type LineClip, type Project, type Prop, type Subject, type Value } from '../types'
 import { effectDef } from '../../render/effects'
+import { INK_WASH_VALUES } from '../../render/effects/ink'
 import { LABEL_W_MAX, LABEL_W_MIN, type GraphMode, type MarkRange, type RowView } from '../../store/editor'
 import type { SubjectWork } from '../engine'
 import type { SpaceView } from '../space'
@@ -300,6 +301,16 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   if (!BLEND_MODES.some((m) => m.id === clip.blend)) clip.blend = 'normal'
   if (!clip.track) clip.track = newId('k')
   const props: Record<string, unknown> = isObj(raw.props) ? { ...raw.props } : {}
+  // «Чернила» объединены с «Гуашью»: переносим целые свойства, чтобы сохранить ключи, поведение и прежний вид.
+  for (const e of clip.effects) if (e.type === 'inkWash') {
+    const before = `fx:inkWash:${e.id}.`, after = `fx:ink:${e.id}.`
+    for (const path of Object.keys(props)) if (path.startsWith(before)) {
+      props[after + path.slice(before.length)] = props[path]
+      delete props[path]
+    }
+    for (const [key, v] of Object.entries(INK_WASH_VALUES)) props[after + key] ??= { v, keys: [] }
+    e.type = 'ink'
+  }
   for (const e of clip.effects) if (e.type === 'ascii' && (e.data as { particleVersion: number }).particleVersion < 2) {
     migrateParticles(props,e.id)
     e.data = { ...(e.data as object), particleVersion: 2 }

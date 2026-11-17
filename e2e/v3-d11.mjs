@@ -1,4 +1,4 @@
-// D11: мягкое растворение фото в воде, течение, точные края перехода, пять видов и сохранение.
+// D11: мягкое растворение фото в воде, течение, точные края перехода, готовые виды и сохранение.
 import { ok, section, smoke } from './smoke.mjs'
 
 await smoke(async (h) => {
@@ -63,6 +63,6 @@ await smoke(async (h) => {
     await h.snap(`preset${i}`, 15)
     if (i) different.push((await h.diff(`preset${i - 1}`, `preset${i}`)).count > 0)
   }
-  ok(def.presets.length === 5 && different.every(Boolean), 'все пять видов рисуются и отличаются от соседнего')
+  ok(def.presets.length === 13 && different.every(Boolean), 'все тринадцать видов рисуются и отличаются от соседнего')
   await h.reloadKeeps(15)
 })

@@ -78,6 +78,7 @@ const SUITE = [
   'v2-glitter',
   'v2-burn-timing',
   'v2-ink-timing',
+  'v2-ink-patterns',
 ]
 
 const args = process.argv.slice(2)
