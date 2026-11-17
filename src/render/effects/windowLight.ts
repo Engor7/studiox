@@ -1,12 +1,14 @@
 /// «Свет из окна»: на слой ложится свет сквозь окно, арку, жалюзи, листву, ветки, пальму или блики воды; остальное в мягкой тени.
 /// Маска света рисуется отдельной картинкой в координатах окна (центр, поворот, скос лучей), размывается двумя радиусами — дальше от окна мягче —
 /// и только потом кладётся: тень умножением на холодный цвет, свет экраном тёплого. Широкое размытие той же маски — отражённый свет комнаты у пятен.
-import { foldPhase } from './bgCommon'
 import { HASH_GLSL, hash01, pcg } from './noiseGlsl'
-import type { EffectDef, FxValues } from './types'
+import type { Color } from '../../lib/types'
+import type { EffectDef, FxUniform, FxValues } from './types'
 
 /** Период шума движения в ячейках: фаза ветра и облаков сворачивается по нему, float шейдера не теряет точность. */
 const PERIOD = 32
+/** Половина стороны квадрата с деревом в координатах окна. */
+const TREE = 2.4
 /** Период петли бликов воды в оборотах фазы: скорости точек — целые кратные, петля без шва. */
 const WATER_LOOP = 6
 
@@ -55,6 +57,8 @@ uniform vec2 uHalf;
 uniform float uCols, uRows, uBar, uSlats, uOpen, uAa;
 uniform float uDensity, uLeaf, uStretch, uWind, uFlutter, uShimmer;
 uniform float uGust, uFlick, uShim, uTurn;
+uniform sampler2D uTree;
+const float TREE = ${TREE.toFixed(2)};
 
 float fill(float d) { return smoothstep(-uAa, uAa, d); }
 // Линия полуширины hw на расстоянии d: тоньше пикселя — бледнее, без ряби.
@@ -153,68 +157,49 @@ float canopy(vec2 u) {
   return smoothstep(th - 0.05, th + 0.05, n);
 }
 
-// Лист-эллипс длиной len от точки крепления o в направлении dir.
-float leafAt(vec2 u, vec2 o, vec2 dir, float len) {
-  vec2 v = u - o;
-  vec2 e = vec2(dot(v, dir) - len, dot(v, vec2(-dir.y, dir.x)));
-  float wd = len * 0.42;
-  float r = length(e / vec2(len, wd));
-  return 1.0 - smoothstep(1.0 - uAa / wd, 1.0 + uAa / wd, r);
+// Ветки: дерево за окном нарисовано заранее (drawTree) в квадрат координат окна, ствол входит сверху — со стороны окна.
+// Ветер гнёт его тем сильнее, чем дальше от ствола; трепет мелко дрожит концами веток и листьями.
+float branches(vec2 w) {
+  float bend = clamp((TREE - w.y) / (2.0 * TREE), 0.0, 1.0);
+  vec2 sway = vec2(vnoiseP(w * 0.5 + vec2(uGust * 1.2, 0.0), 75u, P), vnoiseP(w * 0.5 + vec2(uGust * 1.2, 6.0), 76u, P)) - 0.5;
+  vec2 tremble = vec2(vnoiseP(w * 6.0 + vec2(uFlick, 0.0), 77u, P), vnoiseP(w * 6.0 + vec2(uFlick, 3.0), 78u, P)) - 0.5;
+  vec2 q = w + (sway * uWind * 0.14 + tremble * uFlutter * clamp(uWind * 2.0, 0.0, 1.0) * 0.02) * bend;
+  vec2 st = vec2(q.x + TREE, TREE - q.y) / (2.0 * TREE);
+  float inside = float(all(greaterThanEqual(st, vec2(0.0))) && all(lessThanEqual(st, vec2(1.0))));
+  return 1.0 - texture(uTree, clamp(st, 0.0, 1.0)).r * 0.92 * inside;
 }
 
-// Ветки: пять изогнутых веток из-за края, сужаются к концу, от них прутики под ±40°; густые — с листьями на прутиках.
-float branches(vec2 u) {
-  float shade = 0.0;
-  float leafy = smoothstep(0.45, 0.9, uDensity);
-  for (int i = 0; i < 5; i++) {
-    vec4 r = rnd4(i, 71u), s = rnd4(i, 72u);
-    float a0 = mix(-1.6, 1.6, (float(i) + 0.2 + 0.6 * r.x) / 5.0);
-    float b = (r.y - 0.5) * 0.8;
-    float c = mix(1.3, 3.0, r.z);
-    float ph = r.w * 6.2831853;
-    float x0 = -2.8 + s.x * 0.5, x1 = mix(0.3, 2.6, s.y);
-    float span = x1 - x0;
-    float sway = uWind * 0.1 * (vnoiseP(vec2(uGust * 1.5, float(i) * 7.3), 73u, P) - 0.5) * 2.0;
-    float t = clamp((u.x - x0) / span, 0.0, 1.0);
-    float y = a0 + b * u.x + 0.15 * sin(u.x * c + ph) + sway * t * t;
-    float dy = b + 0.15 * c * cos(u.x * c + ph) + sway * 2.0 * t / span;
-    float d = abs(u.y - y) / sqrt(1.0 + dy * dy);
-    float inside = smoothstep(x0 - 0.01, x0 + 0.02, u.x) * (1.0 - smoothstep(x1 - 0.1, x1, u.x));
-    shade = max(shade, band(d, 0.024 * uLeaf * mix(1.6, 0.45, t)) * inside);
-    float sp = 0.16 * uLeaf;
-    int j0 = int(floor((u.x - x0) / sp));
-    for (int k = -1; k <= 1; k++) {
-      int j = j0 + k;
-      vec4 q = rnd4(j * 7 + i * 131, 74u);
-      float xj = x0 + (float(j) + 0.5 + (q.x - 0.5) * 0.5) * sp;
-      if (xj < x0 + 0.15 || xj > x1 - 0.05) continue;
-      float tj = (xj - x0) / span;
-      float yj = a0 + b * xj + 0.15 * sin(xj * c + ph) + sway * tj * tj;
-      float sj = b + 0.15 * c * cos(xj * c + ph) + sway * 2.0 * tj / span;
-      float side = q.y < 0.5 ? -1.0 : 1.0;
-      float ang = atan(sj) + side * 0.7;
-      vec2 dir = vec2(cos(ang), sin(ang)), nrm = vec2(-dir.y, dir.x);
-      float len = mix(0.2, 0.55, q.z) * uLeaf * (1.0 - 0.45 * tj);
-      vec2 v = u - vec2(xj, yj);
-      float along = dot(v, dir);
-      // Прутик чуть загибается к свету и сужается к концу
-      float bend = side * 0.3 * along * along / len;
-      float across = dot(v, nrm) - bend;
-      float wj = 0.024 * uLeaf * mix(1.6, 0.45, tj) * 0.75;
-      float tw = wj * (1.0 - 0.8 * clamp(along / len, 0.0, 1.0));
-      shade = max(shade, band(abs(across), tw) * step(0.0, along) * (1.0 - smoothstep(len - 0.02, len, along)));
-      if (leafy > 0.0) {
-        vec2 tip = vec2(xj, yj) + dir * len + nrm * side * 0.3 * len;
-        float la = ang + side * 0.25;
-        float l1 = leafAt(u, tip, vec2(cos(la), sin(la)), 0.07 * uLeaf);
-        float lb = ang - side * 0.9;
-        vec2 mid = vec2(xj, yj) + dir * len * 0.55 + nrm * side * 0.3 * len * 0.3;
-        float l2 = leafAt(u, mid, vec2(cos(lb), sin(lb)), 0.055 * uLeaf);
-        shade = max(shade, max(l1, l2 * step(0.4, q.w)) * leafy);
-      }
-    }
-  }
-  return 1.0 - shade;
+// Полосы: широкие мягкие полосы света вдоль лучей, у окна их рвёт листва; дальше от окна свет горячее, по бокам — тень.
+float stripes(vec2 u, vec2 w) {
+  float n = vnoise(vec2(w.x * 3.4 / uLeaf, 0.5), 41u) * 0.6 + vnoise(vec2(w.x * 8.0 / uLeaf, 1.5), 42u) * 0.25 + vnoise(w * 1.6, 43u) * 0.25;
+  float th = mix(0.36, 0.6, uDensity);
+  float band = smoothstep(th - 0.07, th + 0.07, n);
+  float side = 1.0 - smoothstep(0.7, 1.5, abs(u.x));
+  float leafy = canopy(w) * smoothstep(-0.3, 1.2, u.y);
+  float hot = 0.75 + 0.45 * exp(-dot(u - vec2(0.0, -0.5), u - vec2(0.0, -0.5)) * 0.9);
+  return band * side * (1.0 - 0.8 * leafy) * hot;
+}
+
+// Тюль: светлый проём окна, сквозь ткань — мягкие вертикальные складки; ветер колышет их волной снизу.
+float tulle(vec2 u, vec2 w) {
+  vec2 hs = uHalf;
+  float d = min(hs.x - abs(u.x), hs.y - abs(u.y));
+  float lift = (hs.y - u.y) / (2.0 * hs.y);
+  float wave = uWind * 0.12 * (vnoiseP(vec2(u.y * 1.5 + uGust, 2.0), 44u, P) - 0.5) * lift;
+  float x = (u.x + wave) / (2.0 * hs.x) * 5.0 + (vnoise(vec2(u.x * 2.5, 0.7), 45u) - 0.5) * 1.4;
+  float fold = 0.5 + 0.5 * cos(x * 6.2831853);
+  float sheer = mix(0.7, 0.15, uDensity);
+  return fill(d) * mix(sheer, 1.0, fold * fold) * (1.0 - 0.15 * vnoise(u * 9.0, 46u));
+}
+
+// Решётка: окно с косым переплётом ромбами.
+float lattice(vec2 u) {
+  vec2 hs = uHalf;
+  float d = min(hs.x - abs(u.x), hs.y - abs(u.y));
+  float cw = 2.0 * hs.x / uCols * 0.7071;
+  vec2 t = vec2(u.x + u.y, u.x - u.y) * 0.7071 / cw;
+  vec2 f = (0.5 - abs(fract(t) - 0.5)) * cw;
+  return fill(min(d, min(f.x, f.y) - uBar * 0.5));
 }
 
 // Пальма: веер из семи листьев от корня за окном. Каждый лист — дуга-черешок с перьями, перья смотрят к концу листа.
@@ -290,7 +275,10 @@ void main() {
     else if (uPattern == 4) L = branches(w);
     else if (uPattern == 5) L = palm(w);
     else if (uPattern == 6) L = water(w);
-    else L = panes(u, false) * (1.0 - 0.8 * canopy(w));
+    else if (uPattern == 7) L = panes(u, false) * (1.0 - 0.8 * canopy(w));
+    else if (uPattern == 8) L = stripes(u, w);
+    else if (uPattern == 9) L = tulle(u, w);
+    else L = lattice(u) * (1.0 - 0.8 * canopy(w) * smoothstep(0.75, 1.0, uDensity));
     L *= 1.0 - uShimmer * 0.35 * vnoiseP(w * 3.0 + vec2(uShim, 0.0), 95u, P);
   }
   o = vec4(L, L, L, 1.0);
@@ -301,6 +289,11 @@ ${COMMON}
 uniform sampler2D uInput, uNear, uFar, uSpill;
 uniform vec4 uLightColor, uShadowColor;
 uniform float uAmount, uLight, uShadow, uClouds, uCloudAll, uCloudShift, uCloudSize, uGrowSpan;
+uniform vec2 uPrism, uCast, uToWindow, uEdge;
+uniform sampler2D uObj, uObjSoft, uObjEdge;
+uniform int uObjOn;
+uniform float uObjLight, uObjShadow, uObjVolume;
+float lightAt(vec2 uv, float k) { return mix(texture(uNear, uv).r, texture(uFar, uv).r, k); }
 void main() {
   vec4 base = texture(uInput, vUv);
   if (base.a <= 0.0) { o = base; return; }
@@ -309,14 +302,41 @@ void main() {
   vec2 u = windowUv(p);
   // Дальше от верхнего края окна вдоль лучей — мягче
   float k = clamp(0.5 - u.y * uGrowSpan, 0.0, 1.0);
-  float L = mix(texture(uNear, vUv).r, texture(uFar, vUv).r, k) * uCloudAll;
+  // Радуга по краю: свет каждого цвета чуть сдвинут поперёк лучей, как после призмы в стекле
+  vec3 L = vec3(lightAt(vUv + uPrism, k), lightAt(vUv, k), lightAt(vUv - uPrism, k)) * uCloudAll;
   vec2 c = p / uCloudSize + vec2(uCloudShift, 0.0);
   float cloud = vnoiseP(c, 61u, P) * 0.65 + vnoiseP(c * 2.0 + vec2(0.0, 5.0), 62u, P * 2) * 0.35;
   L *= 1.0 - uClouds * 0.4 * cloud;
+  float amount = uAmount, obj = 0.0, blocked = 0.0, facing = 0.0;
+  if (uObjOn == 1) {
+    // Объект загораживает свет: на фон от него ложится тень в сторону от окна, у самого объекта гуще
+    obj = texture(uObj, vUv).a;
+    for (int i = 1; i <= 8; i++) {
+      float t = float(i) / 8.0;
+      blocked = max(blocked, texture(uObjSoft, vUv + uCast * t).a * (1.0 - 0.45 * t));
+    }
+    blocked *= 1.0 - obj;
+    L *= 1.0 - uObjShadow * blocked;
+    // Объём: склон размытого силуэта — наружная нормаль; край к окну светлее, обратный темнее
+    vec2 grad = vec2(texture(uObjEdge, vUv + vec2(uEdge.x, 0.0)).a - texture(uObjEdge, vUv - vec2(uEdge.x, 0.0)).a,
+                     texture(uObjEdge, vUv + vec2(0.0, uEdge.y)).a - texture(uObjEdge, vUv - vec2(0.0, uEdge.y)).a);
+    facing = clamp(-dot(grad, uToWindow) * 1.5, -1.0, 1.0) * obj;
+    amount *= mix(1.0, uObjLight, obj);
+  }
   // Отражённый свет комнаты: тень рядом с пятнами чуть светлее
-  float lit = L + (1.0 - L) * texture(uSpill, vUv).r * 0.3;
-  rgb *= mix(vec3(1.0), uShadowColor.rgb, uShadow * (1.0 - lit) * uAmount);
-  rgb += (1.0 - rgb) * uLightColor.rgb * L * uLight * uAmount;
+  vec3 lit = min(L + (1.0 - L) * texture(uSpill, vUv).r * 0.3, 1.0);
+  rgb *= mix(vec3(1.0), uShadowColor.rgb, uShadow * (1.0 - lit) * amount);
+  // Свет как экспозиция: цветная стена в свете ярче своим же цветом, а не белёсой; немного экрана — чтобы и тёмная стена посветлела
+  vec3 g = uLightColor.rgb * L * uLight * amount;
+  rgb = 1.0 - pow(max(1.0 - rgb, 0.0), 1.0 + 2.0 * g);
+  rgb = min(rgb + (1.0 - rgb) * g * 0.25, 1.0);
+  if (uObjOn == 1) {
+    // Мягкая тень у основания видна и там, куда свет окна не попадает
+    rgb *= 1.0 - blocked * uObjShadow * 0.22 * uAmount;
+    vec3 rim = uLightColor.rgb * max(facing, 0.0) * uObjVolume * (0.35 + 0.65 * L.g) * uAmount;
+    rgb = min(rgb + (1.0 - rgb) * rim * 0.8, 1.0);
+    rgb *= mix(vec3(1.0), uShadowColor.rgb, max(-facing, 0.0) * uObjVolume * 0.5 * uAmount);
+  }
   o = vec4(rgb * base.a, base.a);
 }`
 
@@ -327,14 +347,82 @@ function noise1(x: number, seed: number, salt: number) {
   return r(i) + (r(i + 1) - r(i)) * w
 }
 
-const PATTERNS = ['Окно', 'Арка', 'Жалюзи', 'Листва', 'Ветки', 'Пальма', 'Блики воды', 'Окно и листва']
+/** Случайные 0..1 подряд из PCG: дерево одинаково при каждом построении. */
+function stream(seed: number, salt: number) {
+  let n = 0
+  return () => hash01(pcg(n++, seed, salt)[0])
+}
+
+/**
+ * Дерево за окном: ствол входит сверху квадрата координат окна (−TREE..TREE), ветвится до тонких прутьев, на концах — листья
+ * по густоте. Белое на чёрном, рисуется один раз на зерно, густоту и размер листьев.
+ */
+function drawTree(seed: number, density: number, leafSize: number) {
+  const N = 2048, k = N / (2 * TREE)
+  const canvas = new OffscreenCanvas(N, N), g = canvas.getContext('2d')!
+  g.fillStyle = '#000'
+  g.fillRect(0, 0, N, N)
+  g.fillStyle = g.strokeStyle = '#fff'
+  g.lineCap = g.lineJoin = 'round'
+  const rand = stream(seed, 0x7a3)
+  const at = (x: number, y: number): [number, number] => [(x + TREE) * k, (TREE - y) * k]
+  const leaf = (x: number, y: number, a: number, len: number) => {
+    g.save()
+    g.translate(...at(x, y))
+    g.rotate(-a)
+    g.beginPath()
+    g.moveTo(0, 0)
+    g.quadraticCurveTo(len * k * 0.5, len * k * 0.32, len * k, 0)
+    g.quadraticCurveTo(len * k * 0.5, -len * k * 0.32, 0, 0)
+    g.fill()
+    g.restore()
+  }
+  const grow = (x: number, y: number, a: number, len: number, width: number, depth: number) => {
+    const steps = 7
+    for (let s = 0; s < steps; s++) {
+      // Ветка петляет и чуть клонится вниз под своим весом
+      a += (rand() - 0.5) * 0.45 - Math.cos(a) * 0.04 * (4 - depth)
+      const nx = x + Math.cos(a) * len / steps, ny = y + Math.sin(a) * len / steps
+      const w = width * (1 - 0.6 * (s + 1) / steps)
+      g.lineWidth = Math.max(w * k * 1.6, 1.5)
+      g.beginPath()
+      g.moveTo(...at(x, y))
+      g.lineTo(...at(nx, ny))
+      g.stroke()
+      if (depth > 0 && s > 0 && rand() < 0.45) {
+        const side = rand() < 0.5 ? -1 : 1
+        grow(nx, ny, a + side * (0.35 + rand() * 0.6), len * (0.45 + rand() * 0.3), w * 0.75, depth - 1)
+      }
+      if (depth <= 1) for (let j = 0; j < 3; j++) {
+        if (rand() > density * 1.3 - 0.15) continue
+        const side = rand() < 0.5 ? -1 : 1
+        leaf(nx + (rand() - 0.5) * 0.04, ny + (rand() - 0.5) * 0.04, a + side * (0.5 + rand() * 0.8), (0.07 + rand() * 0.06) * leafSize)
+      }
+      x = nx
+      y = ny
+    }
+  }
+  const limbs = 2 + Math.floor(rand() * 2)
+  for (let i = 0; i < limbs; i++) {
+    const x = -0.9 + (i + 0.2 + rand() * 0.6) * (1.8 / limbs)
+    grow(x, TREE + 0.1, -Math.PI / 2 + (rand() - 0.5) * 0.9, 2.4 + rand() * 1.2, 0.08 - i * 0.012, 4)
+  }
+  return canvas
+}
+
+const PATTERNS = ['Окно', 'Арка', 'Жалюзи', 'Листва', 'Ветки', 'Пальма', 'Блики воды', 'Окно и листва', 'Полосы', 'Тюль', 'Решётка']
 const pattern = (v: FxValues) => Math.round(v.pattern)
-const framed = (v: FxValues) => [0, 1, 7].includes(pattern(v))
+const is = (...list: number[]) => (v: FxValues) => list.includes(pattern(v))
 const nature = (v: FxValues) => pattern(v) >= 3
+const still = (v: FxValues) => v.still >= 0.5
 const shape = { group: 'Форма', closed: true }
 const motion = { group: 'Движение', closed: true }
 const wind = { group: 'Ветер', closed: true, when: nature }
-const leaves = { pattern: 3, soft: 22 }
+const leaves = { pattern: 3, soft: 22, size: 0.45 }
+const sunny: Record<string, number | Color> = { ...leaves, soft: 44, stretch: 3, angle: 58, skew: 0, light: 0.5, shadow: 0.45, shadowColor: [0.5, 0.52, 0.6, 1] }
+const objects = { group: 'Объекты', closed: true }
+const separate = { ...objects, when: (v: FxValues) => Math.round(v.objects) === 1 }
+const stripes: Record<string, number | Color> = { pattern: 8, soft: 60, size: 0.6, light: 0.55, shadow: 0.6, shadowColor: [0.3, 0.28, 0.42, 1], lightColor: [1, 0.94, 0.86, 1] }
 
 export const windowLight: EffectDef = {
   type: 'windowLight',
@@ -343,26 +431,34 @@ export const windowLight: EffectDef = {
   params: [
     { key: 'amount', label: 'Сила', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1 },
     { key: 'pattern', label: 'Что даёт тень', type: 'select', def: 0, options: PATTERNS.map((label, value) => ({ value, label })) },
-    { key: 'cx', label: 'Центр X', type: 'percent', min: -1, max: 2, step: 0.005, digits: 0, def: 0.5 },
-    { key: 'cy', label: 'Центр Y', type: 'percent', min: -1, max: 2, step: 0.005, digits: 0, def: 0.45 },
-    { key: 'size', label: 'Размер', type: 'percent', min: 0.05, max: 1, step: 0.005, digits: 0, def: 0.45 },
-    { key: 'angle', label: 'Поворот', type: 'angle', step: 1, digits: 0, def: -25 },
-    { key: 'skew', label: 'Наклон лучей', type: 'percent', min: -1, max: 1, step: 0.005, digits: 0, def: 0.35 },
+    { key: 'still', label: 'Замереть', type: 'toggle', def: 0 },
+    { key: 'cx', label: 'Центр X', type: 'percent', min: -1, max: 2, step: 0.005, digits: 0, def: 0.46 },
+    { key: 'cy', label: 'Центр Y', type: 'percent', min: -1, max: 2, step: 0.005, digits: 0, def: 0.55 },
+    { key: 'size', label: 'Размер', type: 'percent', min: 0.05, max: 1, step: 0.005, digits: 0, def: 0.55 },
+    { key: 'angle', label: 'Поворот', type: 'angle', step: 1, digits: 0, def: 50 },
+    { key: 'skew', label: 'Наклон лучей', type: 'percent', min: -1, max: 1, step: 0.005, digits: 0, def: 0.3 },
     { key: 'soft', label: 'Мягкость', type: 'number', min: 0, max: 300, step: 1, digits: 0, def: 28 },
-    { key: 'light', label: 'Свет', type: 'percent', min: 0, max: 1.5, step: 0.005, digits: 0, def: 0.35 },
+    { key: 'light', label: 'Свет', type: 'percent', min: 0, max: 1.5, step: 0.005, digits: 0, def: 0.4 },
     { key: 'lightColor', label: 'Цвет света', type: 'color', def: [1, 0.93, 0.8, 1] },
     { key: 'shadow', label: 'Тень', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.45 },
     { key: 'shadowColor', label: 'Цвет тени', type: 'color', def: [0.38, 0.43, 0.6, 1] },
+    { key: 'prism', label: 'Радуга по краю', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0 },
     { key: 'softGrow', label: 'Мягче вдаль', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.5, ...shape },
-    { key: 'aspect', label: 'Пропорции окна', type: 'percent', min: -1, max: 1, step: 0.005, digits: 0, def: 0.3, ...shape, when: framed },
-    { key: 'cols', label: 'Стёкол в ряд', type: 'number', min: 1, max: 6, step: 1, digits: 0, def: 2, ...shape, when: framed },
-    { key: 'rows', label: 'Рядов стёкол', type: 'number', min: 1, max: 8, step: 1, digits: 0, def: 3, ...shape, when: framed },
-    { key: 'bar', label: 'Толщина переплёта', type: 'percent', min: 0, max: 0.3, step: 0.005, digits: 1, def: 0.06, ...shape, when: framed },
-    { key: 'slats', label: 'Ламелей', type: 'number', min: 3, max: 60, step: 1, digits: 0, def: 14, ...shape, when: (v) => pattern(v) === 2 },
-    { key: 'open', label: 'Раскрытие', type: 'percent', min: 0.05, max: 0.95, step: 0.005, digits: 0, def: 0.55, ...shape, when: (v) => pattern(v) === 2 },
+    { key: 'aspect', label: 'Пропорции окна', type: 'percent', min: -1, max: 1, step: 0.005, digits: 0, def: 0.45, ...shape, when: is(0, 1, 2, 7, 9, 10) },
+    { key: 'cols', label: 'Стёкол в ряд', type: 'number', min: 1, max: 6, step: 1, digits: 0, def: 2, ...shape, when: is(0, 1, 7, 10) },
+    { key: 'rows', label: 'Рядов стёкол', type: 'number', min: 1, max: 8, step: 1, digits: 0, def: 3, ...shape, when: is(0, 1, 7) },
+    { key: 'bar', label: 'Толщина переплёта', type: 'percent', min: 0, max: 0.3, step: 0.005, digits: 1, def: 0.06, ...shape, when: is(0, 1, 7, 10) },
+    { key: 'slats', label: 'Ламелей', type: 'number', min: 3, max: 60, step: 1, digits: 0, def: 14, ...shape, when: is(2) },
+    { key: 'open', label: 'Раскрытие', type: 'percent', min: 0.05, max: 0.95, step: 0.005, digits: 0, def: 0.55, ...shape, when: is(2) },
     { key: 'density', label: 'Густота', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.5, ...shape, when: nature },
-    { key: 'leaf', label: 'Размер листьев', type: 'percent', min: 0.1, max: 3, step: 0.005, digits: 0, def: 1, ...shape, when: (v) => [3, 4, 5, 7].includes(pattern(v)) },
+    { key: 'leaf', label: 'Размер листьев', type: 'percent', min: 0.1, max: 3, step: 0.005, digits: 0, def: 1, ...shape, when: is(3, 4, 5, 7, 8, 10) },
     { key: 'stretch', label: 'Вытянуть по лучу', type: 'percent', min: 1, max: 5, step: 0.005, digits: 0, def: 2.2, ...shape, when: nature },
+    { key: 'objects', label: 'Объекты', type: 'select', def: 1, options: ['Как стена', 'Свет и тень от них'].map((label, value) => ({ value, label })), ...objects },
+    { key: 'objLight', label: 'Узор на объектах', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.5, ...separate },
+    { key: 'objShadow', label: 'Тень от объектов', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.8, ...separate },
+    { key: 'objLength', label: 'Длина тени', type: 'number', min: 0, max: 600, step: 1, digits: 0, def: 90, ...separate },
+    { key: 'objSoft', label: 'Мягкость тени', type: 'number', min: 0, max: 200, step: 1, digits: 0, def: 16, ...separate },
+    { key: 'objVolume', label: 'Объём', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.5, ...separate },
     { key: 'sway', label: 'Покачивание', type: 'number', min: 0, max: 60, step: 0.5, digits: 1, def: 6, ...motion },
     { key: 'swayRate', label: 'Частота покачивания', type: 'number', min: 0, max: 3, step: 0.01, digits: 2, unit: '/с', def: 0.15, rate: true, ...motion },
     { key: 'clouds', label: 'Облака', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.25, ...motion },
@@ -377,20 +473,28 @@ export const windowLight: EffectDef = {
   presets: [
     { label: 'Окно утром', values: {} },
     { label: 'Арка', values: { pattern: 1, rows: 2 } },
-    { label: 'Жалюзи', values: { pattern: 2, angle: -10, soft: 12 } },
+    { label: 'Жалюзи', values: { pattern: 2, soft: 12 } },
     { label: 'Сквозь шторы', values: { soft: 120, softGrow: 1, light: 0.25 } },
     { label: 'Закат', values: { lightColor: [1, 0.6, 0.3, 1], light: 0.6, shadowColor: [0.3, 0.2, 0.45, 1], shadow: 0.7, skew: 0.7 } },
     { label: 'Лунный свет', values: { lightColor: [0.7, 0.8, 1, 1], light: 0.25, shadowColor: [0.1, 0.12, 0.25, 1], shadow: 0.8 } },
-    { label: 'Листва как в образце', values: { ...leaves, soft: 44, stretch: 3, angle: 58, skew: 0, light: 0.5, shadow: 0.45, shadowColor: [0.5, 0.52, 0.6, 1] } },
+    { label: 'Призма', values: { prism: 0.6, soft: 16, light: 0.6, shadow: 0.5 } },
+    { label: 'Солнечные зайчики', values: sunny },
+    { label: 'Радужные зайчики', values: { ...sunny, prism: 0.5, shimmer: 0.6, light: 0.7 } },
     { label: 'Густая крона', values: { ...leaves, density: 0.8, soft: 16 } },
-    { label: 'Ветки зимой', values: { pattern: 4, soft: 14, shadow: 0.4, wind: 0.2, stretch: 1.6 } },
-    { label: 'Пальма', values: { pattern: 5, soft: 10, softGrow: 0.3, angle: -15, stretch: 1.4, shadow: 0.55 } },
-    { label: 'У бассейна', values: { pattern: 6, lightColor: [0.8, 0.95, 1, 1], light: 0.5, shadow: 0.25, soft: 10 } },
     { label: 'Золотой час', values: { ...leaves, lightColor: [1, 0.7, 0.35, 1], light: 0.7, shadowColor: [0.35, 0.2, 0.3, 1], shadow: 0.6 } },
+    { label: 'Полосы', values: stripes },
+    { label: 'Яркое солнце', values: { ...stripes, light: 0.95, shadow: 0.75, prism: 0.25 } },
+    { label: 'Ветки зимой', values: { pattern: 4, density: 0.05, soft: 10, shadow: 0.45, wind: 0.25, stretch: 1.3 } },
+    { label: 'Ветки с листьями', values: { pattern: 4, density: 0.7, soft: 14, shadow: 0.5, stretch: 1.3 } },
+    { label: 'Пальма', values: { pattern: 5, soft: 10, softGrow: 0.3, stretch: 1.4, shadow: 0.55, angle: 10, size: 0.42 } },
     { label: 'Окно и листва', values: { pattern: 7, soft: 24, density: 0.3 } },
+    { label: 'Тюль', values: { pattern: 9, soft: 18, light: 0.5 } },
+    { label: 'Решётка', values: { pattern: 10, cols: 4, soft: 14 } },
+    { label: 'У бассейна', values: { pattern: 6, lightColor: [0.8, 0.95, 1, 1], light: 0.5, shadow: 0.25, soft: 10 } },
   ],
   neutral: (v) => v.amount <= 0,
-  animated: (v) => v.amount > 0 && ((v.sway > 0 && v.swayRate > 0) || (v.clouds > 0 && v.cloudRate > 0)
+  objects: (v) => v.amount > 0 && Math.round(v.objects) === 1,
+  animated: (v) => v.amount > 0 && !still(v) && ((v.sway > 0 && v.swayRate > 0) || (v.clouds > 0 && v.cloudRate > 0)
     || (nature(v) && v.windRate > 0 && (v.wind > 0 || v.shimmer > 0 || pattern(v) === 6))),
   render(ctx, input, v) {
     if (v.amount <= 0) return input
@@ -399,7 +503,10 @@ export const windowLight: EffectDef = {
     // Размер — доля половины диагонали, как круг ручки на холсте
     const scale = Math.max(1e-3, v.size) * Math.hypot(box[0], box[1]) / 2
     const seed = Math.floor(v.seed) >>> 0
-    const sway = v.swayRatePhase ?? 0
+    // «Замереть» останавливает всё движение на виде первого кадра
+    const phase = (key: string) => (still(v) ? 0 : v[`${key}Phase`] ?? 0)
+    const fold = (key: string, period: number) => ((phase(key) % period) + period) % period
+    const sway = phase('swayRate')
     const a = (v.angle * Math.PI) / 180
     const common = {
       uRect: ctx.rect, uBox: box, uScale: scale, uSkew: v.skew, uRot: [Math.cos(a), Math.sin(a)], uSeed: seed,
@@ -407,26 +514,43 @@ export const windowLight: EffectDef = {
     }
     // Почти без мягкости маска нужна в полный размер, иначе край стекла расплывётся от увеличения
     const k = v.soft * 0.5 * px < 1.5 ? 1 : 0.5
-    const wind = foldPhase(v, 'windRate', PERIOD)
+    const wind = fold('windRate', PERIOD)
+    const p = pattern(v)
+    const density = Math.round(v.density * 50) / 50, leaf = Math.round(v.leaf * 50) / 50
+    const tree = p === 4
+      ? ctx.atlas(`windowLight:${seed}|${density}|${leaf}`, () => drawTree(seed, density, leaf))
+      : ctx.atlas('windowLight:none', () => new OffscreenCanvas(1, 1))
     const mask = ctx.passTo(MASK, {
-      ...common, uPattern: pattern(v), uHalf: [0.7 * 2 ** -v.aspect, 0.7 * 2 ** v.aspect],
+      ...common, uPattern: p, uHalf: [0.7 * 2 ** -v.aspect, 0.7 * 2 ** v.aspect], uTree: tree,
       uCols: Math.round(v.cols), uRows: Math.round(v.rows), uBar: v.bar, uSlats: Math.round(v.slats), uOpen: v.open,
       uAa: 0.75 / (px * k * scale), uDensity: v.density, uLeaf: v.leaf, uStretch: v.stretch,
       uWind: v.wind, uFlutter: v.flutter, uShimmer: v.shimmer,
-      uGust: wind, uFlick: (wind * 3) % PERIOD, uShim: (wind * 2) % PERIOD, uTurn: (2 * Math.PI * foldPhase(v, 'windRate', WATER_LOOP)) / WATER_LOOP,
+      uGust: wind, uFlick: (wind * 3) % PERIOD, uShim: (wind * 2) % PERIOD, uTurn: (2 * Math.PI * fold('windRate', WATER_LOOP)) / WATER_LOOP,
     }, Math.max(1, Math.ceil(input.width * k)), Math.max(1, Math.ceil(input.height * k)))
     // Мягкость — σ размытия в половинах единиц слоя: при 28 переплёт ещё читается
     const sigma = v.soft * 0.5 * px * k
     const near = ctx.blur(mask, sigma)
     const far = v.softGrow > 0 ? ctx.blur(mask, sigma * (1 + v.softGrow * 3)) : near
     const spill = v.shadow > 0 ? ctx.blur(mask, Math.max(sigma * 4, scale * px * k * 0.35)) : near
-    const cloudPhase = v.cloudRatePhase ?? 0
+    // Радуга: сдвиг поперёк лучей в долях цели
+    const shift = v.prism * scale * 0.035
+    // К окну по лучам: ось Y окна после скоса и поворота, в единицах слоя (Y вверх) и в долях цели (Y вниз)
+    const tw = [-v.skew * Math.cos(a) + Math.sin(a), v.skew * Math.sin(a) + Math.cos(a)]
+    const tl = Math.hypot(tw[0], tw[1]) || 1
+    const uv = (x: number, y: number, len: number) => [x / tl * len / box[0] * ctx.rect[2], -y / tl * len / box[1] * ctx.rect[3]]
+    const obj = ctx.objects && Math.round(v.objects) === 1 ? ctx.objects : undefined
+    const edge = 6 * px
+    const objUniforms: Record<string, FxUniform> = obj
+      ? { uObjOn: 1, uObj: obj, uObjSoft: ctx.blur(obj, v.objSoft * 0.5 * px), uObjEdge: ctx.blur(obj, edge), uCast: uv(tw[0], tw[1], v.objLength),
+          uToWindow: [tw[0] / tl, -tw[1] / tl], uEdge: [edge / input.width, edge / input.height], uObjLight: v.objLight, uObjShadow: v.objShadow, uObjVolume: v.objVolume }
+      : { uObjOn: 0, uObj: input, uObjSoft: input, uObjEdge: input, uCast: [0, 0], uToWindow: [0, 0], uEdge: [0, 0], uObjLight: 0, uObjShadow: 0, uObjVolume: 0 }
     return ctx.pass(COMPOSE, {
-      uInput: input, uNear: near, uFar: far, uSpill: spill, ...common,
+      uInput: input, uNear: near, uFar: far, uSpill: spill, ...common, ...objUniforms,
       uAmount: v.amount, uLight: v.light, uShadow: v.shadow, uLightColor: v.lightColor, uShadowColor: v.shadowColor,
+      uPrism: [Math.cos(a) * shift / box[0] * ctx.rect[2], Math.sin(a) * shift / box[1] * ctx.rect[3]],
       uGrowSpan: nature(v) ? 0.3 : 0.5,
-      uClouds: v.clouds, uCloudAll: 1 - v.clouds * (0.5 + 0.5 * noise1(cloudPhase, seed, 3)) * 0.6,
-      uCloudShift: foldPhase(v, 'cloudRate', PERIOD), uCloudSize: Math.min(box[0], box[1]) * 0.8,
+      uClouds: v.clouds, uCloudAll: 1 - v.clouds * (0.5 + 0.5 * noise1(phase('cloudRate'), seed, 3)) * 0.6,
+      uCloudShift: fold('cloudRate', PERIOD), uCloudSize: Math.min(box[0], box[1]) * 0.8,
     })
   },
 }

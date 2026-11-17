@@ -354,6 +354,8 @@ export interface FxSource {
   cover?: THREE.Texture
   /** Где слой подложки в кадре */
   anchor?: FxAnchor
+  /** Силуэты слоёв под корректирующим, кроме нижнего (фона), в координатах готового кадра */
+  objects?: THREE.Texture
   /** Эффекты действуют на то, что под слоем: корректирующий и фон */
   beneath?: boolean
   /** Своя область корректирующего в пикселях кадра (координаты выхода) */
@@ -930,6 +932,8 @@ export class FxRunner {
     let fieldIndex = 0
     const cover = src.cover ? this.acquire(w, h) : undefined
     if (cover) this.draw(FRAME_SOURCE, { uTex: src.cover! }, cover)
+    const objects = src.objects ? this.acquire(w, h) : undefined
+    if (objects) this.draw(FRAME_SOURCE, { uTex: src.objects! }, objects)
     let under: Img | undefined
     const real: [number, number, number, number] = padded && !frame!.real ? [pl / w, pt / h, (w - pr) / w, (h - pb) / h] : [0, 0, 1, 1]
     const shift = <T extends { x: number; y: number }>(a?: T) => a && { ...a, x: a.x + pl, y: a.y + pt }
@@ -945,6 +949,7 @@ export class FxRunner {
       frame: at.frame,
       solid: !!src.solid || !!frame,
       cover,
+      objects,
       anchor: shift(src.anchor),
       real,
       region: shift(src.region),

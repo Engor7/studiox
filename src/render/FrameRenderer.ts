@@ -1608,6 +1608,8 @@ export class FrameRenderer {
       // Подряд идущие слои, сквозь неизолированные группы, — одна сцена; группа-картинка разделяет её
       let batch: SpaceItem[] = []
       let grid = root && !!sc.grid && editing
+      // Силуэты нарисованных слоёв снизу вверх: корректирующему со светом нужны объекты над фоном
+      const seen: SpaceItem[] = []
       const flush = () => {
         if (!batch.length && !grid) return
         const rt = this.space.render(batch, spaceCtx(grid, v))
@@ -1719,7 +1721,17 @@ export class FrameRenderer {
             const region = this.regionOf(n, sc, W, v)
             const need = region ? overscanOf(steps, kx, { width: v.w, height: v.h }) : 0
             const rv = region && need > 0 ? overView(v, need, areaBox(region)) : v
-            const tex = steps.length ? this.fx.run(n.clip.id, `${this.stats.frames}:${batchId}`, steps, { tex: target.texture, x0: 0, y0: 0, x1: v.w, y1: v.h, box: boxIn(v), opaque: false, beneath: true, region, space: fsp(rv) }, 1, kx, 0, this.fxTime(sc), { width: v.w, height: v.h, pad: rv === v ? undefined : padsOf(v, rv) }).tex : target.texture
+            // Объекты — всё нарисованное ниже, кроме самого нижнего слоя-фона; силуэт без освещения, в окне с запасом
+            let objects: THREE.WebGLRenderTarget | undefined
+            if (seen.length > 1 && steps.some((s) => s.def.objects?.(s.values))) {
+              const rt = this.space.render(seen.slice(1), spaceCtx(false, rv))
+              objects = this.acquire(rv.w, rv.h)
+              this.clear(objects)
+              this.drawQuad(objects, { tex: rt.texture, x0: 0, y0: rv.h, x1: rv.w, y1: 0 }, 1)
+              this.space.release(rt)
+            }
+            const tex = steps.length ? this.fx.run(n.clip.id, `${this.stats.frames}:${batchId}`, steps, { tex: target.texture, x0: 0, y0: 0, x1: v.w, y1: v.h, box: boxIn(v), opaque: false, beneath: true, region, space: fsp(rv), objects: objects?.texture }, 1, kx, 0, this.fxTime(sc), { width: v.w, height: v.h, pad: rv === v ? undefined : padsOf(v, rv) }).tex : target.texture
+            if (objects) this.freeTargets.push(objects)
             target = this.blendOnto(target, tex, n.clip.blend, n.tf.opacity, { replace: true, mask: fmask(n, v), matte: adjustMatte })
             continue
           }
@@ -1734,6 +1746,7 @@ export class FrameRenderer {
           batches.set(n, batchId)
           if (!visible || matte === null) continue
           const item: SpaceItem = { clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: plan }
+          seen.push({ ...item, tex: d.cover ?? d.tex!, opaque: false, clip: { ...item.clip, material: { receivesLight: false, castsShadow: false, receivesShadow: false } } })
           const backSteps = !editing && n.clip.fxTarget === 'back' ? this.fxSteps({ ...n.clip, enter: null, exit: null }, sc.time, fps) : []
           if (backSteps.length) {
             flush()
