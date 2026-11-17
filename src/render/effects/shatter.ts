@@ -83,7 +83,8 @@ void main() {
   vScale = diameter / drawn;
   vDiameter = diameter;
   gl_PointSize = drawn;
-  vColor = color * pow(max(0.0, 1.0 - t), 1.0 + uFade * 3.0) * (t > 0.0 ? 1.0 : uBase);
+  // Частица должна успеть выйти за край: мгновенное затухание съедает облако ещё внутри слоя.
+  vColor = color * pow(max(0.0, 1.0 - t * t), 1.0 + uFade * 3.0) * (t > 0.0 ? 1.0 : uBase);
   gl_Position = vec4((uRect.xy + pos / uBox * uRect.zw) * 2.0 - 1.0, 0.0, 1.0);
   if (color.a < 0.05 || vColor.a <= 0.0) gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
 }`
