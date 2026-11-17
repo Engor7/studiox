@@ -1,4 +1,4 @@
-// D7: исчезающие клетки над красным слоем, точные края хода, семь видов и сохранение.
+// D7: исчезающие клетки над красным слоем, точные края хода, девять видов и сохранение.
 import { ok, section, smoke } from './smoke.mjs'
 
 await smoke(async (h) => {
@@ -15,7 +15,7 @@ await smoke(async (h) => {
     window.__keys.writeProp(id, 'scale', [scale, scale, 1])
   }, id)
   await h.snap('base')
-  const fx = await h.fx(id, 'cells')
+  const fx = await h.fx(id, 'cells', { duration: 29 / 30 })
   await h.snap('first', 0)
   await h.same('base', 'first', 'первый кадр автоматического перехода равен исходному')
   await h.snap('last', 29)
@@ -42,7 +42,7 @@ await smoke(async (h) => {
   await h.snap('appear-end', 15)
   ok((await h.diff('lower', 'appear-start')).count === 0 && (await h.diff('base', 'appear-end')).count === 0, '«Появляется»: точная пустота при ходе 0, точная фотография при ходе 1')
 
-  section('Семь видов и тонкая сетка')
+  section('Девять видов и тонкая сетка')
   await h.fxSet(id, 'cells', fx, { auto: 1, p: 0, dir: 0 })
   const def = await h.fxDef('cells'), different = []
   for (const [i, preset] of def.presets.entries()) {
@@ -56,6 +56,6 @@ await smoke(async (h) => {
       await h.differs(`preset${i}`, 'no-grid', 'сетка видна поверх оставшихся клеток')
     }
   }
-  ok(def.presets.length === 7 && different.every(Boolean), 'все семь видов рисуются и отличаются от соседнего')
+  ok(def.presets.length === 9 && different.every(Boolean), 'все девять видов рисуются и отличаются от соседнего')
   await h.reloadKeeps(15)
 })

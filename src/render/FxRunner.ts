@@ -347,6 +347,8 @@ export interface FxSource {
   region?: FxRegion
   /** Рамка самого слоя, если она не совпадает с картинкой: у текста и фигуры картинка шире на обводку */
   box?: { x0: number; y0: number; x1: number; y1: number }
+  /** Пересечение рамки слоя с кадром, в единицах слоя. */
+  visibleBox?: { x0: number; y0: number; x1: number; y1: number }
   /** Обрезка: что оставить, в единицах слоя */
   crop?: [number, number, number, number]
   /** Маски слоя: после обрезки, до эффектов, как в AE */
@@ -929,6 +931,7 @@ export class FxRunner {
       layer: !frame,
       bounded: !frame || !!frame.real,
       rect: [fx(box.x0), fy(box.y0), (box.x1 - box.x0) / (x1 - x0), (box.y1 - box.y0) / (y1 - y0)],
+      visibleRect: src.visibleBox && [fx(src.visibleBox.x0), fy(src.visibleBox.y0), (src.visibleBox.x1 - src.visibleBox.x0) / (x1 - x0), (src.visibleBox.y1 - src.visibleBox.y0) / (y1 - y0)],
       pass: (fragment, uniforms) => {
         const base = Object.values(uniforms).find((v): v is Img => v instanceof Img) ?? first
         const out = this.acquire(base.width, base.height)

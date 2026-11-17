@@ -1,4 +1,4 @@
-/// Клетки вспыхивают и исчезают целиком: порядок из PCG, сетка в единицах слоя, ход вручную или по длине клипа.
+/// Целые клетки от края до края: подогнанная сетка, резкое отсечение и общая длительность перехода в секундах.
 import { HASH_GLSL } from './noiseGlsl'
 import type { EffectDef, FxValues } from './types'
 
@@ -6,94 +6,117 @@ const FRAGMENT = /* glsl */ `
 ${HASH_GLSL}
 uniform sampler2D uInput;
 uniform vec4 uRect, uFlashColor, uLineColor;
-uniform vec2 uBox, uDir;
-uniform float uProgress, uSize, uRatio, uLife, uMixRand, uFlash, uShrink, uLevels, uLines, uLineWidth, uPx;
+uniform vec2 uBox, uGrid, uDir;
+uniform float uProgress, uMixRand, uFlash, uShrink, uLevels, uLines, uLineWidth, uPx;
 uniform int uOrder;
 uniform uint uSeed;
 
-float cellRand(ivec2 c, uint salt) {
-  return hash01(pcg(uvec3(uint(c.x), uint(c.y), uSeed + salt)).x);
+float cellRand(ivec2 c, uint seed) { return hash01(pcg(uvec3(uint(c.x), uint(c.y), seed)).x); }
+float spiralRank(vec2 c, vec2 n) {
+  float ring = min(min(c.x, c.y), min(n.x - 1.0 - c.x, n.y - 1.0 - c.y));
+  vec2 size = n - 2.0 * ring, p = c - ring;
+  float before = n.x * n.y - size.x * size.y;
+  if (size.y == 1.0) return before + p.x;
+  if (size.x == 1.0) return before + p.y;
+  if (p.y == 0.0) return before + p.x;
+  if (p.x == size.x - 1.0) return before + size.x - 1.0 + p.y;
+  if (p.y == size.y - 1.0) return before + size.x + size.y - 2.0 + size.x - 1.0 - p.x;
+  return before + 2.0 * size.x + size.y - 3.0 + size.y - 1.0 - p.y;
 }
 void main() {
   if (uProgress >= 1.0) { o = vec4(0.0); return; }
   vec4 base = texture(uInput, vUv);
-  vec2 p = ((vUv - uRect.xy) / uRect.zw - 0.5) * uBox;
-  vec2 cs = uSize * exp2(vec2(uRatio, -uRatio));
-  ivec2 cell = ivec2(floor(p / cs + 0.5));
-  vec2 center = vec2(cell) * cs;
-  float r = cellRand(cell, 0u);
+  vec2 q = (vUv - uRect.xy) / uRect.zw;
+  ivec2 cell = ivec2(clamp(floor(q * uGrid), vec2(0.0), uGrid - 1.0));
+  vec2 lo = vec2(cell) / uGrid, hi = (vec2(cell) + 1.0) / uGrid;
+  float r = cellRand(cell, uSeed), part = 0.5;
   if (r < uLevels * 0.5) {
-    ivec2 child = ivec2(floor((p - center + cs * 0.5) / (cs * 0.5)));
-    cs *= 0.5;
-    center += (vec2(child) - 0.5) * cs;
-    r = cellRand(cell * 2 + child, 193u);
+    ivec2 child = ivec2(clamp(floor((q - lo) / (hi - lo) * 2.0), vec2(0.0), vec2(1.0)));
+    vec2 halfSize = (hi - lo) * 0.5;
+    lo += vec2(child) * halfSize;
+    hi = lo + halfSize;
+    r = cellRand(cell * 2 + child, uSeed + 193u);
+    float childRank = child.y == 0 ? float(child.x) : 3.0 - float(child.x);
+    part = (childRank + 0.5) * 0.25;
   }
-
+  vec2 center = (lo + hi) * 0.5 * uBox, cs = (hi - lo) * uBox;
+  vec2 fromCenter = center - uBox * 0.5;
   float ord = r;
-  if (uOrder == 1) ord = dot(center, uDir) / max(dot(abs(uDir), uBox), 1e-6) + 0.5;
-  else if (uOrder == 2 || uOrder == 3) {
-    ord = length(center) / max(length(uBox) * 0.5, 1e-6);
+  if (uOrder == 1) {
+    float reach = dot(abs(uDir), uBox - uBox / uGrid);
+    ord = reach > 1e-6 ? dot(fromCenter, uDir) / reach + 0.5 : 0.5;
+  } else if (uOrder == 2 || uOrder == 3) {
+    float reach = length((uBox - uBox / uGrid) * 0.5);
+    ord = reach > 1e-6 ? length(fromCenter) / reach : 0.5;
     if (uOrder == 3) ord = 1.0 - ord;
-  } else if (uOrder == 4) {
-    float row = floor((center.y + uBox.y * 0.5) / cs.y);
-    ord = row / max(ceil(uBox.y / cs.y) - 1.0, 1.0);
-  }
+  } else if (uOrder == 4) ord = (float(cell.y) + part) / uGrid.y;
+  else if (uOrder == 5) ord = 1.0 - (spiralRank(vec2(cell), uGrid) + 1.0 - part) / (uGrid.x * uGrid.y);
   if (uOrder != 0) ord = mix(clamp(ord, 0.0, 1.0), r, uMixRand);
-  float t = clamp((uProgress * (1.0 + uLife) - ord) / uLife, 0.0, 1.0);
-  if (t >= 0.6) { o = vec4(0.0); return; }
-  vec2 local = abs(p - center);
-  if (any(greaterThan(local, cs * 0.5 * (1.0 - uShrink * t / 0.6)))) {
-    o = vec4(0.0); return;
-  }
+  if (uProgress >= ord) { o = vec4(0.0); return; }
 
+  float t = clamp((uProgress - ord + 0.075) / 0.075, 0.0, 1.0);
   vec3 rgb = base.a > 0.0 ? base.rgb / base.a : vec3(0.0);
-  float flash = sin(3.14159265359 * t / 0.6);
+  float flash = sin(3.14159265359 * t);
   rgb = mix(rgb, uFlashColor.rgb, clamp(uFlash * uFlashColor.a * flash * flash, 0.0, 1.0));
-  vec2 edge = cs * 0.5 - local;
-  float aa = 0.75 / uPx;
-  float grid = 1.0 - smoothstep(uLineWidth * 0.5 - aa, uLineWidth * 0.5 + aa, min(edge.x, edge.y));
-  float fade = smoothstep(0.0, 0.08, uProgress) * (1.0 - smoothstep(0.92, 1.0, uProgress));
+  vec2 p = q * uBox;
+  // Наружная рамка не часть сетки: за ней нет соседней клетки.
+  vec2 left = mix(vec2(1e6), p - lo * uBox, greaterThan(lo, vec2(1e-6)));
+  vec2 right = mix(vec2(1e6), hi * uBox - p, lessThan(hi, vec2(1.0 - 1e-6)));
+  float edge = min(min(left.x, left.y), min(right.x, right.y));
+  float grid = clamp((uLineWidth * 0.5 - edge) * uPx + 0.5, 0.0, 1.0);
+  float fade = min(1.0, min(uProgress, 1.0 - uProgress) / 0.04);
   rgb = mix(rgb, uLineColor.rgb, grid * uLines * uLineColor.a * fade);
-  o = vec4(rgb * base.a, base.a);
+  float alpha = base.a;
+  if (uShrink > 0.0 && t > 0.0) {
+    vec2 cover = clamp((cs * 0.5 * (1.0 - uShrink * t) - abs(p - center)) * uPx + 0.5, 0.0, 1.0);
+    alpha *= cover.x * cover.y;
+  }
+  o = vec4(rgb * alpha, alpha);
 }`
 
 function progress(v: FxValues) {
-  const p = v.auto >= 0.5 ? v.cp : v.p
-  return v.dir >= 0.5 ? 1 - p : p
+  if (v.auto < 0.5) return v.dir >= 0.5 ? 1 - v.p : v.p
+  if (v.cd <= 0) return v.dir >= 0.5 ? 0 : 1
+  const duration = Math.max(1e-6, Math.min(v.duration, v.cd))
+  const p = v.dir >= 0.5 ? 1 - v.ct / duration : 1 - (v.cd - v.ct) / duration
+  return Math.min(1, Math.max(0, p))
 }
 
-const form = { group: 'Клетки', closed: true }
+const detail = { group: 'Подробно', closed: true }
+const finish = { group: 'Отделка', closed: true }
 const grid = { group: 'Сетка', closed: true }
 
 export const cells: EffectDef = {
-  type: 'cells', name: 'Клетки', category: 'Переход', clipProgress: true,
+  type: 'cells', name: 'Клетки', category: 'Переход', clipTime: true, frameBounds: true,
   params: [
-    { key: 'auto', label: 'По длине слоя', type: 'toggle', def: 1 },
+    { key: 'auto', label: 'Автоматически', type: 'toggle', def: 1 },
+    { key: 'duration', label: 'Длительность', type: 'number', min: 0.05, max: 10, step: 0.05, digits: 2, unit: 'с', def: 0.5, when: v => v.auto >= 0.5 },
     { key: 'p', label: 'Ход', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0, when: v => v.auto < 0.5 },
     { key: 'dir', label: 'Что делает', type: 'select', def: 0, options: ['Исчезает', 'Появляется'].map((label, value) => ({ value, label })) },
-    { key: 'size', label: 'Размер клетки', type: 'number', min: 8, max: 1000, step: 1, digits: 0, def: 135 },
-    { key: 'order', label: 'Порядок', type: 'select', def: 0, options: ['Случайно', 'Волной', 'Из центра', 'К центру', 'Рядами'].map((label, value) => ({ value, label })) },
+    { key: 'size', label: 'Размер клеток', type: 'number', min: 8, max: 1000, step: 1, digits: 0, def: 135 },
+    { key: 'order', label: 'Порядок', type: 'select', def: 0, options: ['Случайно', 'Волной', 'Из центра', 'К центру', 'Рядами', 'По спирали'].map((label, value) => ({ value, label })) },
     { key: 'angle', label: 'Направление', type: 'angle', step: 1, digits: 0, def: 0, when: v => Math.round(v.order) === 1 },
-    { key: 'flash', label: 'Вспышка', type: 'percent', min: 0, max: 2, step: 0.005, digits: 0, def: 1 },
-    { key: 'flashColor', label: 'Цвет вспышки', type: 'color', def: [1, 1, 1, 1] },
-    { key: 'life', label: 'Длина жизни клетки', type: 'percent', min: 0.05, max: 1, step: 0.005, digits: 0, def: 0.2, ...form },
-    { key: 'mixRand', label: 'Доля случайности', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.3, ...form, when: v => Math.round(v.order) !== 0 },
-    { key: 'ratio', label: 'Вытянуть', type: 'percent', min: -1, max: 1, step: 0.005, digits: 0, def: 0, ...form },
-    { key: 'shrink', label: 'Сжимается', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0, ...form },
-    { key: 'levels', label: 'Крупные и мелкие', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0, ...form },
     { key: 'lines', label: 'Сетка', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0, ...grid },
     { key: 'lineColor', label: 'Цвет сетки', type: 'color', def: [1, 1, 1, 1], ...grid },
-    { key: 'lineWidth', label: 'Толщина', type: 'number', min: 0.5, max: 20, step: 0.5, digits: 1, def: 2, ...grid },
-    { key: 'seed', label: 'Зерно', type: 'number', min: 0, max: 9999, step: 1, digits: 0, def: 1, ...grid },
+    { key: 'lineWidth', label: 'Толщина', type: 'number', min: 0.5, max: 20, step: 0.5, digits: 1, def: 1, ...grid },
+    { key: 'flash', label: 'Вспышка', type: 'percent', min: 0, max: 2, step: 0.005, digits: 0, def: 0, ...finish },
+    { key: 'flashColor', label: 'Цвет вспышки', type: 'color', def: [1, 1, 1, 1], ...finish },
+    { key: 'shrink', label: 'Сжатие', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0, ...finish },
+    { key: 'mixRand', label: 'Случайность', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0, ...detail, when: v => Math.round(v.order) !== 0 },
+    { key: 'ratio', label: 'Вытянуть', type: 'percent', min: -1, max: 1, step: 0.005, digits: 0, def: 0, ...detail },
+    { key: 'levels', label: 'Крупные и мелкие', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0, ...detail },
+    { key: 'seed', label: 'Зерно', type: 'number', min: 0, max: 9999, step: 1, digits: 0, def: 1, ...detail },
   ],
   presets: [
     { label: 'Обычный', values: {} },
-    { label: 'Крупные', values: { size: 270, life: 0.3 } },
-    { label: 'Мелкая россыпь', values: { size: 54, life: 0.1 } },
-    { label: 'Волна', values: { order: 1, angle: 0, mixRand: 0.2 } },
+    { label: 'Крупные', values: { size: 270 } },
+    { label: 'Мелкая россыпь', values: { size: 54 } },
+    { label: 'Волна', values: { order: 1 } },
     { label: 'Из центра', values: { order: 2 } },
-    { label: 'С сеткой', values: { lines: 0.8, flash: 0.5 } },
+    { label: 'По спирали', values: { order: 5 } },
+    { label: 'С сеткой', values: { lines: 0.7 } },
     { label: 'Разные', values: { levels: 0.7 } },
+    { label: 'Вспышки', values: { flash: 1 } },
   ],
   neutral: v => progress(v) <= 0,
   animated: v => v.auto >= 0.5,
@@ -101,10 +124,13 @@ export const cells: EffectDef = {
     const p = progress(v)
     if (p <= 0) return input
     const angle = v.angle * Math.PI / 180
-    const box = [ctx.rect[2] * input.width / ctx.pxPerUnit, ctx.rect[3] * input.height / ctx.pxPerUnit]
+    const rect = ctx.visibleRect ?? ctx.rect
+    const box = [rect[2] * input.width / ctx.pxPerUnit, rect[3] * input.height / ctx.pxPerUnit]
+    const size = [v.size * 2 ** v.ratio, v.size * 2 ** -v.ratio]
+    const counts = box.map((side, i) => Math.max(1, Math.round(side / size[i])))
     return ctx.pass(FRAGMENT, {
-      uInput: input, uRect: ctx.rect, uBox: box, uPx: ctx.pxPerUnit,
-      uProgress: p, uSize: v.size, uRatio: v.ratio, uLife: v.life, uMixRand: v.mixRand,
+      uInput: input, uRect: rect, uBox: box, uGrid: counts, uPx: ctx.pxPerUnit,
+      uProgress: p, uMixRand: v.mixRand,
       uDir: [Math.cos(angle), Math.sin(angle)], uOrder: Math.round(v.order), uSeed: Math.floor(v.seed) >>> 0,
       uFlash: v.flash, uFlashColor: [...v.flashColor], uShrink: v.shrink, uLevels: v.levels,
       uLines: v.lines, uLineColor: [...v.lineColor], uLineWidth: v.lineWidth,

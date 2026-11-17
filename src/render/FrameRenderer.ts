@@ -1265,9 +1265,13 @@ export class FrameRenderer {
         values[`${p.key}Phase`] = p.when && !p.when(values as FxValues) ? 0 : phaseAt(c, d.path, time, fps, d.def as number, d.min, d.max)
       })
       if (def.layerTime) values.t = lfAt(c, time, fps) / fps
-      if (def.clipProgress) {
+      if (def.clipProgress || def.clipTime) {
         const n = Math.floor((time - c.start) * fps + 1e-6), frames = Math.max(1, Math.round(c.duration * fps))
-        values.cp = frames > 1 ? Math.min(1, Math.max(0, n / (frames - 1))) : 1
+        if (def.clipProgress) values.cp = frames > 1 ? Math.min(1, Math.max(0, n / (frames - 1))) : 1
+        if (def.clipTime) {
+          values.ct = Math.min(frames - 1, Math.max(0, n)) / fps
+          values.cd = (frames - 1) / fps
+        }
       }
       // Пока слой не появился, шаг нужен и без самого эффекта: впереди фронта пусто
       if (def.neutral?.(values as FxValues) && !revealHides(values as FxValues)) return []
@@ -1344,6 +1348,24 @@ export class FrameRenderer {
     return crop
   }
 
+  private visibleBox(n: FrameNode, box: LayerDraw['box']) {
+    const { pose } = this.view!, size = this.projectSize
+    const at = (x: number, y: number) => toScreen(pose, applyMat4(n.m4, x, y, 0), size)
+    const a = at(box.x0, box.y0), b = at(box.x1, box.y0), c = at(box.x0, box.y1), d = at(box.x1, box.y1)
+    // После поворота граница кадра косая в координатах слоя; целая сетка тогда привязана к самому слою.
+    if (Math.abs(b.y - a.y) + Math.abs(c.x - a.x) + Math.abs(d.x - b.x) + Math.abs(d.y - c.y) > 1e-5) return
+    const sx = b.x - a.x, sy = c.y - a.y
+    if (Math.abs(sx) < 1e-6 || Math.abs(sy) < 1e-6) return
+    const x = [-a.x / sx, (size.width - a.x) / sx].sort((a, b) => a - b)
+    const y = [-a.y / sy, (size.height - a.y) / sy].sort((a, b) => a - b)
+    const clamp = (v: number) => Math.min(1, Math.max(0, v))
+    const out = {
+      x0: box.x0 + clamp(x[0]) * (box.x1 - box.x0), x1: box.x0 + clamp(x[1]) * (box.x1 - box.x0),
+      y0: box.y0 + clamp(y[0]) * (box.y1 - box.y0), y1: box.y0 + clamp(y[1]) * (box.y1 - box.y0),
+    }
+    return out.x1 > out.x0 && out.y1 > out.y0 ? out : undefined
+  }
+
   /** Обрезка и эффекты слоя: в его пространстве, до трансформа. Дальше слой — обычный квад с другой текстурой и прямоугольником. */
   private applyEffects(n: FrameNode, d: LayerDraw, sc: Scene, kx: number, ky: number) {
     const fps = sc.project.fps || 30
@@ -1361,13 +1383,14 @@ export class FrameRenderer {
     // Поворот в кадре — по оси X слоя в мире: одинаковый в любом виде редактора
     const rotation = (Math.atan2(n.m4[1], n.m4[0]) * 180) / Math.PI
     const at = this.fxTime(sc)
+    const visibleBox = steps.some(s => s.def.frameBounds) ? this.visibleBox(n, d.box) : undefined
     // Эффект, который меняется сам, не должен замереть на неподвижной картинке
     const moving = steps.some((s) => s.def.animated?.(s.values)) ? at.frame : ''
-    const sig = `${moving}|${d.key}|${d.x0}|${d.y0}|${d.x1}|${d.y1}|${b}|${rotation.toFixed(3)}|${crop}|${d.box.x0}|${d.box.y0}|${d.box.x1}|${d.box.y1}|${JSON.stringify(steps.map((s) => [s.def.type, s.values, s.data, maskSignature(s.masks)]))}|${maskSignature(masks)}`
+    const sig = `${moving}|${d.key}|${d.x0}|${d.y0}|${d.x1}|${d.y1}|${b}|${rotation.toFixed(3)}|${crop}|${d.box.x0}|${d.box.y0}|${d.box.x1}|${d.box.y1}|${JSON.stringify(steps.map((s) => [s.def.type, s.values, s.data, maskSignature(s.masks)]))}|${maskSignature(masks)}` + (visibleBox ? `|${JSON.stringify(visibleBox)}` : '')
     const c = n.clip
     const asset = c.kind === 'image' ? sc.assets[c.assetId] : undefined
     const solid = (d.opaque && !(c.kind === 'video' && c.cutout?.applied)) || (asset?.kind === 'image' && !(c.kind === 'image' && c.cutout?.applied) && isOpaque(asset.bitmap))
-    const src = { tex: d.tex, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, opaque: d.opaque, solid, box: d.box, crop: crop ?? undefined, masks: masks.length ? masks : undefined }
+    const src = { tex: d.tex, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, opaque: d.opaque, solid, box: d.box, visibleBox, crop: crop ?? undefined, masks: masks.length ? masks : undefined }
     const r = this.fx.run(n.clip.id, sig, steps, src, b, b, rotation, at)
     if (back && d.cover) d.cover = this.fx.run(`${n.clip.id}:cover`, sig, [], { ...src, tex: d.cover, opaque: false }, b, b, rotation, at).tex
     d.tex = r.tex
