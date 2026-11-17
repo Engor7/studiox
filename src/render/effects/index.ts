@@ -1,6 +1,12 @@
 /// Все эффекты. Новый эффект — модуль в этой папке и строка здесь.
 import { ascii } from './ascii'
+import { bgCells } from './bgCells'
+import { bgDeep } from './bgDeep'
+import { bgDots } from './bgDots'
 import { bgGrid } from './bgGrid'
+import { bgLines } from './bgLines'
+import { bgMesh } from './bgMesh'
+import { bgTopo } from './bgTopo'
 import { burn } from './burn'
 import { cells } from './cells'
 import { cloth } from './cloth'
@@ -25,6 +31,7 @@ import { lumen } from './lumen'
 import { lut } from './lut'
 import { nebula } from './nebula'
 import { noise } from './noise'
+import { petrol } from './petrol'
 import { pixels } from './pixels'
 import { pixelate } from './pixelate'
 import { radialBlur } from './radialBlur'
@@ -45,7 +52,7 @@ import { whip } from './whip'
 import type { EffectDef } from './types'
 
 /** Переход есть у всех: последней группой карточки. */
-export const EFFECTS: EffectDef[] = [gaussBlur, radialBlur, smear, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, pixelate, glitch, crt, sparkles, glitter, thermal, film, ascii, glass, innerShadow, shake, warp, ripple, cloth, colorWave, nebula, deepGlow, soft, sweep, flash, rim, lumen, dropShadow, outline, bgGrid, subtitlePlate, cells, whip, burn, ink, shatter]
+export const EFFECTS: EffectDef[] = [gaussBlur, radialBlur, smear, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, pixelate, glitch, crt, sparkles, glitter, thermal, film, ascii, glass, innerShadow, shake, warp, ripple, cloth, colorWave, nebula, deepGlow, soft, sweep, flash, rim, lumen, dropShadow, outline, bgGrid, bgDots, bgCells, bgTopo, bgLines, bgDeep, bgMesh, petrol, subtitlePlate, cells, whip, burn, ink, shatter]
   .map((def) => ({ ...def, params: [...def.params, ...REVEAL_PARAMS] }))
 
 export const effectDef = (type: string) => EFFECTS.find((e) => e.type === type)
