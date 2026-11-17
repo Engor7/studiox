@@ -349,6 +349,10 @@ export interface FxSource {
   box?: { x0: number; y0: number; x1: number; y1: number }
   /** Пересечение рамки слоя с кадром, в единицах слоя. */
   visibleBox?: { x0: number; y0: number; x1: number; y1: number }
+  /** Дробная часть положения слоя в пикселях вывода: выравнивает тексели без изменения положения слоя. */
+  pixelOffset?: [number, number]
+  /** Проекция начала слоя и направления его осей в пикселях вывода. */
+  pixelPlane?: [number, number, number, number]
   /** Обрезка: что оставить, в единицах слоя */
   crop?: [number, number, number, number]
   /** Маски слоя: после обрезки, до эффектов, как в AE */
@@ -838,7 +842,7 @@ export class FxRunner {
    * b — пикселей цели на единицу слоя, pxPerUnit — то же для параметров: у группы-картинки они разные.
    * at — время кадра для эффектов, которые меняются сами.
    */
-  run(id: string, sig: string, steps: FxStep[], src: FxSource, b: number, pxPerUnit: number, rotation: number, at: { time: number; frame: number }, frame?: FxFrame): FxResult {
+  run(id: string, sig: string, steps: FxStep[], src: FxSource, b: number, pxPerUnit: number, rotation: number, at: { time: number; frame: number; pixelRatio?: number }, frame?: FxFrame): FxResult {
     const hit = this.cache.get(id)
     const needsPreview = !this.preview && (src.masks?.some(m => m.id === this.previewId) || steps.some(s => s.masks?.some(m => m.id === this.previewId)))
     if (hit && hit.sig === sig && !needsPreview) {
@@ -875,10 +879,10 @@ export class FxRunner {
         const fit = Math.min(hw / (Math.max(Math.abs(src.x0), Math.abs(src.x1)) + pad), hh / (Math.max(Math.abs(src.y0), Math.abs(src.y1)) + pad))
         scale = Math.min(scale, fit)
       }
-      x0 = -hw / scale
-      y0 = -hh / scale
-      x1 = hw / scale
-      y1 = hh / scale
+      x0 = (-hw - (src.pixelOffset?.[0] ?? 0)) / scale
+      y0 = (-hh - (src.pixelOffset?.[1] ?? 0)) / scale
+      x1 = (hw - (src.pixelOffset?.[0] ?? 0)) / scale
+      y1 = (hh - (src.pixelOffset?.[1] ?? 0)) / scale
       w = hw * 2
       h = hh * 2
     }
@@ -911,6 +915,11 @@ export class FxRunner {
     const shift = <T extends { x: number; y: number }>(a?: T) => a && { ...a, x: a.x + pl, y: a.y + pt }
     const ctx: FxContext = {
       pxPerUnit: px,
+      pixelRatio: at.pixelRatio ?? 1,
+      pixelAligned: !!frame || !!src.pixelOffset,
+      pixelFrame: src.pixelPlane
+        ? [src.pixelPlane[0] + x0 * scale * src.pixelPlane[2], src.pixelPlane[1] + y0 * scale * src.pixelPlane[3], src.pixelPlane[2], src.pixelPlane[3]]
+        : [frame ? -fx(box.x0) * w : 0, frame ? -fy(box.y0) * h : 0, 1, 1],
       rotation,
       time: at.time,
       frame: at.frame,

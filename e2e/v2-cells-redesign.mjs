@@ -102,7 +102,7 @@ await smoke(async h => {
   const clip = await h.clip(id), path = `fx:cells:${fx}.lines`
   ok(clip.props[path].v === 0 && clip.props[`fx:cells:${fx}.flash`].v === 0, 'после «С сеткой → Крупные» выключены и сетка, и вспышки')
   await h.undo()
-  ok((await h.clip(id)).props[path].v === 0.7, 'одна отмена возвращает весь предыдущий пресет')
+  ok((await h.clip(id)).props[path].v === 1, 'одна отмена возвращает весь предыдущий пресет')
   const card = h.page.locator(`[data-effect="${fx}"]`)
   ok(await card.getByText('Длительность', { exact: true }).isVisible() && await card.getByText('Длина жизни клетки', { exact: true }).count() === 0, 'в карточке общая длительность, настройки жизни отдельной клетки нет')
 

@@ -73,6 +73,7 @@ const SUITE = [
   'v2-thermal',
   'v2-rim-outline',
   'v2-cells-redesign',
+  'v2-cells-grid',
 ]
 
 const args = process.argv.slice(2)

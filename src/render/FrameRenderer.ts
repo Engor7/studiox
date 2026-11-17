@@ -1281,7 +1281,7 @@ export class FrameRenderer {
   }
 
   private fxTime(sc: Scene) {
-    return { time: sc.time, frame: Math.round(sc.time * (sc.project.fps || 30)) }
+    return { time: sc.time, frame: Math.round(sc.time * (sc.project.fps || 30)), pixelRatio: sc.W / sc.project.width }
   }
 
   /** Координаты масок корректирующего слоя и группы: пиксели проекта от центра кадра. В окне с запасом рамка шире кадра. */
@@ -1379,18 +1379,29 @@ export class FrameRenderer {
     if (!steps.length && !crop && !masks.length) return
     // С маской фильтрация входа снаружи должна остаться прежней. Выше родной плотности лишняя пересэмплировка тоже размывает вход.
     const sampleWidth = steps.some(s => s.masks?.length) ? 0 : Math.max(0, ...steps.map(s => s.def.sampleWidth?.(s.values) ?? 0))
-    const b = scaleBucket(Math.max(...this.axisScale(n, kx, ky), Math.min(1, sampleWidth / Math.max(1, d.box.x1 - d.box.x0))))
+    const axes = this.axisScale(n, kx, ky)
+    const visibleBox = steps.some(s => s.def.frameBounds) ? this.visibleBox(n, d.box) : undefined
+    const exact = visibleBox && sampleWidth === 0 && Math.abs(axes[0] - axes[1]) < 1e-6 && steps.some(s => s.def.pixelGrid?.(s.values))
+    const b = exact ? axes[0] : scaleBucket(Math.max(...axes, Math.min(1, sampleWidth / Math.max(1, d.box.x1 - d.box.x0))))
+    let pixelOffset: [number, number] | undefined
+    let pixelPlane: [number, number, number, number] | undefined
+    if (exact) {
+      const at = (x: number, y: number) => toScreen(this.view!.pose, applyMat4(n.m4, x, y, 0), this.projectSize)
+      const o = at(0, 0), x = at(32, 0), y = at(0, 32)
+      const fract = (v: number) => v - Math.floor(v)
+      pixelOffset = [Math.sign(x.x - o.x) * fract(o.x * kx), Math.sign(y.y - o.y) * fract(o.y * ky)]
+      pixelPlane = [o.x * kx, o.y * ky, Math.sign(x.x - o.x), Math.sign(y.y - o.y)]
+    }
     // Поворот в кадре — по оси X слоя в мире: одинаковый в любом виде редактора
     const rotation = (Math.atan2(n.m4[1], n.m4[0]) * 180) / Math.PI
     const at = this.fxTime(sc)
-    const visibleBox = steps.some(s => s.def.frameBounds) ? this.visibleBox(n, d.box) : undefined
     // Эффект, который меняется сам, не должен замереть на неподвижной картинке
     const moving = steps.some((s) => s.def.animated?.(s.values)) ? at.frame : ''
-    const sig = `${moving}|${d.key}|${d.x0}|${d.y0}|${d.x1}|${d.y1}|${b}|${rotation.toFixed(3)}|${crop}|${d.box.x0}|${d.box.y0}|${d.box.x1}|${d.box.y1}|${JSON.stringify(steps.map((s) => [s.def.type, s.values, s.data, maskSignature(s.masks)]))}|${maskSignature(masks)}` + (visibleBox ? `|${JSON.stringify(visibleBox)}` : '')
+    const sig = `${moving}|${d.key}|${d.x0}|${d.y0}|${d.x1}|${d.y1}|${b}|${rotation.toFixed(3)}|${crop}|${d.box.x0}|${d.box.y0}|${d.box.x1}|${d.box.y1}|${JSON.stringify(steps.map((s) => [s.def.type, s.values, s.data, maskSignature(s.masks)]))}|${maskSignature(masks)}` + (visibleBox ? `|${JSON.stringify(visibleBox)}` : '') + (pixelPlane ? `|${pixelPlane}` : '')
     const c = n.clip
     const asset = c.kind === 'image' ? sc.assets[c.assetId] : undefined
     const solid = (d.opaque && !(c.kind === 'video' && c.cutout?.applied)) || (asset?.kind === 'image' && !(c.kind === 'image' && c.cutout?.applied) && isOpaque(asset.bitmap))
-    const src = { tex: d.tex, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, opaque: d.opaque, solid, box: d.box, visibleBox, crop: crop ?? undefined, masks: masks.length ? masks : undefined }
+    const src = { tex: d.tex, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, opaque: d.opaque, solid, box: d.box, visibleBox, pixelOffset, pixelPlane, crop: crop ?? undefined, masks: masks.length ? masks : undefined }
     const r = this.fx.run(n.clip.id, sig, steps, src, b, b, rotation, at)
     if (back && d.cover) d.cover = this.fx.run(`${n.clip.id}:cover`, sig, [], { ...src, tex: d.cover, opaque: false }, b, b, rotation, at).tex
     d.tex = r.tex
