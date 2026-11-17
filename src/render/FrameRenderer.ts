@@ -26,7 +26,7 @@ import { masks } from '../lib/masks'
 import { baseSize, canCut, type ClipBox } from '../lib/project'
 import { effectDefs, fxPath } from '../lib/props'
 import { framePose, rayAt, rayPlane, toScreen, v3, viewPose, type CamPose } from '../lib/space'
-import { applyMat4, invMat4, mulMat4, parentMat4, transformAncestors, worldMat4 } from '../lib/transform'
+import { applyMat4, invMat4, parentMat4, transformAncestors } from '../lib/transform'
 import { BLEND_MODES, type BlendMode, type Clip, type CutClip, type LineClip, type MatteFrom, type ShapeClip, type TextClip, type Value, type Vec3, type VideoClip } from '../lib/types'
 import { matteState } from '../lib/matte'
 import { effectDef } from './effects'
@@ -1374,20 +1374,6 @@ export class FrameRenderer {
     if (!d.tex) return
     const back = n.clip.fxTarget === 'back'
     const steps = back ? this.fxSteps({ ...n.clip, effects: [] }, sc.time, fps) : this.fxSteps(n.clip, sc.time, fps)
-    const inverse = steps.some(s => s.def.history) ? invMat4(n.m4) : null
-    for (const s of steps) {
-      const history = s.def.history
-      if (!history) continue
-      const sec = history.seconds(s.values)
-      const hist = Array.from({ length: history.samples }, (_, k) => {
-        if (!inverse) return [1, 0, 0, 1, 0, 0]
-        const past = worldMat4(sc.clips, n.clip, sc.time - sec * k / Math.max(1, history.samples - 1), fps, sc.project)
-        const a = mulMat4(inverse, past)
-        return [a[0], a[1], a[4], a[5], a[12], a[13]]
-      }).flat()
-      // Обрезка и линия могут иметь рамку со сдвигом относительно центра трансформа.
-      s.values = { ...s.values, hist, histX: d.box.x0, histY: d.box.y0 } as unknown as FxValues
-    }
     if (back) d.cover ??= d.tex
     const masks = maskSteps(n.clip, n.clip.masks, sc.time, fps)
     if (!steps.length && !crop && !masks.length) return
