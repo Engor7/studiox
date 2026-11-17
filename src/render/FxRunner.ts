@@ -39,6 +39,19 @@ void main() {
   o = c * cov.x * cov.y;
 }`
 
+// Та же геометрия с запасом 1,5 пикселя, что у плоскости Space: растеризация округляет её вершины до субпикселей.
+const PIXEL_SOURCE_VS = /* glsl */ `
+in vec3 position;
+uniform vec4 uRect;
+uniform vec2 uSize;
+out vec2 vUv;
+void main() {
+  vec2 expand = 1.5 / (uSize * uRect.zw);
+  vUv = mix(-expand, 1.0 + expand, position.xy);
+  gl_Position = vec4((uRect.xy + vUv * uRect.zw) * 2.0 - 1.0, 0.0, 1.0);
+}`
+const PIXEL_SOURCE = SOURCE.replace('(vUv - uRect.xy) / uRect.zw', 'vUv')
+
 /** Готовый кадр уже сглажен. Повторное покрытие SOURCE подъедает его край даже при нейтральном эффекте. */
 const FRAME_SOURCE = /* glsl */ `
 uniform sampler2D uTex;
@@ -466,7 +479,7 @@ export class FxRunner {
     if (!m) {
       const u: Record<string, THREE.IUniform> = {}
       for (const k in uniforms) u[k] = { value: null }
-      m = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: PRELUDE + fragment, uniforms: u, depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NoBlending })
+      m = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: fragment === PIXEL_SOURCE ? PIXEL_SOURCE_VS : VS, fragmentShader: PRELUDE + fragment, uniforms: u, depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NoBlending })
       this.mats.set(fragment, m)
     }
     return m
@@ -892,7 +905,14 @@ export class FxRunner {
     // Источник размером с кадр ложится в середину цели с запасом точной копией, запас пуст
     if (padded && !frame!.real) this.draw(SHIFT, { uInput: src.tex, uBy: [pl, pt] }, first)
     else if (frame && src.frameSource) this.draw(FRAME_SOURCE, { uTex: src.tex }, first)
-    else this.draw(SOURCE, { uTex: src.tex, uRect: [fx(src.x0), fy(src.y0), (src.x1 - src.x0) / (x1 - x0), (src.y1 - src.y0) / (y1 - y0)], uOpaque: src.opaque }, first)
+    else {
+      if (src.pixelOffset) {
+        this.three.setRenderTarget(first.rt)
+        this.three.setClearColor(0x000000, 0)
+        this.three.clear(true, false, false)
+      }
+      this.draw(src.pixelOffset ? PIXEL_SOURCE : SOURCE, { uTex: src.tex, uRect: [fx(src.x0), fy(src.y0), (src.x1 - src.x0) / (x1 - x0), (src.y1 - src.y0) / (y1 - y0)], uOpaque: src.opaque, uSize: [w, h] }, first)
+    }
     if (src.crop) {
       const cropped = this.acquire(w, h)
       this.draw(CROP, { uInput: first, uCrop: [fx(src.crop[0]), fy(src.crop[1]), fx(src.crop[2]), fy(src.crop[3])] }, cropped)
