@@ -17,7 +17,7 @@ await smoke(async (h) => {
   await h.snap('base-mid', 29)
   await h.snap('base-last', 38)
   const id = await h.add('Adjust', { start: 0.7, duration: 0.6 })
-  const fx = await h.fx(id, 'whip', { auto: 0, p: 0 })
+  const fx = await h.fx(id, 'whip', { auto: 0, p: 0, duration: 17 / 30 })
   await h.snap('zero', 29)
   await h.same('base-mid', 'zero', 'ручной ход 0 не меняет кадр')
   await h.fxSet(id, 'whip', fx, { auto: 1 })

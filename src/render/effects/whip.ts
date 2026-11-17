@@ -35,7 +35,11 @@ function atEdge(p: number, mode: number) {
 }
 
 function progress(v: FxValues) {
-  return v.auto >= 0.5 ? v.cp : v.p
+  if (v.auto < 0.5) return v.p
+  if (v.cd <= 0) return 1
+  const duration = Math.max(1e-6, Math.min(v.duration, v.cd)), mode = Math.round(v.mode)
+  const start = mode === 1 ? v.cd - duration : mode === 2 ? 0 : (v.cd - duration) * 0.5
+  return Math.min(1, Math.max(0, (v.ct - start) / duration))
 }
 
 function path(p: number, k: number, mode: number) {
@@ -47,13 +51,14 @@ function path(p: number, k: number, mode: number) {
 const detail = { group: 'Подробно', closed: true }
 
 export const whip: EffectDef = {
-  type: 'whip', name: 'Рывок', category: 'Переход', clipProgress: true,
+  type: 'whip', name: 'Рывок', category: 'Переход', clipTime: true,
   params: [
-    { key: 'auto', label: 'По длине слоя', type: 'toggle', def: 1 },
+    { key: 'auto', label: 'Автоматически', type: 'toggle', def: 1 },
+    { key: 'duration', label: 'Длительность', type: 'number', min: 0.05, max: 10, step: 0.05, digits: 2, unit: 'с', def: 0.3, when: v => v.auto >= 0.5 },
     { key: 'p', label: 'Ход', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0, when: v => v.auto < 0.5 },
     { key: 'mode', label: 'Где стоит', type: 'select', def: 0, options: ['Над стыком', 'Уход', 'Приход'].map((label, value) => ({ value, label })) },
     { key: 'angle', label: 'Направление', type: 'angle', step: 1, digits: 0, def: 0 },
-    { key: 'dist', label: 'Пролёт', type: 'select', def: 2, options: [2, 4, 6].map(value => ({ value, label: `${value} экранов` })) },
+    { key: 'dist', label: 'Пролёт', type: 'select', def: 2, options: [2, 4, 6].map(value => ({ value, label: `${value} ${value === 6 ? 'экранов' : 'экрана'}` })) },
     { key: 'blur', label: 'Смаз', type: 'percent', min: 0, max: 2, step: 0.005, digits: 0, def: 1 },
     { key: 'shake', label: 'Встряска рукой', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.4 },
     { key: 'curve', label: 'Резкость рывка', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.6, ...detail },

@@ -74,6 +74,7 @@ const SUITE = [
   'v2-rim-outline',
   'v2-cells-redesign',
   'v2-cells-grid',
+  'v2-whip-duration',
 ]
 
 const args = process.argv.slice(2)
