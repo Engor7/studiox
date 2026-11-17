@@ -5,7 +5,8 @@ import { isDynamic } from '../lib/behaviors'
 import { numAt } from '../lib/anim'
 import { isActive } from '../lib/project'
 import { isAudioFx } from '../lib/audioFx'
-import { evalTransform, localMat4, mulMat4, parentMat4, IDENT4, type LayerTransform, type Mat4 } from '../lib/transform'
+import { evalTransform, localMat4, mulMat4, parentMat4, slotMat4, IDENT4, type LayerTransform, type Mat4 } from '../lib/transform'
+import { slotOf } from '../lib/layout'
 import { trackIndex, type TrackRow } from '../lib/tracks'
 import type { Clip, LightClip, Project } from '../lib/types'
 
@@ -24,6 +25,7 @@ export interface FrameNode {
   isolate?: boolean
   /** Размытие в движении: своё или от группы */
   blur: boolean
+  slot?: { index: number; count: number }
 }
 
 export interface FrameEval {
@@ -60,11 +62,15 @@ export function evalFrame(clips: Clip[], project: Project, t: number): FrameEval
         out.push({ clip: c, tf: { ...NO_TRANSFORM, opacity: Math.min(1, Math.max(0, numAt(c, 'opacity', t, fps, 1))) }, m4: IDENT4, path, blur: false })
         continue
       }
-      const parentMatrix = c.link ? parentMat4(clips, c, t, fps, project) : pm
+      const slot = slotOf(clips, c, t, fps)
+      const s = parent && !c.link ? slotMat4(clips, parent, c, t, fps, project) : null
+      const parentMatrix = c.link ? parentMat4(clips, c, t, fps, project) : s ? mulMat4(pm, s) : pm
       const tf = evalTransform(c, t, fps, project, parentMatrix)
+      if (slot) tf.opacity *= slot.pose.opacity
       const m4 = mulMat4(parentMatrix, localMat4(tf))
       const blur = parentBlur || c.motionBlur
       const node: FrameNode = { clip: c, tf, m4, path, blur }
+      if (slot) node.slot = { index: slot.index, count: slot.count }
       if (c.kind === 'group') {
         node.isolate = isIsolated(c)
         node.children = walk(r.children, c, m4, [...path, c.id], blur)

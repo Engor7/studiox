@@ -5,6 +5,7 @@ import { animAt, animPath } from './enterExit'
 import { framePose, rayAt, rayPlane, toScreen } from './space'
 import { numAt, vecAt } from './anim'
 import { trackIndex } from './tracks'
+import { slotOf } from './layout'
 import type { Clip, Vec3 } from './types'
 
 export interface LayerTransform {
@@ -189,11 +190,24 @@ export function transformAncestors(clips: Clip[], c: Clip): Clip[] {
   return chain
 }
 
+/** Место между папкой и ребёнком: все инструменты получают тот же трансформ, что и рендер. */
+export function slotMat4(clips: Clip[], parent: Clip, child: Clip, t: number, fps: number, size: { width: number; height: number }): Mat4 | null {
+  const slot = slotOf(clips, child, t, fps)
+  if (!slot || slot.group.id !== parent.id) return null
+  const anchor = vecAt(parent, 'anchor', t, fps), { pos, rot, scale } = slot.pose
+  return localMat4({ position: [anchor[0] + pos[0], anchor[1] + pos[1], anchor[2] + pos[2]],
+    anchor: [size.width / 2, size.height / 2, 0], scale: [scale, scale, scale], rotX: rot[0], rotY: rot[1], rotZ: rot[2], opacity: 1 })
+}
+
 /** Матрица всех родителей движения над слоем. */
 export function parentMat4(clips: Clip[], c: Clip, t: number, fps: number, size: { width: number; height: number }): Mat4 {
   const chain = transformAncestors(clips, c)
   let m = IDENT4
-  for (let i = chain.length - 1; i >= 0; i--) m = mulMat4(m, localMat4(evalTransform(chain[i], t, fps, size, m)))
+  for (let i = chain.length - 1; i >= 0; i--) {
+    m = mulMat4(m, localMat4(evalTransform(chain[i], t, fps, size, m)))
+    const below = i ? chain[i - 1] : c, slot = slotMat4(clips, chain[i], below, t, fps, size)
+    if (slot) m = mulMat4(m, slot)
+  }
   return m
 }
 

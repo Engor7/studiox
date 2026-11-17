@@ -230,6 +230,7 @@ export function Button({
   title,
   type = 'button',
   autoFocus,
+  ...attrs
 }: {
   children: ReactNode
   onClick?: () => void
@@ -242,6 +243,7 @@ export function Button({
 }) {
   return (
     <button
+      {...attrs}
       type={type}
       title={title}
       autoFocus={autoFocus}

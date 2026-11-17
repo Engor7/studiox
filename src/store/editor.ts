@@ -7,6 +7,7 @@ import { MODELS, type ModelId } from '../lib/models'
 import type { SpaceView } from '../lib/space'
 import type { StageView } from '../lib/stageView'
 import type { AlignReference } from '../lib/align'
+import type { SelectionLayout } from '../lib/layout'
 import { DEFAULT_OVERLAY, type OverlaySettings } from '../lib/overlays'
 import { TRACKERS, type TrackerId } from '../lib/trackers'
 import { DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId, newTextClip } from '../lib/project'
@@ -180,6 +181,7 @@ interface EditorState {
   stageView: StageView
   /** null — по кадру для одного слоя, по выделению для нескольких; выбор вне истории. */
   alignReference: AlignReference | null
+  selectionLayout: SelectionLayout
   /** Масштаб вписанного кадра, экранные пиксели на пиксель проекта: его знает холст, показывает панель вида */
   stageFit: number
   /** Пробел зажат над холстом: тянешь — двигается холст */
@@ -315,6 +317,7 @@ export const useEditor = create<EditorState>()(
       shapeRecent: [],
       stageView: { scale: null, ox: 0, oy: 0 },
       alignReference: null,
+      selectionLayout: { kind: null, gap: 40, gapY: 40, cols: 3, ids: [] },
       stageFit: 0,
       stageHand: false,
       time: 0,

@@ -70,16 +70,18 @@ import { TimecodeInput } from './ui/TimecodeInput'
 import { canFreezeFrame, deleteCutout, duplicateClip, openCutout, restoreBackground, toggleTool3d } from '../lib/edit'
 import { ContextMenu, freezeMenu, parentMenu } from './timeline/menus'
 import { ungroupSelection } from '../lib/groups'
+import { bakeLayout, fitToCell, layoutDefs, setLayout } from '../lib/layout'
 import { childLimits, descendants, effectiveLocked, growParents } from '../lib/tree'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../lib/audio'
 import { isAudioFx } from '../lib/audioFx/types'
 import { LevelMeter, SoundFields } from './props/SoundFields'
-import { BLEND_MODES, type BlendMode, type Clip, type Color, type CutClip, type GroupClip, type LightClip, type LightType, type SourceClip, type TextClip, type Vec3 } from '../lib/types'
+import { BLEND_MODES, type BlendMode, type Clip, type Color, type CutClip, type GroupClip, type LayoutKind, type LightClip, type LightType, type SourceClip, type TextClip, type Vec3 } from '../lib/types'
 import { FieldRow, Select, Button, Section, Segmented, Disclosure, Toggle, cx } from './ui/controls'
 import { NumberField, PropLine, usePropValue } from './props/PropControls'
 import { EaseSection } from './props/EaseLibrary'
 import { PaintFields } from './props/PaintFields'
 import { AlignPanel } from './props/AlignPanel'
+import { SelectionLayoutPanel } from './props/SelectionLayoutPanel'
 
 const COLORS = ['#ffffff', '#111111', '#ff4d6d', '#ffd60a', '#3ddc97', '#4cc9f0', '#b5179e', '#f77f00']
 
@@ -111,6 +113,7 @@ function SpeechCard({ clip }: { clip: SourceClip }) {
 function GroupCard({ clip }: { clip: GroupClip }) {
   const count = useEditor((s) => descendants(s.clips, clip.id).length)
   const fps = useEditor((s) => s.project.fps) || 30
+  const locked = useEditor((s) => effectiveLocked(s.clips, clip))
   if (clip.subtitles) return (
     <div className="space-y-2 border-b border-line p-4">
       <div className="flex items-center gap-2 text-[12.5px]">
@@ -145,6 +148,19 @@ function GroupCard({ clip }: { clip: GroupClip }) {
       ) : (
         <p className="text-[11px] leading-snug text-dim">Перетащи в папку слои на таймлайне.</p>
       )}
+      <FieldRow label="Раскладка">
+        <Select data-layout-kind="" aria-label="Раскладка" value={clip.layout?.kind ?? ''} disabled={locked}
+          onChange={e => void setLayout(clip.id, (e.target.value || null) as LayoutKind | null)} className="w-[160px]">
+          <option value="">Нет</option><option value="row">Ряд</option><option value="column">Колонка</option><option value="grid">Сетка</option>
+        </Select>
+      </FieldRow>
+      {clip.layout && <>
+        {layoutDefs(clip).map(d => <PropLine key={d.path} clipId={clip.id} path={d.path} variant="inspector" />)}
+        <div className="flex gap-2 pt-1">
+          <Button data-layout-fit="" disabled={locked} className="flex-1 !py-1.5 !text-[11.5px]" onClick={() => void fitToCell(clip.id)}>Один размер</Button>
+          <Button data-layout-bake="" disabled={locked} className="flex-1 !py-1.5 !text-[11.5px]" onClick={() => void bakeLayout(clip.id)}>Запечь</Button>
+        </div>
+      </>}
     </div>
   )
 }
@@ -212,6 +228,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
 
       {selected > 1 && <p data-multi-selection className="border-b border-line px-4 py-2 text-[11.5px] text-muted">Выделено объектов: {selected}. Изменения свойств — для всех выделенных.</p>}
       <AlignPanel />
+      <SelectionLayoutPanel />
       {clip.kind === 'group' && <GroupCard clip={clip} />}
       {clip.kind === 'shape' && (
         <Section title="Фигура" icon={<Square size={14} />}>

@@ -492,8 +492,16 @@ export interface LineClip extends ClipCommon {
  * Группа — обычный слой: свой трансформ, ключи, глаз, замок. Пустой слой — это группа без содержимого.
  * Своей картинки нет: содержимое наследует трансформ, а окно времени группы — окно на содержимое.
  */
+export type LayoutKind = 'row' | 'column' | 'grid'
+export interface GroupLayout {
+  kind: LayoutKind
+  /** Размер ячейки при подгонке: от него считается общий масштаб. */
+  fitCell: [number, number] | null
+}
+
 export interface GroupClip extends ClipCommon {
   kind: 'group'
+  layout: GroupLayout | null
   /** Динамик группы: выключает звук всего содержимого */
   muted: boolean
   /** Папка субтитров: слова со временем и деление на фразы */

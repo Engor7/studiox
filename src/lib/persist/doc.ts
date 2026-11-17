@@ -2,6 +2,7 @@
 /// Всё, что читается из документа, идёт через revive*: старый проект открывается, даже если полей тогда ещё не было.
 import { axisPath } from '../propAxes'
 import { propDef } from '../props'
+import { layoutDefs } from '../layout'
 import { ANIM_NEUTRAL, canAnimate, makeAnim, type AnimFinish, type AnimVia } from '../enterExit'
 import { EASE_FNS } from '../ease'
 import { canCut, clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId } from '../project'
@@ -231,7 +232,12 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     clip.strokePaint = revivePaint(raw.strokePaint, { ...clip.strokePaint, on: hasStroke })
     clip.strokeDir = clip.strokeDir === 'x' || clip.strokeDir === 'sequence' ? clip.strokeDir : 'path'
   }
-  if (clip.kind === 'group') clip.subtitles = reviveSubtitles(raw.subtitles)
+  if (clip.kind === 'group') {
+    clip.subtitles = reviveSubtitles(raw.subtitles)
+    const l = raw.layout
+    const kind = isObj(l) ? (['row', 'column', 'grid'] as const).find(k => k === l.kind) : null
+    clip.layout = kind && isObj(l) ? { kind, fitCell: Array.isArray(l.fitCell) && l.fitCell.length === 2 && l.fitCell.every(v => typeof v === 'number' && Number.isFinite(v) && v > 0) ? [l.fitCell[0], l.fitCell[1]] : null } : null
+  }
   if (clip.kind === 'text') {
     clip.words = reviveWords(raw.words)
     clip.wordIndex = clip.words && Number.isInteger(raw.wordIndex) ? Math.max(0, raw.wordIndex as number) : -1
@@ -318,7 +324,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   // Отделка ASCII отменена пользователем. Её старые ключи не должны возвращаться в график и документ.
   for (const e of clip.effects) if (e.type === 'ascii') for (const key of REMOVED_FINISH) delete props[`fx:ascii:${e.id}.${key}`]
   // Свойства из реестра и параметры эффектов. Чужие не трогаем: они могли появиться в более новой версии
-  const defs = [...defsOfKind(kind), ...(isPainted(clip) ? paintDefs(clip) : []), ...allMasks(clip).flatMap(maskDefs), ...clip.effects.flatMap((e) => effectDefs(e.type, e.id))]
+  const defs = [...defsOfKind(kind), ...layoutDefs(clip), ...(isPainted(clip) ? paintDefs(clip) : []), ...allMasks(clip).flatMap(maskDefs), ...clip.effects.flatMap((e) => effectDefs(e.type, e.id))]
   for (const d of defs) {
     const p = reviveProp(props[d.path], d, project)
     props[d.path] = p

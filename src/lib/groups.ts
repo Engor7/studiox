@@ -12,6 +12,7 @@ import { normalize, rehome, siblingRows, trackIds, trackIndex } from './tracks'
 import { ancestors, effectiveLocked, growParents, withDescendants } from './tree'
 import { frameStart } from './timecode'
 import { checkpoint } from './history'
+import { axisPath } from './propAxes'
 import type { Clip, Vec3 } from './types'
 
 const st = () => useEditor.getState()
@@ -31,7 +32,7 @@ export function linkTargets(clips: Clip[], ids: string[]): Clip[] {
  * Позиция и точка цели идут через D целиком, ручки траектории — без сдвига. Масштаб — по длине осей D.
  * Итоговый поворот считается на текущем кадре, а его разница прибавляется ко всем ключам.
  */
-function compensate(c: Clip, D: Mat4, t: number): Clip {
+export function compensate(c: Clip, D: Mat4, t: number): Clip {
   if (!c.props.position) return c
   const pointOf = (v: Vec3): Vec3 => applyMat4(D, v[0], v[1], v[2])
   const dirOf = (v: Vec3): Vec3 => applyDir(D, v[0], v[1], v[2])
@@ -378,7 +379,13 @@ export function reparentClips(ids: string[], parent: string | null | ((c: Clip) 
   let out = s.clips.map((c) => {
     if (!moving.has(c.id)) return c
     const p = parentOf(c), track = tracks.get(c.track)!
-    return p === c.parent ? { ...c, track } : withParent(s.clips, c, p, track, t)
+    const next = p === c.parent ? { ...c, track } : withParent(s.clips, c, p, track, t)
+    const group = s.clips.find(x => x.id === p)
+    const keyed = [next.props.position, ...[0, 1, 2].map(i => next.props[axisPath('position', i)])].some(v => v?.keys.length)
+    if (p !== c.parent && !next.link && next.props.position && !keyed && group?.kind === 'group' && group.layout) {
+      return mapVector(next, 'position', () => [s.project.width / 2, s.project.height / 2, 0])
+    }
+    return next
   })
   out = out.map((c) => {
     if (c.kind !== 'adjust' || !moving.has(c.id) || !c.scopeTrack || !tracks.has(c.scopeTrack)) return c
