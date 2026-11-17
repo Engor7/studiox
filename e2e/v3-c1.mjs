@@ -1,8 +1,8 @@
-// C1: фон «Сетка», рисунок на заливке, создание фона, виды и движение.
+// C1: фон «Сетка», узоры, знаки с отступом, создание фона, виды и движение.
 import { ok, section, smoke } from './smoke.mjs'
 
 await smoke(async (h) => {
-  section('Тонкая сетка и светящиеся узлы')
+  section('Сетка, крупные линии и знаки с отступом')
   await h.reset()
   const id = await h.shape([0.05, 0.2, 0.6, 1], [1080, 1350])
   await h.snap('base')
@@ -11,13 +11,13 @@ await smoke(async (h) => {
   await h.same('base', 'zero', 'сила 0 сохраняет заливку')
   await h.fxSet(id, 'bgGrid', fx, { amount: 1 })
   await h.snap('grid')
-  const center = [0.5 + 34 / 1080, 0.5 + 34 / 1350]
-  const base = await h.px('base', ...center), empty = await h.px('grid', ...center)
+  const at = (x, y) => [0.5 + x / 1080, 0.5 + y / 1350]
+  const base = await h.px('base', ...at(32, 32)), empty = await h.px('grid', ...at(32, 32))
   ok(empty.every((v, i) => v === base[i]), `в центре клетки заливка прежняя: ${empty}`)
-  const line = await h.px('grid', 0.5 + 68 / 1080, 0.5 + 34 / 1350)
-  ok(line.slice(0, 3).every((v, i) => v > base[i] + 15), `тонкая линия светлее подложки: ${line}`)
-  const node = await h.px('grid', 0.5, 0.5)
-  ok(node.slice(0, 3).every((v) => v > 245), `крупный узел почти белый: ${node}`)
+  const minor = await h.px('grid', ...at(64, 32)), major = await h.px('grid', ...at(0, 32))
+  ok(minor[2] > base[2] + 6 && major[2] > minor[2] + 10, `крупная линия заметнее тонкой: ${major} > ${minor}`)
+  const gap = await h.px('grid', ...at(0, 9)), node = await h.px('grid', ...at(0, 0))
+  ok(gap.every((v, i) => Math.abs(v - base[i]) <= 2) && node[0] > major[0] + 20, `у плюса в узле отступ: ${gap}, узел ${node}`)
   await h.png('v3-c1-grid')
 
   section('Фон на таймлайне')
@@ -35,10 +35,7 @@ await smoke(async (h) => {
   ok(visible && await h.page.getByText('Сетка', { exact: true }).first().isVisible(), 'кнопка «Фон» видна, в меню есть «Сетка»')
   await h.page.keyboard.press('Escape')
 
-  section('Движение, виды и сохранение')
-  await h.fxSet(id, 'bgGrid', fx, { mDriftX: 60 })
-  await h.moves(0, 15, '«Плывёт X» 60 двигает рисунок')
-  await h.stable(15)
+  section('Виды, движение и сохранение')
   const def = await h.fxDef('bgGrid')
   const defaults = Object.fromEntries(def.params.map((p) => [p.key, p.def]))
   let different = true
@@ -47,9 +44,15 @@ await smoke(async (h) => {
     await h.snap(`p${i}`)
     if (i) different &&= (await h.diff(`p${i - 1}`, `p${i}`)).count > 0
   }
-  ok(different && def.presets.length === 7, 'все семь видов рисуются и отличаются от соседнего')
-  const floor = def.presets.find((p) => p.label === 'Пол вдаль')
-  await h.fxSet(id, 'bgGrid', fx, { ...defaults, ...floor.values })
-  await h.png('v3-c1-floor', 15)
+  ok(different, `все ${def.presets.length} видов рисуются и отличаются от соседнего`)
+  const shot = async (label, name) => {
+    await h.fxSet(id, 'bgGrid', fx, { ...defaults, ...def.presets.find((p) => p.label === label).values })
+    await h.png(name, 15)
+  }
+  await shot('Перекрестья', 'v3-c1-cross')
+  await shot('Подсветка', 'v3-c1-light')
+  await shot('Пол', 'v3-c1-floor')
+  await h.moves(0, 15, '«Пол» плывёт к зрителю')
+  await h.stable(15)
   await h.reloadKeeps(15)
 })
