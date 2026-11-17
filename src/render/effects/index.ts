@@ -1,5 +1,6 @@
 /// Все эффекты. Новый эффект — модуль в этой папке и строка здесь.
 import { ascii } from './ascii'
+import { bgGrid } from './bgGrid'
 import { burn } from './burn'
 import { cells } from './cells'
 import { cloth } from './cloth'
@@ -44,7 +45,7 @@ import { whip } from './whip'
 import type { EffectDef } from './types'
 
 /** Переход есть у всех: последней группой карточки. */
-export const EFFECTS: EffectDef[] = [gaussBlur, radialBlur, smear, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, pixelate, glitch, crt, sparkles, glitter, thermal, film, ascii, glass, innerShadow, shake, warp, ripple, cloth, colorWave, nebula, deepGlow, soft, sweep, flash, rim, lumen, dropShadow, outline, subtitlePlate, cells, whip, burn, ink, shatter]
+export const EFFECTS: EffectDef[] = [gaussBlur, radialBlur, smear, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, pixelate, glitch, crt, sparkles, glitter, thermal, film, ascii, glass, innerShadow, shake, warp, ripple, cloth, colorWave, nebula, deepGlow, soft, sweep, flash, rim, lumen, dropShadow, outline, bgGrid, subtitlePlate, cells, whip, burn, ink, shatter]
   .map((def) => ({ ...def, params: [...def.params, ...REVEAL_PARAMS] }))
 
 export const effectDef = (type: string) => EFFECTS.find((e) => e.type === type)
