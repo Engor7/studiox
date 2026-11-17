@@ -1,4 +1,4 @@
-// Блёстки: экранное сложение по формуле, силуэт, мелкие точки, движение без симуляции,
+// Пылинки: экранное сложение по формуле, силуэт, мелкие точки, движение без симуляции,
 // ключи скорости, разрез, настоящий интерфейс, 4K, экспорт, перезагрузка, фото и видео.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -63,9 +63,9 @@ let id = await rect()
 await snap('base')
 await ev((id) => window.__editor.getState().setSelection([id]), id)
 await page.locator('[data-add-effect]').click()
-await page.getByRole('button', { name: 'Блёстки', exact: true }).click()
+await page.getByRole('button', { name: 'Пылинки', exact: true }).click()
 let fx = await ev((id) => window.__editor.getState().clips.find((c) => c.id === id).effects[0]?.id, id)
-ok(!!fx, '«Блёстки» добавляются настоящей кнопкой из «Стилизации»')
+ok(!!fx, '«Пылинки» добавляются настоящей кнопкой из «Стилизации»')
 for (const [values, label] of [[{ amount: 0 }, 'сила 0'], [{ amount: 1, count: 0 }, 'количество 0'], [{ count: 32, color: [1, 1, 1, 0] }, 'прозрачный цвет']]) {
   await set(id, fx, values)
   await snap('neutral')
@@ -86,7 +86,7 @@ const r = pcg(0, 1, 1987), cx = r[0] * 320, cy = r[1] * 180, opacity = 0.45 + 0.
 const p = await pixel('one', Math.floor(cx), Math.floor(cy))
 const expected = [1, 0.5, 0.2].map((c) => 64 + (255 - 64) * (1 - Math.exp(-3 * opacity * c)))
 ok(p.slice(0, 3).every((v, i) => Math.abs(v - expected[i]) <= 1), `экранное сложение: ${p.slice(0, 3)} = ${expected.map((x) => x.toFixed(2))} ±1`)
-ok((await diff('grayBase', 'one')).min >= -1, 'блёстки осветляют исходник, без затемнения')
+ok((await diff('grayBase', 'one')).min >= -1, 'пылинки осветляют исходник, без затемнения')
 await set(id, fx, { count: 2 })
 await snap('two')
 ok(JSON.stringify(await pixel('two', Math.floor(cx), Math.floor(cy))) === JSON.stringify(p), 'добавление частиц не переставляет и не гасит прежние')
@@ -190,13 +190,13 @@ await transition.click()
 await wait()
 await page.locator(`[data-fx-sweep-in="${fx}"]`).click()
 await snap('appear0', 0); await snap('appearDone', 46)
-ok(await black('appear0') && (await diff('plain', 'appearDone')).max === 0, 'кнопка «Появление»: из пустоты в исходный слой через блёстки')
+ok(await black('appear0') && (await diff('plain', 'appearDone')).max === 0, 'кнопка «Появление»: из пустоты в исходный слой через пылинки')
 await png('v2-sparkles-appear', 14)
 await ev(() => { window.__history.checkpoint(); window.__playback.seek(3) })
 await wait()
 await page.locator(`[data-fx-sweep-out="${fx}"]`).click()
 await snap('vanishDone', 136)
-ok(await black('vanishDone'), 'кнопка «Исчезновение»: слой уходит вместе с блёстками')
+ok(await black('vanishDone'), 'кнопка «Исчезновение»: слой уходит вместе с пылинками')
 await page.locator(`[data-effect="${fx}"]`).scrollIntoViewIfNeeded()
 await shot('v2-sparkles-card-empty')
 await set(id, fx, { rvIn: 1, rvOut: 0 })
@@ -232,7 +232,7 @@ const folder = await ev(async () => {
   const s = window.__editor.getState(), c = s.clips[0], fx = c.effects[0]
   return before === await window.__frame.framePng(15) && fx.type === 'sparkles' && c.props[`fx:sparkles:${fx.id}.amount`].keys.length === 2
 })
-ok(folder, 'сохранение и открытие папки OPFS сохраняют блёстки, ключи и кадр до байта')
+ok(folder, 'сохранение и открытие папки OPFS сохраняют пылинки, ключи и кадр до байта')
 
 section('Корректирующий слой: переход не делает дыр в кадре')
 await reset()
@@ -245,7 +245,7 @@ id = await ev(() => {
 fx = await add(id)
 await set(id, fx, { rvOut: 1 }); await snap('adjustSource')
 await set(id, fx, { rvIn: 0, rvOut: 0 }); await snap('adjustHidden')
-ok((await diff('adjustSource', 'adjustHidden')).max === 0, 'Появление 0% под корректирующим оставляет кадр без блёсток до байта')
+ok((await diff('adjustSource', 'adjustHidden')).max === 0, 'Появление 0% под корректирующим оставляет кадр без пылинок до байта')
 
 section('Фото, экспорт до кодирования, H.264 и перезагрузка')
 await reset(960, 540)

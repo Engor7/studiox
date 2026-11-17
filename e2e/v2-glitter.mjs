@@ -1,0 +1,181 @@
+// Отдельные «Блёстки»: неподвижное мерцание на поверхности, световой порог, совместимость с «Пылинками».
+import { ok, section, smoke } from './smoke.mjs'
+
+const pcg = (x, y, z) => {
+  const m = Math.imul
+  x = (m(x, 1664525) + 1013904223) >>> 0; y = (m(y, 1664525) + 1013904223) >>> 0; z = (m(z, 1664525) + 1013904223) >>> 0
+  x = (x + m(y, z)) >>> 0; y = (y + m(z, x)) >>> 0; z = (z + m(x, y)) >>> 0
+  x = (x ^ (x >>> 16)) >>> 0; y = (y ^ (y >>> 16)) >>> 0; z = (z ^ (z >>> 16)) >>> 0
+  x = (x + m(y, z)) >>> 0; y = (y + m(z, x)) >>> 0; z = (z + m(x, y)) >>> 0
+  return [x, y, z].map(v => v / 4294967296)
+}
+
+await smoke(async (h) => {
+  const set = (values) => h.fxSet(id, 'glitter', fx, values)
+  const moments = (name) => h.ev((name) => {
+    const { data, W, H } = window.__snaps[name]
+    let sum = 0, sx = 0, sy = 0, x0 = W, y0 = H, x1 = 0, y1 = 0
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const v = data[((H - 1 - y) * W + x) * 4]
+      sum += v; sx += v * (x + 0.5); sy += v * (y + 0.5)
+      if (v > 3) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y) }
+    }
+    return { sum, x: sx / sum, y: sy / sum, width: x1 - x0 + 1, height: y1 - y0 + 1, W, H }
+  }, name)
+
+  section('Два эффекта в меню и прежние настройки «Пылинок»')
+  await h.reset([320, 180])
+  let id = await h.shape([64 / 255, 64 / 255, 64 / 255, 1], [320, 180])
+  await h.patch(id, { duration: 3610 })
+  await h.snap('base')
+  await h.select(id)
+  await h.page.locator('[data-add-effect]').click()
+  ok(await h.page.getByRole('button', { name: 'Пылинки', exact: true }).count() === 1
+    && await h.page.getByRole('button', { name: 'Блёстки', exact: true }).count() === 1, 'в меню есть отдельные «Пылинки» и «Блёстки»')
+  await h.page.getByRole('button', { name: 'Блёстки', exact: true }).click()
+  let fx = (await h.clip(id)).effects[0].id
+  const old = await h.fxDef('sparkles'), def = await h.fxDef('glitter')
+  ok((await h.clip(id)).effects[0].type === 'glitter' && old.name === 'Пылинки' && old.presets.length === 5
+    && old.params.find(p => p.key === 'count').def === 32 && !old.params.some(p => p.key === 'onLight'), 'новая кнопка создаёт glitter, старый sparkles сохранил прежние пять видов и настройки')
+
+  section('Нейтральность и цвет одной неподвижной искры')
+  for (const [values, label] of [
+    [{ amount: 0 }, 'сила 0'],
+    [{ amount: 1, count: 0 }, 'количество 0'],
+    [{ count: 100, color: [1, 1, 1, 0], color2: [1, 0.6, 0.85, 0], colorMix: 1 }, 'оба цвета прозрачны'],
+  ]) {
+    await set(values)
+    await h.snap('neutral')
+    await h.same('base', 'neutral', label)
+  }
+  await set({ color: [1, 1, 1, 1], colorMix: 0, amount: 0.000001, onLight: 0 })
+  await h.snap('tiny')
+  ok((await h.diff('base', 'tiny')).max <= 1, 'почти нулевая сила: не больше одного уровня округления')
+  await set({ amount: 1, count: 1, shape: 0, size: 16, variety: 0, twinkle: 0, speed: 0, glow: 0, soft: 0.25, color: [1, 0.5, 0.2, 1] })
+  await h.snap('one')
+  const r = pcg(0, 1, 1987), opacity = 0.45 + 0.55 * r[2]
+  const center = () => h.px('one', Math.floor(r[0] * 320) / 319, Math.floor(r[1] * 180) / 179)
+  const p = await center(), expected = [1, 0.5, 0.2].map(c => 64 + 191 * (1 - Math.exp(-3 * opacity * c)))
+  ok(p.slice(0, 3).every((v, i) => Math.abs(v - expected[i]) <= 1), `цвет по экранной формуле ±1: ${p.slice(0, 3)} = ${expected.map(v => v.toFixed(2))}`)
+  await set({ onLight: 1 })
+  await h.snap('dark')
+  await h.same('base', 'dark', 'на тёмной поверхности искр нет')
+  await h.set(id, 'fill', [0.7, 0.7, 0.7, 1])
+  await h.snap('one')
+  const lit = await center(), t = (0.7 - 0.55) / 0.35, gate = t * t * (3 - 2 * t)
+  const gated = [1, 0.5, 0.2].map(c => 255 * (0.7 + 0.3 * (1 - Math.exp(-3 * opacity * c * gate))))
+  ok(lit.slice(0, 3).every((v, i) => Math.abs(v - gated[i]) <= 1), 'яркость поверхности 70% проходит плавный световой порог по формуле ±1')
+  await set({ threshold: 0 })
+  await h.snap('low-threshold')
+  await set({ onLight: 0 })
+  await h.snap('all-surfaces')
+  await h.same('low-threshold', 'all-surfaces', 'низкий порог полностью включает блёстки на сером')
+
+  section('Яркость меняется, координаты остаются на месте')
+  await h.set(id, 'fill', [0, 0, 0, 1])
+  await set({ color: [1, 1, 1, 1], shape: 5, size: 12, twinkle: 0.9, burst: 0.75, speed: 1 })
+  const centers = []
+  for (const n of [0, 10, 20, 30, 45]) {
+    await h.snap(`still${n}`, n)
+    centers.push(await moments(`still${n}`))
+  }
+  // Субпиксельное сглаживание и экранное смешение при разной яркости меняют вес краёв, но не положение спрайта.
+  const drift = Math.max(...centers.map(m => Math.hypot(m.x - centers[0].x, m.y - centers[0].y)))
+  ok(centers.every(m => m.sum > 0) && drift < 0.25, `центр искры при мерцании остаётся на месте: сдвиг ${drift.toFixed(4)} px < 0,25 px`)
+  ok(Math.max(...centers.map(m => m.sum)) > Math.min(...centers.map(m => m.sum)) * 2, 'на том же месте искра ярко вспыхивает и затухает')
+  await h.stable(20)
+  await h.snap('hour', 108000)
+  await h.same('still0', 'hour', 'мерцание на 3600 с сохраняет фазу')
+  await set({ count: 100, twinkle: 0 })
+  await h.snap('no-twinkle0', 0)
+  await h.snap('no-twinkle60', 60)
+  await h.same('no-twinkle0', 'no-twinkle60', 'без мерцания скорость не перемещает ни одну искру')
+  await set({ twinkle: 1, speed: 0 })
+  await h.snap('stopped0', 0)
+  await h.snap('stopped60', 60)
+  await h.same('stopped0', 'stopped60', 'скорость 0 останавливает мерцание')
+  // framePixels снимает кадр на 0,0001 с позже границы: для точной сверки совпадают интеграл и конечная скорость.
+  await set({ speed: 2 })
+  await h.snap('constant', 30)
+  await h.keys(id, `fx:glitter:${fx}.speed`, [[0, 0], [60, 2]])
+  await h.snap('integrated', 60)
+  await h.same('constant', 'integrated', 'ключи скорости 0→2 за две секунды дают тот же интеграл фазы')
+  await h.snap('before-cut', 75)
+  await h.ev((id) => window.__cuts.splitClip(id, 1.4), id)
+  await h.snap('after-cut', 75)
+  await h.same('before-cut', 'after-cut', 'разрез сохраняет мерцание и неподвижный рисунок')
+
+  section('Размер лучей при Full HD и 4K')
+  await h.reset([1920, 1080])
+  id = await h.shape([0, 0, 0, 1], [1920, 1080])
+  fx = await h.fx(id, 'glitter', { count: 1, shape: 4, size: 12, variety: 0, twinkle: 0, onLight: 0, glow: 0 })
+  await h.snap('hd')
+  const hd = await moments('hd')
+  await h.ev(() => window.__editor.getState().setProject({ quality: 2 }))
+  await h.snap('uhd')
+  const uhd = await moments('uhd')
+  ok(uhd.W === 3840 && uhd.H === 2160 && Math.hypot(hd.x - uhd.x / 2, hd.y - uhd.y / 2) < 0.5
+    && Math.abs(hd.width - uhd.width / 2) <= 1 && Math.abs(hd.height - uhd.height / 2) <= 1,
+  `4K сохраняет центр и длину лучей: допуск один пиксель Full HD на сглаженный край; ${JSON.stringify({ hd, uhd })}`)
+
+  section('Фото, пресет и одна отмена настоящими кнопками')
+  await h.reset([1080, 720])
+  id = await h.photo()
+  fx = await h.fx(id, 'glitter')
+  await h.select(id)
+  await h.png('v2-glitter-photo', 20)
+  await h.shot('v2-glitter-panel')
+  await h.wait(300)
+  await h.ev(() => window.__history.checkpoint())
+  await h.page.locator(`[data-fx-preset="${fx}"]`).selectOption('2')
+  const selected = await h.clip(id)
+  ok(selected.props[`fx:glitter:${fx}.colorMix`].v === 0.6 && selected.props[`fx:glitter:${fx}.onLight`].v === 0, '«Гламур» включает разные цвета и блёстки на любой поверхности')
+  await h.wait(300)
+  await h.undo()
+  const undone = await h.clip(id)
+  ok(undone.props[`fx:glitter:${fx}.colorMix`].v === 0 && undone.props[`fx:glitter:${fx}.onLight`].v === 1, 'одна отмена возвращает обычные блики на светлом')
+  const card = h.page.locator(`[data-effect="${fx}"]`)
+  await card.getByRole('button', { name: 'Вид частиц', exact: true }).click()
+  await card.getByRole('button', { name: 'Мерцание', exact: true }).click()
+  await h.shot('v2-glitter-expanded')
+
+  section('Экспорт и сохранение двух эффектов в проекте')
+  const dust = await h.fx(id, 'sparkles')
+  await h.fxSet(id, 'sparkles', dust, { count: 32 })
+  await h.keys(id, `fx:glitter:${fx}.amount`, [[0, 0.25], [30, 1]])
+  await h.patch(id, { duration: 1 })
+  const exact = await h.ev(async () => {
+    const proto = Object.getPrototypeOf(window.__comp), render = proto.render, frames = [5, 15, 25], got = new Map()
+    proto.render = function (sc) {
+      const result = render.call(this, sc), f = Math.round(sc.time * sc.project.fps)
+      if (this !== window.__comp && frames.includes(f)) {
+        const gl = this.gl, data = new Uint8Array(sc.W * sc.H * 4)
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, sc.W, sc.H, gl.RGBA, gl.UNSIGNED_BYTE, data); this.three.resetState()
+        got.set(f, data)
+      }
+      return result
+    }
+    const s = window.__editor.getState()
+    try { await window.__exporter.startExport({ project: s.project, clips: s.clips, assets: s.assets, subjects: s.subjects, format: 'mp4', quality: 'max', onProgress: () => {} }).promise }
+    finally { proto.render = render }
+    let max = 0
+    for (const f of frames) {
+      const a = got.get(f), b = (await window.__frame.framePixels(f)).data
+      if (!a) return { max: Infinity, frames: got.size }
+      for (let i = 0; i < a.length; i++) max = Math.max(max, Math.abs(a[i] - b[i]))
+    }
+    return { max, frames: got.size }
+  })
+  ok(exact.max === 0 && exact.frames === 3, 'превью и три кадра экспорта с «Пылинками» и «Блёстками» совпадают до байта')
+  const folder = await h.ev(async ({ id, fx, dust }) => {
+    const before = await window.__frame.framePng(15)
+    const root = await navigator.storage.getDirectory(), dir = await root.getDirectoryHandle('glitter-roundtrip', { create: true })
+    await window.__folder.saveTo(dir)
+    await window.__folder.openFrom(dir)
+    const c = window.__editor.getState().clips.find(c => c.id === id)
+    return before === await window.__frame.framePng(15) && c.effects.some(e => e.id === dust && e.type === 'sparkles')
+      && c.effects.some(e => e.id === fx && e.type === 'glitter') && c.props[`fx:glitter:${fx}.amount`].keys.length === 2
+  }, { id, fx, dust })
+  ok(folder, 'папка проекта сохраняет два разных эффекта, ключи и кадр до байта')
+  await h.reloadKeeps(15)
+})
