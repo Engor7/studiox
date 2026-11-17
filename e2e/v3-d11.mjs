@@ -15,7 +15,7 @@ await smoke(async (h) => {
     window.__keys.writeProp(id, 'scale', [scale, scale, 1])
   }, id)
   await h.snap('base')
-  const fx = await h.fx(id, 'ink')
+  const fx = await h.fx(id, 'ink', { duration: 29 / 30 })
   await h.snap('first', 0)
   await h.same('base', 'first', 'кадр 0 равен фотографии без эффекта')
   await h.snap('last', 29)
