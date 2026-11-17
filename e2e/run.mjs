@@ -76,6 +76,7 @@ const SUITE = [
   'v2-cells-grid',
   'v2-whip-duration',
   'v2-glitter',
+  'v2-burn-timing',
 ]
 
 const args = process.argv.slice(2)

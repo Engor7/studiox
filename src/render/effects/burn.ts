@@ -2,12 +2,7 @@
 import { HASH_GLSL, hash01, pcg } from './noiseGlsl'
 import type { EffectDef, FxValues } from './types'
 
-export const ORDER_GLSL = /* glsl */ `
-uniform vec2 uBox, uSpots[12];
-uniform float uScale, uRough, uDMax;
-uniform int uCount;
-uniform uint uSeed;
-
+const NOISE_GLSL = /* glsl */ `
 float cellRand(ivec2 c, uint seed) { return hash01(pcg(uvec3(uint(c.x), uint(c.y), seed)).x); }
 float vnoise(vec2 x, uint seed) {
   ivec2 i = ivec2(floor(x));
@@ -19,7 +14,15 @@ float fbm(vec2 x, uint seed) {
   float s = 0.0, a = 0.5;
   for (int k = 0; k < 4; k++) { s += a * vnoise(x, seed + uint(k) * 97u); x = x * 2.0 + 17.0; a *= 0.5; }
   return s / 0.9375;
-}
+}`
+
+export const ORDER_GLSL = /* glsl */ `
+${NOISE_GLSL}
+uniform vec2 uBox, uSpots[12];
+uniform float uScale, uRough, uDMax;
+uniform int uCount;
+uniform uint uSeed;
+
 float burnOrder(vec2 p) {
   float dMin = 1e20;
   for (int i = 0; i < 12; i++) {
@@ -28,20 +31,50 @@ float burnOrder(vec2 p) {
   }
   float ord = mix(dMin / uDMax, fbm(p / uScale, uSeed), uRough * 0.6);
   ord += (fbm(p / (uScale * 0.15), uSeed + 149u) - 0.5) * uRough * 0.15;
-  return clamp(ord, 0.0, 1.0);
+  return ord;
+}`
+
+const FIELD = /* glsl */ `
+${HASH_GLSL}
+${ORDER_GLSL}
+uniform sampler2D uInput;
+uniform vec4 uRect, uVisible;
+void main() {
+  vec2 p = (vUv - uRect.xy) / uRect.zw * uBox;
+  float ord = burnOrder(p);
+  bool visible = all(greaterThanEqual(vUv, uVisible.xy)) && all(lessThanEqual(vUv, uVisible.xy + uVisible.zw));
+  bool covered = texture(uInput, vUv).a > 0.0 && visible;
+  o = vec4(ord, covered ? ord : 10000.0, covered ? ord : -10000.0, 1.0);
+}`
+
+// Теоретический диапазон шире настоящего: обратный ход тратил начало на пустоту. Берём границы самого видимого рисунка.
+const RANGE = /* glsl */ `
+uniform sampler2D uInput;
+void main() {
+  ivec2 size = textureSize(uInput, 0), p = ivec2(gl_FragCoord.xy) * 2;
+  vec2 range = vec2(10000.0, -10000.0);
+  for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) {
+    vec2 v = texelFetch(uInput, min(p + ivec2(x, y), size - 1), 0).gb;
+    range = vec2(min(range.x, v.x), max(range.y, v.y));
+  }
+  o = vec4(0.0, range, 1.0);
 }`
 
 const FRAGMENT = /* glsl */ `
 ${HASH_GLSL}
-${ORDER_GLSL}
-uniform sampler2D uInput;
+${NOISE_GLSL}
+uniform sampler2D uInput, uField, uRange;
 uniform vec4 uRect, uC1, uC2;
-uniform float uProgress, uEdge, uChar, uFlicker, uPx;
+uniform vec2 uBox;
+uniform float uProgress, uDMax, uEdge, uChar, uFlicker, uPx;
+uniform uint uSeed;
 uniform bool uLightOnly;
 void main() {
   vec4 base = texture(uInput, vUv);
   vec2 p = (vUv - uRect.xy) / uRect.zw * uBox;
-  float d = (burnOrder(p) - (uProgress * 1.15 - 0.05)) * uDMax;
+  vec2 range = texelFetch(uRange, ivec2(0), 0).gb;
+  float front = mix(range.x, range.y, uProgress);
+  float d = (texture(uField, vUv).r - front) * uDMax;
   float aa = max(0.75 / uPx, fwidth(d) * 0.75);
   float alive = smoothstep(-aa, aa, d);
   float band = uEdge > 0.0 ? 1.0 - smoothstep(uEdge - aa, uEdge + aa, d) : 0.0;
@@ -71,18 +104,23 @@ void main() {
 }`
 
 function progress(v: FxValues) {
-  const p = v.auto >= 0.5 ? v.cp : v.p
-  return v.dir >= 0.5 ? 1 - p : p
+  if (v.auto < 0.5) return v.dir >= 0.5 ? 1 - v.p : v.p
+  if (v.cd <= 0) return v.dir >= 0.5 ? 0 : 1
+  const duration = Math.max(1e-6, Math.min(v.duration, v.cd))
+  const p = v.dir >= 0.5 ? 1 - v.ct / duration : 1 - (v.cd - v.ct) / duration
+  // Вычитание секунд на границе окна может оставить 2e-16 и ошибочно включить огонь.
+  return p <= 1e-9 ? 0 : p >= 1 - 1e-9 ? 1 : p
 }
 
 const fire = { group: 'Огонь', closed: true }
 const spots = { group: 'Очаги', closed: true }
 
 export const burn: EffectDef = {
-  type: 'burn', name: 'Сжигание', category: 'Переход', clipProgress: true,
+  type: 'burn', name: 'Сжигание', category: 'Переход', clipTime: true, frameBounds: true,
   canvas: { center: { x: 'cx', y: 'cy', place: true } },
   params: [
-    { key: 'auto', label: 'По длине слоя', type: 'toggle', def: 1 },
+    { key: 'auto', label: 'Автоматически', type: 'toggle', def: 1 },
+    { key: 'duration', label: 'Длительность', type: 'number', min: 0.05, max: 10, step: 0.05, digits: 2, unit: 'с', def: 0.5, when: v => v.auto >= 0.5 },
     { key: 'p', label: 'Ход', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0, when: v => v.auto < 0.5 },
     { key: 'dir', label: 'Что делает', type: 'select', def: 0, options: ['Исчезает', 'Появляется'].map((label, value) => ({ value, label })) },
     { key: 'spots', label: 'Очагов', type: 'number', min: 1, max: 12, step: 1, digits: 0, def: 4 },
@@ -121,9 +159,16 @@ export const burn: EffectDef = {
       const h = pcg(i, seed, 1987)
       return v.point >= 0.5 ? [v.cx, v.cy] : [hash01(h[0]), hash01(h[1])]
     }).flat()
+    const dMax = Math.max(1, Math.hypot(...box) / Math.sqrt(count))
+    const field = ctx.pass(FIELD, {
+      uInput: input, uRect: ctx.rect, uVisible: ctx.visibleRect ?? ctx.rect, uBox: box, uSpots: centers, uCount: count, uSeed: seed,
+      uDMax: dMax, uScale: Math.max(1, v.scale), uRough: v.rough,
+    })
+    let range = field
+    while (range.width > 1 || range.height > 1) range = ctx.passTo(RANGE, { uInput: range }, Math.ceil(range.width / 2), Math.ceil(range.height / 2))
     const uniforms = {
-      uInput: input, uRect: ctx.rect, uBox: box, uSpots: centers, uCount: count, uSeed: seed,
-      uDMax: Math.max(1, Math.hypot(...box) / Math.sqrt(count)), uScale: Math.max(1, v.scale), uRough: v.rough,
+      uInput: input, uField: field, uRange: range, uRect: ctx.rect, uBox: box, uSeed: seed,
+      uDMax: dMax,
       uProgress: p, uEdge: v.edge, uChar: v.char, uC1: [...v.c1], uC2: [...v.c2],
       uFlicker: (v.flickerPhase ?? 0) % 64, uPx: ctx.pxPerUnit,
     }
