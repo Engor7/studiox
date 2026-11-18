@@ -1491,9 +1491,9 @@ export class FrameRenderer {
     const blurOn = !editing && p.motionBlur && (p.shutterAngle > 0 || (p.trailFrames > 0 && p.trailGain > 0))
     const plans = new Map<FrameNode, ReturnType<typeof blurPlan>>()
     const bendOf = (n: FrameNode): SpaceItem['bend'] => {
-      if (!n.clip.props.bend) return undefined
-      const b = vecAt(n.clip, 'bend', sc.time, fps)
-      return b[0] || b[1] ? [b[0] * Math.PI / 180, b[1] * Math.PI / 180] : undefined
+      const b = n.clip.props.bend ? vecAt(n.clip, 'bend', sc.time, fps) : [0, 0, 0]
+      const x = b[0] * Math.PI / 180 + (n.slot?.bend[0] ?? 0), y = b[1] * Math.PI / 180 + (n.slot?.bend[1] ?? 0)
+      return x || y ? [x, y] : undefined
     }
     const planOf = (n: FrameNode, d: LayerDraw) => {
       if (!(blurOn && n.blur && d.tex) || bendOf(n)) return null

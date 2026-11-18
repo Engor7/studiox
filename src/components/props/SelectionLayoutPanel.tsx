@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useEditor } from '../../store/editor'
 import { alignCandidates, boxBounds } from '../../lib/align'
-import { changeSelectionLayout, LAYOUT_3D, layoutKindDefs, resizeSelected, type SelectionLayoutPatch } from '../../lib/layout'
+import { changeSelectionLayout, LAYOUT_3D, RIBBON, layoutKindDefs, resizeSelected, type SelectionLayoutPatch } from '../../lib/layout'
 import { stageBoxes } from '../../lib/layerOverlay'
 import type { LayoutKind } from '../../lib/types'
-import { Button, FieldRow, Select } from '../ui/controls'
+import { Button, Disclosure, FieldRow, Select, Toggle } from '../ui/controls'
 import { NumberField } from './PropControls'
 
 export function SelectionLayoutPanel() {
@@ -48,12 +48,27 @@ export function SelectionLayoutPanel() {
         onChange={cols => void changeSelectionLayout({ cols: Math.round(cols) })} /></span></FieldRow>
     </>}
     {kind && ['circle', 'arc', 'spiral', ...LAYOUT_3D].includes(kind) && <FieldRow label="Поворот элементов">
-      <Select data-selection-layout-orient="" aria-label="Поворот элементов выделения" className="w-[160px]" value={LAYOUT_3D.includes(kind) && options.orient !== 'none' ? 'radial' : options.orient} disabled={free}
+      <Select data-selection-layout-orient="" aria-label="Поворот элементов выделения" className="w-[160px]" value={options.ribbon && RIBBON.includes(kind) || LAYOUT_3D.includes(kind) && options.orient !== 'none' ? 'radial' : options.orient} disabled={free || options.ribbon && RIBBON.includes(kind)}
         onChange={e => void changeSelectionLayout({ orient: e.target.value as typeof options.orient })}>
         {LAYOUT_3D.includes(kind) ? <><option value="none">Лицом к зрителю</option><option value="radial">По форме</option></>
           : <><option value="none">Не поворачивать</option><option value="tangent">По касательной</option><option value="radial">От центра</option></>}
       </Select>
     </FieldRow>}
+    {kind && RIBBON.includes(kind) && <>
+      <fieldset data-layout-ribbon="" disabled={free}>
+        <Toggle row label="Лента" checked={options.ribbon} onChange={ribbon => void changeSelectionLayout({ ribbon })} />
+      </fieldset>
+      {options.ribbon && layoutKindDefs(kind).some(d => d.group === 'Лента') && <Disclosure title="Лента" defaultOpen={false}>
+        {layoutKindDefs(kind).filter(d => d.group === 'Лента' && d.path !== 'lay.waveSpeed' && d.path !== 'lay.waveBySpeed').map(d => {
+          const key = d.path.slice(4) as keyof SelectionLayoutPatch
+          return <FieldRow key={key} label={d.label}>
+            <span data-selection-layout-param={key}><NumberField value={options[key] as number} step={d.step} digits={d.digits}
+              min={d.min} max={d.max} unit={d.type === 'angle' ? '°' : ''} disabled={free}
+              onChange={n => void changeSelectionLayout({ [key]: n })} /></span>
+          </FieldRow>
+        })}
+      </Disclosure>}
+    </>}
     {kind && layoutKindDefs(kind).filter(d => !d.group && !['lay.cell', 'lay.gap', 'lay.gapY', 'lay.cols'].includes(d.path)).map(d => {
       const key = d.path.slice(4) as keyof SelectionLayoutPatch, value = options[key]
       const mul = d.type === 'percent' ? 100 : 1

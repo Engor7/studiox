@@ -238,7 +238,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     const kind = isObj(l) ? (['row', 'column', 'grid', 'circle', 'arc', 'spiral', 'stack', 'ring', 'helix', 'sphere', 'screen', 'tunnel'] as const).find(k => k === l.kind) : null
     clip.layout = kind && isObj(l) ? {
       kind, orient: l.orient === 'tangent' || l.orient === 'radial' ? l.orient : 'none',
-      loop: l.loop === true, stepped: l.stepped === true,
+      loop: l.loop === true, stepped: l.stepped === true, ribbon: l.ribbon === true,
       fitCell: Array.isArray(l.fitCell) && l.fitCell.length === 2 && l.fitCell.every(v => typeof v === 'number' && Number.isFinite(v) && v > 0) ? [l.fitCell[0], l.fitCell[1]] : null,
     } : null
   }

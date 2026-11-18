@@ -10,6 +10,7 @@ const ROUND: LayoutKind[] = ['circle', 'arc', 'spiral']
 const CHAOS: LayoutKind[] = ['stack', 'circle', 'grid']
 const FOCUS: LayoutKind[] = ['row', 'column', 'arc', 'circle', 'ring', 'helix', 'spiral', 'stack']
 export const LAYOUT_3D: LayoutKind[] = ['ring', 'helix', 'sphere', 'screen', 'tunnel']
+export const RIBBON: LayoutKind[] = ['row', 'column', 'ring', 'helix', 'sphere', 'screen']
 const DEFS: (PropDef & { kinds?: LayoutKind[] })[] = [
   { path: 'lay.cell', label: 'Размер ячейки', section: 'Раскладка', type: 'vec3', dims: 2, letters: 'ШВ', min: 1, step: 1, digits: 1, def: [300, 300, 0] },
   { path: 'lay.gap', label: 'Отступ', section: 'Раскладка', type: 'number', min: -2000, max: 4000, step: 1, digits: 1, def: 40, kinds: ['row', 'column', 'grid', 'screen'] },
@@ -46,6 +47,11 @@ const DEFS: (PropDef & { kinds?: LayoutKind[] })[] = [
   { path: 'lay.build', label: 'Сборка', section: 'Раскладка', type: 'percent', min: 0, max: 1, step: 0.005, digits: 1, def: 1, group: 'Сборка', closed: true },
   { path: 'lay.scatter', label: 'Разлёт', section: 'Раскладка', type: 'number', min: 0, max: 8000, step: 1, digits: 1, def: 1500, group: 'Сборка', closed: true },
   { path: 'lay.stagger', label: 'По очереди', section: 'Раскладка', type: 'percent', min: 0, max: 1, step: 0.005, digits: 1, def: 0.5, group: 'Сборка', closed: true },
+  { path: 'lay.wave', label: 'Волна', section: 'Раскладка', type: 'number', min: 0, max: 2000, step: 1, digits: 1, def: 0, group: 'Лента', closed: true, kinds: ['row', 'column'] },
+  { path: 'lay.waveLen', label: 'Длина волны', section: 'Раскладка', type: 'number', min: 50, max: 20000, step: 1, digits: 1, def: 1400, group: 'Лента', closed: true, kinds: ['row', 'column'] },
+  { path: 'lay.waveSpeed', label: 'Скорость волны', section: 'Раскладка', type: 'number', min: -5, max: 5, step: 0.01, digits: 2, def: 0.3, rate: true, group: 'Лента', closed: true, kinds: ['row', 'column'] },
+  { path: 'lay.waveBySpeed', label: 'Сильнее на ходу', section: 'Раскладка', type: 'percent', min: 0, max: 4, step: 0.005, digits: 1, def: 0, group: 'Лента', closed: true, kinds: ['row', 'column'] },
+  { path: 'lay.ribbonTwist', label: 'Скручивание', section: 'Раскладка', type: 'angle', min: -90, max: 90, step: 0.5, digits: 1, def: 0, group: 'Лента', closed: true, kinds: ['row', 'column', 'helix'] },
 ]
 
 export const layoutDef = (path: string) => DEFS.find(d => d.path === path)
@@ -68,8 +74,8 @@ export function layoutRows(clips: Clip[], group: GroupClip) {
   return children.filter(r => r.clips.some(c => c.parent === group.id && participates(c))).reverse()
 }
 
-export interface SlotPose { pos: Vec3; rot: Vec3; scale: number; opacity: number }
-export interface SelectionPose extends SlotPose { baseRotation: Vec3; baseScale: Vec3 }
+export interface SlotPose { pos: Vec3; rot: Vec3; scale: number; opacity: number; bend: [number, number]; stretch?: [number, number] }
+export interface SelectionPose extends SlotPose { baseRotation: Vec3; baseScale: Vec3; baseBend: Vec3; baseSize: [number, number]; baseStretch?: Vec3 }
 export interface SelectionLayout extends Omit<LayoutParams, 'cell' | 'fitCell'> {
   kind: LayoutKind | null
   ids: string[]
@@ -119,6 +125,15 @@ interface LayoutParams extends LayoutMotion {
   curve: number
   perRing: number
   twist: number
+  ribbon: boolean
+  wave: number
+  waveLen: number
+  waveSpeed: number
+  waveBySpeed: number
+  ribbonTwist: number
+  wavePhase?: number
+  scrollSpeed?: number
+  ribbonAt?: number
 }
 
 export const selectionLayoutDefaults = (): SelectionLayout => ({
@@ -128,13 +143,14 @@ export const selectionLayoutDefaults = (): SelectionLayout => ({
   loop: false, stepped: false, speed: 0, hold: 0.6, bounce: 0.3, throw: 360,
   focusScale: 1, focusWidth: 1.2, focusLift: 0, tilt: 0, edgeScale: 0, edgeFade: 0, visible: 0,
   build: 1, scatter: 1500, stagger: 0.5,
+  ribbon: false, wave: 0, waveLen: 1400, waveSpeed: 0.3, waveBySpeed: 0, ribbonTwist: 0,
   ids: [], poses: {}, origin: null, formCell: null,
 })
 
 const clamp = (x: number) => Math.max(0, Math.min(1, x))
 const smooth = (x: number) => { const q = clamp(x); return q * q * (3 - 2 * q) }
 
-function steppedShift(s: number, P: LayoutParams) {
+function steppedShift(s: number, P: Pick<LayoutParams, 'stepped' | 'hold' | 'bounce'>) {
   if (!P.stepped) return s
   const k = Math.floor(s), f = s - k, hold = Math.max(0, Math.min(0.95, P.hold))
   if (f <= hold) return k
@@ -170,17 +186,47 @@ function buildPose(pose: SlotPose, index: number, count: number, P: LayoutParams
   pose.opacity *= q
 }
 
+function ribbonPose(pose: SlotPose, kind: LayoutKind, d: number, P: LayoutParams) {
+  if (!P.ribbon || !RIBBON.includes(kind)) return
+  const [w, h] = P.cell, r = Math.max(0.001, P.radius)
+  if (kind === 'ring' || kind === 'helix') pose.bend[0] = w * pose.scale / r
+  else if (kind === 'screen' && Math.abs(P.curve) >= 0.01) pose.bend[0] = P.curve * w / r
+  else if (kind === 'sphere') pose.bend = [w / r, h / r]
+  else if (kind === 'row' || kind === 'column') {
+    const column = kind === 'column', k = Math.PI * 2 / Math.max(50, P.waveLen)
+    const a = k * pose.pos[column ? 1 : 0] + Math.PI * 2 * ((P.wavePhase ?? 0) % 1)
+    const A = P.wave * (1 + P.waveBySpeed * Math.abs(P.scrollSpeed ?? P.speed))
+    const slope = A * k * Math.cos(a), second = -A * k * k * Math.sin(a)
+    if (A) {
+      const width = (column ? h : w) * pose.scale
+      const bend = Math.max(-Math.PI, Math.min(Math.PI, second * width / (1 + slope * slope) ** 1.5))
+      const left = A * Math.sin(a - k * width / 2), right = A * Math.sin(a + k * width / 2)
+      const tilt = Math.atan2(right - left, width), half = bend / 2
+      // Концы дуги лежат на общей волне: без этой компенсации наклон и изгиб оставляют щели
+      const sinc = Math.abs(half) > 1e-5 ? Math.sin(half) / half : 1
+      const sag = Math.abs(bend) > 1e-5 ? width / bend * (1 - Math.cos(half)) : 0
+      pose.stretch = column ? [1, Math.hypot(width, right - left) / (width * sinc)] : [Math.hypot(width, right - left) / (width * sinc), 1]
+      pose.pos[column ? 1 : 0] += Math.sin(tilt) * sag
+      pose.pos[2] += (left + right) / 2 - Math.cos(tilt) * sag
+      pose.rot[column ? 0 : 1] += (column ? 1 : -1) * tilt * 180 / Math.PI
+      pose.bend[column ? 1 : 0] = bend
+    }
+  }
+  if (['row', 'column', 'helix'].includes(kind)) pose.rot[kind === 'row' ? 0 : kind === 'column' ? 1 : 2] += P.ribbonTwist * d
+}
+
 export function slotPose(kind: LayoutKind, index: number, count: number, P: LayoutParams): SlotPose & { d: number; far: number } {
+  if (P.ribbon && RIBBON.includes(kind)) P = { ...P, orient: 'radial' }
   const [w, h] = P.cell, pitchX = w + P.gap, pitchY = h + P.gap
   const shift = steppedShift(P.shift, P), j = index - shift
   const d = focusDistance({ kind, loop: P.loop }, index, count, shift), far = clamp(Math.abs(d) / Math.max(count / 2, 1))
   const pose = {
-    pos: [0, 0, 0], rot: [0, 0, 0], scale: P.fitCell ? Math.min(w / P.fitCell[0], h / P.fitCell[1]) : 1, opacity: 1,
+    pos: [0, 0, 0], rot: [0, 0, 0], scale: P.fitCell ? Math.min(w / P.fitCell[0], h / P.fitCell[1]) : 1, opacity: 1, bend: [0, 0],
     d, far,
   } satisfies SlotPose & { d: number; far: number }
   let x = 0, y = 0
-  if (kind === 'row') x = d * pitchX
-  else if (kind === 'column') y = d * pitchY
+  if (kind === 'row') x = P.ribbonAt ?? d * pitchX
+  else if (kind === 'column') y = P.ribbonAt ?? d * pitchY
   else if (kind === 'grid' || kind === 'screen') {
     const cols = Math.max(1, Math.min(50, Math.round(P.cols))), rows = Math.ceil(count / cols)
     x = (index % cols - (Math.min(cols, count) - 1) / 2) * pitchX
@@ -245,6 +291,7 @@ export function slotPose(kind: LayoutKind, index: number, count: number, P: Layo
   pose.pos[0] = x
   pose.pos[1] = y
   focusPose(pose, kind, d, far, P)
+  ribbonPose(pose, kind, d, P)
   buildPose(pose, index, count, P)
   return pose
 }
@@ -256,11 +303,16 @@ export function slotOf(clips: Clip[], child: Clip, t: number, fps: number) {
   const rows = layoutRows(clips, group), index = rows.findIndex(r => r.id === child.track)
   if (index < 0) return null
   const cell = vecAt(group, 'lay.cell', t, fps).map((v, i) => i < 2 ? Math.max(1, v) : v) as Vec3
-  const numbers = Object.fromEntries(DEFS.filter(d => d.type !== 'vec3').map(d => [d.path.slice(4), numAt(group, d.path, t, fps, layoutDefault(group.layout!.kind, d.path) as number)])) as Omit<LayoutParams, 'cell' | 'fitCell' | 'orient' | 'offset' | 'loop' | 'stepped'>
+  const numbers = Object.fromEntries(DEFS.filter(d => d.type !== 'vec3').map(d => [d.path.slice(4), numAt(group, d.path, t, fps, layoutDefault(group.layout!.kind, d.path) as number)])) as Omit<LayoutParams, 'cell' | 'fitCell' | 'orient' | 'offset' | 'loop' | 'stepped' | 'ribbon'>
+  const shiftAt = (time: number) => numAt(group, 'lay.shift', time, fps) + phaseAt(group, 'lay.speed', time, fps, 0, -20, 20)
+  const motion = { ...numbers, stepped: group.layout.stepped }
+  const scrollSpeed = group.layout.ribbon && numbers.wave && numbers.waveBySpeed
+    ? (steppedShift(shiftAt(t + 0.5 / fps), motion) - steppedShift(shiftAt(t - 0.5 / fps), motion)) * fps : 0
   const pose = slotPose(group.layout.kind, index, rows.length, {
     ...numbers, cell, fitCell: group.layout.fitCell, loop: group.layout.loop, stepped: group.layout.stepped,
     shift: numbers.shift + phaseAt(group, 'lay.speed', t, fps, 0, -20, 20),
-    orient: group.layout.orient, offset: vecAt(group, 'lay.offset', t, fps),
+    orient: group.layout.orient, offset: vecAt(group, 'lay.offset', t, fps), ribbon: group.layout.ribbon,
+    wavePhase: group.layout.ribbon && numbers.wave ? phaseAt(group, 'lay.waveSpeed', t, fps, 0.3, -5, 5) % 1 : 0, scrollSpeed,
   })
   return { group, index, count: rows.length, pose }
 }

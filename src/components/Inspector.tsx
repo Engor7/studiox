@@ -70,7 +70,7 @@ import { TimecodeInput } from './ui/TimecodeInput'
 import { canFreezeFrame, deleteCutout, duplicateClip, openCutout, restoreBackground, toggleTool3d } from '../lib/edit'
 import { ContextMenu, freezeMenu, parentMenu } from './timeline/menus'
 import { ungroupSelection } from '../lib/groups'
-import { bakeLayout, fitToCell, LAYOUT_3D, layoutDefs, setLayout } from '../lib/layout'
+import { bakeLayout, fitToCell, LAYOUT_3D, RIBBON, layoutDefs, setLayout } from '../lib/layout'
 import { childLimits, descendants, effectiveLocked, growParents } from '../lib/tree'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../lib/audio'
 import { isAudioFx } from '../lib/audioFx/types'
@@ -158,13 +158,22 @@ function GroupCard({ clip }: { clip: GroupClip }) {
       </FieldRow>
       {clip.layout && <>
         {['circle', 'arc', 'spiral', ...LAYOUT_3D].includes(clip.layout.kind) && <FieldRow label="Поворот элементов">
-          <Select data-layout-orient="" aria-label="Поворот элементов" value={LAYOUT_3D.includes(clip.layout.kind) && clip.layout.orient !== 'none' ? 'radial' : clip.layout.orient} disabled={locked} className="w-[160px]"
+          <Select data-layout-orient="" aria-label="Поворот элементов" value={clip.layout.ribbon && RIBBON.includes(clip.layout.kind) || LAYOUT_3D.includes(clip.layout.kind) && clip.layout.orient !== 'none' ? 'radial' : clip.layout.orient} disabled={locked || clip.layout.ribbon && RIBBON.includes(clip.layout.kind)} className="w-[160px]"
             onChange={e => patchSelectedClips(clip.id, c => c.kind === 'group' && c.layout ? { layout: { ...c.layout, orient: e.target.value as NonNullable<GroupClip['layout']>['orient'] } } : {})}>
             {LAYOUT_3D.includes(clip.layout.kind) ? <><option value="none">Лицом к зрителю</option><option value="radial">По форме</option></>
               : <><option value="none">Не поворачивать</option><option value="tangent">По касательной</option><option value="radial">От центра</option></>}
           </Select>
         </FieldRow>}
         {layoutDefs(clip).filter(d => !d.group).map(d => <PropLine key={d.path} clipId={clip.id} path={d.path} variant="inspector" />)}
+        {RIBBON.includes(clip.layout.kind) && <>
+          <fieldset data-layout-ribbon="" disabled={locked}>
+            <Toggle row label="Лента" checked={clip.layout.ribbon}
+              onChange={ribbon => patchSelectedClips(clip.id, c => c.kind === 'group' && c.layout ? { layout: { ...c.layout, ribbon } } : {})} />
+          </fieldset>
+          {clip.layout.ribbon && layoutDefs(clip).some(d => d.group === 'Лента') && <Disclosure title="Лента" defaultOpen={false}>
+            {layoutDefs(clip).filter(d => d.group === 'Лента').map(d => <PropLine key={d.path} clipId={clip.id} path={d.path} variant="inspector" />)}
+          </Disclosure>}
+        </>}
         {['Движение', 'Фокус', 'Сборка'].map(title => {
           const defs = layoutDefs(clip).filter(d => d.group === title && (clip.layout?.stepped || !['lay.hold', 'lay.bounce'].includes(d.path)))
           if (!defs.length) return null

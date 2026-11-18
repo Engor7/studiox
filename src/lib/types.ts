@@ -498,6 +498,7 @@ export interface GroupLayout {
   orient: 'none' | 'tangent' | 'radial'
   loop: boolean
   stepped: boolean
+  ribbon: boolean
   /** Размер ячейки при подгонке: от него считается общий масштаб. */
   fitCell: [number, number] | null
 }

@@ -6,7 +6,7 @@ import { compensate } from './groups'
 import { batchHistory, holdHistory } from './history'
 import { writeProp } from './keys'
 import { stageBoxes } from './layerOverlay'
-import { layoutDefault, layoutRows, layoutValues, slotOf, slotPose } from './layout'
+import { RIBBON, layoutDefault, layoutRows, layoutValues, slotOf, slotPose } from './layout'
 import { axisPath } from './propAxes'
 import { invMat4, mulMat4, parentMat4 } from './transform'
 import { resizeItems } from './multiResize'
@@ -33,7 +33,7 @@ export function setLayout(groupId: string, kind: LayoutKind | null) {
       if (bounds.length) props['lay.cell'] = { v: [Math.max(1, ...bounds.map(b => b.x1 - b.x0)), Math.max(1, ...bounds.map(b => b.y1 - b.y0)), 0], keys: [] }
     }
     s.updateClip(groupId, { layout: kind ? { kind, orient: group.layout?.orient ?? 'none', fitCell: group.layout?.fitCell ?? null,
-      loop: group.layout?.loop ?? false, stepped: group.layout?.stepped ?? false } : null, props })
+      loop: group.layout?.loop ?? false, stepped: group.layout?.stepped ?? false, ribbon: group.layout?.ribbon ?? false } : null, props })
     if (kind === 'ring' || kind === 'helix') {
       const position = vecAt(group, 'position', s.time, s.project.fps), zPath = axisPath('position', 2)
       if (!group.props.position.keys.length && !group.props[zPath]?.keys.length && position[2] === 0) {
@@ -56,7 +56,7 @@ export function arrangeSelected(kind: LayoutKind, origin?: [number, number]) {
     return only.id
   }
   if (selected.length < 2 || s.space.mode !== 'frame') return null
-  if (!['row', 'column', 'grid'].includes(kind) || kind === 'grid' && s.selectionLayout.chaos || Object.keys(s.selectionLayout.poses).length) return arrangeForm(kind, origin)
+  if (!['row', 'column', 'grid'].includes(kind) || s.selectionLayout.ribbon && RIBBON.includes(kind) || kind === 'grid' && s.selectionLayout.chaos || Object.keys(s.selectionLayout.poses).length) return arrangeForm(kind, origin)
   return arrangeFlat(kind, origin)
 }
 
@@ -125,18 +125,33 @@ function arrangeForm(kind: LayoutKind, origin?: [number, number]) {
   return forming.finally(release)
 }
 
-function applySelectionPose(c: Clip, pose: SlotPose, old?: SelectionPose): SelectionPose {
+function applySelectionPose(c: Clip, pose: SlotPose, baseSize: [number, number], old?: SelectionPose): SelectionPose {
   const s = st(), frame = editFrame(c, s.time, s.project.fps)
   const rotation = baseAt(c, 'rotation', frame) as Vec3
   const path = c.kind === 'shape' ? 'size' : 'scale', scale = baseAt(c, path, frame) as Vec3
   // Пересчёт от исходного значения сохраняет точный размер при возврате из спирали и стопки.
   const baseRotation = rotation.map((v, i) => old && v === old.baseRotation[i] + old.rot[i] ? old.baseRotation[i] : v - (old?.rot[i] ?? 0)) as Vec3
-  const baseScale = scale.map((v, i) => i === 2 ? v : old && v === old.baseScale[i] * old.scale ? old.baseScale[i] : v / (old?.scale ?? 1)) as Vec3
+  const baseScale = scale.map((v, i) => {
+    const factor = (old?.scale ?? 1) * (c.kind === 'shape' ? 1 : old?.stretch?.[i] ?? 1)
+    return i === 2 ? v : old && v === old.baseScale[i] * factor ? old.baseScale[i] : v / factor
+  }) as Vec3
   const nextRotation = baseRotation.map((v, i) => v + pose.rot[i]) as Vec3
-  const nextScale = baseScale.map((v, i) => i < 2 ? v * pose.scale : v) as Vec3
+  const nextScale = baseScale.map((v, i) => i < 2 ? v * pose.scale * (c.kind === 'shape' ? 1 : pose.stretch?.[i] ?? 1) : v) as Vec3
+  let baseStretch: Vec3 | undefined
+  if (c.kind === 'shape') {
+    const transformScale = baseAt(c, 'scale', frame) as Vec3
+    baseStretch = transformScale.map((v, i) => old?.baseStretch && v === old.baseStretch[i] * (old.stretch?.[i] ?? 1)
+      ? old.baseStretch[i] : v / (old?.stretch?.[i] ?? 1)) as Vec3
+    const stretched = baseStretch.map((v, i) => v * (pose.stretch?.[i] ?? 1)) as Vec3
+    if (stretched.some((v, i) => v !== transformScale[i])) writeProp(c.id, 'scale', stretched)
+  }
+  const bend = c.props.bend ? baseAt(c, 'bend', frame) as Vec3 : [0, 0, 0] as Vec3
+  const baseBend = bend.map((v, i) => old?.baseBend && v === old.baseBend[i] + (old.bend[i] ?? 0) * 180 / Math.PI ? old.baseBend[i] : v - (old?.bend[i] ?? 0) * 180 / Math.PI) as Vec3
+  const nextBend = baseBend.map((v, i) => v + (pose.bend[i] ?? 0) * 180 / Math.PI) as Vec3
   if (nextRotation.some((v, i) => v !== rotation[i])) writeProp(c.id, 'rotation', nextRotation)
   if (nextScale.some((v, i) => v !== scale[i])) writeProp(c.id, path, nextScale)
-  return { ...pose, baseRotation, baseScale }
+  if (c.props.bend && nextBend.some((v, i) => v !== bend[i])) writeProp(c.id, 'bend', nextBend)
+  return { ...pose, baseRotation, baseScale, baseBend, baseSize, baseStretch }
 }
 
 function offsetSelectionPose(id: string, delta: Vec3) {
@@ -171,17 +186,23 @@ async function arrangePendingForms() {
       ? s.selectionLayout.ids.indexOf(a.c.id) - s.selectionLayout.ids.indexOf(b.c.id)
       : kind === 'stack' ? boxes.findIndex(box => box.id === b.c.id) - boxes.findIndex(box => box.id === a.c.id)
         : a.b.x0 - b.b.x0 || a.b.y0 - b.b.y0)
-    const flat = ['row', 'column', 'grid'].includes(kind) || kind === 'screen' && Math.abs(s.selectionLayout.curve) < 0.01
+    const flat = ['row', 'column', 'grid'].includes(kind) && !(s.selectionLayout.ribbon && RIBBON.includes(kind)) || kind === 'screen' && Math.abs(s.selectionLayout.curve) < 0.01
     const jitter = kind === 'grid' && s.selectionLayout.chaos > 0
+    const sizes = entries.map(({ c, b }) => prev[c.id]?.baseSize ?? [b.x1 - b.x0, b.y1 - b.y0] as [number, number])
+    const lineRibbon = s.selectionLayout.ribbon && (kind === 'row' || kind === 'column'), axis = kind === 'column' ? 1 : 0
+    const span = sizes.reduce((sum, size) => sum + size[axis], 0) + s.selectionLayout.gap * (entries.length - 1)
+    let cursor = -span / 2 - s.selectionLayout.shift * (span + s.selectionLayout.gap) / entries.length
     const poses: Record<string, SelectionPose> = {}
     for (const [i, { c }] of entries.entries()) {
-      const pose = flat && !jitter ? { pos: [0, 0, 0] as Vec3, rot: [0, 0, 0] as Vec3, scale: 1, opacity: 1 }
-        : slotPose(kind, i, entries.length, { ...s.selectionLayout, cell, fitCell: null })
+      const pose = flat && !jitter ? { pos: [0, 0, 0] as Vec3, rot: [0, 0, 0] as Vec3, scale: 1, opacity: 1, bend: [0, 0] as [number, number] }
+        : slotPose(kind, i, entries.length, { ...s.selectionLayout, cell: lineRibbon ? [...sizes[i], 0] : cell, fitCell: null,
+          ribbonAt: lineRibbon ? cursor + sizes[i][axis] / 2 : undefined })
+      cursor += sizes[i][axis] + s.selectionLayout.gap
       if (jitter) {
         const regular = slotPose(kind, i, entries.length, { ...s.selectionLayout, cell, fitCell: null, chaos: 0 })
         pose.pos = pose.pos.map((v, axis) => v - regular.pos[axis]) as Vec3
       }
-      poses[c.id] = applySelectionPose(c, pose, prev[c.id])
+      poses[c.id] = applySelectionPose(c, pose, sizes[i], prev[c.id])
     }
     // Рамки после поворота и уменьшения нужны для точного переноса центра, в том числе у смещённой опоры.
     await nextBoxes()
@@ -280,6 +301,13 @@ export function bakeLayout(groupId: string) {
   })
   batchHistory(() => {
     useEditor.setState({ clips })
+    for (const c of s.clips) {
+      if (c.parent !== groupId || !c.props.bend) continue
+      const bend = slotOf(s.clips, c, s.time, fps)?.pose.bend
+      if (!bend?.some(v => v)) continue
+      const base = baseAt(c, 'bend', editFrame(c, s.time, fps)) as Vec3
+      writeProp(c.id, 'bend', base.map((v, i) => v + (bend[i] ?? 0) * 180 / Math.PI) as Vec3)
+    }
     setLayout(groupId, null)
   })
   if (Object.entries(group.props).some(([path, p]) => path.startsWith('lay.') && p.keys.length)) notify('Раскладка анимирована: запечён текущий кадр')
