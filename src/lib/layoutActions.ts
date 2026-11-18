@@ -32,7 +32,8 @@ export function setLayout(groupId: string, kind: LayoutKind | null) {
       const bounds = stageBoxes().filter(b => s.clips.some(c => c.id === b.id && c.parent === groupId && !c.link)).map(boxBounds)
       if (bounds.length) props['lay.cell'] = { v: [Math.max(1, ...bounds.map(b => b.x1 - b.x0)), Math.max(1, ...bounds.map(b => b.y1 - b.y0)), 0], keys: [] }
     }
-    s.updateClip(groupId, { layout: kind ? { kind, orient: group.layout?.orient ?? 'none', fitCell: group.layout?.fitCell ?? null } : null, props })
+    s.updateClip(groupId, { layout: kind ? { kind, orient: group.layout?.orient ?? 'none', fitCell: group.layout?.fitCell ?? null,
+      loop: group.layout?.loop ?? false, stepped: group.layout?.stepped ?? false } : null, props })
     if (kind === 'ring' || kind === 'helix') {
       const position = vecAt(group, 'position', s.time, s.project.fps), zPath = axisPath('position', 2)
       if (!group.props.position.keys.length && !group.props[zPath]?.keys.length && position[2] === 0) {

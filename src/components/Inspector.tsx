@@ -164,7 +164,24 @@ function GroupCard({ clip }: { clip: GroupClip }) {
               : <><option value="none">Не поворачивать</option><option value="tangent">По касательной</option><option value="radial">От центра</option></>}
           </Select>
         </FieldRow>}
-        {layoutDefs(clip).map(d => <PropLine key={d.path} clipId={clip.id} path={d.path} variant="inspector" />)}
+        {layoutDefs(clip).filter(d => !d.group).map(d => <PropLine key={d.path} clipId={clip.id} path={d.path} variant="inspector" />)}
+        {['Движение', 'Фокус', 'Сборка'].map(title => {
+          const defs = layoutDefs(clip).filter(d => d.group === title && (clip.layout?.stepped || !['lay.hold', 'lay.bounce'].includes(d.path)))
+          if (!defs.length) return null
+          return <Disclosure key={title} title={title} defaultOpen={false}>
+            {title === 'Движение' && <>
+              <fieldset data-layout-loop="" disabled={locked}>
+                <Toggle row label="По кругу" checked={clip.layout!.loop}
+                  onChange={loop => patchSelectedClips(clip.id, c => c.kind === 'group' && c.layout ? { layout: { ...c.layout, loop } } : {})} />
+              </fieldset>
+              <fieldset data-layout-stepped="" disabled={locked}>
+                <Toggle row label="Шагами" checked={clip.layout!.stepped}
+                  onChange={stepped => patchSelectedClips(clip.id, c => c.kind === 'group' && c.layout ? { layout: { ...c.layout, stepped } } : {})} />
+              </fieldset>
+            </>}
+            {defs.map(d => <PropLine key={d.path} clipId={clip.id} path={d.path} variant="inspector" />)}
+          </Disclosure>
+        })}
         <div className="flex gap-2 pt-1">
           <Button data-layout-fit="" disabled={locked} className="flex-1 !py-1.5 !text-[11.5px]" onClick={() => void fitToCell(clip.id)}>Один размер</Button>
           <Button data-layout-bake="" disabled={locked} className="flex-1 !py-1.5 !text-[11.5px]" onClick={() => void bakeLayout(clip.id)}>Запечь</Button>

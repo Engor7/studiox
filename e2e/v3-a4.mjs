@@ -1,0 +1,113 @@
+// A4: движение без памяти, шаги с паузой, фокус, бесконечный ряд и сборка.
+import { ok, section, smoke } from './smoke.mjs'
+
+await smoke(async h => {
+  await h.page.waitForFunction(() => !!window.__layout && !!window.__groups)
+  const W = 1600, H = 900
+  const colors = [[1, 0.15, 0.2, 1], [1, 0.5, 0, 1], [1, 0.85, 0, 1], [0.1, 0.8, 0.35, 1], [0, 0.8, 1, 1], [0.2, 0.3, 1, 1], [0.75, 0.15, 1, 1]]
+  const color = async (name, x, y, rgb) => (await h.px(name, x / W, y / H)).slice(0, 3).every((v, i) => Math.abs(v - rgb[i] * 255) <= 1)
+  const seenColors = name => h.ev(({ name, colors }) => {
+    const { data } = window.__snaps[name], found = new Set()
+    for (let p = 0; p < data.length; p += 4) {
+      const index = colors.findIndex(c => c.slice(0, 3).every((v, i) => Math.abs(data[p + i] - v * 255) <= 1))
+      if (index >= 0) found.add(index)
+    }
+    return found.size
+  }, { name, colors })
+  await h.reset([W, H], 30)
+  const ids = []
+  for (const c of [...colors].reverse()) ids.push(await h.shape(c, [160, 160]))
+  await h.select(ids)
+  const group = await h.ev(() => window.__groups.groupSelection())
+  const choose = kind => h.ev(({ group, kind }) => window.__layout.setLayout(group, kind), { group, kind })
+  const flags = async patch => {
+    const c = await h.clip(group)
+    await h.patch(group, { layout: { ...c.layout, ...patch } })
+  }
+  await choose('row')
+  await h.set(group, 'lay.cell', [160, 160, 0])
+
+  section('Прокрутка и шаги')
+  await h.set(group, 'lay.speed', 1)
+  await h.snap('row0', 0)
+  await h.snap('row30', 30)
+  await h.set(group, 'lay.speed', 0)
+  await h.set(group, 'lay.shift', 1)
+  await h.snap('one-slot')
+  ok(await color('row0', W / 2, H / 2, colors[3]) && await color('row30', W / 2, H / 2, colors[4])
+    && (await h.diff('row30', 'one-slot')).count === 0, 'скорость 1: за 30 кадров следующая фигура в центре, сдвиг ровно на одно место')
+  await h.set(group, 'lay.shift', 0)
+  await h.set(group, 'lay.speed', 1)
+  await h.stable(17)
+  await flags({ stepped: true })
+  await h.snap('pause0', 0)
+  await h.snap('pause10', 10)
+  await h.snap('step25', 25)
+  ok((await h.diff('pause0', 'pause10')).count === 0 && (await h.diff('pause0', 'step25')).count > 0,
+    'шагами: кадры 0 и 10 совпадают до байта, к кадру 25 начинается шаг')
+
+  section('Бесконечная лента и фокус')
+  await flags({ stepped: false, loop: true })
+  await h.set(group, 'lay.speed', 0)
+  await h.set(group, 'lay.shift', 3)
+  await h.snap('loop')
+  ok(await seenColors('loop') === 7 && await color('loop', W / 2 - 600, H / 2, colors[0]),
+    'по кругу: после прокрутки 3 видны все семь фигур, левое место заполнено')
+  await flags({ loop: false })
+  await h.set(group, 'lay.shift', 0)
+  await h.set(group, 'lay.focusScale', 2)
+  await h.set(group, 'lay.focusWidth', 0.3)
+  await h.snap('focus')
+  ok(await color('focus', W / 2 + 120, H / 2, colors[3]) && await color('focus', W / 2 + 200 + 120, H / 2, [0, 0, 0]),
+    'фокус 200%: центр покрывает точку в 120 единицах, сосед шириной 160 её не покрывает')
+  await h.set(group, 'lay.visible', 3)
+  await h.snap('visible')
+  const visible = await seenColors('visible')
+  ok(visible >= 3 && visible <= 4, `видно штук 3: остаётся ${visible} цвета`)
+  await h.set(group, 'lay.visible', 0)
+  await flags({ loop: true })
+  await h.set(group, 'lay.speed', 0.5)
+  await h.set(group, 'lay.focusScale', 1.3)
+  await h.set(group, 'lay.focusWidth', 1.2)
+  await h.set(group, 'lay.edgeFade', 0.8)
+  await h.png('v3-a4-row', 15)
+
+  section('Переключение стопки')
+  await choose('stack')
+  await h.set(group, 'lay.speed', 0)
+  await h.set(group, 'lay.focusScale', 1)
+  await h.set(group, 'lay.edgeFade', 0)
+  await h.set(group, 'lay.offset', [30, -20, 0])
+  await h.set(group, 'lay.shift', 0.5)
+  await h.snap('stack-half')
+  const thrown = await color('stack-half', W / 2 + 450, H / 2 - 60, colors[0])
+  await h.set(group, 'scale', [1.5, 1.5, 1.5])
+  await h.png('v3-a4-stack')
+  await h.set(group, 'scale', [1, 1, 1])
+  await h.set(group, 'lay.shift', 1)
+  await h.snap('stack-next')
+  ok(thrown && await color('stack-next', W / 2, H / 2, colors[1]), 'стопка: верхняя карта вылетает вправо, после шага сверху вторая')
+
+  section('Сборка и сохранение')
+  await choose('ring')
+  await h.set(group, 'lay.shift', 0)
+  await h.set(group, 'lay.radius', 380)
+  await h.set(group, 'position', [W / 2, H / 2, 380])
+  await h.set(group, 'rotation', [15, 0, 0])
+  await h.set(group, 'lay.scatter', 500)
+  await h.snap('built')
+  await h.set(group, 'lay.build', 0)
+  await h.snap('empty')
+  await h.set(group, 'lay.build', 0.5)
+  await h.snap('partial')
+  ok((await h.stats('empty')).lit === 0 && (await h.stats('partial')).lit > 0 && (await h.diff('built', 'partial')).count > 0,
+    'сборка: 0 — пустой кадр, 0,5 — частично собранное кольцо')
+  await h.png('v3-a4-build')
+  await h.set(group, 'lay.build', 1)
+  await h.snap('built-again')
+  await h.same('built', 'built-again', 'сборка 100% возвращает исходное кольцо')
+  await flags({ stepped: true })
+  await h.keys(group, 'lay.speed', [[0, 0.5], [30, 1.5]])
+  await h.keys(group, 'lay.build', [[0, 0], [30, 1]])
+  await h.reloadKeeps(12)
+})

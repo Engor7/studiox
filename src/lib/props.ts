@@ -28,6 +28,8 @@ export interface PropDef {
   /** Сколько знаков после запятой показывать */
   digits?: number
   unit?: string
+  /** Скорость: положение считается по накопленной фазе. */
+  rate?: true
   /** Множитель при показе: у масштаба 1 → 100% */
   mul?: number
   def: Value | ((p: Project) => Value)

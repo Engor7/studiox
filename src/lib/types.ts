@@ -496,6 +496,8 @@ export type LayoutKind = 'row' | 'column' | 'grid' | 'circle' | 'arc' | 'spiral'
 export interface GroupLayout {
   kind: LayoutKind
   orient: 'none' | 'tangent' | 'radial'
+  loop: boolean
+  stepped: boolean
   /** Размер ячейки при подгонке: от него считается общий масштаб. */
   fitCell: [number, number] | null
 }

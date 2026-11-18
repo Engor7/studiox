@@ -54,7 +54,7 @@ export function SelectionLayoutPanel() {
           : <><option value="none">Не поворачивать</option><option value="tangent">По касательной</option><option value="radial">От центра</option></>}
       </Select>
     </FieldRow>}
-    {kind && layoutKindDefs(kind).filter(d => !['lay.cell', 'lay.gap', 'lay.gapY', 'lay.cols'].includes(d.path)).map(d => {
+    {kind && layoutKindDefs(kind).filter(d => !d.group && !['lay.cell', 'lay.gap', 'lay.gapY', 'lay.cols'].includes(d.path)).map(d => {
       const key = d.path.slice(4) as keyof SelectionLayoutPatch, value = options[key]
       const mul = d.type === 'percent' ? 100 : 1
       return <FieldRow key={d.path} label={d.label}>

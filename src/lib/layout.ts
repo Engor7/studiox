@@ -1,5 +1,6 @@
 /// Места слоёв в раскладке папки. Расчёт не зависит от рендера и матриц трансформа.
 import { numAt, vecAt } from './anim'
+import { phaseAt } from './fxClock'
 import { trackIndex } from './tracks'
 import { hash01, pcg } from '../render/effects/noiseGlsl'
 import type { PropDef } from './props'
@@ -7,6 +8,7 @@ import type { Clip, GroupClip, GroupLayout, LayoutKind, Project, Prop, Vec3 } fr
 
 const ROUND: LayoutKind[] = ['circle', 'arc', 'spiral']
 const CHAOS: LayoutKind[] = ['stack', 'circle', 'grid']
+const FOCUS: LayoutKind[] = ['row', 'column', 'arc', 'circle', 'ring', 'helix', 'spiral', 'stack']
 export const LAYOUT_3D: LayoutKind[] = ['ring', 'helix', 'sphere', 'screen', 'tunnel']
 const DEFS: (PropDef & { kinds?: LayoutKind[] })[] = [
   { path: 'lay.cell', label: 'Размер ячейки', section: 'Раскладка', type: 'vec3', dims: 2, letters: 'ШВ', min: 1, step: 1, digits: 1, def: [300, 300, 0] },
@@ -30,6 +32,20 @@ const DEFS: (PropDef & { kinds?: LayoutKind[] })[] = [
   { path: 'lay.curve', label: 'Изгиб экрана', section: 'Раскладка', type: 'percent', min: -1, max: 1, step: 0.005, digits: 1, def: 0.5, kinds: ['screen'] },
   { path: 'lay.perRing', label: 'В одном кольце', section: 'Раскладка', type: 'number', min: 2, max: 24, step: 1, digits: 0, def: 6, kinds: ['tunnel'] },
   { path: 'lay.twist', label: 'Поворот колец', section: 'Раскладка', type: 'angle', step: 0.5, digits: 1, def: 15, kinds: ['tunnel'] },
+  { path: 'lay.speed', label: 'Автопрокрутка', section: 'Раскладка', type: 'number', min: -20, max: 20, step: 0.01, digits: 2, unit: '/с', def: 0, rate: true, group: 'Движение', closed: true },
+  { path: 'lay.hold', label: 'Пауза в шаге', section: 'Раскладка', type: 'percent', min: 0, max: 0.95, step: 0.005, digits: 1, def: 0.6, group: 'Движение', closed: true },
+  { path: 'lay.bounce', label: 'Перелёт', section: 'Раскладка', type: 'percent', min: 0, max: 1, step: 0.005, digits: 1, def: 0.3, group: 'Движение', closed: true },
+  { path: 'lay.throw', label: 'Вылет карты', section: 'Раскладка', type: 'number', min: 0, max: 4000, step: 1, digits: 1, def: 360, group: 'Движение', closed: true, kinds: ['stack'] },
+  { path: 'lay.focusScale', label: 'Центральный крупнее', section: 'Раскладка', type: 'percent', min: 0.2, max: 4, step: 0.005, digits: 1, def: 1, group: 'Фокус', closed: true, kinds: FOCUS },
+  { path: 'lay.focusWidth', label: 'Ширина фокуса', section: 'Раскладка', type: 'number', min: 0.3, max: 10, step: 0.05, digits: 2, def: 1.2, group: 'Фокус', closed: true, kinds: FOCUS },
+  { path: 'lay.focusLift', label: 'Выдвинуть центральный', section: 'Раскладка', type: 'number', min: -2000, max: 2000, step: 1, digits: 1, def: 0, group: 'Фокус', closed: true, kinds: FOCUS },
+  { path: 'lay.tilt', label: 'Наклон соседей', section: 'Раскладка', type: 'angle', min: -89, max: 89, step: 0.5, digits: 1, def: 0, group: 'Фокус', closed: true, kinds: ['row', 'arc', 'stack'] },
+  { path: 'lay.edgeScale', label: 'Мельче к краям', section: 'Раскладка', type: 'percent', min: 0, max: 1, step: 0.005, digits: 1, def: 0, group: 'Фокус', closed: true, kinds: FOCUS },
+  { path: 'lay.edgeFade', label: 'Прозрачнее к краям', section: 'Раскладка', type: 'percent', min: 0, max: 1, step: 0.005, digits: 1, def: 0, group: 'Фокус', closed: true, kinds: FOCUS },
+  { path: 'lay.visible', label: 'Видно штук', section: 'Раскладка', type: 'number', min: 0, max: 100, step: 0.5, digits: 1, def: 0, group: 'Фокус', closed: true, kinds: FOCUS },
+  { path: 'lay.build', label: 'Сборка', section: 'Раскладка', type: 'percent', min: 0, max: 1, step: 0.005, digits: 1, def: 1, group: 'Сборка', closed: true },
+  { path: 'lay.scatter', label: 'Разлёт', section: 'Раскладка', type: 'number', min: 0, max: 8000, step: 1, digits: 1, def: 1500, group: 'Сборка', closed: true },
+  { path: 'lay.stagger', label: 'По очереди', section: 'Раскладка', type: 'percent', min: 0, max: 1, step: 0.005, digits: 1, def: 0.5, group: 'Сборка', closed: true },
 ]
 
 export const layoutDef = (path: string) => DEFS.find(d => d.path === path)
@@ -61,7 +77,25 @@ export interface SelectionLayout extends Omit<LayoutParams, 'cell' | 'fitCell'> 
   origin: [number, number] | null
   formCell: Vec3 | null
 }
-interface LayoutParams {
+interface LayoutMotion {
+  loop: boolean
+  stepped: boolean
+  speed: number
+  hold: number
+  bounce: number
+  throw: number
+  focusScale: number
+  focusWidth: number
+  focusLift: number
+  tilt: number
+  edgeScale: number
+  edgeFade: number
+  visible: number
+  build: number
+  scatter: number
+  stagger: number
+}
+interface LayoutParams extends LayoutMotion {
   cell: Vec3
   gap: number
   gapY: number
@@ -91,30 +125,75 @@ export const selectionLayoutDefaults = (): SelectionLayout => ({
   kind: null, gap: 40, gapY: 40, cols: 3, shift: 0, orient: 'none', radius: 420, start: -90,
   arc: 120, turns: 2, inner: 0.15, shrink: 0.5, offset: [14, -14, 0], fan: 0, chaos: 0, depthStep: 1, seed: 1,
   step: 40, pitch: 60, curve: 0.5, perRing: 6, twist: 15,
+  loop: false, stepped: false, speed: 0, hold: 0.6, bounce: 0.3, throw: 360,
+  focusScale: 1, focusWidth: 1.2, focusLift: 0, tilt: 0, edgeScale: 0, edgeFade: 0, visible: 0,
+  build: 1, scatter: 1500, stagger: 0.5,
   ids: [], poses: {}, origin: null, formCell: null,
 })
 
-export function slotPose(kind: LayoutKind, index: number, count: number, P: LayoutParams): SlotPose {
+const clamp = (x: number) => Math.max(0, Math.min(1, x))
+const smooth = (x: number) => { const q = clamp(x); return q * q * (3 - 2 * q) }
+
+function steppedShift(s: number, P: LayoutParams) {
+  if (!P.stepped) return s
+  const k = Math.floor(s), f = s - k, hold = Math.max(0, Math.min(0.95, P.hold))
+  if (f <= hold) return k
+  const x = (f - hold) / (1 - hold), c = 1.70158 * P.bounce * 2
+  return k + 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2
+}
+
+export function focusDistance(layout: Pick<GroupLayout, 'kind' | 'loop'>, index: number, n: number, s: number) {
+  const c0 = !layout.loop && ['row', 'column', 'arc'].includes(layout.kind) ? (n - 1) / 2 : 0
+  let d = index - s - c0
+  if ((layout.loop || ['circle', 'ring', 'stack'].includes(layout.kind)) && n > 0) d -= n * Math.round(d / n)
+  return d
+}
+
+function focusPose(pose: SlotPose, kind: LayoutKind, d: number, far: number, P: LayoutParams) {
+  if (!FOCUS.includes(kind)) return
+  const w = 1 - smooth(Math.abs(d) / Math.max(0.3, P.focusWidth))
+  pose.scale *= (1 + (P.focusScale - 1) * w) * (1 - P.edgeScale * far)
+  pose.pos[2] -= P.focusLift * w
+  if (['row', 'arc', 'stack'].includes(kind)) pose.rot[1] -= Math.sign(d) * P.tilt * Math.min(Math.abs(d), 1)
+  pose.opacity *= 1 - P.edgeFade * far
+  if (P.visible > 0) pose.opacity *= 1 - smooth(Math.abs(d) - (P.visible / 2 - 0.5))
+}
+
+function buildPose(pose: SlotPose, index: number, count: number, P: LayoutParams) {
+  if (P.build >= 1) return
+  const q = smooth(P.build * (1 + P.stagger) - P.stagger * index / Math.max(count - 1, 1))
+  const [h1, h2, h3] = pcg(index, Math.round(P.seed), 7).map(hash01)
+  const z = h1 * 2 - 1, r = Math.sqrt(Math.max(0, 1 - z * z)), a = h2 * Math.PI * 2
+  const dir = [r * Math.cos(a), r * Math.sin(a), z]
+  pose.pos = pose.pos.map((v, i) => v + dir[i] * P.scatter * (1 - q)) as Vec3
+  pose.rot[2] += (h3 - 0.5) * 180 * (1 - q)
+  pose.opacity *= q
+}
+
+export function slotPose(kind: LayoutKind, index: number, count: number, P: LayoutParams): SlotPose & { d: number; far: number } {
   const [w, h] = P.cell, pitchX = w + P.gap, pitchY = h + P.gap
-  const j = index - P.shift, pose: SlotPose = {
+  const shift = steppedShift(P.shift, P), j = index - shift
+  const d = focusDistance({ kind, loop: P.loop }, index, count, shift), far = clamp(Math.abs(d) / Math.max(count / 2, 1))
+  const pose = {
     pos: [0, 0, 0], rot: [0, 0, 0], scale: P.fitCell ? Math.min(w / P.fitCell[0], h / P.fitCell[1]) : 1, opacity: 1,
-  }
+    d, far,
+  } satisfies SlotPose & { d: number; far: number }
   let x = 0, y = 0
-  if (kind === 'row') x = (index - (count - 1) / 2 - P.shift) * pitchX
-  else if (kind === 'column') y = (index - (count - 1) / 2 - P.shift) * pitchY
+  if (kind === 'row') x = d * pitchX
+  else if (kind === 'column') y = d * pitchY
   else if (kind === 'grid' || kind === 'screen') {
     const cols = Math.max(1, Math.min(50, Math.round(P.cols))), rows = Math.ceil(count / cols)
     x = (index % cols - (Math.min(cols, count) - 1) / 2) * pitchX
     y = (Math.floor(index / cols) - (rows - 1) / 2) * (h + P.gapY)
     if (kind === 'screen' && Math.abs(P.curve) >= 0.01) {
-      const r = Math.max(0.001, P.radius) / Math.abs(P.curve), a = (x - P.shift * pitchX) / r
+      const r = Math.max(0.001, P.radius) / Math.abs(P.curve), a = (x - shift * pitchX) / r
       x = r * Math.sin(a)
       pose.pos[2] = Math.sign(P.curve) * r * (1 - Math.cos(a))
       if (P.orient !== 'none') pose.rot[1] = -Math.sign(P.curve) * a * 180 / Math.PI
     }
   }
   else if (kind === 'ring' || kind === 'helix') {
-    const a = kind === 'ring' ? P.start + 90 + j * 360 / Math.max(count, 1) : j * P.step
+    const a = kind === 'ring' ? P.start + 90 + d * 360 / Math.max(count, 1) : j * P.step
     x = P.radius * Math.sin(a * Math.PI / 180)
     y = kind === 'helix' ? (j - (count - 1) / 2) * P.pitch : 0
     pose.pos[2] = -P.radius * Math.cos(a * Math.PI / 180)
@@ -122,7 +201,7 @@ export function slotPose(kind: LayoutKind, index: number, count: number, P: Layo
   }
   else if (kind === 'sphere') {
     const n = Math.max(count, 1), sy = 1 - 2 * (index + 0.5) / n, r = Math.sqrt(Math.max(0, 1 - sy * sy))
-    const lon = index * 137.50776 + P.shift * 360 / n
+    const lon = index * 137.50776 + shift * 360 / n
     x = P.radius * r * Math.sin(lon * Math.PI / 180)
     y = P.radius * sy
     pose.pos[2] = -P.radius * r * Math.cos(lon * Math.PI / 180)
@@ -133,19 +212,21 @@ export function slotPose(kind: LayoutKind, index: number, count: number, P: Layo
     const a = P.start + index % perRing * 360 / perRing + ring * P.twist
     x = P.radius * Math.cos(a * Math.PI / 180)
     y = P.radius * Math.sin(a * Math.PI / 180)
-    pose.pos[2] = (ring - P.shift / perRing) * P.depthStep
+    pose.pos[2] = (ring - shift / perRing) * P.depthStep
     if (P.orient !== 'none') pose.rot = [0, 90, a]
   }
   else if (kind === 'stack') {
-    x = P.offset[0] * j
-    y = P.offset[1] * j
-    pose.pos[2] = j * P.depthStep
-    pose.rot[2] = P.fan * (j - (count - 1) / 2)
-    pose.scale *= (1 - P.shrink * 0.2) ** Math.max(j, 0)
+    const n = Math.max(count, 1), place = ((d % n) + n) % n, u = n - place
+    const p = place > n - 1 ? (n - 1) * u : place
+    x = P.offset[0] * p + (place > n - 1 ? Math.sin(Math.PI * u) * P.throw : 0)
+    y = P.offset[1] * p
+    pose.pos[2] = p * P.depthStep
+    pose.rot[2] = P.fan * (p - (count - 1) / 2)
+    pose.scale *= (1 - P.shrink * 0.2) ** p
   } else {
     const s = j / Math.max(count - 1, 1)
-    const a = P.start + (kind === 'circle' ? j * 360 / Math.max(count, 1)
-      : kind === 'arc' ? (j - (count - 1) / 2) * P.arc / Math.max(count - 1, 1) : s * P.turns * 360)
+    const a = P.start + (kind === 'circle' ? d * 360 / Math.max(count, 1)
+      : kind === 'arc' ? d * P.arc / Math.max(count - 1, 1) : s * P.turns * 360)
     const r = kind === 'spiral' ? Math.max(0, P.radius * (1 - s * (1 - P.inner))) : P.radius
     x = r * Math.cos(a * Math.PI / 180)
     y = r * Math.sin(a * Math.PI / 180)
@@ -163,6 +244,8 @@ export function slotPose(kind: LayoutKind, index: number, count: number, P: Layo
   }
   pose.pos[0] = x
   pose.pos[1] = y
+  focusPose(pose, kind, d, far, P)
+  buildPose(pose, index, count, P)
   return pose
 }
 
@@ -173,9 +256,10 @@ export function slotOf(clips: Clip[], child: Clip, t: number, fps: number) {
   const rows = layoutRows(clips, group), index = rows.findIndex(r => r.id === child.track)
   if (index < 0) return null
   const cell = vecAt(group, 'lay.cell', t, fps).map((v, i) => i < 2 ? Math.max(1, v) : v) as Vec3
-  const numbers = Object.fromEntries(DEFS.filter(d => d.type !== 'vec3').map(d => [d.path.slice(4), numAt(group, d.path, t, fps, layoutDefault(group.layout!.kind, d.path) as number)])) as Omit<LayoutParams, 'cell' | 'fitCell' | 'orient' | 'offset'>
+  const numbers = Object.fromEntries(DEFS.filter(d => d.type !== 'vec3').map(d => [d.path.slice(4), numAt(group, d.path, t, fps, layoutDefault(group.layout!.kind, d.path) as number)])) as Omit<LayoutParams, 'cell' | 'fitCell' | 'orient' | 'offset' | 'loop' | 'stepped'>
   const pose = slotPose(group.layout.kind, index, rows.length, {
-    ...numbers, cell, fitCell: group.layout.fitCell,
+    ...numbers, cell, fitCell: group.layout.fitCell, loop: group.layout.loop, stepped: group.layout.stepped,
+    shift: numbers.shift + phaseAt(group, 'lay.speed', t, fps, 0, -20, 20),
     orient: group.layout.orient, offset: vecAt(group, 'lay.offset', t, fps),
   })
   return { group, index, count: rows.length, pose }
