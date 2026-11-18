@@ -555,6 +555,11 @@ function TransformFields({ clip }: { clip: Clip }) {
       <PropList clip={clip} section="Трансформ" />
       <ParentField clip={clip} />
       {clip.props.cropTop && <CropFields clip={clip} />}
+      {clip.props.bend && <div className="min-w-0" data-bend="">
+        <Disclosure title="Изгиб" defaultOpen={false}>
+          <PropLine clipId={clip.id} path="bend" variant="inspector" compact />
+        </Disclosure>
+      </div>}
       <p className="text-[10.5px] leading-snug text-dim">
         {clip.kind === 'null'
           ? 'Тяни значок на холсте — двигать Null. Масштаб и поворот — числами, кнопка 3D показывает стрелки и кольца. Третье число позиции — глубина: больше — дальше.'

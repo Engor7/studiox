@@ -1490,13 +1490,18 @@ export class FrameRenderer {
     // Со стороны смотрят, как всё устроено: смаз только в камере и экспорте
     const blurOn = !editing && p.motionBlur && (p.shutterAngle > 0 || (p.trailFrames > 0 && p.trailGain > 0))
     const plans = new Map<FrameNode, ReturnType<typeof blurPlan>>()
+    const bendOf = (n: FrameNode): SpaceItem['bend'] => {
+      if (!n.clip.props.bend) return undefined
+      const b = vecAt(n.clip, 'bend', sc.time, fps)
+      return b[0] || b[1] ? [b[0] * Math.PI / 180, b[1] * Math.PI / 180] : undefined
+    }
     const planOf = (n: FrameNode, d: LayerDraw) => {
-      if (!(blurOn && n.blur && d.tex)) return null
+      if (!(blurOn && n.blur && d.tex) || bendOf(n)) return null
       if (!plans.has(n)) plans.set(n, blurPlan({ clips: sc.clips, clip: n.clip, project: p, W, H, t: sc.time, rect: d }))
       return plans.get(n)!
     }
     const spaceCtx = (grid: boolean, v: FrameView) => ({ pose, project: p, size, W, H, clips: sc.clips, time: sc.time, active: ev.lights, grid, blurMax: sc.blurMax, view: v === top ? undefined : v })
-    const itemOf = (n: FrameNode, d: LayerDraw): SpaceItem => ({ clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: planOf(n, d) })
+    const itemOf = (n: FrameNode, d: LayerDraw): SpaceItem => ({ clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: planOf(n, d), bend: bendOf(n) })
     /** Где в кадре то, что нарисуют слои, в пикселях кадра, со смазом. За камерой — без границ */
     const extentOf = (nodes: FrameNode[]) => {
       const e = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
@@ -1745,7 +1750,7 @@ export class FrameRenderer {
           if (blended) flush()
           batches.set(n, batchId)
           if (!visible || matte === null) continue
-          const item: SpaceItem = { clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: plan }
+          const item: SpaceItem = { clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: plan, bend: bendOf(n) }
           seen.push({ ...item, tex: d.cover ?? d.tex!, opaque: false, clip: { ...item.clip, material: { receivesLight: false, castsShadow: false, receivesShadow: false } } })
           const backSteps = !editing && n.clip.fxTarget === 'back' ? this.fxSteps({ ...n.clip, enter: null, exit: null }, sc.time, fps) : []
           if (backSteps.length) {

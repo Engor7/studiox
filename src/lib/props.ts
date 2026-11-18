@@ -78,6 +78,10 @@ const cropDef = (path: string, label: string): PropDef => ({ path, label, sectio
 /** Обрезка: доля нарисованной картинки слоя с каждой стороны. */
 const CROP: PropDef[] = [cropDef('cropTop', 'Обрезка сверху'), cropDef('cropRight', 'Обрезка справа'), cropDef('cropBottom', 'Обрезка снизу'), cropDef('cropLeft', 'Обрезка слева')]
 
+const BEND: PropDef[] = [
+  { path: 'bend', label: 'Изгиб', section: 'Трансформ', type: 'vec3', dims: 2, letters: 'ГВ', unit: '°', min: -720, max: 720, step: 0.5, digits: 1, def: [0, 0, 0], rare: true },
+]
+
 const VOLUME: PropDef = { path: 'volume', label: 'Громкость', section: 'Звук', type: 'percent', min: 0, max: 2, step: 0.005, digits: 0, def: 1 }
 /** Панорама: −100% — только левый канал, 100% — только правый */
 const PAN: PropDef = { path: 'pan', label: 'Панорама', section: 'Звук', type: 'percent', min: -1, max: 1, step: 0.005, digits: 0, def: 0 }
@@ -161,12 +165,12 @@ const LIGHT: PropDef[] = [
 ]
 
 const DEFS: Record<Clip['kind'], PropDef[]> = {
-  video: [...TRANSFORM, ...CROP, VOLUME, PAN],
-  image: [...TRANSFORM, ...CROP],
-  text: [...TEXT, ...TRANSFORM, ...CROP],
+  video: [...TRANSFORM, ...CROP, ...BEND, VOLUME, PAN],
+  image: [...TRANSFORM, ...CROP, ...BEND],
+  text: [...TEXT, ...TRANSFORM, ...CROP, ...BEND],
   audio: [VOLUME, PAN],
-  shape: [...SHAPE, ...TRANSFORM, ...CROP],
-  line: [...LINE, ...TRANSFORM, ...CROP],
+  shape: [...SHAPE, ...TRANSFORM, ...CROP, ...BEND],
+  line: [...LINE, ...TRANSFORM, ...CROP, ...BEND],
   group: [...TRANSFORM, ...WORD_DEFS],
   light: LIGHT,
   adjust: ADJUST,

@@ -18,6 +18,7 @@ export interface SpaceItem {
   m4: Mat4
   opacity: number
   opaque: boolean
+  bend?: [number, number]
   /** Движется при открытом затворе: рисуется шейдером смаза */
   blur?: BlurPlan | null
 }
@@ -133,10 +134,12 @@ interface PlaneUniforms {
   uHide: { value: boolean }
   /** Запекание освещённого вида в свою текстуру: вершины — по развёртке, разделения на проходы нет */
   uBake: { value: boolean }
+  uBend: { value: THREE.Vector2 }
+  uSize: { value: THREE.Vector2 }
 }
 
 /** Материал плоскости: Lambert Three.js, но картинка премультиплирована, край сглажен покрытием, без освещения — как есть. */
-function planeMaterial(u: PlaneUniforms, solid: boolean) {
+function planeMaterial(u: PlaneUniforms, solid: boolean, bent = false) {
   const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: solid ? 0.5 : 0 })
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, { uSolid: { value: solid } })
@@ -152,6 +155,31 @@ function planeMaterial(u: PlaneUniforms, solid: boolean) {
         // Квад шире на полтора пикселя: край сглаживается покрытием в пиксельном шейдере, как у 2D-слоёв
         .replace('#include <begin_vertex>', 'vec3 transformed = vec3( mix( -uExpand, vec2( 1.0 ) + uExpand, position.xy ), 0.0 ); vQuadUv = transformed.xy;')
         .replace('#include <project_vertex>', '#include <project_vertex>\n gl_Position.z -= uBias * gl_Position.w;\n if ( uBake ) gl_Position = vec4( position.xy * 2.0 - 1.0, 0.0, 1.0 );')
+    if (bent) {
+      sh.vertexShader = /* glsl */ `uniform vec2 uBend, uSize;\n` + sh.vertexShader
+        .replace('vQuadUv = transformed.xy;', /* glsl */ `
+          vQuadUv = transformed.xy;
+          vec2 c = ( transformed.xy - 0.5 ) * uSize;
+          if ( abs( uBend.x ) > 1e-5 ) {
+            float r = uSize.x / uBend.x, a = c.x / r;
+            c.x = r * sin( a );
+            transformed.z += r * ( 1.0 - cos( a ) );
+          }
+          if ( abs( uBend.y ) > 1e-5 ) {
+            float r = uSize.y / uBend.y, a = c.y / r;
+            c.y = r * sin( a );
+            transformed.z += r * ( 1.0 - cos( a ) );
+          }
+          transformed.xy = c / uSize + 0.5;
+        `)
+        .replace('#include <beginnormal_vertex>', /* glsl */ `
+          #include <beginnormal_vertex>
+          vec2 a = ( mix( -uExpand, vec2( 1.0 ) + uExpand, position.xy ) - 0.5 ) * uBend;
+          objectNormal = vec3( -sin( a.x ) * cos( a.y ), -sin( a.y ) * cos( a.x ), -cos( a.x ) * cos( a.y ) );
+          // Матрица квада растягивает X/Y, а глубина уже в единицах слоя
+          objectNormal.xy *= uSize;
+        `)
+    }
     sh.fragmentShader =
       /* glsl */ `
       precision highp sampler2D;
@@ -182,7 +210,7 @@ function planeMaterial(u: PlaneUniforms, solid: boolean) {
         )
         .replace('vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;', 'vec3 outgoingLight = uLit ? reflectedLight.directDiffuse + reflectedLight.indirectDiffuse : diffuseColor.rgb;')
   }
-  m.customProgramCacheKey = () => 'studiox-plane'
+  m.customProgramCacheKey = () => bent ? 'studiox-plane-bent' : 'studiox-plane'
   if (solid) {
     m.blending = THREE.NoBlending
   } else {
@@ -202,6 +230,8 @@ interface Plane {
   u: PlaneUniforms
   solid: THREE.Mesh
   soft: THREE.Mesh
+  solidBent: THREE.Mesh | null
+  softBent: THREE.Mesh | null
   /** Смаз: заводится, только когда понадобился */
   blur: THREE.Mesh<THREE.BufferGeometry, THREE.RawShaderMaterial> | null
   bake: THREE.WebGLRenderTarget | null
@@ -217,6 +247,7 @@ export class SpaceRenderer {
   private persp = new THREE.PerspectiveCamera()
   private offset = new THREE.Matrix4()
   private geo: THREE.BufferGeometry
+  private geoFine: THREE.BufferGeometry
   private planes = new Map<string, Plane>()
   private lights = new Map<string, LightRes>()
   private grid: THREE.LineSegments | null = null
@@ -240,6 +271,21 @@ export class SpaceRenderer {
     geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1]), 3))
     geo.setIndex([0, 2, 1, 2, 3, 1])
     this.geo = geo
+    const pos: number[] = [], uv: number[] = [], normal: number[] = [], index: number[] = []
+    for (let y = 0; y <= 48; y++) for (let x = 0; x <= 48; x++) {
+      pos.push(x / 48, y / 48, 0)
+      uv.push(x / 48, y / 48)
+      normal.push(0, 0, -1)
+      if (x < 48 && y < 48) {
+        const i = y * 49 + x
+        index.push(i, i + 49, i + 1, i + 49, i + 50, i + 1)
+      }
+    }
+    this.geoFine = new THREE.BufferGeometry()
+    this.geoFine.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    this.geoFine.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+    this.geoFine.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3))
+    this.geoFine.setIndex(index)
   }
 
   // ---------------- плоскости ----------------
@@ -256,6 +302,8 @@ export class SpaceRenderer {
       uBias: { value: 0 },
       uHide: { value: false },
       uBake: { value: false },
+      uBend: { value: new THREE.Vector2() },
+      uSize: { value: new THREE.Vector2() },
     }
     const mesh = (m: THREE.Material) => {
       const o = new THREE.Mesh(this.geo, m)
@@ -267,9 +315,25 @@ export class SpaceRenderer {
     }
     const solid = mesh(planeMaterial(u, true))
     const soft = mesh(planeMaterial(u, false))
-    p = { u, solid, soft, blur: null, bake: null }
+    p = { u, solid, soft, solidBent: null, softBent: null, blur: null, bake: null }
     this.planes.set(id, p)
     return p
+  }
+
+  private bendMeshes(p: Plane) {
+    if (p.solidBent) return
+    // Плоский меш остаётся невидимым отбрасывателем тени
+    const u = { ...p.u, uHide: { value: false } }
+    const mesh = (solid: boolean) => {
+      const o = new THREE.Mesh(this.geoFine, planeMaterial(u, solid, true))
+      o.frustumCulled = false
+      o.matrixAutoUpdate = false
+      o.matrixWorldAutoUpdate = false
+      this.scene.add(o)
+      return o
+    }
+    p.solidBent = mesh(true)
+    p.softBent = mesh(false)
   }
 
   /** Смаз плоскости: квад на весь её путь, в общей очереди мягких плоскостей. */
@@ -334,10 +398,11 @@ export class SpaceRenderer {
       this.depthRTs.set(key, depthRT)
     }
     const planes = [...this.planes.values()]
-    const shown = planes.flatMap((p) => [p.soft, p.solid, ...(p.blur ? [p.blur] : [])].map((o) => [o, o.visible] as const))
+    const shown = planes.flatMap((p) => [p.soft, p.solid, ...(p.solidBent ? [p.solidBent, p.softBent!] : []), ...(p.blur ? [p.blur] : [])].map((o) => [o, o.visible] as const))
     const gridOn = this.grid?.visible ?? false
     for (const p of this.planes.values()) {
       p.soft.visible = false
+      if (p.softBent) p.softBent.visible = false
       if (p.blur) p.blur.visible = false
     }
     if (this.grid) this.grid.visible = false
@@ -361,6 +426,7 @@ export class SpaceRenderer {
       for (const p of this.planes.values()) {
         p.solid.visible = false
         p.soft.visible = false
+        if (p.solidBent) p.solidBent.visible = p.softBent!.visible = false
       }
       pl.soft.visible = true
       const expand = pl.u.uExpand.value.clone()
@@ -388,6 +454,10 @@ export class SpaceRenderer {
     this.scene.remove(p.solid, p.soft)
     ;(p.solid.material as THREE.Material).dispose()
     ;(p.soft.material as THREE.Material).dispose()
+    for (const o of [p.solidBent, p.softBent]) if (o) {
+      this.scene.remove(o)
+      ;(o.material as THREE.Material).dispose()
+    }
     if (p.blur) {
       this.scene.remove(p.blur)
       p.blur.material.dispose()
@@ -613,30 +683,56 @@ export class SpaceRenderer {
     items.forEach((it, i) => {
       used.add(it.clip.id)
       const pl = this.plane(it.clip.id)
+      const bent = !!it.bend && !!(it.bend[0] || it.bend[1])
+      if (bent) this.bendMeshes(pl)
       const u = pl.u
       u.uTex.value = it.tex
       u.uOpacity.value = it.opacity
-      u.uHide.value = !!it.blur
+      u.uHide.value = !!it.blur || bent
       u.uBake.value = false
       u.uOpaque.value = it.opaque
       u.uLit.value = litNow && it.clip.material.receivesLight
       u.uBias.value = i * STACK_BIAS
       const sx = it.x1 - it.x0
       const sy = it.y1 - it.y0
+      u.uSize.value.set(sx, sy)
+      u.uBend.value.set(it.bend?.[0] ?? 0, it.bend?.[1] ?? 0)
       const cs: Vec3[] = [applyMat4(it.m4, it.x0, it.y0, 0), applyMat4(it.m4, it.x1, it.y0, 0), applyMat4(it.m4, it.x1, it.y1, 0), applyMat4(it.m4, it.x0, it.y1, 0)]
       corners.push(...cs)
+      if (bent) {
+        // Границы по вершинам сетки: отрицательный изгиб и поворот кольца могут выйти за плоскую рамку
+        const bounds = (size: number, angle: number) => {
+          let lo = Infinity, hi = -Infinity, z0 = Infinity, z1 = -Infinity
+          for (let j = 0; j <= 48; j++) {
+            const c = (j / 48 - 0.5) * size
+            const r = Math.abs(angle) > 1e-5 ? size / angle : 0
+            const a = r ? c / r : 0
+            const x = r ? r * Math.sin(a) : c
+            const z = r ? r * (1 - Math.cos(a)) : 0
+            lo = Math.min(lo, x)
+            hi = Math.max(hi, x)
+            z0 = Math.min(z0, z)
+            z1 = Math.max(z1, z)
+          }
+          return { lo, hi, z0, z1 }
+        }
+        const x = bounds(sx, it.bend![0]), y = bounds(sy, it.bend![1])
+        for (const dx of [x.lo, x.hi]) for (const dy of [y.lo, y.hi]) for (const z of [x.z0 + y.z0, x.z1 + y.z1])
+          corners.push(applyMat4(it.m4, (it.x0 + it.x1) / 2 + dx, (it.y0 + it.y1) / 2 + dy, z))
+      }
       // Запас квада — в пикселях вывода
       const s = cs.map((q) => toScreen(pose, q, size))
       const ax = Math.hypot(s[1].x - s[0].x, s[1].y - s[0].y) * kx
       const ay = Math.hypot(s[3].x - s[0].x, s[3].y - s[0].y) * kx
       u.uExpand.value.set(1.5 / Math.max(1, ax), 1.5 / Math.max(1, ay))
       const m = mulMat4(it.m4, [sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, 1, 0, it.x0, it.y0, 0, 1])
-      for (const o of [pl.solid, pl.soft]) {
+      for (const o of [pl.solid, pl.soft, ...(pl.solidBent ? [pl.solidBent, pl.softBent!] : [])]) {
         o.matrixWorld.fromArray(m)
-        o.visible = true
+        o.visible = bent ? o !== pl.soft : o === pl.solid || o === pl.soft
         o.receiveShadow = it.clip.material.receivesShadow
       }
       pl.soft.renderOrder = softRank.get(i)!
+      if (pl.softBent) pl.softBent.renderOrder = softRank.get(i)!
       if (it.blur) {
         pl.soft.visible = false
         const b = this.blurMesh(pl)
@@ -673,6 +769,7 @@ export class SpaceRenderer {
       if (used.has(id)) continue
       pl.solid.visible = false
       pl.soft.visible = false
+      if (pl.solidBent) pl.solidBent.visible = pl.softBent!.visible = false
       if (pl.blur) pl.blur.visible = false
       if (!ctx.clips.some((c) => c.id === id)) this.removePlane(id, pl)
     }
@@ -754,5 +851,6 @@ export class SpaceRenderer {
       ;(this.grid.material as THREE.Material).dispose()
     }
     this.geo.dispose()
+    this.geoFine.dispose()
   }
 }
