@@ -6,7 +6,7 @@ import { numAt } from '../lib/anim'
 import { isActive } from '../lib/project'
 import { isAudioFx } from '../lib/audioFx'
 import { evalTransform, localMat4, mulMat4, parentMat4, slotMat4, IDENT4, type LayerTransform, type Mat4 } from '../lib/transform'
-import { slotOf } from '../lib/layout'
+import { slotOf, type LayoutEdge } from '../lib/layout'
 import { trackIndex, type TrackRow } from '../lib/tracks'
 import type { Clip, LightClip, Project } from '../lib/types'
 import { effectDef } from './effects'
@@ -26,7 +26,7 @@ export interface FrameNode {
   isolate?: boolean
   /** Размытие в движении: своё или от группы */
   blur: boolean
-  slot?: { index: number; count: number; d: number; far: number; bend: [number, number] }
+  slot?: { index: number; count: number; d: number; far: number; bend: [number, number]; edge?: LayoutEdge }
 }
 
 export interface FrameEval {
@@ -71,7 +71,7 @@ export function evalFrame(clips: Clip[], project: Project, t: number): FrameEval
       const m4 = mulMat4(parentMatrix, localMat4(tf))
       const blur = parentBlur || c.motionBlur
       const node: FrameNode = { clip: c, tf, m4, path, blur }
-      if (slot) node.slot = { index: slot.index, count: slot.count, d: slot.pose.d, far: slot.pose.far, bend: slot.pose.bend }
+      if (slot) node.slot = { index: slot.index, count: slot.count, d: slot.pose.d, far: slot.pose.far, bend: slot.pose.bend, edge: slot.pose.edge }
       if (c.kind === 'group') {
         node.isolate = isIsolated(c)
         node.children = walk(r.children, c, m4, [...path, c.id], blur)

@@ -52,13 +52,27 @@ const DEFS: (PropDef & { kinds?: LayoutKind[] })[] = [
   { path: 'lay.waveSpeed', label: 'Скорость волны', section: 'Раскладка', type: 'number', min: -5, max: 5, step: 0.01, digits: 2, def: 0.3, rate: true, group: 'Лента', closed: true, kinds: ['row', 'column'] },
   { path: 'lay.waveBySpeed', label: 'Сильнее на ходу', section: 'Раскладка', type: 'percent', min: 0, max: 4, step: 0.005, digits: 1, def: 0, group: 'Лента', closed: true, kinds: ['row', 'column'] },
   { path: 'lay.ribbonTwist', label: 'Скручивание', section: 'Раскладка', type: 'angle', min: -90, max: 90, step: 0.5, digits: 1, def: 0, group: 'Лента', closed: true, kinds: ['row', 'column', 'helix'] },
+  { path: 'lay.edgeZone', label: 'Откуда начинается край', section: 'Раскладка', type: 'percent', min: 0, max: 0.95, step: 0.005, digits: 1, def: 0.5, group: 'К краям', closed: true },
+  { path: 'lay.edgeBlur', label: 'Размытие', section: 'Раскладка', type: 'number', min: 0, max: 200, step: 0.25, digits: 1, def: 0, group: 'К краям', closed: true },
+  { path: 'lay.edgeSmear', label: 'Смаз', section: 'Раскладка', type: 'number', min: 0, max: 1500, step: 1, digits: 1, def: 0, group: 'К краям', closed: true },
+  { path: 'lay.edgeFringe', label: 'Цветная кайма', section: 'Раскладка', type: 'percent', min: 0, max: 1, step: 0.005, digits: 1, def: 0, group: 'К краям', closed: true },
+  { path: 'lay.edgeFlare', label: 'Вспышка', section: 'Раскладка', type: 'percent', min: 0, max: 2, step: 0.005, digits: 1, def: 0, group: 'К краям', closed: true },
+  { path: 'lay.edgeAngle', label: 'Направление смаза', section: 'Раскладка', type: 'angle', step: 0.5, digits: 1, def: 0, group: 'К краям', closed: true },
 ]
 
+export const EDGE_FIELDS = { blur: 'edgeBlur', smear: 'edgeSmear', fringe: 'edgeFringe', flare: 'edgeFlare', angle: 'edgeAngle' } as const
+export type LayoutEdge = Record<keyof typeof EDGE_FIELDS, number>
 export const layoutDef = (path: string) => DEFS.find(d => d.path === path)
 export const layoutDefault = (kind: LayoutKind | null, path: string) =>
   path === 'lay.radius' && kind && LAYOUT_3D.includes(kind) ? 700 : path === 'lay.depthStep' && kind === 'tunnel' ? 400 : layoutDef(path)?.def
 export const layoutKindDefs = (kind: LayoutKind) => DEFS.filter(d => !d.kinds || d.kinds.includes(kind)).map(d => ({ ...d, def: layoutDefault(kind, d.path)! }))
-export const layoutDefs = (c: Clip) => c.kind === 'group' && c.layout ? layoutKindDefs(c.layout.kind) : []
+export const layoutDefs = (c: Clip) => c.kind === 'group' && c.layout ? layoutKindDefs(c.layout.kind)
+  : DEFS.filter(d => Object.values(EDGE_FIELDS).some(key => d.path === `lay.${key}`) && c.props?.[d.path]).map(d => ({ ...d, rare: true }))
+
+export function layerEdgeAt(c: Clip, t: number, fps: number): LayoutEdge | undefined {
+  const edge = Object.fromEntries(Object.entries(EDGE_FIELDS).map(([key, name]) => [key, numAt(c, `lay.${name}`, t, fps, 0)])) as LayoutEdge
+  return edge.blur > 0 || edge.smear > 0 || edge.fringe > 0 || edge.flare > 0 ? edge : undefined
+}
 
 export function layoutValues(kind: LayoutKind, project: Project): Record<string, Prop> {
   return Object.fromEntries(layoutKindDefs(kind).map(d => {
@@ -74,7 +88,7 @@ export function layoutRows(clips: Clip[], group: GroupClip) {
   return children.filter(r => r.clips.some(c => c.parent === group.id && participates(c))).reverse()
 }
 
-export interface SlotPose { pos: Vec3; rot: Vec3; scale: number; opacity: number; bend: [number, number]; stretch?: [number, number] }
+export interface SlotPose { pos: Vec3; rot: Vec3; scale: number; opacity: number; bend: [number, number]; stretch?: [number, number]; edge?: LayoutEdge }
 export interface SelectionPose extends SlotPose { baseRotation: Vec3; baseScale: Vec3; baseBend: Vec3; baseSize: [number, number]; baseStretch?: Vec3 }
 export interface SelectionLayout extends Omit<LayoutParams, 'cell' | 'fitCell'> {
   kind: LayoutKind | null
@@ -100,6 +114,12 @@ interface LayoutMotion {
   build: number
   scatter: number
   stagger: number
+  edgeZone: number
+  edgeBlur: number
+  edgeSmear: number
+  edgeFringe: number
+  edgeFlare: number
+  edgeAngle: number
 }
 interface LayoutParams extends LayoutMotion {
   cell: Vec3
@@ -144,11 +164,19 @@ export const selectionLayoutDefaults = (): SelectionLayout => ({
   focusScale: 1, focusWidth: 1.2, focusLift: 0, tilt: 0, edgeScale: 0, edgeFade: 0, visible: 0,
   build: 1, scatter: 1500, stagger: 0.5,
   ribbon: false, wave: 0, waveLen: 1400, waveSpeed: 0.3, waveBySpeed: 0, ribbonTwist: 0,
+  edgeZone: 0.5, edgeBlur: 0, edgeSmear: 0, edgeFringe: 0, edgeFlare: 0, edgeAngle: 0,
   ids: [], poses: {}, origin: null, formCell: null,
 })
 
 const clamp = (x: number) => Math.max(0, Math.min(1, x))
 const smooth = (x: number) => { const q = clamp(x); return q * q * (3 - 2 * q) }
+
+export function edgePose(P: Pick<LayoutParams, 'edgeZone' | 'edgeBlur' | 'edgeSmear' | 'edgeFringe' | 'edgeFlare' | 'edgeAngle' | 'visible'>, d: number, count: number): LayoutEdge | undefined {
+  if (!(P.edgeBlur > 0 || P.edgeSmear > 0 || P.edgeFringe > 0 || P.edgeFlare > 0)) return undefined
+  const far = clamp(Math.abs(d) / Math.max((P.visible > 0 ? P.visible : count) / 2, 1))
+  const e = smooth((far - P.edgeZone) / Math.max(0.05, 1 - P.edgeZone))
+  return e > 0 ? { blur: P.edgeBlur * e, smear: P.edgeSmear * e, fringe: P.edgeFringe * e, flare: P.edgeFlare * e, angle: P.edgeAngle } : undefined
+}
 
 function steppedShift(s: number, P: Pick<LayoutParams, 'stepped' | 'hold' | 'bounce'>) {
   if (!P.stepped) return s
@@ -222,7 +250,7 @@ export function slotPose(kind: LayoutKind, index: number, count: number, P: Layo
   const d = focusDistance({ kind, loop: P.loop }, index, count, shift), far = clamp(Math.abs(d) / Math.max(count / 2, 1))
   const pose = {
     pos: [0, 0, 0], rot: [0, 0, 0], scale: P.fitCell ? Math.min(w / P.fitCell[0], h / P.fitCell[1]) : 1, opacity: 1, bend: [0, 0],
-    d, far,
+    d, far, edge: edgePose(P, d, count),
   } satisfies SlotPose & { d: number; far: number }
   let x = 0, y = 0
   if (kind === 'row') x = P.ribbonAt ?? d * pitchX

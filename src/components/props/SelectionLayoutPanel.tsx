@@ -69,6 +69,17 @@ export function SelectionLayoutPanel() {
         })}
       </Disclosure>}
     </>}
+    {kind && <Disclosure title="К краям" defaultOpen={false}>
+      {layoutKindDefs(kind).filter(d => d.group === 'К краям').map(d => {
+        const key = d.path.slice(4) as keyof SelectionLayoutPatch, mul = d.type === 'percent' ? 100 : 1
+        return <FieldRow key={key} label={d.label}>
+          <span data-selection-layout-param={key}><NumberField value={(options[key] as number) * mul} step={(d.step ?? 1) * mul} digits={d.digits}
+            min={d.min === undefined ? undefined : d.min * mul} max={d.max === undefined ? undefined : d.max * mul}
+            unit={d.type === 'percent' ? '%' : d.type === 'angle' ? '°' : ''} disabled={free}
+            onChange={n => void changeSelectionLayout({ [key]: n / mul })} /></span>
+        </FieldRow>
+      })}
+    </Disclosure>}
     {kind && layoutKindDefs(kind).filter(d => !d.group && !['lay.cell', 'lay.gap', 'lay.gapY', 'lay.cols'].includes(d.path)).map(d => {
       const key = d.path.slice(4) as keyof SelectionLayoutPatch, value = options[key]
       const mul = d.type === 'percent' ? 100 : 1

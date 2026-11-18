@@ -43,6 +43,8 @@ import { rasterText, measureText, scaleBucket, textParams, textSig, glyphStrokes
 import { rasterShape } from './shape'
 import { painted, strokeTrim, trimmed } from '../lib/paint'
 import { trackIndex } from '../lib/tracks'
+import { layerEdgeAt } from '../lib/layout'
+import { layoutEdge } from './effects/layoutEdge'
 import { PAINT_GLSL, paintUniforms, setPaintUniforms } from './paint'
 import type { Scene, SceneVideo } from './types'
 
@@ -1377,6 +1379,8 @@ export class FrameRenderer {
     if (!d.tex) return
     const back = n.clip.fxTarget === 'back'
     let steps = back ? this.fxSteps({ ...n.clip, effects: [] }, sc.time, fps) : this.fxSteps(n.clip, sc.time, fps)
+    const edge = n.slot?.edge ?? layerEdgeAt(n.clip, sc.time, fps)
+    if (edge) steps.push({ def: layoutEdge, values: edge as unknown as FxValues })
     const idx = trackIndex(sc.clips)
     for (const id of n.path) {
       const c = idx.byId.get(id)

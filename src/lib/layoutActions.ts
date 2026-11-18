@@ -6,17 +6,32 @@ import { compensate } from './groups'
 import { batchHistory, holdHistory } from './history'
 import { writeProp } from './keys'
 import { stageBoxes } from './layerOverlay'
-import { RIBBON, layoutDefault, layoutRows, layoutValues, slotOf, slotPose } from './layout'
+import { EDGE_FIELDS, RIBBON, edgePose, focusDistance, layoutDefault, layoutRows, layoutValues, slotOf, slotPose } from './layout'
 import { axisPath } from './propAxes'
 import { invMat4, mulMat4, parentMat4 } from './transform'
 import { resizeItems } from './multiResize'
 import { effectiveLocked, isVisibleAt } from './tree'
-import type { SelectionLayoutPatch, SelectionPose, SlotPose } from './layout'
+import type { LayoutEdge, SelectionLayoutPatch, SelectionPose, SlotPose } from './layout'
 import type { Clip, LayoutKind, Vec3 } from './types'
 
 const st = () => useEditor.getState()
 const hasPositionKeys = (c: Clip) => [c.props.position, ...[0, 1, 2].map(i => c.props[axisPath('position', i)])].some(p => p?.keys.length)
 const center = (): Vec3 => [st().project.width / 2, st().project.height / 2, 0]
+
+function writeEdge(id: string, edge?: LayoutEdge) {
+  const c = st().clips.find(c => c.id === id)
+  if (!c) return
+  // writeProp меняет существующее свойство: у раскладки без папки служебные числа создаются при первом применении.
+  if (edge) {
+    const props = { ...c.props }
+    for (const name of Object.values(EDGE_FIELDS)) props[`lay.${name}`] ??= { v: 0, keys: [] }
+    st().updateClip(id, { props })
+  }
+  for (const [key, name] of Object.entries(EDGE_FIELDS)) {
+    const path = `lay.${name}`, value = edge?.[key as keyof LayoutEdge] ?? 0
+    if (edge || c.props[path]) writeProp(id, path, value)
+  }
+}
 
 export function setLayout(groupId: string, kind: LayoutKind | null) {
   const s = st(), group = s.clips.find(c => c.id === groupId)
@@ -95,6 +110,7 @@ function arrangeFlat(kind: LayoutKind, origin?: [number, number]) {
       if (!delta) continue
       const base = baseAt(c, 'position', editFrame(c, s.time, s.project.fps)) as Vec3
       writeProp(c.id, 'position', base.map((v, j) => v + delta[j]) as Vec3)
+      writeEdge(c.id, edgePose(options, focusDistance({ kind, loop: options.loop }, i, entries.length, options.shift), entries.length))
     }
   })
   return null
@@ -151,6 +167,7 @@ function applySelectionPose(c: Clip, pose: SlotPose, baseSize: [number, number],
   if (nextRotation.some((v, i) => v !== rotation[i])) writeProp(c.id, 'rotation', nextRotation)
   if (nextScale.some((v, i) => v !== scale[i])) writeProp(c.id, path, nextScale)
   if (c.props.bend && nextBend.some((v, i) => v !== bend[i])) writeProp(c.id, 'bend', nextBend)
+  writeEdge(c.id, pose.edge)
   return { ...pose, baseRotation, baseScale, baseBend, baseSize, baseStretch }
 }
 
@@ -194,7 +211,8 @@ async function arrangePendingForms() {
     let cursor = -span / 2 - s.selectionLayout.shift * (span + s.selectionLayout.gap) / entries.length
     const poses: Record<string, SelectionPose> = {}
     for (const [i, { c }] of entries.entries()) {
-      const pose = flat && !jitter ? { pos: [0, 0, 0] as Vec3, rot: [0, 0, 0] as Vec3, scale: 1, opacity: 1, bend: [0, 0] as [number, number] }
+      const pose = flat && !jitter ? { pos: [0, 0, 0] as Vec3, rot: [0, 0, 0] as Vec3, scale: 1, opacity: 1, bend: [0, 0] as [number, number],
+        edge: edgePose(s.selectionLayout, focusDistance({ kind, loop: s.selectionLayout.loop }, i, entries.length, s.selectionLayout.shift), entries.length) }
         : slotPose(kind, i, entries.length, { ...s.selectionLayout, cell: lineRibbon ? [...sizes[i], 0] : cell, fitCell: null,
           ribbonAt: lineRibbon ? cursor + sizes[i][axis] / 2 : undefined })
       cursor += sizes[i][axis] + s.selectionLayout.gap
@@ -302,8 +320,12 @@ export function bakeLayout(groupId: string) {
   batchHistory(() => {
     useEditor.setState({ clips })
     for (const c of s.clips) {
-      if (c.parent !== groupId || !c.props.bend) continue
-      const bend = slotOf(s.clips, c, s.time, fps)?.pose.bend
+      if (c.parent !== groupId) continue
+      const pose = slotOf(s.clips, c, s.time, fps)?.pose
+      if (!pose) continue
+      writeEdge(c.id, pose.edge)
+      const bend = pose.bend
+      if (!c.props.bend) continue
       if (!bend?.some(v => v)) continue
       const base = baseAt(c, 'bend', editFrame(c, s.time, fps)) as Vec3
       writeProp(c.id, 'bend', base.map((v, i) => v + (bend[i] ?? 0) * 180 / Math.PI) as Vec3)

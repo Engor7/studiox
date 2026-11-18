@@ -174,7 +174,7 @@ function GroupCard({ clip }: { clip: GroupClip }) {
             {layoutDefs(clip).filter(d => d.group === 'Лента').map(d => <PropLine key={d.path} clipId={clip.id} path={d.path} variant="inspector" />)}
           </Disclosure>}
         </>}
-        {['Движение', 'Фокус', 'Сборка'].map(title => {
+        {['Движение', 'Фокус', 'К краям', 'Сборка'].map(title => {
           const defs = layoutDefs(clip).filter(d => d.group === title && (clip.layout?.stepped || !['lay.hold', 'lay.bounce'].includes(d.path)))
           if (!defs.length) return null
           return <Disclosure key={title} title={title} defaultOpen={false}>
