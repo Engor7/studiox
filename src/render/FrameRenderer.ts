@@ -42,6 +42,7 @@ import { SpaceRenderer, type FrameView, type SpaceItem } from './Space'
 import { rasterText, measureText, scaleBucket, textParams, textSig, glyphStrokes, nestedTextStroke } from './text'
 import { rasterShape } from './shape'
 import { painted, strokeTrim, trimmed } from '../lib/paint'
+import { trackIndex } from '../lib/tracks'
 import { PAINT_GLSL, paintUniforms, setPaintUniforms } from './paint'
 import type { Scene, SceneVideo } from './types'
 
@@ -1245,39 +1246,41 @@ export class FrameRenderer {
   private fxSteps(c: FrameNode['clip'], time: number, fps: number): FxStep[] {
     const blur = animAt(c, time, fps).blur
     const first: FxStep[] = blur > 0 ? [{ def: gaussBlur, values: { amount: blur, repeat: 0 } as unknown as FxValues }] : []
-    return [...first, ...activeEffects(c).flatMap((e) => {
-      const def = effectDef(e.type)
-      if (!def) return []
-      const values: Record<string, unknown> = {}
-      const source = vignetteSource(c, e)
-      for (const d of effectDefs(e.type, e.id)) {
-        const key = d.path.slice(d.path.lastIndexOf('.') + 1)
-        const path = source && VIGNETTE_SHAPE.includes(key) ? fxPath(source.type, source.id, key) : d.path
-        const v = valueAt<Value>(c, path, time, fps, d.def as number)
-        // Кривая с заходом за край не выводит за пределы параметра
-        if (typeof v === 'number') values[key] = Math.min(d.max ?? Infinity, Math.max(d.min ?? -Infinity, v))
-        else values[key] = d.type === 'color' ? (v as number[]).map((x) => Math.min(1, Math.max(0, x))) : v
+    return [...first, ...activeEffects(c).flatMap((e) => this.fxStep(c, e, time, fps))]
+  }
+
+  private fxStep(c: Clip, e: Clip['effects'][number], time: number, fps: number): FxStep[] {
+    const def = effectDef(e.type)
+    if (!def) return []
+    const values: Record<string, unknown> = {}
+    const source = vignetteSource(c, e)
+    for (const d of effectDefs(e.type, e.id)) {
+      const key = d.path.slice(d.path.lastIndexOf('.') + 1)
+      const path = source && VIGNETTE_SHAPE.includes(key) ? fxPath(source.type, source.id, key) : d.path
+      const v = valueAt<Value>(c, path, time, fps, d.def as number)
+      // Кривая с заходом за край не выводит за пределы параметра
+      if (typeof v === 'number') values[key] = Math.min(d.max ?? Infinity, Math.max(d.min ?? -Infinity, v))
+      else values[key] = d.type === 'color' ? (v as number[]).map((x) => Math.min(1, Math.max(0, x))) : v
+    }
+    // Фаза скорости, которая сейчас не действует (частота дрожания без дрожания), — ноль: иначе подпись кэша менялась бы каждый кадр
+    def.params.forEach((p, i) => {
+      if (!p.rate) return
+      const d = effectDefs(e.type, e.id)[i]
+      values[`${p.key}Phase`] = p.when && !p.when(values as FxValues) ? 0 : phaseAt(c, d.path, time, fps, d.def as number, d.min, d.max)
+    })
+    if (def.layerTime) values.t = lfAt(c, time, fps) / fps
+    if (def.clipProgress || def.clipTime) {
+      const n = Math.floor((time - c.start) * fps + 1e-6), frames = Math.max(1, Math.round(c.duration * fps))
+      if (def.clipProgress) values.cp = frames > 1 ? Math.min(1, Math.max(0, n / (frames - 1))) : 1
+      if (def.clipTime) {
+        values.ct = Math.min(frames - 1, Math.max(0, n)) / fps
+        values.cd = (frames - 1) / fps
       }
-      // Фаза скорости, которая сейчас не действует (частота дрожания без дрожания), — ноль: иначе подпись кэша менялась бы каждый кадр
-      def.params.forEach((p, i) => {
-        if (!p.rate) return
-        const d = effectDefs(e.type, e.id)[i]
-        values[`${p.key}Phase`] = p.when && !p.when(values as FxValues) ? 0 : phaseAt(c, d.path, time, fps, d.def as number, d.min, d.max)
-      })
-      if (def.layerTime) values.t = lfAt(c, time, fps) / fps
-      if (def.clipProgress || def.clipTime) {
-        const n = Math.floor((time - c.start) * fps + 1e-6), frames = Math.max(1, Math.round(c.duration * fps))
-        if (def.clipProgress) values.cp = frames > 1 ? Math.min(1, Math.max(0, n / (frames - 1))) : 1
-        if (def.clipTime) {
-          values.ct = Math.min(frames - 1, Math.max(0, n)) / fps
-          values.cd = (frames - 1) / fps
-        }
-      }
-      // Пока слой не появился, шаг нужен и без самого эффекта: впереди фронта пусто
-      if (def.neutral?.(values as FxValues) && !revealHides(values as FxValues)) return []
-      const masks = maskSteps(c, e.masks, time, fps)
-      return [masks.length ? { def, values: values as FxValues, data: e.data, masks } : { def, values: values as FxValues, data: e.data }]
-    })]
+    }
+    // Пока слой не появился, шаг нужен и без самого эффекта: впереди фронта пусто
+    if (def.neutral?.(values as FxValues) && !revealHides(values as FxValues)) return []
+    const masks = maskSteps(c, e.masks, time, fps)
+    return [masks.length ? { def, values: values as FxValues, data: e.data, masks } : { def, values: values as FxValues, data: e.data }]
   }
 
   private fxTime(sc: Scene) {
@@ -1373,7 +1376,20 @@ export class FrameRenderer {
     if (crop && (crop[2] <= crop[0] || crop[3] <= crop[1])) d.tex = null
     if (!d.tex) return
     const back = n.clip.fxTarget === 'back'
-    const steps = back ? this.fxSteps({ ...n.clip, effects: [] }, sc.time, fps) : this.fxSteps(n.clip, sc.time, fps)
+    let steps = back ? this.fxSteps({ ...n.clip, effects: [] }, sc.time, fps) : this.fxSteps(n.clip, sc.time, fps)
+    const idx = trackIndex(sc.clips)
+    for (const id of n.path) {
+      const c = idx.byId.get(id)
+      if (c?.kind !== 'group' || !c.fxOn) continue
+      for (const e of c.effects) if (e.enabled && effectDef(e.type)?.inherit) steps.push(...this.fxStep(c, e, sc.time, fps))
+    }
+    const { x0, y0, x1, y1 } = d.box, m = n.m4
+    for (const s of steps) if (s.def.depth) Object.assign(s.values, {
+      zc: m[14] + m[2] * (x0 + x1) / 2 + m[6] * (y0 + y1) / 2,
+      zx: m[2] * (x1 - x0), zy: m[6] * (y1 - y0),
+    })
+    // Нейтральность по глубине известна только после матрицы: резкому слою не нужна пересэмплировка цели.
+    steps = steps.filter(s => !s.def.depth || !s.def.neutral?.(s.values) || revealHides(s.values))
     if (back) d.cover ??= d.tex
     const masks = maskSteps(n.clip, n.clip.masks, sc.time, fps)
     if (!steps.length && !crop && !masks.length) return

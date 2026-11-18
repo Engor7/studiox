@@ -9,6 +9,7 @@ import { evalTransform, localMat4, mulMat4, parentMat4, slotMat4, IDENT4, type L
 import { slotOf } from '../lib/layout'
 import { trackIndex, type TrackRow } from '../lib/tracks'
 import type { Clip, LightClip, Project } from '../lib/types'
+import { effectDef } from './effects'
 
 const NO_TRANSFORM: LayerTransform = { anchor: [0, 0, 0], position: [0, 0, 0], scale: [1, 1, 1], rotX: 0, rotY: 0, rotZ: 0, opacity: 1 }
 
@@ -35,7 +36,7 @@ export interface FrameEval {
 }
 
 /** Визуальные эффекты слоя, которые сейчас работают. Звуковые лежат в том же стеке, их слышит только звуковая цепочка. */
-export const activeEffects = (c: Clip) => (c.fxOn ? c.effects.filter((e) => e.enabled && !isAudioFx(e.type)) : [])
+export const activeEffects = (c: Clip) => (c.fxOn ? c.effects.filter((e) => e.enabled && !isAudioFx(e.type) && !(c.kind === 'group' && effectDef(e.type)?.inherit)) : [])
 
 /** Группа собирается в картинку, если есть эффекты, маски, маска по слою, режим наложения, непрозрачность не 100% или анимирована. Решается на весь клип, чтобы ничего не прыгало. */
 export function isIsolated(c: Clip) {
