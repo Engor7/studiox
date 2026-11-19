@@ -3,8 +3,13 @@ import { smoke, ok, section } from './smoke.mjs'
 
 await smoke(async h => {
   const { page } = h
-  const choose = title => page.locator('[data-text-path]').getByTitle(title, { exact: true }).click()
+  const openPathGroup = async title => {
+    const button = page.locator(`[data-text-path] [data-disclosure="${title}"] > button`)
+    if (await button.getAttribute('aria-expanded') === 'false') await button.click()
+  }
+  const choose = title => page.locator('[data-text-path-kind]').selectOption({ 'Дуга': 'arc', 'Круг': 'circle', 'Волна': 'wave', 'Своя': 'own', 'По слою': 'layer' }[title])
   const number = async (path, value, axis = 0) => {
+    if (!await page.locator(`aside [data-prop="${path}"]`).count() && path.startsWith('tp')) await openPathGroup(path === 'tpShift' ? 'Движение' : 'Расположение')
     const row = page.locator(`aside [data-prop="${path}"]`)
     await row.locator('[data-numfield]').nth(axis).click()
     await row.locator('input').fill(String(value)); await row.locator('input').press('Enter')
@@ -14,7 +19,7 @@ await smoke(async h => {
     await input.fill(`0:${String(Math.floor(frame / 30)).padStart(2, '0')}:${String(frame % 30).padStart(2, '0')}`)
     await input.press('Enter'); await h.wait(80)
   }
-  const options = () => page.locator('[data-text-path] [data-disclosure="По линии"] > button').click()
+  const options = () => openPathGroup('Расположение')
   const geometry = (id, frame = 0) => h.ev(({ id, frame }) => {
     const s = window.__editor.getState()
     return window.__textPath.geometry(s.clips.find(c => c.id === id), frame / 30, 30)
@@ -34,10 +39,10 @@ await smoke(async h => {
   await choose('Своя')
   const own = await geometry(id)
   const jump = Math.max(...arc.points.map((p, i) => Math.hypot(p.x - own.points[i].x, p.y - own.points[i].y)))
-  ok(jump <= 1, `превращение дуги: центры букв сместились на ${jump.toFixed(4)} px ≤1`)
+  ok(jump <= 1, `превращение дуги: основания букв сместились на ${jump.toFixed(4)} px ≤1`)
   for (const form of ['Круг', 'Волна', 'Волна прямо']) {
     await choose(form === 'Круг' ? 'Круг' : 'Волна')
-    if (form === 'Волна прямо') await page.locator('[data-text-path]').getByRole('switch', { name: 'Буквы прямо', exact: true }).click()
+    if (form === 'Волна прямо') await page.locator('[data-text-path-orient]').selectOption('upright')
     const original = await geometry(id)
     await choose('Своя'); const converted = await geometry(id)
     const error = Math.max(...original.points.map((p, i) => Math.hypot(p.x - converted.points[i].x, p.y - converted.points[i].y)))
@@ -82,9 +87,10 @@ await smoke(async h => {
     })
     return { count: found.length, center: Math.max(...found.map(p => p.d)), pitch: Math.max(...found.slice(1).map((p, i) => Math.abs(p.s - found[i].s - p.straight + found[i].straight))) }
   }, id)
-  ok(accuracy.count >= 10 && accuracy.center <= 0.5 && accuracy.pitch <= 0.5, `крутая S-кривая: ${accuracy.count} букв, ошибка центров ${accuracy.center.toFixed(4)} px, шага ${accuracy.pitch.toFixed(4)} px ≤0,5`)
+  ok(accuracy.count >= 10 && accuracy.center <= 0.5 && accuracy.pitch <= 0.5, `крутая S-кривая: ${accuracy.count} букв, ошибка оснований ${accuracy.center.toFixed(4)} px, шага ${accuracy.pitch.toFixed(4)} px ≤0,5`)
 
   section('Ключи контура и правка числа точек')
+  await openPathGroup('Расположение')
   await page.locator('aside [data-prop="tpPath"] button[title^="Включить анимацию"]').click()
   await seek(30)
   const at = await pointAt(2)
@@ -135,7 +141,11 @@ await smoke(async h => {
   await page.locator('aside').getByTitle('Вправо', { exact: true }).click(); const right = await geometry(id)
   ok(Math.abs(right.points[0].distance - left.points[0].distance - length + right.width) <= 0.5, 'выравнивание влево и вправо ставит фразу у соответствующего края пути')
   await page.locator('aside').getByTitle('По центру', { exact: true }).click()
+  await openPathGroup('Движение')
+  await page.locator('[data-text-run-end]').selectOption('exit')
   await page.locator('[data-text-path-run]').click()
+  const duration = page.locator('[data-text-run-duration]')
+  await duration.locator('[data-numfield]').click(); await duration.locator('input').fill('4'); await duration.locator('input').press('Enter')
   const running = await h.clip(id)
   ok(running.props.tpShift.keys.length === 2 && running.props.tpShift.keys[1].f === 119, '«Бегущая строка» ставит два линейных ключа на весь четырёхсекундный слой')
   const counts = []
@@ -152,7 +162,7 @@ await smoke(async h => {
   const g0 = await geometry(id, 60)
   await h.select(line); await number('position', 800)
   const g1 = await geometry(id, 60)
-  ok(g0.points.every((p, i) => Math.abs(g1.points[i].x - p.x - 200) <= 1 && Math.abs(g1.points[i].y - p.y) <= 1), 'линия +200 по X переносит центры всех букв на 200 ±1 px')
+  ok(g0.points.every((p, i) => Math.abs(g1.points[i].x - p.x - 200) <= 1 && Math.abs(g1.points[i].y - p.y) <= 1), 'линия +200 по X переносит основания всех букв на 200 ±1 px')
 
   section('Движение, поворот и морфинг линии через панель')
   await seek(0)

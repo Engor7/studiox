@@ -12,6 +12,7 @@ import { newKeyId } from './anim'
 import type { PathValue } from './types'
 import { effectiveLocked } from './tree'
 import { canCut } from './project'
+import { propDef } from './props'
 import type { Clip, TextClip } from './types'
 
 export function ringSubject(clip: TextClip, clips: Clip[]) {
@@ -45,7 +46,9 @@ export function setTextPath(id: string, kind: TextPathKind) {
         continue
       }
       const p = textParams(c, s.time, fps), width = measureText(c, p).w - p.strokeW * 2
-      s.updateClip(c.id, { textPath: kind, pathFit: kind === 'circle' || kind === 'ring', ...(kind === 'layer' ? { pathUpright: false } : {}) })
+      const lines = s.clips.filter(c => c.kind === 'line')
+      const pathLine = lines.some(l => l.id === c.pathLine) ? c.pathLine : lines.length === 1 ? lines[0].id : null
+      s.updateClip(c.id, { textPath: kind, pathFit: kind === 'circle' || kind === 'ring', ...(kind === 'layer' ? { pathLine, pathUpright: false } : {}) })
       const rows = c.text.split('\n').length
       const radius = Math.min(s.project.width * 0.30, Math.max(p.px * 2, width / (Math.PI * 2)))
       const defaults = kind === 'ring' ? { tpRadius: radius, tpTilt: 20, tpSpin: 30, tpRotation: 0, ...(width > radius * Math.PI * 2 ? { fontSize: p.px * radius * Math.PI * 2 / width } : {}) }
@@ -53,12 +56,16 @@ export function setTextPath(id: string, kind: TextPathKind) {
         : kind === 'wave' ? { tpHeight: p.px * 0.35, tpWavelength: Math.max(p.px, width / 2) }
         : kind === 'arc' ? { tpLength: width } : {}
       for (const [path, value] of Object.entries(defaults)) {
-        if (!c.props[path]?.keys.length) writeProp(c.id, path, value)
+        const p = c.props[path], initial = propDef(path, 'text')?.def
+        if (!p?.keys.length && p?.v === initial) writeProp(c.id, path, value)
       }
     }
   })
   if (kind === 'own') useEditor.setState({ textCurveTool: { clipId: id, mode: 'edit' }, lineEdit: null })
-  else useEditor.setState({ textCurveTool: null })
+  else if (kind === 'layer') {
+    const s = useEditor.getState(), c = s.clips.find(c => c.id === id)
+    useEditor.setState({ textCurveTool: c?.kind === 'text' && !c.pathLine && s.clips.some(c => c.kind === 'line') ? { clipId: id, mode: 'pick' } : null })
+  } else useEditor.setState({ textCurveTool: null })
 }
 
 export function bindTextLine(id: string, pathLine: string | null) {
@@ -104,21 +111,50 @@ useEditor.subscribe((s, prev) => {
   if (prev.textCurveTool?.mode === 'pen' && s.textCurveTool?.mode !== 'pen') { releasePen?.(); releasePen = null }
 })
 
-/** Проезд целой фразы: крайний глиф в первом и последнем кадре уже за концом пути. */
-export function runTextPath(id: string) {
+/** Движение остаётся обычными ключами: правка длительности сохраняет ручную плавность. */
+export function runTextPath(id: string, duration?: number) {
   batchHistory(() => {
     const s = useEditor.getState(), fps = s.project.fps || 30
     for (const c of selectedClips(id)) {
       if (c.kind !== 'text') continue
       const g = textPathGeometry(c, s.time, fps, s.clips, s.project)
-      if (!g.params.path) continue
+      if (!g.params.path || !g.points.length || c.textPath === 'layer' && !g.params.path.curve) continue
       const map = createTextPath({ ...g.params.path, shift: 0 }, g.width)
       const positions = g.points.map(p => p.s * map.factor)
       const start = map.point(0), anchor = 'distance' in start ? start.distance as number : map.span / 2
       const pad = g.params.px
-      const a = -anchor - Math.max(...positions) - pad, b = map.span - anchor - Math.min(...positions) + pad
-      const keys = [a, b].map((v, i) => ({ id: newKeyId(), f: c.animIn + (i ? Math.max(1, Math.round(c.duration * fps) - 1) : 0), v, ease: { kind: 'linear' as const } }))
+      const a = -anchor - Math.max(...positions) - pad
+      const b = c.pathRunEnd === 'stop' ? map.span - anchor - Math.max(...g.points.map((p, i) => positions[i] + Math.max(p.advance / 2, p.margin))) - 1 : map.span - anchor - Math.min(...positions) + pad
+      const old = c.props.tpShift.keys, first = old.length > 1 ? old[0].f : c.animIn, last = old.at(-1)
+      const frames = Math.max(1, Math.min(c.animIn + Math.round(c.duration * fps) - 1 - first, Math.round((duration ?? Math.min(2, c.duration)) * fps)))
+      const keys = old.length > 1 && last && last.f > first && last.v !== old[0].v
+        ? [...new Map(old.map(k => {
+          const f = first + Math.round((k.f - first) / (last.f - first) * frames)
+          return [f, { ...k, f, v: a + (Number(k.v) - Number(old[0].v)) / (Number(last.v) - Number(old[0].v)) * (b - a) }] as const
+        })).values()]
+        : [a, b].map((v, i) => ({ id: newKeyId(), f: first + (i ? frames : 0), v, ease: { kind: 'linear' as const } }))
       s.updateClip(c.id, { props: { ...c.props, tpShift: { v: a, keys } } })
     }
+  })
+}
+
+export function textRunDuration(c: TextClip, fps: number) {
+  const keys = c.props.tpShift.keys
+  return keys.length > 1 ? (keys.at(-1)!.f - keys[0].f) / fps : Math.min(2, c.duration)
+}
+
+export function setTextRunEnd(id: string, end: TextClip['pathRunEnd']) {
+  batchHistory(() => {
+    const s = useEditor.getState()
+    for (const c of selectedClips(id)) if (c.kind === 'text') s.updateClip(c.id, { pathRunEnd: end })
+    const c = s.clips.find(c => c.id === id)
+    if (c?.kind === 'text' && c.props.tpShift.keys.length > 1) runTextPath(id, textRunDuration(c, s.project.fps))
+  })
+}
+
+export function stopTextPath(id: string) {
+  batchHistory(() => {
+    const s = useEditor.getState()
+    for (const c of selectedClips(id)) if (c.kind === 'text') s.updateClip(c.id, { props: { ...c.props, tpShift: { v: 0, keys: [] } } })
   })
 }

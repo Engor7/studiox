@@ -4,8 +4,13 @@ import { smoke, ok, section, FIX } from './smoke.mjs'
 
 await smoke(async h => {
   const { page } = h
-  const choose = name => page.locator('[data-text-path]').getByTitle(name, { exact: true }).click()
+  const openPathGroup = async title => {
+    const button = page.locator(`[data-text-path] [data-disclosure="${title}"] > button`)
+    if (await button.getAttribute('aria-expanded') === 'false') await button.click()
+  }
+  const choose = name => page.locator('[data-text-path-kind]').selectOption({ 'Прямо': 'none', 'Дуга': 'arc', 'Круг': 'circle', 'Волна': 'wave' }[name])
   const number = async (path, value, root = page.locator('aside')) => {
+    if (!await root.locator(`[data-prop="${path}"]`).count() && path.startsWith('tp')) await openPathGroup(['tpShift', 'tpSpeed', 'tpSpin'].includes(path) ? 'Движение' : 'Расположение')
     const row = root.locator(`[data-prop="${path}"]`)
     await row.locator('[data-numfield]').first().click()
     await row.locator('input').fill(String(value))
@@ -63,7 +68,7 @@ await smoke(async h => {
   await h.png('v3-b1-badge-detail', 0)
   await checkBounds(id, 'Бейдж')
 
-  section('Центры и шаг букв по окружности и дуге')
+  section('Основания и шаг букв по окружности и дуге')
   await h.reset([960, 720])
   id = await h.text('ОООООООООООО', { position: [480, 360, 0], fontSize: 48 }, { fontFamily: 'Arial', fontWeight: 700 })
   await h.select(id); await choose('Круг')
@@ -71,7 +76,8 @@ await smoke(async h => {
   const errors = g.points.map(p => Math.abs(Math.hypot(p.x, p.y) - g.params.path.radius))
   const angles = g.points.map(p => Math.atan2(p.y, p.x))
   const steps = angles.map((a, i) => ((angles[(i + 1) % angles.length] - a) + 2 * Math.PI) % (2 * Math.PI))
-  ok(Math.max(...errors) <= 0.5 && Math.abs(steps.at(-1) / (2 * Math.PI / angles.length) - 1) <= 0.02, `центры на круге ±0,5 px, шаг стыка ±2%: ${Math.max(...errors).toFixed(4)} px; ${(steps.at(-1) / (2 * Math.PI / angles.length)).toFixed(4)}`)
+  ok(Math.max(...errors) <= 0.5 && Math.abs(steps.at(-1) / (2 * Math.PI / angles.length) - 1) <= 0.02, `основания на круге ±0,5 px, шаг стыка ±2%: ${Math.max(...errors).toFixed(4)} px; ${(steps.at(-1) / (2 * Math.PI / angles.length)).toFixed(4)}`)
+  await openPathGroup('Расположение')
   await page.locator('[data-text-path]').getByRole('switch', { name: 'По всему кругу', exact: true }).click()
   g = await geometry(id)
   const circlePitch = g.points.slice(1).map((p, i) => Math.abs((p.angle - g.points[i].angle) * g.params.path.radius - (p.s - g.points[i].s)))
@@ -79,9 +85,9 @@ await smoke(async h => {
   await choose('Дуга'); await number('tpBend', 180)
   g = await geometry(id)
   const R = g.width / Math.PI
-  const arcErrors = g.points.map(p => Math.abs(Math.hypot(p.x, p.y - R * Math.cos(Math.PI / 2)) - R))
+  const arcErrors = g.points.map(p => Math.abs(Math.hypot(p.x, p.y - (g.params.path.origin ?? 0) - R * Math.cos(Math.PI / 2)) - R))
   const arcPitch = g.points.slice(1).map((p, i) => Math.abs((p.angle - g.points[i].angle) * R - (p.s - g.points[i].s)))
-  ok(Math.max(...arcErrors, ...arcPitch) <= 0.5, 'полукруг: центры и расстояния вдоль дуги совпадают с раскладкой ±0,5 px')
+  ok(Math.max(...arcErrors, ...arcPitch) <= 0.5, 'полукруг: основания и расстояния вдоль дуги совпадают с раскладкой ±0,5 px')
   before = (await h.clip(id)).props.tpBend.v
   at = await handleAt('bend'); await h.drag(at, [at[0], at[1] - 0.05])
   ok((await h.clip(id)).props.tpBend.v > before, 'тяга середины на 0,05 кадра вверх увеличивает изгиб')
@@ -102,7 +108,7 @@ await smoke(async h => {
 
   section('Сдвиг без дрожания: линейные ключи, 20 кадров')
   await choose('Круг')
-  await page.locator('[data-text-path] [data-disclosure="По линии"] > button').click()
+  await openPathGroup('Движение')
   await seek(0); await number('tpShift', 0)
   await page.locator('aside [data-prop="tpShift"] button[title^="Включить анимацию"]').click()
   await seek(20); await number('tpShift', 60)
@@ -142,7 +148,7 @@ await smoke(async h => {
   await checkBounds(id, 'Волна')
   const slope = await geometry(id, 4)
   ok(slope.points.some(p => Math.abs(p.angle) > 0.1), 'буквы наклоняются по склону волны')
-  await page.locator('[data-text-path]').getByRole('switch', { name: 'Буквы прямо', exact: true }).click()
+  await page.locator('[data-text-path-orient]').selectOption('upright')
   ok((await geometry(id, 4)).points.every(p => p.angle === 0), '«Буквы прямо» оставляет каждую букву вертикальной')
   const upright0 = await geometry(id, 0), upright15 = await geometry(id, 15)
   ok(upright0.points.every((p, i) => p.x === upright15.points[i].x), 'вертикальные буквы только поднимаются и опускаются, горизонтальный интервал постоянен')
@@ -192,14 +198,14 @@ await smoke(async h => {
     return Math.abs((p.angle - prev.angle) * rowR - (p.s - prev.s))
   })
   ok(Math.max(...rowPitch) <= 0.5, 'на внутренних и внешних строках дуги сохраняются собственные интервалы ±0,5 px')
-  await page.locator('[data-text-path] [data-disclosure="По линии"] > button').click()
-  await page.locator('[data-text-path]').getByRole('switch', { name: 'Растянуть по линии', exact: true }).click()
+  await openPathGroup('Расположение')
+  await page.locator('[data-text-path]').getByRole('switch', { name: 'Задать длину дуги', exact: true }).click()
   const width = (await h.clip(id)).props.tpLength.v
   await number('tpLength', width * 1.15)
   await page.locator('[data-paint-expand="fill"]').click(); await page.locator('[data-paint-mode="fill"]').selectOption('linear')
   await h.png('v3-b1-compat'); await h.shot('v3-b1-compat-panel')
   ok((await h.clip(id)).fillPaint.mode === 'linear' && Math.abs((await h.clip(id)).props.tpLength.v - width * 1.15) < 0.01, 'растяжение дуги и градиент назначены через интерфейс')
-  await choose('Круг'); await page.locator('[data-text-path]').getByRole('button', { name: 'Внутри', exact: true }).click()
+  await choose('Круг'); await openPathGroup('Расположение'); await page.locator('[data-text-path-side]').selectOption('inside')
   await h.png('v3-b1-inside')
   g = await geometry(id)
   ok((await h.clip(id)).pathInside && Math.min(...g.points.map(p => Math.hypot(p.x, p.y))) >= width / (Math.PI * 2) - 0.5, 'внутреннее чтение: радиуса хватает и ближайшей к центру строке')

@@ -125,6 +125,7 @@ const TEXT: PropDef[] = [
     { path: 'tpHeight', label: 'Высота', type: 'number', min: -4000, max: 4000, step: 0.5, digits: 1, def: 40 },
     { path: 'tpWavelength', label: 'Длина волны', type: 'number', min: 1, max: 20000, step: 1, digits: 1, def: 400 },
     { path: 'tpSpeed', label: 'Бег волны', type: 'number', min: -20, max: 20, step: 0.01, digits: 2, unit: ' /с', rate: true, def: 0 },
+    { path: 'tpOffset', label: 'Отступ от линии', type: 'number', step: 0.5, digits: 1, def: 0 },
     { path: 'tpShift', label: 'Сдвиг по линии', type: 'number', step: 1, digits: 1, def: 0 },
     { path: 'tpLength', label: 'Длина дуги', type: 'number', min: 1, max: 20000, step: 1, digits: 1, def: 800 },
   ] as PropDef[]).map(d => ({ ...d, section: 'Текст' as const, rare: true })),
@@ -371,7 +372,7 @@ const LIGHT_PATHS: Record<LightClip['lightType'], string[]> = {
 export function defVisible(d: PropDef, c: Clip) {
   if (d.path.startsWith('tp')) {
     if (c.kind !== 'text' || !c.textPath || c.textPath === 'none') return false
-    if (d.path === 'tpShift') return true
+    if (d.path === 'tpShift' || d.path === 'tpOffset') return true
     if (d.path === 'tpPath') return c.textPath === 'own'
     if (d.path === 'tpBend' || d.path === 'tpLength') return c.textPath === 'arc' && (d.path !== 'tpLength' || c.pathFit)
     if (['tpTilt', 'tpRotation', 'tpSpin', 'tpBackOpacity'].includes(d.path)) return c.textPath === 'ring' && (d.path !== 'tpBackOpacity' || c.ringBack === 'dim')

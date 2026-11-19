@@ -574,7 +574,7 @@ function TransformFields({ clip }: { clip: Clip }) {
       </div>
       <PropList clip={clip} section="Трансформ" />
       <ParentField clip={clip} />
-      <MotionPathFields clip={clip} />
+      {clip.kind === 'text' ? <Disclosure title="Движение всего слоя" defaultOpen={false}><MotionPathFields clip={clip} /></Disclosure> : <MotionPathFields clip={clip} />}
       {clip.props.cropTop && <CropFields clip={clip} />}
       {clip.props.bend && <div className="min-w-0" data-bend="">
         <Disclosure title="Изгиб" defaultOpen={false}>
@@ -750,8 +750,8 @@ function TextFields({ l }: { l: TextClip }) {
       </div>
       {l.fillPaint.mode === 'solid' && <QuickColors clip={l} />}
       <PropList clip={l} section="Текст" />
-      <TextPathFields clip={l} />
       <PaintFields clip={l} />
+      <TextPathFields clip={l} />
     </>
   )
 }

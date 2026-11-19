@@ -389,6 +389,9 @@ export interface TextClip extends ClipCommon, Painted {
   pathFit: boolean
   pathInside: boolean
   pathUpright: boolean
+  pathAnchor: 'baseline' | 'center' | 'top' | 'bottom'
+  pathReverse: boolean
+  pathRunEnd: 'stop' | 'exit'
   /** Фраза субтитров: слова со временем от начала клипа. null — обычный текст */
   words: TextWord[] | null
   /** Номер первого слова фразы в документе папки субтитров */

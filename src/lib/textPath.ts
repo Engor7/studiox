@@ -12,10 +12,15 @@ export interface TextPathSpec {
   wavelength: number
   phase: number
   shift: number
+  offset?: number
   length: number
   fit: boolean
   inside: boolean
   upright: boolean
+  anchor?: 'baseline' | 'center' | 'top' | 'bottom'
+  reverse?: boolean
+  origin?: number
+  stopAtEnd?: boolean
   curve?: BezierPath
   align?: 'left' | 'center' | 'right'
   ends?: 'hide' | 'extend'
@@ -58,7 +63,7 @@ export function createTextPath(p: TextPathSpec, width: number) {
       // чтобы тяга вверх увеличивала изгиб вплоть до полного оборота, сохраняя сам радиус.
       const sag = a0 > limit ? -Math.sign(theta) * span * (1.5 / limit + (a0 - limit) * (Math.sin(limit / 2) / (2 * limit) - 1.5 / limit ** 2))
         : -span * theta / 8 * sinc(theta / 4) ** 2
-      const y = sag + n + s * a / 2 * sinc(a / 2) ** 2
+      const y = (p.origin ?? 0) + sag + n + s * a / 2 * sinc(a / 2) ** 2
       return { x: s * sinc(a), y, angle: a }
     }
     if (p.kind === 'circle') {

@@ -245,7 +245,7 @@ const KIND_FIELDS: KindFields = {
   video: { srcIn: 0, muted: false, noAudio: false, cutout: null, fadeIn: 0, fadeOut: 0 },
   audio: { srcIn: 0, muted: false, fadeIn: 0, fadeOut: 0 },
   image: { cutout: null },
-  text: { text: 'ТЕКСТ', fontFamily: 'Montserrat', fontWeight: 900, italic: false, align: 'center', uppercase: true, textPath: 'none', ringBack: 'dim', ringBehind: null, pathLine: null, pathClosed: false, pathEnds: 'hide', pathFit: false, pathInside: false, pathUpright: false, words: null, wordIndex: -1, subtitleMode: 'phrase', fillPaint: { on: true, mode: 'solid', stops: [] }, strokePaint: { on: true, mode: 'solid', stops: [] }, strokeDir: 'path' },
+  text: { text: 'ТЕКСТ', fontFamily: 'Montserrat', fontWeight: 900, italic: false, align: 'center', uppercase: true, textPath: 'none', ringBack: 'dim', ringBehind: null, pathLine: null, pathClosed: false, pathEnds: 'hide', pathFit: false, pathInside: false, pathUpright: false, pathAnchor: 'baseline', pathReverse: false, pathRunEnd: 'stop', words: null, wordIndex: -1, subtitleMode: 'phrase', fillPaint: { on: true, mode: 'solid', stops: [] }, strokePaint: { on: true, mode: 'solid', stops: [] }, strokeDir: 'path' },
   shape: { geom: { kind: 'rect' }, fillPaint: { on: true, mode: 'solid', stops: [] }, strokePaint: { on: true, mode: 'solid', stops: [] }, strokeDir: 'path' },
   line: { path: { points: [], closed: false }, fillOn: false, fillPaint: { on: true, mode: 'solid', stops: [] }, cap: 'round', heads: { start: 'none', end: 'none' }, headsReveal: 'ride', stroke: null, strokePaint: { on: true, mode: 'solid', stops: [] } },
   group: { muted: false, subtitles: null, layout: null },

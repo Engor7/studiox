@@ -118,14 +118,14 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
       mask!.height = canvas.height
       extra.font = fontSpec(l, p.px * b)
       extra.letterSpacing = `${p.spacing * b}px`
-      extra.textBaseline = 'middle'
+      extra.textBaseline = path ? 'alphabetic' : 'middle'
       extra.textAlign = 'left'
       extra.globalCompositeOperation = 'lighter'
       drawWordBackgrounds(extra, words!, p, b, halfW, halfH, wordLayout!.units, layout.units, matrices, poses)
     }
     c.font = fontSpec(l, p.px * b)
     c.letterSpacing = `${p.spacing * b}px`
-    c.textBaseline = 'middle'
+    c.textBaseline = path ? 'alphabetic' : 'middle'
     c.textAlign = 'left'
     c.fillStyle = p.fill
     c.strokeStyle = p.stroke

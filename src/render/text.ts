@@ -29,12 +29,14 @@ export function textParams(l: TextClip, t: number, fps: number, clips?: Clip[], 
   const curve = textCurve(l, t, fps, clips, size)
   return {
     ...(l.textPath && l.textPath !== 'none' ? { path: {
-      kind: l.textPath, fit: l.pathFit, inside: l.pathInside, upright: l.pathUpright,
+      kind: l.textPath, fit: l.pathFit, inside: l.pathInside, upright: l.pathUpright, anchor: l.pathAnchor, reverse: l.pathReverse,
+      origin: l.textPath === 'arc' ? baselineOrigin(l, Math.max(1, numAt(l, 'fontSize', t, fps, 220))) : 0,
+      stopAtEnd: l.pathRunEnd === 'stop' && l.props.tpShift.keys.length > 1,
       ...(curve ? { curve, align: l.align, ends: l.pathEnds } : {}),
       bend: numAt(l, 'tpBend', t, fps, 120), radius: numAt(l, 'tpRadius', t, fps, 180),
       start: numAt(l, 'tpStart', t, fps), height: numAt(l, 'tpHeight', t, fps, 40),
       wavelength: numAt(l, 'tpWavelength', t, fps, 400), length: numAt(l, 'tpLength', t, fps, 800),
-      shift: numAt(l, 'tpShift', t, fps), phase: phaseAt(l, 'tpSpeed', t, fps, 0, -20, 20) % 1,
+      shift: numAt(l, 'tpShift', t, fps), offset: numAt(l, 'tpOffset', t, fps), phase: phaseAt(l, 'tpSpeed', t, fps, 0, -20, 20) % 1,
     } } : {}),
     px: Math.max(1, numAt(l, 'fontSize', t, fps, 220)),
     spacing: numAt(l, 'letterSpacing', t, fps),
@@ -196,6 +198,14 @@ export function textContourLength(l: TextClip, p: TextParams) {
 
 let measureCtx: OffscreenCanvasRenderingContext2D | null = null
 
+/** Нулевой изгиб начинается с прежнего места строки; контур при этом проходит под основанием букв. */
+function baselineOrigin(l: TextClip, px: number) {
+  measureCtx ??= new OffscreenCanvas(2, 2).getContext('2d', { willReadFrequently: true })!
+  measureCtx.font = fontSpec(l, px)
+  measureCtx.textBaseline = 'middle'
+  return -measureCtx.measureText('Hg').alphabeticBaseline
+}
+
 /** Рамка текста без растра (для пустых кадров и групп), пиксели проекта. */
 export function measureText(l: TextClip, p: TextParams) {
   measureCtx ??= new OffscreenCanvas(2, 2).getContext('2d', { willReadFrequently: true })!
@@ -234,13 +244,13 @@ const graphemes = new Intl.Segmenter('ru', { granularity: 'grapheme' })
 const inkHulls = new Map<string, [number, number][]>()
 /** Пустые углы прямоугольника буквы при наклоне давали до 16 px лишней рамки. */
 function glyphInk(ctx: OffscreenCanvasRenderingContext2D, text: string, stroke: number) {
-  const key = `${ctx.font}|${ctx.letterSpacing}|${stroke}|${text}`
+  const key = `${ctx.font}|${ctx.letterSpacing}|${ctx.textBaseline}|${stroke}|${text}`
   const hit = inkHulls.get(key)
   if (hit) return hit
   const m = ctx.measureText(text), ox = Math.ceil(m.actualBoundingBoxLeft + stroke + 2), oy = Math.ceil(m.actualBoundingBoxAscent + stroke + 2)
   const cv = new OffscreenCanvas(Math.max(1, Math.ceil(ox + m.actualBoundingBoxRight + stroke + 2)), Math.max(1, Math.ceil(oy + m.actualBoundingBoxDescent + stroke + 2)))
   const c = cv.getContext('2d', { willReadFrequently: true })!
-  c.font = ctx.font; c.letterSpacing = ctx.letterSpacing; c.textBaseline = 'middle'; c.textAlign = 'left'
+  c.font = ctx.font; c.letterSpacing = ctx.letterSpacing; c.textBaseline = ctx.textBaseline; c.textAlign = 'left'
   c.fillStyle = '#fff'; c.strokeStyle = '#fff'; c.lineWidth = stroke * 2; c.lineJoin = 'round'
   if (stroke > 0) c.strokeText(text, ox, oy)
   c.fillText(text, ox, oy)
@@ -321,7 +331,7 @@ export function layoutText(ctx: OffscreenCanvasRenderingContext2D, l: TextClip, 
   ctx.font = fontSpec(l, px)
   ctx.letterSpacing = `${spacing}px`
   ctx.textAlign = 'left'
-  ctx.textBaseline = 'middle'
+  ctx.textBaseline = hasTextPath(p) ? 'alphabetic' : 'middle'
   const lines = (l.uppercase ? l.text.toUpperCase() : l.text).split('\n')
   const metrics = lines.map(s => ctx.measureText(s)), bw = Math.max(1, ...metrics.map(m => m.width))
   const lineH = px * p.lineK, bh = lineH * lines.length
@@ -352,23 +362,37 @@ export function layoutText(ctx: OffscreenCanvasRenderingContext2D, l: TextClip, 
     }
     wordIndex += wordParts.length
   })
-  return { units, ex, ey, boxW: (bw + stroke * 2) / b, boxH: (bh + stroke * 2) / b, width: bw / b, lineWidths: metrics.map(m => m.width / b) }
+  const anchors = metrics.map(m => p.path?.anchor === 'center' ? (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / (2 * b)
+    : p.path?.anchor === 'top' ? m.actualBoundingBoxAscent / b : p.path?.anchor === 'bottom' ? -m.actualBoundingBoxDescent / b : 0)
+  return { units, ex, ey, anchors, boxW: (bw + stroke * 2) / b, boxH: (bh + stroke * 2) / b, width: bw / b, lineWidths: metrics.map(m => m.width / b) }
 }
 
-export const hasTextPath = (p: TextParams) => !!p.path && !(p.path.kind === 'arc' && p.path.bend === 0 && p.path.shift === 0 && !p.path.fit)
+export const hasTextPath = (p: TextParams) => !!p.path && !(p.path.kind === 'arc' && p.path.bend === 0 && p.path.shift === 0 && !p.path.offset && !p.path.fit && !p.path.reverse && (!p.path.anchor || p.path.anchor === 'baseline'))
 
 /** Положения полных букв не зависят от появления: выделение не прыгает во время печати. */
 export function textPathLayout(layout: ReturnType<typeof layoutText>, p: TextParams, b: number) {
-  const maps = layout.lineWidths.map(w => createTextPath(p.path!, p.path!.kind === 'circle' || p.path!.kind === 'ring' ? w : layout.width))
+  let spec = p.path!
+  if (spec.stopAtEnd && spec.curve && !spec.curve.closed) {
+    const map = createTextPath({ ...spec, shift: 0 }, layout.width), start = map.point(0)
+    const anchor = 'distance' in start && typeof start.distance === 'number' ? start.distance : map.span / 2
+    const extent = Math.max(...layout.units.map(u => (u.x + u.width / 2) / b * map.factor + Math.max(u.width / 2, u.right - u.x - u.width / 2) / b))
+    spec = { ...spec, shift: Math.min(spec.shift, map.span - anchor - extent - 1) }
+  }
+  const maps = layout.lineWidths.map(w => createTextPath(spec, spec.kind === 'circle' || spec.kind === 'ring' ? w : layout.width))
   const points = layout.units.map(u => {
-    const s = (u.x + u.width / 2) / b, n = u.y / b
+    const s = (u.x + u.width / 2) / b, n = u.y / b - (p.path?.offset ?? 0)
     const q = maps[u.lineIndex].point(s, n)
+    const pathX = q.x, pathY = q.y
+    q.angle = (p.path?.upright ? 0 : q.angle) + (p.path?.reverse ? Math.PI : 0)
+    const anchor = layout.anchors[u.lineIndex]
+    q.x -= Math.sin(q.angle) * anchor
+    q.y += Math.cos(q.angle) * anchor
     const distance = 'distance' in q ? q.distance as number : 0
     const fade = Math.max(1, u.width / b)
     const margin = Math.max(u.x + u.width / 2 - u.left, u.right - u.x - u.width / 2) / b
     const edge = p.path!.curve && !p.path!.curve.closed && p.path!.ends !== 'extend'
-      ? Math.max(0, Math.min(1, (distance - margin) / fade, (maps[u.lineIndex].span - distance - margin) / fade)) : 1
-    return { ...q, opacity: edge * edge * (3 - 2 * edge), s, n, distance, text: u.text, lineIndex: u.lineIndex }
+      ? Math.max(0, Math.min(1, (distance - margin) / fade, p.path!.stopAtEnd ? 1 : (maps[u.lineIndex].span - distance - margin) / fade)) : 1
+    return { ...q, pathX, pathY, margin, advance: u.width / b, opacity: edge * edge * (3 - 2 * edge), s, n, distance, text: u.text, lineIndex: u.lineIndex }
   })
   const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
   layout.units.forEach((u, i) => {

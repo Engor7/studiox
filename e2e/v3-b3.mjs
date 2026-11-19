@@ -4,8 +4,13 @@ import { smoke, ok, section, FIX } from './smoke.mjs'
 
 await smoke(async h => {
   const { page } = h
+  const openPathGroup = async title => {
+    const button = page.locator(`[data-text-path] [data-disclosure="${title}"] > button`)
+    if (await button.getAttribute('aria-expanded') === 'false') await button.click()
+  }
   const part = process.argv.find(a => a.startsWith('--part='))?.slice(7)
   const number = async (name, value) => {
+    if (!await page.locator(`aside [data-prop="${name}"]`).count()) await openPathGroup(name === 'tpSpin' ? 'Движение' : name === 'tpBackOpacity' ? 'Глубина и перекрытие' : 'Расположение')
     const row = page.locator(`aside [data-prop="${name}"]`)
     await row.locator('[data-numfield]').first().click()
     await row.locator('input').fill(String(value)); await row.locator('input').press('Enter')
@@ -20,11 +25,12 @@ await smoke(async h => {
     await h.photo()
     const id = await h.text('• NEW • NEW • NEW ', { fontSize: 95, position: [540, 540, 0] }, { fontWeight: 700 })
     await h.select(id); await h.snap('loaded')
-    await page.locator('[data-text-path-ring]').click()
+    await page.locator('[data-text-path-kind]').selectOption('ring')
     await number('tpTilt', 20)
     await h.strip('v3-b3-ring', [0, 8, 16, 24, 32, 40, 48, 56], { width: 400, cols: 4 })
     await h.png('v3-b3-detail', 0)
     await page.locator('[data-text-ring]').scrollIntoViewIfNeeded(); await h.shot('v3-b3-panel')
+    await openPathGroup('Глубина и перекрытие')
     ok(await page.getByRole('switch', { name: 'Позади объекта', exact: true }).isDisabled(), 'без выреза «Позади объекта» недоступно')
     const a = await handle('radius'), before = (await h.clip(id)).props.tpRadius.v
     await h.drag(a, [a[0] + 0.025, a[1]])
@@ -51,7 +57,7 @@ await smoke(async h => {
     }, test)
     ok(seam < 0.02, `замыкание: шаг у стыка отличается от среднего на ${(seam * 100).toFixed(4)}%`)
     await h.patch(test, { text: 'H', pathFit: false }); await h.set(test, 'tpRotation', 180)
-    await h.select(test); await h.snap('back-show')
+    await h.select(test); await openPathGroup('Глубина и перекрытие'); await h.snap('back-show')
     await page.locator('[data-ring-back]').selectOption('hide'); await h.snap('back-hide')
     const rear = await h.ev(() => {
       const show = window.__snaps['back-show'].data, hide = window.__snaps['back-hide'].data
@@ -92,12 +98,13 @@ await smoke(async h => {
     await page.getByRole('button', { name: 'На новый слой', exact: true }).click()
     const subject = await h.ev(() => window.__editor.getState().clips.find(c => c.cutout?.applied).id)
     const around = await h.text('STUDIO X • STUDIO X • ', { fontSize: 84, position: [540, 324, 0] }, { fontWeight: 700, duration: 2 })
-    await h.select(around); await page.locator('[data-text-path-ring]').click()
+    await h.select(around); await page.locator('[data-text-path-kind]').selectOption('ring')
     const center = await handle('center'); await h.drag(center, [center[0], .42])
     await h.undo()
     ok(Math.abs((await h.clip(around)).props.position.v[1] - 324) < .01, 'перенос центра целиком отменяется одним шагом')
     await page.keyboard.press('Meta+Shift+z')
     await number('tpRadius', 235)
+    await openPathGroup('Глубина и перекрытие')
     await page.getByRole('switch', { name: 'Позади объекта', exact: true }).click()
     ok((await h.clip(around)).ringBehind === subject && Math.abs((await h.clip(around)).props.position.v[1] - 453.6) < 1, 'центр кольца перенесён мышью на грудь, силуэт найден одной кнопкой')
     await h.strip('v3-b3-around', [0, 8, 16, 24, 32, 40, 48, 56], { width: 400, cols: 4 })
@@ -151,7 +158,7 @@ await smoke(async h => {
       s.updateClip(id, { props, fillPaint: { on: true, mode: 'linear', stops: [{ id: 'a' }, { id: 'b' }] } })
     }, id)
     await h.select(id); await h.snap('depth-front')
-    await page.locator('[data-ring-back]').selectOption('show'); await h.snap('depth-all')
+    await openPathGroup('Глубина и перекрытие'); await page.locator('[data-ring-back]').selectOption('show'); await h.snap('depth-all')
     const depth = await h.ev(async id => {
       const { worldMat4, invMat4, applyDir, applyMat4 } = await import('/src/lib/transform.ts')
       const { framePose, rayAt } = await import('/src/lib/space.ts')
