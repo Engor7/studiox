@@ -82,6 +82,7 @@ import { EaseSection } from './props/EaseLibrary'
 import { PaintFields } from './props/PaintFields'
 import { AlignPanel } from './props/AlignPanel'
 import { SelectionLayoutPanel } from './props/SelectionLayoutPanel'
+import { LayoutPresets } from './props/LayoutPresets'
 
 const COLORS = ['#ffffff', '#111111', '#ff4d6d', '#ffd60a', '#3ddc97', '#4cc9f0', '#b5179e', '#f77f00']
 
@@ -111,6 +112,8 @@ function SpeechCard({ clip }: { clip: SourceClip }) {
 }
 
 function GroupCard({ clip }: { clip: GroupClip }) {
+  const [presetsOpen, setPresetsOpen] = useState(false)
+  const presetsAnchor = useRef<HTMLButtonElement>(null)
   const count = useEditor((s) => descendants(s.clips, clip.id).length)
   const fps = useEditor((s) => s.project.fps) || 30
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
@@ -156,6 +159,10 @@ function GroupCard({ clip }: { clip: GroupClip }) {
           <option value="ring">Кольцо 3D</option><option value="helix">Винт</option><option value="sphere">Сфера</option><option value="screen">Экран</option><option value="tunnel">Туннель</option>
         </Select>
       </FieldRow>
+      <button type="button" ref={presetsAnchor} data-layout-presets="" disabled={locked || !count} className="flex w-full items-center justify-center gap-2 rounded-md bg-raised py-1.5 text-[11.5px] text-fg ring-1 ring-line enabled:hover:bg-hover disabled:opacity-40" onClick={() => setPresetsOpen(open => !open)}>
+        <Sparkles size={13} /> Готовые карусели
+      </button>
+      {presetsOpen && <LayoutPresets groupId={clip.id} anchor={presetsAnchor} onClose={() => setPresetsOpen(false)} />}
       {clip.layout && <>
         {['circle', 'arc', 'spiral', ...LAYOUT_3D].includes(clip.layout.kind) && <FieldRow label="Поворот элементов">
           <Select data-layout-orient="" aria-label="Поворот элементов" value={clip.layout.ribbon && RIBBON.includes(clip.layout.kind) || LAYOUT_3D.includes(clip.layout.kind) && clip.layout.orient !== 'none' ? 'radial' : clip.layout.orient} disabled={locked || clip.layout.ribbon && RIBBON.includes(clip.layout.kind)} className="w-[160px]"
