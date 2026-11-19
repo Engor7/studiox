@@ -106,7 +106,7 @@ function Guide({ line, toScreen }: { line: LineClip; toScreen: (x: number, y: nu
 }
 
 /** Штрих от руки: точки в плоскости рисования, на экране — уже сглаженный тонкий след; отпустил — линия из него. */
-function FreeStroke({ frame, view, k, toScreen, fromPointer }: { frame: LayerFrame; view: OverlayView; k: number; toScreen: (x: number, y: number) => P2 | null; fromPointer: (e: Pointer) => P2 | null }) {
+export function FreeStroke({ frame, view, k, toScreen, fromPointer, onStroke, exact = false }: { frame: LayerFrame; view: OverlayView; k: number; toScreen: (x: number, y: number) => P2 | null; fromPointer: (e: Pointer) => P2 | null; onStroke?: (pts: P2[], unit: number) => void; exact?: boolean }) {
   const [pts, setPts] = useState<P2[] | null>(null)
   const stroke = useRef<{ pts: P2[]; last: P2; length: number; unit: number } | null>(null)
   const amount = useEditor((s) => s.freehandSmooth)
@@ -135,14 +135,17 @@ function FreeStroke({ frame, view, k, toScreen, fromPointer }: { frame: LayerFra
       s.last = [ev.clientX, ev.clientY]
       s.length += d
     }
-    setPts(smooth(s))
+    setPts(exact ? s.pts.slice() : smooth(s))
   }
   const up = () => {
     const s = stroke.current
     stroke.current = null
     setPts(null)
     // Случайный клик линии не создаёт
-    if (s && s.pts.length >= 2 && s.length >= 6) addStrokeLine(s.pts, amount, s.unit)
+    if (s && s.pts.length >= 2 && s.length >= 6) {
+      if (onStroke) onStroke(s.pts, s.unit)
+      else addStrokeLine(s.pts, amount, s.unit)
+    }
   }
   const trail = (pts ?? []).map((q) => toScreen(q[0], q[1])).filter((q): q is P2 => !!q)
   return <>

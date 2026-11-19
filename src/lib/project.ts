@@ -219,6 +219,7 @@ const common: Omit<ClipCommon, 'id' | 'name' | 'start' | 'duration' | 'props'> =
   track: '',
   parent: null,
   link: null,
+  followPath: null,
   color: '',
   animIn: 0,
   enter: null,

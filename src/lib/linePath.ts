@@ -195,6 +195,18 @@ export function linePoint(sh: LineShape, u: number): [number, number, number] {
   return [q[0], q[1], q[2]]
 }
 
+/** Пунктир в единицах слоя: интервалы привязаны к началу полного пути, прорисовка их только обрезает. */
+export function dashSpans(spans: [number, number][], length: number, dash: number, gap: number): [number, number][] {
+  if (!(dash > 0 && gap > 0 && length > 0)) return spans
+  const period = Math.max(dash + gap, length / 10000), width = dash / (dash + gap) * period
+  const out: [number, number][] = []
+  for (const [a, b] of spans) for (let s = Math.floor(a * length / period) * period; s < b * length; s += period) {
+    const lo = Math.max(a, s / length), hi = Math.min(b, (s + width) / length)
+    if (hi > lo) out.push([lo, hi])
+  }
+  return out
+}
+
 /** Отрезки видимых участков и плоские концы к ним. Полный замкнутый путь концов не имеет. */
 export function lineDraw(sh: LineShape, spans: [number, number][], flat: boolean): LineDraw {
   const segs: number[] = []

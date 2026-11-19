@@ -66,7 +66,7 @@ export function evalFrame(clips: Clip[], project: Project, t: number): FrameEval
       const slot = slotOf(clips, c, t, fps)
       const s = parent && !c.link ? slotMat4(clips, parent, c, t, fps, project) : null
       const parentMatrix = c.link ? parentMat4(clips, c, t, fps, project) : s ? mulMat4(pm, s) : pm
-      const tf = evalTransform(c, t, fps, project, parentMatrix)
+      const tf = evalTransform(c, t, fps, project, parentMatrix, clips)
       if (slot) tf.opacity *= slot.pose.opacity
       const m4 = mulMat4(parentMatrix, localMat4(tf))
       const blur = parentBlur || c.motionBlur

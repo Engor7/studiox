@@ -231,11 +231,11 @@ export function movePathHandle(base: Clip[], clipId: string, i: number, side: Pa
  * Без ключей у опорной точки сдвиг одинаков на всё время: позиция едет вся, вместе с ключами, и вся анимация пути сохраняется.
  * С ключами у опорной точки меняется только этот кадр: опорная точка и позиция пишутся как обычные значения.
  */
-export function moveAnchor<C extends Clip>(base: C, ax: number, ay: number, t: number, fps: number, compensate: boolean): C {
+export function moveAnchor<C extends Clip>(base: C, ax: number, ay: number, t: number, fps: number, compensate: boolean, clips: Clip[] = [base], size = { width: 0, height: 0 }): C {
   const a0 = vecAt(base, 'anchor', t, fps)
   let out = setPropValue(base, 'anchor', [ax, ay, a0[2]], t, fps)
   if (!compensate) return out
-  const d = applyDir(localMat4(evalTransform(base, t, fps, { width: 0, height: 0 })), ax - a0[0], ay - a0[1], 0)
+  const d = applyDir(localMat4(evalTransform(base, t, fps, size, parentMat4(clips, base, t, fps, size), clips)), ax - a0[0], ay - a0[1], 0)
   if (isDynamic(base.props.anchor)) {
     const p0 = vecAt(base, 'position', t, fps)
     return setPropValue(out, 'position', [p0[0] + d[0], p0[1] + d[1], p0[2] + d[2]], t, fps)

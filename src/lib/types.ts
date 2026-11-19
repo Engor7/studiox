@@ -287,6 +287,8 @@ export interface ClipCommon {
   parent: string | null
   /** Родитель движения, независимо от папки и порядка слоёв */
   link: string | null
+  /** Ориентация по движению и место в цепочке слоёв на линии. Числа — в props. */
+  followPath: { onLine: boolean; orient: boolean; end: boolean; spacing: 'path' | 'seconds'; order: number } | null
   /** Начало на таймлайне, с (на границе кадра) */
   start: number
   /** Длительность на таймлайне, с */

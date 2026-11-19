@@ -1,6 +1,6 @@
 /// Просмотр пресета на текущем кадре: исходник и ключи стоят на месте, меняется только добавка появления.
 import { animAt, type AnimEdge, type ClipAnim } from './enterExit'
-import { evalTransform } from './transform'
+import { evalTransform, parentMat4 } from './transform'
 import { valueAt } from './anim'
 import { textAnimationPreviews } from './textAnimation'
 import { headPreview } from './lineHeads'
@@ -21,7 +21,7 @@ export function previewAnimation(clips: Clip[], p: AnimationPreview | null, time
       textAnimationPreviews.set(copy, { animation: p.animation, progress: p.edge === 'enter' ? p.progress : 1 - p.progress })
       return copy
     }
-    const base = evalTransform({ ...c, enter: null, exit: null }, time, fps, project)
+    const base = evalTransform({ ...c, enter: null, exit: null }, time, fps, project, parentMat4(clips, c, time, fps, project), clips)
     const n = p.animation.frames
     const t = p.edge === 'enter' ? n * p.progress / fps : (2 * n + n * p.progress) / fps
     const v = animAt({ ...c, start: 0, duration: (3 * n + 1) / fps, enter: null, exit: null, [p.edge]: p.animation }, t, fps)
@@ -42,7 +42,7 @@ export function previewAnimation(clips: Clip[], p: AnimationPreview | null, time
       put('fx:gaussBlur:anim-preview.amount', v.blur)
       put('fx:gaussBlur:anim-preview.repeat', 0)
     }
-    const copy = { ...c, props, enter: null, exit: null, fxOn: true, effects: v.blur > 0 ? [{ id: 'anim-preview', type: 'gaussBlur', enabled: true, masks: [] }, ...effects] : effects }
+    const copy = { ...c, props, followPath: c.followPath ? { ...c.followPath, orient: false } : null, enter: null, exit: null, fxOn: true, effects: v.blur > 0 ? [{ id: 'anim-preview', type: 'gaussBlur', enabled: true, masks: [] }, ...effects] : effects }
     // Наконечники «в конце прорисовки» должны знать, сколько осталось дорисовать: в копии прорисовка уже в «Начале» и «Конце»
     if (c.kind === 'line') {
       headPreview.set(copy, (v.drawStart + 1 - v.drawEnd) * Math.abs(valueAt<number>(c, 'strokeEnd', time, fps, 1) - valueAt<number>(c, 'strokeStart', time, fps, 0)))

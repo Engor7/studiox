@@ -171,7 +171,7 @@ export function relinkClips(clips: Clip[], ids: string[], target: string | null,
   return clips.map((c) => {
     if (!set.has(c.id) || c.link === target || !canLink(clips, c, p ?? null)) return c
     const oldP = parentMat4(clips, c, t, fps(), st().project)
-    const next = { ...c, link: target }
+    const next = { ...c, link: target, followPath: c.followPath ? { ...c.followPath, onLine: false } : null }
     const inv = invMat4(parentMat4(clips, next, t, fps(), st().project))
     return inv ? compensate(next, mulMat4(inv, oldP), t) : next
   })
@@ -192,7 +192,7 @@ export function setLink(ids: string[], target: string | null, t = frameStart(st(
 /** После снятия привязки снова действует папка: это может замкнуть другую, прежде допустимую связь. */
 export function detachRemoved(clips: Clip[], removed: Set<string>, t: number): Clip[] {
   const next = sanitizeLinks(clips.filter((c) => !removed.has(c.id)).map((c) => {
-    let next = c.link && removed.has(c.link) ? { ...c, link: null } : c
+    let next = c.link && removed.has(c.link) ? { ...c, link: null, followPath: c.followPath ? { ...c.followPath, onLine: false } : null } : c
     if (next.kind === 'text' && next.ringBehind && removed.has(next.ringBehind)) next = { ...next, ringBehind: null }
     return next.kind === 'text' && next.pathLine && removed.has(next.pathLine) ? { ...next, pathLine: null, textPath: 'none' as const } : next
   }))
@@ -206,7 +206,7 @@ export function detachRemoved(clips: Clip[], removed: Set<string>, t: number): C
     const before = old.get(c.id)!
     const inv = c.link !== before.link ? invMat4(pm) : null
     const clip = inv ? compensate(c, mulMat4(inv, parentMat4(clips, before, t, fps(), st().project)), t) : c
-    const result = { clip, world: canTransform(clip) ? mulMat4(pm, localMat4(evalTransform(clip, t, fps(), st().project, pm))) : IDENT4 }
+    const result = { clip, world: canTransform(clip) ? mulMat4(pm, localMat4(evalTransform(clip, t, fps(), st().project, pm, next))) : IDENT4 }
     solved.set(c.id, result)
     return result
   }

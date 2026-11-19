@@ -6,6 +6,8 @@ import { framePose, rayAt, rayPlane, toScreen } from './space'
 import { numAt, vecAt } from './anim'
 import { trackIndex } from './tracks'
 import { slotOf } from './layout'
+import { followProgress, motionShape } from './motionPath'
+import { linePoint } from './linePath'
 import type { Clip, Vec3 } from './types'
 
 export interface LayerTransform {
@@ -18,7 +20,13 @@ export interface LayerTransform {
   opacity: number
 }
 
-export function evalTransform(c: Clip, t: number, fps: number, size: { width: number; height: number }, parent: Mat4 = IDENT4): LayerTransform {
+export function evalTransform(c: Clip, t: number, fps: number, size: { width: number; height: number }, parent: Mat4 = IDENT4, clips: Clip[] = []): LayerTransform {
+  const v = rawTransform(c, t, fps, size, parent)
+  if (c.followPath?.orient) v.rotZ += motionAngle(clips.length ? clips : [c], c, t, fps, size, parent) + numAt(c, 'followNose', t, fps, 0)
+  return v
+}
+
+function rawTransform(c: Clip, t: number, fps: number, size: { width: number; height: number }, parent: Mat4): LayerTransform {
   const r = vecAt(c, 'rotation', t, fps)
   // У текста по слою положение задаёт линия. Фиксированная плоскость также убирает
   // повторную растеризацию с другой субпиксельной фазой при правке позиции текста.
@@ -194,6 +202,11 @@ export function transformAncestors(clips: Clip[], c: Clip): Clip[] {
 
 /** Место между папкой и ребёнком: все инструменты получают тот же трансформ, что и рендер. */
 export function slotMat4(clips: Clip[], parent: Clip, child: Clip, t: number, fps: number, size: { width: number; height: number }): Mat4 | null {
+  if (child.followPath?.onLine && child.link === parent.id && parent.kind === 'line') {
+    const shape = motionShape(parent, t, fps)
+    const p = shape.n > 1 ? linePoint(shape, followProgress(child, parent, t, fps)) : [0, 0]
+    return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, p[0], p[1], 0, 1]
+  }
   const slot = slotOf(clips, child, t, fps)
   if (!slot || slot.group.id !== parent.id) return null
   const anchor = vecAt(parent, 'anchor', t, fps), { pos, rot, scale, stretch } = slot.pose
@@ -206,7 +219,7 @@ export function parentMat4(clips: Clip[], c: Clip, t: number, fps: number, size:
   const chain = transformAncestors(clips, c)
   let m = IDENT4
   for (let i = chain.length - 1; i >= 0; i--) {
-    m = mulMat4(m, localMat4(evalTransform(chain[i], t, fps, size, m)))
+    m = mulMat4(m, localMat4(evalTransform(chain[i], t, fps, size, m, clips)))
     const below = i ? chain[i - 1] : c, slot = slotMat4(clips, chain[i], below, t, fps, size)
     if (slot) m = mulMat4(m, slot)
   }
@@ -216,5 +229,40 @@ export function parentMat4(clips: Clip[], c: Clip, t: number, fps: number, size:
 /** Матрица слоя в мир в момент t. */
 export function worldMat4(clips: Clip[], c: Clip, t: number, fps: number, size: { width: number; height: number }) {
   const parent = parentMat4(clips, c, t, fps, size)
-  return mulMat4(parent, localMat4(evalTransform(c, t, fps, size, parent)))
+  return mulMat4(parent, localMat4(evalTransform(c, t, fps, size, parent, clips)))
+}
+
+/** Производная на дробной доле времени, а не хорда между кадрами. В паузе ищем последнее движение.
+ * Родители уже ориентированы; собственный поворот не меняет положение опорной точки и не замыкает расчёт. */
+export function motionAngle(clips: Clip[], c: Clip, t: number, fps: number, size: { width: number; height: number }, parent = parentMat4(clips, c, t, fps, size)) {
+  const lo = c.start, hi = c.start + Math.max(0, c.duration - 1 / fps), at = Math.max(lo, Math.min(hi, t)), dt = 1e-4
+  const point = (time: number) => {
+    const pm = parentMat4(clips, c, time, fps, size)
+    return applyMat4(pm, ...rawTransform(c, time, fps, size, pm).position)
+  }
+  const derivative = (time: number) => {
+    const a = point(Math.max(lo, time - dt)), b = point(Math.min(hi, time + dt))
+    return [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as Vec3
+  }
+  let d = derivative(at)
+  if (Math.hypot(...d) < 1e-7) {
+    const times = new Set<number>([lo + dt, hi - dt])
+    for (const layer of [c, ...transformAncestors(clips, c)]) {
+      for (const prop of Object.values(layer.props)) for (const key of prop.keys) {
+        const time = layer.start + (key.f - layer.animIn) / fps
+        times.add(time - dt); times.add(time + dt)
+      }
+    }
+    for (let i = 1; i <= 64; i++) times.add(lo + (hi - lo) * i / 64)
+    const all = [...times].filter(x => x >= lo && x <= hi)
+    const before = all.filter(x => x <= at).sort((a, b) => b - a), after = all.filter(x => x > at).sort((a, b) => a - b)
+    for (const time of [...before, ...after]) {
+      d = derivative(time)
+      if (Math.hypot(...d) >= 1e-7) break
+    }
+  }
+  const inv = invMat4(parent), local = inv ? applyDir(inv, ...d) : d
+  const angle = Math.hypot(local[0], local[1]) > 1e-9 ? Math.atan2(local[1], local[0]) * 180 / Math.PI : 0
+  // Разрез меняет порядок вычитания времени. Шум производной ниже микроградуса не должен менять растр.
+  return Math.round(angle * 1e6) / 1e6
 }

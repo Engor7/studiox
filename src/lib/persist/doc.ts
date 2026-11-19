@@ -226,6 +226,8 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   if (hasAsset(kind) && typeof raw.assetId !== 'string') return null
   const base = clipDefaults(kind)
   const clip = { ...base, ...raw, material: { ...base.material, ...(isObj(raw.material) ? raw.material : null) } } as Clip
+  clip.followPath = isObj(raw.followPath) ? { onLine: raw.followPath.onLine === true, orient: raw.followPath.orient === true, end: raw.followPath.end === true,
+    spacing: raw.followPath.spacing === 'seconds' ? 'seconds' : 'path', order: Math.max(0, Math.floor(num(raw.followPath.order, 0))) } : null
   if (clip.kind === 'text' || clip.kind === 'shape') {
     const width = isObj(raw.props) && isObj(raw.props.strokeWidth) ? raw.props.strokeWidth : {}
     const hasStroke = num(width.v, 0) > 0 || Array.isArray(width.keys) && width.keys.some(k => isObj(k) && num(k.v, 0) > 0) || Array.isArray(width.behaviors) && width.behaviors.some(b => isObj(b) && b.enabled !== false)

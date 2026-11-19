@@ -53,6 +53,7 @@ import { openFolder, openSubtitles } from '../lib/subtitleEditor'
 import { clipDefs, colorToHex, hasImage, hexToColor, isObject, type SectionName } from '../lib/props'
 import { EffectsPanel } from './props/EffectsPanel'
 import { LineFields } from './props/LineFields'
+import { MotionPathFields } from './props/MotionPathFields'
 import { isPathShape } from '../lib/vectorShape'
 import { makeSelectedBackdrop } from '../lib/effectSelection'
 import { AdjustFields } from './props/AdjustFields'
@@ -573,6 +574,7 @@ function TransformFields({ clip }: { clip: Clip }) {
       </div>
       <PropList clip={clip} section="Трансформ" />
       <ParentField clip={clip} />
+      <MotionPathFields clip={clip} />
       {clip.props.cropTop && <CropFields clip={clip} />}
       {clip.props.bend && <div className="min-w-0" data-bend="">
         <Disclosure title="Изгиб" defaultOpen={false}>

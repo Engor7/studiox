@@ -26,6 +26,7 @@ import type { Clip, Vec3 } from '../lib/types'
 import { Gizmo } from './stage/Gizmo'
 import { cx } from './ui/controls'
 import { MotionOverlay } from './stage/MotionOverlay'
+import { MotionPathOverlay } from './stage/MotionPathOverlay'
 import { AnimationPathOverlay } from './stage/AnimationPathOverlay'
 import { MaskOutlines, MaskOverlay } from './stage/MaskOverlay'
 import { FxOverlay } from './stage/FxOverlay'
@@ -160,7 +161,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   const maskOn = useEditor((s) => !!s.maskSel && s.selection[s.selection.length - 1] === s.maskSel.clipId)
   const fxOn = useEditor((s) => !!s.fxEdit && s.selection[s.selection.length - 1] === s.fxEdit.clipId)
   /** Рисуется новая линия: рамки и инструмент не мешают перу. Правятся точки линии: уголки прячутся, как у маски */
-  const lineDrawing = useEditor((s) => !!s.lineTool)
+  const lineDrawing = useEditor((s) => !!s.lineTool || !!s.motionPathTool)
   const lineEditing = useEditor((s) => !!s.lineEdit && s.selection[s.selection.length - 1] === s.lineEdit || !!s.textCurveTool && s.selection.includes(s.textCurveTool.clipId))
   const mainId = useEditor((s) => s.selection[s.selection.length - 1])
   // Слой «Маска» выбрали — сразу правится его маска: размер окна меняется ручками маски, а не масштабом слоя
@@ -572,7 +573,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     const l0 = frame && fromStage(frame, view, q.x, q.y)
     if (!clip || !frame || !l0) return
     const t = renderTime(s.time, s.project.fps || 30)
-    const axes = localMat4(evalTransform(clip, t, s.project.fps || 30, s.project, parentMat4(s.clips, clip, t, s.project.fps || 30, s.project)))
+    const axes = localMat4(evalTransform(clip, t, s.project.fps || 30, s.project, parentMat4(s.clips, clip, t, s.project.fps || 30, s.project), s.clips))
     drag.current = { kind: 'size', id, frame, view, s0: current(clip, 'size'), p0: current(clip, 'position'), axes, sx, sy, l0 }
     e.currentTarget.setPointerCapture(e.pointerId)
   }
@@ -1016,6 +1017,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         {/* Перо и правка точек линии — поверх всего: клик по холсту ставит точку, а не выбирает слой */}
         <LineOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} />
         <TextCurveOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} hidden={playing || free || previewingAnimation} />
+        <MotionPathOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} hidden={playing || free || previewingAnimation || maskOn || fxOn} />
         </div>
         {band && (
           <div

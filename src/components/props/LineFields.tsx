@@ -69,6 +69,7 @@ export function LineFields({ clip }: { clip: LineClip }) {
       </>}
       {(!shape || used(['waveAmp'], { waveAmp: 0 }) || WAVE.some((path) => isDynamic(clip.props[path]))) && <Disclosure title="Волна" defaultOpen={!shape && (used(['waveAmp'], { waveAmp: 0 }) || WAVE.some((path) => isDynamic(clip.props[path])))}>{rows(WAVE)}</Disclosure>}
       {!shape && <Disclosure title="Прорисовка" defaultOpen={used(TRIM, { strokeStart: 0, strokeEnd: 1, strokeOffset: 0 })}>{rows(TRIM)}</Disclosure>}
+      <Disclosure title="Пунктир" defaultOpen={used(['dashLength'], { dashLength: 0 })}>{rows(['dashLength', 'dashGap'])}</Disclosure>
     </div>
   )
 }

@@ -42,6 +42,7 @@ export function detachProject() {
     paintEdit: null,
     maskSel: null,
     lineTool: null,
+    motionPathTool: null,
     lineEdit: null,
     textCurveTool: null,
     time: 0,

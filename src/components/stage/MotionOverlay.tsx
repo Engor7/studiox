@@ -196,7 +196,7 @@ export function MotionOverlay({
       }
       const l = localOn(d.box, wx, wy)
       if (!l) return
-      const next = moveAnchor(d.base, l[0], l[1], renderTime(s.time, fps), fps, !e.altKey)
+      const next = moveAnchor(d.base, l[0], l[1], renderTime(s.time, fps), fps, !e.altKey, s.clips, s.project)
       useEditor.setState({ clips: s.clips.map((c) => (c.id === d.id ? next : c)) })
       return
     }

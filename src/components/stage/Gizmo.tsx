@@ -95,7 +95,7 @@ export function Gizmo({ camera, quad, pose, k, unit, size, toProject, pass }: { 
   const t = renderTime(time, fps)
   const pm = parentMat4(clips, c, t, fps, project)
   const appearance = transformAnimation(c, t, fps, project, pm)
-  const evaluated = c.kind === 'light' ? null : evalTransform(c, t, fps, project, pm)
+  const evaluated = c.kind === 'light' ? null : evalTransform(c, t, fps, project, pm, clips)
   const pos = evaluated?.position ?? vecAt(c, 'position', t, fps)
   const w0 = applyMat4(pm, pos[0], pos[1], pos[2])
   const hasRot = c.kind !== 'light'

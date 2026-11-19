@@ -25,7 +25,7 @@ const TRAIL_STEP = 1
 const TRAIL_FALL = 2.5
 
 /** Что смазывается: скачок этих свойств на ключе удержания — не движение. */
-const MOTION_PROPS = ['position', 'rotation', 'scale', 'anchor', 'opacity']
+const MOTION_PROPS = ['position', 'rotation', 'scale', 'anchor', 'opacity', 'pathProgress', 'followNose', 'followGap', 'followDelay', 'linePath', 'strokeEnd', 'strokeStart', 'strokeOffset']
 
 export interface BlurPlan {
   /** Всего ключей: сначала след, потом размытие */

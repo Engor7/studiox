@@ -45,7 +45,7 @@ export const FrameOverlay = memo(function FrameOverlay({ width, height, left, to
   const hidden = useEditor(s => s.space.mode !== 'frame' || !!s.animPreview)
   const blocked = useEditor(s => {
     const id = s.selection[s.selection.length - 1]
-    return s.stageHand || !!s.lineTool || !!s.lineEdit && s.lineEdit === id || !!s.maskSel && s.maskSel.clipId === id || !!s.fxEdit && s.fxEdit.clipId === id
+    return s.stageHand || !!s.lineTool || !!s.motionPathTool || !!s.lineEdit && s.lineEdit === id || !!s.maskSel && s.maskSel.clipId === id || !!s.fxEdit && s.fxEdit.clipId === id
   })
   const svg = useRef<SVGSVGElement>(null), gesture = useRef<Gesture | null>(null)
   const [drag, setDrag] = useState<Gesture | null>(null)

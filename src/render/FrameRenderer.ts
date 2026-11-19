@@ -16,7 +16,7 @@ import { Renderer } from '../gl/Renderer'
 import { Target, createImageTexture, formats } from '../gl/core'
 import { colorAt, keyTime, keyWindow, lfAt, numAt, valueAt, vecAt } from '../lib/anim'
 import { phaseAt } from '../lib/fxClock'
-import { lineDraw, lineHitPoints, lineShape, lineSpans, type LineShape } from '../lib/linePath'
+import { dashSpans, lineDraw, lineHitPoints, lineShape, lineSpans, type LineShape } from '../lib/linePath'
 import { headPreview, placeHeads, type HeadOptions } from '../lib/lineHeads'
 import { LineRaster, sized } from './line'
 import { isOpaque } from '../lib/opaque'
@@ -1240,7 +1240,7 @@ export class FrameRenderer {
     const left = c.headsReveal !== 'end' ? undefined : (headPreview.get(c) ?? (clamp(anim.drawStart, 0, 1) + 1 - clamp(anim.drawEnd, 0, 1)) * Math.abs(trim.end - trim.start)) * shape.length
     const placed = placeHeads(shape, heads,
       trim.start + (trim.end - trim.start) * clamp(anim.drawStart, 0, 1), trim.start + (trim.end - trim.start) * clamp(anim.drawEnd, 0, 1), trim.offset, true, left)
-    const spans = lineSpans(placed.s0, placed.s1, trim.offset, shape.closed)
+    const spans = dashSpans(lineSpans(placed.s0, placed.s1, trim.offset, shape.closed), shape.length, numAt(c, 'dashLength', t, fps), numAt(c, 'dashGap', t, fps, 12))
     if (!shape.n || (!spans.length && !placed.heads.length)) return { tex: null, x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1, opaque: false, box, key: '', hit: r.hit }
     // Растр симметричен вокруг рамки: точка градиента в долях рамки совпадает с ручками на холсте.
     // Наконечник посреди изгиба может выйти за рамку — растр тогда шире, но середина та же

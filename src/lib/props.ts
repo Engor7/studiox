@@ -69,6 +69,10 @@ const TRANSFORM: PropDef[] = [
   { path: 'scale', label: 'Масштаб', section: 'Трансформ', type: 'vec3', dims: 2, step: 0.01, digits: 1, mul: 100, unit: '%', def: [1, 1, 1] },
   { path: 'rotation', label: 'Поворот', section: 'Трансформ', type: 'vec3', step: 0.5, digits: 1, unit: '°', def: [0, 0, 0] },
   { path: 'opacity', label: 'Непрозрачность', section: 'Трансформ', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1 },
+  { path: 'pathProgress', label: 'Путь', section: 'Трансформ', type: 'percent', step: 0.005, digits: 1, def: 0, rare: true },
+  { path: 'followNose', label: 'Нос смотрит', section: 'Трансформ', type: 'angle', step: 0.5, digits: 1, unit: '°', def: 0, rare: true },
+  { path: 'followGap', label: 'Интервал', section: 'Трансформ', type: 'percent', min: 0, step: 0.005, digits: 1, def: 0.15, rare: true },
+  { path: 'followDelay', label: 'Интервал', section: 'Трансформ', type: 'number', min: 0, step: 0.01, digits: 2, unit: 'с', def: 0.3, rare: true },
 ]
 
 /** У корректирующего слоя трансформа нет: только непрозрачность, своим разделом. */
@@ -150,6 +154,8 @@ const SHAPE: PropDef[] = [
  * Сужение, сдвиг и волна редкие: на таймлайне строка появляется только с ключами, в инспекторе у них свои места.
  */
 const LINE: PropDef[] = [
+  { path: 'dashLength', label: 'Длина штриха', section: 'Линия', type: 'number', min: 0, step: 0.5, digits: 1, def: 0, rare: true },
+  { path: 'dashGap', label: 'Пробел', section: 'Линия', type: 'number', min: 0, step: 0.5, digits: 1, def: 12, rare: true },
   { path: 'linePath', label: 'Контур линии', section: 'Линия', type: 'path', def: [], rare: true },
   { path: 'strokeWidth', label: 'Толщина', section: 'Линия', type: 'number', min: 0, max: 2000, step: 0.5, digits: 1, def: 16 },
   { path: 'widthStart', label: 'Толщина в начале', section: 'Линия', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1, rare: true },
