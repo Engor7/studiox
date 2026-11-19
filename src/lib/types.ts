@@ -378,7 +378,9 @@ export interface TextClip extends ClipCommon, Painted {
   italic: boolean
   align: 'left' | 'center' | 'right'
   uppercase: boolean
-  textPath: 'none' | 'arc' | 'circle' | 'wave' | 'own' | 'layer'
+  textPath: 'none' | 'arc' | 'circle' | 'wave' | 'own' | 'layer' | 'ring'
+  ringBack: 'dim' | 'show' | 'hide'
+  ringBehind: string | null
   pathLine: string | null
   pathClosed: boolean
   pathEnds: 'hide' | 'extend'

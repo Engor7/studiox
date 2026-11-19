@@ -10,6 +10,7 @@ import { createTextPath, type TextPathSpec } from '../../lib/textPath'
 import { renderTime } from '../../lib/timecode'
 import { effectiveLocked, effectiveWindow } from '../../lib/tree'
 import { textPathGeometry } from '../../render/text'
+import { TextRingOverlay } from './TextRingOverlay'
 
 type P2 = [number, number]
 type Handle = 'bend' | 'radius' | 'start' | 'wave'
@@ -29,6 +30,7 @@ export function TextPathOverlay({ boxes, k, view, toProject, hidden }: { boxes: 
   if (hidden || locked || clip?.kind !== 'text' || !clip.textPath || ['none', 'own', 'layer'].includes(clip.textPath) || !view || time < start || time >= finish) return null
   const frame = frameOf(clip, boxes, project)
   if (!frame) return null
+  if (clip.textPath === 'ring') return <TextRingOverlay clip={clip} frame={frame} view={view} k={k} toProject={toProject} />
   const geometry = textPathGeometry(clip, renderTime(time, project.fps), project.fps)
   const p = geometry.params.path!, width = geometry.width, map = createTextPath(p, width)
   const S = (x: number, y: number): P2 | null => { const q = toStage(frame, view, x, y); return q ? [q[0] * k, q[1] * k] : null }

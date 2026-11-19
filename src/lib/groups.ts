@@ -124,7 +124,7 @@ export function cloneTree(all: Clip[], root: Clip, opts: { start?: number; track
       track,
       parent: isRoot ? (opts.parent === undefined ? root.parent : opts.parent) : (ids.get(c.parent!) ?? null),
       link: c.link ? ids.get(c.link) ?? c.link : null,
-      ...(c.kind === 'text' ? { pathLine: c.pathLine ? ids.get(c.pathLine) ?? c.pathLine : null } : {}),
+      ...(c.kind === 'text' ? { pathLine: c.pathLine ? ids.get(c.pathLine) ?? c.pathLine : null, ringBehind: c.ringBehind ? ids.get(c.ringBehind) ?? c.ringBehind : null } : {}),
       color,
       name: isRoot && opts.name ? opts.name : c.name,
     } as Partial<Clip>)
@@ -192,7 +192,8 @@ export function setLink(ids: string[], target: string | null, t = frameStart(st(
 /** После снятия привязки снова действует папка: это может замкнуть другую, прежде допустимую связь. */
 export function detachRemoved(clips: Clip[], removed: Set<string>, t: number): Clip[] {
   const next = sanitizeLinks(clips.filter((c) => !removed.has(c.id)).map((c) => {
-    const next = c.link && removed.has(c.link) ? { ...c, link: null } : c
+    let next = c.link && removed.has(c.link) ? { ...c, link: null } : c
+    if (next.kind === 'text' && next.ringBehind && removed.has(next.ringBehind)) next = { ...next, ringBehind: null }
     return next.kind === 'text' && next.pathLine && removed.has(next.pathLine) ? { ...next, pathLine: null, textPath: 'none' as const } : next
   }))
   const old = trackIndex(clips).byId

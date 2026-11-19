@@ -359,7 +359,7 @@ export const hasTextPath = (p: TextParams) => !!p.path && !(p.path.kind === 'arc
 
 /** Положения полных букв не зависят от появления: выделение не прыгает во время печати. */
 export function textPathLayout(layout: ReturnType<typeof layoutText>, p: TextParams, b: number) {
-  const maps = layout.lineWidths.map(w => createTextPath(p.path!, p.path!.kind === 'circle' ? w : layout.width))
+  const maps = layout.lineWidths.map(w => createTextPath(p.path!, p.path!.kind === 'circle' || p.path!.kind === 'ring' ? w : layout.width))
   const points = layout.units.map(u => {
     const s = (u.x + u.width / 2) / b, n = u.y / b
     const q = maps[u.lineIndex].point(s, n)

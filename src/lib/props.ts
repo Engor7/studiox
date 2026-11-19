@@ -113,6 +113,10 @@ const TEXT: PropDef[] = [
     { path: 'tpBend', label: 'Изгиб', type: 'angle', min: -360, max: 360, step: 0.5, digits: 1, def: 120 },
     { path: 'tpRadius', label: 'Радиус', type: 'number', min: 1, max: 20000, step: 1, digits: 1, def: 180 },
     { path: 'tpStart', label: 'Начало', type: 'angle', step: 0.5, digits: 1, def: 0 },
+    { path: 'tpTilt', label: 'Наклон', type: 'angle', min: -85, max: 85, step: 0.5, digits: 1, def: 20 },
+    { path: 'tpRotation', label: 'Поворот кольца', type: 'angle', step: 0.5, digits: 1, def: 0 },
+    { path: 'tpSpin', label: 'Скорость вращения', type: 'number', min: -720, max: 720, step: 0.5, digits: 1, unit: '°/с', rate: true, def: 30 },
+    { path: 'tpBackOpacity', label: 'Прозрачность сзади', type: 'percent', min: 0, max: 1, step: 0.01, digits: 0, def: 0.35 },
     { path: 'tpHeight', label: 'Высота', type: 'number', min: -4000, max: 4000, step: 0.5, digits: 1, def: 40 },
     { path: 'tpWavelength', label: 'Длина волны', type: 'number', min: 1, max: 20000, step: 1, digits: 1, def: 400 },
     { path: 'tpSpeed', label: 'Бег волны', type: 'number', min: -20, max: 20, step: 0.01, digits: 2, unit: ' /с', rate: true, def: 0 },
@@ -361,7 +365,9 @@ export function defVisible(d: PropDef, c: Clip) {
     if (d.path === 'tpShift') return true
     if (d.path === 'tpPath') return c.textPath === 'own'
     if (d.path === 'tpBend' || d.path === 'tpLength') return c.textPath === 'arc' && (d.path !== 'tpLength' || c.pathFit)
-    if (d.path === 'tpRadius' || d.path === 'tpStart') return c.textPath === 'circle'
+    if (['tpTilt', 'tpRotation', 'tpSpin', 'tpBackOpacity'].includes(d.path)) return c.textPath === 'ring' && (d.path !== 'tpBackOpacity' || c.ringBack === 'dim')
+    if (d.path === 'tpRadius') return c.textPath === 'circle' || c.textPath === 'ring'
+    if (d.path === 'tpStart') return c.textPath === 'circle'
     return c.textPath === 'wave'
   }
   if (d.path.startsWith('word') && (c.kind === 'text' ? !c.words : c.kind === 'group' && !c.subtitles)) return false

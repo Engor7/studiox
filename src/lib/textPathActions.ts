@@ -11,6 +11,19 @@ import { mapContour } from './contour'
 import { newKeyId } from './anim'
 import type { PathValue } from './types'
 import { effectiveLocked } from './tree'
+import { canCut } from './project'
+import type { Clip, TextClip } from './types'
+
+export function ringSubject(clip: TextClip, clips: Clip[]) {
+  return clips.slice(0, clips.findIndex(c => c.id === clip.id)).reverse().find(c => canCut(c) && c.cutout?.applied && c.start < clip.start + clip.duration && c.start + c.duration > clip.start) ?? null
+}
+
+export function setRingBehind(id: string, enabled: boolean) {
+  const s = useEditor.getState()
+  batchHistory(() => {
+    for (const c of selectedClips(id)) if (c.kind === 'text') s.updateClip(c.id, { ringBehind: enabled ? ringSubject(c, s.clips)?.id ?? null : null })
+  })
+}
 
 export function setTextPath(id: string, kind: TextPathKind) {
   batchHistory(() => {
@@ -32,9 +45,11 @@ export function setTextPath(id: string, kind: TextPathKind) {
         continue
       }
       const p = textParams(c, s.time, fps), width = measureText(c, p).w - p.strokeW * 2
-      s.updateClip(c.id, { textPath: kind, pathFit: kind === 'circle', ...(kind === 'layer' ? { pathUpright: false } : {}) })
+      s.updateClip(c.id, { textPath: kind, pathFit: kind === 'circle' || kind === 'ring', ...(kind === 'layer' ? { pathUpright: false } : {}) })
       const rows = c.text.split('\n').length
-      const defaults = kind === 'circle' ? { tpRadius: Math.max(p.px * 2, width / (Math.PI * 2)) + (rows - 1) * p.px * p.lineK / 2 }
+      const radius = Math.min(s.project.width * 0.30, Math.max(p.px * 2, width / (Math.PI * 2)))
+      const defaults = kind === 'ring' ? { tpRadius: radius, tpTilt: 20, tpSpin: 30, tpRotation: 0, ...(width > radius * Math.PI * 2 ? { fontSize: p.px * radius * Math.PI * 2 / width } : {}) }
+        : kind === 'circle' ? { tpRadius: Math.max(p.px * 2, width / (Math.PI * 2)) + (rows - 1) * p.px * p.lineK / 2 }
         : kind === 'wave' ? { tpHeight: p.px * 0.35, tpWavelength: Math.max(p.px, width / 2) }
         : kind === 'arc' ? { tpLength: width } : {}
       for (const [path, value] of Object.entries(defaults)) {

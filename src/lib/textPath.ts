@@ -2,7 +2,7 @@
 import { lineShape } from './linePath'
 import type { BezierPath } from './bezier'
 
-export type TextPathKind = 'none' | 'arc' | 'circle' | 'wave' | 'own' | 'layer'
+export type TextPathKind = 'none' | 'arc' | 'circle' | 'wave' | 'own' | 'layer' | 'ring'
 export interface TextPathSpec {
   kind: TextPathKind
   bend: number
@@ -30,7 +30,7 @@ export function createTextPath(p: TextPathSpec, width: number) {
   const theta = p.bend * Math.PI / 180
   const radius = Math.max(1, p.radius)
   const circumference = TAU * radius
-  const factor = p.fit ? p.kind === 'circle' ? circumference / Math.max(1, width) : span / Math.max(1, width) : 1
+  const factor = p.fit ? p.kind === 'circle' || p.kind === 'ring' ? circumference / Math.max(1, width) : span / Math.max(1, width) : 1
   const frequency = TAU / Math.max(1, p.wavelength)
   const waveY = (x: number) => -p.height * Math.sin((x + width / 2) * frequency - p.phase * TAU)
   const waveSlope = (x: number) => -p.height * frequency * Math.cos((x + width / 2) * frequency - p.phase * TAU)

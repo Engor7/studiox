@@ -1,5 +1,5 @@
 /// Формы строки и их главные параметры рядом с текстом; тонкая настройка свёрнута.
-import { bindTextLine, drawTextPath, runTextPath, setTextPath } from '../../lib/textPathActions'
+import { bindTextLine, drawTextPath, ringSubject, runTextPath, setRingBehind, setTextPath } from '../../lib/textPathActions'
 import { useEditor } from '../../store/editor'
 import { patchSelectedClips } from '../../lib/selectionActions'
 import type { TextClip } from '../../lib/types'
@@ -22,6 +22,7 @@ export function TextPathFields({ clip }: { clip: TextClip }) {
     <div className="flex justify-end gap-1 pb-1">
       <button type="button" data-text-path-own="" title="Своя" aria-pressed={kind === 'own'} className="flex h-6 items-center gap-1 rounded px-2 text-[11px] text-muted hover:bg-hover aria-pressed:bg-hover aria-pressed:text-fg" onClick={() => setTextPath(clip.id, 'own')}><Spline size={12} />Своя</button>
       <button type="button" data-text-path-layer="" title="По слою" aria-pressed={kind === 'layer'} className="flex h-6 items-center gap-1 rounded px-2 text-[11px] text-muted hover:bg-hover aria-pressed:bg-hover aria-pressed:text-fg" onClick={() => setTextPath(clip.id, 'layer')}>По слою</button>
+      <button type="button" data-text-path-ring="" title="Кольцо 3D" aria-pressed={kind === 'ring'} className="h-6 rounded px-2 text-[11px] text-muted hover:bg-hover aria-pressed:bg-hover aria-pressed:text-fg" onClick={() => setTextPath(clip.id, 'ring')}>Кольцо 3D</button>
     </div>
     {kind === 'own' && <>
       {prop('tpPath')}
@@ -47,6 +48,13 @@ export function TextPathFields({ clip }: { clip: TextClip }) {
       {['tpHeight', 'tpWavelength', 'tpSpeed'].map(prop)}
       <Toggle row label="Буквы прямо" checked={clip.pathUpright} onChange={pathUpright => set({ pathUpright })} />
     </>}
+    {kind === 'ring' && <div data-text-ring="">
+      {['tpRadius', 'tpTilt', 'tpSpin', 'tpRotation'].map(prop)}
+      <Toggle row label="По всему кругу" checked={clip.pathFit} onChange={pathFit => set({ pathFit })} />
+      <FieldRow label="Задняя половина"><Select data-ring-back="" aria-label="Задняя половина" className="w-[140px]" value={clip.ringBack} onChange={e => set({ ringBack: e.target.value as TextClip['ringBack'] })}><option value="dim">Тусклее</option><option value="show">Как есть</option><option value="hide">Скрыть</option></Select></FieldRow>
+      {clip.ringBack === 'dim' && prop('tpBackOpacity')}
+      <div title={ringSubject(clip, clips) ? undefined : 'Сначала вырежи объект у видео'}><Toggle row label="Позади объекта" checked={!!clip.ringBehind} disabled={!ringSubject(clip, clips)} onChange={v => setRingBehind(clip.id, v)} /></div>
+    </div>}
     {(kind === 'own' || kind === 'layer') && <button type="button" data-text-path-run="" className="my-1 ml-auto block h-7 rounded bg-hover px-3 text-xs text-fg hover:bg-line" onClick={() => runTextPath(clip.id)}>Бегущая строка</button>}
     {kind !== 'none' && <Disclosure title="По линии" defaultOpen={false}>
       {prop('tpShift')}

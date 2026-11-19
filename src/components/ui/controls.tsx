@@ -151,22 +151,25 @@ export function Toggle({
   label,
   hint,
   row,
+  disabled,
 }: {
   checked: boolean
   onChange: (v: boolean) => void
   label: string
   hint?: string
   row?: boolean
+  disabled?: boolean
 }) {
   const id = useId()
   const control = <button
         id={row ? id : undefined}
         type="button"
         role="switch"
+        disabled={disabled}
         aria-checked={checked}
         onClick={() => onChange(!checked)}
         className={cx(
-          'relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors',
+          'relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors disabled:cursor-default disabled:opacity-35',
           checked ? 'bg-accent' : 'bg-line-strong',
         )}
       >

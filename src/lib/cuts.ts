@@ -624,7 +624,11 @@ export function paste(insert = false, at?: { t: number; track: string }) {
   }
   if (pasted.length) {
     const added = new Set(copies.values())
-    const clips = st().clips.map((c) => added.has(c.id) && c.link && copies.has(c.link) ? { ...c, link: copies.get(c.link)! } : c)
+    const clips = st().clips.map(c => {
+      if (!added.has(c.id)) return c
+      const link = c.link ? copies.get(c.link) ?? c.link : null
+      return c.kind === 'text' ? { ...c, link, ringBehind: c.ringBehind ? copies.get(c.ringBehind) ?? c.ringBehind : null } : { ...c, link }
+    })
     useEditor.setState({ clips: remapAdjustScopes(remapMattes(sanitizeLinks(clips), copies), copies), selection: pasted, keySelection: new Set() })
     // Внутри группы копия растит группу
     useEditor.setState((s) => {

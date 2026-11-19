@@ -42,6 +42,7 @@ import { blurPlan } from './motionBlur'
 import { SpaceRenderer, type FrameView, type SpaceItem } from './Space'
 import { hasTextPath, rasterText, measureText, scaleBucket, textParams, textSig, glyphStrokes, nestedTextStroke } from './text'
 import { rasterShape } from './shape'
+import { ringPoint, textRing } from './textRing'
 import { painted, strokeTrim, trimmed } from '../lib/paint'
 import { trackIndex } from '../lib/tracks'
 import { layerEdgeAt } from '../lib/layout'
@@ -390,6 +391,7 @@ interface LayerDraw {
   key: string
   /** Линия: точки с толщиной для попадания мышью, единицы слоя */
   hit?: Float32Array
+  ring?: ReturnType<typeof textRing>
 }
 
 /** Мипмапы, если слой показан мельче этого: иначе мелкие детали рябят */
@@ -869,7 +871,7 @@ export class FrameRenderer {
       if (c.strokeDir !== 'x' && trimmed(trim)) p.dash = { ...trim, glyphs: glyphStrokes(c, p), sequence: c.strokeDir === 'sequence' }
     }
     const scr = Math.max(...this.axisScale(n, kx, ky))
-    const bucket = scaleBucket(scr)
+    const bucket = scaleBucket(scr * (c.textPath === 'ring' ? 2 : 1))
     const animation = textAnimationAt(c, sc.time, fps)
     const originOf = (point?: { x: number; y: number }) => {
       const inverse = point ? invMat4(n.m4) : null
@@ -936,6 +938,7 @@ export class FrameRenderer {
       opaque: false,
       box: t.box ?? { x0: -t.boxW / 2, y0: -t.boxH / 2, x1: t.boxW / 2, y1: t.boxH / 2 },
       key: t.sig,
+      ...(c.textPath === 'ring' ? { ring: textRing(c, sc.time, fps) } : {}),
     }
   }
 
@@ -1481,7 +1484,9 @@ export class FrameRenderer {
         else if (n.clip.kind === 'line') draws.set(n, this.prepareLine(n, n.clip, sc, kx, ky))
         else if (n.clip.kind === 'text' && draws.get(n)?.tex && (this.texts.get(n.clip.id)?.wordMask || painted(n.clip) || trimmed(strokeTrim(n.clip, sc.time, fps)))) {
           const t = this.texts.get(n.clip.id)!
-          draws.set(n, this.shadePaint(n.clip, sc, t, [t.boxW, t.boxH, t.box ? (t.box.x0 + t.box.x1) / 2 : 0, t.box ? (t.box.y0 + t.box.y1) / 2 : 0]))
+          const painted = this.shadePaint(n.clip, sc, t, [t.boxW, t.boxH, t.box ? (t.box.x0 + t.box.x1) / 2 : 0, t.box ? (t.box.y0 + t.box.y1) / 2 : 0])
+          if (n.clip.textPath === 'ring') painted.ring = textRing(n.clip, sc.time, fps)
+          draws.set(n, painted)
         }
         else if (n.clip.kind === 'mask') {
           // Слой «Маска» — белый прямоугольник размером с кадр, его ограничивают маски: как solid с маской в AE
@@ -1520,12 +1525,24 @@ export class FrameRenderer {
       return x || y ? [x, y] : undefined
     }
     const planOf = (n: FrameNode, d: LayerDraw) => {
-      if (!(blurOn && n.blur && d.tex) || bendOf(n)) return null
+      if (!(blurOn && n.blur && d.tex) || bendOf(n) || d.ring) return null
       if (!plans.has(n)) plans.set(n, blurPlan({ clips: sc.clips, clip: n.clip, project: p, W, H, t: sc.time, rect: d }))
       return plans.get(n)!
     }
     const spaceCtx = (grid: boolean, v: FrameView) => ({ pose, project: p, size, W, H, clips: sc.clips, time: sc.time, active: ev.lights, grid, blurMax: sc.blurMax, view: v === top ? undefined : v })
-    const itemOf = (n: FrameNode, d: LayerDraw): SpaceItem => ({ clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: planOf(n, d), bend: bendOf(n) })
+    const allNodes = new Map<string, FrameNode>()
+    const indexNodes = (list: FrameNode[]) => { for (const n of list) { allNodes.set(n.clip.id, n); if (n.children) indexNodes(n.children) } }
+    indexNodes(tree)
+    const ringOf = (n: FrameNode, d: LayerDraw): SpaceItem['ring'] => {
+      if (!d.ring || n.clip.kind !== 'text') return undefined
+      const original = sc.clips.find(c => c.id === (n.clip as TextClip).ringBehind)
+      const source = original ? allNodes.get(original.id) ?? [...allNodes.values()].find(n => canCut(n.clip) && canCut(original) && n.clip.track === original.track && n.clip.assetId === original.assetId) : null
+      const raw = source && canCut(source.clip) && source.clip.cutout?.applied ? this.cutouts.get(source.clip.id)?.raw : null
+      const asset = source && canCut(source.clip) ? sc.assets[source.clip.assetId] : null
+      const base = asset && 'width' in asset ? baseSize(asset, sc.project) : null
+      return { ...d.ring, ...(raw && source && base ? { subject: { tex: raw.tex, m4: source.m4, x0: -base.w / 2, y0: -base.h / 2, x1: base.w / 2, y1: base.h / 2 } } : {}) }
+    }
+    const itemOf = (n: FrameNode, d: LayerDraw): SpaceItem => ({ clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: planOf(n, d), bend: bendOf(n), ring: ringOf(n, d) })
     /** Где в кадре то, что нарисуют слои, в пикселях кадра, со смазом. За камерой — без границ */
     const extentOf = (nodes: FrameNode[]) => {
       const e = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
@@ -1770,11 +1787,11 @@ export class FrameRenderer {
           const visible = d.tex && (n.tf.opacity > 0.001 || plan)
           const matte = visible ? matteOf(n, v) : undefined
           // Режиму и маске по слою нужен готовый фон: слой выходит из общей сцены и рисуется один
-          const blended = visible && matte !== null && (n.clip.blend !== 'normal' || !!matte || scoped.has(n))
+          const blended = visible && matte !== null && (n.clip.blend !== 'normal' || !!matte || scoped.has(n) || !!d.ring)
           if (blended) flush()
           batches.set(n, batchId)
           if (!visible || matte === null) continue
-          const item: SpaceItem = { clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: plan, bend: bendOf(n) }
+          const item = itemOf(n, d)
           seen.push({ ...item, tex: d.cover ?? d.tex!, opaque: false, clip: { ...item.clip, material: { receivesLight: false, castsShadow: false, receivesShadow: false } } })
           const backSteps = !editing && n.clip.fxTarget === 'back' ? this.fxSteps({ ...n.clip, enter: null, exit: null }, sc.time, fps) : []
           if (backSteps.length) {
@@ -2078,7 +2095,11 @@ function collectBoxes(tree: FrameNode[], draws: Map<FrameNode, LayerDraw | null>
       }
       const d = draws.get(n)
       if (!d) continue
-      const b = d.box
+      let b = d.box
+      if (d.ring) {
+        const points = Array.from({ length: 129 }, (_, j) => [d.box.y0, d.box.y1].map(y => ringPoint(d.ring!, j / 128 * Math.PI * 2 * d.ring!.radius, y))).flat()
+        b = { x0: Math.min(...points.map(q => q[0])), x1: Math.max(...points.map(q => q[0])), y0: Math.min(...points.map(q => q[1])), y1: Math.max(...points.map(q => q[1])) }
+      }
       const quad = [at(n, b.x0, b.y0), at(n, b.x1, b.y0), at(n, b.x1, b.y1), at(n, b.x0, b.y1)]
       out.push({ id: n.clip.id, x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, path: n.path, group: false, ...pivotOf(n), quad, m4: n.m4, batch: batches.get(n) ?? -1, ...(d.hit ? { line: d.hit } : {}) })
       world.push(applyMat4(n.m4, b.x0, b.y0, 0), applyMat4(n.m4, b.x1, b.y0, 0), applyMat4(n.m4, b.x1, b.y1, 0), applyMat4(n.m4, b.x0, b.y1, 0))
