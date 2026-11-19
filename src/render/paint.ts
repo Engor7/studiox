@@ -35,7 +35,7 @@ export const PAINT_GLSL = /* glsl */ `
 float paintAlong = 0.0;
 ${gradient('uF')}
 ${gradient('uS')}
-uniform vec2 uPaintExtent, uPaintBox;
+uniform vec2 uPaintExtent, uPaintBox, uPaintOffset;
 uniform vec3 uTrim;
 uniform bool uTrimX, uText, uCover;
 float trimX(vec2 uv) {
@@ -50,7 +50,7 @@ float trimX(vec2 uv) {
   float hi = uTrim.y >= 1.0 && abs(uTrim.z) < 1e-7 ? 1.0 : clamp((uTrim.y - x) / aa + 0.5, 0.0, 1.0);
   return lo * hi;
 }
-vec2 paintPoint(vec2 uv) { return (uv - 0.5) * uPaintExtent / max(uPaintBox, vec2(1e-6)) + 0.5; }
+vec2 paintPoint(vec2 uv) { return ((uv - 0.5) * uPaintExtent - uPaintOffset) / max(uPaintBox, vec2(1e-6)) + 0.5; }
 vec4 paintCoverage(vec2 mask, vec2 uv) {
   vec2 p = paintPoint(uv);
   mask.g *= trimX(p);
@@ -65,7 +65,7 @@ vec4 paintCoverage(vec2 mask, vec2 uv) {
 
 export function paintUniforms() {
   const out: Record<string, THREE.IUniform> = {
-    uPaintExtent: { value: new THREE.Vector2() }, uPaintBox: { value: new THREE.Vector2() }, uTrim: { value: new THREE.Vector3() },
+    uPaintExtent: { value: new THREE.Vector2() }, uPaintBox: { value: new THREE.Vector2() }, uPaintOffset: { value: new THREE.Vector2() }, uTrim: { value: new THREE.Vector3() },
     uTrimX: { value: false }, uText: { value: false }, uCover: { value: false },
   }
   for (const p of ['uF', 'uS']) Object.assign(out, {
@@ -95,6 +95,7 @@ export function setPaintUniforms(u: Record<string, THREE.IUniform>, c: PaintClip
   }
   u.uPaintExtent.value.fromArray(extent)
   u.uPaintBox.value.fromArray(box)
+  u.uPaintOffset.value.set(box[2] ?? 0, box[3] ?? 0)
   u.uTrim.value.set(trim.start, trim.end, trim.offset)
   const dir = c.kind === 'line' ? 'path' : c.strokeDir
   u.uTrimX.value = dir === 'x'

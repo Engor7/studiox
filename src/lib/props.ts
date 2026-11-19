@@ -108,6 +108,16 @@ export const WORD_DEFS: PropDef[] = [
 ].map(d => ({ ...d, section: 'Текст', rare: true }) as PropDef)
 
 const TEXT: PropDef[] = [
+  ...([
+    { path: 'tpBend', label: 'Изгиб', type: 'angle', min: -360, max: 360, step: 0.5, digits: 1, def: 120 },
+    { path: 'tpRadius', label: 'Радиус', type: 'number', min: 1, max: 20000, step: 1, digits: 1, def: 180 },
+    { path: 'tpStart', label: 'Начало', type: 'angle', step: 0.5, digits: 1, def: 0 },
+    { path: 'tpHeight', label: 'Высота', type: 'number', min: -4000, max: 4000, step: 0.5, digits: 1, def: 40 },
+    { path: 'tpWavelength', label: 'Длина волны', type: 'number', min: 1, max: 20000, step: 1, digits: 1, def: 400 },
+    { path: 'tpSpeed', label: 'Бег волны', type: 'number', min: -20, max: 20, step: 0.01, digits: 2, unit: ' /с', rate: true, def: 0 },
+    { path: 'tpShift', label: 'Сдвиг по линии', type: 'number', step: 1, digits: 1, def: 0 },
+    { path: 'tpLength', label: 'Длина дуги', type: 'number', min: 1, max: 20000, step: 1, digits: 1, def: 800 },
+  ] as PropDef[]).map(d => ({ ...d, section: 'Текст' as const, rare: true })),
   ...WORD_DEFS,
   ...trimDefs('Текст'),
   { path: 'fontSize', label: 'Размер', section: 'Текст', type: 'number', min: 1, max: 4000, step: 1, digits: 1, def: 220 },
@@ -344,6 +354,13 @@ const LIGHT_PATHS: Record<LightClip['lightType'], string[]> = {
 
 /** Свойство видно у этого слоя: у света — по его настройкам. */
 export function defVisible(d: PropDef, c: Clip) {
+  if (d.path.startsWith('tp')) {
+    if (c.kind !== 'text' || !c.textPath || c.textPath === 'none') return false
+    if (d.path === 'tpShift') return true
+    if (d.path === 'tpBend' || d.path === 'tpLength') return c.textPath === 'arc' && (d.path !== 'tpLength' || c.pathFit)
+    if (d.path === 'tpRadius' || d.path === 'tpStart') return c.textPath === 'circle'
+    return c.textPath === 'wave'
+  }
   if (d.path.startsWith('word') && (c.kind === 'text' ? !c.words : c.kind === 'group' && !c.subtitles)) return false
   if (c.kind === 'shape' && d.path === 'radius') return !c.geom || c.geom.kind === 'rect'
   if (c.kind === 'light') {

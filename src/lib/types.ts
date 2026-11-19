@@ -378,6 +378,10 @@ export interface TextClip extends ClipCommon, Painted {
   italic: boolean
   align: 'left' | 'center' | 'right'
   uppercase: boolean
+  textPath: 'none' | 'arc' | 'circle' | 'wave'
+  pathFit: boolean
+  pathInside: boolean
+  pathUpright: boolean
   /** Фраза субтитров: слова со временем от начала клипа. null — обычный текст */
   words: TextWord[] | null
   /** Номер первого слова фразы в документе папки субтитров */

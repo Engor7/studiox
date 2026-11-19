@@ -243,6 +243,10 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     } : null
   }
   if (clip.kind === 'text') {
+    clip.textPath = ['arc', 'circle', 'wave'].includes(String(raw.textPath)) ? raw.textPath as typeof clip.textPath : 'none'
+    clip.pathFit = raw.pathFit === true
+    clip.pathInside = raw.pathInside === true
+    clip.pathUpright = raw.pathUpright === true
     clip.words = reviveWords(raw.words)
     clip.wordIndex = clip.words && Number.isInteger(raw.wordIndex) ? Math.max(0, raw.wordIndex as number) : -1
     if (!['phrase', 'word', 'accumulate', 'highlight', 'both'].includes(clip.subtitleMode)) clip.subtitleMode = 'phrase'

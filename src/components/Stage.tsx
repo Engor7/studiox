@@ -38,6 +38,7 @@ import { FrameOverlay, OVERLAY_SNAP_SCREEN } from './stage/FrameOverlay'
 import { nearestSnap, overlayCandidates } from '../lib/overlays'
 import { resizeCandidates } from '../lib/multiResize'
 import { MultiResizeOverlay } from './stage/MultiResizeOverlay'
+import { TextPathOverlay } from './stage/TextPathOverlay'
 
 /** Прилипание к центру холста, в долях его размера */
 const SNAP = 0.012
@@ -1003,6 +1004,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         <AnimationPathOverlay k={k} toProject={toProject} hidden={playing || free || maskOn || fxOn || lineDrawing || lineEditing || previewingAnimation} />
         <FxOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} free={free} />
         <GradientOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} />
+        <TextPathOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} hidden={playing || free || maskOn || fxOn || lineDrawing || lineEditing || previewingAnimation} />
         {viewInfo && <SceneOverlay view={viewInfo} k={k} width={stage.w} height={stage.h} toProject={toProject} pass={stagePass} />}
         {/* Выбранная маска — поверх значков слоя: её ручки внутри рамки */}
         <MaskOverlay area boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} free={free} />

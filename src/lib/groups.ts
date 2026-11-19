@@ -3,7 +3,7 @@
 import { mapVector } from './vectorMap'
 import { useEditor } from '../store/editor'
 import { vecAt } from './anim'
-import { measureText, textParams } from '../render/text'
+import { hasTextPath, measureText, textParams, textPathGeometry } from '../render/text'
 import { pickColor } from './objectColors'
 import { pathBounds } from './linePath'
 import { baseSize, clipEnd, cloneClip, newGroupClip, newNullClip, newId, projectDuration } from './project'
@@ -283,7 +283,9 @@ function contentCenter(clips: Clip[], list: Clip[], parent: string | null, t: nu
     }
     const m = worldMat4(clips, c, t, f, st().project)
     // Путь линии лежит не вокруг её центра
-    const [x0, y0, x1, y1] = c.kind === 'line' ? pathBounds(c.path) : [-sz.w / 2, -sz.h / 2, sz.w / 2, sz.h / 2]
+    const textBox = c.kind === 'text' && hasTextPath(textParams(c, t, f)) ? textPathGeometry(c, t, f).box : null
+    const [x0, y0, x1, y1] = textBox ? [textBox.x0, textBox.y0, textBox.x1, textBox.y1]
+      : c.kind === 'line' ? pathBounds(c.path) : [-sz.w / 2, -sz.h / 2, sz.w / 2, sz.h / 2]
     add(m, x0, y0)
     add(m, x1, y0)
     add(m, x1, y1)

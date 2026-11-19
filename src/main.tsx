@@ -78,9 +78,11 @@ function installDebug() {
     import('./lib/audioFx/character'),
     import('./lib/audioFx/looks'),
     import('./lib/cutSelect'),
-  ]).then(([e, m, eng, p, ed, cp, th, cu, hi, au, wf, fs, tv, ke, an, pr, df, ex, gr, pj, tr, tk, te, ea, cv, gh, pa, sp, nv, fxl, mbl, fxr, sv, fo, fm, rl, hd, lk, tc, me, lm, bz, ach, afx, asp, lo, fsel, atr, ach2, alk, cs]) => {
+    import('./render/text'),
+  ]).then(([e, m, eng, p, ed, cp, th, cu, hi, au, wf, fs, tv, ke, an, pr, df, ex, gr, pj, tr, tk, te, ea, cv, gh, pa, sp, nv, fxl, mbl, fxr, sv, fo, fm, rl, hd, lk, tc, me, lm, bz, ach, afx, asp, lo, fsel, atr, ach2, alk, cs, txt]) => {
     Object.assign(window, {
       __editor: e.useEditor,
+      __textPath: { geometry: txt.textPathGeometry },
       __masks: m.masks,
       __engine: eng,
       __playback: p.playback,

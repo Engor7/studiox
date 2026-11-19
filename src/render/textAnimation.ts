@@ -3,7 +3,7 @@ import { fontSpec } from '../lib/text'
 import { textRanks, textUnitPose, textUnitProgress, type TextAnimationState } from '../lib/textAnimation'
 import type { TextClip } from '../lib/types'
 import type { WordVisual } from '../lib/subtitleHighlight'
-import { layoutText, rasterText, strokeTextGlyphs, textCharCount, textSig, type TextParams, type TextRaster } from './text'
+import { hasTextPath, layoutText, rasterText, strokeTextGlyphs, textCharCount, textPathLayout, textSig, type TextParams, type TextRaster } from './text'
 import { drawWordBackgrounds } from './wordHighlight'
 
 let canvas: OffscreenCanvas | null = null
@@ -15,15 +15,16 @@ const layouts = new WeakMap<TextClip, { sig: string; layout: ReturnType<typeof l
 export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, state: TextAnimationState | null, width: number, height: number, origin?: { x: number; y: number }, words?: WordVisual | null, tailOrigin?: { x: number; y: number }): TextRaster | null {
   if (!l.text.trim()) return null
   const a = state?.animation, tx = a?.text
+  const path = hasTextPath(p)
   // Нейтральная поза сохраняет цельную строку, включая лигатуры.
-  if (!words && !state?.tail && a && !a.origin && !a.via?.length && a.from.opacity === 1 && a.from.x === 0 && a.from.y === 0 && a.from.scale === 1 && (a.from.scaleX ?? 1) === 1 && (a.from.scaleY ?? 1) === 1 && a.from.rotate === 0 && a.from.blur === 0) return rasterText(l, p, bucket)
+  if (!path && !words && !state?.tail && a && !a.origin && !a.via?.length && a.from.opacity === 1 && a.from.x === 0 && a.from.y === 0 && a.from.scale === 1 && (a.from.scaleX ?? 1) === 1 && (a.from.scaleY ?? 1) === 1 && a.from.rotate === 0 && a.from.blur === 0) return rasterText(l, p, bucket)
   canvas ??= new OffscreenCanvas(2, 2)
   ctx ??= canvas.getContext('2d', { willReadFrequently: true })!
   const c = ctx
   let b = bucket
   for (let attempt = 0; attempt < 8; attempt++) {
     // Первый показ может идти запасным шрифтом: после загрузки раскладку нужно измерить заново.
-    const unit = state?.tail?.animation.text?.unit === 'char' ? 'char' : words && tx?.unit !== 'char' ? 'word' : tx?.unit ?? 'word'
+    const unit = path || state?.tail?.animation.text?.unit === 'char' ? 'char' : words && tx?.unit !== 'char' ? 'word' : tx?.unit ?? 'word'
     const sig = `${textSig(l, p, b)}|${unit}|${document.fonts.check(fontSpec(l, p.px), l.text)}`
     let hit = layouts.get(l)
     if (hit?.sig !== sig) {
@@ -31,7 +32,8 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
       layouts.set(l, hit)
     }
     const layout = hit.layout
-    const wordLayout = words || state?.tail ? layoutText(c, l, p, b, 'word') : null
+    const onPath = path ? textPathLayout(layout, p, b) : null
+    const wordLayout = words || state?.tail || path && tx?.unit === 'word' ? layoutText(c, l, p, b, 'word') : null
     const countOf = (by: typeof unit) => by === 'line' ? Math.max(...layout.units.map(u => u.lineIndex)) + 1 : by === 'word' ? Math.max(...layout.units.map(u => u.wordIndex)) + 1 : layout.units.length
     const indexOf = (by: typeof unit, i: number) => by === 'line' ? layout.units[i].lineIndex : by === 'word' ? layout.units[i].wordIndex : i
     const pivot = (by: typeof unit, i: number) => {
@@ -55,7 +57,8 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
       }
       return v
     })
-    let ex = layout.ex + p.strokeW * b + 2, ey = layout.ey + p.strokeW * b + 2
+    let ex = onPath ? Math.max(Math.abs(onPath.box.x0), Math.abs(onPath.box.x1)) * b : layout.ex + p.strokeW * b + 2
+    let ey = onPath ? Math.max(Math.abs(onPath.box.y0), Math.abs(onPath.box.y1)) * b : layout.ey + p.strokeW * b + 2
     const matrices = poses.map((v, i) => {
       const u = layout.units[i], cx = u.x + u.width / 2, cy = u.y
       const angle = v.rotate * Math.PI / 180, sx = v.scale * Math.max(0.001, v.scaleX), sy = v.scale * Math.max(0.001, v.scaleY)
@@ -79,6 +82,13 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
         const x0 = ma, y0 = mb, x1 = mc, y1 = md
         ma = aa * x0 + ac * y0; mb = ab * x0 + ad * y0; mc = aa * x1 + ac * y1; md = ab * x1 + ad * y1
         v.opacity *= pose.opacity; v.blur = Math.hypot(v.blur, pose.blur)
+      }
+      if (onPath) {
+        const q = onPath.points[i], co = Math.cos(q.angle), si = Math.sin(q.angle)
+        const x = dx - cx, y = dy - cy, a0 = ma, b0 = mb, c0 = mc, d0 = md
+        dx = q.x * b + co * x - si * y; dy = q.y * b + si * x + co * y
+        ma = co * a0 - si * b0; mb = si * a0 + co * b0
+        mc = co * c0 - si * d0; md = si * c0 + co * d0
       }
       if (v.opacity > 0) for (const x of [u.left, u.right]) for (const y of [u.top, u.bottom]) {
         ex = Math.max(ex, Math.abs(dx + ma * (x - cx) + mc * (y - cy)) + v.blur * b * 3)
@@ -134,9 +144,12 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
       c.save()
       c.setTransform(1, 0, 0, 1, halfW, halfH)
       if (tx?.clip || state?.tail?.animation.text?.clip) {
+        const q = onPath?.points[i]
+        if (q) { c.translate(q.x * b, q.y * b); c.rotate(q.angle) }
         c.beginPath()
-        c.rect(-halfW, u.lineTop, halfW * 2, u.lineBottom - u.lineTop)
+        c.rect(-halfW, u.lineTop - (q ? u.y : 0), halfW * 2, u.lineBottom - u.lineTop)
         c.clip()
+        c.setTransform(1, 0, 0, 1, halfW, halfH)
       }
       c.transform(m.ma, m.mb, m.mc, m.md, m.dx, m.dy)
       c.globalAlpha = v.opacity
@@ -161,7 +174,7 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
         extra.restore()
       }
     })
-    return { canvas, ...(words ? { wordMask: mask! } : {}), halfW: halfW / b, halfH: halfH / b, boxW: layout.boxW, boxH: layout.boxH }
+    return { canvas, ...(words ? { wordMask: mask! } : {}), ...(onPath ? { box: onPath.box } : {}), halfW: halfW / b, halfH: halfH / b, boxW: onPath ? onPath.box.x1 - onPath.box.x0 : layout.boxW, boxH: onPath ? onPath.box.y1 - onPath.box.y0 : layout.boxH }
   }
   return null
 }

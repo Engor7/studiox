@@ -5,8 +5,11 @@ import { colorToCss } from '../lib/props'
 import { fontSpec } from '../lib/text'
 import type { TextClip } from '../lib/types'
 import { strokeDash } from './shape'
+import { phaseAt } from '../lib/fxClock'
+import { createTextPath, type TextPathSpec } from '../lib/textPath'
 
 export interface TextParams {
+  path?: TextPathSpec
   px: number
   spacing: number
   strokeW: number
@@ -23,6 +26,13 @@ export interface GlyphStroke { length: number; weight: number }
 
 export function textParams(l: TextClip, t: number, fps: number): TextParams {
   return {
+    ...(l.textPath && l.textPath !== 'none' ? { path: {
+      kind: l.textPath, fit: l.pathFit, inside: l.pathInside, upright: l.pathUpright,
+      bend: numAt(l, 'tpBend', t, fps, 120), radius: numAt(l, 'tpRadius', t, fps, 180),
+      start: numAt(l, 'tpStart', t, fps), height: numAt(l, 'tpHeight', t, fps, 40),
+      wavelength: numAt(l, 'tpWavelength', t, fps, 400), length: numAt(l, 'tpLength', t, fps, 800),
+      shift: numAt(l, 'tpShift', t, fps), phase: phaseAt(l, 'tpSpeed', t, fps, 0, -20, 20) % 1,
+    } } : {}),
     px: Math.max(1, numAt(l, 'fontSize', t, fps, 220)),
     spacing: numAt(l, 'letterSpacing', t, fps),
     strokeW: Math.max(0, numAt(l, 'strokeWidth', t, fps)),
@@ -34,9 +44,10 @@ export function textParams(l: TextClip, t: number, fps: number): TextParams {
 
 /** Отпечаток растра: совпал — перерисовывать незачем. */
 export const textSig = (l: TextClip, p: TextParams, bucket: number) =>
-  `${l.text}|${l.uppercase}|${l.align}|${fontSpec(l, 1)}|${p.px}|${p.spacing}|${p.strokeW}|${p.lineK}|${p.fill}|${p.stroke}|${bucket}${p.coverage ? `|coverage|${JSON.stringify(p.dash)}` : ''}`
+  `${l.text}|${l.uppercase}|${l.align}|${fontSpec(l, 1)}|${p.px}|${p.spacing}|${p.strokeW}|${p.lineK}|${p.fill}|${p.stroke}|${bucket}${p.path ? `|path|${JSON.stringify(p.path)}` : ''}${p.coverage ? `|coverage|${JSON.stringify(p.dash)}` : ''}`
 
 export interface TextRaster {
+  box?: { x0: number; y0: number; x1: number; y1: number }
   canvas: OffscreenCanvas
   /** R — заливка текущего слова, G — подложка; отдельно от обычного покрытия текста. */
   wordMask?: OffscreenCanvas
@@ -200,6 +211,7 @@ export function scaleBucket(s: number) {
 }
 
 export interface TextUnit {
+  ink?: [number, number][]
   text: string
   x: number
   y: number
@@ -215,6 +227,38 @@ export interface TextUnit {
 }
 
 const graphemes = new Intl.Segmenter('ru', { granularity: 'grapheme' })
+
+const inkHulls = new Map<string, [number, number][]>()
+/** Пустые углы прямоугольника буквы при наклоне давали до 16 px лишней рамки. */
+function glyphInk(ctx: OffscreenCanvasRenderingContext2D, text: string, stroke: number) {
+  const key = `${ctx.font}|${ctx.letterSpacing}|${stroke}|${text}`
+  const hit = inkHulls.get(key)
+  if (hit) return hit
+  const m = ctx.measureText(text), ox = Math.ceil(m.actualBoundingBoxLeft + stroke + 2), oy = Math.ceil(m.actualBoundingBoxAscent + stroke + 2)
+  const cv = new OffscreenCanvas(Math.max(1, Math.ceil(ox + m.actualBoundingBoxRight + stroke + 2)), Math.max(1, Math.ceil(oy + m.actualBoundingBoxDescent + stroke + 2)))
+  const c = cv.getContext('2d', { willReadFrequently: true })!
+  c.font = ctx.font; c.letterSpacing = ctx.letterSpacing; c.textBaseline = 'middle'; c.textAlign = 'left'
+  c.fillStyle = '#fff'; c.strokeStyle = '#fff'; c.lineWidth = stroke * 2; c.lineJoin = 'round'
+  if (stroke > 0) c.strokeText(text, ox, oy)
+  c.fillText(text, ox, oy)
+  const data = c.getImageData(0, 0, cv.width, cv.height).data, points: [number, number][] = []
+  for (let y = 0; y < cv.height; y++) {
+    let first = -1, last = -1
+    for (let x = 0; x < cv.width; x++) if (data[(y * cv.width + x) * 4 + 3]) { if (first < 0) first = x; last = x }
+    if (first >= 0) for (const x of [first, last + 1]) for (const py of [y, y + 1]) points.push([x - ox, py - oy])
+  }
+  points.sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  const cross = (a: number[], b: number[], c: number[]) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+  const side = (pts: [number, number][]) => {
+    const out: [number, number][] = []
+    for (const p of pts) { while (out.length > 1 && cross(out.at(-2)!, out.at(-1)!, p) <= 0) out.pop(); out.push(p) }
+    return out.slice(0, -1)
+  }
+  const hull = [...side(points), ...side([...points].reverse())]
+  if (inkHulls.size >= 256) inkHulls.delete(inkHulls.keys().next().value!)
+  inkHulls.set(key, hull)
+  return hull
+}
 
 const glyphMetrics = new Map<string, GlyphStroke[]>()
 export function glyphStrokes(l: TextClip, p: TextParams) {
@@ -298,11 +342,43 @@ export function layoutText(ctx: OffscreenCanvasRenderingContext2D, l: TextClip, 
       const m = ctx.measureText(part.text)
       const ux = x + ctx.measureText(s.slice(0, part.end)).width - m.width
       units.push({ text: part.text, x: ux, y, width: m.width,
+        ...(p.path && unit === 'char' ? { ink: glyphInk(ctx, part.text, stroke) } : {}),
         left: ux - m.actualBoundingBoxLeft - stroke - 2, right: ux + m.actualBoundingBoxRight + stroke + 2,
         top: y - m.actualBoundingBoxAscent - stroke - 2, bottom: y + m.actualBoundingBoxDescent + stroke + 2,
         lineTop, lineBottom, wordIndex: wordIndex + Math.max(0, wordParts.findIndex(w => part.end <= w.index + w[0].length)), lineIndex: i })
     }
     wordIndex += wordParts.length
   })
-  return { units, ex, ey, boxW: (bw + stroke * 2) / b, boxH: (bh + stroke * 2) / b }
+  return { units, ex, ey, boxW: (bw + stroke * 2) / b, boxH: (bh + stroke * 2) / b, width: bw / b, lineWidths: metrics.map(m => m.width / b) }
+}
+
+export const hasTextPath = (p: TextParams) => !!p.path && !(p.path.kind === 'arc' && p.path.bend === 0 && p.path.shift === 0 && !p.path.fit)
+
+/** Положения полных букв не зависят от появления: выделение не прыгает во время печати. */
+export function textPathLayout(layout: ReturnType<typeof layoutText>, p: TextParams, b: number) {
+  const maps = layout.lineWidths.map(w => createTextPath(p.path!, p.path!.kind === 'circle' ? w : layout.width))
+  const points = layout.units.map(u => {
+    const s = (u.x + u.width / 2) / b, n = u.y / b
+    const q = maps[u.lineIndex].point(s, n)
+    return { ...q, s, n, text: u.text, lineIndex: u.lineIndex }
+  })
+  const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
+  layout.units.forEach((u, i) => {
+    const q = points[i], co = Math.cos(q.angle), si = Math.sin(q.angle)
+    const ink = u.ink?.length ? u.ink : [[u.left - u.x, u.top - u.y], [u.right - u.x, u.top - u.y], [u.left - u.x, u.bottom - u.y], [u.right - u.x, u.bottom - u.y]]
+    for (const [x, y] of ink) {
+      const dx = (x - u.width / 2) / b, dy = y / b
+      const px = q.x + co * dx - si * dy, py = q.y + si * dx + co * dy
+      box.x0 = Math.min(box.x0, px - 1 / b); box.x1 = Math.max(box.x1, px + 1 / b)
+      box.y0 = Math.min(box.y0, py - 1 / b); box.y1 = Math.max(box.y1, py + 1 / b)
+    }
+  })
+  return { points, box }
+}
+
+export function textPathGeometry(l: TextClip, t: number, fps: number) {
+  const p = textParams(l, t, fps)
+  const c = new OffscreenCanvas(2, 2).getContext('2d')!
+  const layout = layoutText(c, l, p, 1, 'char')
+  return { ...textPathLayout(layout, { ...p, path: p.path ?? { kind: 'none', bend: 0, radius: 180, start: 0, height: 0, wavelength: 400, phase: 0, shift: 0, length: layout.width, fit: false, inside: false, upright: false } }, 1), width: layout.width, lineWidths: layout.lineWidths, params: p }
 }

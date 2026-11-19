@@ -39,7 +39,7 @@ import { BLEND_GLSL } from './blendGlsl'
 import { missingBitmap } from './missing'
 import { blurPlan } from './motionBlur'
 import { SpaceRenderer, type FrameView, type SpaceItem } from './Space'
-import { rasterText, measureText, scaleBucket, textParams, textSig, glyphStrokes, nestedTextStroke } from './text'
+import { hasTextPath, rasterText, measureText, scaleBucket, textParams, textSig, glyphStrokes, nestedTextStroke } from './text'
 import { rasterShape } from './shape'
 import { painted, strokeTrim, trimmed } from '../lib/paint'
 import { trackIndex } from '../lib/tracks'
@@ -323,6 +323,7 @@ interface ImageRes extends RawTex {
 }
 
 interface TextRes extends RawTex {
+  box?: LayerDraw['box']
   sig: string
   halfW: number
   halfH: number
@@ -880,7 +881,7 @@ export class FrameRenderer {
     const sig = textSig(c, p, bucket) + moving
     let t = this.texts.get(c.id)
     if (!t || t.sig !== sig) {
-      const res = nestedTextStroke(params => animation || words ? rasterAnimatedText(c, params, bucket, animation, sc.project.width, sc.project.height, origin, words, tailOrigin) : rasterText(c, params, bucket), p)
+      const res = nestedTextStroke(params => animation || words || hasTextPath(params) ? rasterAnimatedText(c, params, bucket, animation, sc.project.width, sc.project.height, origin, words, tailOrigin) : rasterText(c, params, bucket), p)
       if (!res) {
         const m = measureText(c, p)
         const box = { x0: -m.w / 2, y0: -m.h / 2, x1: m.w / 2, y1: m.h / 2 }
@@ -902,6 +903,7 @@ export class FrameRenderer {
       t.halfH = res.halfH
       t.boxW = res.boxW
       t.boxH = res.boxH
+      t.box = res.box
       this.texts.set(c.id, t)
       this.stats.textRasters++
     }
@@ -911,7 +913,7 @@ export class FrameRenderer {
     if (solid !== p && (solid.fill !== p.fill || solid.stroke !== p.stroke)) {
       const coverSig = textSig(c, solid, bucket) + moving
       if (t.cover?.sig !== coverSig) {
-        const res = nestedTextStroke(params => animation ? rasterAnimatedText(c, params, bucket, animation, sc.project.width, sc.project.height, origin, undefined, tailOrigin) : rasterText(c, params, bucket), solid)
+        const res = nestedTextStroke(params => animation || hasTextPath(params) ? rasterAnimatedText(c, params, bucket, animation, sc.project.width, sc.project.height, origin, undefined, tailOrigin) : rasterText(c, params, bucket), solid)
         if (res) {
           t.cover ??= { ...this.newRaw(), sig: '' }
           this.upload(t.cover, res.canvas, res.canvas.width, res.canvas.height, true)
@@ -931,7 +933,7 @@ export class FrameRenderer {
       x1: t.halfW,
       y1: t.halfH,
       opaque: false,
-      box: { x0: -t.boxW / 2, y0: -t.boxH / 2, x1: t.boxW / 2, y1: t.boxH / 2 },
+      box: t.box ?? { x0: -t.boxW / 2, y0: -t.boxH / 2, x1: t.boxW / 2, y1: t.boxH / 2 },
       key: t.sig,
     }
   }
@@ -1093,7 +1095,7 @@ export class FrameRenderer {
       this.shapes.set(c.id, s)
     }
     return { tex: s.rt.texture, cover: s.cover?.texture, x0: -r.halfW, y0: -r.halfH, x1: r.halfW, y1: r.halfH, opaque: false,
-      box: { x0: -box[0] / 2, y0: -box[1] / 2, x1: box[0] / 2, y1: box[1] / 2 }, key: sig }
+      box: 'box' in r && r.box ? r.box : { x0: -box[0] / 2, y0: -box[1] / 2, x1: box[0] / 2, y1: box[1] / 2 }, key: sig }
   }
 
   /** Прежний SDF прямоугольника сохранён без изменения. */
@@ -1477,7 +1479,7 @@ export class FrameRenderer {
         else if (n.clip.kind === 'line') draws.set(n, this.prepareLine(n, n.clip, sc, kx, ky))
         else if (n.clip.kind === 'text' && draws.get(n)?.tex && (this.texts.get(n.clip.id)?.wordMask || painted(n.clip) || trimmed(strokeTrim(n.clip, sc.time, fps)))) {
           const t = this.texts.get(n.clip.id)!
-          draws.set(n, this.shadePaint(n.clip, sc, t, [t.boxW, t.boxH]))
+          draws.set(n, this.shadePaint(n.clip, sc, t, [t.boxW, t.boxH, t.box ? (t.box.x0 + t.box.x1) / 2 : 0, t.box ? (t.box.y0 + t.box.y1) / 2 : 0]))
         }
         else if (n.clip.kind === 'mask') {
           // Слой «Маска» — белый прямоугольник размером с кадр, его ограничивают маски: как solid с маской в AE

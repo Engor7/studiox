@@ -45,6 +45,7 @@ import {
 import { selectedClip, useEditor } from '../store/editor'
 import { FONTS, fontDef } from '../lib/text'
 import { HighlightFields, SubtitleSettings } from './subs/SubtitleSettings'
+import { TextPathFields } from './text/TextPathFields'
 import { changeSubtitleDisplay } from '../lib/subtitleEditor'
 import { SUB_MODES } from '../lib/subtitles'
 import { baseSize, canCut, clipEnd, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
@@ -745,6 +746,7 @@ function TextFields({ l }: { l: TextClip }) {
       </div>
       {l.fillPaint.mode === 'solid' && <QuickColors clip={l} />}
       <PropList clip={l} section="Текст" />
+      <TextPathFields clip={l} />
       <PaintFields clip={l} />
     </>
   )
