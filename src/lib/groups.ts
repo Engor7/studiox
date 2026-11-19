@@ -6,6 +6,7 @@ import { vecAt } from './anim'
 import { hasTextPath, measureText, textParams, textPathGeometry } from '../render/text'
 import { pickColor } from './objectColors'
 import { pathBounds } from './linePath'
+import { linePathAt } from './contour'
 import { baseSize, clipEnd, cloneClip, newGroupClip, newNullClip, newId, projectDuration } from './project'
 import { IDENT4, applyDir, applyMat4, canLink, canTransform, eulerOf, evalTransform, invMat4, localMat4, mulMat4, parentMat4, rotation3, sanitizeLinks, transformAncestors, transformParent, worldMat4, type Mat4 } from './transform'
 import { normalize, rehome, siblingRows, trackIds, trackIndex } from './tracks'
@@ -123,6 +124,7 @@ export function cloneTree(all: Clip[], root: Clip, opts: { start?: number; track
       track,
       parent: isRoot ? (opts.parent === undefined ? root.parent : opts.parent) : (ids.get(c.parent!) ?? null),
       link: c.link ? ids.get(c.link) ?? c.link : null,
+      ...(c.kind === 'text' ? { pathLine: c.pathLine ? ids.get(c.pathLine) ?? c.pathLine : null } : {}),
       color,
       name: isRoot && opts.name ? opts.name : c.name,
     } as Partial<Clip>)
@@ -189,7 +191,10 @@ export function setLink(ids: string[], target: string | null, t = frameStart(st(
 
 /** После снятия привязки снова действует папка: это может замкнуть другую, прежде допустимую связь. */
 export function detachRemoved(clips: Clip[], removed: Set<string>, t: number): Clip[] {
-  const next = sanitizeLinks(clips.filter((c) => !removed.has(c.id)).map((c) => c.link && removed.has(c.link) ? { ...c, link: null } : c))
+  const next = sanitizeLinks(clips.filter((c) => !removed.has(c.id)).map((c) => {
+    const next = c.link && removed.has(c.link) ? { ...c, link: null } : c
+    return next.kind === 'text' && next.pathLine && removed.has(next.pathLine) ? { ...next, pathLine: null, textPath: 'none' as const } : next
+  }))
   const old = trackIndex(clips).byId
   const solved = new Map<string, { clip: Clip; world: Mat4 }>()
   const resolve = (c: Clip): { clip: Clip; world: Mat4 } => {
@@ -245,7 +250,7 @@ function layerSize(c: Clip, t: number): { w: number; h: number } | null {
     return { w: v[0], h: v[1] }
   }
   if (c.kind === 'line') {
-    const [x0, y0, x1, y1] = pathBounds(c.path)
+    const [x0, y0, x1, y1] = pathBounds(linePathAt(c, t, f))
     return { w: x1 - x0, h: y1 - y0 }
   }
   return null
@@ -283,9 +288,9 @@ function contentCenter(clips: Clip[], list: Clip[], parent: string | null, t: nu
     }
     const m = worldMat4(clips, c, t, f, st().project)
     // Путь линии лежит не вокруг её центра
-    const textBox = c.kind === 'text' && hasTextPath(textParams(c, t, f)) ? textPathGeometry(c, t, f).box : null
+    const textBox = c.kind === 'text' && hasTextPath(textParams(c, t, f, clips, st().project)) ? textPathGeometry(c, t, f, clips, st().project).box : null
     const [x0, y0, x1, y1] = textBox ? [textBox.x0, textBox.y0, textBox.x1, textBox.y1]
-      : c.kind === 'line' ? pathBounds(c.path) : [-sz.w / 2, -sz.h / 2, sz.w / 2, sz.h / 2]
+      : c.kind === 'line' ? pathBounds(linePathAt(c, t, f)) : [-sz.w / 2, -sz.h / 2, sz.w / 2, sz.h / 2]
     add(m, x0, y0)
     add(m, x1, y0)
     add(m, x1, y1)

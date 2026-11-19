@@ -26,7 +26,7 @@ export function TextPathOverlay({ boxes, k, view, toProject, hidden }: { boxes: 
   const end = () => { const d = drag.current; drag.current = null; d?.release() }
   useEffect(() => end, [clip?.id, hidden])
   const [start, finish] = windowOf.split(':').map(Number)
-  if (hidden || locked || clip?.kind !== 'text' || !clip.textPath || clip.textPath === 'none' || !view || time < start || time >= finish) return null
+  if (hidden || locked || clip?.kind !== 'text' || !clip.textPath || ['none', 'own', 'layer'].includes(clip.textPath) || !view || time < start || time >= finish) return null
   const frame = frameOf(clip, boxes, project)
   if (!frame) return null
   const geometry = textPathGeometry(clip, renderTime(time, project.fps), project.fps)

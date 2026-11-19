@@ -20,7 +20,9 @@ export interface LayerTransform {
 
 export function evalTransform(c: Clip, t: number, fps: number, size: { width: number; height: number }, parent: Mat4 = IDENT4): LayerTransform {
   const r = vecAt(c, 'rotation', t, fps)
-  const position = vecAt(c, 'position', t, fps)
+  // У текста по слою положение задаёт линия. Фиксированная плоскость также убирает
+  // повторную растеризацию с другой субпиксельной фазой при правке позиции текста.
+  const position: Vec3 = c.kind === 'text' && c.textPath === 'layer' ? [size.width / 2, size.height / 2, 0] : vecAt(c, 'position', t, fps)
   const a = transformAnimation(c, t, fps, size, parent, position)
   const scale = c.props.scale ? vecAt(c, 'scale', t, fps) : [1, 1, 1] as Vec3
   return {

@@ -1,5 +1,8 @@
 /// Геометрия строки в единицах слоя. Буквы, ручки и проверка пользуются одной линией.
-export type TextPathKind = 'none' | 'arc' | 'circle' | 'wave'
+import { lineShape } from './linePath'
+import type { BezierPath } from './bezier'
+
+export type TextPathKind = 'none' | 'arc' | 'circle' | 'wave' | 'own' | 'layer'
 export interface TextPathSpec {
   kind: TextPathKind
   bend: number
@@ -13,12 +16,16 @@ export interface TextPathSpec {
   fit: boolean
   inside: boolean
   upright: boolean
+  curve?: BezierPath
+  align?: 'left' | 'center' | 'right'
+  ends?: 'hide' | 'extend'
 }
 export interface PathPoint { x: number; y: number; angle: number }
 const TAU = Math.PI * 2
 const sinc = (x: number) => Math.abs(x) < 1e-4 ? 1 - x * x / 6 : Math.sin(x) / x
 
 export function createTextPath(p: TextPathSpec, width: number) {
+  if (p.curve) return createCurvePath(p, width)
   const span = Math.max(1, p.kind === 'arc' && p.fit ? p.length : width)
   const theta = p.bend * Math.PI / 180
   const radius = Math.max(1, p.radius)
@@ -71,4 +78,34 @@ export function createTextPath(p: TextPathSpec, width: number) {
     return { x: s, y: n, angle: 0 }
   }
   return { point, span, radius, factor, waveY, waveSlope }
+}
+
+/** Таблица длин общая с линией; мелкий шаг нужен для букв на крутых изгибах. */
+function createCurvePath(p: TextPathSpec, width: number) {
+  const shape = lineShape(p.curve!, { width: 0, widthStart: 1, widthEnd: 1, amp: 0, waveLength: 1, phase: 0, ease: 0 }, 0.5)
+  const n = shape.n, pts = shape.pts
+  // У вертикальных букв волны расстояние задано по X. При превращении в свою
+  // кривую сохраняем ту же раскладку; на немонотонном пути остаётся длина дуги.
+  const horizontal = p.upright && !shape.closed && Array.from({ length: Math.max(0, n - 1) }, (_, i) => pts[(i + 1) * 4] >= pts[i * 4]).every(Boolean)
+  const L = horizontal && n ? pts[(n - 1) * 4] - pts[0] : shape.length
+  const along = (i: number) => horizontal ? (pts[i * 4] - pts[0]) / (L || 1) : pts[i * 4 + 3]
+  const factor = p.fit ? L / Math.max(1, width) : 1
+  const anchor = p.align === 'left' ? width * factor / 2 : p.align === 'right' ? L - width * factor / 2 : L / 2
+  const point = (s: number, normal = 0) => {
+    const distance = s * factor + anchor + p.shift
+    let d = distance
+    if (shape.closed && L) d = ((d % L) + L) % L
+    const u = Math.max(0, Math.min(1, d / (L || 1)))
+    let lo = 0, hi = n - 1
+    while (hi - lo > 1) { const m = (hi + lo) >> 1; if (along(m) <= u) lo = m; else hi = m }
+    if (n < 2) return { x: 0, y: 0, angle: 0, distance, opacity: 0 }
+    const a = lo * 4, b = hi * 4
+    const k = (u - along(lo)) / Math.max(1e-12, along(hi) - along(lo))
+    const angle = Math.atan2(pts[b + 1] - pts[a + 1], pts[b] - pts[a])
+    const extra = d < 0 ? d : d > L ? d - L : 0
+    return { x: pts[a] + (pts[b] - pts[a]) * k + (horizontal ? extra : Math.cos(angle) * extra) - (p.upright ? 0 : Math.sin(angle) * normal),
+      y: pts[a + 1] + (pts[b + 1] - pts[a + 1]) * k + (horizontal ? Math.tan(angle) * extra : Math.sin(angle) * extra) + (p.upright ? normal : Math.cos(angle) * normal),
+      angle: p.upright ? 0 : angle, distance, opacity: shape.closed || p.ends === 'extend' || d >= 0 && d <= L ? 1 : 0 }
+  }
+  return { point, span: L, radius: p.radius, factor, waveY: (_x: number) => 0, waveSlope: (_x: number) => 0 }
 }

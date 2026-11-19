@@ -39,6 +39,7 @@ import { nearestSnap, overlayCandidates } from '../lib/overlays'
 import { resizeCandidates } from '../lib/multiResize'
 import { MultiResizeOverlay } from './stage/MultiResizeOverlay'
 import { TextPathOverlay } from './stage/TextPathOverlay'
+import { TextCurveOverlay } from './stage/TextCurveOverlay'
 
 /** Прилипание к центру холста, в долях его размера */
 const SNAP = 0.012
@@ -160,7 +161,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   const fxOn = useEditor((s) => !!s.fxEdit && s.selection[s.selection.length - 1] === s.fxEdit.clipId)
   /** Рисуется новая линия: рамки и инструмент не мешают перу. Правятся точки линии: уголки прячутся, как у маски */
   const lineDrawing = useEditor((s) => !!s.lineTool)
-  const lineEditing = useEditor((s) => !!s.lineEdit && s.selection[s.selection.length - 1] === s.lineEdit)
+  const lineEditing = useEditor((s) => !!s.lineEdit && s.selection[s.selection.length - 1] === s.lineEdit || !!s.textCurveTool && s.selection.includes(s.textCurveTool.clipId))
   const mainId = useEditor((s) => s.selection[s.selection.length - 1])
   // Слой «Маска» выбрали — сразу правится его маска: размер окна меняется ручками маски, а не масштабом слоя
   useEffect(() => {
@@ -1014,6 +1015,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         {free && gizmo}
         {/* Перо и правка точек линии — поверх всего: клик по холсту ставит точку, а не выбирает слой */}
         <LineOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} />
+        <TextCurveOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} hidden={playing || free || previewingAnimation} />
         </div>
         {band && (
           <div

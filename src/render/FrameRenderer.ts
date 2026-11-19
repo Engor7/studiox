@@ -34,6 +34,7 @@ import { revealHides } from './effects/reveal'
 import type { FxAnchor, FxRegion, FxValues } from './effects/types'
 import { VIGNETTE_SHAPE, vignetteSource } from './effects/vignette'
 import { activeEffects, evalFrame, type FrameNode } from './frame'
+import { linePathAt } from '../lib/contour'
 import { FxRunner, overscanOf, type FxStep, type MaskSpace } from './FxRunner'
 import { BLEND_GLSL } from './blendGlsl'
 import { missingBitmap } from './missing'
@@ -858,7 +859,7 @@ export class FrameRenderer {
 
   private prepareText(n: FrameNode, c: TextClip, sc: Scene, kx: number, ky: number): LayerDraw | null {
     const fps = sc.project.fps || 30
-    const p = textParams(c, sc.time, fps)
+    const p = textParams(c, sc.time, fps, sc.clips, sc.project)
     const words = wordVisualAt(c, sc.time, fps)
     const trim = strokeTrim(c, sc.time, fps)
     if (words || painted(c) || trimmed(trim)) {
@@ -1179,11 +1180,12 @@ export class FrameRenderer {
     // Шаг — два пикселя растра; растр не больше предела эффектов
     const limit = Math.min(8192, this.three.capabilities.maxTextureSize) - 8
     let b = scaleBucket(Math.max(...this.axisScale(n, kx, ky)))
+    const path = linePathAt(c, t, fps)
     const shapeOf = (b: number) => {
-      const sig = `${JSON.stringify(c.path)}|${JSON.stringify(params)}|${b}`
+      const sig = `${JSON.stringify(path)}|${JSON.stringify(params)}|${b}`
       if (r?.shapeSig === sig) return r.shape
       this.stats.lineShapes++
-      const shape = lineShape(c.path, params, 2 / b)
+      const shape = lineShape(path, params, 2 / b)
       if (r) Object.assign(r, { shapeSig: sig, shape, hit: lineHitPoints(shape) })
       else this.lines.set(c.id, r = { shapeSig: sig, shape, hit: lineHitPoints(shape), coverageSig: '', coverSig: '', sig: '' })
       return shape

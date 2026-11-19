@@ -153,6 +153,7 @@ interface EditorState {
   lineTool: { kind: 'pen' | 'free'; clipId: string | null } | null
   /** Линия, точки которой правятся на холсте: только интерфейс. Действует, пока она главная в выделении */
   lineEdit: string | null
+  textCurveTool: { clipId: string; mode: 'edit' | 'pen' | 'pick' } | null
   /** Вид на холсте: только редактор, в историю и экспорт не попадает */
   space: SpaceView
   /** Доля разрешения рендера только на холсте */
@@ -297,6 +298,7 @@ export const useEditor = create<EditorState>()(
       showMatteOutline: false,
       lineTool: null,
       lineEdit: null,
+      textCurveTool: null,
       space: { mode: 'frame', orbit: { target: [540, 960, 0], dist: 2667, yaw: 0, pitch: 0, zoom: 2667 } },
       previewQuality: 1,
       gizmoSpace: 'local',

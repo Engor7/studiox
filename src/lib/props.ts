@@ -108,6 +108,7 @@ export const WORD_DEFS: PropDef[] = [
 ].map(d => ({ ...d, section: 'Текст', rare: true }) as PropDef)
 
 const TEXT: PropDef[] = [
+  { path: 'tpPath', label: 'Контур текста', section: 'Текст', type: 'path', def: [], rare: true },
   ...([
     { path: 'tpBend', label: 'Изгиб', type: 'angle', min: -360, max: 360, step: 0.5, digits: 1, def: 120 },
     { path: 'tpRadius', label: 'Радиус', type: 'number', min: 1, max: 20000, step: 1, digits: 1, def: 180 },
@@ -144,6 +145,7 @@ const SHAPE: PropDef[] = [
  * Сужение, сдвиг и волна редкие: на таймлайне строка появляется только с ключами, в инспекторе у них свои места.
  */
 const LINE: PropDef[] = [
+  { path: 'linePath', label: 'Контур линии', section: 'Линия', type: 'path', def: [], rare: true },
   { path: 'strokeWidth', label: 'Толщина', section: 'Линия', type: 'number', min: 0, max: 2000, step: 0.5, digits: 1, def: 16 },
   { path: 'widthStart', label: 'Толщина в начале', section: 'Линия', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1, rare: true },
   { path: 'widthEnd', label: 'Толщина в конце', section: 'Линия', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1, rare: true },
@@ -357,6 +359,7 @@ export function defVisible(d: PropDef, c: Clip) {
   if (d.path.startsWith('tp')) {
     if (c.kind !== 'text' || !c.textPath || c.textPath === 'none') return false
     if (d.path === 'tpShift') return true
+    if (d.path === 'tpPath') return c.textPath === 'own'
     if (d.path === 'tpBend' || d.path === 'tpLength') return c.textPath === 'arc' && (d.path !== 'tpLength' || c.pathFit)
     if (d.path === 'tpRadius' || d.path === 'tpStart') return c.textPath === 'circle'
     return c.textPath === 'wave'

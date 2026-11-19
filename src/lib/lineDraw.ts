@@ -5,7 +5,7 @@ import { mapVector } from './vectorMap'
 import { notify, useEditor } from '../store/editor'
 import { fromFlat, insertPoint, STRIDE, toFlat, type BezierPath, type P2 } from './bezier'
 import { deleteClips } from './cuts'
-import { holdHistory } from './history'
+import { batchHistory, holdHistory } from './history'
 import { centered, fitFreehand, lineForm, type LineFormId } from './lineShapes'
 import { patchSelectedClips } from './selectionActions'
 import { newLineClip } from './project'
@@ -13,6 +13,8 @@ import { playback } from './playback'
 import { frameStart } from './timecode'
 import type { LayerFrame } from './layerOverlay'
 import type { LineClip, PathValue, Vec3 } from './types'
+import { linePathAt, mapContour } from './contour'
+import { writeProp } from './keys'
 
 const st = () => useEditor.getState()
 const lineOf = (id: string | null | undefined) => {
@@ -119,7 +121,7 @@ export function setLineSmooth(clipId: string, amount: number) {
   patchSelectedClips(clipId, (c) => {
     if (c.kind !== 'line' || !c.stroke) return null
     const path = fitFreehand(pairs(c.stroke.pts), amount, c.stroke.unit)
-    return path.points.length < 2 ? null : { path, stroke: { ...c.stroke, smooth: amount } } as Partial<LineClip>
+    return path.points.length < 2 ? null : { path, props: { ...c.props, linePath: { v: [], keys: [] } }, stroke: { ...c.stroke, smooth: amount } } as Partial<LineClip>
   })
 }
 
@@ -128,22 +130,30 @@ export function setLineSmooth(clipId: string, amount: number) {
 /** Правка точек: исходный штрих к правленой линии больше не подходит — плавность у неё пропадает. */
 export function setLinePath(id: string, v: PathValue, closed?: boolean) {
   const c = lineOf(id)
-  if (c) st().updateClip(id, { path: fromFlat(v, closed ?? c.path.closed), stroke: null } as Partial<LineClip>)
+  if (!c) return
+  if (st().lineTool?.clipId === id) return st().updateClip(id, { path: fromFlat(v, closed ?? c.path.closed), stroke: null } as Partial<LineClip>)
+  batchHistory(() => {
+    writeProp(id, 'linePath', v)
+    st().updateClip(id, { path: fromFlat(v, closed ?? c.path.closed), stroke: null } as Partial<LineClip>)
+  })
 }
 
 export function insertLinePoint(id: string, s: number, u: number) {
   const c = lineOf(id)
-  if (c) setLinePath(id, insertPoint(toFlat(c.path), s, u))
+  if (!c) return
+  if (st().lineTool?.clipId === id) return setLinePath(id, insertPoint(toFlat(c.path), s, u))
+  st().updateClip(id, mapContour(c, 'linePath', v => insertPoint(v, s, u)))
 }
 
 /** Убрать точки. Осталось меньше min — убрать линию, как пустой контур в редакторах графики; пока рисуешь пером, хватает одной. */
 export function removeLinePoints(id: string, indices: number[], min = 2) {
   const c = lineOf(id)
   if (!c) return
-  const flat = toFlat(c.path), keep = c.path.points.map((_, i) => i).filter((i) => !indices.includes(i))
+  const path = linePathAt(c, st().time, st().project.fps), keep = path.points.map((_, i) => i).filter((i) => !indices.includes(i))
   if (keep.length < min) {
     useEditor.setState({ lineEdit: null })
     return deleteClips([id], false)
   }
-  setLinePath(id, keep.flatMap((i) => flat.slice(i * STRIDE, i * STRIDE + STRIDE)), c.path.closed && keep.length > 2)
+  if (st().lineTool?.clipId === id) return setLinePath(id, keep.flatMap(i => toFlat(path).slice(i * STRIDE, i * STRIDE + STRIDE)), path.closed && keep.length > 2)
+  st().updateClip(id, mapContour(c, 'linePath', flat => keep.flatMap(i => flat.slice(i * STRIDE, i * STRIDE + STRIDE))))
 }

@@ -243,7 +243,10 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     } : null
   }
   if (clip.kind === 'text') {
-    clip.textPath = ['arc', 'circle', 'wave'].includes(String(raw.textPath)) ? raw.textPath as typeof clip.textPath : 'none'
+    clip.textPath = ['arc', 'circle', 'wave', 'own', 'layer'].includes(String(raw.textPath)) ? raw.textPath as typeof clip.textPath : 'none'
+    clip.pathLine = typeof raw.pathLine === 'string' ? raw.pathLine : null
+    clip.pathClosed = raw.pathClosed === true
+    clip.pathEnds = raw.pathEnds === 'extend' ? 'extend' : 'hide'
     clip.pathFit = raw.pathFit === true
     clip.pathInside = raw.pathInside === true
     clip.pathUpright = raw.pathUpright === true
@@ -416,6 +419,7 @@ export function fromDoc(input: Record<string, unknown>, cur: DocUi): Doc {
   // Слой без своей группы выходит на верхний уровень, а не пропадает
   for (const c of clips) if (c.parent && !ids.has(c.parent)) c.parent = null
   clips = sanitizeMattes(sanitizeLinks(clips))
+  clips = clips.map(c => c.kind === 'text' && c.pathLine && !clips.some(line => line.id === c.pathLine && line.kind === 'line') ? { ...c, pathLine: null, textPath: 'none' } : c)
   const subjects = (Array.isArray(raw.subjects) ? raw.subjects : []).flatMap((s) => reviveSubject(s) ?? []).filter((s) => ids.has(s.clipId))
   for (const c of clips) {
     // Окно выреза закрылось вместе со страницей: пустой неприменённый вырез не храним

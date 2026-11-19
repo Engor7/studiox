@@ -3,7 +3,8 @@
 import { colorAt, numAt } from '../lib/anim'
 import { colorToCss } from '../lib/props'
 import { fontSpec } from '../lib/text'
-import type { TextClip } from '../lib/types'
+import type { Clip, TextClip } from '../lib/types'
+import { textCurve } from '../lib/textCurve'
 import { strokeDash } from './shape'
 import { phaseAt } from '../lib/fxClock'
 import { createTextPath, type TextPathSpec } from '../lib/textPath'
@@ -24,10 +25,12 @@ export interface TextParams {
 /** Длина самого длинного контура буквы и её вес в очереди (оценка суммы всех контуров). */
 export interface GlyphStroke { length: number; weight: number }
 
-export function textParams(l: TextClip, t: number, fps: number): TextParams {
+export function textParams(l: TextClip, t: number, fps: number, clips?: Clip[], size?: { width: number; height: number }): TextParams {
+  const curve = textCurve(l, t, fps, clips, size)
   return {
     ...(l.textPath && l.textPath !== 'none' ? { path: {
       kind: l.textPath, fit: l.pathFit, inside: l.pathInside, upright: l.pathUpright,
+      ...(curve ? { curve, align: l.align, ends: l.pathEnds } : {}),
       bend: numAt(l, 'tpBend', t, fps, 120), radius: numAt(l, 'tpRadius', t, fps, 180),
       start: numAt(l, 'tpStart', t, fps), height: numAt(l, 'tpHeight', t, fps, 40),
       wavelength: numAt(l, 'tpWavelength', t, fps, 400), length: numAt(l, 'tpLength', t, fps, 800),
@@ -360,11 +363,17 @@ export function textPathLayout(layout: ReturnType<typeof layoutText>, p: TextPar
   const points = layout.units.map(u => {
     const s = (u.x + u.width / 2) / b, n = u.y / b
     const q = maps[u.lineIndex].point(s, n)
-    return { ...q, s, n, text: u.text, lineIndex: u.lineIndex }
+    const distance = 'distance' in q ? q.distance as number : 0
+    const fade = Math.max(1, u.width / b)
+    const margin = Math.max(u.x + u.width / 2 - u.left, u.right - u.x - u.width / 2) / b
+    const edge = p.path!.curve && !p.path!.curve.closed && p.path!.ends !== 'extend'
+      ? Math.max(0, Math.min(1, (distance - margin) / fade, (maps[u.lineIndex].span - distance - margin) / fade)) : 1
+    return { ...q, opacity: edge * edge * (3 - 2 * edge), s, n, distance, text: u.text, lineIndex: u.lineIndex }
   })
   const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
   layout.units.forEach((u, i) => {
     const q = points[i], co = Math.cos(q.angle), si = Math.sin(q.angle)
+    if (q.opacity <= 0) return
     const ink = u.ink?.length ? u.ink : [[u.left - u.x, u.top - u.y], [u.right - u.x, u.top - u.y], [u.left - u.x, u.bottom - u.y], [u.right - u.x, u.bottom - u.y]]
     for (const [x, y] of ink) {
       const dx = (x - u.width / 2) / b, dy = y / b
@@ -373,11 +382,12 @@ export function textPathLayout(layout: ReturnType<typeof layoutText>, p: TextPar
       box.y0 = Math.min(box.y0, py - 1 / b); box.y1 = Math.max(box.y1, py + 1 / b)
     }
   })
+  if (!Number.isFinite(box.x0)) Object.assign(box, { x0: -1, y0: -1, x1: 1, y1: 1 })
   return { points, box }
 }
 
-export function textPathGeometry(l: TextClip, t: number, fps: number) {
-  const p = textParams(l, t, fps)
+export function textPathGeometry(l: TextClip, t: number, fps: number, clips?: Clip[], size?: { width: number; height: number }) {
+  const p = textParams(l, t, fps, clips, size)
   const c = new OffscreenCanvas(2, 2).getContext('2d')!
   const layout = layoutText(c, l, p, 1, 'char')
   return { ...textPathLayout(layout, { ...p, path: p.path ?? { kind: 'none', bend: 0, radius: 180, start: 0, height: 0, wavelength: 400, phase: 0, shift: 0, length: layout.width, fit: false, inside: false, upright: false } }, 1), width: layout.width, lineWidths: layout.lineWidths, params: p }

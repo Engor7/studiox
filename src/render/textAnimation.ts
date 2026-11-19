@@ -51,6 +51,7 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
       const index = indexOf(tx?.unit ?? unit, i), center = pivot(tx?.unit ?? unit, i)
       const v = a && state ? textUnitPose(a, state.wordProgress?.[u.wordIndex] ?? textUnitProgress(state.progress, ranks[index], ranks.length, tx!.overlap), index, ranks.length, l.id, origin ? { delta: { x: origin.x - center.x / b, y: origin.y - center.y / b }, width, height } : undefined)
         : { opacity: 1, scale: 1, scaleX: 1, scaleY: 1, rotate: 0, x: 0, y: 0, blur: 0 }
+      if (onPath) v.opacity *= onPath.points[i].opacity
       if (words) {
         v.opacity *= words.opacity[u.wordIndex] ?? 0
         if (unit === 'word') v.scale *= words.scale[u.wordIndex] ?? 1

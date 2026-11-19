@@ -250,7 +250,11 @@ export function duplicateClips(ids = st().selection): string[] {
   const copies = new Map<string, string>()
   const selected = roots.flatMap((c) => duplicateClip(c.id, true, copies) ?? [])
   const added = new Set(copies.values())
-  const clips = st().clips.map((c) => added.has(c.id) && c.link && copies.has(c.link) ? { ...c, link: copies.get(c.link)! } : c)
+  const clips = st().clips.map((c) => {
+    if (!added.has(c.id)) return c
+    const next = c.link && copies.has(c.link) ? { ...c, link: copies.get(c.link)! } : c
+    return next.kind === 'text' && next.pathLine && copies.has(next.pathLine) ? { ...next, pathLine: copies.get(next.pathLine)! } : next
+  })
   useEditor.setState({ clips: remapAdjustScopes(remapMattes(sanitizeLinks(clips), copies), copies), selection: selected, keySelection: new Set() })
   return selected
 }

@@ -12,6 +12,7 @@ import { effectiveLocked } from '../../lib/tree'
 import type { LineClip } from '../../lib/types'
 import { freehandParams, smoothStroke } from '../../lib/lineShapes'
 import { PathOverlay } from './PathOverlay'
+import { linePathAt } from '../../lib/contour'
 
 const COLOR = 'var(--color-accent)'
 
@@ -25,6 +26,7 @@ export function LineOverlay({ boxes, k, toProject, view }: { boxes: ClipBox[]; k
   const locked = useEditor((s) => !!clip && effectiveLocked(s.clips, clip))
   const project = useEditor((s) => s.project)
   const playing = useEditor((s) => s.playing)
+  const time = useEditor((s) => s.time)
 
   // Выделили другое — рисование заканчивается, правка точек тоже
   useEffect(() => useEditor.subscribe((s, prev) => {
@@ -62,7 +64,7 @@ export function LineOverlay({ boxes, k, toProject, view }: { boxes: ClipBox[]; k
     const q = toProject(e)
     return fromStage(frame, view, q.x, q.y)
   }
-  const line = clip?.kind === 'line' ? clip : null
+  const line = clip?.kind === 'line' ? { ...clip, path: linePathAt(clip, time, project.fps) } : null
 
   if (tool?.kind === 'free') return svg('free', <FreeStroke frame={drawFrame(project)} view={view} k={k} toScreen={screen(drawFrame(project))} fromPointer={local(drawFrame(project))} />)
 

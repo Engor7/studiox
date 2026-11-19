@@ -2,6 +2,7 @@
 /// сдвиг, копирование, показ свойств под строками таймлайна. Всё идёт через историю: ключи лежат в clips.
 import { axisPath } from './propAxes'
 import { pruneBehaviorParams } from './behaviorDefs'
+import { toFlat } from './bezier'
 import { notify, rowOpen, useEditor, type RowView } from '../store/editor'
 import {
   clampToWindow,
@@ -99,12 +100,20 @@ export function linkScale(cur: Vec3, axis: number, next: number): Vec3 {
 
 export function toggleAnim(id: string, path: string) {
   const s = st()
-  patchClip(id, (c) => linkedFxShape(c, path) ? c : toggleStopwatch(c, path, s.time, s.project.fps || 30))
+  patchClip(id, (c) => {
+    if (linkedFxShape(c, path)) return c
+    if (c.kind === 'line' && path === 'linePath' && !(c.props[path]?.v as number[])?.length) c = { ...c, props: { ...c.props, [path]: { v: toFlat(c.path), keys: [] } } }
+    return toggleStopwatch(c, path, s.time, s.project.fps || 30)
+  })
 }
 
 export function toggleKey(id: string, path: string) {
   const s = st()
-  patchClip(id, (c) => linkedFxShape(c, path) ? c : toggleKeyAt(c, path, s.time, s.project.fps || 30))
+  patchClip(id, (c) => {
+    if (linkedFxShape(c, path)) return c
+    if (c.kind === 'line' && path === 'linePath' && !(c.props[path]?.v as number[])?.length) c = { ...c, props: { ...c.props, [path]: { v: toFlat(c.path), keys: [] } } }
+    return toggleKeyAt(c, path, s.time, s.project.fps || 30)
+  })
 }
 
 /** ◀ ▶: к предыдущему или следующему видимому ключу свойства. */

@@ -34,6 +34,10 @@ export function LineFields({ clip }: { clip: LineClip }) {
     <div data-line-fields="" className="min-w-0">
       <LineStyles clip={clip} locked={locked} />
       {rows(['strokeWidth'])}
+      <Disclosure title="Контур" defaultOpen={false}>
+        {rows(['linePath'])}
+        <button type="button" data-line-edit="" className="h-7 px-2 text-xs text-muted hover:text-fg" onClick={() => useEditor.setState({ lineEdit: clip.id, textCurveTool: null })}>Править точки</button>
+      </Disclosure>
       {clip.stroke && <SmoothRow clip={clip} locked={locked} />}
       <PaintFields clip={clip} />
       <FieldRow property label="Концы">

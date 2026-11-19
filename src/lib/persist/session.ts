@@ -43,6 +43,7 @@ export function detachProject() {
     maskSel: null,
     lineTool: null,
     lineEdit: null,
+    textCurveTool: null,
     time: 0,
     loopPlayback: false,
     range: null,
