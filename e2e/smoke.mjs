@@ -1,11 +1,12 @@
-// Быстрая проверка этапа плана v3 (docs/plan/README.md): один Chrome, 5–12 условий, 1–3 снимка кадра.
-// Файл этапа: e2e/v3-<этап>.mjs. Запуск: node e2e/v3-<этап>.mjs | tail -20. Все сразу: pnpm smoke.
-// Здесь только базовое: кадр рисуется, нейтральное не меняет кадр, кадр повторяется, перезагрузка сохраняет, в консоли чисто.
-// Точные замеры формул и сверка с экспортом — в финальной приёмке (docs/plan/Z1-final.md), не в файле этапа.
+/// Приёмка этапа плана v3 (docs/plan/README.md): сценарий монтажёра мышью в настоящем Chrome.
+/// Главные условия меряют обещанное пользователю: точность, ровность, положение, длительность; «кадр отличается» — вспомогательное.
+/// Обязательны h.strip и просмотр раскадровки глазами, для интерфейса — h.shot. Подготовка сцены и чтение результата — через хуки.
+/// Файл e2e/v3-<этап>.mjs, образец v3-00-smoke.mjs. Запуск: node e2e/v3-<этап>.mjs | tail -30. Все быстрые: pnpm smoke.
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { finish, FIX, importFile, ok, open, OUT, section } from './lib.mjs'
+import { writeStrip } from './strip.mjs'
 
 export { ok, section, FIX, OUT }
 
@@ -27,10 +28,47 @@ export async function smoke(run, { viewport = { width: 1512, height: 1100 } } = 
   const ready = () => page.waitForFunction(() => !!window.__editor && !!window.__keys && !!window.__frame && !!window.__effects && !!window.__project)
   await ready()
 
+  const withMods = async (mods, run) => {
+    const held = []
+    try {
+      for (const key of mods) { await page.keyboard.down(key); held.push(key) }
+      return await run()
+    } finally {
+      for (const key of held.reverse()) await page.keyboard.up(key)
+    }
+  }
+
   const h = {
     page,
     ev,
     wait: (ms = 150) => page.waitForTimeout(ms),
+
+    /** Доля кадра (0..1, от левого верхнего угла) → { x, y } экрана с текущим масштабом и сдвигом. */
+    at: (x, y) => ev(({ x, y }) => {
+      const s = window.__editor.getState()
+      if (s.space.mode !== 'frame') throw new Error('h.at работает в виде «Камера»')
+      const win = document.querySelector('[data-stage-window]').getBoundingClientRect()
+      const box = window.__stageView.frameBox(win, s.project, s.stageView)
+      return { x: win.left + box.left + x * box.w, y: win.top + box.top + y * box.h }
+    }, { x, y }),
+
+    /** Настоящее перетаскивание в долях кадра: h.drag([0.5, 0.5], [0.6, 0.5], { mods: ['Shift'] }). */
+    drag: async (from, to, { steps = 12, mods = [] } = {}) => {
+      const a = await h.at(...from), b = await h.at(...to)
+      await page.mouse.move(a.x, a.y)
+      await withMods(mods, async () => {
+        await page.mouse.down()
+        try { await page.mouse.move(b.x, b.y, { steps }) }
+        finally { await page.mouse.up() }
+      })
+    },
+
+    /** Настоящий клик в долях кадра с необязательными модификаторами. */
+    clickAt: async (x, y, mods = []) => {
+      const point = await h.at(x, y)
+      await page.mouse.move(point.x, point.y)
+      await withMods(mods, () => page.mouse.click(point.x, point.y))
+    },
 
     /** Пустой проект заданного размера. Размытие в движении выключено: кадры сравниваются до байта. */
     reset: (size = [1080, 1350], fps = 30) => ev(({ size, fps }) => {
@@ -165,6 +203,18 @@ export async function smoke(run, { viewport = { width: 1512, height: 1100 } } = 
       return file
     },
 
+    /** Кадры проекта через framePng, по порядку слева направо; под каждым — номер кадра и время в секундах. */
+    strip: async (name, frames, options = {}) => {
+      const tiles = await ev(async (frames) => {
+        const fps = window.__editor.getState().project.fps || 30
+        const tiles = []
+        for (const n of frames) tiles.push({ png: await window.__frame.framePng(n), label: `Кадр ${n} · ${(n / fps).toFixed(3)} с` })
+        return tiles
+      }, frames)
+      const file = await writeStrip(page, path.join(OUT, `${name}.png`), tiles, options)
+      console.log(`  раскадровка: e2e/out/${name}.png (${frames.length} кадров)`)
+      return file
+    },
     /** Снимок окна редактора: для панели справа и холста. */
     shot: async (name) => {
       await app.shot(name)

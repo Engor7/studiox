@@ -62,18 +62,36 @@ for (const base of [PROFILES, os.tmpdir()]) for (const name of fs.readdirSync(ba
   try { if (Date.now() - fs.statSync(dir).mtimeMs > 86400e3) fs.rmSync(dir, { recursive: true, force: true }) } catch {}
 }
 
-/** Открыть приложение в новом профиле. */
-export async function open({ viewport = { width: 1512, height: 945 }, dsf = 2, url = process.env.STUDIOX_E2E_URL ?? 'http://localhost:5174/' } = {}) {
+/** Настоящий Chrome в отдельном временном профиле: редактор и публичные образцы используют один путь. */
+export async function openBrowser({ viewport = { width: 1512, height: 945 }, dsf = 2 } = {}) {
   const dir = fs.mkdtempSync(path.join(PROFILES, 'studiox-e2e-'))
   profiles.add(dir)
-  const ctx = await chromium.launchPersistentContext(dir, {
-    viewport,
-    deviceScaleFactor: dsf,
-    channel: 'chrome',
-    headless: true,
-    ignoreDefaultArgs: ['--hide-scrollbars'],
-    args: ['--enable-gpu', '--use-angle=metal', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu', '--autoplay-policy=no-user-gesture-required'],
-  })
+  let ctx
+  try {
+    ctx = await chromium.launchPersistentContext(dir, {
+      viewport,
+      deviceScaleFactor: dsf,
+      channel: 'chrome',
+      headless: true,
+      ignoreDefaultArgs: ['--hide-scrollbars'],
+      args: ['--enable-gpu', '--use-angle=metal', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu', '--autoplay-policy=no-user-gesture-required'],
+    })
+  } catch (e) {
+    fs.rmSync(dir, { recursive: true, force: true })
+    profiles.delete(dir)
+    throw e
+  }
+  const close = async () => {
+    await ctx.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+    profiles.delete(dir)
+  }
+  return { ctx, close }
+}
+
+/** Открыть приложение в новом профиле. */
+export async function open({ viewport = { width: 1512, height: 945 }, dsf = 2, url = process.env.STUDIOX_E2E_URL ?? 'http://localhost:5174/' } = {}) {
+  const { ctx, close } = await openBrowser({ viewport, dsf })
   const page = ctx.pages()[0] ?? (await ctx.newPage())
   const errors = []
   page.on('console', (m) => {
@@ -92,11 +110,6 @@ export async function open({ viewport = { width: 1512, height: 945 }, dsf = 2, u
   // Сразу после правки кода dev-сервер может перезагрузить страницу ещё раз
   await page.waitForTimeout(600)
   await page.waitForFunction(() => !!window.__editor && !!window.__keys && !!window.__frame)
-  const close = async () => {
-    await ctx.close()
-    fs.rmSync(dir, { recursive: true, force: true })
-    profiles.delete(dir)
-  }
   /** Снимок экрана, tl — только таймлайн. */
   const shot = async (name, tl = false) => {
     await page.waitForTimeout(150)
