@@ -60,13 +60,13 @@ export function TextPathFields({ clip }: { clip: TextClip }) {
           {kind === 'own' && prop('tpPath', 'Форма линии')}
           <Toggle row label="Растянуть по линии" checked={clip.pathFit} onChange={pathFit => set({ pathFit })} />
           {kind === 'own' && <Toggle row label="Замкнуть линию" checked={clip.pathClosed} onChange={pathClosed => set({ pathClosed })} />}
-          <FieldRow label="За концами"><Select data-text-path-ends="" aria-label="Текст за концами линии" className="w-[158px]" value={clip.pathEnds} onChange={e => set({ pathEnds: e.target.value as TextClip['pathEnds'] })}><option value="hide">Скрывать</option><option value="extend">Продолжать прямо</option></Select></FieldRow>
+          {!moving && <FieldRow label="За концами"><Select data-text-path-ends="" aria-label="Текст за концами линии" className="w-[158px]" value={clip.pathEnds} onChange={e => set({ pathEnds: e.target.value as TextClip['pathEnds'] })}><option value="hide">Скрывать</option><option value="extend">Продолжать прямо</option></Select></FieldRow>}
         </>}
         {kind === 'ring' && <>{prop('tpRotation')}<Toggle row label="По всему кругу" checked={clip.pathFit} onChange={pathFit => set({ pathFit })} /></>}
       </Disclosure>
       <Disclosure key={moving ? 'moving' : 'still'} title="Движение" defaultOpen={moving}>
         {curve && <>
-          <FieldRow label="Завершение"><Select data-text-run-end="" aria-label="Завершение движения текста" className="w-[168px]" value={clip.pathRunEnd ?? 'exit'} onChange={e => setTextRunEnd(clip.id, e.target.value as TextClip['pathRunEnd'])}><option value="stop">Остаться в конце</option><option value="exit">Уехать за линию</option></Select></FieldRow>
+          <FieldRow label="Завершение"><Select data-text-run-end="" aria-label="Завершение движения текста" className="w-[168px]" value={clip.pathRunEnd ?? 'exit'} onChange={e => setTextRunEnd(clip.id, e.target.value as TextClip['pathRunEnd'])}><option value="stop">Остановиться</option><option value="exit">Скрыться в конце</option><option value="fly">Улететь и скрыться</option></Select></FieldRow>
           {moving && <FieldRow label="Длительность"><span data-text-run-duration=""><NumberField value={textRunDuration(clip, fps)} min={1 / fps} max={clip.duration} step={1 / fps} digits={2} unit="с" onChange={value => runTextPath(clip.id, value)} /></span></FieldRow>}
         </>}
         {prop('tpShift', 'Позиция на линии')}

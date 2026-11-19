@@ -257,7 +257,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     clip.pathUpright = raw.pathUpright === true
     clip.pathAnchor = raw.pathAnchor === 'center' || raw.pathAnchor === 'top' || raw.pathAnchor === 'bottom' ? raw.pathAnchor : 'baseline'
     clip.pathReverse = raw.pathReverse === true
-    clip.pathRunEnd = raw.pathRunEnd === 'stop' ? 'stop' : 'exit'
+    clip.pathRunEnd = raw.pathRunEnd === 'stop' || raw.pathRunEnd === 'fly' ? raw.pathRunEnd : 'exit'
     clip.words = reviveWords(raw.words)
     clip.wordIndex = clip.words && Number.isInteger(raw.wordIndex) ? Math.max(0, raw.wordIndex as number) : -1
     if (!['phrase', 'word', 'accumulate', 'highlight', 'both'].includes(clip.subtitleMode)) clip.subtitleMode = 'phrase'

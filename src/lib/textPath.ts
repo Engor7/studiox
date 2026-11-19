@@ -20,12 +20,21 @@ export interface TextPathSpec {
   anchor?: 'baseline' | 'center' | 'top' | 'bottom'
   reverse?: boolean
   origin?: number
-  stopAtEnd?: boolean
+  runEnd?: 'stop' | 'exit' | 'fly'
   curve?: BezierPath
   align?: 'left' | 'center' | 'right'
   ends?: 'hide' | 'extend'
 }
 export interface PathPoint { x: number; y: number; angle: number }
+
+/** Общие границы для генератора ключей и растра: ширина букв не меняется при растяжении интервалов. */
+export function textRunSpan(length: number, anchor: number, factor: number, px: number, points: { s: number; margin: number; advance: number }[]) {
+  const positions = points.map(p => p.s * factor)
+  const front = Math.max(...points.map((p, i) => positions[i] + Math.max(p.advance / 2, p.margin)))
+  const tail = Math.min(...points.map((p, i) => positions[i] - Math.max(p.advance / 2, p.margin)))
+  const flyStart = length - anchor - tail + px * 0.5, flyLength = Math.max(px * 2, (front - tail) * 0.5)
+  return { stop: length - anchor - front - 1, exit: length - anchor - Math.min(...positions) + px, fly: flyStart + flyLength, flyStart, flyLength }
+}
 const TAU = Math.PI * 2
 const sinc = (x: number) => Math.abs(x) < 1e-4 ? 1 - x * x / 6 : Math.sin(x) / x
 
@@ -99,7 +108,7 @@ function createCurvePath(p: TextPathSpec, width: number) {
   const point = (s: number, normal = 0) => {
     const distance = s * factor + anchor + p.shift
     let d = distance
-    if (shape.closed && L) d = ((d % L) + L) % L
+    if (shape.closed && L && !p.runEnd) d = ((d % L) + L) % L
     const u = Math.max(0, Math.min(1, d / (L || 1)))
     let lo = 0, hi = n - 1
     while (hi - lo > 1) { const m = (hi + lo) >> 1; if (along(m) <= u) lo = m; else hi = m }
@@ -110,7 +119,7 @@ function createCurvePath(p: TextPathSpec, width: number) {
     const extra = d < 0 ? d : d > L ? d - L : 0
     return { x: pts[a] + (pts[b] - pts[a]) * k + (horizontal ? extra : Math.cos(angle) * extra) - (p.upright ? 0 : Math.sin(angle) * normal),
       y: pts[a + 1] + (pts[b + 1] - pts[a + 1]) * k + (horizontal ? Math.tan(angle) * extra : Math.sin(angle) * extra) + (p.upright ? normal : Math.cos(angle) * normal),
-      angle: p.upright ? 0 : angle, distance, opacity: shape.closed || p.ends === 'extend' || d >= 0 && d <= L ? 1 : 0 }
+      angle: p.upright ? 0 : angle, distance, opacity: shape.closed && !p.runEnd || p.ends === 'extend' || d >= 0 && d <= L ? 1 : 0 }
   }
   return { point, span: L, radius: p.radius, factor, waveY: (_x: number) => 0, waveSlope: (_x: number) => 0 }
 }

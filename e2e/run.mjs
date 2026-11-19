@@ -81,6 +81,7 @@ const SUITE = [
   'v2-ink-patterns',
   'v2-pen-shape-ui',
   'v2-text-path-panel',
+  'v2-text-path-endings',
 ]
 
 const args = process.argv.slice(2)

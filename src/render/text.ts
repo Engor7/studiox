@@ -7,7 +7,7 @@ import type { Clip, TextClip } from '../lib/types'
 import { textCurve } from '../lib/textCurve'
 import { strokeDash } from './shape'
 import { phaseAt } from '../lib/fxClock'
-import { createTextPath, type TextPathSpec } from '../lib/textPath'
+import { createTextPath, textRunSpan, type TextPathSpec } from '../lib/textPath'
 
 export interface TextParams {
   path?: TextPathSpec
@@ -27,12 +27,13 @@ export interface GlyphStroke { length: number; weight: number }
 
 export function textParams(l: TextClip, t: number, fps: number, clips?: Clip[], size?: { width: number; height: number }): TextParams {
   const curve = textCurve(l, t, fps, clips, size)
+  const runEnd = l.props.tpShift?.keys.length > 1 && (l.textPath === 'own' || l.textPath === 'layer') ? l.pathRunEnd ?? 'exit' : undefined
   return {
     ...(l.textPath && l.textPath !== 'none' ? { path: {
       kind: l.textPath, fit: l.pathFit, inside: l.pathInside, upright: l.pathUpright, anchor: l.pathAnchor, reverse: l.pathReverse,
       origin: l.textPath === 'arc' ? baselineOrigin(l, Math.max(1, numAt(l, 'fontSize', t, fps, 220))) : 0,
-      stopAtEnd: l.pathRunEnd === 'stop' && l.props.tpShift.keys.length > 1,
-      ...(curve ? { curve, align: l.align, ends: l.pathEnds } : {}),
+      runEnd,
+      ...(curve ? { curve, align: l.align, ends: runEnd ? runEnd === 'fly' ? 'extend' : 'hide' : l.pathEnds } : {}),
       bend: numAt(l, 'tpBend', t, fps, 120), radius: numAt(l, 'tpRadius', t, fps, 180),
       start: numAt(l, 'tpStart', t, fps), height: numAt(l, 'tpHeight', t, fps, 40),
       wavelength: numAt(l, 'tpWavelength', t, fps, 400), length: numAt(l, 'tpLength', t, fps, 800),
@@ -372,11 +373,17 @@ export const hasTextPath = (p: TextParams) => !!p.path && !(p.path.kind === 'arc
 /** Положения полных букв не зависят от появления: выделение не прыгает во время печати. */
 export function textPathLayout(layout: ReturnType<typeof layoutText>, p: TextParams, b: number) {
   let spec = p.path!
-  if (spec.stopAtEnd && spec.curve && !spec.curve.closed) {
+  let flyOpacity = 1
+  if (spec.runEnd && spec.curve && layout.units.length) {
     const map = createTextPath({ ...spec, shift: 0 }, layout.width), start = map.point(0)
     const anchor = 'distance' in start && typeof start.distance === 'number' ? start.distance : map.span / 2
-    const extent = Math.max(...layout.units.map(u => (u.x + u.width / 2) / b * map.factor + Math.max(u.width / 2, u.right - u.x - u.width / 2) / b))
-    spec = { ...spec, shift: Math.min(spec.shift, map.span - anchor - extent - 1) }
+    const span = textRunSpan(map.span, anchor, map.factor, p.px, layout.units.map(u => ({ s: (u.x + u.width / 2) / b, advance: u.width / b,
+      margin: Math.max(u.x + u.width / 2 - u.left, u.right - u.x - u.width / 2) / b })))
+    if (spec.runEnd === 'stop') spec = { ...spec, shift: Math.min(spec.shift, span.stop) }
+    if (spec.runEnd === 'fly') {
+      const f = Math.max(0, Math.min(1, (spec.shift - span.flyStart) / span.flyLength))
+      flyOpacity = 1 - f * f * (3 - 2 * f)
+    }
   }
   const maps = layout.lineWidths.map(w => createTextPath(spec, spec.kind === 'circle' || spec.kind === 'ring' ? w : layout.width))
   const points = layout.units.map(u => {
@@ -390,9 +397,10 @@ export function textPathLayout(layout: ReturnType<typeof layoutText>, p: TextPar
     const distance = 'distance' in q ? q.distance as number : 0
     const fade = Math.max(1, u.width / b)
     const margin = Math.max(u.x + u.width / 2 - u.left, u.right - u.x - u.width / 2) / b
-    const edge = p.path!.curve && !p.path!.curve.closed && p.path!.ends !== 'extend'
-      ? Math.max(0, Math.min(1, (distance - margin) / fade, p.path!.stopAtEnd ? 1 : (maps[u.lineIndex].span - distance - margin) / fade)) : 1
-    return { ...q, pathX, pathY, margin, advance: u.width / b, opacity: edge * edge * (3 - 2 * edge), s, n, distance, text: u.text, lineIndex: u.lineIndex }
+    const open = !!p.path!.curve && (!p.path!.curve.closed || !!p.path!.runEnd)
+    const edge = open ? Math.max(0, Math.min(1, (distance - margin) / fade, p.path!.ends === 'extend' || p.path!.runEnd === 'stop' ? 1 : (maps[u.lineIndex].span - distance - margin) / fade)) : 1
+    const opacity = !p.path!.runEnd && p.path!.ends === 'extend' ? 1 : edge * edge * (3 - 2 * edge)
+    return { ...q, pathX, pathY, margin, advance: u.width / b, opacity: opacity * flyOpacity, s, n, distance, text: u.text, lineIndex: u.lineIndex }
   })
   const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
   layout.units.forEach((u, i) => {

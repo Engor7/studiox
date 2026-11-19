@@ -4,7 +4,7 @@ import { measureText, textParams, textPathGeometry } from '../render/text'
 import { batchHistory, holdHistory } from './history'
 import { writeProp } from './keys'
 import { selectedClips } from './selection'
-import { createTextPath, type TextPathKind } from './textPath'
+import { createTextPath, textRunSpan, type TextPathKind } from './textPath'
 import { insertPoint, removePoint, toFlat, type P2 } from './bezier'
 import { fitStroke } from './lineShapes'
 import { mapContour } from './contour'
@@ -124,7 +124,7 @@ export function runTextPath(id: string, duration?: number) {
       const start = map.point(0), anchor = 'distance' in start ? start.distance as number : map.span / 2
       const pad = g.params.px
       const a = -anchor - Math.max(...positions) - pad
-      const b = c.pathRunEnd === 'stop' ? map.span - anchor - Math.max(...g.points.map((p, i) => positions[i] + Math.max(p.advance / 2, p.margin))) - 1 : map.span - anchor - Math.min(...positions) + pad
+      const b = textRunSpan(map.span, anchor, map.factor, pad, g.points)[c.pathRunEnd ?? 'exit']
       const old = c.props.tpShift.keys, first = old.length > 1 ? old[0].f : c.animIn, last = old.at(-1)
       const frames = Math.max(1, Math.min(c.animIn + Math.round(c.duration * fps) - 1 - first, Math.round((duration ?? Math.min(2, c.duration)) * fps)))
       const keys = old.length > 1 && last && last.f > first && last.v !== old[0].v
