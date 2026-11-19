@@ -53,6 +53,7 @@ import { openFolder, openSubtitles } from '../lib/subtitleEditor'
 import { clipDefs, colorToHex, hasImage, hexToColor, isObject, type SectionName } from '../lib/props'
 import { EffectsPanel } from './props/EffectsPanel'
 import { LineFields } from './props/LineFields'
+import { isPathShape } from '../lib/vectorShape'
 import { makeSelectedBackdrop } from '../lib/effectSelection'
 import { AdjustFields } from './props/AdjustFields'
 import { MaskGlyph, MaskList, MaskTools, MatteRow } from './props/MasksPanel'
@@ -228,7 +229,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
   const top = index >= count - 1 && !shared
   const bottom = index <= 0 && !shared
   const icon =
-    clip.kind === 'video' ? <Film size={14} /> : clip.kind === 'image' ? <ImageIcon size={14} /> : clip.kind === 'audio' ? <AudioLines size={14} /> : clip.kind === 'shape' ? <Square size={14} /> : clip.kind === 'line' ? <Spline size={14} /> : clip.kind === 'group' ? <FolderOpen size={14} /> : clip.kind === 'light' ? <Lightbulb size={14} /> : clip.kind === 'adjust' ? <Contrast size={14} /> : clip.kind === 'null' ? <Crosshair size={14} /> : clip.kind === 'mask' ? <MaskGlyph /> : <Type size={14} />
+    clip.kind === 'video' ? <Film size={14} /> : clip.kind === 'image' ? <ImageIcon size={14} /> : clip.kind === 'audio' ? <AudioLines size={14} /> : clip.kind === 'shape' || isPathShape(clip) ? <Square size={14} /> : clip.kind === 'line' ? <Spline size={14} /> : clip.kind === 'group' ? <FolderOpen size={14} /> : clip.kind === 'light' ? <Lightbulb size={14} /> : clip.kind === 'adjust' ? <Contrast size={14} /> : clip.kind === 'null' ? <Crosshair size={14} /> : clip.kind === 'mask' ? <MaskGlyph /> : <Type size={14} />
   // Маски у слоя «Маска» — его содержимое, поэтому первым разделом; у остальных — после трансформа
   const masks = (
     <Section title="Маски" icon={<MaskGlyph />} right={<MaskTools clip={clip} />}>
@@ -240,8 +241,9 @@ function ClipInspector({ clip }: { clip: Clip }) {
   return (
     <>
       <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-        <span className="text-accent">{icon}</span>
+        <span data-layer-kind={isPathShape(clip) ? 'shape' : clip.kind} className="text-accent">{icon}</span>
         <input
+          data-clip-name=""
           value={clip.name}
           onChange={(e) => update(clip.id, { name: e.target.value })}
           title={clip.name}
@@ -281,7 +283,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
         </Section>
       )}
       {clip.kind === 'line' && (
-        <Section title="Линия" icon={<Spline size={14} />}>
+        <Section title={isPathShape(clip) ? 'Фигура' : 'Линия'} icon={isPathShape(clip) ? <Square size={14} /> : <Spline size={14} />}>
           <LineFields clip={clip} />
         </Section>
       )}

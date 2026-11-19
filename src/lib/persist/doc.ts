@@ -10,6 +10,7 @@ import { isPathValue } from '../bezier'
 import { allMasks, defsOfKind, defValue, effectDefs, maskDefs, paintDefs, type PropDef } from '../props'
 import { isPainted, revivePaint } from '../paint'
 import { BLEND_MODES, DEFAULT_MATTE, type Asset, type AssetMeta, type Clip, type Ease, type Effect, type LayerMask, type LineClip, type Project, type Prop, type Subject, type Value } from '../types'
+import { lineName } from '../vectorShape'
 import { effectDef } from '../../render/effects'
 import { INK_WASH_VALUES } from '../../render/effects/ink'
 import { LABEL_W_MAX, LABEL_W_MIN, type GraphMode, type MarkRange, type RowView } from '../../store/editor'
@@ -258,6 +259,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   }
   if (clip.kind === 'line') {
     clip.path = reviveLinePath(raw.path)
+    clip.name = lineName(clip)
     clip.fillOn = raw.fillOn === true
     clip.fillPaint = revivePaint(raw.fillPaint, clip.fillPaint)
     clip.cap = clip.cap === 'flat' ? 'flat' : 'round'

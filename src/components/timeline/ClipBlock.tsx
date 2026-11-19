@@ -12,6 +12,7 @@ import { filmstrip } from '../../lib/filmstrip'
 import { frameAt } from '../../lib/frames'
 import { writePropAtFrame } from '../../lib/keys'
 import { VOLUME_MAX, canCut, clipLabel, hasSource, volumeProp } from '../../lib/project'
+import { isPathShape } from '../../lib/vectorShape'
 import { fadeGain, fadeLengths } from '../../lib/audioChain'
 import { selectedClips } from '../../lib/selection'
 import { formatTC } from '../../lib/timecode'
@@ -164,7 +165,7 @@ export function ClipBlock({
           {c.kind === 'group' && <FolderOpen size={10} className="shrink-0" style={{ color }} />}
           {c.kind === 'light' && <Lightbulb size={10} className="shrink-0" style={{ color }} />}
           {c.kind === 'shape' && <Square size={10} className="shrink-0" style={{ color }} />}
-          {c.kind === 'line' && <Spline size={10} className="shrink-0" style={{ color }} />}
+          {c.kind === 'line' && (isPathShape(c) ? <Square size={10} className="shrink-0" style={{ color }} /> : <Spline size={10} className="shrink-0" style={{ color }} />)}
           {c.kind === 'adjust' && <Contrast size={10} className="shrink-0" style={{ color }} />}
           <span className="truncate">{clipLabel(c)}</span>
           {scope && <span data-adjust-target="" className="max-w-[65%] shrink-0 truncate text-[9.5px] text-fg/55">→ {scope}</span>}

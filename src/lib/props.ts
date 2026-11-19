@@ -5,6 +5,7 @@ import { layoutDef, layoutDefs } from './layout'
 import { isDynamic } from './behaviors'
 import { axisOf, axisPath, parentPath } from './propAxes'
 import { isPainted, paintOf, paintPath, type PaintClip } from './paint'
+import { isPathShape } from './vectorShape'
 import { fxInfo } from './audioFx'
 import { VIGNETTE_SHAPE } from '../render/effects/vignette'
 import type { EffectParam, FxValues } from '../render/effects/types'
@@ -214,10 +215,11 @@ function paintDef(path: string, kind?: Clip['kind']): PropDef | undefined {
 }
 
 export function paintDefs(c: PaintClip): PropDef[] {
+  const kind = isPathShape(c) ? 'shape' : c.kind
   return (['fill', 'stroke'] as const).flatMap(side => {
     const p = paintOf(c, side)
-    return p?.stops.length ? [...['angle', 'center', 'scale'].map(k => paintDef(paintPath(side, k), c.kind)!),
-      ...p.stops.flatMap(s => ['color', 'pos'].map(k => paintDef(paintPath(side, k, s.id), c.kind)!))] : []
+    return p?.stops.length ? [...['angle', 'center', 'scale'].map(k => paintDef(paintPath(side, k), kind)!),
+      ...p.stops.flatMap(s => ['color', 'pos'].map(k => paintDef(paintPath(side, k, s.id), kind)!))] : []
   })
 }
 
@@ -394,7 +396,8 @@ const baseClipDefs = (c: Clip) => [...DEFS[c.kind].filter((d) => defVisible(d, c
 
 export const clipDefs = (c: Clip): PropDef[] => {
   const defs = baseClipDefs(c).flatMap(d => [d, ...(c.props[d.path]?.split ? vecAxes(d).map(i => propDef(axisPath(d.path, i), c.kind)!) : [])])
-  return [...defs, ...defs.flatMap((d) => (c.props[d.path]?.behaviors ?? []).flatMap((b) =>
+  const shown = isPathShape(c) ? defs.map(d => d.section === 'Линия' ? { ...d, section: 'Фигура' as const, label: ({ linePath: 'Контур', stroke: 'Цвет обводки', strokeWidth: 'Обводка' } as Record<string, string>)[d.path] ?? d.label } : d) : defs
+  return [...shown, ...defs.flatMap((d) => (c.props[d.path]?.behaviors ?? []).flatMap((b) =>
     Object.keys(c.props).filter((path) => path.startsWith(bhPath(b, ''))).map((path) => propDef(path)!).filter(Boolean)))]
 }
 

@@ -16,6 +16,7 @@ import type { LineClip, PathValue, Vec3 } from './types'
 import { linePathAt, mapContour } from './contour'
 import { writeProp } from './keys'
 import { paintAt } from './paint'
+import { lineName } from './vectorShape'
 
 const st = () => useEditor.getState()
 const lineOf = (id: string | null | undefined) => {
@@ -132,7 +133,7 @@ export function setLineClosed(id: string, closed: boolean) {
   batchHistory(() => patchSelectedClips(id, c => {
     if (c.kind !== 'line' || c.path.closed === closed) return null
     const next = closed ? mapContour(c, 'linePath', v => v.map((x, i) => i === 2 || i === 3 || i === v.length - 2 || i === v.length - 1 ? 0 : x)) as LineClip : c
-    return { ...next, path: { ...next.path, closed } }
+    return { ...next, name: lineName(c, closed), path: { ...next.path, closed } }
   }))
 }
 
@@ -156,11 +157,11 @@ export function setLinePath(id: string, v: PathValue, closed?: boolean) {
       const color = paintAt(c, 'stroke', st().time, st().project.fps).color
       writeProp(id, 'fill', color.map((x, i) => i < 3 ? x + (1 - x) * 0.18 : x) as typeof color)
     }
-    return st().updateClip(id, { path: fromFlat(v, closed ?? c.path.closed), stroke: null, ...(closed && !c.path.closed ? { fillOn: true } : {}) } as Partial<LineClip>)
+    return st().updateClip(id, { path: fromFlat(v, closed ?? c.path.closed), name: lineName(c, closed), stroke: null, ...(closed && !c.path.closed ? { fillOn: true } : {}) } as Partial<LineClip>)
   }
   batchHistory(() => {
     writeProp(id, 'linePath', v)
-    st().updateClip(id, { path: fromFlat(v, closed ?? c.path.closed), stroke: null } as Partial<LineClip>)
+    st().updateClip(id, { path: fromFlat(v, closed ?? c.path.closed), name: lineName(c, closed), stroke: null } as Partial<LineClip>)
   })
 }
 

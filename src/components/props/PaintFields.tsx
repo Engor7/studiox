@@ -9,6 +9,7 @@ import { addPaintStop, removePaintStop, reversePaintStops, setPaintMode, setPain
 import { patchSelectedClips, writeSelectedProp } from '../../lib/selectionActions'
 import { colorToCss } from '../../lib/props'
 import type { Color, PaintMode } from '../../lib/types'
+import { isPathShape } from '../../lib/vectorShape'
 import { ColorValue, KeyNav, NumberField, PropLine, Stopwatch, usePropValue } from './PropControls'
 import { Disclosure, FieldHeading, FieldRow, Select, cx } from '../ui/controls'
 
@@ -21,7 +22,7 @@ export function PaintFields({ clip }: { clip: PaintClip }) {
 }
 
 function PaintRow({ clip, side }: { clip: PaintClip; side: PaintSide }) {
-  const line = clip.kind === 'line'
+  const vector = clip.kind === 'line', line = vector && !isPathShape(clip)
   const p = paintOf(clip, side), label = side === 'fill' ? 'Заливка' : line ? 'Цвет' : 'Обводка'
   const section = `inspector:${clip.id}:paint:${side}`
   const open = useEditor(s => s.sectionOpen[section] ?? false)
@@ -84,9 +85,9 @@ function PaintRow({ clip, side }: { clip: PaintClip; side: PaintSide }) {
       {side === 'stroke' && !line && <>
         <FieldHeading>Прорисовка</FieldHeading>
         {row('strokeStart', 'Начало')}{row('strokeEnd', 'Конец')}{row('strokeOffset', 'Сдвиг')}
-        <FieldRow property label="Направление">
-          <Select data-stroke-dir="" aria-label="Направление прорисовки" value={line ? 'path' : clip.strokeDir} disabled={locked} onChange={e => patchSelectedClips(clip.id, c => c.kind === 'shape' || c.kind === 'text' ? { strokeDir: e.target.value } as Partial<typeof c> : null)} className="w-[124px]"><option value="path">По контуру</option><option value="sequence">По очереди</option><option value="x">Слева направо</option></Select>
-        </FieldRow>
+        {!vector && <FieldRow property label="Направление">
+          <Select data-stroke-dir="" aria-label="Направление прорисовки" value={clip.strokeDir} disabled={locked} onChange={e => patchSelectedClips(clip.id, c => c.kind === 'shape' || c.kind === 'text' ? { strokeDir: e.target.value } as Partial<typeof c> : null)} className="w-[124px]"><option value="path">По контуру</option><option value="sequence">По очереди</option><option value="x">Слева направо</option></Select>
+        </FieldRow>}
       </>}
     </div>
   </Disclosure></div>

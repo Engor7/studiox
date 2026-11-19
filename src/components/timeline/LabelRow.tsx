@@ -13,6 +13,7 @@ import { toggleExpanded, toggleSection } from '../../lib/keys'
 import { selectedClips } from '../../lib/selection'
 import { isObject } from '../../lib/props'
 import { canCut, clipLabel, hasSound, hasSource } from '../../lib/project'
+import { isPathShape } from '../../lib/vectorShape'
 import type { TrackRow } from '../../lib/tracks'
 import { descendants, effectiveHidden, effectiveLocked, effectiveMuted, withDescendants } from '../../lib/tree'
 import type { Clip, GroupClip, SourceClip } from '../../lib/types'
@@ -114,7 +115,7 @@ export function TrackLabel({
   const hasAudio = sounding.length > 0 || inner.some((c) => hasSource(c) && hasSound(c, assets))
   const switching = [...sounding, ...groups] as (SourceClip | GroupClip)[]
   const allMuted = hasAudio && switching.every((c) => effectiveMuted(clips, c))
-  const Icon = KIND_ICON[show.kind]
+  const Icon = KIND_ICON[isPathShape(show) ? 'shape' : show.kind]
   // Источник маски по слою и слой «Маска» в кадре не видны: имя приглушено, в подсказке — кого они ограничивают
   const matteUsers = clips.filter((c) => c.matteFrom?.track === row.id)
   const matteSource = show.matteFrom ? clips.find((c) => c.track === show.matteFrom!.track) : undefined
@@ -174,7 +175,7 @@ export function TrackLabel({
       </button>
       {/* Цвет объекта: им же рисуются его ключи */}
       <span className="h-[9px] w-[9px] shrink-0 rounded-[2.5px] ring-1 ring-black/40" style={{ background: show.color }} title="Цвет объекта и его ключей" />
-      <span className="shrink-0" style={{ color: KIND_COLOR[show.kind] }}>
+      <span data-track-kind={isPathShape(show) ? 'shape' : show.kind} className="shrink-0" style={{ color: KIND_COLOR[show.kind] }}>
         <Icon size={13} />
       </span>
       {renaming ? (

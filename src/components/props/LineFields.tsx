@@ -1,4 +1,4 @@
-/// Раздел «Линия»: сверху стили, под ними толщина, цвет, концы и наконечники; сужение, волна и прорисовка свёрнуты.
+/// Открытый контур — линия со стилями и наконечниками; замкнутый — фигура с заливкой, обводкой и правкой точек.
 /// Строки — из реестра, с теми же секундомерами. Стиль ставит значения свойств; наведение показывает его прорисовкой на холсте.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
@@ -15,6 +15,7 @@ import { patchSelectedClips } from '../../lib/selectionActions'
 import { batchHistory } from '../../lib/history'
 import { LINE_HEADS, type LineHead } from '../../lib/lineHeads'
 import { setLineClosed, setLineSmooth } from '../../lib/lineDraw'
+import { isPathShape } from '../../lib/vectorShape'
 import type { BezierPath } from '../../lib/bezier'
 import type { LineClip } from '../../lib/types'
 import { PropLine } from './PropControls'
@@ -28,42 +29,46 @@ const SHORT: Record<string, string> = { widthStart: 'В начале', widthEnd:
 
 export function LineFields({ clip }: { clip: LineClip }) {
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
-  const rows = (paths: string[]) => paths.map((path) => <div key={path} className="h-[28px]"><PropLine clipId={clip.id} path={path} variant="inspector" label={SHORT[path]} /></div>)
+  const shape = isPathShape(clip)
+  const rows = (paths: string[]) => paths.map((path) => <div key={path} className="h-[28px]"><PropLine clipId={clip.id} path={path} variant="inspector" label={shape && path === 'linePath' ? 'Контур' : SHORT[path]} /></div>)
   const used = (paths: string[], neutral: Record<string, number>) => paths.some((path) => clip.props[path]?.v !== neutral[path] || isDynamic(clip.props[path]))
+  const close = <div data-line-closed=""><Toggle row label="Замкнуть" checked={clip.path.closed} disabled={locked} onChange={v => setLineClosed(clip.id, v)} /></div>
   return (
-    <div data-line-fields="" className="min-w-0">
-      <LineStyles clip={clip} locked={locked} />
-      {rows(['strokeWidth'])}
-      <div data-line-closed=""><Toggle row label="Замкнуть" checked={clip.path.closed} disabled={locked} onChange={v => setLineClosed(clip.id, v)} /></div>
+    <div data-line-fields={shape ? undefined : ''} data-path-shape-fields={shape ? '' : undefined} className="min-w-0">
+      {shape ? <PaintFields clip={clip} /> : <><LineStyles clip={clip} locked={locked} />{rows(['strokeWidth'])}{close}</>}
       <Disclosure title="Контур" defaultOpen={false}>
         {rows(['linePath'])}
         <button type="button" data-line-edit="" className="h-7 px-2 text-xs text-muted hover:text-fg" onClick={() => useEditor.setState({ lineEdit: clip.id, textCurveTool: null })}>Править точки</button>
+        {shape && close}
+        {shape && clip.stroke && <SmoothRow clip={clip} locked={locked} />}
       </Disclosure>
-      {clip.stroke && <SmoothRow clip={clip} locked={locked} />}
-      <PaintFields clip={clip} />
-      <FieldRow property label="Концы">
-        <Select data-line-cap="" aria-label="Концы линии" value={clip.cap} disabled={locked} onChange={(e) => patchSelectedClips(clip.id, (c) => c.kind === 'line' ? { cap: e.target.value } as Partial<LineClip> : null)} className="w-[124px]">
-          <option value="round">Скруглённые</option><option value="flat">Плоские</option>
-        </Select>
-      </FieldRow>
-      <FieldRow property label="Наконечники">
-        <HeadPicker clip={clip} end="start" locked={locked} />
-        <button type="button" data-line-heads-swap="" title="Поменять наконечники местами" aria-label="Поменять наконечники местами" disabled={locked || clip.heads.start === clip.heads.end}
-          onMouseDown={(e) => e.preventDefault()} onClick={() => swapHeads(clip.id)}
-          className="flex h-[24px] w-[18px] items-center justify-center rounded text-dim transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-30"><ArrowLeftRight size={12} /></button>
-        <HeadPicker clip={clip} end="end" locked={locked} />
-      </FieldRow>
-      {clip.heads.start !== 'none' && rows(['headStartSize'])}
-      {clip.heads.end !== 'none' && rows(['headEndSize'])}
-      {(clip.heads.start !== 'none' || clip.heads.end !== 'none') && <FieldRow property label="Появление">
-        <Select data-line-heads-reveal="" aria-label="Когда появляются наконечники" title="Наконечники едут на кончике прорисовки или выскакивают, когда линия дорисована" value={clip.headsReveal} disabled={locked}
-          onChange={(e) => { const v = e.target.value as LineClip['headsReveal']; batchHistory(() => patchSelectedClips(clip.id, (c) => c.kind === 'line' && c.headsReveal !== v ? { headsReveal: v } as Partial<LineClip> : null)) }} className="w-[150px]">
-          <option value="ride">Вместе с линией</option><option value="end">В конце прорисовки</option>
-        </Select>
-      </FieldRow>}
-      <Disclosure title="Сужение" defaultOpen={used(TAPER, { widthStart: 1, widthEnd: 1, widthTaper: 0 })}>{rows(TAPER)}</Disclosure>
-      <Disclosure title="Волна" defaultOpen={used(['waveAmp'], { waveAmp: 0 }) || WAVE.some((path) => isDynamic(clip.props[path]))}>{rows(WAVE)}</Disclosure>
-      <Disclosure title="Прорисовка" defaultOpen={used(TRIM, { strokeStart: 0, strokeEnd: 1, strokeOffset: 0 })}>{rows(TRIM)}</Disclosure>
+      {!shape && <>
+        {clip.stroke && <SmoothRow clip={clip} locked={locked} />}
+        <PaintFields clip={clip} />
+        <FieldRow property label="Концы">
+          <Select data-line-cap="" aria-label="Концы линии" value={clip.cap} disabled={locked} onChange={(e) => patchSelectedClips(clip.id, (c) => c.kind === 'line' ? { cap: e.target.value } as Partial<LineClip> : null)} className="w-[124px]">
+            <option value="round">Скруглённые</option><option value="flat">Плоские</option>
+          </Select>
+        </FieldRow>
+        <FieldRow property label="Наконечники">
+          <HeadPicker clip={clip} end="start" locked={locked} />
+          <button type="button" data-line-heads-swap="" title="Поменять наконечники местами" aria-label="Поменять наконечники местами" disabled={locked || clip.heads.start === clip.heads.end}
+            onMouseDown={(e) => e.preventDefault()} onClick={() => swapHeads(clip.id)}
+            className="flex h-[24px] w-[18px] items-center justify-center rounded text-dim transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-30"><ArrowLeftRight size={12} /></button>
+          <HeadPicker clip={clip} end="end" locked={locked} />
+        </FieldRow>
+        {clip.heads.start !== 'none' && rows(['headStartSize'])}
+        {clip.heads.end !== 'none' && rows(['headEndSize'])}
+        {(clip.heads.start !== 'none' || clip.heads.end !== 'none') && <FieldRow property label="Появление">
+          <Select data-line-heads-reveal="" aria-label="Когда появляются наконечники" title="Наконечники едут на кончике прорисовки или выскакивают, когда линия дорисована" value={clip.headsReveal} disabled={locked}
+            onChange={(e) => { const v = e.target.value as LineClip['headsReveal']; batchHistory(() => patchSelectedClips(clip.id, (c) => c.kind === 'line' && c.headsReveal !== v ? { headsReveal: v } as Partial<LineClip> : null)) }} className="w-[150px]">
+            <option value="ride">Вместе с линией</option><option value="end">В конце прорисовки</option>
+          </Select>
+        </FieldRow>}
+        <Disclosure title="Сужение" defaultOpen={used(TAPER, { widthStart: 1, widthEnd: 1, widthTaper: 0 })}>{rows(TAPER)}</Disclosure>
+      </>}
+      {(!shape || used(['waveAmp'], { waveAmp: 0 }) || WAVE.some((path) => isDynamic(clip.props[path]))) && <Disclosure title="Волна" defaultOpen={!shape && (used(['waveAmp'], { waveAmp: 0 }) || WAVE.some((path) => isDynamic(clip.props[path])))}>{rows(WAVE)}</Disclosure>}
+      {!shape && <Disclosure title="Прорисовка" defaultOpen={used(TRIM, { strokeStart: 0, strokeEnd: 1, strokeOffset: 0 })}>{rows(TRIM)}</Disclosure>}
     </div>
   )
 }

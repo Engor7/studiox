@@ -350,7 +350,7 @@ export function newLineClip(project: Project, start: number, partial: Partial<Li
     id: newId('w'),
     kind: 'line',
     ...KIND_FIELDS.line,
-    name: 'Линия',
+    name: partial.path?.closed ? 'Своя фигура' : 'Линия',
     start,
     duration: 3,
     path: sCurve(project.width, project.height),
