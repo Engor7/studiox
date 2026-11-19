@@ -192,19 +192,24 @@ precision highp float;
 precision highp sampler2D;
 in vec2 vUv;
 uniform sampler2D uTex;
+uniform sampler2D uFillTex;
+uniform float uFillProgress;
 uniform bool uLoop;
 out vec4 o;
 ${PAINT_GLSL}
 void main() {
   vec4 m = texelFetch(uTex, ivec2(gl_FragCoord.xy), 0);
   float top = m.r, under = m.b * (1.0 - m.r);
-  if (uCover) { o = vec4(uSOn ? top + under : 0.0); return; }
+  float fill = uFOn && uFillProgress > 0.0 ? texelFetch(uFillTex, ivec2(gl_FragCoord.xy), 0).a * uFillProgress : 0.0;
+  if (uCover) { float s = uSOn ? top + under : 0.0; o = vec4(s + fill * (1.0 - s)); return; }
   vec2 p = paintPoint(vUv);
   // У замкнутого пути доля за шов продолжается за 1, у открытого круглые концы выходят за 0 и 1
   paintAlong = uLoop ? fract(m.a) : clamp(m.a, 0.0, 1.0);
   vec4 a = uSPaint(p);
   paintAlong = uLoop ? fract(m.g) : clamp(m.g, 0.0, 1.0);
   o = a * top + uSPaint(p) * under;
+  vec4 f = uFPaint(p) * fill;
+  o += f * (1.0 - o.a);
 }`
 
 const corners = () => new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0]), 3)
@@ -268,7 +273,7 @@ export class LineRaster {
       glslVersion: THREE.GLSL3,
       vertexShader: QUAD_VS,
       fragmentShader: PAINT_FS,
-      uniforms: { ...paintUniforms(), uTex: { value: null }, uLoop: { value: false } },
+      uniforms: { ...paintUniforms(), uTex: { value: null }, uLoop: { value: false }, uFillTex: { value: null }, uFillProgress: { value: 0 } },
       depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NoBlending,
     })
     this.buf = new THREE.InstancedInterleavedBuffer(new Float32Array(0), 8)

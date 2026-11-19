@@ -203,6 +203,7 @@ export interface ClipBox {
   batch: number
   /** Линия: попадание по её точкам (x, y, полутолщина в единицах слоя), а не по рамке */
   line?: Float32Array
+  lineFill?: boolean
 }
 
 /** Углы рамки в пикселях проекта: по часовой от левого верхнего. */
@@ -245,7 +246,7 @@ const KIND_FIELDS: KindFields = {
   image: { cutout: null },
   text: { text: 'ТЕКСТ', fontFamily: 'Montserrat', fontWeight: 900, italic: false, align: 'center', uppercase: true, textPath: 'none', ringBack: 'dim', ringBehind: null, pathLine: null, pathClosed: false, pathEnds: 'hide', pathFit: false, pathInside: false, pathUpright: false, words: null, wordIndex: -1, subtitleMode: 'phrase', fillPaint: { on: true, mode: 'solid', stops: [] }, strokePaint: { on: true, mode: 'solid', stops: [] }, strokeDir: 'path' },
   shape: { geom: { kind: 'rect' }, fillPaint: { on: true, mode: 'solid', stops: [] }, strokePaint: { on: true, mode: 'solid', stops: [] }, strokeDir: 'path' },
-  line: { path: { points: [], closed: false }, cap: 'round', heads: { start: 'none', end: 'none' }, headsReveal: 'ride', stroke: null, strokePaint: { on: true, mode: 'solid', stops: [] } },
+  line: { path: { points: [], closed: false }, fillOn: false, fillPaint: { on: true, mode: 'solid', stops: [] }, cap: 'round', heads: { start: 'none', end: 'none' }, headsReveal: 'ride', stroke: null, strokePaint: { on: true, mode: 'solid', stops: [] } },
   group: { muted: false, subtitles: null, layout: null },
   light: { lightType: 'point', castShadow: false },
   adjust: { scope: 'all', scopeTrack: null, area: false },

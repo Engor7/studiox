@@ -258,6 +258,8 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   }
   if (clip.kind === 'line') {
     clip.path = reviveLinePath(raw.path)
+    clip.fillOn = raw.fillOn === true
+    clip.fillPaint = revivePaint(raw.fillPaint, clip.fillPaint)
     clip.cap = clip.cap === 'flat' ? 'flat' : 'round'
     const heads = isObj(raw.heads) ? raw.heads : {}
     clip.heads = { start: isLineHead(heads.start) ? heads.start : 'none', end: isLineHead(heads.end) ? heads.end : 'none' }

@@ -14,12 +14,12 @@ import { applyLineStyle, LINE_STYLES, lineStyleActive, lineStylePreview, styleVa
 import { patchSelectedClips } from '../../lib/selectionActions'
 import { batchHistory } from '../../lib/history'
 import { LINE_HEADS, type LineHead } from '../../lib/lineHeads'
-import { setLineSmooth } from '../../lib/lineDraw'
+import { setLineClosed, setLineSmooth } from '../../lib/lineDraw'
 import type { BezierPath } from '../../lib/bezier'
 import type { LineClip } from '../../lib/types'
 import { PropLine } from './PropControls'
 import { PaintFields } from './PaintFields'
-import { cx, Disclosure, FieldRow, Select } from '../ui/controls'
+import { cx, Disclosure, FieldRow, Select, Toggle } from '../ui/controls'
 
 const TAPER = ['widthStart', 'widthEnd', 'widthTaper']
 const WAVE = ['waveAmp', 'waveLength', 'waveSpeed', 'waveEase']
@@ -34,6 +34,7 @@ export function LineFields({ clip }: { clip: LineClip }) {
     <div data-line-fields="" className="min-w-0">
       <LineStyles clip={clip} locked={locked} />
       {rows(['strokeWidth'])}
+      <div data-line-closed=""><Toggle row label="Замкнуть" checked={clip.path.closed} disabled={locked} onChange={v => setLineClosed(clip.id, v)} /></div>
       <Disclosure title="Контур" defaultOpen={false}>
         {rows(['linePath'])}
         <button type="button" data-line-edit="" className="h-7 px-2 text-xs text-muted hover:text-fg" onClick={() => useEditor.setState({ lineEdit: clip.id, textCurveTool: null })}>Править точки</button>

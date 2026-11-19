@@ -486,6 +486,8 @@ export interface LineStroke {
 
 export interface LineClip extends ClipCommon {
   kind: 'line'
+  fillOn: boolean
+  fillPaint: Paint
   path: { points: { p: [number, number]; i: [number, number]; o: [number, number] }[]; closed: boolean }
   cap: 'round' | 'flat'
   /** Наконечники на концах: свой у начала и у конца */

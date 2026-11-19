@@ -15,6 +15,7 @@ import type { LayerFrame } from './layerOverlay'
 import type { LineClip, PathValue, Vec3 } from './types'
 import { linePathAt, mapContour } from './contour'
 import { writeProp } from './keys'
+import { paintAt } from './paint'
 
 const st = () => useEditor.getState()
 const lineOf = (id: string | null | undefined) => {
@@ -83,7 +84,7 @@ export function endLineTool() {
   if (c && c.path.points.length < 2) deleteClips([c.id], false)
   else if (c) {
     const { path, center } = centered(c.path)
-    st().updateClip(c.id, { path, props: mapVector(c, 'position', v => [v[0] + center[0], v[1] + center[1], v[2]], v => v).props } as Partial<LineClip>)
+    st().updateClip(c.id, { path, ...(c.fillOn && path.closed ? { enter: null } : {}), props: mapVector(c, 'position', v => [v[0] + center[0], v[1] + center[1], v[2]], v => v).props } as Partial<LineClip>)
   }
   useEditor.setState({ lineTool: null })
 }
@@ -107,8 +108,9 @@ export function addStrokeLine(raw: P2[], amount: number, unit: number) {
   // Штрих — в координатах слоя вокруг середины пути, сотые доли пикселя; путь строится уже из него,
   // поэтому та же плавность потом даёт тот же путь до последнего знака
   const pts = raw.flatMap(([x, y]) => [Math.round((x - cx) * 100) / 100, Math.round((y - cy) * 100) / 100])
-  const path = fitFreehand(pairs(pts), amount, unit)
-  const line = newLineClip(P, startTime(), { path, stroke: { pts, smooth: amount, unit } }, { position })
+  const closed = raw.length > 5 && Math.hypot(raw.at(-1)![0] - raw[0][0], raw.at(-1)![1] - raw[0][1]) <= 12 * unit && raw.reduce((d, p, i) => d + (i ? Math.hypot(p[0] - raw[i - 1][0], p[1] - raw[i - 1][1]) : 0), 0) > 60 * unit
+  const path = strokePath(pairs(pts), amount, unit, closed)
+  const line = newLineClip(P, startTime(), { path, fillOn: closed, ...(closed ? { enter: null } : {}), stroke: { pts, smooth: amount, unit } }, { position })
   useEditor.setState({ lineTool: null })
   st().addClip(line)
   return line.id
@@ -116,11 +118,29 @@ export function addStrokeLine(raw: P2[], amount: number, unit: number) {
 
 const pairs = (v: number[]) => Array.from({ length: v.length >> 1 }, (_, i): P2 => [v[2 * i], v[2 * i + 1]])
 
+function strokePath(raw: P2[], amount: number, unit: number, closed: boolean) {
+  const path = fitFreehand(closed ? [...raw.slice(0, -1), raw[0]] : raw, amount, unit)
+  if (!closed || path.points.length < 3) return path
+  const last = path.points.pop()!
+  path.points[0].i = last.i
+  path.closed = true
+  return path
+}
+
+/** Замыкание готового контура сохраняет его краску при повторном открытии. */
+export function setLineClosed(id: string, closed: boolean) {
+  batchHistory(() => patchSelectedClips(id, c => {
+    if (c.kind !== 'line' || c.path.closed === closed) return null
+    const next = closed ? mapContour(c, 'linePath', v => v.map((x, i) => i === 2 || i === 3 || i === v.length - 2 || i === v.length - 1 ? 0 : x)) as LineClip : c
+    return { ...next, path: { ...next.path, closed } }
+  }))
+}
+
 /** Плавность готовой линии от руки — у всех выделенных линий со штрихом: путь заново из исходного штриха. */
 export function setLineSmooth(clipId: string, amount: number) {
   patchSelectedClips(clipId, (c) => {
     if (c.kind !== 'line' || !c.stroke) return null
-    const path = fitFreehand(pairs(c.stroke.pts), amount, c.stroke.unit)
+    const path = strokePath(pairs(c.stroke.pts), amount, c.stroke.unit, c.path.closed)
     return path.points.length < 2 ? null : { path, props: { ...c.props, linePath: { v: [], keys: [] } }, stroke: { ...c.stroke, smooth: amount } } as Partial<LineClip>
   })
 }
@@ -131,7 +151,13 @@ export function setLineSmooth(clipId: string, amount: number) {
 export function setLinePath(id: string, v: PathValue, closed?: boolean) {
   const c = lineOf(id)
   if (!c) return
-  if (st().lineTool?.clipId === id) return st().updateClip(id, { path: fromFlat(v, closed ?? c.path.closed), stroke: null } as Partial<LineClip>)
+  if (st().lineTool?.clipId === id) {
+    if (closed && !c.path.closed) {
+      const color = paintAt(c, 'stroke', st().time, st().project.fps).color
+      writeProp(id, 'fill', color.map((x, i) => i < 3 ? x + (1 - x) * 0.18 : x) as typeof color)
+    }
+    return st().updateClip(id, { path: fromFlat(v, closed ?? c.path.closed), stroke: null, ...(closed && !c.path.closed ? { fillOn: true } : {}) } as Partial<LineClip>)
+  }
   batchHistory(() => {
     writeProp(id, 'linePath', v)
     st().updateClip(id, { path: fromFlat(v, closed ?? c.path.closed), stroke: null } as Partial<LineClip>)

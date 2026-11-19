@@ -17,13 +17,12 @@ const icons = { solid: Square, linear: SquareSplitHorizontal, radial: CircleDot,
 const gradientCss = (stops: { color: Color; pos: number }[]) => `linear-gradient(90deg, ${stops.map(s => `${colorToCss(s.color)} ${s.pos * 100}%`).join(',')}), repeating-conic-gradient(#888 0% 25%,#444 0% 50%) 0 0 / 8px 8px`
 
 export function PaintFields({ clip }: { clip: PaintClip }) {
-  return <div data-paints="">{clip.kind !== 'line' && <PaintRow clip={clip} side="fill" />}<PaintRow clip={clip} side="stroke" /></div>
+  return <div data-paints="">{(clip.kind !== 'line' || clip.path.closed) && <PaintRow clip={clip} side="fill" />}<PaintRow clip={clip} side="stroke" /></div>
 }
 
-/** У линии строка одна — её цвет: толщина и прорисовка стоят своими строками раздела, выключать нечего. */
 function PaintRow({ clip, side }: { clip: PaintClip; side: PaintSide }) {
   const line = clip.kind === 'line'
-  const p = paintOf(clip, side), label = line ? 'Цвет' : side === 'fill' ? 'Заливка' : 'Обводка'
+  const p = paintOf(clip, side), label = side === 'fill' ? 'Заливка' : line ? 'Цвет' : 'Обводка'
   const section = `inspector:${clip.id}:paint:${side}`
   const open = useEditor(s => s.sectionOpen[section] ?? false)
   const locked = useEditor(s => effectiveLocked(s.clips, clip))
@@ -44,7 +43,7 @@ function PaintRow({ clip, side }: { clip: PaintClip; side: PaintSide }) {
   const row = (path: string, label: string) => <div className="h-[28px]"><PropLine clipId={clip.id} path={path} variant="inspector" label={label} compact /></div>
   const header = <div data-paint-picker={side} className="space-y-2.5 border-b border-line pb-2.5">
     <div className="flex gap-1" role="group" aria-label="Тип окраски">
-      {paintModes(clip).map(mode => [mode, icons[mode]] as const).map(([mode, Icon]) => <button key={mode} type="button" data-paint-type={mode} title={names[mode]} aria-label={names[mode]} aria-pressed={p.mode === mode} onClick={() => setPaintMode(clip.id, side, mode)} className={cx('flex h-7 flex-1 items-center justify-center rounded border', p.mode === mode ? 'border-accent/60 bg-accent/15 text-accent' : 'border-transparent text-muted hover:bg-hover')}><Icon size={17} /></button>)}
+      {paintModes(clip, side).map(mode => [mode, icons[mode]] as const).map(([mode, Icon]) => <button key={mode} type="button" data-paint-type={mode} title={names[mode]} aria-label={names[mode]} aria-pressed={p.mode === mode} onClick={() => setPaintMode(clip.id, side, mode)} className={cx('flex h-7 flex-1 items-center justify-center rounded border', p.mode === mode ? 'border-accent/60 bg-accent/15 text-accent' : 'border-transparent text-muted hover:bg-hover')}><Icon size={17} /></button>)}
     </div>
     {gradient && <>
       <GradientBar clip={clip} side={side} selected={stopId!} onSelect={select} disabled={locked} />
@@ -65,13 +64,13 @@ function PaintRow({ clip, side }: { clip: PaintClip; side: PaintSide }) {
       <div data-prop-value="" className="flex shrink-0 items-center gap-1">
       {picker(true)}
       {side === 'stroke' && !line && <span data-paint-width="" data-prop="strokeWidth"><NumberField value={width} min={0} max={clip.kind === 'text' ? 500 : 2000} step={0.5} digits={1} disabled={locked} title="Толщина обводки" onChange={v => writeSelectedProp(clip.id, 'strokeWidth', v)} /></span>}
-      {!line && <button type="button" data-paint-on={side} aria-pressed={enabled} title={`${enabled ? 'Выключить' : 'Включить'} ${side === 'fill' ? 'заливку' : 'обводку'}`} disabled={locked} onClick={() => setPaintOn(clip.id, side, !enabled)} className={cx('flex h-[22px] w-[20px] shrink-0 items-center justify-center rounded hover:bg-hover disabled:opacity-40', enabled ? 'text-muted' : 'text-dim')}>{enabled ? <Eye size={13} /> : <EyeOff size={13} />}</button>}
+      {(!line || side === 'fill') && <button type="button" data-paint-on={side} aria-pressed={enabled} title={`${enabled ? 'Выключить' : 'Включить'} ${side === 'fill' ? 'заливку' : 'обводку'}`} disabled={locked} onClick={() => setPaintOn(clip.id, side, !enabled)} className={cx('flex h-[22px] w-[20px] shrink-0 items-center justify-center rounded hover:bg-hover disabled:opacity-40', enabled ? 'text-muted' : 'text-dim')}>{enabled ? <Eye size={13} /> : <EyeOff size={13} />}</button>}
       </div>
     </div>} >
     <div data-paint-details={side} className="py-1">
       <FieldRow property label="Тип">
         <Select data-paint-mode={side} aria-label={`Тип: ${label}`} value={p.mode} disabled={locked} onChange={e => setPaintMode(clip.id, side, e.target.value as PaintMode)} className="w-[124px]">
-          {paintModes(clip).map(mode => <option key={mode} value={mode}>{names[mode]}</option>)}
+          {paintModes(clip, side).map(mode => <option key={mode} value={mode}>{names[mode]}</option>)}
         </Select>
       </FieldRow>
       {p.mode !== 'solid' && <>

@@ -1,6 +1,25 @@
 /// Покрытие контура: R — заливка, G — обводка. Цвета не участвуют в растрировании.
 import type { ShapeGeom } from '../lib/types'
 import type { strokeTrim } from '../lib/paint'
+import type { BezierPath } from '../lib/bezier'
+import type { LineShape } from '../lib/linePath'
+import { pathD } from '../lib/lineShapes'
+
+/** Тот же Canvas-растр, что у фигуры; с волной берём уже смещённые точки обводки. */
+export function rasterLineFill(path: BezierPath, shape: LineShape, wave: boolean, w: number, h: number, bucket: number, x0: number, y0: number) {
+  const canvas = new OffscreenCanvas(w, h)
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+  const fill = new Path2D(wave ? undefined : pathD(path, p => p))
+  if (wave && shape.n) {
+    fill.moveTo(shape.pts[0], shape.pts[1])
+    for (let i = 1; i < shape.n; i++) fill.lineTo(shape.pts[i * 4], shape.pts[i * 4 + 1])
+    fill.closePath()
+  }
+  ctx.setTransform(bucket, 0, 0, bucket, -x0 * bucket, -y0 * bucket)
+  ctx.fillStyle = '#fff'
+  ctx.fill(fill, 'evenodd')
+  return canvas
+}
 
 export function strokeDash(ctx: OffscreenCanvasRenderingContext2D, length: number, trim: ReturnType<typeof strokeTrim>) {
   const span = Math.max(0, trim.end - trim.start)

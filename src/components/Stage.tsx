@@ -10,7 +10,7 @@ import { valueAt } from '../lib/anim'
 import { previewClips } from '../lib/effects'
 import { clearKeySelection, insertKeyOnCurve, writeProp } from '../lib/keys'
 import { buildPath, nearestPathFrame, type PathGeometry } from '../lib/path'
-import { lineDistance } from '../lib/linePath'
+import { lineContains, lineDistance } from '../lib/linePath'
 import { LineOverlay } from './stage/LineOverlay'
 import { playback } from '../lib/playback'
 import { ensureFonts } from '../lib/text'
@@ -129,7 +129,7 @@ function spatialHit(b: ClipBox, pose: CamPose, size: { width: number; height: nu
   const m = marginPx * worldPerPixel(pose, depth)
   const mx = m / Math.max(1e-6, Math.hypot(b.m4[0], b.m4[1], b.m4[2]))
   const my = m / Math.max(1e-6, Math.hypot(b.m4[4], b.m4[5], b.m4[6]))
-  if (b.line) return lineDistance(b.line, lx, ly) <= Math.max(mx, my) ? depth : null
+  if (b.line) return (b.lineFill && lineContains(b.line, lx, ly)) || lineDistance(b.line, lx, ly) <= Math.max(mx, my) ? depth : null
   return lx >= b.x0 - mx && lx <= b.x1 + mx && ly >= b.y0 - my && ly <= b.y1 + my ? depth : null
 }
 

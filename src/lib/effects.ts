@@ -37,8 +37,8 @@ function targetOf(c: Clip): FxTarget {
 export const canBackdrop = (c: Clip) => c.kind === 'shape' || c.kind === 'text' || c.kind === 'line' || c.kind === 'image' || c.kind === 'video'
 
 function backdropFill(c: Clip, time: number, fps: number, force: boolean, alpha = 0.15): Clip {
-  if (c.kind !== 'shape' && !(c.kind === 'text' && alpha === 0)) return c
-  const own = c.kind === 'shape' ? 'fill' : 'textColor'
+  if (c.kind !== 'shape' && !(c.kind === 'line' && c.fillOn) && !(c.kind === 'text' && alpha === 0)) return c
+  const own = c.kind === 'text' ? 'textColor' : 'fill'
   const paths = [own, ...(c.fillPaint?.mode !== 'solid' ? c.fillPaint.stops.map(s => paintPath('fill', 'color', s.id)) : [])]
   let next: Clip = c
   for (const path of paths) {

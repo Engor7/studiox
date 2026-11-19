@@ -155,6 +155,7 @@ const LINE: PropDef[] = [
   { path: 'widthEnd', label: 'Толщина в конце', section: 'Линия', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1, rare: true },
   { path: 'widthTaper', label: 'Сужение к концам', section: 'Линия', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0, rare: true },
   { path: 'stroke', label: 'Цвет', section: 'Линия', type: 'color', alpha: true, def: [1, 1, 1, 1] },
+  { path: 'fill', label: 'Заливка', section: 'Линия', type: 'color', alpha: true, def: [1, 1, 1, 1], rare: true },
   { path: 'headStartSize', label: 'Наконечник в начале', section: 'Линия', type: 'percent', min: 0, max: 6, step: 0.01, digits: 0, def: 1, rare: true },
   { path: 'headEndSize', label: 'Наконечник в конце', section: 'Линия', type: 'percent', min: 0, max: 6, step: 0.01, digits: 0, def: 1, rare: true },
   { path: 'strokeStart', label: 'Начало', section: 'Линия', type: 'percent', min: 0, max: 1, step: 0.005, digits: 1, def: 0 },
@@ -201,7 +202,7 @@ export const defsOfKind = (kind: Clip['kind']) => DEFS[kind]
 function paintDef(path: string, kind?: Clip['kind']): PropDef | undefined {
   const m = /^paint:(fill|stroke)(?::([\w-]+))?\.(color|pos|angle|center|scale)$/.exec(path)
   if (!m || (!!m[2] !== ['color', 'pos'].includes(m[3]))) return
-  const section = kind === 'text' ? 'Текст' : kind === 'line' ? 'Линия' : 'Фигура', label = kind === 'line' ? 'Цвет' : m[1] === 'fill' ? 'Заливка' : 'Обводка'
+  const section = kind === 'text' ? 'Текст' : kind === 'line' ? 'Линия' : 'Фигура', label = m[1] === 'fill' ? 'Заливка' : kind === 'line' ? 'Цвет' : 'Обводка'
   const fields: Record<string, Partial<PropDef>> = {
     color: { label: `${label} · Цвет точки`, type: 'color', alpha: true, def: [1, 1, 1, 1] },
     pos: { label: `${label} · Позиция точки`, type: 'percent', min: 0, max: 1, def: 0 },

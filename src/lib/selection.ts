@@ -42,11 +42,9 @@ export function matchingPropPath(source: Clip, target: Clip, path: string): stri
   let next = path
   if (isPainted(source) && isPainted(target) && ['fill', 'stroke', 'textColor', 'strokeColor'].includes(path)) {
     const side = path === 'fill' || path === 'textColor' ? 'fill' : 'stroke'
-    // У линии заливки нет
-    if (side === 'fill' && target.kind === 'line') return
     next = solidPath(target, side)
   } else if (path.startsWith('paint:')) {
-    if (!isPainted(source) || !isPainted(target) || path.startsWith('paint:fill') && target.kind === 'line') return
+    if (!isPainted(source) || !isPainted(target)) return
     const m = /^paint:(fill|stroke)(?::([^:.]+))?\.(.+)$/.exec(path)
     if (!m) return
     if (m[2]) {

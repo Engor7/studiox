@@ -5,13 +5,11 @@ import type { Clip, Color, LineClip, Paint, ShapeClip, TextClip } from './types'
 export type PaintClip = ShapeClip | TextClip | LineClip
 export type PaintSide = 'fill' | 'stroke'
 export const isPainted = (c: Clip): c is PaintClip => c.kind === 'shape' || c.kind === 'text' || c.kind === 'line'
-/** У линии нет заливки: выключенная окраска вместо поля */
-const NO_FILL: Paint = { on: false, mode: 'solid', stops: [] }
-export const paintOf = (c: PaintClip, side: PaintSide): Paint => side === 'stroke' ? c.strokePaint : c.kind === 'line' ? NO_FILL : c.fillPaint
+export const paintOf = (c: PaintClip, side: PaintSide): Paint => side === 'stroke' ? c.strokePaint : c.kind === 'line' ? { ...c.fillPaint, on: c.fillOn && c.fillPaint.on } : c.fillPaint
 export const paintKey = (side: PaintSide) => side === 'fill' ? 'fillPaint' : 'strokePaint'
 export const solidPath = (c: PaintClip, side: PaintSide) => c.kind === 'text' ? side === 'fill' ? 'textColor' : 'strokeColor' : side
 /** Режимы окраски слоя: «Вдоль линии» есть только у линии */
-export const paintModes = (c: Pick<Clip, 'kind'>) => ['solid', 'linear', 'radial', 'conic', ...(c.kind === 'line' ? ['along'] : [])] as Paint['mode'][]
+export const paintModes = (c: Pick<Clip, 'kind'>, side?: PaintSide) => ['solid', 'linear', 'radial', 'conic', ...(c.kind === 'line' && side !== 'fill' ? ['along'] : [])] as Paint['mode'][]
 export const paintPath = (side: PaintSide, key: string, id?: string) => `paint:${side}${id ? `:${id}` : ''}.${key}`
 const clamp = (v: number) => Math.min(1, Math.max(0, v))
 

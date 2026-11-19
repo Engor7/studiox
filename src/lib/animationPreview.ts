@@ -8,6 +8,9 @@ import type { Clip, Project, Prop } from './types'
 
 export interface AnimationPreview { clipId: string; edge: AnimEdge; animation: ClipAnim; progress: number }
 
+/** Копия уже хранит прорисовку в обрезке пути; заливке нужна её исходная фаза без обрезки. */
+export const lineFillPreviews = new WeakMap<object, number>()
+
 export function previewAnimation(clips: Clip[], p: AnimationPreview | null, time: number, project: Project): Clip[] {
   if (!p) return clips
   const fps = project.fps || 30
@@ -41,7 +44,10 @@ export function previewAnimation(clips: Clip[], p: AnimationPreview | null, time
     }
     const copy = { ...c, props, enter: null, exit: null, fxOn: true, effects: v.blur > 0 ? [{ id: 'anim-preview', type: 'gaussBlur', enabled: true, masks: [] }, ...effects] : effects }
     // Наконечники «в конце прорисовки» должны знать, сколько осталось дорисовать: в копии прорисовка уже в «Начале» и «Конце»
-    if (c.kind === 'line') headPreview.set(copy, (v.drawStart + 1 - v.drawEnd) * Math.abs(valueAt<number>(c, 'strokeEnd', time, fps, 1) - valueAt<number>(c, 'strokeStart', time, fps, 0)))
+    if (c.kind === 'line') {
+      headPreview.set(copy, (v.drawStart + 1 - v.drawEnd) * Math.abs(valueAt<number>(c, 'strokeEnd', time, fps, 1) - valueAt<number>(c, 'strokeStart', time, fps, 0)))
+      lineFillPreviews.set(copy, Math.min(v.drawEnd, 1 - v.drawStart))
+    }
     return copy
   })
 }

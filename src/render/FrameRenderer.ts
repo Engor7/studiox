@@ -5,6 +5,7 @@
 /// (UNPACK_FLIP_Y выключен), а в цель рисуем камерой, у которой y = 0 попадает на строку 0. На холст кадр выводится одним
 /// проходом с переворотом. Поэтому цепочка проходов любой длины не переворачивает картинку.
 import { animAt } from '../lib/enterExit'
+import { lineFillPreviews } from '../lib/animationPreview'
 import { textAnimationAt } from '../lib/textAnimation'
 import { wordVisualAt } from '../lib/subtitleHighlight'
 import { rasterAnimatedText } from './textAnimation'
@@ -41,7 +42,7 @@ import { missingBitmap } from './missing'
 import { blurPlan } from './motionBlur'
 import { SpaceRenderer, type FrameView, type SpaceItem } from './Space'
 import { hasTextPath, rasterText, measureText, scaleBucket, textParams, textSig, glyphStrokes, nestedTextStroke } from './text'
-import { rasterShape } from './shape'
+import { rasterLineFill, rasterShape } from './shape'
 import { ringPoint, textRing } from './textRing'
 import { painted, strokeTrim, trimmed } from '../lib/paint'
 import { trackIndex } from '../lib/tracks'
@@ -357,6 +358,8 @@ interface LineRes {
   shapeSig: string
   shape: LineShape
   hit: Float32Array
+  fill?: RawTex
+  fillSig?: string
   /** Покрытие: верхний и нижний слой пути, их доли длины */
   coverage?: THREE.WebGLRenderTarget
   coverageSig: string
@@ -391,6 +394,7 @@ interface LayerDraw {
   key: string
   /** Линия: точки с толщиной для попадания мышью, единицы слоя */
   hit?: Float32Array
+  hitFill?: boolean
   ring?: ReturnType<typeof textRing>
 }
 
@@ -1166,7 +1170,7 @@ export class FrameRenderer {
    * Линия: точки по длине на текущем масштабе, покрытие двумя проходами, окраска общим шейдером.
    * Каждая ступень пересчитывается только при смене своей подписи: геометрия, видимая часть, цвета.
    */
-  private prepareLine(n: FrameNode, c: LineClip, sc: Scene, kx: number, ky: number): LayerDraw {
+  private lineGeometry(n: FrameNode, c: LineClip, sc: Scene, kx: number, ky: number) {
     const fps = sc.project.fps || 30, t = sc.time
     const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
     const params = {
@@ -1211,6 +1215,25 @@ export class FrameRenderer {
     if (span * b > limit) [bx0, by0, bx1, by1] = frameOf(shape = shapeOf(b = limit / span))
     r = r!
     const box = shape.n ? { x0: bx0, y0: by0, x1: bx1, y1: by1 } : { x0: 0, y0: 0, x1: 0, y1: 0 }
+    return { r, shape, b, box, heads, limit, bx0, by0, bx1, by1, wave: params.amp > 0, path }
+  }
+
+  /** Сырой GL заливки идёт перед resetState, как у готовых фигур. */
+  private prepareLineFill(n: FrameNode, c: LineClip, sc: Scene, kx: number, ky: number) {
+    if (!c.fillOn || !c.path.closed) return
+    const { r, shape, b, limit, bx0, by0, bx1, by1, wave, path } = this.lineGeometry(n, c, sc, kx, ky)
+    if (r.fillSig === r.shapeSig || !shape.n) return
+    const w = Math.min(limit + 8, Math.ceil((bx1 - bx0) * b) + 4), h = Math.min(limit + 8, Math.ceil((by1 - by0) * b) + 4)
+    const x0 = (bx0 + bx1 - w / b) / 2, y0 = (by0 + by1 - h / b) / 2
+    r.fill ??= this.newRaw()
+    this.upload(r.fill, rasterLineFill(path, shape, wave, w, h, b, x0, y0), w, h, false)
+    r.fillSig = r.shapeSig
+  }
+
+  private prepareLine(n: FrameNode, c: LineClip, sc: Scene, kx: number, ky: number): LayerDraw {
+    const fps = sc.project.fps || 30, t = sc.time
+    const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+    const { r, shape, b, box, heads, limit, bx0, by0, bx1, by1 } = this.lineGeometry(n, c, sc, kx, ky)
     // Видимая часть: «Начало» и «Конец», внутри них — прорисовка появления и исчезновения; наконечники — на её концах
     const trim = strokeTrim(c, t, fps), anim = animAt(c, t, fps)
     // «В конце прорисовки»: сколько пути ещё не дорисовано появлением или уже стёрто исчезновением
@@ -1237,18 +1260,23 @@ export class FrameRenderer {
     }
     const u = this.lineRaster.paint.uniforms
     const state = setPaintUniforms(u, c, t, fps, [w / b, h / b], [Math.max(1e-6, bx1 - bx0), Math.max(1e-6, by1 - by0)])
-    const back = c.fxTarget === 'back', sig = `${coverageSig}|${state}|${back}`
+    if (numAt(c, 'strokeWidth', t, fps) <= 0) u.uSOn.value = false
+    const progress = clamp(((lineFillPreviews.get(c) ?? Math.min(anim.drawEnd, 1 - anim.drawStart)) - 0.72) / 0.28, 0, 1)
+    const fill = !!(c.fillOn && shape.closed && r.fill)
+    u.uFillTex.value = r.fill?.tex ?? null
+    u.uFillProgress.value = fill ? progress * progress * (3 - 2 * progress) : 0
+    const back = c.fxTarget === 'back', fillSig = `${fill}|${u.uFillProgress.value}`, sig = `${coverageSig}|${state}|${back}|${fillSig}`
     if (!r.rt || r.sig !== sig) {
       r.rt = sized(r.rt, w, h)
       this.lineRaster.shade(r.coverage.texture, r.rt, false, shape.closed)
-      if (back && (!r.cover || r.coverSig !== coverageSig)) {
+      if (back && (!r.cover || r.coverSig !== `${coverageSig}|${state}|${fillSig}`)) {
         r.cover = sized(r.cover, w, h)
         this.lineRaster.shade(r.coverage.texture, r.cover, true, shape.closed)
-        r.coverSig = coverageSig
+        r.coverSig = `${coverageSig}|${state}|${fillSig}`
       } else if (!back) { r.cover?.dispose(); r.cover = undefined; r.coverSig = '' }
       r.sig = sig
     }
-    return { tex: r.rt.texture, cover: r.cover?.texture, x0, y0, x1: x0 + w / b, y1: y0 + h / b, opaque: false, box, key: sig, hit: r.hit }
+    return { tex: r.rt.texture, cover: r.cover?.texture, x0, y0, x1: x0 + w / b, y1: y0 + h / b, opaque: false, box, key: sig, hit: r.hit, hitFill: fill }
   }
 
   /** Значения параметров работающих эффектов слоя в момент кадра. */
@@ -1473,6 +1501,7 @@ export class FrameRenderer {
         else if (n.clip.kind === 'image') draws.set(n, this.prepareImage(n, n.clip.assetId, sc, kx, ky))
         else if (n.clip.kind === 'text') draws.set(n, this.prepareText(n, n.clip, sc, kx, ky))
         else if (n.clip.kind === 'shape') this.preparePath(n, n.clip, sc, kx, ky)
+        else if (n.clip.kind === 'line') this.prepareLineFill(n, n.clip, sc, kx, ky)
       }
     }
     walkRaw(tree)
@@ -1966,6 +1995,7 @@ export class FrameRenderer {
       l.coverage?.dispose()
       l.rt?.dispose()
       l.cover?.dispose()
+      if (l.fill) gl.deleteTexture(l.fill.raw)
       this.lines.delete(id)
     }
     this.lineRaster.sweep()
@@ -2018,6 +2048,7 @@ export class FrameRenderer {
       l.coverage?.dispose()
       l.rt?.dispose()
       l.cover?.dispose()
+      if (l.fill) this.gl.deleteTexture(l.fill.raw)
     }
     this.lineRaster.dispose()
     for (const rt of this.freeTargets) rt.dispose()
@@ -2101,7 +2132,7 @@ function collectBoxes(tree: FrameNode[], draws: Map<FrameNode, LayerDraw | null>
         b = { x0: Math.min(...points.map(q => q[0])), x1: Math.max(...points.map(q => q[0])), y0: Math.min(...points.map(q => q[1])), y1: Math.max(...points.map(q => q[1])) }
       }
       const quad = [at(n, b.x0, b.y0), at(n, b.x1, b.y0), at(n, b.x1, b.y1), at(n, b.x0, b.y1)]
-      out.push({ id: n.clip.id, x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, path: n.path, group: false, ...pivotOf(n), quad, m4: n.m4, batch: batches.get(n) ?? -1, ...(d.hit ? { line: d.hit } : {}) })
+      out.push({ id: n.clip.id, x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, path: n.path, group: false, ...pivotOf(n), quad, m4: n.m4, batch: batches.get(n) ?? -1, ...(d.hit ? { line: d.hit, lineFill: d.hitFill } : {}) })
       world.push(applyMat4(n.m4, b.x0, b.y0, 0), applyMat4(n.m4, b.x1, b.y0, 0), applyMat4(n.m4, b.x1, b.y1, 0), applyMat4(n.m4, b.x0, b.y1, 0))
     }
     return world

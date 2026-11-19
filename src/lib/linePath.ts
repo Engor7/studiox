@@ -268,3 +268,13 @@ export function lineDistance(hit: Float32Array, x: number, y: number) {
   if (hit.length === 3) best = Math.hypot(x - hit[0], y - hit[1]) - hit[2]
   return best
 }
+
+/** Чёт-нечёт, как у заливки: самопересечения не превращают всю рамку в область попадания. */
+export function lineContains(hit: Float32Array, x: number, y: number) {
+  let inside = false
+  for (let i = 0, j = hit.length - 3; i < hit.length; j = i, i += 3) {
+    const ax = hit[i], ay = hit[i + 1], bx = hit[j], by = hit[j + 1]
+    if ((ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside
+  }
+  return inside
+}
