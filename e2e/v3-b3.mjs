@@ -19,6 +19,18 @@ await smoke(async h => {
     const b = await page.locator(`[data-text-ring-handle="${name}"]`).boundingBox(), a = await h.at(0, 0), z = await h.at(1, 1)
     return [(b.x + b.width / 2 - a.x) / (z.x - a.x), (b.y + b.height / 2 - a.y) / (z.y - a.y)]
   }
+  /** Выделенный слой → «Вырезать объект» → «Авто» → «На новый слой». Возвращает id слоя выреза */
+  const cutToLayer = async () => {
+    await page.getByRole('button', { name: 'Вырезать объект', exact: true }).click()
+    await page.getByTitle('Автоматически вырезать главный объект', { exact: true }).click()
+    await page.waitForFunction(() => {
+      const s = window.__editor.getState(), sub = s.subjects.find(s => s.kind === 'auto')
+      if (s.runtime[sub?.id]?.phase === 'error') throw new Error(s.runtime[sub.id].error)
+      return sub && s.runtime[sub.id]?.phase === 'idle' && window.__masks.count(sub.id, 'fine') === sub.end - sub.start + 1
+    }, null, { timeout: 240000 })
+    await page.getByRole('button', { name: 'На новый слой', exact: true }).click()
+    return h.ev(() => window.__editor.getState().clips.find(c => c.cutout?.applied).id)
+  }
   if (!part || part === 'ring') {
     section('Логотип-кольцо на фотографии')
     await h.reset([1080, 1080])
@@ -31,7 +43,7 @@ await smoke(async h => {
     await h.png('v3-b3-detail', 0)
     await page.locator('[data-text-ring]').scrollIntoViewIfNeeded(); await h.shot('v3-b3-panel')
     await openPathGroup('Глубина и перекрытие')
-    ok(await page.getByRole('switch', { name: 'Позади объекта', exact: true }).isDisabled(), 'без выреза «Позади объекта» недоступно')
+    ok((await page.locator('[data-ring-subject]').textContent()).startsWith('Вырежи объект'), 'без выреза — подсказка, как поставить объект в кольцо')
     const a = await handle('radius'), before = (await h.clip(id)).props.tpRadius.v
     await h.drag(a, [a[0] + 0.025, a[1]])
     ok(Math.abs((await h.clip(id)).props.tpRadius.v - before - 27) < 1, 'край эллипса меняет радиус на 27 единиц')
@@ -88,15 +100,7 @@ await smoke(async h => {
     await h.reset([1080, 1080])
     const video = await h.media(path.join(FIX, 'c3/dance-twirl/video-709.mp4'))
     await h.patch(video, { duration: 2 }); await h.set(video, 'position', [540, 540, 0]); await h.set(video, 'scale', [1.6, 1.6, 1.6]); await h.select(video)
-    await page.getByRole('button', { name: 'Вырезать объект', exact: true }).click()
-    await page.getByTitle('Автоматически вырезать главный объект', { exact: true }).click()
-    await page.waitForFunction(() => {
-      const s = window.__editor.getState(), sub = s.subjects.find(s => s.kind === 'auto')
-      if (s.runtime[sub?.id]?.phase === 'error') throw new Error(s.runtime[sub.id].error)
-      return sub && s.runtime[sub.id]?.phase === 'idle' && window.__masks.count(sub.id, 'fine') === sub.end - sub.start + 1
-    }, null, { timeout: 240000 })
-    await page.getByRole('button', { name: 'На новый слой', exact: true }).click()
-    const subject = await h.ev(() => window.__editor.getState().clips.find(c => c.cutout?.applied).id)
+    const subject = await cutToLayer()
     const around = await h.text('STUDIO X • STUDIO X • ', { fontSize: 84, position: [540, 324, 0] }, { fontWeight: 700, duration: 2 })
     await h.select(around); await page.locator('[data-text-path-kind]').selectOption('ring')
     const center = await handle('center'); await h.drag(center, [center[0], .42])
@@ -105,20 +109,22 @@ await smoke(async h => {
     await page.keyboard.press('Meta+Shift+z')
     await number('tpRadius', 235)
     await openPathGroup('Глубина и перекрытие')
-    await page.getByRole('switch', { name: 'Позади объекта', exact: true }).click()
-    ok((await h.clip(around)).ringBehind === subject && Math.abs((await h.clip(around)).props.position.v[1] - 453.6) < 1, 'центр кольца перенесён мышью на грудь, силуэт найден одной кнопкой')
+    const subjectName = (await h.clip(subject)).name
+    ok((await page.locator('[data-ring-subject]').textContent()).includes(`«${subjectName}»`) && Math.abs((await h.clip(around)).props.position.v[1] - 453.6) < 1, 'центр кольца перенесён мышью на грудь, вырезанный объект найден сам')
     await h.strip('v3-b3-around', [0, 8, 16, 24, 32, 40, 48, 56], { width: 400, cols: 4 })
     await page.locator('[data-text-ring]').scrollIntoViewIfNeeded(); await h.shot('v3-b3-around-panel')
     for (const f of [0, 24, 48]) {
       await page.locator('[data-ring-back]').selectOption('show')
-      await page.getByRole('switch', { name: 'Позади объекта', exact: true }).click(); await h.snap('all', f)
-      await page.getByRole('switch', { name: 'Позади объекта', exact: true }).click(); await h.snap('behind', f)
+      // Без объекта (слой выреза скрыт глазом) кольцо целиком над видео. Край силуэта — по кольцу отдельно: у выреза на краю свои цвета
+      await h.patch(subject, { hidden: true }); await h.snap('all', f)
+      await h.patch(subject, { hidden: false }); await h.snap('behind', f)
       await page.locator('[data-ring-back]').selectOption('hide'); await h.snap('front', f)
       await h.set(around, 'opacity', 0); await h.snap('base', f)
       await h.set(video, 'opacity', 0); await h.ev(() => window.__editor.getState().setProject({ background: 'transparent' })); await h.snap('subject', f)
+      await page.locator('[data-ring-back]').selectOption('show'); await h.patch(subject, { hidden: true }); await h.set(around, 'opacity', 1); await h.snap('ring', f); await h.patch(subject, { hidden: false })
       await h.ev(() => window.__editor.getState().setProject({ background: '#000000' })); await h.set(video, 'opacity', 1); await h.set(around, 'opacity', 1)
       const check = await h.ev(() => {
-        const snaps = window.__snaps, A = snaps.all.data, O = snaps.behind.data, F = snaps.front.data, B = snaps.base.data, M = snaps.subject.data
+        const snaps = window.__snaps, A = snaps.all.data, O = snaps.behind.data, F = snaps.front.data, B = snaps.base.data, M = snaps.subject.data, R = snaps.ring.data
         const out = { rear: 0, front: 0, outside: 0, edge: 0, rearError: 0, frontError: 0, outsideError: 0, edgeError: 0 }
         const diff = (a, b, i) => Math.max(...[0, 1, 2].map(k => Math.abs(a[i + k] - b[i + k])))
         for (let i = 0; i < A.length; i += 4) {
@@ -126,7 +132,7 @@ await smoke(async h => {
           if (diff(A, F, i) >= 20 && diff(F, B, i) <= 2) {
             if (alpha >= .99) { out.rear++; out.rearError = Math.max(out.rearError, diff(O, B, i)) }
             if (alpha <= .001) { out.outside++; out.outsideError = Math.max(out.outsideError, diff(O, A, i)) }
-            if (alpha > .03 && alpha < .97) { out.edge++; out.edgeError = Math.max(out.edgeError, ...[0, 1, 2].map(k => Math.abs(O[i + k] - (A[i + k] * (1 - alpha) + B[i + k] * alpha)))) }
+            if (alpha > .03 && alpha < .97) { out.edge++; out.edgeError = Math.max(out.edgeError, ...[0, 1, 2].map(k => Math.abs(O[i + k] - (B[i + k] * (1 - R[i + 3] / 255 * (1 - alpha)) + R[i + k] * (1 - alpha))))) }
           }
           if (alpha >= .99 && diff(F, B, i) > 30 && Math.min(F[i], F[i + 1], F[i + 2]) >= 254) { out.front++; out.frontError = Math.max(out.frontError, diff(O, F, i)) }
         }
@@ -143,6 +149,56 @@ await smoke(async h => {
     await h.snap('after-split', 46); await h.same('before-split', 'after-split', 'разрез кольца и источника выреза сохраняет правый кадр')
     await h.undo(); await h.select(around)
     await h.stable(15); await h.reloadKeeps(15)
+  }
+
+  if (!part || part === 'order') {
+    section('Кольцо вокруг выреза на фото: порядок слоёв не важен, решает глубина')
+    await h.reset([1080, 1350])
+    const photo = await h.media(path.join(FIX, 'm2-portrait.jpg'))
+    await h.select(photo)
+    const cut = await cutToLayer()
+    const ring = await h.text('STUDIO X • STUDIO X • ', { fontSize: 84, position: [540, 600, 0], tpRadius: 300, tpSpin: 0 }, { fontWeight: 700, textPath: 'ring', pathFit: true, ringBack: 'show' })
+    await h.select(ring); await h.snap('order-above'); await h.png('v3-b3-order-above', 0)
+    await page.getByTitle('Ниже на один слой (⌘[)', { exact: true }).click()
+    const order = await h.ev(() => window.__editor.getState().clips.map(c => c.kind === 'text' ? 'text' : c.cutout?.applied ? 'cut' : 'photo').join(' '))
+    ok(order === 'photo text cut', `кольцо опущено под вырез кнопкой: ${order}`)
+    await h.snap('order-below'); await h.png('v3-b3-order-below', 0)
+    await h.same('order-above', 'order-below', 'кольцо над вырезом и под ним даёт один кадр до байта')
+    /** Кадр сцены и слои по отдельности при глубине выреза z: буквы кольца целиком (без фото и выреза) и силуэт выреза */
+    const parts = async z => {
+      await h.set(cut, 'position', [540, 675, z]); await h.snap(`z${z}`)
+      await h.set(ring, 'opacity', 0); await h.snap(`z${z}-base`); await h.set(ring, 'opacity', 1)
+      await h.ev(() => window.__editor.getState().setProject({ background: 'transparent' }))
+      await h.patch(photo, { hidden: true }); await h.patch(cut, { hidden: true }); await h.snap(`z${z}-ink`)
+      await h.patch(cut, { hidden: false }); await h.set(ring, 'opacity', 0); await h.snap(`z${z}-cut`); await h.set(ring, 'opacity', 1)
+      await h.patch(photo, { hidden: false }); await h.ev(() => window.__editor.getState().setProject({ background: '#000000' }))
+      return h.ev(z => {
+        const S = window.__snaps, F = S[`z${z}`].data, B = S[`z${z}-base`].data, I = S[`z${z}-ink`].data, C = S[`z${z}-cut`].data
+        const out = { inside: 0, white: 0, hidden: 0, hiddenError: 0 }
+        for (let i = 0; i < F.length; i += 4) {
+          if (I[i + 3] < 254 || C[i + 3] < 253) continue
+          out.inside++
+          if (Math.min(F[i], F[i + 1], F[i + 2]) >= 254) out.white++
+          const d = Math.max(...[0, 1, 2].map(k => Math.abs(F[i + k] - B[i + k])))
+          if (d <= 3) out.hidden++
+          out.hiddenError = Math.max(out.hiddenError, d)
+        }
+        return out
+      }, z)
+    }
+    const near = await parts(-500)
+    ok(near.inside > 500 && near.hidden === near.inside, `вырез ближе всего кольца: все ${near.inside} пикселей букв на силуэте закрыты, ошибка ${near.hiddenError} ≤3`)
+    const far = await parts(500)
+    ok(far.inside > 500 && far.white === far.inside, `вырез дальше всего кольца: все ${far.inside} пикселей букв на силуэте видны белыми (${far.white})`)
+    const mid = await parts(0)
+    ok(mid.white > 300 && mid.hidden > 300 && mid.white + mid.hidden === mid.inside, `объект в центре кольца: на силуэте ${mid.white} пикселей передних букв видны, ${mid.hidden} задних закрыты, из ${mid.inside}`)
+    await h.select([])
+    await h.ev(() => { const s = window.__editor.getState(); window.__editor.setState({ space: { ...s.space, mode: 'free', orbit: { ...s.space.orbit, yaw: 0.5, pitch: 0.25 } } }) })
+    await h.wait(600); await h.shot('v3-b3-order-free')
+    await h.ev(() => { const s = window.__editor.getState(); window.__editor.setState({ space: { ...s.space, mode: 'frame' } }) })
+    await h.set(ring, 'tpSpin', 45)
+    await h.strip('v3-b3-order', [0, 10, 20, 30, 40, 50, 60, 70], { width: 400, cols: 4 })
+    await h.select(ring); await openPathGroup('Глубина и перекрытие'); await page.locator('[data-text-ring]').scrollIntoViewIfNeeded(); await h.shot('v3-b3-order-panel')
   }
 
   if (!part || part === 'depth') {

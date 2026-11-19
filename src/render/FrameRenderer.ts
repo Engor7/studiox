@@ -43,7 +43,7 @@ import { blurPlan } from './motionBlur'
 import { SpaceRenderer, type FrameView, type SpaceItem } from './Space'
 import { hasTextPath, rasterText, measureText, scaleBucket, textParams, textSig, glyphStrokes, nestedTextStroke } from './text'
 import { rasterLineFill, rasterShape } from './shape'
-import { ringPoint, textRing } from './textRing'
+import { ringPoint, ringSubject, textRing } from './textRing'
 import { painted, strokeTrim, trimmed } from '../lib/paint'
 import { trackIndex } from '../lib/tracks'
 import { layerEdgeAt } from '../lib/layout'
@@ -1562,14 +1562,23 @@ export class FrameRenderer {
     const allNodes = new Map<string, FrameNode>()
     const indexNodes = (list: FrameNode[]) => { for (const n of list) { allNodes.set(n.clip.id, n); if (n.children) indexNodes(n.children) } }
     indexNodes(tree)
+    /** Объект внутри кольца в этом кадре: виден и уже вырезан */
+    const ringSubjects = new Map<FrameNode, FrameNode | null>()
+    const subjectOf = (n: FrameNode) => {
+      if (n.clip.kind !== 'text' || n.clip.textPath !== 'ring') return null
+      if (!ringSubjects.has(n)) {
+        const c = ringSubject(n.clip, sc.clips, c => allNodes.has(c.id) && !!this.cutouts.get(c.id)?.raw)
+        ringSubjects.set(n, c ? allNodes.get(c.id)! : null)
+      }
+      return ringSubjects.get(n)!
+    }
     const ringOf = (n: FrameNode, d: LayerDraw): SpaceItem['ring'] => {
-      if (!d.ring || n.clip.kind !== 'text') return undefined
-      const original = sc.clips.find(c => c.id === (n.clip as TextClip).ringBehind)
-      const source = original ? allNodes.get(original.id) ?? [...allNodes.values()].find(n => canCut(n.clip) && canCut(original) && n.clip.track === original.track && n.clip.assetId === original.assetId) : null
-      const raw = source && canCut(source.clip) && source.clip.cutout?.applied ? this.cutouts.get(source.clip.id)?.raw : null
+      if (!d.ring) return undefined
+      const source = subjectOf(n)
       const asset = source && canCut(source.clip) ? sc.assets[source.clip.assetId] : null
       const base = asset && 'width' in asset ? baseSize(asset, sc.project) : null
-      return { ...d.ring, ...(raw && source && base ? { subject: { tex: raw.tex, m4: source.m4, x0: -base.w / 2, y0: -base.h / 2, x1: base.w / 2, y1: base.h / 2 } } : {}) }
+      if (!source || !base) return d.ring
+      return { ...d.ring, subject: { tex: this.cutouts.get(source.clip.id)!.raw!.tex, opacity: source.tf.opacity, m4: source.m4, x0: -base.w / 2, y0: -base.h / 2, x1: base.w / 2, y1: base.h / 2 } }
     }
     const itemOf = (n: FrameNode, d: LayerDraw): SpaceItem => ({ clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: planOf(n, d), bend: bendOf(n), ring: ringOf(n, d) })
     /** Где в кадре то, что нарисуют слои, в пикселях кадра, со смазом. За камерой — без границ */
@@ -1685,6 +1694,13 @@ export class FrameRenderer {
       let grid = root && !!sc.grid && editing
       // Силуэты нарисованных слоёв снизу вверх: корректирующему со светом нужны объекты над фоном
       const seen: SpaceItem[] = []
+      // Порядок рисования листьев и кольца, ждущие своего объекта выше по стопке
+      const order = new Map<FrameNode, number>()
+      const number = (list: FrameNode[]) => { for (const n of list) { order.set(n, order.size); if (n.children) number(n.children) } }
+      number(nodes)
+      const waiting: [FrameNode, FrameNode][] = []
+      let settled = false
+      const contains = (n: FrameNode, s: FrameNode): boolean => n === s || !!n.children?.some(c => contains(c, s))
       const flush = () => {
         if (!batch.length && !grid) return
         const rt = this.space.render(batch, spaceCtx(grid, v))
@@ -1730,20 +1746,20 @@ export class FrameRenderer {
           }
           return up
         }
-        for (const n of list) {
+        const drawOne = (n: FrameNode) => {
           // Слой «Маска» в кадре не виден никогда, источник маски по слою — пока маска действует. Рамка и попадание остаются
           if (n.clip.kind === 'mask' || matteUse?.sources.has(n.clip.track)) {
             if (!n.children) batches.set(n, batchId)
-            continue
+            return
           }
           if (n.children) {
             if (!n.isolate && !scoped.has(n)) {
               walk(n.children)
-              continue
+              return
             }
-            if (n.tf.opacity <= 0.001) continue
+            if (n.tf.opacity <= 0.001) return
             const groupMatte = matteOf(n, v)
-            if (groupMatte === null) continue
+            if (groupMatte === null) return
             flush()
             // Эффекты группы — к собранной картинке, в экранных координатах
             // Маски группы — в координатах кадра: со стороны кадра нет, как и для корректирующего
@@ -1768,7 +1784,7 @@ export class FrameRenderer {
               target = this.blendOnto(target, shown.texture, n.clip.blend, 1)
               this.freeTargets.push(rt, out)
               if (shown !== out) this.freeTargets.push(shown)
-              continue
+              return
             }
             let shown = tex
             if (nv !== v) {
@@ -1781,16 +1797,16 @@ export class FrameRenderer {
             if (n.clip.blend === 'normal' && !mask && !groupMatte) this.drawQuad(target, { tex: shown, x0: 0, y0: 0, x1: v.w, y1: v.h }, n.tf.opacity)
             else target = this.blendOnto(target, shown, n.clip.blend, n.tf.opacity, { mask, matte: groupMatte })
             this.freeTargets.push(rt)
-            continue
+            return
           }
           if (n.clip.kind === 'adjust') {
             // В свободном виде кадра нет: действовать не на что
-            if (editing || n.tf.opacity <= 0.001 || n.clip.scope !== 'all') continue
+            if (editing || n.tf.opacity <= 0.001 || n.clip.scope !== 'all') return
             const steps = this.fxSteps(n.clip, sc.time, fps)
             // Без эффектов режим наложения работает с самим кадром: «Экран» осветляет, «Умножение» затемняет
-            if (!steps.length && n.clip.blend === 'normal') continue
+            if (!steps.length && n.clip.blend === 'normal') return
             const adjustMatte = matteOf(n, v)
-            if (adjustMatte === null) continue
+            if (adjustMatte === null) return
             flush()
             // Под «Всё ниже» картинки за кадром нет: запас — только форме своей области, за краем кадра — правило «За краем»
             const region = this.regionOf(n, sc, W, v)
@@ -1808,10 +1824,10 @@ export class FrameRenderer {
             const tex = steps.length ? this.fx.run(n.clip.id, `${this.stats.frames}:${batchId}`, steps, { tex: target.texture, x0: 0, y0: 0, x1: v.w, y1: v.h, box: boxIn(v), opaque: false, beneath: true, region, space: fsp(rv), objects: objects?.texture }, 1, kx, 0, this.fxTime(sc), { width: v.w, height: v.h, pad: rv === v ? undefined : padsOf(v, rv) }).tex : target.texture
             if (objects) this.freeTargets.push(objects)
             target = this.blendOnto(target, tex, n.clip.blend, n.tf.opacity, { replace: true, mask: fmask(n, v), matte: adjustMatte })
-            continue
+            return
           }
           const d = draws.get(n)
-          if (!d) continue
+          if (!d) return
           const plan = planOf(n, d)
           const visible = d.tex && (n.tf.opacity > 0.001 || plan)
           const matte = visible ? matteOf(n, v) : undefined
@@ -1819,7 +1835,7 @@ export class FrameRenderer {
           const blended = visible && matte !== null && (n.clip.blend !== 'normal' || !!matte || scoped.has(n) || !!d.ring)
           if (blended) flush()
           batches.set(n, batchId)
-          if (!visible || matte === null) continue
+          if (!visible || matte === null) return
           const item = itemOf(n, d)
           seen.push({ ...item, tex: d.cover ?? d.tex!, opaque: false, clip: { ...item.clip, material: { receivesLight: false, castsShadow: false, receivesShadow: false } } })
           const backSteps = !editing && n.clip.fxTarget === 'back' ? this.fxSteps({ ...n.clip, enter: null, exit: null }, sc.time, fps) : []
@@ -1845,7 +1861,7 @@ export class FrameRenderer {
           }
           if (!blended) {
             batch.push(item)
-            continue
+            return
           }
           // Корректирующим на этот слой может понадобиться запас за кадром
           const nv = scoped.has(n) ? viewFor(n, [], kx) : v
@@ -1879,15 +1895,31 @@ export class FrameRenderer {
             } else target = this.blendOnto(target, out.texture, n.clip.blend, 1)
             this.freeTargets.push(out)
             batchId++
-            continue
+            return
           }
           // Цель сцены — снизу вверх. Непрозрачность уже в картинке: смаз считает её сам
           target = this.blendOnto(target, rt.texture, n.clip.blend, 1, { flip: true, matte })
           this.space.release(rt)
           batchId++
         }
+        for (const n of list) {
+          const s = subjectOf(n)
+          // Кольцо ложится над своим объектом, где бы тот ни был в стопке: что впереди, решает глубина в шейдере
+          if (s && !settled && (order.get(s) ?? -1) > order.get(n)!) {
+            waiting.push([n, s])
+            continue
+          }
+          drawOne(n)
+          for (const w of waiting.filter(([, s]) => contains(n, s))) {
+            waiting.splice(waiting.indexOf(w), 1)
+            drawOne(w[0])
+          }
+        }
       }
       walk(nodes)
+      // Объект так и не встретился: кольцо остаётся наверху своей сцены
+      settled = true
+      walk(waiting.splice(0).map(([n]) => n))
       flush()
       return target
     }

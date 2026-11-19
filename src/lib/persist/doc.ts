@@ -248,7 +248,8 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   if (clip.kind === 'text') {
     clip.textPath = ['arc', 'circle', 'wave', 'own', 'layer', 'ring'].includes(String(raw.textPath)) ? raw.textPath as typeof clip.textPath : 'none'
     clip.ringBack = raw.ringBack === 'show' || raw.ringBack === 'hide' ? raw.ringBack : 'dim'
-    clip.ringBehind = typeof raw.ringBehind === 'string' ? raw.ringBehind : null
+    // Ссылка «Позади объекта» из B3: объект кольца теперь находится сам
+    delete (clip as { ringBehind?: unknown }).ringBehind
     clip.pathLine = typeof raw.pathLine === 'string' ? raw.pathLine : null
     clip.pathClosed = raw.pathClosed === true
     clip.pathEnds = raw.pathEnds === 'extend' ? 'extend' : 'hide'
@@ -431,7 +432,6 @@ export function fromDoc(input: Record<string, unknown>, cur: DocUi): Doc {
   for (const c of clips) if (c.parent && !ids.has(c.parent)) c.parent = null
   clips = sanitizeMattes(sanitizeLinks(clips))
   clips = clips.map(c => c.kind === 'text' && c.pathLine && !clips.some(line => line.id === c.pathLine && line.kind === 'line') ? { ...c, pathLine: null, textPath: 'none' } : c)
-  clips = clips.map(c => c.kind === 'text' && c.ringBehind && !clips.some(source => source.id === c.ringBehind && (source.kind === 'video' || source.kind === 'image')) ? { ...c, ringBehind: null } : c)
   const subjects = (Array.isArray(raw.subjects) ? raw.subjects : []).flatMap((s) => reviveSubject(s) ?? []).filter((s) => ids.has(s.clipId))
   for (const c of clips) {
     // Окно выреза закрылось вместе со страницей: пустой неприменённый вырез не храним

@@ -11,20 +11,8 @@ import { mapContour } from './contour'
 import { newKeyId } from './anim'
 import type { PathValue } from './types'
 import { effectiveLocked } from './tree'
-import { canCut } from './project'
 import { propDef } from './props'
-import type { Clip, TextClip } from './types'
-
-export function ringSubject(clip: TextClip, clips: Clip[]) {
-  return clips.slice(0, clips.findIndex(c => c.id === clip.id)).reverse().find(c => canCut(c) && c.cutout?.applied && c.start < clip.start + clip.duration && c.start + c.duration > clip.start) ?? null
-}
-
-export function setRingBehind(id: string, enabled: boolean) {
-  const s = useEditor.getState()
-  batchHistory(() => {
-    for (const c of selectedClips(id)) if (c.kind === 'text') s.updateClip(c.id, { ringBehind: enabled ? ringSubject(c, s.clips)?.id ?? null : null })
-  })
-}
+import type { TextClip } from './types'
 
 export function setTextPath(id: string, kind: TextPathKind) {
   batchHistory(() => {

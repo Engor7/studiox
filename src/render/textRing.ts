@@ -1,7 +1,8 @@
 /// Кольцо в единицах слоя: одна геометрия для рендера, ручек и приёмки.
 import { numAt } from '../lib/anim'
 import { phaseAt } from '../lib/fxClock'
-import type { TextClip, Vec3 } from '../lib/types'
+import { canCut } from '../lib/project'
+import type { Clip, CutClip, TextClip, Vec3 } from '../lib/types'
 import { textPathGeometry } from './text'
 
 export interface TextRing {
@@ -28,4 +29,17 @@ export function ringPoint(r: TextRing, x: number, y = 0): Vec3 {
 export function textRingGeometry(c: TextClip, t: number, fps: number) {
   const r = textRing(c, t, fps), g = textPathGeometry(c, t, fps)
   return { ...r, points: g.points.map(p => ({ ...p, angle: p.x / r.radius + r.rotation, position: ringPoint(r, p.x, p.y) })) }
+}
+
+/**
+ * Объект внутри кольца: ближайший по стопке слой с вырезом, выше или ниже, при равенстве — нижний.
+ * Он перекрывает кольцо по настоящей глубине, поэтому порядок слоёв между ними не важен.
+ */
+export function ringSubject(clip: TextClip, clips: Clip[], usable: (c: CutClip) => boolean): CutClip | null {
+  const i = clips.findIndex(c => c.id === clip.id)
+  let best: CutClip | null = null, dist = Infinity
+  clips.forEach((c, j) => {
+    if (canCut(c) && c.cutout?.applied && Math.abs(j - i) < dist && usable(c)) { best = c; dist = Math.abs(j - i) }
+  })
+  return best
 }

@@ -20,7 +20,8 @@ export interface SpaceItem {
   opacity: number
   opaque: boolean
   bend?: [number, number]
-  ring?: TextRing & { subject?: { tex: THREE.Texture; m4: Mat4; x0: number; y0: number; x1: number; y1: number } }
+  /** subject — вырезанный объект внутри кольца: закрывает буквы, которые за его плоскостью */
+  ring?: TextRing & { subject?: { tex: THREE.Texture; opacity: number; m4: Mat4; x0: number; y0: number; x1: number; y1: number } }
   /** Движется при открытом затворе: рисуется шейдером смаза */
   blur?: BlurPlan | null
 }
@@ -145,6 +146,9 @@ interface PlaneUniforms {
   uOcclude: { value: boolean }
   uSubject: { value: THREE.Texture | null }
   uSubjectInv: { value: THREE.Matrix3 }
+  /** Плоскость объекта в координатах камеры: нормаль и сдвиг */
+  uSubjectPlane: { value: THREE.Vector4 }
+  uSubjectOpacity: { value: number }
   uTarget: { value: THREE.Vector2 }
 }
 
@@ -223,6 +227,8 @@ function planeMaterial(u: PlaneUniforms, solid: boolean, bent = false) {
       uniform bool uOcclude;
       uniform sampler2D uSubject;
       uniform mat3 uSubjectInv;
+      uniform vec4 uSubjectPlane;
+      uniform float uSubjectOpacity;
       uniform vec2 uTarget;
       ` +
       sh.fragmentShader
@@ -239,13 +245,14 @@ function planeMaterial(u: PlaneUniforms, solid: boolean, bent = false) {
           vec4 tx = texture2D( uTex, vQuadUv );
           if ( uOpaque ) tx.a = 1.0;
           tx *= uOpacity * edge;
-          if ( vRingDepth > 0.0 ) {
-            tx *= uRingBack;
-            if ( uOcclude ) {
-              vec3 q = uSubjectInv * vec3( gl_FragCoord.xy / uTarget * 2.0 - 1.0, 1.0 );
-              vec2 uv = q.xy / q.z;
-              if ( all( greaterThanEqual( uv, vec2( 0.0 ) ) ) && all( lessThanEqual( uv, vec2( 1.0 ) ) ) ) tx *= 1.0 - texture2D( uSubject, uv ).a;
-            }
+          if ( vRingDepth > 0.0 ) tx *= uRingBack;
+          if ( uOcclude ) {
+            // Сторона плоскости объекта: камера в начале координат, у неё знак uSubjectPlane.w. Пересечение сглажено на пиксель
+            float side = ( dot( uSubjectPlane.xyz, - vViewPosition ) + uSubjectPlane.w ) * sign( uSubjectPlane.w );
+            float behind = clamp( 0.5 - side / max( fwidth( side ), 1e-6 ), 0.0, 1.0 );
+            vec3 q = uSubjectInv * vec3( gl_FragCoord.xy / uTarget * 2.0 - 1.0, 1.0 );
+            vec2 uv = q.xy / q.z;
+            if ( behind > 0.0 && all( greaterThanEqual( uv, vec2( 0.0 ) ) ) && all( lessThanEqual( uv, vec2( 1.0 ) ) ) ) tx *= 1.0 - behind * uSubjectOpacity * texture2D( uSubject, uv ).a;
           }
           if ( uHide ) discard;
           // Непрозрачное — с записью глубины, мягкие края и прозрачность — отдельно, сзади вперёд
@@ -361,6 +368,8 @@ export class SpaceRenderer {
       uOcclude: { value: false },
       uSubject: { value: null },
       uSubjectInv: { value: new THREE.Matrix3() },
+      uSubjectPlane: { value: new THREE.Vector4() },
+      uSubjectOpacity: { value: 1 },
       uTarget: { value: new THREE.Vector2() },
     }
     const mesh = (m: THREE.Material) => {
@@ -894,7 +903,13 @@ export class SpaceRenderer {
       if (!subject) continue
       const m = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(new THREE.Matrix4().fromArray(subject.m4))
         .multiply(new THREE.Matrix4().set(subject.x1 - subject.x0, 0, 0, subject.x0, 0, subject.y1 - subject.y0, 0, subject.y0, 0, 0, 1, 0, 0, 0, 0, 1)).elements
-      this.plane(it.clip.id).u.uSubjectInv.value.set(m[0], m[4], m[12], m[1], m[5], m[13], m[3], m[7], m[15]).invert()
+      const u = this.plane(it.clip.id).u
+      u.uSubjectInv.value.set(m[0], m[4], m[12], m[1], m[5], m[13], m[3], m[7], m[15]).invert()
+      const mv = new THREE.Matrix4().multiplyMatrices(cam.matrixWorldInverse, new THREE.Matrix4().fromArray(subject.m4))
+      const o = new THREE.Vector3().setFromMatrixPosition(mv)
+      const n = new THREE.Vector3().setFromMatrixColumn(mv, 0).cross(new THREE.Vector3().setFromMatrixColumn(mv, 1)).normalize()
+      u.uSubjectPlane.value.set(n.x, n.y, n.z, -n.dot(o))
+      u.uSubjectOpacity.value = subject.opacity
     }
 
     this.updateLights(ctx, casters)

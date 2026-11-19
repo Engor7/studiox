@@ -1,9 +1,10 @@
 /// Одна форма строки, её геометрия и два независимых раскрытия: расположение и движение.
-import { bindTextLine, drawTextPath, ringSubject, runTextPath, setRingBehind, setTextPath, setTextRunEnd, stopTextPath, textRunDuration } from '../../lib/textPathActions'
+import { bindTextLine, drawTextPath, runTextPath, setTextPath, setTextRunEnd, stopTextPath, textRunDuration } from '../../lib/textPathActions'
 import { useEditor } from '../../store/editor'
 import { patchSelectedClips } from '../../lib/selectionActions'
 import { effectiveLocked } from '../../lib/tree'
 import type { TextClip } from '../../lib/types'
+import { ringSubject } from '../../render/textRing'
 import { NumberField, PropLine } from '../props/PropControls'
 import { Disclosure, FieldRow, Select, Toggle } from '../ui/controls'
 import { Crosshair, PenTool, Spline } from 'lucide-react'
@@ -13,6 +14,7 @@ const FORMS = [['none', 'Прямая'], ['arc', 'Дуга'], ['circle', 'Кру
 export function TextPathFields({ clip }: { clip: TextClip }) {
   const clips = useEditor(s => s.clips), fps = useEditor(s => s.project.fps)
   const kind = clip.textPath ?? 'none', locked = effectiveLocked(clips, clip)
+  const subject = kind === 'ring' ? ringSubject(clip, clips, c => !c.hidden && c.start < clip.start + clip.duration && c.start + c.duration > clip.start) : null
   const set = (patch: Partial<TextClip>) => patchSelectedClips(clip.id, c => c.kind === 'text' ? patch : null)
   const prop = (path: string, label?: string) => <PropLine key={path} clipId={clip.id} path={path} label={label} variant="inspector" />
   const curve = kind === 'own' || kind === 'layer'
@@ -76,7 +78,7 @@ export function TextPathFields({ clip }: { clip: TextClip }) {
       {kind === 'ring' && <div data-text-ring=""><Disclosure title="Глубина и перекрытие" defaultOpen={false}>
         <FieldRow label="Задняя половина"><Select data-ring-back="" aria-label="Задняя половина" className="w-[140px]" value={clip.ringBack} onChange={e => set({ ringBack: e.target.value as TextClip['ringBack'] })}><option value="dim">Тусклее</option><option value="show">Как есть</option><option value="hide">Скрыть</option></Select></FieldRow>
         {clip.ringBack === 'dim' && prop('tpBackOpacity')}
-        <Toggle row label="Позади объекта" checked={!!clip.ringBehind} disabled={!ringSubject(clip, clips)} onChange={v => setRingBehind(clip.id, v)} />
+        <p data-ring-subject="" className="text-[10.5px] leading-snug text-dim">{subject ? `Вырезанный объект «${subject.name}» закрывает буквы, которые за ним по глубине. Порядок слоёв не важен.` : 'Вырежи объект у видео или фото — кольцо пойдёт вокруг него: задние буквы скроются за ним.'}</p>
       </Disclosure></div>}
     </div>}
   </fieldset>

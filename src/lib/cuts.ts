@@ -627,7 +627,7 @@ export function paste(insert = false, at?: { t: number; track: string }) {
     const clips = st().clips.map(c => {
       if (!added.has(c.id)) return c
       const link = c.link ? copies.get(c.link) ?? c.link : null
-      return c.kind === 'text' ? { ...c, link, ringBehind: c.ringBehind ? copies.get(c.ringBehind) ?? c.ringBehind : null } : { ...c, link }
+      return { ...c, link }
     })
     useEditor.setState({ clips: remapAdjustScopes(remapMattes(sanitizeLinks(clips), copies), copies), selection: pasted, keySelection: new Set() })
     // Внутри группы копия растит группу
