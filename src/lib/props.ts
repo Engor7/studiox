@@ -114,6 +114,10 @@ export const WORD_DEFS: PropDef[] = [
 ].map(d => ({ ...d, section: 'Текст', rare: true }) as PropDef)
 
 const TEXT: PropDef[] = [
+  { path: 'count', label: 'Число', section: 'Текст', type: 'number', step: 1, digits: 2, def: 0, rare: true },
+  { path: 'countTime', label: 'Время перехода', section: 'Текст', type: 'number', min: 0.05, max: 30, step: 0.01, digits: 2, unit: ' с', def: 0.75, rare: true },
+  { path: 'countBlur', label: 'Смаз', section: 'Текст', type: 'percent', min: 0, max: 1, step: 0.01, digits: 0, def: 0.65, rare: true },
+  { path: 'countFade', label: 'Растушёвка', section: 'Текст', type: 'percent', min: 0, max: 0.5, step: 0.01, digits: 0, def: 0.18, rare: true },
   { path: 'tpPath', label: 'Контур текста', section: 'Текст', type: 'path', def: [], rare: true },
   ...([
     { path: 'tpBend', label: 'Изгиб', type: 'angle', min: -360, max: 360, step: 0.5, digits: 1, def: 120 },
@@ -374,6 +378,7 @@ const LIGHT_PATHS: Record<LightClip['lightType'], string[]> = {
 
 /** Свойство видно у этого слоя: у света — по его настройкам. */
 export function defVisible(d: PropDef, c: Clip) {
+  if (d.path.startsWith('count')) return c.kind === 'text' && !!c.counter
   if (d.path.startsWith('tp')) {
     if (c.kind !== 'text' || !c.textPath || c.textPath === 'none') return false
     if (d.path === 'tpShift' || d.path === 'tpOffset') return true

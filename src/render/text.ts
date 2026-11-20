@@ -1,5 +1,8 @@
 /// Растр текста: через Canvas 2D только при смене параметров текста или корзины масштаба, трансформ — забота квада.
 /// Растр на CPU: результат повторяется байт в байт, на паузе и в экспорте.
+import { numberMeasure, numberText } from './textNumbers'
+import { counterAt, type CounterState } from '../lib/counter'
+import { counterLayout, rasterCounter, type CounterCell } from './counter'
 import { colorAt, numAt } from '../lib/anim'
 import { colorToCss } from '../lib/props'
 import { fontSpec } from '../lib/text'
@@ -10,6 +13,7 @@ import { phaseAt } from '../lib/fxClock'
 import { createTextPath, textRunSpan, type TextPathSpec } from '../lib/textPath'
 
 export interface TextParams {
+  counter?: CounterState
   path?: TextPathSpec
   px: number
   spacing: number
@@ -30,6 +34,7 @@ export function textParams(l: TextClip, t: number, fps: number, clips?: Clip[], 
   const curve = deep ? null : textCurve(l, t, fps, clips, size)
   const runEnd = l.props.tpShift?.keys.length > 1 && (l.textPath === 'own' || l.textPath === 'layer') ? l.pathRunEnd ?? 'exit' : undefined
   return {
+    ...(l.counter ? { counter: counterAt(l, t, fps)! } : {}),
     ...(l.textPath && l.textPath !== 'none' ? { path: {
       kind: l.textPath, fit: l.pathFit, inside: l.pathInside, upright: l.pathUpright, anchor: l.pathAnchor, reverse: l.pathReverse,
       origin: l.textPath === 'arc' ? baselineOrigin(l, Math.max(1, numAt(l, 'fontSize', t, fps, 220))) : 0,
@@ -51,7 +56,7 @@ export function textParams(l: TextClip, t: number, fps: number, clips?: Clip[], 
 
 /** Отпечаток растра: совпал — перерисовывать незачем. */
 export const textSig = (l: TextClip, p: TextParams, bucket: number) =>
-  `${l.text}|${l.uppercase}|${l.align}|${fontSpec(l, 1)}|${p.px}|${p.spacing}|${p.strokeW}|${p.lineK}|${p.fill}|${p.stroke}|${bucket}${p.path ? `|path|${JSON.stringify(p.path)}` : ''}${p.coverage ? `|coverage|${JSON.stringify(p.dash)}` : ''}`
+  `${p.counter?.text ?? l.text}|${l.uppercase}|${l.align}|${fontSpec(l, 1)}|${p.px}|${p.spacing}|${p.strokeW}|${p.lineK}|${p.fill}|${p.stroke}|${bucket}${p.path ? `|path|${JSON.stringify(p.path)}` : ''}${p.coverage ? `|coverage|${JSON.stringify(p.dash)}` : ''}${p.counter?.moving ? `|counter|${JSON.stringify(p.counter)}` : ''}`
 
 export interface TextRaster {
   box?: { x0: number; y0: number; x1: number; y1: number }
@@ -73,6 +78,9 @@ let sharedCtx: OffscreenCanvasRenderingContext2D | null = null
 
 /** Рисует текст в общий холст. bucket — пикселей растра на пиксель проекта. Пустой текст — null. */
 export function rasterText(l: TextClip, p: TextParams, bucket: number): TextRaster | null {
+  if (p.counter?.moving && p.counter.mode === 'flow' && p.counter.progress === 0 && !p.counter.previous) return rasterText({ ...l, text: p.counter.from.map(t => t.text).join('') }, { ...p, counter: undefined }, bucket)
+  if (p.counter?.moving) return rasterCounter(l, p, bucket)
+  if (p.counter) l = { ...l, text: p.counter.text }
   if (!l.text.trim()) return null
   shared ??= new OffscreenCanvas(2, 2)
   sharedCtx ??= shared.getContext('2d', { willReadFrequently: true })!
@@ -88,7 +96,7 @@ export function rasterText(l: TextClip, p: TextParams, bucket: number): TextRast
     ctx.letterSpacing = `${spacing}px`
     ctx.textBaseline = 'middle'
     ctx.textAlign = l.align
-    const metrics = lines.map((s) => ctx.measureText(s))
+    const metrics = lines.map((s) => numberMeasure(ctx, s))
     const bw = Math.max(1, ...metrics.map((m) => m.width))
     const lineH = px * p.lineK
     const bh = lineH * lines.length
@@ -135,14 +143,14 @@ export function rasterText(l: TextClip, p: TextParams, bucket: number): TextRast
         ctx.lineWidth = strokeW * 2
         ctx.strokeStyle = p.stroke
         if (p.dash?.glyphs) {
-          const left = x - (l.align === 'center' ? ctx.measureText(s).width / 2 : l.align === 'right' ? ctx.measureText(s).width : 0)
+          const left = x - (l.align === 'center' ? numberMeasure(ctx, s).width / 2 : l.align === 'right' ? numberMeasure(ctx, s).width : 0)
           ctx.textAlign = 'left'
           strokeTextGlyphs(ctx, s, left, y, p, b, index)
           ctx.textAlign = l.align
-        } else ctx.strokeText(s, x, y)
+        } else numberText(ctx, s, x, y, true)
       }
       ctx.fillStyle = p.fill
-      ctx.fillText(s, x, y)
+      numberText(ctx, s, x, y)
       index += [...graphemes.segment(s)].filter(v => v.segment.trim()).length
     })
     return { canvas: shared, halfW: halfW / b, halfH: halfH / b, boxW: (bw + strokeW * 2) / b, boxH: (bh + strokeW * 2) / b }
@@ -172,6 +180,7 @@ export function nestedTextStroke(draw: (p: TextParams) => TextRaster | null, p: 
 const contourLengths = new Map<string, number>()
 /** Canvas не отдаёт контуры шрифта. Префикс пунктира измеряет самый длинный контур без разбора файла шрифта. */
 export function textContourLength(l: TextClip, p: TextParams) {
+  if (p.counter) { l = { ...l, text: p.counter.text }; p = { ...p, counter: undefined } }
   const key = `${textSig(l, { ...p, fill: '', stroke: '', coverage: false, dash: undefined, strokeW: 0 }, 1)}|${document.fonts.check(fontSpec(l, p.px), l.text)}`
   const hit = contourLengths.get(key)
   if (hit !== undefined) return hit
@@ -210,12 +219,13 @@ function baselineOrigin(l: TextClip, px: number) {
 
 /** Рамка текста без растра (для пустых кадров и групп), пиксели проекта. */
 export function measureText(l: TextClip, p: TextParams) {
+  if (p.counter) l = { ...l, text: p.counter.text }
   measureCtx ??= new OffscreenCanvas(2, 2).getContext('2d', { willReadFrequently: true })!
   const ctx = measureCtx
   ctx.font = fontSpec(l, p.px)
   ctx.letterSpacing = `${p.spacing}px`
   const lines = (l.uppercase ? l.text.toUpperCase() : l.text).split('\n')
-  const bw = Math.max(1, ...lines.map((s) => ctx.measureText(s).width))
+  const bw = Math.max(1, ...lines.map((s) => numberMeasure(ctx, s).width))
   return { w: bw + p.strokeW * 2, h: p.px * p.lineK * lines.length + p.strokeW * 2 }
 }
 
@@ -226,6 +236,7 @@ export function scaleBucket(s: number) {
 }
 
 export interface TextUnit {
+  counter?: CounterCell
   ink?: [number, number][]
   text: string
   x: number
@@ -249,7 +260,7 @@ function glyphInk(ctx: OffscreenCanvasRenderingContext2D, text: string, stroke: 
   const key = `${ctx.font}|${ctx.letterSpacing}|${ctx.textBaseline}|${stroke}|${text}`
   const hit = inkHulls.get(key)
   if (hit) return hit
-  const m = ctx.measureText(text), ox = Math.ceil(m.actualBoundingBoxLeft + stroke + 2), oy = Math.ceil(m.actualBoundingBoxAscent + stroke + 2)
+  const m = numberMeasure(ctx, text), ox = Math.ceil(m.actualBoundingBoxLeft + stroke + 2), oy = Math.ceil(m.actualBoundingBoxAscent + stroke + 2)
   const cv = new OffscreenCanvas(Math.max(1, Math.ceil(ox + m.actualBoundingBoxRight + stroke + 2)), Math.max(1, Math.ceil(oy + m.actualBoundingBoxDescent + stroke + 2)))
   const c = cv.getContext('2d', { willReadFrequently: true })!
   c.font = ctx.font; c.letterSpacing = ctx.letterSpacing; c.textBaseline = ctx.textBaseline; c.textAlign = 'left'
@@ -277,6 +288,7 @@ function glyphInk(ctx: OffscreenCanvasRenderingContext2D, text: string, stroke: 
 
 const glyphMetrics = new Map<string, GlyphStroke[]>()
 export function glyphStrokes(l: TextClip, p: TextParams) {
+  if (p.counter) { l = { ...l, text: p.counter.text }; p = { ...p, counter: undefined } }
   const key = textSig(l, { ...p, coverage: false, fill: '', stroke: '', dash: undefined, strokeW: 0 }, 1)
   const cached = glyphMetrics.get(key)
   if (cached) return cached
@@ -313,7 +325,7 @@ export function strokeTextGlyphs(ctx: OffscreenCanvasRenderingContext2D, text: s
     if (!v.segment.trim()) continue
     const m = metrics[index++]
     if (!m) continue
-    const gx = x + ctx.measureText(text.slice(0, v.index + v.segment.length)).width - ctx.measureText(v.segment).width
+    const gx = x + numberMeasure(ctx, text.slice(0, v.index + v.segment.length)).width - numberMeasure(ctx, v.segment).width
     for (const [lo, hi] of intervals) {
       const a = dash.sequence ? Math.max(0, (lo * total - before) / m.weight) : lo
       const z = dash.sequence ? Math.min(1, (hi * total - before) / m.weight) : hi
@@ -329,13 +341,25 @@ export const textCharCount = (s: string) => [...graphemes.segment(s)].filter(v =
 
 /** Единицы в пикселях растра; префикс учитывает кернинг у границы соседних букв. */
 export function layoutText(ctx: OffscreenCanvasRenderingContext2D, l: TextClip, p: TextParams, b: number, unit: 'char' | 'word' | 'line') {
+  if (p.counter?.moving) {
+    const layout = counterLayout(ctx, l, p, b)
+    if (unit === 'char') return layout
+    const ids = [...new Set(layout.units.map(u => unit === 'word' ? u.wordIndex : u.lineIndex))]
+    const units = ids.map(id => {
+      const parts = layout.units.filter(u => (unit === 'word' ? u.wordIndex : u.lineIndex) === id)
+      const x = Math.min(...parts.map(u => u.x)), right = Math.max(...parts.map(u => u.x + u.width))
+      return { ...parts[0], counter: undefined, text: parts.map(u => u.text).join(''), x, width: right - x, left: Math.min(...parts.map(u => u.left)), right: Math.max(...parts.map(u => u.right)) }
+    })
+    return { ...layout, units }
+  }
+  if (p.counter) l = { ...l, text: p.counter.text }
   const px = p.px * b, spacing = p.spacing * b, stroke = p.strokeW * b
   ctx.font = fontSpec(l, px)
   ctx.letterSpacing = `${spacing}px`
   ctx.textAlign = 'left'
   ctx.textBaseline = hasTextPath(p) ? 'alphabetic' : 'middle'
   const lines = (l.uppercase ? l.text.toUpperCase() : l.text).split('\n')
-  const metrics = lines.map(s => ctx.measureText(s)), bw = Math.max(1, ...metrics.map(m => m.width))
+  const metrics = lines.map(s => numberMeasure(ctx, s)), bw = Math.max(1, ...metrics.map(m => m.width))
   const lineH = px * p.lineK, bh = lineH * lines.length
   const units: TextUnit[] = []
   let ex = bw / 2, ey = bh / 2
@@ -354,8 +378,8 @@ export function layoutText(ctx: OffscreenCanvasRenderingContext2D, l: TextClip, 
     const wordParts = [...s.matchAll(/\S+/gu)]
     for (const part of parts) {
       if (!part.text.trim()) continue
-      const m = ctx.measureText(part.text)
-      const ux = x + ctx.measureText(s.slice(0, part.end)).width - m.width
+      const m = numberMeasure(ctx, part.text)
+      const ux = x + numberMeasure(ctx, s.slice(0, part.end)).width - m.width
       units.push({ text: part.text, x: ux, y, width: m.width,
         ...(p.path && unit === 'char' ? { ink: glyphInk(ctx, part.text, stroke) } : {}),
         left: ux - m.actualBoundingBoxLeft - stroke - 2, right: ux + m.actualBoundingBoxRight + stroke + 2,

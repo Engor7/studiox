@@ -374,6 +374,7 @@ export interface Painted { fillPaint: Paint; strokePaint: Paint; strokeDir: 'pat
 
 export interface TextClip extends ClipCommon, Painted {
   kind: 'text'
+  counter: CounterSettings | null
   text: string
   fontFamily: string
   fontWeight: number
@@ -396,6 +397,16 @@ export interface TextClip extends ClipCommon, Painted {
   /** Номер первого слова фразы в документе папки субтитров */
   wordIndex: number
   subtitleMode: SubtitleMode
+}
+
+export interface CounterSettings {
+  mode: 'plain' | 'drum' | 'flow'
+  decimals: number
+  separator: 'space' | 'comma' | 'dot' | 'none'
+  prefix: string
+  suffix: string
+  minDigits: number
+  direction: 'auto' | 'up' | 'down'
 }
 
 /** Слово фразы субтитров, с от начала текстового клипа. */

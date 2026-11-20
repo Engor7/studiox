@@ -1,5 +1,6 @@
 /// Документ проекта: то, что пишется на диск, и обратно. Снимок — только ссылки на неизменяемое состояние, поэтому дешёвый.
 /// Всё, что читается из документа, идёт через revive*: старый проект открывается, даже если полей тогда ещё не было.
+import { reviveCounter } from '../counter'
 import { axisPath } from '../propAxes'
 import { propDef } from '../props'
 import { layoutDefs } from '../layout'
@@ -305,6 +306,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     delete (clip as { layout?: unknown }).layout
   }
   if (clip.kind === 'text') {
+    clip.counter = reviveCounter(raw.counter)
     clip.textPath = ['arc', 'circle', 'wave', 'own', 'layer', 'ring'].includes(String(raw.textPath)) ? raw.textPath as typeof clip.textPath : 'none'
     clip.ringBack = raw.ringBack === 'show' || raw.ringBack === 'hide' ? raw.ringBack : 'dim'
     // Ссылка «Позади объекта» из B3: объект кольца теперь находится сам

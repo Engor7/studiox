@@ -1,4 +1,6 @@
 /// Анимированный растр: та же раскладка и рамка, отдельная матрица и шторка у каждой единицы.
+import { numberText } from './textNumbers'
+import { drawCounterUnit } from './counter'
 import { fontSpec } from '../lib/text'
 import { textRanks, textUnitPose, textUnitProgress, type TextAnimationState } from '../lib/textAnimation'
 import type { TextClip } from '../lib/types'
@@ -13,6 +15,7 @@ let mask: OffscreenCanvas | null = null
 const layouts = new WeakMap<TextClip, { sig: string; layout: ReturnType<typeof layoutText> }>()
 
 export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, state: TextAnimationState | null, width: number, height: number, origin?: { x: number; y: number }, words?: WordVisual | null, tailOrigin?: { x: number; y: number }): TextRaster | null {
+  if (p.counter) l = { ...l, text: p.counter.text }
   if (!l.text.trim()) return null
   const a = state?.animation, tx = a?.text
   const path = hasTextPath(p)
@@ -24,7 +27,7 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
   let b = bucket
   for (let attempt = 0; attempt < 8; attempt++) {
     // Первый показ может идти запасным шрифтом: после загрузки раскладку нужно измерить заново.
-    const unit = path || state?.tail?.animation.text?.unit === 'char' ? 'char' : words && tx?.unit !== 'char' ? 'word' : tx?.unit ?? 'word'
+    const unit = p.counter?.moving || path || state?.tail?.animation.text?.unit === 'char' ? 'char' : words && tx?.unit !== 'char' ? 'word' : tx?.unit ?? 'word'
     const sig = `${textSig(l, p, b)}|${unit}|${document.fonts.check(fontSpec(l, p.px), l.text)}`
     let hit = layouts.get(l)
     if (hit?.sig !== sig) {
@@ -33,7 +36,7 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
     }
     const layout = hit.layout
     const onPath = path ? textPathLayout(layout, p, b) : null
-    const wordLayout = words || state?.tail || path && tx?.unit === 'word' ? layoutText(c, l, p, b, 'word') : null
+    const wordLayout = words || state?.tail || (path || p.counter?.moving) && tx?.unit === 'word' ? layoutText(c, l, p, b, 'word') : null
     const countOf = (by: typeof unit) => by === 'line' ? Math.max(...layout.units.map(u => u.lineIndex)) + 1 : by === 'word' ? Math.max(...layout.units.map(u => u.wordIndex)) + 1 : layout.units.length
     const indexOf = (by: typeof unit, i: number) => by === 'line' ? layout.units[i].lineIndex : by === 'word' ? layout.units[i].wordIndex : i
     const pivot = (by: typeof unit, i: number) => {
@@ -155,11 +158,14 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
       c.transform(m.ma, m.mb, m.mc, m.md, m.dx, m.dy)
       c.globalAlpha = v.opacity
       c.filter = v.blur > 0 ? `blur(${v.blur * b}px)` : 'none'
-      if (p.strokeW > 0 && (!p.dash || p.dash.end > p.dash.start)) {
-        if (p.dash?.glyphs) strokeTextGlyphs(c, u.text, -u.width / 2, 0, p, b, first)
-        else c.strokeText(u.text, -u.width / 2, 0)
+      if (u.counter) drawCounterUnit(c, u, p, b)
+      else {
+        if (p.strokeW > 0 && (!p.dash || p.dash.end > p.dash.start)) {
+          if (p.dash?.glyphs) strokeTextGlyphs(c, u.text, -u.width / 2, 0, p, b, first)
+          else numberText(c, u.text, -u.width / 2, 0, true)
+        }
+        numberText(c, u.text, -u.width / 2, 0)
       }
-      c.fillText(u.text, -u.width / 2, 0)
       c.restore()
       if (extra && words!.colorOn && words!.weights[u.wordIndex] > 0) {
         extra.save()

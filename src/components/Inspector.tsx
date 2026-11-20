@@ -46,6 +46,7 @@ import {
 import { selectedClip, useEditor } from '../store/editor'
 import { FONTS, fontDef } from '../lib/text'
 import { HighlightFields, SubtitleSettings } from './subs/SubtitleSettings'
+import { CounterFields } from './text/CounterFields'
 import { TextPathFields } from './text/TextPathFields'
 import { changeSubtitleDisplay } from '../lib/subtitleEditor'
 import { SUB_MODES } from '../lib/subtitles'
@@ -629,7 +630,8 @@ function TextFields({ l }: { l: TextClip }) {
   const def = fontDef(l.fontFamily)
   return (
     <>
-      <textarea
+      <CounterFields clip={l} />
+      {!l.counter && <textarea
         value={l.text}
         // Название следует за текстом, пока его не переименовали вручную
         onChange={(e) => update(l.id, { text: e.target.value, name: l.name === textName(l.text) ? textName(e.target.value) : l.name } as Partial<TextClip>)}
@@ -637,7 +639,7 @@ function TextFields({ l }: { l: TextClip }) {
         className="w-full resize-y rounded-lg bg-bg px-2.5 py-2 text-[14px] ring-1 ring-line outline-none focus:ring-accent/60"
         style={{ fontFamily: `"${l.fontFamily}"`, fontWeight: l.fontWeight, fontStyle: l.italic ? 'italic' : 'normal' }}
         placeholder="Текст"
-      />
+      />}
       <div className="grid grid-cols-[1fr_auto] gap-1.5">
         <Select
           aria-label="Шрифт"
