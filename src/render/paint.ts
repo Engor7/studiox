@@ -1,6 +1,7 @@
 /// Одна окраска для SDF, путей и текста. Вход — покрытие, выход — премультиплированный sRGB в HalfFloat.
 import * as THREE from 'three'
 import { paintAt, strokeTrim, type PaintClip } from '../lib/paint'
+import { colorAt } from '../lib/anim'
 
 const gradient = (p: string) => /* glsl */ `
 uniform int ${p}Mode, ${p}Count;
@@ -38,6 +39,11 @@ ${gradient('uS')}
 uniform vec2 uPaintExtent, uPaintBox, uPaintOffset;
 uniform vec3 uTrim;
 uniform bool uTrimX, uText, uCover;
+uniform vec4 uCounterFace;
+// Синее покрытие — подложка кубика; её цвет не проходит через краску текста.
+vec4 counterBackdrop(float mask) {
+  return uCover ? vec4(mask * uCounterFace.a) : vec4(uCounterFace.rgb * uCounterFace.a, uCounterFace.a) * mask;
+}
 float trimX(vec2 uv) {
   float span = uTrim.y - uTrim.x;
   if (!uTrimX || span >= 1.0) return 1.0;
@@ -67,6 +73,7 @@ export function paintUniforms() {
   const out: Record<string, THREE.IUniform> = {
     uPaintExtent: { value: new THREE.Vector2() }, uPaintBox: { value: new THREE.Vector2() }, uPaintOffset: { value: new THREE.Vector2() }, uTrim: { value: new THREE.Vector3() },
     uTrimX: { value: false }, uText: { value: false }, uCover: { value: false },
+    uCounterFace: { value: new THREE.Vector4() },
   }
   for (const p of ['uF', 'uS']) Object.assign(out, {
     [`${p}Mode`]: { value: 0 }, [`${p}Count`]: { value: 0 }, [`${p}On`]: { value: true }, [`${p}Solid`]: { value: new THREE.Vector4() },
@@ -101,5 +108,6 @@ export function setPaintUniforms(u: Record<string, THREE.IUniform>, c: PaintClip
   u.uTrimX.value = dir === 'x'
   u.uText.value = c.kind === 'text'
   u.uCover.value = false
+  u.uCounterFace.value.fromArray(c.kind === 'text' && c.counter?.mode === 'cube' && c.counter.cubeFace ? colorAt(c, 'countFaceColor', time, fps) : [0, 0, 0, 0])
   return JSON.stringify([f, s, trim, dir])
 }

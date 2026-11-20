@@ -3,10 +3,11 @@ import { useEditor } from '../store/editor'
 import { newKeyId } from './anim'
 import { COUNTER_DEFAULTS, COUNTER_EASE, counterRange } from './counter'
 import { batchHistory } from './history'
-import { writePropAtFrame } from './keys'
+import { writeProp, writePropAtFrame } from './keys'
 import { selectedClips } from './selection'
 import { effectiveLocked, growParents } from './tree'
 import type { CounterSettings, Ease, TextClip } from './types'
+import { counterLook, type CounterLookId } from './counterLooks'
 
 export function enableCounter(id: string, on: boolean) {
   batchHistory(() => {
@@ -26,12 +27,41 @@ export function enableCounter(id: string, on: boolean) {
 
 export function setCounterSettings(id: string, patch: Partial<CounterSettings>) {
   batchHistory(() => {
-    for (const c of selectedClips(id)) if (c.kind === 'text' && c.counter) {
+    for (const c of selectedClips(id)) if (c.kind === 'text' && c.counter && !effectiveLocked(useEditor.getState().clips, c)) {
       const counter = { ...c.counter, ...patch }
       // У одометра все разряды существуют с самого начала: число ячеек видно и в поле формата.
       if (patch.mode === 'drum') counter.minDigits = Math.max(counter.minDigits, ...[c.props.count.v, ...c.props.count.keys.map(k => k.v)].map(v => Math.abs(v as number).toFixed(counter.decimals).split('.')[0].length))
       useEditor.getState().updateClip(c.id, { counter })
     }
+  })
+}
+
+/** Секунды — обычные линейные ключи. Длина клипа растёт вместе с таймером. */
+export function setCounterTimer(id: string, backwards: boolean) {
+  batchHistory(() => {
+    const s = useEditor.getState(), fps = s.project.fps || 30
+    for (const c of selectedClips(id)) {
+      if (c.kind !== 'text' || !c.counter || effectiveLocked(s.clips, c)) continue
+      const r = counterRange(c, fps), seconds = Math.max(1, Math.round((backwards ? Math.abs(r.from) || Math.abs(r.to) || 10 : Math.max(10, r.duration)) * fps)) / fps
+      const from = backwards ? seconds : 0, to = backwards ? 0 : seconds
+      const keys = [c.animIn, c.animIn + Math.round(seconds * fps)].map(f => ({ id: newKeyId(), f, v: 0, ease: { kind: 'linear' as const } }))
+      s.updateClip(c.id, { counter: { ...c.counter, mode: 'plain', format: 'time', tenths: false }, duration: Math.max(c.duration, seconds + 0.5), props: { ...c.props, count: { v: 0, keys } } })
+      writePropAtFrame(c.id, 'count', c.animIn, from)
+      writePropAtFrame(c.id, 'count', c.animIn + Math.round(seconds * fps), to)
+      useEditor.setState(x => ({ clips: growParents(x.clips, c.id, fps) }))
+    }
+  })
+}
+
+export function applyCounterLook(id: string, look: CounterLookId) {
+  batchHistory(() => {
+    const s = useEditor.getState(), { settings, values } = counterLook(look)
+    setCounterSettings(id, settings)
+    for (const c of selectedClips(id)) {
+      if (c.kind !== 'text' || !c.counter || effectiveLocked(s.clips, c)) continue
+      for (const [path, v] of Object.entries(values)) writeProp(c.id, path, v)
+    }
+    if (look === 'timer') setCounterTimer(id, false)
   })
 }
 

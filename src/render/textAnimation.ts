@@ -1,4 +1,5 @@
 /// Анимированный растр: та же раскладка и рамка, отдельная матрица и шторка у каждой единицы.
+import { counterNeedsRaster } from '../lib/counter'
 import { numberText } from './textNumbers'
 import { drawCounterUnit } from './counter'
 import { fontSpec } from '../lib/text'
@@ -27,7 +28,7 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
   let b = bucket
   for (let attempt = 0; attempt < 8; attempt++) {
     // Первый показ может идти запасным шрифтом: после загрузки раскладку нужно измерить заново.
-    const unit = p.counter?.moving || path || state?.tail?.animation.text?.unit === 'char' ? 'char' : words && tx?.unit !== 'char' ? 'word' : tx?.unit ?? 'word'
+    const unit = counterNeedsRaster(p.counter) || path || state?.tail?.animation.text?.unit === 'char' ? 'char' : words && tx?.unit !== 'char' ? 'word' : tx?.unit ?? 'word'
     const sig = `${textSig(l, p, b)}|${unit}|${document.fonts.check(fontSpec(l, p.px), l.text)}`
     let hit = layouts.get(l)
     if (hit?.sig !== sig) {
@@ -36,7 +37,7 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
     }
     const layout = hit.layout
     const onPath = path ? textPathLayout(layout, p, b) : null
-    const wordLayout = words || state?.tail || (path || p.counter?.moving) && tx?.unit === 'word' ? layoutText(c, l, p, b, 'word') : null
+    const wordLayout = words || state?.tail || (path || counterNeedsRaster(p.counter)) && tx?.unit === 'word' ? layoutText(c, l, p, b, 'word') : null
     const countOf = (by: typeof unit) => by === 'line' ? Math.max(...layout.units.map(u => u.lineIndex)) + 1 : by === 'word' ? Math.max(...layout.units.map(u => u.wordIndex)) + 1 : layout.units.length
     const indexOf = (by: typeof unit, i: number) => by === 'line' ? layout.units[i].lineIndex : by === 'word' ? layout.units[i].wordIndex : i
     const pivot = (by: typeof unit, i: number) => {

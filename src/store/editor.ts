@@ -1,5 +1,6 @@
 import { mapVector } from '../lib/vectorMap'
 import type { AnimationPreview } from '../lib/animationPreview'
+import type { CounterPreview } from '../lib/counterLooks'
 import { create } from 'zustand'
 import type { ExportProgress, ExportResult } from '../lib/exporter'
 import { createJSONStorage, persist } from 'zustand/middleware'
@@ -138,6 +139,7 @@ interface EditorState {
   easePresets: EasePreset[]
   /** Просмотр значения при наведении: только холст, в проект и отмену не попадает */
   animPreview: AnimationPreview | null
+  counterPreview: CounterPreview | null
   fxPreview: FxPreview | null
   /** Эффект, который правится на холсте: только интерфейс */
   fxEdit: { clipId: string; effectId: string } | null
@@ -292,6 +294,7 @@ export const useEditor = create<EditorState>()(
       subtitlePreview: null,
       easePresets: [],
       animPreview: null,
+      counterPreview: null,
       fxPreview: null,
       fxEdit: null,
       paintEdit: null,

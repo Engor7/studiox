@@ -1,5 +1,6 @@
 import { previewSubtitles } from '../lib/subtitles'
 import { previewAnimation } from '../lib/animationPreview'
+import { previewCounter } from '../lib/counterLooks'
 import { addLibraryShape, SHAPE_DRAG } from '../lib/shapeLibrary'
 import { useEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
 import { Film, Upload } from 'lucide-react'
@@ -143,7 +144,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   const selected = useEditor((s) => s.selection.length === 1 ? s.clips.find((c) => c.id === s.selection[0]) : undefined)
   const time = useEditor((s) => s.time)
   const hasClips = useEditor((s) => s.clips.length > 0)
-  const previewingAnimation = useEditor((s) => !!s.animPreview)
+  const previewingAnimation = useEditor((s) => !!s.animPreview || !!s.counterPreview)
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
@@ -227,7 +228,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       comp.selectMaskPreview(previewMask?.mask.id ?? null)
       const b = comp.render({
         project: s.project,
-        clips: previewAnimation(previewClips(previewSubtitles(s.clips, s.subtitlePreview, s.project), s.fxPreview), s.animPreview, renderTime(s.time, s.project.fps || 30), s.project),
+        clips: previewCounter(previewAnimation(previewClips(previewSubtitles(s.clips, s.subtitlePreview, s.project), s.fxPreview), s.animPreview, renderTime(s.time, s.project.fps || 30), s.project), s.counterPreview, renderTime(s.time, s.project.fps || 30), s.project),
         assets: s.assets,
         subjects: s.subjects,
         // Показываем кадры проекта, как в экспорте
@@ -268,6 +269,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         s.fxPreview !== prev.fxPreview ||
         s.subtitlePreview !== prev.subtitlePreview ||
         s.animPreview !== prev.animPreview ||
+        s.counterPreview !== prev.counterPreview ||
         s.assets !== prev.assets ||
         s.subjects !== prev.subjects ||
         s.project !== prev.project ||

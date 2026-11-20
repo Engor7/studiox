@@ -1,0 +1,163 @@
+/// N2: готовые виды мышью, перспектива по пикселям граней, соседи колеса, реальные секунды таймера.
+import { smoke, ok, section } from './smoke.mjs'
+
+await smoke(async h => {
+  const { page } = h
+  const number = async (selector, value) => {
+    const row = page.locator(selector).first()
+    await row.locator('[data-numfield]').first().click()
+    await row.locator('input').first().fill(String(value))
+    await row.locator('input').first().press('Enter')
+  }
+  const field = (name, value) => number(`[data-counter-${name}]`, value)
+  const prop = (name, value) => number(`aside [data-prop="${name}"]`, value)
+  const seek = async f => { const input = page.locator('input[title^="Перейти к моменту"]'); await input.fill(`${f}к`); await input.press('Enter') }
+  const look = async name => { await page.locator('[data-counter-looks-open]').click(); await page.locator(`[data-counter-look="${name}"]`).click() }
+  const text = async (size = 130) => {
+    const pos = await h.ev(() => { const p = window.__editor.getState().project; return [p.width / 2, p.height / 2, 0] })
+    const id = await h.text('Текст', { fontSize: size, position: pos }, { uppercase: false, fontFamily: 'Montserrat', fontWeight: 600, duration: 5 })
+    await h.select(id); await page.getByRole('switch', { name: 'Счётчик', exact: true }).click()
+    return id
+  }
+  const compare = async (id, f) => {
+    const c = await h.clip(id), string = await h.ev(({ id, f }) => window.__counter.counterAt(window.__editor.getState().clips.find(c => c.id === id), f / 30, 30).text, { id, f })
+    await h.snap('final', f); await h.patch(id, { counter: null, text: string }); await h.snap('text', f)
+    const d = await h.diff('final', 'text'); await h.patch(id, { counter: c.counter, text: c.text })
+    return { ...d, string }
+  }
+  await h.ev(async () => { window.N2 = { ...await import('/src/render/text.ts'), ...await import('/src/render/counter.ts'), ...await import('/src/lib/counterLooks.ts'), ...await import('/src/lib/persist/doc.ts') } })
+
+  section('Замок: вращение всех колонок и остановка слева направо')
+  await h.reset([1280, 800])
+  let id = await text()
+  await look('lock'); await field('to', 2024); await field('duration', 3)
+  await h.strip('v3-n2-wheel', [0, 6, 12, 21, 30, 42, 54, 60, 66, 72, 84, 90])
+  const stops = await h.ev(id => {
+    const c = window.__editor.getState().clips.find(c => c.id === id), T = window.N2, ctx = new OffscreenCanvas(2, 2).getContext('2d')
+    const at = f => T.layoutText(ctx, c, T.textParams(c, f / 30, 30), 1, 'char').units.filter(u => u.counter?.digit).map(u => u.counter.velocity)
+    return [at(20), at(58), at(70), at(82), at(90)]
+  }, id)
+  ok(stops[0].every(v => Math.abs(v) > 0.01) && stops[1][0] === 0 && stops[1].slice(1).every(v => Math.abs(v) > 0) && stops[2].slice(0, 2).every(v => v === 0) && stops[3].slice(0, 3).every(v => v === 0), `колонки крутятся и по очереди останавливаются: ${JSON.stringify(stops)}`)
+  await seek(90); await h.shot('v3-n2-wheel-panel')
+  const wheel = await h.ev(id => {
+    const c = window.__editor.getState().clips.find(c => c.id === id), T = window.N2, p = T.textParams(c, 3, 30), ctx = new OffscreenCanvas(2, 2).getContext('2d')
+    const u = T.layoutText(ctx, c, p, 1, 'char').units.find(u => u.counter?.digit)
+    const cv = new OffscreenCanvas(260, 700), cc = cv.getContext('2d')
+    cc.font = ctx.font; cc.textBaseline = 'middle'; cc.fillStyle = '#fff'; cc.translate(130, 350); T.drawCounterUnit(cc, u, p, 1)
+    const data = cc.getImageData(0, 0, 260, 700).data, row = Math.ceil(p.px * 1.16), sample = (lo, hi) => {
+      let sum = 0, n = 0
+      for (let y = Math.ceil(350 + lo * row); y <= 350 + hi * row; y++) for (let x = 0; x < 260; x++) {
+        const i = (y * 260 + x) * 4
+        if (data[i + 3] > 230) { sum += data[i]; n++ }
+      }
+      return { mean: sum / Math.max(1, n), n }
+    }
+    return { top: sample(-1.05, -0.6), center: sample(-0.25, 0.25), bottom: sample(0.6, 1.05) }
+  }, id)
+  ok(wheel.top.n > 30 && wheel.bottom.n > 30 && wheel.top.mean < wheel.center.mean * 0.7 && wheel.bottom.mean < wheel.center.mean * 0.7, `оба соседа видны и темнее центра минимум на 30%: ${JSON.stringify(wheel)}`)
+  await prop('countNeighbors', 0)
+  const wheelText = await compare(id, 90)
+  ok(wheelText.max <= 1, `колесо без соседей в покое равно тексту «${wheelText.string}»: ${wheelText.max}`)
+
+  section('Кубики: 365 → 366 и настоящая трапеция')
+  await h.reset([900, 500]); id = await text(210)
+  await look('cubes'); await field('from', 365); await field('to', 366); await field('duration', 1)
+  await page.locator('[data-counter-ease]').selectOption({ label: 'Ровно' })
+  await h.strip('v3-n2-cube', [30, 33, 36, 39, 42, 45, 48, 53])
+  await prop('countFaceRadius', 0)
+  const cube = await h.ev(id => {
+    const c = window.__editor.getState().clips.find(c => c.id === id), T = window.N2, p = T.textParams(c, 1.375, 30), ctx = new OffscreenCanvas(2, 2).getContext('2d')
+    const u = T.layoutText(ctx, c, p, 1, 'char').units.filter(u => u.counter?.digit).at(-1)
+    const cv = new OffscreenCanvas(400, 600), cc = cv.getContext('2d')
+    cc.font = ctx.font; cc.textBaseline = 'middle'; cc.fillStyle = '#fff'; cc.translate(200, 300); T.drawCounterUnit(cc, u, p, 1)
+    const data = cc.getImageData(0, 0, 400, 600).data, rows = []
+    for (let y = 0; y < 300; y++) {
+      let lo = 400, hi = -1
+      for (let x = 0; x < 400; x++) if (data[(y * 400 + x) * 4 + 3] > 220) { lo = Math.min(lo, x); hi = Math.max(hi, x) }
+      if (hi > lo) rows.push({ y, width: hi - lo + 1 })
+    }
+    const far = rows[Math.floor(rows.length * 0.1)]?.width ?? 0, near = rows[Math.floor(rows.length * 0.9)]?.width ?? 0
+    let holes = 0
+    for (let y = rows[0]?.y ?? 300; y <= 300; y++) if (data[(y * 400 + 200) * 4 + 3] < 220) holes++
+    return { far, near, ratio: far / near, holes, rows: rows.length }
+  }, id)
+  ok(cube.ratio < 0.85 && cube.rows > 30, `дальний край уходящей грани уже ближнего на ≥15%: ${JSON.stringify(cube)}`)
+  ok(cube.holes === 0, `внутри грани и на стыке полос нет пустых строк: ${cube.holes}`)
+  await page.getByRole('switch', { name: 'Грань', exact: true }).click()
+  const cubeText = await compare(id, 60)
+  ok(cubeText.max <= 1, `куб без плашки в покое равен тексту «${cubeText.string}»: ${cubeText.max}`)
+
+  section('Время и сокращения; таймер считает секунды ролика')
+  const formats = await h.ev(() => {
+    const { formatCounter: f, COUNTER_DEFAULTS: d } = window.__counter
+    return [f(85, { ...d, format: 'time' }), f(3725, { ...d, format: 'time' }), f(12500, { ...d, format: 'compact' }), f(950, { ...d, format: 'compact' }), f(3200000, { ...d, format: 'compact' }), f(1100000000, { ...d, format: 'compact', compactLocale: 'en' }), f(85.4, { ...d, format: 'time', tenths: true })]
+  })
+  ok(JSON.stringify(formats) === JSON.stringify(['1:25', '1:02:05', '12,5К', '950', '3,2М', '1,1B', '1:25,4']), `формат: ${JSON.stringify(formats)}`)
+  await page.locator('[data-counter-format]').selectOption('time'); await field('from', 10)
+  await page.locator('[data-counter-countdown]').click()
+  await h.strip('v3-n2-timer', [0, 30, 150, 285])
+  let times = await h.ev(id => {
+    const s = window.__editor.getState(), c = s.clips.find(c => c.id === id)
+    return [0, 1, 5, 9.5, 10].map(t => window.__counter.counterAt(c, t, 30).text)
+  }, id)
+  ok(JSON.stringify(times) === JSON.stringify(['0:10', '0:09', '0:05', '0:00', '0:00']), `обратный отсчёт с реальной скоростью: ${JSON.stringify(times)}`)
+  await page.locator('[data-counter-timer]').click()
+  const timer = await h.ev(id => {
+    const c = window.__editor.getState().clips.find(c => c.id === id)
+    return { text: window.__counter.counterAt(c, c.start + 7, 30).text, ease: c.props.count.keys.every(k => k.ease.kind === 'linear') }
+  }, id)
+  ok(timer.text === '0:07' && timer.ease, `через 7 с от начала слоя — ${timer.text}, ключи линейные`)
+
+  section('Шесть живых видов, примерка и цвета пользователя')
+  await h.reset([1280, 800]); id = await text(120)
+  await page.locator('[data-counter-looks-open]').click(); await h.wait(850); await h.shot('v3-n2-looks')
+  ok(await page.locator('[data-counter-look] canvas').count() === 6, 'в окне шесть живых миниатюр')
+  const original = await h.clip(id)
+  await page.locator('[data-counter-look="lock"]').hover(); await h.wait(250)
+  ok(await h.ev(c => window.__editor.getState().counterPreview?.look === 'lock' && JSON.stringify(window.__editor.getState().clips.find(x => x.id === c.id)) === JSON.stringify(c), original), 'наведение примеряет вид без изменения документа')
+  await page.keyboard.press('Escape')
+  ok(await h.ev(() => window.__editor.getState().counterPreview === null), 'Escape убирает примерку')
+  for (const name of ['odometer', 'flow', 'cash', 'lock', 'cubes', 'timer']) {
+    await look(name)
+    const c = await h.clip(id), end = name === 'timer' ? 300 : name === 'flow' || name === 'cubes' ? 85 : 60
+    await h.snap('mid', name === 'flow' || name === 'cubes' ? 65 : 25)
+    const stats = await h.stats('mid')
+    ok(stats.lit > 0.001 && c.fontFamily === original.fontFamily && JSON.stringify(c.props.textColor) === JSON.stringify(original.props.textColor), `${name}: середина непустая, шрифт и цвет сохранены`)
+    // В N2 сравнение покоя задано без соседей колеса и без подложки кубика; их вид проверен отдельно выше.
+    if (name === 'lock') await prop('countNeighbors', 0)
+    if (name === 'cubes') await page.getByRole('switch', { name: 'Грань', exact: true }).click()
+    const diff = await compare(id, end)
+    ok(diff.max <= 1, `${name}: конечные цифры равны тексту «${diff.string}»: ${diff.max}`)
+  }
+  await look('cubes'); await field('duration', 0.1)
+  const beforeLook = await h.clip(id)
+  await look('lock'); await h.undo()
+  ok(JSON.stringify((await h.clip(id)).counter) === JSON.stringify(beforeLook.counter), 'применение готового вида отменяется одним шагом')
+  await h.ev(async id => {
+    const { setPaintMode } = await import('/src/lib/paintActions.ts'), { paintPath } = await import('/src/lib/paint.ts')
+    setPaintMode(id, 'fill', 'linear')
+    const s = window.__editor.getState(), c = s.clips.find(c => c.id === id), props = { ...c.props }
+    for (const [i, stop] of c.fillPaint.stops.entries()) props[paintPath('fill', 'color', stop.id)] = { v: i ? [0.1, 1, 0.2, 1] : [1, 0.1, 0.1, 1], keys: [] }
+    s.updateClip(id, { props })
+  }, id)
+  const painted = await h.ev(async () => {
+    const { data } = await window.__frame.framePixels(15)
+    let face = 0, colorful = 0
+    for (let i = 0; i < data.length; i += 4) {
+      if (Math.abs(data[i] - 20) < 3 && Math.abs(data[i + 1] - 26) < 3 && Math.abs(data[i + 2] - 38) < 3) face++
+      if ((data[i] > 150 && data[i + 1] < 100 || data[i + 1] > 150 && data[i] < 100) && data[i + 2] < 100) colorful++
+    }
+    return { face, colorful }
+  })
+  ok(painted.face > 100 && painted.colorful > 100, `градиент цифр сохраняет отдельный цвет грани: ${JSON.stringify(painted)}`)
+  const contaminated = await h.ev(id => {
+    const c = window.__editor.getState().clips.find(c => c.id === id), T = window.N2, p = T.textParams(c, 2, 30)
+    const r = T.rasterText(c, { ...p, coverage: true, fill: '#ff0000', stroke: '#00ff00' }, 1), a = r.canvas.getContext('2d').getImageData(0, 0, r.canvas.width, r.canvas.height).data
+    let n = 0
+    for (let i = 0; i < a.length; i += 4) if (a[i] > 250 && a[i + 2] > 10) n++
+    return n
+  }, id)
+  ok(contaminated === 0, `цвет плашки не примешивается к заливке неподвижной цифры: ${contaminated} пикселей`)
+  await h.png('v3-n2-gradient', 15)
+  await h.stable(15); await h.reloadKeeps(15)
+})

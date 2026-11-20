@@ -171,7 +171,7 @@ in vec2 vUv;
 uniform sampler2D uTex;
 out vec4 o;
 ${PAINT_GLSL}
-void main() { o = paintCoverage(texture(uTex, vUv).rg, vUv); }`
+void main() { vec4 mask = texture(uTex, vUv); o = paintCoverage(mask.rg, vUv) + counterBackdrop(mask.b); }`
 
 const WORD_PAINT_FS = /* glsl */ `
 precision highp float;
@@ -196,7 +196,7 @@ void main() {
   vec4 s = uSPaint(p) * mask.g;
   vec4 text = f + s * (1.0 - f.a);
   vec4 bg = vec4(uWordBackground.rgb * uWordBackground.a, uWordBackground.a) * word.g;
-  o = text + bg * (1.0 - text.a);
+  o = text + bg * (1.0 - text.a) + counterBackdrop(texture(uTex, vUv).b);
 }`
 
 const PAINT_SHAPE_FS = SHAPE_FS.slice(0, SHAPE_FS.indexOf('void main()')) + PAINT_GLSL + /* glsl */ `

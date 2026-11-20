@@ -118,6 +118,11 @@ const TEXT: PropDef[] = [
   { path: 'countTime', label: 'Время перехода', section: 'Текст', type: 'number', min: 0.05, max: 30, step: 0.01, digits: 2, unit: ' с', def: 0.75, rare: true },
   { path: 'countBlur', label: 'Смаз', section: 'Текст', type: 'percent', min: 0, max: 1, step: 0.01, digits: 0, def: 0.65, rare: true },
   { path: 'countFade', label: 'Растушёвка', section: 'Текст', type: 'percent', min: 0, max: 0.5, step: 0.01, digits: 0, def: 0.18, rare: true },
+  { path: 'countNeighbors', label: 'Видно соседних', section: 'Текст', type: 'number', min: 0, max: 2, step: 1, digits: 0, def: 1, rare: true },
+  { path: 'countDepth', label: 'Глубина', section: 'Текст', type: 'percent', min: 0, max: 1, step: 0.01, digits: 0, def: 0.7, rare: true },
+  { path: 'countPerspective', label: 'Перспектива', section: 'Текст', type: 'percent', min: 0, max: 1, step: 0.01, digits: 0, def: 0.65, rare: true },
+  { path: 'countFaceColor', label: 'Цвет грани', section: 'Текст', type: 'color', def: [0.08, 0.1, 0.15, 1], rare: true },
+  { path: 'countFaceRadius', label: 'Скругление грани', section: 'Текст', type: 'percent', min: 0, max: 0.5, step: 0.01, digits: 0, def: 0.12, rare: true },
   { path: 'tpPath', label: 'Контур текста', section: 'Текст', type: 'path', def: [], rare: true },
   ...([
     { path: 'tpBend', label: 'Изгиб', type: 'angle', min: -360, max: 360, step: 0.5, digits: 1, def: 120 },

@@ -1,7 +1,7 @@
 /// Растр текста: через Canvas 2D только при смене параметров текста или корзины масштаба, трансформ — забота квада.
 /// Растр на CPU: результат повторяется байт в байт, на паузе и в экспорте.
 import { numberMeasure, numberText } from './textNumbers'
-import { counterAt, type CounterState } from '../lib/counter'
+import { counterAt, counterNeedsRaster, type CounterState } from '../lib/counter'
 import { counterLayout, rasterCounter, type CounterCell } from './counter'
 import { colorAt, numAt } from '../lib/anim'
 import { colorToCss } from '../lib/props'
@@ -56,7 +56,7 @@ export function textParams(l: TextClip, t: number, fps: number, clips?: Clip[], 
 
 /** Отпечаток растра: совпал — перерисовывать незачем. */
 export const textSig = (l: TextClip, p: TextParams, bucket: number) =>
-  `${p.counter?.text ?? l.text}|${l.uppercase}|${l.align}|${fontSpec(l, 1)}|${p.px}|${p.spacing}|${p.strokeW}|${p.lineK}|${p.fill}|${p.stroke}|${bucket}${p.path ? `|path|${JSON.stringify(p.path)}` : ''}${p.coverage ? `|coverage|${JSON.stringify(p.dash)}` : ''}${p.counter?.moving ? `|counter|${JSON.stringify(p.counter)}` : ''}`
+  `${p.counter?.text ?? l.text}|${l.uppercase}|${l.align}|${fontSpec(l, 1)}|${p.px}|${p.spacing}|${p.strokeW}|${p.lineK}|${p.fill}|${p.stroke}|${bucket}${p.path ? `|path|${JSON.stringify(p.path)}` : ''}${p.coverage ? `|coverage|${JSON.stringify(p.dash)}` : ''}${counterNeedsRaster(p.counter) ? `|counter|${JSON.stringify(p.counter)}` : ''}`
 
 export interface TextRaster {
   box?: { x0: number; y0: number; x1: number; y1: number }
@@ -79,7 +79,7 @@ let sharedCtx: OffscreenCanvasRenderingContext2D | null = null
 /** Рисует текст в общий холст. bucket — пикселей растра на пиксель проекта. Пустой текст — null. */
 export function rasterText(l: TextClip, p: TextParams, bucket: number): TextRaster | null {
   if (p.counter?.moving && p.counter.mode === 'flow' && p.counter.timeProgress === 0 && !p.counter.previous) return rasterText({ ...l, text: p.counter.from.map(t => t.text).join('') }, { ...p, counter: undefined }, bucket)
-  if (p.counter?.moving) return rasterCounter(l, p, bucket)
+  if (counterNeedsRaster(p.counter)) return rasterCounter(l, p, bucket)
   if (p.counter) l = { ...l, text: p.counter.text }
   if (!l.text.trim()) return null
   shared ??= new OffscreenCanvas(2, 2)
@@ -170,7 +170,7 @@ export function nestedTextStroke(draw: (p: TextParams) => TextRaster | null, p: 
     const alpha = data.data[i + 3] / 255
     data.data[i] = Math.round(data.data[i] * alpha)
     data.data[i + 1] = Math.min(Math.round(data.data[i + 1] * alpha), Math.round(base[i + 1] * base[i + 3] / 255))
-    data.data[i + 2] = 0
+    data.data[i + 2] = Math.round(data.data[i + 2] * alpha)
     data.data[i + 3] = 255
   }
   full.canvas.getContext('2d')!.putImageData(data, 0, 0)
@@ -341,7 +341,7 @@ export const textCharCount = (s: string) => [...graphemes.segment(s)].filter(v =
 
 /** Единицы в пикселях растра; префикс учитывает кернинг у границы соседних букв. */
 export function layoutText(ctx: OffscreenCanvasRenderingContext2D, l: TextClip, p: TextParams, b: number, unit: 'char' | 'word' | 'line') {
-  if (p.counter?.moving) {
+  if (counterNeedsRaster(p.counter)) {
     const layout = counterLayout(ctx, l, p, b)
     if (unit === 'char') return layout
     const ids = [...new Set(layout.units.map(u => unit === 'word' ? u.wordIndex : u.lineIndex))]

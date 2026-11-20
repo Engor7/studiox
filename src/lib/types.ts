@@ -400,7 +400,14 @@ export interface TextClip extends ClipCommon, Painted {
 }
 
 export interface CounterSettings {
-  mode: 'plain' | 'drum' | 'flow'
+  mode: 'plain' | 'drum' | 'flow' | 'wheel' | 'cube'
+  format: 'number' | 'time' | 'compact'
+  hours: boolean
+  tenths: boolean
+  compactLocale: 'ru' | 'en'
+  wheelAll: boolean
+  wheelStagger: boolean
+  cubeFace: boolean
   decimals: number
   separator: 'space' | 'comma' | 'dot' | 'none'
   prefix: string

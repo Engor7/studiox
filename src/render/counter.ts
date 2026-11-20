@@ -1,12 +1,13 @@
 /// Колонки счётчика: общая раскладка для обычного растра, появления текста и текста по линии.
-import { drumPosition, flowPosition, type CounterState, type CounterToken } from '../lib/counter'
+import { isEventCounter, spinningPosition, tokenPosition, flowPosition, type CounterState, type CounterToken } from '../lib/counter'
+import { cubeSurface, projectSurface, wheelSurface } from './counterSurface'
 import { fontSpec } from '../lib/text'
 import type { TextClip } from '../lib/types'
 import type { TextParams, TextRaster, TextUnit } from './text'
 import { numberMeasure } from './textNumbers'
 import { hasTextPath, layoutText, strokeTextGlyphs } from './text'
 
-export interface CounterCell { id: string; place?: number; index: number; position: number; velocity: number; opacity: number; digit: boolean; state: CounterState }
+export interface CounterCell { id: string; place?: number; radix?: number; index: number; position: number; velocity: number; opacity: number; digit: boolean; state: CounterState }
 const mix = (a: number, b: number, p: number) => a + (b - a) * p
 const mod = (n: number) => ((n % 10) + 10) % 10
 
@@ -35,10 +36,11 @@ export function counterLayout(ctx: OffscreenCanvasRenderingContext2D, l: TextCli
   }
   const next = positions(ctx, state.to)
   const oldMap = new Map(old.items.map(t => [t.id, t])), newMap = new Map(next.items.map(t => [t.id, t]))
-  const progress = state.mode === 'flow' ? state.progress : 1
+  const progress = isEventCounter(state.settings) ? state.progress : 1
   const width = mix(old.width, next.width, progress)
-  const metric = ctx.measureText('0123456789'), top = -metric.actualBoundingBoxAscent - stroke - px * state.fade - 2, bottom = metric.actualBoundingBoxDescent + stroke + px * state.fade + 2
-  const tokens = [...next.items, ...old.items.filter(t => !newMap.has(t.id))]
+  const metric = ctx.measureText('0123456789'), extra = state.mode === 'wheel' ? px * (state.neighbors ? 1.6 + state.neighbors * 0.4 : 0.12) : state.mode === 'cube' ? px * 0.4 : px * state.fade
+  const top = -metric.actualBoundingBoxAscent - stroke - extra - 2, bottom = metric.actualBoundingBoxDescent + stroke + extra + 2
+  const tokens = [...next.items, ...old.items.filter(t => !newMap.has(t.id))], pad = state.mode === 'cube' ? px * 0.28 : state.mode === 'wheel' ? px * 0.1 : 0
   const anchor = (id: string, source: typeof old, target: typeof old) => {
     const at = source.items.findIndex(t => t.id === id)
     for (let i = at + 1; i < source.items.length; i++) {
@@ -52,20 +54,26 @@ export function counterLayout(ctx: OffscreenCanvasRenderingContext2D, l: TextCli
     const a = oldMap.get(token.id), z = newMap.get(token.id), digit = token.place !== undefined
     const x = mix(a?.x ?? anchor(token.id, next, old), z?.x ?? anchor(token.id, old, next), progress) - width / 2 + (l.align === 'center' ? p.spacing * b / 2 : l.align === 'right' ? p.spacing * b : 0)
     let position = Number(token.text), velocity = 0
-    const opacity = state.mode !== 'flow' ? 1 : !a ? state.opacity : !z ? a.opacity * (1 - state.opacity) : mix(a.opacity, 1, state.opacity)
-    if (digit && state.mode === 'drum') {
-      position = drumPosition(state.value, token.place!, state.settings.decimals)
-      velocity = drumPosition(state.after, token.place!, state.settings.decimals) - drumPosition(state.before, token.place!, state.settings.decimals)
+    const opacity = !isEventCounter(state.settings) ? 1 : !a ? state.opacity : !z ? a.opacity * (1 - state.opacity) : mix(a.opacity, 1, state.opacity)
+    if (digit && (state.mode === 'drum' || state.mode === 'wheel')) {
+      position = tokenPosition(state.value, token, state.settings)
+      velocity = tokenPosition(state.after, token, state.settings) - tokenPosition(state.before, token, state.settings)
+      if (state.spin) {
+        const digits = tokens.filter(t => t.place !== undefined), rank = digits.findIndex(t => t.id === token.id)
+        position = spinningPosition(state, token, rank, digits.length)
+        velocity = spinningPosition(state, token, rank, digits.length, state.spin.halfFrame) - spinningPosition(state, token, rank, digits.length, -state.spin.halfFrame)
+        if (!state.moving) velocity = 0
+      }
     } else if (digit) {
-      position = flowPosition(a?.position ?? 0, Number(z?.text ?? '0'), state.direction, progress)
+      position = flowPosition(a?.position ?? 0, Number(z?.text ?? '0'), state.direction, progress, token.radix)
       // У неизменившегося разряда нулевая скорость, независимо от движения соседей.
-      velocity = flowPosition(a?.position ?? 0, Number(z?.text ?? '0'), state.direction, state.progressAfter) - flowPosition(a?.position ?? 0, Number(z?.text ?? '0'), state.direction, state.progressBefore)
+      velocity = flowPosition(a?.position ?? 0, Number(z?.text ?? '0'), state.direction, state.progressAfter, token.radix) - flowPosition(a?.position ?? 0, Number(z?.text ?? '0'), state.direction, state.progressBefore, token.radix)
     }
     return { text: token.text, x, y: 0, width: token.width, left: x - stroke - 2, right: x + token.width + stroke + 2,
       top, bottom, lineTop: top, lineBottom: bottom, lineIndex: 0, wordIndex: Math.max(0, wordParts.findIndex(w => token.x <= ctx.measureText(state.text.slice(0, w.index + w[0].length)).width)),
-      counter: { id: token.id, place: token.place, index, position, velocity, opacity, digit, state } }
+      counter: { id: token.id, place: token.place, radix: token.radix, index, position, velocity, opacity, digit, state } }
   })
-  return { units, ex: width / 2 + stroke + 2, ey: Math.max(Math.abs(top), Math.abs(bottom)), anchors: [0], boxW: width / b + p.strokeW * 2, boxH: p.px * p.lineK + p.strokeW * 2, width: width / b, lineWidths: [width / b] }
+  return { units, ex: width / 2 + stroke + 2 + pad, ey: Math.max(Math.abs(top), Math.abs(bottom)), anchors: [0], boxW: (width + pad * 2) / b + p.strokeW * 2, boxH: pad ? (bottom - top) / b : p.px * p.lineK + p.strokeW * 2, width: width / b, lineWidths: [width / b] }
 }
 
 let cellCanvas: OffscreenCanvas | null = null
@@ -81,10 +89,15 @@ export function drawCounterUnit(c: OffscreenCanvasRenderingContext2D, u: TextUni
     }
     ctx.fillText(text, x, y)
   }
-  if (!cell.digit || Math.abs(cell.velocity) < 1e-8 && Math.abs(cell.position - Math.round(cell.position)) < 1e-8) {
+  const decorated = cell.state.mode === 'wheel' && (cell.state.neighbors > 0 || Math.abs(cell.velocity) > 1e-8 || Math.abs(cell.position - Math.round(cell.position)) > 1e-8) || cell.state.mode === 'cube' && (cell.state.moving || cell.state.settings.cubeFace)
+  if (!cell.digit || !decorated && Math.abs(cell.velocity) < 1e-8 && Math.abs(cell.position - Math.round(cell.position)) < 1e-8) {
     c.save(); c.globalAlpha = alpha
-    paint(c, cell.digit ? String(mod(Math.round(cell.position))) : u.text, -u.width / 2, 0)
+    paint(c, cell.digit ? String(((Math.round(cell.position) % (cell.radix ?? 10)) + (cell.radix ?? 10)) % (cell.radix ?? 10)) : u.text, -u.width / 2, 0)
     c.restore()
+    return
+  }
+  if (cell.state.mode === 'wheel' || cell.state.mode === 'cube') {
+    drawSurfaceUnit(c, u, p, b, paint, alpha)
     return
   }
   const metric = c.measureText('0123456789'), ascent = metric.actualBoundingBoxAscent, descent = metric.actualBoundingBoxDescent
@@ -119,6 +132,57 @@ export function drawCounterUnit(c: OffscreenCanvasRenderingContext2D, u: TextUni
   ctx.clearRect(-halfW, -halfH, halfW * 2, Math.max(0, top + halfH))
   ctx.clearRect(-halfW, bottom, halfW * 2, Math.max(0, halfH - bottom))
   c.save(); c.globalAlpha = alpha; c.drawImage(cellCanvas, -halfW, -halfH); c.restore()
+}
+
+let faceCanvas: OffscreenCanvas | null = null
+function drawSurfaceUnit(c: OffscreenCanvasRenderingContext2D, u: TextUnit, p: TextParams, b: number, paint: (c: OffscreenCanvasRenderingContext2D, s: string, x: number, y: number) => void, alpha: number) {
+  const cell = u.counter!, state = cell.state, px = p.px * b, cube = state.mode === 'cube'
+  const row = Math.ceil(px * 1.16 + p.strokeW * b * 2), w = Math.ceil(u.width + px * 0.16 + p.strokeW * b * 2)
+  const faceW = Math.max(1, u.width - px * 0.035)
+  faceCanvas ??= new OffscreenCanvas(2, 2)
+  faceCanvas.width = w; faceCanvas.height = row
+  const fc = faceCanvas.getContext('2d')!
+  const face = (k: number) => {
+    fc.setTransform(1, 0, 0, 1, 0, 0); fc.clearRect(0, 0, w, row)
+    fc.font = c.font; fc.letterSpacing = c.letterSpacing; fc.textBaseline = c.textBaseline; fc.textAlign = 'left'
+    fc.fillStyle = c.fillStyle; fc.strokeStyle = c.strokeStyle; fc.lineWidth = c.lineWidth; fc.lineJoin = c.lineJoin; fc.lineCap = c.lineCap
+    fc.save(); fc.translate(w / 2, row / 2)
+    if (cube && state.settings.cubeFace) {
+      fc.fillStyle = p.coverage ? '#0000ff' : state.faceColor; fc.beginPath(); fc.roundRect(-faceW / 2, -row / 2, faceW, row, Math.min(faceW, row) * state.faceRadius); fc.fill(); fc.fillStyle = c.fillStyle
+    }
+    paint(fc, String(((k % (cell.radix ?? 10)) + (cell.radix ?? 10)) % (cell.radix ?? 10)), -u.width / 2, 0)
+    fc.restore()
+  }
+  const stationary = Math.abs(cell.velocity) < 1e-8 && Math.abs(cell.position - Math.round(cell.position)) < 1e-8
+  if (cube && stationary) {
+    c.save(); c.globalAlpha = alpha
+    // Красное и зелёное покрытия складываются, а подложка должна оставаться только вне глифа.
+    if (p.coverage && state.settings.cubeFace) {
+      face(Math.round(cell.position)); c.drawImage(faceCanvas, -w / 2, -row / 2); c.restore(); return
+    }
+    const fill = c.fillStyle
+    if (state.settings.cubeFace) {
+      c.fillStyle = p.coverage ? '#0000ff' : state.faceColor; c.beginPath(); c.roundRect(-faceW / 2, -row / 2, faceW, row, Math.min(faceW, row) * state.faceRadius); c.fill()
+    }
+    c.fillStyle = fill
+    paint(c, String(((Math.round(cell.position) % (cell.radix ?? 10)) + (cell.radix ?? 10)) % (cell.radix ?? 10)), -u.width / 2, 0)
+    c.restore(); return
+  }
+  const smear = Math.min(1.2, Math.abs(cell.velocity) * state.blur), samples = smear > 0.02 ? 5 : 1
+  c.save(); c.globalAlpha = alpha
+  if (cube) c.globalCompositeOperation = 'lighter'
+  for (let sample = 0; sample < samples; sample++) {
+    const pos = cell.position + (samples > 1 ? sample / (samples - 1) - 0.5 : 0) * smear
+    const neighbors = cube ? 0 : state.neighbors
+    for (let k = Math.floor(pos) - neighbors; k <= Math.ceil(pos) + neighbors; k++) {
+      const offset = k - pos, angle = offset * Math.PI / 2
+      if (cube && Math.abs(angle) >= Math.PI / 2 - 1e-5) continue
+      face(k)
+      const surface = cube ? (y: number) => cubeSurface(y, row, angle, state.perspective) : (y: number) => wheelSurface(y, row, offset, state.depth, state.neighbors)
+      projectSurface(c, faceCanvas, surface, 1 / samples)
+    }
+  }
+  c.restore()
 }
 
 let canvas: OffscreenCanvas | null = null
