@@ -44,6 +44,7 @@ export function detachProject() {
     lineTool: null,
     motionPathTool: null,
     lineEdit: null,
+    linePoints: [],
     textCurveTool: null,
     time: 0,
     loopPlayback: false,

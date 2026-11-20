@@ -14,7 +14,10 @@ import { applyLineStyle, LINE_STYLES, lineStyleActive, lineStylePreview, styleVa
 import { patchSelectedClips } from '../../lib/selectionActions'
 import { batchHistory } from '../../lib/history'
 import { LINE_HEADS, type LineHead } from '../../lib/lineHeads'
-import { setLineClosed, setLineSmooth } from '../../lib/lineDraw'
+import { setLineClosed, setLineSmooth, setLinePoints } from '../../lib/lineDraw'
+import { lineDepthAt } from '../../lib/line3d'
+import { linePathAt } from '../../lib/contour'
+import { NumberField } from '../ui/NumberField'
 import { isPathShape } from '../../lib/vectorShape'
 import type { BezierPath } from '../../lib/bezier'
 import type { LineClip } from '../../lib/types'
@@ -25,7 +28,7 @@ import { cx, Disclosure, FieldRow, Select, Toggle } from '../ui/controls'
 const TAPER = ['widthStart', 'widthEnd', 'widthTaper']
 const WAVE = ['waveAmp', 'waveLength', 'waveSpeed', 'waveEase']
 const TRIM = ['strokeStart', 'strokeEnd', 'strokeOffset']
-const SHORT: Record<string, string> = { widthStart: 'В начале', widthEnd: 'В конце', widthTaper: 'К концам', headStartSize: 'Размер в начале', headEndSize: 'Размер в конце' }
+const SHORT: Record<string, string> = { widthStart: 'В начале', widthEnd: 'В конце', widthTaper: 'К концам', headStartSize: 'Размер в начале', headEndSize: 'Размер в конце', lineDepth: 'Глубина точек' }
 
 export function LineFields({ clip }: { clip: LineClip }) {
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
@@ -35,9 +38,10 @@ export function LineFields({ clip }: { clip: LineClip }) {
   const close = <div data-line-closed=""><Toggle row label="Замкнуть" checked={clip.path.closed} disabled={locked} onChange={v => setLineClosed(clip.id, v)} /></div>
   return (
     <div data-line-fields={shape ? undefined : ''} data-path-shape-fields={shape ? '' : undefined} className="min-w-0">
+      <PointFields clip={clip} locked={locked} />
       {shape ? <PaintFields clip={clip} /> : <><LineStyles clip={clip} locked={locked} />{rows(['strokeWidth'])}{close}</>}
       <Disclosure title="Контур" defaultOpen={false}>
-        {rows(['linePath'])}
+        {rows(['linePath', 'lineDepth'])}
         <button type="button" data-line-edit="" className="h-7 px-2 text-xs text-muted hover:text-fg" onClick={() => useEditor.setState({ lineEdit: clip.id, textCurveTool: null })}>Править точки</button>
         {shape && close}
         {shape && clip.stroke && <SmoothRow clip={clip} locked={locked} />}
@@ -72,6 +76,31 @@ export function LineFields({ clip }: { clip: LineClip }) {
       <Disclosure title="Пунктир" defaultOpen={used(['dashLength'], { dashLength: 0 })}>{rows(['dashLength', 'dashGap'])}</Disclosure>
     </div>
   )
+}
+
+/**
+ * Точки, выбранные на холсте: где они в пространстве слоя. Несколько точек — числа первой, ввод ставит всем.
+ * Z — глубина: больше — дальше от камеры. Пока точки не выбраны — как выбрать и как включить стрелки.
+ */
+function PointFields({ clip, locked }: { clip: LineClip; locked: boolean }) {
+  const editing = useEditor((s) => s.lineEdit === clip.id)
+  const points = useEditor((s) => s.linePoints)
+  const time = useEditor((s) => s.time)
+  const fps = useEditor((s) => s.project.fps || 30)
+  if (!editing) return null
+  const path = linePathAt(clip, time, fps), n = path.points.length
+  const sel = points.filter((i) => i < n)
+  const z = lineDepthAt(clip, time, fps, n)
+  if (!sel.length) return <p data-line-points-hint="" className="pb-2 text-[10.5px] leading-snug text-dim">
+    {clip.tool3d ? 'Выбери точку на холсте: у неё появятся стрелки X Y Z, здесь — точные числа. Z — глубина: больше — дальше.' : 'Выбери точку на холсте — здесь её точные X Y Z. Включи 3D у слоя: у точки появятся стрелки, Z уводит её в глубину.'}
+  </p>
+  const i = sel[0], q: [number, number, number] = [path.points[i].p[0], path.points[i].p[1], z[i]]
+  return <div data-line-points={sel.join(',')}>
+    <FieldRow label={sel.length > 1 ? `Точки: ${sel.length}` : `Точка ${i + 1}`}>
+      {q.map((v, axis) => <span key={axis} data-line-point-axis={'xyz'[axis]}><NumberField value={v} step={1} digits={1} disabled={locked} title={`${'XYZ'[axis]} точки — тяни или введи число${axis === 2 ? '. Больше — дальше от камеры' : ''}`}
+        onChange={(next) => setLinePoints(clip.id, sel, axis === 0 ? { x: next } : axis === 1 ? { y: next } : { z: next })} /></span>)}
+    </FieldRow>
+  </div>
 }
 
 /** Просмотр на холсте при наведении: значения поверх слоя и его прорисовка по кругу (1 с рисуется, полсекунды видна). В проект ничего не пишется. */

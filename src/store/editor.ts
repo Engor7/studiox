@@ -153,6 +153,8 @@ interface EditorState {
   lineTool: { kind: 'pen' | 'free'; clipId: string | null } | null
   /** Линия, точки которой правятся на холсте: только интерфейс. Действует, пока она главная в выделении */
   lineEdit: string | null
+  /** Выбранные точки правимой линии: по ним стрелки X Y Z на холсте и точные числа в инспекторе. Только интерфейс */
+  linePoints: number[]
   motionPathTool: { clipId: string; mode: 'pen' | 'free' | 'pick'; path: import('../lib/bezier').BezierPath } | null
   textCurveTool: { clipId: string; mode: 'edit' | 'pen' | 'pick' } | null
   /** Вид на холсте: только редактор, в историю и экспорт не попадает */
@@ -300,6 +302,7 @@ export const useEditor = create<EditorState>()(
       lineTool: null,
       motionPathTool: null,
       lineEdit: null,
+      linePoints: [],
       textCurveTool: null,
       space: { mode: 'frame', orbit: { target: [540, 960, 0], dist: 2667, yaw: 0, pitch: 0, zoom: 2667 } },
       previewQuality: 1,

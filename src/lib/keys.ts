@@ -102,7 +102,7 @@ export function toggleAnim(id: string, path: string) {
   const s = st()
   patchClip(id, (c) => {
     if (linkedFxShape(c, path)) return c
-    if (c.kind === 'line' && path === 'linePath' && !(c.props[path]?.v as number[])?.length) c = { ...c, props: { ...c.props, [path]: { v: toFlat(c.path), keys: [] } } }
+    c = filledContour(c, path)
     return toggleStopwatch(c, path, s.time, s.project.fps || 30)
   })
 }
@@ -111,9 +111,17 @@ export function toggleKey(id: string, path: string) {
   const s = st()
   patchClip(id, (c) => {
     if (linkedFxShape(c, path)) return c
-    if (c.kind === 'line' && path === 'linePath' && !(c.props[path]?.v as number[])?.length) c = { ...c, props: { ...c.props, [path]: { v: toFlat(c.path), keys: [] } } }
+    c = filledContour(c, path)
     return toggleKeyAt(c, path, s.time, s.project.fps || 30)
   })
+}
+
+/** Пустой контур и пустая глубина линии означают «как у пути» и «всё в нуле»: первому ключу нужны настоящие числа. */
+function filledContour(c: Clip, path: string): Clip {
+  if (c.kind !== 'line' || (c.props[path]?.v as number[])?.length) return c
+  if (path === 'linePath') return { ...c, props: { ...c.props, [path]: { v: toFlat(c.path), keys: [] } } }
+  if (path === 'lineDepth') return { ...c, props: { ...c.props, [path]: { ...(c.props[path] ?? { keys: [] }), v: c.path.points.map(() => 0) } } }
+  return c
 }
 
 /** ◀ ▶: к предыдущему или следующему видимому ключу свойства. */

@@ -1,6 +1,7 @@
 /// Геометрия строки в единицах слоя. Буквы, ручки и проверка пользуются одной линией.
 import { lineShape } from './linePath'
 import type { BezierPath } from './bezier'
+import type { DeepCurve } from './textCurve'
 
 export type TextPathKind = 'none' | 'arc' | 'circle' | 'wave' | 'own' | 'layer' | 'ring'
 export interface TextPathSpec {
@@ -22,6 +23,8 @@ export interface TextPathSpec {
   origin?: number
   runEnd?: 'stop' | 'exit' | 'fly'
   curve?: BezierPath
+  /** Линия в пространстве: раскладка по её длине, буквы ставит рендер (x, y точки — место в ровной строке) */
+  deep?: DeepCurve
   align?: 'left' | 'center' | 'right'
   ends?: 'hide' | 'extend'
 }
@@ -39,6 +42,7 @@ const TAU = Math.PI * 2
 const sinc = (x: number) => Math.abs(x) < 1e-4 ? 1 - x * x / 6 : Math.sin(x) / x
 
 export function createTextPath(p: TextPathSpec, width: number) {
+  if (p.deep) return createDeepPath(p, width)
   if (p.curve) return createCurvePath(p, width)
   const span = Math.max(1, p.kind === 'arc' && p.fit ? p.length : width)
   const theta = p.bend * Math.PI / 180
@@ -92,6 +96,22 @@ export function createTextPath(p: TextPathSpec, width: number) {
     return { x: s, y: n, angle: 0 }
   }
   return { point, span, radius, factor, waveY, waveSlope }
+}
+
+/**
+ * Линия в пространстве: расстояние по ней — как у плоской своей линии (выравнивание, растяжение, сдвиг, концы),
+ * а точка остаётся местом буквы в ровной строке: на кривую клетку буквы ставит рендер.
+ */
+function createDeepPath(p: TextPathSpec, width: number) {
+  const L = p.deep!.curve.length, closed = p.deep!.curve.closed
+  const factor = p.fit ? L / Math.max(1, width) : 1
+  const anchor = p.align === 'left' ? width * factor / 2 : p.align === 'right' ? L - width * factor / 2 : L / 2
+  const point = (s: number, normal = 0) => {
+    const distance = s * factor + anchor + p.shift
+    const d = closed && L && !p.runEnd ? ((distance % L) + L) % L : distance
+    return { x: s, y: normal, angle: 0, distance, opacity: closed && !p.runEnd || p.ends === 'extend' || d >= 0 && d <= L ? 1 : 0 }
+  }
+  return { point, span: L, radius: p.radius, factor, waveY: (_x: number) => 0, waveSlope: (_x: number) => 0 }
 }
 
 /** Таблица длин общая с линией; мелкий шаг нужен для букв на крутых изгибах. */

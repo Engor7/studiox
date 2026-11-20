@@ -10,8 +10,8 @@ export function linePathAt(c: LineClip, t: number, fps: number) {
 
 export function mapContour(c: Clip, path: string, fn: (v: PathValue) => PathValue): Clip {
   const p = c.props[path] ?? { v: [], keys: [] }
-  const fallback = c.kind === 'line' ? toFlat(c.path) : []
-  const v = fn((p.v as PathValue).length ? p.v as PathValue : fallback)
+  const own = c.kind === 'line' && path === 'linePath'
+  const v = fn((p.v as PathValue).length || !own ? p.v as PathValue : toFlat(c.path))
   return { ...c, props: { ...c.props, [path]: { ...p, v, keys: p.keys.map(k => ({ ...k, v: fn(k.v as PathValue) })) } },
-    ...(c.kind === 'line' ? { path: fromFlat(v, c.path.closed), stroke: null } : {}) } as Clip
+    ...(own ? { path: fromFlat(v, c.path.closed), stroke: null } : {}) } as Clip
 }

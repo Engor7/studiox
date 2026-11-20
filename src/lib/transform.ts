@@ -6,7 +6,7 @@ import { framePose, rayAt, rayPlane, toScreen } from './space'
 import { numAt, vecAt } from './anim'
 import { trackIndex } from './tracks'
 import { slotOf } from './layout'
-import { followProgress, motionShape } from './motionPath'
+import { followProgress, motionPoint3, motionShape } from './motionPath'
 import { linePoint } from './linePath'
 import type { Clip, Vec3 } from './types'
 
@@ -203,9 +203,9 @@ export function transformAncestors(clips: Clip[], c: Clip): Clip[] {
 /** Место между папкой и ребёнком: все инструменты получают тот же трансформ, что и рендер. */
 export function slotMat4(clips: Clip[], parent: Clip, child: Clip, t: number, fps: number, size: { width: number; height: number }): Mat4 | null {
   if (child.followPath?.onLine && child.link === parent.id && parent.kind === 'line') {
-    const shape = motionShape(parent, t, fps)
-    const p = shape.n > 1 ? linePoint(shape, followProgress(child, parent, t, fps)) : [0, 0]
-    return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, p[0], p[1], 0, 1]
+    const shape = motionShape(parent, t, fps), u = followProgress(child, parent, t, fps)
+    const p = motionPoint3(parent, t, fps, u) ?? (shape.n > 1 ? [...linePoint(shape, u).slice(0, 2), 0] : [0, 0, 0])
+    return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, p[0], p[1], p[2], 1]
   }
   const slot = slotOf(clips, child, t, fps)
   if (!slot || slot.group.id !== parent.id) return null

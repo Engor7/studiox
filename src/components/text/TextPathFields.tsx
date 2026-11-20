@@ -5,6 +5,7 @@ import { patchSelectedClips } from '../../lib/selectionActions'
 import { effectiveLocked } from '../../lib/tree'
 import type { TextClip } from '../../lib/types'
 import { ringSubject } from '../../render/textRing'
+import { textCurve3 } from '../../lib/textCurve'
 import { NumberField, PropLine } from '../props/PropControls'
 import { Disclosure, FieldRow, Select, Toggle } from '../ui/controls'
 import { Crosshair, PenTool, Spline } from 'lucide-react'
@@ -12,7 +13,7 @@ import { Crosshair, PenTool, Spline } from 'lucide-react'
 const FORMS = [['none', 'Прямая'], ['arc', 'Дуга'], ['circle', 'Круг'], ['wave', 'Волна'], ['own', 'Своя линия'], ['layer', 'Текст по линии'], ['ring', 'Кольцо 3D']] as const
 
 export function TextPathFields({ clip }: { clip: TextClip }) {
-  const clips = useEditor(s => s.clips), fps = useEditor(s => s.project.fps)
+  const clips = useEditor(s => s.clips), fps = useEditor(s => s.project.fps), time = useEditor(s => s.time), project = useEditor(s => s.project)
   const kind = clip.textPath ?? 'none', locked = effectiveLocked(clips, clip)
   const subject = kind === 'ring' ? ringSubject(clip, clips, c => !c.hidden && c.start < clip.start + clip.duration && c.start + c.duration > clip.start) : null
   const set = (patch: Partial<TextClip>) => patchSelectedClips(clip.id, c => c.kind === 'text' ? patch : null)
@@ -21,6 +22,9 @@ export function TextPathFields({ clip }: { clip: TextClip }) {
   const path = clip.props.tpPath
   const ready = kind === 'own' ? (path?.v as number[])?.length >= 12 || path?.keys.some(k => (k.v as number[]).length >= 12) : kind === 'layer' && !!clip.pathLine
   const moving = (clip.props.tpShift?.keys.length ?? 0) > 1
+  // Линия в пространстве: буквы стоят на ней в 3D, вырез рядом закрывает то, что за ним
+  const deep = kind === 'layer' && !!textCurve3(clip, time, fps, clips, project)
+  const deepSubject = deep ? ringSubject(clip, clips, c => !c.hidden && c.start < clip.start + clip.duration && c.start + c.duration > clip.start) : null
   return <fieldset data-text-path={kind} disabled={locked} className="min-w-0 border-t border-line pt-2">
     <FieldRow label="Форма строки">
       <Select data-text-path-kind="" aria-label="Форма строки" value={kind} className="w-[168px]" onChange={e => setTextPath(clip.id, e.target.value as TextClip['textPath'])}>
@@ -45,10 +49,12 @@ export function TextPathFields({ clip }: { clip: TextClip }) {
       {kind === 'wave' && <>{prop('tpHeight')}{prop('tpWavelength')}</>}
       {kind === 'ring' && prop('tpTilt')}
       <FieldRow label="Линия проходит"><Select data-text-path-anchor="" aria-label="Привязка букв к линии" className="w-[168px]" value={clip.pathAnchor} onChange={e => set({ pathAnchor: e.target.value as TextClip['pathAnchor'] })}><option value="baseline">По основанию</option><option value="center">По центру</option><option value="top">По верху</option><option value="bottom">По низу</option></Select></FieldRow>
-      <FieldRow label="Ориентация"><Select data-text-path-orient="" aria-label="Ориентация букв" className="w-[168px]" value={clip.pathReverse ? 'reverse' : clip.pathUpright ? 'upright' : 'tangent'} onChange={e => set({ pathUpright: e.target.value === 'upright', pathReverse: e.target.value === 'reverse' })}><option value="tangent">Вдоль линии</option>{kind !== 'ring' && <option value="upright">Вертикально</option>}<option value="reverse">Наоборот</option></Select></FieldRow>
+      <FieldRow label="Ориентация"><Select data-text-path-orient="" aria-label="Ориентация букв" className="w-[168px]" value={clip.pathReverse ? 'reverse' : clip.pathUpright ? 'upright' : 'tangent'} onChange={e => set({ pathUpright: e.target.value === 'upright', pathReverse: e.target.value === 'reverse' })}><option value="tangent">Вдоль линии</option>{kind !== 'ring' && <option value="upright">{deep ? 'Стоят прямо' : 'Вертикально'}</option>}<option value="reverse">Наоборот</option></Select></FieldRow>
+      {deep && <p data-text-deep="" className="pb-1 text-[10.5px] leading-snug text-dim">{`Линия в пространстве: буквы стоят на ней в 3D.${deepSubject ? ` Вырезанный объект «${deepSubject.name}» закрывает буквы за ним.` : ''}`}</p>}
       {curve && <button type="button" data-text-path-run="" disabled={!ready} className="my-2 flex h-7 w-full items-center justify-center rounded bg-raised px-2 text-[11px] text-fg ring-1 ring-line enabled:hover:bg-hover disabled:opacity-30" onClick={() => moving ? stopTextPath(clip.id) : runTextPath(clip.id)}>{moving ? 'Убрать движение' : 'Запустить по линии'}</button>}
       <Disclosure title="Расположение" defaultOpen={false}>
         {prop('tpOffset')}
+        {kind === 'layer' && prop('tpTwist')}
         {kind === 'circle' && <>
           {prop('tpStart', 'Начальный угол')}
           <Toggle row label="По всему кругу" checked={clip.pathFit} onChange={pathFit => set({ pathFit })} />

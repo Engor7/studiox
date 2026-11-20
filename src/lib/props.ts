@@ -126,6 +126,7 @@ const TEXT: PropDef[] = [
     { path: 'tpWavelength', label: 'Длина волны', type: 'number', min: 1, max: 20000, step: 1, digits: 1, def: 400 },
     { path: 'tpSpeed', label: 'Бег волны', type: 'number', min: -20, max: 20, step: 0.01, digits: 2, unit: ' /с', rate: true, def: 0 },
     { path: 'tpOffset', label: 'Отступ от линии', type: 'number', step: 0.5, digits: 1, def: 0 },
+    { path: 'tpTwist', label: 'Наклон букв', type: 'angle', min: -180, max: 180, step: 0.5, digits: 1, def: 0 },
     { path: 'tpShift', label: 'Сдвиг по линии', type: 'number', step: 1, digits: 1, def: 0 },
     { path: 'tpLength', label: 'Длина дуги', type: 'number', min: 1, max: 20000, step: 1, digits: 1, def: 800 },
   ] as PropDef[]).map(d => ({ ...d, section: 'Текст' as const, rare: true })),
@@ -158,6 +159,7 @@ const LINE: PropDef[] = [
   { path: 'dashLength', label: 'Длина штриха', section: 'Линия', type: 'number', min: 0, step: 0.5, digits: 1, def: 0, rare: true },
   { path: 'dashGap', label: 'Пробел', section: 'Линия', type: 'number', min: 0, step: 0.5, digits: 1, def: 12, rare: true },
   { path: 'linePath', label: 'Контур линии', section: 'Линия', type: 'path', def: [], rare: true },
+  { path: 'lineDepth', label: 'Глубина точек', section: 'Линия', type: 'path', def: [], rare: true },
   { path: 'strokeWidth', label: 'Толщина', section: 'Линия', type: 'number', min: 0, max: 2000, step: 0.5, digits: 1, def: 16 },
   { path: 'widthStart', label: 'Толщина в начале', section: 'Линия', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1, rare: true },
   { path: 'widthEnd', label: 'Толщина в конце', section: 'Линия', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1, rare: true },
@@ -374,6 +376,7 @@ export function defVisible(d: PropDef, c: Clip) {
     if (c.kind !== 'text' || !c.textPath || c.textPath === 'none') return false
     if (d.path === 'tpShift' || d.path === 'tpOffset') return true
     if (d.path === 'tpPath') return c.textPath === 'own'
+    if (d.path === 'tpTwist') return c.textPath === 'layer'
     if (d.path === 'tpBend' || d.path === 'tpLength') return c.textPath === 'arc' && (d.path !== 'tpLength' || c.pathFit)
     if (['tpTilt', 'tpRotation', 'tpSpin', 'tpBackOpacity'].includes(d.path)) return c.textPath === 'ring' && (d.path !== 'tpBackOpacity' || c.ringBack === 'dim')
     if (d.path === 'tpRadius') return c.textPath === 'circle' || c.textPath === 'ring'

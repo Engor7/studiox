@@ -27,7 +27,7 @@ import { masks } from '../lib/masks'
 import { baseSize, canCut, type ClipBox } from '../lib/project'
 import { effectDefs, fxPath } from '../lib/props'
 import { framePose, rayAt, rayPlane, toScreen, v3, viewPose, type CamPose } from '../lib/space'
-import { applyMat4, invMat4, parentMat4, transformAncestors } from '../lib/transform'
+import { applyMat4, invMat4, parentMat4, transformAncestors, type Mat4 } from '../lib/transform'
 import { BLEND_MODES, type BlendMode, type Clip, type CutClip, type LineClip, type MatteFrom, type ShapeClip, type TextClip, type Value, type Vec3, type VideoClip } from '../lib/types'
 import { matteState } from '../lib/matte'
 import { effectDef } from './effects'
@@ -36,6 +36,7 @@ import type { FxAnchor, FxRegion, FxValues } from './effects/types'
 import { VIGNETTE_SHAPE, vignetteSource } from './effects/vignette'
 import { activeEffects, evalFrame, type FrameNode } from './frame'
 import { linePathAt } from '../lib/contour'
+import { facingDepth, facingMat4, hasDepth, lineDepthAt, projectLine } from '../lib/line3d'
 import { FxRunner, overscanOf, type FxStep, type MaskSpace } from './FxRunner'
 import { BLEND_GLSL } from './blendGlsl'
 import { missingBitmap } from './missing'
@@ -44,6 +45,8 @@ import { SpaceRenderer, type FrameView, type SpaceItem } from './Space'
 import { hasTextPath, rasterText, measureText, scaleBucket, textParams, textSig, glyphStrokes, nestedTextStroke } from './text'
 import { rasterLineFill, rasterShape } from './shape'
 import { ringPoint, ringSubject, textRing } from './textRing'
+import { deepTextMesh } from './text3d'
+import type { DeepCurve } from '../lib/textCurve'
 import { painted, strokeTrim, trimmed } from '../lib/paint'
 import { trackIndex } from '../lib/tracks'
 import { layerEdgeAt } from '../lib/layout'
@@ -367,6 +370,8 @@ interface LineRes {
   cover?: THREE.WebGLRenderTarget
   coverSig: string
   sig: string
+  /** Линия с глубиной: плоскость к камере, во сколько раз точка на доле длины дальше неё, наименьшая длина на экране на долю */
+  deep?: { m4: Mat4; depth: Float32Array; band: number; table?: THREE.DataTexture; tableSig?: string }
 }
 
 interface CutoutRes {
@@ -396,6 +401,14 @@ interface LayerDraw {
   hit?: Float32Array
   hitFill?: boolean
   ring?: ReturnType<typeof textRing>
+  /** Плоскость рисунка, если не плоскость слоя: линия с глубиной стоит лицом к камере */
+  m4?: Mat4
+  /** Рамка выделения в своей плоскости: у текста на 3D-линии — лицом к камере */
+  boxM4?: Mat4
+  /** Линия с глубиной: покрытие с долями длины и глубина по доле, прямоугольник покрытия в единицах плоскости */
+  depth?: SpaceItem['depth']
+  /** Буквы на 3D-линии: сетка по буквам в координатах слоя */
+  curve?: SpaceItem['curve']
 }
 
 /** Мипмапы, если слой показан мельче этого: иначе мелкие детали рябят */
@@ -866,6 +879,9 @@ export class FrameRenderer {
   private prepareText(n: FrameNode, c: TextClip, sc: Scene, kx: number, ky: number): LayerDraw | null {
     const fps = sc.project.fps || 30
     const p = textParams(c, sc.time, fps, sc.clips, sc.project)
+    // Линия в пространстве: растр — ровная строка без сдвига и затухания у концов, на кривую буквы ставит сетка
+    const deep = p.path?.deep
+    if (deep) p.path = { ...p.path!, deep: undefined, shift: 0, runEnd: undefined, ends: 'extend', reverse: false }
     const words = wordVisualAt(c, sc.time, fps)
     const trim = strokeTrim(c, sc.time, fps)
     if (words || painted(c) || trimmed(trim)) {
@@ -875,7 +891,7 @@ export class FrameRenderer {
       if (c.strokeDir !== 'x' && trimmed(trim)) p.dash = { ...trim, glyphs: glyphStrokes(c, p), sequence: c.strokeDir === 'sequence' }
     }
     const scr = Math.max(...this.axisScale(n, kx, ky))
-    const bucket = scaleBucket(scr * (c.textPath === 'ring' ? 2 : 1))
+    const bucket = scaleBucket(scr * (c.textPath === 'ring' || deep ? 2 : 1))
     const animation = textAnimationAt(c, sc.time, fps)
     const originOf = (point?: { x: number; y: number }) => {
       const inverse = point ? invMat4(n.m4) : null
@@ -943,7 +959,22 @@ export class FrameRenderer {
       box: t.box ?? { x0: -t.boxW / 2, y0: -t.boxH / 2, x1: t.boxW / 2, y1: t.boxH / 2 },
       key: t.sig,
       ...(c.textPath === 'ring' ? { ring: textRing(c, sc.time, fps) } : {}),
+      ...(deep ? this.deepText(n, c, sc, deep, { x0: -t.halfW, y0: -t.halfH, x1: t.halfW, y1: t.halfH }, t.box ?? { x0: -t.boxW / 2, y0: -t.boxH / 2, x1: t.boxW / 2, y1: t.boxH / 2 }) : {}),
     }
+  }
+
+  /** Буквы на 3D-линии: сетка по буквам и рамка выделения лицом к камере вокруг них. */
+  private deepText(n: FrameNode, c: TextClip, sc: Scene, deep: DeepCurve, quad: LayerDraw['box'], ink: LayerDraw['box']): Partial<LayerDraw> {
+    const { curve, ink: pts } = deepTextMesh(c, sc.time, sc.project.fps || 30, sc.clips, sc.project, deep, quad, ink)
+    const pose = this.view!.pose, D = facingDepth(pose, n.m4)
+    const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
+    for (const q of pts) {
+      const rel = v3.sub(applyMat4(n.m4, ...q), pose.eye), k = D / Math.max(D * 0.02, v3.dot(rel, pose.forward))
+      const x = v3.dot(rel, pose.right) * k, y = v3.dot(rel, pose.down) * k
+      box.x0 = Math.min(box.x0, x); box.x1 = Math.max(box.x1, x); box.y0 = Math.min(box.y0, y); box.y1 = Math.max(box.y1, y)
+    }
+    if (!pts.length) Object.assign(box, { x0: -1, y0: -1, x1: 1, y1: 1 })
+    return { curve, box, boxM4: facingMat4(pose, D) }
   }
 
   /** Самый большой масштаб слоя за весь клип (по ключам): вырез не пересоздаёт текстуры каждый кадр. */
@@ -1186,15 +1217,21 @@ export class FrameRenderer {
     let r = this.lines.get(c.id)
     // Шаг — два пикселя растра; растр не больше предела эффектов
     const limit = Math.min(8192, this.three.capabilities.maxTextureSize) - 8
-    let b = scaleBucket(Math.max(...this.axisScale(n, kx, ky)))
     const path = linePathAt(c, t, fps)
+    const z = lineDepthAt(c, t, fps, path.points.length)
+    // Точки с глубиной: линия проецируется на плоскость к камере, её единицы — мира на этой глубине
+    const pose = this.view!.pose, D = hasDepth(z) ? facingDepth(pose, n.m4) : 0
+    let b = scaleBucket(D ? Math.max(kx, ky) * pose.zoom / D : Math.max(...this.axisScale(n, kx, ky)))
     const shapeOf = (b: number) => {
-      const sig = `${JSON.stringify(path)}|${JSON.stringify(params)}|${b}`
+      const sig = `${JSON.stringify(path)}|${JSON.stringify(params)}|${b}${D ? `|${z.join(',')}|${n.m4.join(',')}|${pose.eye.join(',')}|${pose.forward.join(',')}|${pose.right.join(',')}|${pose.zoom}` : ''}`
       if (r?.shapeSig === sig) return r.shape
       this.stats.lineShapes++
-      const shape = lineShape(path, params, 2 / b)
-      if (r) Object.assign(r, { shapeSig: sig, shape, hit: lineHitPoints(shape) })
-      else this.lines.set(c.id, r = { shapeSig: sig, shape, hit: lineHitPoints(shape), coverageSig: '', coverSig: '', sig: '' })
+      const p = D ? projectLine(path, z, params, n.m4, pose, D, 2 / b) : null
+      const shape = p ? p.shape : lineShape(path, params, 2 / b)
+      const deep = p ? { m4: facingMat4(pose, D), depth: p.depth, band: p.band, table: r?.deep?.table } : undefined
+      if (!deep) r?.deep?.table?.dispose()
+      if (r) Object.assign(r, { shapeSig: sig, shape, hit: lineHitPoints(shape), deep })
+      else this.lines.set(c.id, r = { shapeSig: sig, shape, hit: lineHitPoints(shape), coverageSig: '', coverSig: '', sig: '', deep })
       return shape
     }
     const heads: HeadOptions = {
@@ -1215,7 +1252,7 @@ export class FrameRenderer {
     if (span * b > limit) [bx0, by0, bx1, by1] = frameOf(shape = shapeOf(b = limit / span))
     r = r!
     const box = shape.n ? { x0: bx0, y0: by0, x1: bx1, y1: by1 } : { x0: 0, y0: 0, x1: 0, y1: 0 }
-    return { r, shape, b, box, heads, limit, bx0, by0, bx1, by1, wave: params.amp > 0, path }
+    return { r, shape, b, box, heads, limit, bx0, by0, bx1, by1, wave: params.amp > 0 || !!D, path }
   }
 
   /** Сырой GL заливки идёт перед resetState, как у готовых фигур. */
@@ -1252,7 +1289,7 @@ export class FrameRenderer {
     const coverageSig = `${r.shapeSig}|${JSON.stringify(spans)}|${c.cap}${placed.heads.length ? `|${JSON.stringify(placed.heads)}|${w}x${h}` : ''}`
     if (!r.coverage || r.coverageSig !== coverageSig) {
       const d = lineDraw(shape, spans, c.cap === 'flat')
-      const L = Math.max(1e-6, shape.length * b)
+      const L = Math.max(1e-6, (r.deep?.band ?? shape.length) * b)
       r.coverage = sized(r.coverage, w, h)
       this.lineRaster.cover(d, { w, h, x0, y0, scale: b, closed: shape.closed, delta: (Math.PI * shape.maxR * b + 6) / L, reach: (2 * shape.maxR * b + 6) / L, heads: placed.heads }, r.coverage)
       r.coverageSig = coverageSig
@@ -1276,7 +1313,23 @@ export class FrameRenderer {
       } else if (!back) { r.cover?.dispose(); r.cover = undefined; r.coverSig = '' }
       r.sig = sig
     }
-    return { tex: r.rt.texture, cover: r.cover?.texture, x0, y0, x1: x0 + w / b, y1: y0 + h / b, opaque: false, box, key: sig, hit: r.hit, hitFill: fill }
+    return { tex: r.rt.texture, cover: r.cover?.texture, x0, y0, x1: x0 + w / b, y1: y0 + h / b, opaque: false, box, key: sig, hit: r.hit, hitFill: fill, ...(r.deep ? { m4: r.deep.m4, depth: { cover: r.coverage.texture, table: this.depthTable(r.deep, shape.closed, r.shapeSig), x0, y0, x1: x0 + w / b, y1: y0 + h / b } } : {}) }
+  }
+
+  /** Глубина линии по доле длины — текстура для шейдера: по ней вырез закрывает дальние участки. */
+  private depthTable(deep: NonNullable<LineRes['deep']>, closed: boolean, shapeSig: string) {
+    if (deep.table && deep.tableSig === `${closed}|${shapeSig}`) return deep.table
+    if (!deep.table || deep.table.image.width !== deep.depth.length) {
+      deep.table?.dispose()
+      deep.table = new THREE.DataTexture(new Uint16Array(deep.depth.length * 4), deep.depth.length, 1, THREE.RGBAFormat, THREE.HalfFloatType)
+      deep.table.minFilter = deep.table.magFilter = THREE.LinearFilter
+    }
+    deep.table.wrapS = closed ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping
+    deep.tableSig = `${closed}|${shapeSig}`
+    const data = deep.table.image.data as Uint16Array
+    for (let i = 0; i < deep.depth.length; i++) data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = data[i * 4 + 3] = THREE.DataUtils.toHalfFloat(deep.depth[i])
+    deep.table.needsUpdate = true
+    return deep.table
   }
 
   /** Значения параметров работающих эффектов слоя в момент кадра. */
@@ -1554,7 +1607,7 @@ export class FrameRenderer {
       return x || y ? [x, y] : undefined
     }
     const planOf = (n: FrameNode, d: LayerDraw) => {
-      if (!(blurOn && n.blur && d.tex) || bendOf(n) || d.ring) return null
+      if (!(blurOn && n.blur && d.tex) || bendOf(n) || d.ring || d.m4 || d.curve) return null
       if (!plans.has(n)) plans.set(n, blurPlan({ clips: sc.clips, clip: n.clip, project: p, W, H, t: sc.time, rect: d }))
       return plans.get(n)!
     }
@@ -1562,25 +1615,25 @@ export class FrameRenderer {
     const allNodes = new Map<string, FrameNode>()
     const indexNodes = (list: FrameNode[]) => { for (const n of list) { allNodes.set(n.clip.id, n); if (n.children) indexNodes(n.children) } }
     indexNodes(tree)
-    /** Объект внутри кольца в этом кадре: виден и уже вырезан */
+    /** Объект внутри кольца, 3D-линии или текста на ней в этом кадре: виден и уже вырезан */
     const ringSubjects = new Map<FrameNode, FrameNode | null>()
     const subjectOf = (n: FrameNode) => {
-      if (n.clip.kind !== 'text' || n.clip.textPath !== 'ring') return null
+      const d = draws.get(n)
+      if (!d?.ring && !d?.depth && !d?.curve) return null
       if (!ringSubjects.has(n)) {
         const c = ringSubject(n.clip, sc.clips, c => allNodes.has(c.id) && !!this.cutouts.get(c.id)?.raw)
         ringSubjects.set(n, c ? allNodes.get(c.id)! : null)
       }
       return ringSubjects.get(n)!
     }
-    const ringOf = (n: FrameNode, d: LayerDraw): SpaceItem['ring'] => {
-      if (!d.ring) return undefined
+    const subjectItem = (n: FrameNode): SpaceItem['subject'] => {
       const source = subjectOf(n)
       const asset = source && canCut(source.clip) ? sc.assets[source.clip.assetId] : null
       const base = asset && 'width' in asset ? baseSize(asset, sc.project) : null
-      if (!source || !base) return d.ring
-      return { ...d.ring, subject: { tex: this.cutouts.get(source.clip.id)!.raw!.tex, opacity: source.tf.opacity, m4: source.m4, x0: -base.w / 2, y0: -base.h / 2, x1: base.w / 2, y1: base.h / 2 } }
+      if (!source || !base) return undefined
+      return { tex: this.cutouts.get(source.clip.id)!.raw!.tex, opacity: source.tf.opacity, m4: source.m4, x0: -base.w / 2, y0: -base.h / 2, x1: base.w / 2, y1: base.h / 2 }
     }
-    const itemOf = (n: FrameNode, d: LayerDraw): SpaceItem => ({ clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: planOf(n, d), bend: bendOf(n), ring: ringOf(n, d) })
+    const itemOf = (n: FrameNode, d: LayerDraw): SpaceItem => ({ clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: d.m4 ?? n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: planOf(n, d), bend: bendOf(n), ring: d.ring, subject: subjectItem(n), depth: d.depth, curve: d.curve })
     /** Где в кадре то, что нарисуют слои, в пикселях кадра, со смазом. За камерой — без границ */
     const extentOf = (nodes: FrameNode[]) => {
       const e = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
@@ -1832,7 +1885,7 @@ export class FrameRenderer {
           const visible = d.tex && (n.tf.opacity > 0.001 || plan)
           const matte = visible ? matteOf(n, v) : undefined
           // Режиму и маске по слою нужен готовый фон: слой выходит из общей сцены и рисуется один
-          const blended = visible && matte !== null && (n.clip.blend !== 'normal' || !!matte || scoped.has(n) || !!d.ring)
+          const blended = visible && matte !== null && (n.clip.blend !== 'normal' || !!matte || scoped.has(n) || !!d.ring || !!d.m4 || !!d.curve)
           if (blended) flush()
           batches.set(n, batchId)
           if (!visible || matte === null) return
@@ -2027,6 +2080,7 @@ export class FrameRenderer {
       l.coverage?.dispose()
       l.rt?.dispose()
       l.cover?.dispose()
+      l.deep?.table?.dispose()
       if (l.fill) gl.deleteTexture(l.fill.raw)
       this.lines.delete(id)
     }
@@ -2080,6 +2134,7 @@ export class FrameRenderer {
       l.coverage?.dispose()
       l.rt?.dispose()
       l.cover?.dispose()
+      l.deep?.table?.dispose()
       if (l.fill) this.gl.deleteTexture(l.fill.raw)
     }
     this.lineRaster.dispose()
@@ -2163,9 +2218,12 @@ function collectBoxes(tree: FrameNode[], draws: Map<FrameNode, LayerDraw | null>
         const points = Array.from({ length: 129 }, (_, j) => [d.box.y0, d.box.y1].map(y => ringPoint(d.ring!, j / 128 * Math.PI * 2 * d.ring!.radius, y))).flat()
         b = { x0: Math.min(...points.map(q => q[0])), x1: Math.max(...points.map(q => q[0])), y0: Math.min(...points.map(q => q[1])), y1: Math.max(...points.map(q => q[1])) }
       }
-      const quad = [at(n, b.x0, b.y0), at(n, b.x1, b.y0), at(n, b.x1, b.y1), at(n, b.x0, b.y1)]
-      out.push({ id: n.clip.id, x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, path: n.path, group: false, ...pivotOf(n), quad, m4: n.m4, batch: batches.get(n) ?? -1, ...(d.hit ? { line: d.hit, lineFill: d.hitFill } : {}) })
-      world.push(applyMat4(n.m4, b.x0, b.y0, 0), applyMat4(n.m4, b.x1, b.y0, 0), applyMat4(n.m4, b.x1, b.y1, 0), applyMat4(n.m4, b.x0, b.y1, 0))
+      // Линия с глубиной и текст на ней: рамка на плоскости к камере, точки правятся в плоскости самого слоя
+      const m4 = d.boxM4 ?? d.m4 ?? n.m4
+      const corner = (x: number, y: number) => applyMat4(m4, x, y, 0)
+      const quad = [corner(b.x0, b.y0), corner(b.x1, b.y0), corner(b.x1, b.y1), corner(b.x0, b.y1)].map((w): [number, number] => { const q = toScreen(pose, w, p); return [q.x, q.y] })
+      out.push({ id: n.clip.id, x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, path: n.path, group: false, ...pivotOf(n), quad, m4, batch: batches.get(n) ?? -1, ...(d.hit ? { line: d.hit, lineFill: d.hitFill } : {}), ...(m4 !== n.m4 ? { layer: n.m4 } : {}) })
+      world.push(corner(b.x0, b.y0), corner(b.x1, b.y0), corner(b.x1, b.y1), corner(b.x0, b.y1))
     }
     return world
   }

@@ -6,7 +6,11 @@ import { useEditor } from '../../store/editor'
 import { polyline, toFlat, type P2 } from '../../lib/bezier'
 import { deleteClips } from '../../lib/cuts'
 import { frameOf, fromStage, stageScale, toStage, type LayerFrame, type OverlayView } from '../../lib/layerOverlay'
-import { addStrokeLine, drawFrame, endLineTool, insertLinePoint, penAppend, penUndo, removeLinePoints, setLinePath } from '../../lib/lineDraw'
+import { addStrokeLine, drawFrame, endLineTool, insertLinePoint, penAppend, penUndo, removeLinePoints, setLinePath, setLinePoints } from '../../lib/lineDraw'
+import { cubic3At, cubics3, hasDepth, lineDepthAt } from '../../lib/line3d'
+import { rayAt, rayPlane, toScreen, v3 } from '../../lib/space'
+import { applyDir, applyMat4, invMat4 } from '../../lib/transform'
+import { PointGizmo } from './PointGizmo'
 import type { ClipBox } from '../../lib/project'
 import { effectiveLocked } from '../../lib/tree'
 import type { LineClip } from '../../lib/types'
@@ -18,7 +22,7 @@ const COLOR = 'var(--color-accent)'
 
 type Pointer = { clientX: number; clientY: number }
 
-export function LineOverlay({ boxes, k, toProject, view }: { boxes: ClipBox[]; k: number; toProject: (e: Pointer) => { x: number; y: number }; view: OverlayView | null }) {
+export function LineOverlay({ boxes, k, unit, camera, toProject, view }: { boxes: ClipBox[]; k: number; unit: number; camera: boolean; toProject: (e: Pointer) => { x: number; y: number }; view: OverlayView | null }) {
   const tool = useEditor((s) => s.lineTool)
   const edit = useEditor((s) => s.lineEdit)
   const id = useEditor((s) => s.lineTool ? s.lineTool.clipId : s.selection.length === 1 ? s.selection[0] : null)
@@ -27,6 +31,7 @@ export function LineOverlay({ boxes, k, toProject, view }: { boxes: ClipBox[]; k
   const project = useEditor((s) => s.project)
   const playing = useEditor((s) => s.playing)
   const time = useEditor((s) => s.time)
+  const points = useEditor((s) => s.linePoints)
 
   // Выделили другое — рисование заканчивается, правка точек тоже
   useEffect(() => useEditor.subscribe((s, prev) => {
@@ -34,6 +39,7 @@ export function LineOverlay({ boxes, k, toProject, view }: { boxes: ClipBox[]; k
     const main = s.selection[s.selection.length - 1]
     if (s.lineTool && s.selection.length && main !== s.lineTool.clipId) endLineTool()
     if (s.lineEdit && (s.selection.length !== 1 || main !== s.lineEdit)) useEditor.setState({ lineEdit: null })
+    if (!s.lineEdit && s.linePoints.length) useEditor.setState({ linePoints: [] })
   }), [])
 
   // ⌘Z пером убирает последнюю точку, Esc от руки — отмена. Enter и Esc пера ловит само перо
@@ -82,10 +88,30 @@ export function LineOverlay({ boxes, k, toProject, view }: { boxes: ClipBox[]; k
   }
 
   if (!line || playing || locked) return null
-  const frame = frameOf(line, boxes, project)
-  if (!frame) return null
+  const box = boxes.find((b) => b.id === line.id && !b.group)
+  const base = frameOf(line, boxes, project)
+  if (!base || !box) return null
+  // Линия с глубиной: рамка смотрит на камеру, а точки живут в плоскости самого слоя
+  const frame = { ...base, m4: box.layer ?? base.m4 }
+  const z = lineDepthAt(line, time, project.fps || 30, line.path.points.length)
+  const screen3 = (x: number, y: number, zz: number): P2 | null => {
+    const q = toScreen(view.pose, applyMat4(frame.m4, x, y, zz), view.project)
+    return q.depth > 1e-3 ? [q.x * k, q.y * k] : null
+  }
+  /** Указатель на плоскость слоя, сдвинутую на глубину точки. */
+  const at = (e: Pointer, zz: number): P2 | null => {
+    const inv = invMat4(frame.m4)
+    const q = toProject(e)
+    const hit = inv && rayPlane(rayAt(view.pose, q.x, q.y, view.project), applyMat4(frame.m4, 0, 0, zz), v3.norm(applyDir(frame.m4, 0, 0, 1)))
+    if (!hit || !inv) return null
+    const l = applyMat4(inv, ...hit)
+    return [l[0], l[1]]
+  }
   if (edit === line.id) {
-    return svg('edit', <PathOverlay value={toFlat(line.path)} closed={line.path.closed} drawing={false} color={COLOR} toScreen={screen(frame)} fromPointer={local(frame)}
+    const sel = points.filter((i) => i < line.path.points.length)
+    return svg('edit', <>
+      <PathOverlay value={toFlat(line.path)} closed={line.path.closed} drawing={false} color={COLOR} toScreen={screen(frame)} fromPointer={local(frame)}
+      depth={z} toScreen3={screen3} fromPointerAt={at} selected={sel} onSelect={(v) => useEditor.setState({ linePoints: v })}
       onChange={(v) => setLinePath(line.id, v)}
       onAppend={() => {}}
       onInsert={(s, u) => insertLinePoint(line.id, s, u)}
@@ -93,14 +119,18 @@ export function LineOverlay({ boxes, k, toProject, view }: { boxes: ClipBox[]; k
       onClose={() => {}}
       onFinish={() => {}}
       onExit={() => useEditor.setState({ lineEdit: null })}
-      onDelete={() => { useEditor.setState({ lineEdit: null }); deleteClips([line.id], false) }} />)
+      onDelete={() => { useEditor.setState({ lineEdit: null }); deleteClips([line.id], false) }} />
+      {line.tool3d && sel.length > 0 && <PointGizmo m4={frame.m4} value={toFlat(line.path)} depth={z} selected={sel} camera={camera} pose={view.pose} size={view.project} k={k} unit={unit} toProject={toProject}
+        onMove={(delta, start) => setLinePoints(line.id, sel, delta, start)} />}
+    </>)
   }
-  return svg('guide', <Guide line={line} toScreen={screen(frame)} />)
+  return svg('guide', <Guide line={line} z={z} toScreen={screen3} />)
 }
 
 /** Тонкий путь выделенной линии, как контур выделенного слоя-фигуры в AE. Мышь не ловит. */
-function Guide({ line, toScreen }: { line: LineClip; toScreen: (x: number, y: number) => P2 | null }) {
-  const pts = polyline(toFlat(line.path), line.path.closed, 24).map((q) => toScreen(q[0], q[1])).filter((q): q is P2 => !!q)
+function Guide({ line, z, toScreen }: { line: LineClip; z: number[]; toScreen: (x: number, y: number, z: number) => P2 | null }) {
+  const pts = (hasDepth(z) ? cubics3(line.path, z).flatMap((c, s) => Array.from({ length: s ? 24 : 25 }, (_, k) => cubic3At(c, (k + (s ? 1 : 0)) / 24)))
+    : polyline(toFlat(line.path), line.path.closed, 24).map((q) => [q[0], q[1], 0])).map((q) => toScreen(q[0], q[1], q[2])).filter((q): q is P2 => !!q)
   const d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('') + (line.path.closed && pts.length ? 'Z' : '')
   return <path data-line-guide={line.id} d={d} fill="none" stroke={COLOR} strokeWidth={1.25} strokeLinejoin="round" pointerEvents="none" />
 }

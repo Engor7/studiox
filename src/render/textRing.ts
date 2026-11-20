@@ -32,10 +32,10 @@ export function textRingGeometry(c: TextClip, t: number, fps: number) {
 }
 
 /**
- * Объект внутри кольца: ближайший по стопке слой с вырезом, выше или ниже, при равенстве — нижний.
- * Он перекрывает кольцо по настоящей глубине, поэтому порядок слоёв между ними не важен.
+ * Объект внутри кольца, 3D-линии или текста на ней: ближайший по стопке слой с вырезом, выше или ниже, при равенстве — нижний.
+ * Он перекрывает их по настоящей глубине, поэтому порядок слоёв между ними не важен.
  */
-export function ringSubject(clip: TextClip, clips: Clip[], usable: (c: CutClip) => boolean): CutClip | null {
+export function ringSubject(clip: Clip, clips: Clip[], usable: (c: CutClip) => boolean): CutClip | null {
   const i = clips.findIndex(c => c.id === clip.id)
   let best: CutClip | null = null, dist = Infinity
   clips.forEach((c, j) => {

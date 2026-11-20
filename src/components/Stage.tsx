@@ -1015,7 +1015,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         {/* Со стороны — стрелки и кольца */}
         {free && gizmo}
         {/* Перо и правка точек линии — поверх всего: клик по холсту ставит точку, а не выбирает слой */}
-        <LineOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} />
+        <LineOverlay boxes={boxes} k={k} unit={unit} camera={!free} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} />
         <TextCurveOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} hidden={playing || free || previewingAnimation} />
         <MotionPathOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} hidden={playing || free || previewingAnimation || maskOn || fxOn} />
         </div>

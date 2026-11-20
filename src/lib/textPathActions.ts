@@ -106,7 +106,7 @@ export function runTextPath(id: string, duration?: number) {
     for (const c of selectedClips(id)) {
       if (c.kind !== 'text') continue
       const g = textPathGeometry(c, s.time, fps, s.clips, s.project)
-      if (!g.params.path || !g.points.length || c.textPath === 'layer' && !g.params.path.curve) continue
+      if (!g.params.path || !g.points.length || c.textPath === 'layer' && !g.params.path.curve && !g.params.path.deep) continue
       const map = createTextPath({ ...g.params.path, shift: 0 }, g.width)
       const positions = g.points.map(p => p.s * map.factor)
       const start = map.point(0), anchor = 'distance' in start ? start.distance as number : map.span / 2

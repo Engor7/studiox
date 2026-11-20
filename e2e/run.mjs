@@ -82,6 +82,7 @@ const SUITE = [
   'v2-pen-shape-ui',
   'v2-text-path-panel',
   'v2-text-path-endings',
+  'v3-line3d',
 ]
 
 const args = process.argv.slice(2)

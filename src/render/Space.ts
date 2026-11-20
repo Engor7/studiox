@@ -20,8 +20,16 @@ export interface SpaceItem {
   opacity: number
   opaque: boolean
   bend?: [number, number]
-  /** subject — вырезанный объект внутри кольца: закрывает буквы, которые за его плоскостью */
-  ring?: TextRing & { subject?: { tex: THREE.Texture; opacity: number; m4: Mat4; x0: number; y0: number; x1: number; y1: number } }
+  ring?: TextRing
+  /** Вырезанный объект рядом с кольцом, 3D-линией или текстом на ней: закрывает то, что за его плоскостью по глубине */
+  subject?: { tex: THREE.Texture; opacity: number; m4: Mat4; x0: number; y0: number; x1: number; y1: number }
+  /** Линия с глубиной на плоскости к камере: покрытие (доля длины в A и G) и во сколько раз точка на доле дальше плоскости */
+  depth?: { cover: THREE.Texture; table: THREE.Texture; x0: number; y0: number; x1: number; y1: number }
+  /**
+   * Буквы на 3D-линии: у каждой буквы своя клетка растра. position — место в растре (доли квада),
+   * place — где эта точка в слое (доли квада по X и Y, Z в единицах слоя), normal — в единицах слоя.
+   */
+  curve?: { key: string; uv: Float32Array; place: Float32Array; normal: Float32Array; alpha: Float32Array; index: Uint32Array }
   /** Движется при открытом затворе: рисуется шейдером смаза */
   blur?: BlurPlan | null
 }
@@ -150,6 +158,11 @@ interface PlaneUniforms {
   uSubjectPlane: { value: THREE.Vector4 }
   uSubjectOpacity: { value: number }
   uTarget: { value: THREE.Vector2 }
+  uCurve: { value: boolean }
+  uDepthOn: { value: boolean }
+  uDepthCover: { value: THREE.Texture | null }
+  uDepthTab: { value: THREE.Texture | null }
+  uDepthRect: { value: THREE.Vector4 }
 }
 
 const RING_POSITION = /* glsl */ `
@@ -174,13 +187,14 @@ function planeMaterial(u: PlaneUniforms, solid: boolean, bent = false) {
       uniform bool uBake;
       varying vec2 vQuadUv;
       varying float vRingDepth;
+      varying float vCurveAlpha;
       ` +
       sh.vertexShader
         // Квад шире на полтора пикселя: край сглаживается покрытием в пиксельном шейдере, как у 2D-слоёв
-        .replace('#include <begin_vertex>', 'vec3 transformed = vec3( mix( -uExpand, vec2( 1.0 ) + uExpand, position.xy ), 0.0 ); vRingDepth = 0.0; vQuadUv = transformed.xy;')
+        .replace('#include <begin_vertex>', 'vec3 transformed = vec3( mix( -uExpand, vec2( 1.0 ) + uExpand, position.xy ), 0.0 ); vRingDepth = 0.0; vCurveAlpha = 1.0; vQuadUv = transformed.xy;')
         .replace('#include <project_vertex>', '#include <project_vertex>\n gl_Position.z -= uBias * gl_Position.w;\n if ( uBake ) gl_Position = vec4( position.xy * 2.0 - 1.0, 0.0, 1.0 );')
     if (bent) {
-      sh.vertexShader = /* glsl */ `uniform vec2 uBend, uSize, uOrigin; uniform bool uRing; uniform vec3 uRingShape;\n${RING_POSITION}\n` + sh.vertexShader
+      sh.vertexShader = /* glsl */ `uniform vec2 uBend, uSize, uOrigin; uniform bool uRing, uCurve; uniform vec3 uRingShape; attribute vec3 aCurve; attribute float aCurveAlpha;\n${RING_POSITION}\n` + sh.vertexShader
         .replace('vQuadUv = transformed.xy;', /* glsl */ `
           vQuadUv = transformed.xy;
           vec2 c = ( transformed.xy - 0.5 ) * uSize;
@@ -202,6 +216,12 @@ function planeMaterial(u: PlaneUniforms, solid: boolean, bent = false) {
             vec3 center = vec3( ( vec2( 0.0, coord.y * ct ) - uOrigin ) / uSize + 0.5, coord.y * st );
             vRingDepth = -( modelViewMatrix * vec4( transformed - center, 0.0 ) ).z;
           }
+          // Буква на 3D-линии: клетка растра стоит на своём месте кривой целиком, без растяжения
+          if ( uCurve ) {
+            vQuadUv = position.xy;
+            transformed = aCurve;
+            vCurveAlpha = aCurveAlpha;
+          }
         `)
         .replace('#include <beginnormal_vertex>', /* glsl */ `
           #include <beginnormal_vertex>
@@ -213,6 +233,7 @@ function planeMaterial(u: PlaneUniforms, solid: boolean, bent = false) {
             float a = ( ( position.x - 0.5 ) * uSize.x + uOrigin.x ) / uRingShape.x + uRingShape.z;
             objectNormal = vec3( sin( a ) * uSize.x, cos( a ) * sin( uRingShape.y ) * uSize.y, -cos( a ) * cos( uRingShape.y ) );
           }
+          if ( uCurve ) objectNormal = vec3( normal.xy * uSize, normal.z );
         `)
     }
     sh.fragmentShader =
@@ -230,6 +251,10 @@ function planeMaterial(u: PlaneUniforms, solid: boolean, bent = false) {
       uniform vec4 uSubjectPlane;
       uniform float uSubjectOpacity;
       uniform vec2 uTarget;
+      varying float vCurveAlpha;
+      uniform bool uDepthOn;
+      uniform sampler2D uDepthCover, uDepthTab;
+      uniform vec4 uDepthRect;
       ` +
       sh.fragmentShader
         .replace('#include <shadowmap_pars_fragment>', shadowChunk)
@@ -244,11 +269,17 @@ function planeMaterial(u: PlaneUniforms, solid: boolean, bent = false) {
           if ( edge <= 0.0 ) discard;
           vec4 tx = texture2D( uTex, vQuadUv );
           if ( uOpaque ) tx.a = 1.0;
-          tx *= uOpacity * edge;
+          tx *= uOpacity * edge * vCurveAlpha;
           if ( vRingDepth > 0.0 ) tx *= uRingBack;
           if ( uOcclude ) {
+            vec3 seen = - vViewPosition;
+            // Линия с глубиной лежит на плоскости к камере: настоящая точка на том же луче, во столько раз дальше
+            if ( uDepthOn ) {
+              vec4 c = texture2D( uDepthCover, vQuadUv * uDepthRect.xy + uDepthRect.zw );
+              seen *= texture2D( uDepthTab, vec2( c.r >= c.b ? c.a : c.g, 0.5 ) ).r;
+            }
             // Сторона плоскости объекта: камера в начале координат, у неё знак uSubjectPlane.w. Пересечение сглажено на пиксель
-            float side = ( dot( uSubjectPlane.xyz, - vViewPosition ) + uSubjectPlane.w ) * sign( uSubjectPlane.w );
+            float side = ( dot( uSubjectPlane.xyz, seen ) + uSubjectPlane.w ) * sign( uSubjectPlane.w );
             float behind = clamp( 0.5 - side / max( fwidth( side ), 1e-6 ), 0.0, 1.0 );
             vec3 q = uSubjectInv * vec3( gl_FragCoord.xy / uTarget * 2.0 - 1.0, 1.0 );
             vec2 uv = q.xy / q.z;
@@ -287,6 +318,8 @@ interface Plane {
   /** Смаз: заводится, только когда понадобился */
   blur: THREE.Mesh<THREE.BufferGeometry, THREE.RawShaderMaterial> | null
   bake: THREE.WebGLRenderTarget | null
+  /** Сетка букв на 3D-линии: своя у слоя, пересобирается при смене раскладки */
+  curve: { geo: THREE.BufferGeometry; key: string } | null
 }
 
 interface LightRes {
@@ -371,6 +404,11 @@ export class SpaceRenderer {
       uSubjectPlane: { value: new THREE.Vector4() },
       uSubjectOpacity: { value: 1 },
       uTarget: { value: new THREE.Vector2() },
+      uCurve: { value: false },
+      uDepthOn: { value: false },
+      uDepthCover: { value: null },
+      uDepthTab: { value: null },
+      uDepthRect: { value: new THREE.Vector4(1, 1, 0, 0) },
     }
     const mesh = (m: THREE.Material) => {
       const o = new THREE.Mesh(this.geo, m)
@@ -382,7 +420,7 @@ export class SpaceRenderer {
     }
     const solid = mesh(planeMaterial(u, true))
     const soft = mesh(planeMaterial(u, false))
-    p = { u, solid, soft, solidBent: null, softBent: null, blur: null, bake: null }
+    p = { u, solid, soft, solidBent: null, softBent: null, blur: null, bake: null, curve: null }
     this.planes.set(id, p)
     return p
   }
@@ -404,13 +442,41 @@ export class SpaceRenderer {
     for (const m of [new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: 0.5, side: THREE.DoubleSide }), new THREE.MeshDistanceMaterial({ alphaTest: 0.5, side: THREE.DoubleSide })]) {
       m.onBeforeCompile = sh => {
         Object.assign(sh.uniforms, p.u)
-        sh.vertexShader = `uniform vec2 uSize, uOrigin; uniform vec3 uRingShape;\n${RING_POSITION}\n` + sh.vertexShader
-        sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = ringPosition( position.xy );')
+        sh.vertexShader = `uniform vec2 uSize, uOrigin; uniform vec3 uRingShape; uniform bool uCurve; attribute vec3 aCurve;\n${RING_POSITION}\n` + sh.vertexShader
+        sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = uCurve ? aCurve : ringPosition( position.xy );')
       }
-      m.customProgramCacheKey = () => 'studiox-ring-shadow'
+      m.customProgramCacheKey = () => 'studiox-bent-shadow'
       if (m instanceof THREE.MeshDepthMaterial) p.solidBent.customDepthMaterial = m
       else p.solidBent.customDistanceMaterial = m
     }
+  }
+
+  /** Сетка букв на 3D-линии: пересобирается только при новой раскладке, иначе обновляются её числа. */
+  private curveGeo(p: Plane, c: NonNullable<SpaceItem['curve']>) {
+    if (p.curve?.key === c.key) return p.curve.geo
+    const count = c.alpha.length
+    let geo = p.curve?.geo
+    if (!geo || geo.getAttribute('aCurveAlpha').count !== count || geo.getIndex()!.count !== c.index.length) {
+      geo?.dispose()
+      geo = new THREE.BufferGeometry()
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3))
+      geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2))
+      geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(count * 3), 3))
+      geo.setAttribute('aCurve', new THREE.BufferAttribute(new Float32Array(count * 3), 3))
+      geo.setAttribute('aCurveAlpha', new THREE.BufferAttribute(new Float32Array(count), 1))
+      geo.setIndex(new THREE.BufferAttribute(new Uint32Array(c.index.length), 1))
+    }
+    const position = geo.getAttribute('position') as THREE.BufferAttribute
+    for (let i = 0; i < count; i++) position.setXYZ(i, c.uv[i * 2], c.uv[i * 2 + 1], 0)
+    ;(geo.getAttribute('uv') as THREE.BufferAttribute).copyArray(c.uv)
+    ;(geo.getAttribute('normal') as THREE.BufferAttribute).copyArray(c.normal)
+    ;(geo.getAttribute('aCurve') as THREE.BufferAttribute).copyArray(c.place)
+    ;(geo.getAttribute('aCurveAlpha') as THREE.BufferAttribute).copyArray(c.alpha)
+    geo.getIndex()!.copyArray(c.index)
+    for (const name of ['position', 'uv', 'normal', 'aCurve', 'aCurveAlpha']) geo.getAttribute(name).needsUpdate = true
+    geo.getIndex()!.needsUpdate = true
+    p.curve = { geo, key: c.key }
+    return geo
   }
 
   /** Смаз плоскости: квад на весь её путь, в общей очереди мягких плоскостей. */
@@ -542,6 +608,7 @@ export class SpaceRenderer {
       p.blur.material.dispose()
     }
     p.bake?.dispose()
+    p.curve?.geo.dispose()
     this.planes.delete(id)
   }
 
@@ -762,9 +829,9 @@ export class SpaceRenderer {
     items.forEach((it, i) => {
       used.add(it.clip.id)
       const pl = this.plane(it.clip.id)
-      const bent = !!it.ring || !!it.bend && !!(it.bend[0] || it.bend[1])
+      const bent = !!it.ring || !!it.curve || !!it.bend && !!(it.bend[0] || it.bend[1])
       if (bent) this.bendMeshes(pl)
-      if (pl.solidBent) pl.solidBent.geometry = pl.softBent!.geometry = it.ring ? this.geoRing : this.geoFine
+      if (pl.solidBent) pl.solidBent.geometry = pl.softBent!.geometry = it.curve ? this.curveGeo(pl, it.curve) : it.ring ? this.geoRing : this.geoFine
       const u = pl.u
       u.uTex.value = it.tex
       u.uOpacity.value = it.opacity
@@ -781,12 +848,26 @@ export class SpaceRenderer {
       u.uRingShape.value.set(it.ring?.radius ?? 1, it.ring?.tilt ?? 0, it.ring?.rotation ?? 0)
       u.uRingBack.value = it.ring?.back ?? 1
       u.uOrigin.value.set((it.x0 + it.x1) / 2, (it.y0 + it.y1) / 2)
-      u.uOcclude.value = !!it.ring?.subject
-      u.uSubject.value = it.ring?.subject?.tex ?? null
+      u.uCurve.value = !!it.curve
+      u.uOcclude.value = !!it.subject
+      u.uSubject.value = it.subject?.tex ?? null
       u.uTarget.value.set(view.w, view.h)
+      u.uDepthOn.value = !!it.depth
+      u.uDepthCover.value = it.depth?.cover ?? null
+      u.uDepthTab.value = it.depth?.table ?? null
+      if (it.depth) {
+        const dw = it.depth.x1 - it.depth.x0, dh = it.depth.y1 - it.depth.y0
+        u.uDepthRect.value.set(sx / dw, sy / dh, (it.x0 - it.depth.x0) / dw, (it.y0 - it.depth.y0) / dh)
+      }
       const cs: Vec3[] = [applyMat4(it.m4, it.x0, it.y0, 0), applyMat4(it.m4, it.x1, it.y0, 0), applyMat4(it.m4, it.x1, it.y1, 0), applyMat4(it.m4, it.x0, it.y1, 0)]
       corners.push(...cs)
-      if (it.ring) {
+      if (it.curve) {
+        const pl = it.curve.place
+        for (let j = 0; j + 2 < pl.length; j += 3) {
+          const q = applyMat4(it.m4, it.x0 + pl[j] * sx, it.y0 + pl[j + 1] * sy, pl[j + 2])
+          corners.push(q); cs.push(q)
+        }
+      } else if (it.ring) {
         for (let j = 0; j <= 64; j++) for (const y of [it.y0, it.y1]) {
           const q = applyMat4(it.m4, ...ringPoint(it.ring, j / 64 * Math.PI * 2 * it.ring.radius, y))
           corners.push(q); cs.push(q)
@@ -851,9 +932,9 @@ export class SpaceRenderer {
         corners.push(...it.blur.world)
       } else if (pl.blur) pl.blur.visible = false
       const casts = it.clip.material.castsShadow && it.opacity > 0.02
-      pl.solid.castShadow = casts && !it.ring
+      pl.solid.castShadow = casts && !it.ring && !it.curve
       if (pl.solidBent) {
-        pl.solidBent.castShadow = casts && !!it.ring
+        pl.solidBent.castShadow = casts && (!!it.ring || !!it.curve)
         for (const m of [pl.solidBent.customDepthMaterial, pl.solidBent.customDistanceMaterial]) if (m) (m as THREE.MeshDepthMaterial).map = it.tex
       }
       pl.soft.castShadow = false
@@ -899,7 +980,7 @@ export class SpaceRenderer {
       cam.projectionMatrix.premultiply(this.offset.set(W / view.w, 0, 0, (W + 2 * view.ox) / view.w - 1, 0, H / view.h, 0, 1 - (H + 2 * view.oy) / view.h, 0, 0, 1, 0, 0, 0, 0, 1))
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()
     for (const it of items) {
-      const subject = it.ring?.subject
+      const subject = it.subject
       if (!subject) continue
       const m = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(new THREE.Matrix4().fromArray(subject.m4))
         .multiply(new THREE.Matrix4().set(subject.x1 - subject.x0, 0, 0, subject.x0, 0, subject.y1 - subject.y0, 0, subject.y0, 0, 0, 1, 0, 0, 0, 0, 1)).elements

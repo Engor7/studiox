@@ -164,6 +164,7 @@ function reviveProp(raw: unknown, d: PropDef, project: Project): Prop {
     return Array.isArray(v) ? ([...v] as Value) : v
   }
   if (!isObj(raw)) return { v: fallback(), keys: [] }
+  if (d.path === 'lineDepth') return reviveDepth(raw)
   if (d.type === 'path') return revivePath(raw)
   const keys = Array.isArray(raw.keys) ? raw.keys.filter((k) => isObj(k) && typeof k.f === 'number' && k.v !== undefined && k.v !== null).map((k) => ({ ...k, id: typeof k.id === 'string' ? k.id : newId('e'), ease: isObj(k.ease) ? k.ease : { kind: 'linear' } })) : []
   return { ...raw, v: raw.v === undefined || raw.v === null ? fallback() : raw.v, keys } as Prop
@@ -175,6 +176,16 @@ function revivePath(raw: Record<string, unknown>): Prop {
   const list = Array.isArray(raw.keys) ? raw.keys : []
   const ok = list.every((k) => isObj(k) && typeof k.f === 'number' && isPathValue(k.v) && k.v.length === v.length)
   const keys = ok ? list.map((k) => ({ ...k, id: typeof k.id === 'string' ? k.id : newId('e'), ease: isObj(k.ease) ? k.ease : { kind: 'linear' } })) : []
+  return { v, keys } as Prop
+}
+
+/** Глубина точек линии: по числу на точку, одна длина у значения и всех ключей. Несовпадение с точками добивается нулями при чтении. */
+function reviveDepth(raw: Record<string, unknown>): Prop {
+  const ok = (v: unknown): v is number[] => Array.isArray(v) && v.every((x) => typeof x === 'number' && Number.isFinite(x))
+  const v = ok(raw.v) ? raw.v : []
+  const list = Array.isArray(raw.keys) ? raw.keys : []
+  const keys = list.every((k) => isObj(k) && typeof k.f === 'number' && ok(k.v) && k.v.length === v.length)
+    ? list.map((k) => ({ ...k, id: typeof k.id === 'string' ? k.id : newId('e'), ease: isObj(k.ease) ? k.ease : { kind: 'linear' } })) : []
   return { v, keys } as Prop
 }
 

@@ -17,6 +17,7 @@ import { linePathAt, mapContour } from './contour'
 import { writeProp } from './keys'
 import { paintAt } from './paint'
 import { lineName } from './vectorShape'
+import { cubic3At, cubics3, lineDepthAt } from './line3d'
 
 const st = () => useEditor.getState()
 const lineOf = (id: string | null | undefined) => {
@@ -142,7 +143,8 @@ export function setLineSmooth(clipId: string, amount: number) {
   patchSelectedClips(clipId, (c) => {
     if (c.kind !== 'line' || !c.stroke) return null
     const path = strokePath(pairs(c.stroke.pts), amount, c.stroke.unit, c.path.closed)
-    return path.points.length < 2 ? null : { path, props: { ...c.props, linePath: { v: [], keys: [] } }, stroke: { ...c.stroke, smooth: amount } } as Partial<LineClip>
+    // Число точек меняется: глубина по точкам к новому пути не подходит, линия снова плоская
+    return path.points.length < 2 ? null : { path, props: { ...c.props, linePath: { v: [], keys: [] }, lineDepth: { v: [], keys: [] } }, stroke: { ...c.stroke, smooth: amount } } as Partial<LineClip>
   })
 }
 
@@ -169,7 +171,15 @@ export function insertLinePoint(id: string, s: number, u: number) {
   const c = lineOf(id)
   if (!c) return
   if (st().lineTool?.clipId === id) return setLinePath(id, insertPoint(toFlat(c.path), s, u))
-  st().updateClip(id, mapContour(c, 'linePath', v => insertPoint(v, s, u)))
+  // Глубина новой точки — там, где она на кривой в пространстве: изгиб почти не меняется
+  const path = linePathAt(c, st().time, st().project.fps)
+  const depth = (z: number[]) => {
+    const full = path.points.map((_, i) => z[i] ?? 0)
+    const seg = cubics3(path, full)[s]
+    return seg ? [...full.slice(0, s + 1), cubic3At(seg, u)[2], ...full.slice(s + 1)] : full
+  }
+  const next = mapContour(c, 'linePath', v => insertPoint(v, s, u))
+  st().updateClip(id, (c.props.lineDepth?.v as number[] | undefined)?.length ? mapContour(next, 'lineDepth', depth) : next)
 }
 
 /** Убрать точки. Осталось меньше min — убрать линию, как пустой контур в редакторах графики; пока рисуешь пером, хватает одной. */
@@ -182,5 +192,35 @@ export function removeLinePoints(id: string, indices: number[], min = 2) {
     return deleteClips([id], false)
   }
   if (st().lineTool?.clipId === id) return setLinePath(id, keep.flatMap(i => toFlat(path).slice(i * STRIDE, i * STRIDE + STRIDE)), path.closed && keep.length > 2)
-  st().updateClip(id, mapContour(c, 'linePath', flat => keep.flatMap(i => flat.slice(i * STRIDE, i * STRIDE + STRIDE))))
+  const next = mapContour(c, 'linePath', flat => keep.flatMap(i => flat.slice(i * STRIDE, i * STRIDE + STRIDE)))
+  st().updateClip(id, (c.props.lineDepth?.v as number[] | undefined)?.length ? mapContour(next, 'lineDepth', z => keep.map(i => z[i] ?? 0)) : next)
+}
+
+/**
+ * Точные X Y Z выбранных точек: в текущем кадре, с ключами по секундомеру. axis — какая ось, value — значение,
+ * delta — сдвиг от исходных (для стрелок на холсте). Одна правка — один шаг отмены.
+ */
+export function setLinePoints(id: string, indices: number[], change: { x?: number; y?: number; z?: number } | { dx: number; dy: number; dz: number }, base?: { v: PathValue; z: number[] }) {
+  const c = lineOf(id)
+  if (!c || !indices.length) return
+  const s = st(), fps = s.project.fps || 30
+  const now = toFlat(linePathAt(c, s.time, fps)), n = now.length / STRIDE, zNow = lineDepthAt(c, s.time, fps, n)
+  if (base && base.v.length !== now.length) return
+  const v = [...(base?.v ?? now)], nz = [...(base?.z ?? zNow)]
+  for (const i of indices) {
+    if (i >= n) continue
+    if ('dx' in change) {
+      v[i * STRIDE] += change.dx
+      v[i * STRIDE + 1] += change.dy
+      nz[i] += change.dz
+    } else {
+      if (change.x !== undefined) v[i * STRIDE] = change.x
+      if (change.y !== undefined) v[i * STRIDE + 1] = change.y
+      if (change.z !== undefined) nz[i] = change.z
+    }
+  }
+  batchHistory(() => {
+    if (v.some((x, i) => x !== now[i])) setLinePath(id, v)
+    if (nz.some((x, i) => x !== zNow[i])) writeProp(id, 'lineDepth', nz)
+  })
 }
