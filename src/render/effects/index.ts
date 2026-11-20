@@ -28,6 +28,7 @@ import { glitter } from './glitter'
 import { hsl } from './hsl'
 import { innerShadow } from './innerShadow'
 import { ink } from './ink'
+import { lens } from './lens'
 import { lumen } from './lumen'
 import { lut } from './lut'
 import { nebula } from './nebula'
@@ -54,7 +55,7 @@ import { windowLight } from './windowLight'
 import type { EffectDef } from './types'
 
 /** Переход есть у всех: последней группой карточки. */
-export const EFFECTS: EffectDef[] = [gaussBlur, radialBlur, smear, dof, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, pixelate, glitch, crt, sparkles, glitter, thermal, film, ascii, glass, innerShadow, shake, warp, ripple, cloth, colorWave, nebula, deepGlow, soft, sweep, flash, rim, lumen, windowLight, dropShadow, outline, bgGrid, bgDots, bgCells, bgTopo, bgLines, bgDeep, bgMesh, petrol, subtitlePlate, cells, whip, burn, ink, shatter]
+export const EFFECTS: EffectDef[] = [gaussBlur, radialBlur, smear, dof, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, pixelate, glitch, crt, sparkles, glitter, thermal, film, ascii, glass, innerShadow, shake, warp, ripple, lens, cloth, colorWave, nebula, deepGlow, soft, sweep, flash, rim, lumen, windowLight, dropShadow, outline, bgGrid, bgDots, bgCells, bgTopo, bgLines, bgDeep, bgMesh, petrol, subtitlePlate, cells, whip, burn, ink, shatter]
   .map((def) => ({ ...def, params: [...def.params, ...REVEAL_PARAMS] }))
 
 export const effectDef = (type: string) => EFFECTS.find((e) => e.type === type)
