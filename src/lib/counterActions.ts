@@ -41,9 +41,15 @@ export function setCounterRange(id: string, patch: Partial<{ from: number; to: n
     for (const c of selectedClips(id)) {
       if (c.kind !== 'text' || !c.counter || effectiveLocked(s.clips, c)) continue
       const r = { ...counterRange(c, fps), ...patch }, old = c.props.count.keys
-      const first = old[0]?.f ?? c.animIn, length = Math.max(1, Math.round(r.duration * fps)), last = first + length
+      const first = old[0]?.f ?? c.animIn, length = Math.max(1, old.length - 1, Math.round(r.duration * fps)), last = first + length
       const scale = old.length > 1 ? length / Math.max(1, old.at(-1)!.f - first) : 1
-      const keys = old.length > 1 ? old.map(k => ({ ...k, f: patch.duration === undefined ? k.f : first + Math.round((k.f - first) * scale), ease: patch.ease ?? k.ease }))
+      let previous = first - 1
+      const keys = old.length > 1 ? old.map((k, i) => {
+        // После сжатия у соседних событий остаётся по целому кадру; порядок и значения сохраняются.
+        const f = patch.duration === undefined ? k.f : Math.min(last - (old.length - 1 - i), Math.max(previous + 1, first + Math.round((k.f - first) * scale)))
+        previous = f
+        return { ...k, f, ease: patch.ease ?? k.ease }
+      })
         : [{ id: newKeyId(), f: first, v: r.from, ease: r.ease }, { id: newKeyId(), f: last, v: r.to, ease: r.ease }]
       const duration = Math.max(c.duration, (keys.at(-1)!.f - c.animIn + fps / 2) / fps)
       let counter = c.counter

@@ -3,6 +3,7 @@ import { useEffect, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Diamond, Link2, Paperclip, Timer, Unlink2 } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { baseAt, editFrame, visibleKeys } from '../../lib/anim'
+import { counterValueAtFrame } from '../../lib/counter'
 import { axisOf, axisPath, parentPath } from '../../lib/propAxes'
 import { toggleSelectedAxes } from '../../lib/splitAxes'
 import { gotoKey, linkScale, selectPropKeys } from '../../lib/keys'
@@ -31,7 +32,7 @@ export function usePropValue(clip: Clip, path: string): Value {
   const animated = prop?.split || !!prop?.keys.length
   const f = useEditor((s) => (animated ? editFrame(clip, s.time, fps) : 0))
   if (!prop) return 0
-  const v = baseAt(clip, path, f)
+  const v = path === 'count' && clip.kind === 'text' ? counterValueAtFrame(clip, f) : baseAt(clip, path, f)
   // Кривая с заходом за край (Back, Elastic) не показывает значения вне диапазона свойства: рендер их тоже не применяет
   const d = propDef(path, clip.kind)
   if (!d || !animated) return v

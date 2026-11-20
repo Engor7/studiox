@@ -1,7 +1,8 @@
 /// Счётчик без памяти между кадрами: формат, разряды одометра и события потока на общей шкале ключей.
-import { keyTime, lfAt, numAt } from './anim'
+import { baseAt, keyTime, lfAt, numAt } from './anim'
+import { hasBehaviors } from './behaviors'
 import { evalEase } from './ease'
-import type { CounterSettings, Ease, TextClip } from './types'
+import type { CounterSettings, Ease, Key, TextClip } from './types'
 
 export const COUNTER_DEFAULTS: CounterSettings = { mode: 'plain', decimals: 0, separator: 'space', prefix: '', suffix: '', minDigits: 1, direction: 'auto' }
 export const COUNTER_EASE: Ease = { kind: 'fn', fn: 'outCubic' }
@@ -46,6 +47,25 @@ export function counterTokens(value: number, s: CounterSettings): CounterToken[]
 
 export const formatCounter = (value: number, s: CounterSettings = COUNTER_DEFAULTS) => counterTokens(value, s).map(t => t.text).join('')
 
+export function counterSettings(c: TextClip): CounterSettings | null {
+  const s = c.counter
+  if (!s || s.mode !== 'drum') return s
+  const values = [c.props.count?.v ?? 0, ...(c.props.count?.keys ?? []).map(k => k.v)]
+  return { ...s, minDigits: Math.max(s.minDigits, ...values.map(v => Math.abs(finite(v as number)).toFixed(s.decimals).split('.')[0].length)) }
+}
+
+function eventIndex(keys: Key[], f: number, through = Infinity) {
+  let i = Math.min(keys.length - 1, through)
+  while (i > 0 && keys[i].f > f) i--
+  return i
+}
+
+/** В потоке ключ — событие: поле показывает его цель, а не интерполированное число между событиями. */
+export function counterValueAtFrame(c: TextClip, f: number): number {
+  const keys = c.props.count?.keys ?? []
+  return c.counter?.mode === 'flow' && keys.length ? keys[eventIndex(keys, f)].v as number : baseAt(c, 'count', f) as number
+}
+
 /** Разряд щёлкает в момент переноса, а не ползёт всю сотню/тысячу. Позиция не свёрнута: скорость видна и после многих оборотов. */
 export function drumPosition(value: number, place: number, decimals: number) {
   const scaled = Math.abs(value) * 10 ** decimals, factor = 10 ** (place + decimals)
@@ -60,6 +80,7 @@ export interface CounterState {
   text: string
   from: CounterToken[]
   to: CounterToken[]
+  timeProgress: number
   progress: number
   progressBefore: number
   progressAfter: number
@@ -74,35 +95,38 @@ export interface CounterState {
 }
 
 export function counterAt(c: TextClip, t: number, fps: number, through = Infinity): CounterState | null {
-  const s = c.counter
+  const s = counterSettings(c)
   if (!s) return null
   const keys = c.props.count?.keys ?? [], f = lfAt(c, t, fps)
   const value = finite(numAt(c, 'count', t, fps)), before = finite(numAt(c, 'count', t - 0.5 / fps, fps)), after = finite(numAt(c, 'count', t + 0.5 / fps, fps))
-  let from = value, to = value, progress = 1, progressBefore = 1, progressAfter = 1, opacity = 1, direction = Math.sign(after - before)
+  let from = value, to = value, timeProgress = 1, progress = 1, progressBefore = 1, progressAfter = 1, opacity = 1, direction = Math.sign(after - before)
   let previous: CounterState | undefined
   if (s.mode === 'flow' && keys.length) {
-    let i = Math.min(keys.length - 1, through)
-    while (i > 0 && keys[i].f > f) i--
+    const i = eventIndex(keys, f, through)
     to = keys[i].v as number
     from = i > 0 ? keys[i - 1].v as number : to
-    const seconds = numAt(c, 'countTime', t, fps, 0.75)
-    const u = i > 0 ? clamp((f - keys[i].f) / Math.max(1, seconds * fps)) : 1
+    const seconds = Math.max(1 / fps, numAt(c, 'countTime', keyTime(c, keys[i].f, fps), fps, 0.75))
+    const elapsed = (f - keys[i].f) / fps
+    const u = i > 0 ? clamp(elapsed / seconds) : 1
+    timeProgress = u
     // Первая кривая ключей управляет подходом к следующему значению, как и у обычного свойства.
     progress = u >= 1 ? 1 : evalEase(keys[Math.max(0, i - 1)].ease, u)
     const ease = keys[Math.max(0, i - 1)].ease, half = 0.5 / Math.max(1, seconds * fps)
     progressBefore = evalEase(ease, clamp(u - half)); progressAfter = evalEase(ease, clamp(u + half))
-    opacity = 1 - (1 - clamp(u / (0.35 / 0.75))) ** 3
+    opacity = i > 0 ? 1 - (1 - clamp(elapsed / Math.min(seconds, 0.35))) ** 3 : 1
     direction = s.direction === 'up' ? 1 : s.direction === 'down' ? -1 : Math.sign(to - from)
     // Частые события подхватывают незаконченный переход в его текущем положении.
-    if (i > 1 && keys[i].f - keys[i - 1].f < seconds * fps && u < 1) {
+    if (i > 1 && u < 1) {
       const prior = counterAt(c, keyTime(c, keys[i].f, fps), fps, i - 1)
       if (prior?.moving) previous = prior
     }
   }
   const tokens = (n: number) => counterTokens(n, s).map(token => c.uppercase ? { ...token, text: token.text.toUpperCase() } : token)
   const a = tokens(from), b = tokens(to)
-  const moving = s.mode === 'flow' ? progress !== 1 && (from !== to || !!previous) : s.mode === 'drum' && before !== after
-  return { ...(previous ? { previous } : {}), mode: s.mode, settings: s, text: b.map(t => t.text).join(''), from: a, to: b, progress, progressBefore, progressAfter, opacity, direction, value, before, after,
+  const inKeys = keys.length > 1 && f > keys[0].f && f < keys.at(-1)!.f
+  // Пружина пересекает цель до конца перехода: это ещё движение, даже если значение кривой ровно 1.
+  const moving = s.mode === 'flow' ? timeProgress < 1 && (from !== to || !!previous) : s.mode === 'drum' && value !== after && (inKeys || hasBehaviors(c.props.count))
+  return { ...(previous ? { previous } : {}), mode: s.mode, settings: s, text: b.map(t => t.text).join(''), from: a, to: b, timeProgress, progress, progressBefore, progressAfter, opacity, direction, value, before, after,
     blur: clamp(numAt(c, 'countBlur', t, fps, 0.65)), fade: clamp(numAt(c, 'countFade', t, fps, 0.18), 0, 0.5), moving }
 }
 

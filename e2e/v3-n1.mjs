@@ -51,9 +51,11 @@ await smoke(async h => {
   c = await h.clip(id)
   ok(c.counter.minDigits === 7 && c.props.count.keys.at(-1).f === 90 && c.props.count.keys.at(-1).v === 1000000, 'барабан резервирует семь разрядов, длительность задаёт расстояние между ключами')
   await h.strip('v3-n1-drum', [0, 12, 24, 36, 48, 60, 72, 81, 85, 88, 90, 99])
+  const initial = await compareText(id, 0, '0 000 000 подписчиков')
+  ok(initial.max <= 1, 'первый кадр барабана резкий и равен обычному тексту')
   for (const mode of ['drum', 'flow']) {
     await page.locator('[data-counter-mode]').selectOption(mode)
-    const diff = await compareText(id, mode === 'flow' ? 120 : 99, '1 000 000 подписчиков')
+    const diff = await compareText(id, mode === 'flow' ? 120 : 90, '1 000 000 подписчиков')
     ok(diff.max <= 1, `${mode}: конечный кадр равен обычному тексту, максимальная разница ${diff.max}`)
   }
 
@@ -79,7 +81,17 @@ await smoke(async h => {
   await seek(90); await prop('count', 9990)
   c = await h.clip(id)
   ok(JSON.stringify(c.props.count.keys.map(k => [k.f, k.v])) === JSON.stringify([[0, 980], [45, 12500], [90, 9990]]), 'три события числа созданы полями карточки и обычным вводом ключа')
+  await page.locator('[data-counter-ease]').selectOption({ label: 'Пружина' })
+  const spring = await h.ev(id => {
+    const c = window.__editor.getState().clips.find(c => c.id === id)
+    const state = window.__counter.counterAt(c, 1.5 + 0.225 * 0.75, 30)
+    return { kind: c.props.count.keys[0].ease.fn, progress: state.progress, moving: state.moving, opacity: state.opacity }
+  }, id)
+  ok(spring.kind === 'outElastic' && Math.abs(spring.progress - 1) < 1e-8 && spring.moving && spring.opacity < 1, 'пружина продолжает движение при раннем пересечении цели, проявление не вспыхивает')
+  await h.undo()
   await h.strip('v3-n1-flow', [45, 48, 51, 54, 57, 60, 63, 66, 90, 93, 96, 99, 102, 105, 108, 111])
+  await seek(12)
+  ok((await page.locator('aside [data-prop="count"] [data-numfield]').innerText()).replace(/\D/g, '') === '980', 'поле «Число» показывает событие 980 между ключами')
   await h.snap('hold-a', 12); await h.snap('hold-b', 44); await h.same('hold-a', 'hold-b', 'до события число стоит')
   await h.snap('end-a', 68); await h.snap('end-b', 89); await h.same('end-a', 'end-b', 'после 0,75 с число стоит до следующего события')
   const transition = await h.ev(id => {
@@ -87,6 +99,16 @@ await smoke(async h => {
     return Array.from({ length: 26 }, (_, n) => ({ f: 45 + n, moving: window.__counter.counterAt(c, (45 + n) / 30, 30).moving }))
   }, id)
   ok(transition.filter(x => x.moving).length === 23 && !transition.find(x => x.f === 68).moving, '0,75 с: движение на 23 кадрах, остановка на следующем кадре')
+
+  await h.ev(id => {
+    const s = window.__editor.getState(), c = s.clips.find(c => c.id === id)
+    s.updateClip(id, { props: { ...c.props, count: { ...c.props.count, keys: c.props.count.keys.map((k, i) => i === 1 ? { ...k, f: 1 } : k) } } })
+  }, id)
+  const beforeCompression = (await h.clip(id)).props.count.keys
+  await field('duration', 0.01)
+  const compressed = (await h.clip(id)).props.count.keys
+  await h.undo()
+  ok(JSON.stringify(compressed.map(k => k.f)) === '[0,1,2]' && compressed.every((k, i) => k.id === beforeCompression[i].id && k.v === beforeCompression[i].v) && JSON.stringify((await h.clip(id)).props.count.keys) === JSON.stringify(beforeCompression), 'сжатие трёх событий сохраняет их порядок, значения, id и отменяется одним шагом')
 
   section('Цена: неизменившиеся ячейки и точность покоя')
   await h.reset([1200, 440])
@@ -111,40 +133,60 @@ await smoke(async h => {
   ok(unchanged, 'все три неизменившиеся девятки равны до байта на всём переходе')
   ok((await compareText(id, 72, '$29,99')).max <= 1, 'цена после перехода равна обычному тексту $29,99')
 
-  section('Рост разрядов: прозрачность и непрерывная ширина')
-  const growth = await h.ev(id => {
+  section('Рост и уменьшение: проявление и непрерывная раскладка по кривой')
+  const morph = await h.ev(id => {
     const source = window.__editor.getState().clips.find(c => c.id === id), T = window.N1
-    const c = { ...source, counter: { ...source.counter, prefix: '', decimals: 0 }, props: { ...source.props, fontSize: { v: 100, keys: [] }, count: { v: 980, keys: [{ id: 'a', f: 0, v: 980, ease: { kind: 'fn', fn: 'outCubic' } }, { id: 'b', f: 45, v: 12500, ease: { kind: 'linear' } }] } } }
-    const ctx = new OffscreenCanvas(2, 2).getContext('2d'), samples = []
-    for (let i = 0; i <= 23; i++) {
-      const p = T.textParams(c, 1.5 + i / 30, 30), layout = T.layoutText(ctx, c, p, 1, 'char')
-      const u = layout.units.find(u => u.counter && u.text === '1')
-      samples.push({ width: layout.boxW, opacity: u?.counter?.opacity ?? 1 })
+    const values = [980, 12500, 9990], strings = ['980', '12 500', '9 990']
+    const c = { ...source, counter: { ...source.counter, prefix: '', decimals: 0 }, props: { ...source.props, fontSize: { v: 100, keys: [] }, count: { v: 980, keys: values.map((v, i) => ({ id: `a${i}`, f: i * 45, v, ease: { kind: 'fn', fn: 'outCubic' } })) } } }
+    const ctx = new OffscreenCanvas(2, 2).getContext('2d'), result = []
+    for (let event = 1; event <= 2; event++) {
+      const p0 = T.textParams(c, event * 1.5, 30)
+      const ordinary = i => T.layoutText(ctx, { ...c, counter: null, text: strings[i] }, { ...p0, counter: undefined }, 1, 'char')
+      const old = ordinary(event - 1), next = ordinary(event)
+      const tokens = i => window.__counter.counterTokens(values[i], c.counter).filter(t => t.text.trim())
+      const oldMap = new Map(tokens(event - 1).map((t, i) => [t.id, old.units[i]])), newMap = new Map(tokens(event).map((t, i) => [t.id, next.units[i]]))
+      let widthError = 0, cellError = 0, fade = [], widths = []
+      for (let n = 0; n <= 23; n++) {
+        const p = T.textParams(c, event * 1.5 + n / 30, 30), layout = T.layoutText(ctx, c, p, 1, 'char')
+        const u = Math.min(1, n / (0.75 * 30)), ease = 1 - (1 - u) ** 3
+        const expectedWidth = old.boxW + (next.boxW - old.boxW) * ease
+        widthError = Math.max(widthError, Math.abs(layout.boxW - expectedWidth))
+        const current = p.counter.moving ? new Map(layout.units.map(u => [u.counter.id, u])) : newMap
+        for (const [id, a] of oldMap) {
+          const b = newMap.get(id), now = current.get(id)
+          if (b) cellError = Math.max(cellError, now ? Math.abs(now.x - (a.x + (b.x - a.x) * ease)) : Infinity)
+        }
+        const leading = current.get('d4')
+        fade.push(leading?.counter?.opacity ?? (newMap.has('d4') ? 1 : 0))
+        widths.push(layout.boxW)
+      }
+      result.push({ widthError, cellError, start: fade[0], end: fade.at(-1), fade: fade.every((v, i) => !i || (event === 1 ? v >= fade[i - 1] : v <= fade[i - 1])), width: widths.every((v, i) => !i || (event === 1 ? v >= widths[i - 1] : v <= widths[i - 1])) })
     }
-    return { min: Math.min(...samples.map(x => x.opacity)), max: Math.max(...samples.map(x => x.opacity)), monotone: samples.every((x, i) => !i || x.opacity >= samples[i - 1].opacity), jump: Math.max(...samples.slice(1).map((x, i) => Math.abs(x.width - samples[i].width))) }
+    return result
   }, id)
-  ok(growth.min === 0 && growth.max === 1 && growth.monotone && growth.jump <= 2, `новые знаки проявляются, ширина без скачков >2 пкс: ${JSON.stringify(growth)}`)
+  ok(morph.every(m => m.widthError <= 0.5 && m.cellError <= 0.5 && m.width), `ширина и ячейки обоих переходов совпадают с кривой обычных строк ±0,5 пкс: ${JSON.stringify(morph)}`)
+  ok(morph[0].start === 0 && morph[0].end === 1 && morph[1].start === 1 && morph[1].end === 0 && morph.every(m => m.fade), 'новый старший разряд плавно проявляется, удаляемый затухает')
 
   section('Фиксированные разряды барабана и направление')
-  const drum = await h.ev(async id => {
+  const drum = await h.ev(id => {
     const source = window.__editor.getState().clips.find(c => c.id === id), T = window.N1
     const c = { ...source, counter: { ...source.counter, mode: 'drum', prefix: '', decimals: 0, minDigits: 4 }, props: { ...source.props, fontSize: { v: 100, keys: [] }, countBlur: { v: 0, keys: [] }, count: { v: 0, keys: [{ id: 'a', f: 0, v: 0, ease: { kind: 'linear' } }, { id: 'b', f: 300, v: 1000, ease: { kind: 'linear' } }] } } }
-    const ctx = new OffscreenCanvas(2, 2).getContext('2d'), rows = [], ink = []
+    const ctx = new OffscreenCanvas(2, 2).getContext('2d'), rows = []
+    const base = T.layoutText(ctx, { ...c, counter: null, text: '0 000' }, { ...T.textParams(c, 0, 30), counter: undefined }, 1, 'char')
+    const grid = base.units.filter(u => /\d/.test(u.text))
+    let widthError = 0, cellError = 0
     for (let f = 0; f <= 300; f++) {
-      const p = T.textParams(c, f / 30, 30), r = T.rasterText(c, p, 1), w = r.canvas.width, h = r.canvas.height
-      const pixels = r.canvas.getContext('2d').getImageData(0, 0, w, h).data
-      let lo = w, hi = -1
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (pixels[(y * w + x) * 4 + 3] > 0) { lo = Math.min(lo, x); hi = Math.max(hi, x) }
-      ink.push(hi - lo + 1)
+      const p = T.textParams(c, f / 30, 30), layout = T.layoutText(ctx, c, p, 1, 'char'), cells = layout.units.filter(u => /\d/.test(u.text))
+      widthError = Math.max(widthError, Math.abs(layout.boxW - base.boxW))
+      cellError = Math.max(cellError, cells.length !== grid.length ? Infinity : Math.max(...cells.map((u, i) => Math.abs(u.x - grid[i].x))))
+      if (f > 0 && f <= 30) rows.push(cells.map(u => u.counter.position))
     }
-    for (let f = 1; f <= 30; f++) {
-      const p = T.textParams(c, f / 30, 30), layout = T.layoutText(ctx, c, p, 1, 'char')
-      rows.push({ width: layout.boxW, cells: layout.units.filter(u => u.counter?.digit).map(u => ({ x: u.x, p: u.counter.position })) })
-    }
-    return { ink: Math.max(...ink) - Math.min(...ink), width: Math.max(...rows.map(r => r.width)) - Math.min(...rows.map(r => r.width)), monotone: rows.every((r, i) => !i || r.cells.every((u, j) => u.p >= rows[i - 1].cells[j].p)), slots: rows.every(r => r.cells.every((u, j) => u.x === rows[0].cells[j].x)) }
+    const longer = { ...c, counter: { ...c.counter, minDigits: 1 }, props: { ...c.props, count: { ...c.props.count, keys: [...c.props.count.keys, { id: 'more', f: 360, v: 1000000, ease: { kind: 'linear' } }] } } }
+    const reserved = [0, 300, 360].map(f => T.layoutText(ctx, longer, T.textParams(longer, f / 30, 30), 1, 'char').boxW)
+    return { widthError, cellError, monotone: rows.every((r, i) => !i || r.every((v, j) => v >= rows[i - 1][j])), reserved: Math.max(...reserved) - Math.min(...reserved) }
   }, id)
-  ok(drum.ink <= 1, `непустая область 0 → 1 000: разброс ${drum.ink} пкс при требовании ±1`)
-  ok(drum.width <= 1 && drum.slots && drum.monotone, `30 кадров: ячейки не дрожат и барабан не разворачивается: ${JSON.stringify(drum)}`)
+  ok(drum.widthError <= 0.5 && drum.cellError <= 0.5 && drum.reserved <= 0.5, `все 301 кадр, включая остановку: фиксированная сетка и запас под дополнительный ключ: ${JSON.stringify(drum)}`)
+  ok(drum.monotone, 'на 30 кадрах непрерывные позиции разрядов барабана не разворачиваются')
 
   const centres = await h.ev(id => {
     const source = window.__editor.getState().clips.find(c => c.id === id), T = window.N1
@@ -165,17 +207,18 @@ await smoke(async h => {
 
   const interrupted = await h.ev(id => {
     const source = window.__editor.getState().clips.find(c => c.id === id), T = window.N1
-    const keys = [980, 12500, 9990].map((v, i) => ({ id: `q${i}`, f: i * 6, v, ease: { kind: 'fn', fn: 'outCubic' } }))
-    const c = { ...source, counter: { ...source.counter, decimals: 0, prefix: '' }, props: { ...source.props, count: { v: 980, keys } } }
-    const ctx = new OffscreenCanvas(2, 2).getContext('2d'), p = T.textParams(c, 12 / 30, 30)
-    const a = T.layoutText(ctx, c, { ...p, counter: window.__counter.counterAt(c, 12 / 30, 30, 1) }, 1, 'char')
+    const keys = [980, 12500, 9990].map((v, i) => ({ id: `q${i}`, f: [0, 30, 35][i], v, ease: { kind: 'fn', fn: 'outCubic' } }))
+    const countTime = { v: 0.75, keys: [{ id: 't0', f: 0, v: 0.75, ease: { kind: 'hold' } }, { id: 't1', f: 32, v: 0.1, ease: { kind: 'linear' } }] }
+    const c = { ...source, counter: { ...source.counter, decimals: 0, prefix: '' }, props: { ...source.props, count: { v: 980, keys }, countTime } }
+    const ctx = new OffscreenCanvas(2, 2).getContext('2d'), p = T.textParams(c, 35 / 30, 30)
+    const a = T.layoutText(ctx, c, { ...p, counter: window.__counter.counterAt(c, 35 / 30, 30, 1) }, 1, 'char')
     const b = T.layoutText(ctx, c, p, 1, 'char')
-    return { width: Math.abs(a.boxW - b.boxW), positions: a.units.every(u => {
+    return { timing: Math.abs(window.__counter.counterAt(c, 32 / 30, 30).progress - (1 - (1 - 2 / 22.5) ** 3)), width: Math.abs(a.boxW - b.boxW), positions: a.units.every(u => {
       const hit = b.units.find(v => v.counter.id === u.counter.id)
       return hit && Math.abs(hit.x - u.x) < 1e-5 && Math.abs(hit.counter.position - u.counter.position) < 1e-5 && Math.abs(hit.counter.opacity - u.counter.opacity) < 1e-5
     }) }
   }, id)
-  ok(interrupted.width < 1e-5 && interrupted.positions, 'частое событие подхватывает позиции, ширину и прозрачность незаконченного перехода')
+  ok(interrupted.timing < 1e-5 && interrupted.width < 1e-5 && interrupted.positions, 'длительность считывается на событии; короткое следующее событие подхватывает незаконченный переход')
 
   section('Совместимость, повтор и сохранение')
   const revive = await h.ev(id => {
