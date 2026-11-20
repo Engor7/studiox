@@ -123,6 +123,10 @@ await smoke(async h => {
     await page.locator('[data-path-point="3"]').click(); await h.wait(150)
     await h.shot('v3-line3d-free')
     await page.getByRole('button', { name: 'Камера', exact: true }).click(); await h.wait(300)
+    const kept = JSON.stringify((await h.clip(id)).props.lineDepth.v)
+    await page.keyboard.press('Enter'); await h.wait(150)
+    ok(await h.ev(() => window.__editor.getState().lineEdit) === null && await page.locator('[data-path-overlay]').count() === 0 && JSON.stringify((await h.clip(id)).props.lineDepth.v) === kept,
+      'Enter при выбранной точке принимает правку и выходит, как Esc')
     await h.reloadKeeps(0, 'перезагрузка сохраняет 3D-линию')
   }
 

@@ -1,6 +1,6 @@
 /// Перо на холсте: точки и ручки контура из кривых Безье. Общий для маски и линии: о слое знает только через перевод координат.
 /// Рисуя: клик — точка, тяни — ручки, ⌥ — только выходная ручка, клик по первой точке замыкает, Enter или Esc — закончить.
-/// Правка: тяни точку (⇧ — несколько), тяни ручку (⌥ — отдельно от второй), клик по линии — новая точка, ⌥+клик по точке — без ручек, Delete — убрать.
+/// Правка: тяни точку (⇧ — несколько), тяни ручку (⌥ — отдельно от второй), клик по линии — новая точка, ⌥+клик по точке — без ручек, Delete — убрать, Enter — готово.
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { fromFlat, nearest, pointCount, polyline, STRIDE, type P2 } from '../../lib/bezier'
 import { cubic3At, cubics3, hasDepth, pointSlopes } from '../../lib/line3d'
@@ -97,6 +97,11 @@ export function PathOverlay(p: PathOverlayProps) {
       if ((e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Escape') && (q.drawing ?? !q.closed)) {
         stop()
         q.onFinish()
+      } else if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+        // Правка готова: правки уже в слое, Enter их принимает и выходит, как Esc без выбранных точек
+        stop()
+        setSel([])
+        q.onExit()
       } else if (e.code === 'Delete' || e.code === 'Backspace') {
         stop()
         if (s.length) q.onRemove(s)

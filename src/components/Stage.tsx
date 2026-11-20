@@ -775,7 +775,8 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
 
   /**
    * В виде «Камера» средняя кнопка и Пробел + тянуть двигают сам холст, остальное — обычная работа со слоем.
-   * В свободном виде ⌥ + тянуть — орбита, ⌥⇧ или средняя кнопка — панорама, ⌥ + правая кнопка — приближение. Опорная точка и путь важнее: у них ⌥ своё.
+   * В свободном виде ⌥ или Пробел + тянуть — орбита, с ⇧ или средней кнопкой — панорама, ⌥ + правая кнопка — приближение.
+   * Опорная точка и путь важнее: у них ⌥ своё, а Пробел — рука поверх всего, как в «Камере».
    */
   const onNavDown = (e: RPointerEvent<HTMLDivElement>) => {
     if (!hasObjects()) return
@@ -790,15 +791,20 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       setPanning(true)
       return
     }
-    if ((e.target as Element).closest('[data-anchor],[data-path-handle],[data-path-key]')) return
+    const grab = e.button === 0 && s.stageHand
+    if (!grab && (e.target as Element).closest('[data-anchor],[data-path-handle],[data-path-key]')) return
     const mid = e.button === 1
-    const left = e.button === 0 && e.altKey
+    const left = e.button === 0 && (e.altKey || grab)
     const right = e.button === 2 && e.altKey
     if (!mid && !left && !right) return
     e.preventDefault()
     e.stopPropagation()
     e.currentTarget.setPointerCapture(e.pointerId)
     navDrag.current = { kind: right ? 'zoom' : mid || e.shiftKey ? 'pan' : 'orbit', x: e.clientX, y: e.clientY }
+    if (grab) {
+      markHandUsed()
+      setPanning(true)
+    }
   }
 
   const onNavMove = (e: RPointerEvent<HTMLDivElement>) => {
@@ -1043,7 +1049,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         )}
         {error && <div className="absolute inset-0 flex items-center justify-center bg-black/80 p-6 text-center text-accent">{error}</div>}
       </div>
-      {(hand || panning) && !free && <div data-stage-hand="" className={cx('absolute inset-0 z-20 touch-none', panning ? 'cursor-grabbing' : 'cursor-grab')} />}
+      {(hand || panning) && <div data-stage-hand="" className={cx('absolute inset-0 z-20 touch-none', panning ? 'cursor-grabbing' : 'cursor-grab')} />}
     </div>
   )
 }
