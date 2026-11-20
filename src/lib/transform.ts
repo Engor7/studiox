@@ -235,7 +235,12 @@ export function worldMat4(clips: Clip[], c: Clip, t: number, fps: number, size: 
 /** Производная на дробной доле времени, а не хорда между кадрами. В паузе ищем последнее движение.
  * Родители уже ориентированы; собственный поворот не меняет положение опорной точки и не замыкает расчёт. */
 export function motionAngle(clips: Clip[], c: Clip, t: number, fps: number, size: { width: number; height: number }, parent = parentMat4(clips, c, t, fps, size)) {
-  const lo = c.start, hi = c.start + Math.max(0, c.duration - 1 / fps), at = Math.max(lo, Math.min(hi, t)), dt = 1e-4
+  // Область — весь слой до разреза и обрезки: от нулевого кадра шкалы ключей до последнего ключа.
+  // Иначе на краю части производная односторонняя, и разрез поворачивает растр.
+  const lo = Math.min(c.start, c.start - c.animIn / fps), dt = 1e-4
+  let hi = c.start + Math.max(0, c.duration - 1 / fps)
+  for (const prop of Object.values(c.props)) for (const key of prop.keys) hi = Math.max(hi, c.start + (key.f - c.animIn) / fps)
+  const at = Math.max(lo, Math.min(hi, t))
   const point = (time: number) => {
     const pm = parentMat4(clips, c, time, fps, size)
     return applyMat4(pm, ...rawTransform(c, time, fps, size, pm).position)
