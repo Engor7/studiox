@@ -18,6 +18,7 @@ import type { PathValue } from '../../lib/types'
 import { PathOverlay } from './PathOverlay'
 import { DialFxOverlay } from './DialFxOverlay'
 import { CenterFxOverlay } from './CenterFxOverlay'
+import { LensFxOverlay } from './LensFxOverlay'
 import { ZonesFxOverlay } from './ZonesFxOverlay'
 
 type P2 = [number, number]
@@ -60,6 +61,7 @@ export function FxOverlay({ boxes, k, toProject, view, free }: { boxes: ClipBox[
   const zones = effectDef(effect.type)?.canvas?.zones
   const zonesOff = zones?.unless && Math.round(valueAt<number>(clip, fxPath(effect.type, effect.id, zones.unless[0]), renderTime(time, project.fps || 30), project.fps || 30, 0)) === zones.unless[1]
   if (zones && !zonesOff) return <ZonesFxOverlay key={effect.id} clip={clip} effect={effect} frame={frame} view={view} k={k} toProject={toProject} time={time} fps={project.fps || 30} />
+  if (effectDef(effect.type)?.canvas?.lens) return <LensFxOverlay key={effect.id} clip={clip} effect={effect} frame={frame} view={view} k={k} toProject={toProject} time={time} fps={project.fps || 30} />
   if (effectDef(effect.type)?.canvas?.dial) return <DialFxOverlay key={effect.id} clip={clip} effect={effect} frame={frame} view={view} k={k} toProject={toProject} time={time} fps={project.fps || 30} />
   const pivot = effectDef(effect.type)?.canvas?.center
   if (pivot?.unless && Math.round(valueAt<number>(clip, fxPath(effect.type, effect.id, pivot.unless[0]), renderTime(time, project.fps || 30), project.fps || 30, 0)) === pivot.unless[1]) return null

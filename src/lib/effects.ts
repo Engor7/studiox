@@ -131,8 +131,8 @@ export function addEffect(clipId: string, type: string, values: Record<string, n
     const base = type === 'glass' ? glassTarget(c, time, project.fps) : c
     return { ...base, fxOn: true, effects: [...base.effects, effect], props: { ...base.props, ...defaults(type, id, base) } } as Clip
   })
-  // Круг света сразу видно на холсте: место, размер и поворот правятся рукой
-  if (effectDef(type)?.canvas?.dial) useEditor.setState({ fxEdit: { clipId, effectId: id }, maskSel: null })
+  // Круг света и линзу сразу видно на холсте: место, размер и поворот правятся рукой
+  if (effectDef(type)?.canvas?.dial || effectDef(type)?.canvas?.lens) useEditor.setState({ fxEdit: { clipId, effectId: id }, maskSel: null })
   return id
 }
 

@@ -129,6 +129,7 @@ function PlacePoint({ clip, effect }: { clip: Clip; effect: Effect }) {
   const form = usePropValue(clip, fxPath(effect.type, effect.id, 'form')) as number
   const splash = effect.type === 'ripple' && Math.round(form) === 2
   const wave = effect.type === 'colorWave'
+  const shape = !!effectDef(effect.type)?.canvas?.lens
   const start = usePropValue(clip, fxPath(effect.type, effect.id, 'start')) as number
   const end = usePropValue(clip, fxPath(effect.type, effect.id, 'end')) as number
   return (
@@ -144,9 +145,9 @@ function PlacePoint({ clip, effect }: { clip: Clip; effect: Effect }) {
         <Play size={11} />Пустить
       </button>}
       <button type="button" data-fx-place-button={effect.id} aria-pressed={onCanvas} onMouseDown={(e) => e.preventDefault()} onClick={() => setFxEdit(clip.id, onCanvas ? null : effect.id)}
-        title={onCanvas ? 'Готово (Esc)' : 'Точка на холсте: тяни маркер или кликни, куда поставить'}
+        title={onCanvas ? 'Готово (Esc)' : shape ? 'Линза на холсте: двигать, размер, стороны и поворот' : 'Точка на холсте: тяни маркер или кликни, куда поставить'}
         className={cx('flex h-[20px] items-center gap-1 rounded-[4px] px-1.5 text-[11px] transition-colors', onCanvas ? 'bg-accent/15 text-accent' : 'text-dim hover:bg-hover hover:text-fg')}>
-        <Crosshair size={12} />Точка
+        <Crosshair size={12} />{shape ? 'На холсте' : 'Точка'}
       </button>
     </div>
   )

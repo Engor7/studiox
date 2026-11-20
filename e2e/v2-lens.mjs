@@ -72,15 +72,29 @@ function profile(r, v) {
   const w = v.soft > 0 ? 1 - smooth(1 - v.soft, 1, r) : 1
   return r + (b / v.zoom - r) * w
 }
-/** Откуда берётся пиксель (x, y) кадра W×H при линзе в середине: координаты середины пикселя, как в шейдере */
+/** Та же норма, что в шейдере: доля пути от центра до контура. Круг тянется в эллипс, прямоугольник — сквиркл степени 4/скругление, слой — его рамка */
+function norm(dx, dy, W, H, v) {
+  if (v.form === 2) {
+    const cx = W * v.cx, cy = H * v.cy
+    return Math.max(dx > 0 ? dx / (W - cx) : -dx / cx, dy > 0 ? dy / (H - cy) : -dy / cy)
+  }
+  const R = v.size * Math.hypot(W, H) / 2, t = v.rotation * Math.PI / 180
+  const qx = Math.abs(Math.cos(t) * dx + Math.sin(t) * dy) / (R * v.width), qy = Math.abs(-Math.sin(t) * dx + Math.cos(t) * dy) / (R * v.height)
+  if (v.form !== 1) return Math.hypot(qx, qy)
+  const m = Math.max(qx, qy)
+  if (v.round <= 0 || m === 0) return m
+  const n = 4 / v.round
+  return m * ((qx / m) ** n + (qy / m) ** n) ** (1 / n)
+}
+/** Откуда берётся пиксель (x, y) кадра W×H: координаты середины пикселя, как в шейдере */
 function source(x, y, W, H, v) {
-  const R = v.size * Math.hypot(W, H) / 2, cx = W * v.cx, cy = H * v.cy
-  const dx = x + 0.5 - cx, dy = y + 0.5 - cy, l = Math.hypot(dx, dy), r = Math.max(l / R, 1e-4)
-  if (l / R >= 1) return [x + 0.5, y + 0.5]
+  const cx = W * v.cx, cy = H * v.cy
+  const dx = x + 0.5 - cx, dy = y + 0.5 - cy, n = norm(dx, dy, W, H, v), r = Math.max(n, 1e-4)
+  if (n >= 1) return [x + 0.5, y + 0.5]
   const k = profile(r, v) / r
   return [cx + dx * k, cy + dy * k]
 }
-const BASE = { strength: 0.6, size: 0.5, cx: 0.5, cy: 0.5, zoom: 1, soft: 0, around: 1, disp: 0, rim: 0, shade: 0 }
+const BASE = { form: 0, strength: 0.6, size: 0.5, cx: 0.5, cy: 0.5, width: 1, height: 1, rotation: 0, round: 0.25, zoom: 1, soft: 0, around: 1, disp: 0, rim: 0, shade: 0 }
 
 section('Эффект в меню и карточка, плитки пресетов')
 {
@@ -99,7 +113,7 @@ section('Эффект в меню и карточка, плитки пресет
   ok(c.effects.length === 1 && c.effects[0].type === 'lens', 'эффект добавился')
   const tiles = page.locator('[data-fx-preset-tile]')
   const ids = await ev(() => window.__fx.EFFECTS.find((e) => e.type === 'lens').presets.map((p) => p.id))
-  ok(await tiles.count() === ids.length && ids.length === 8, `пресеты плитками: ${await tiles.count()} из ${ids.length}`)
+  ok(await tiles.count() === ids.length && ids.length === 10, `пресеты плитками: ${await tiles.count()} из ${ids.length}`)
   const broken = await page.evaluate(async () => {
     const imgs = [...document.querySelectorAll('[data-fx-preset-tile] img')]
     await Promise.all(imgs.map((i) => i.decode().catch(() => {})))
@@ -143,8 +157,7 @@ section('Сдвиг по профилю, попиксельно')
 for (const quality of [1, 2]) {
   await reset([1080, 1080], quality)
   const W = 1080 * quality, H = 1080 * quality
-  const file = await drawn(`v2-lens-ramp-${quality}`, [W, H], `for (let x = 0; x < W; x++) for (let y = 0; y < H; y += H) {}
-    const img = g.createImageData(W, H)
+  const file = await drawn(`v2-lens-ramp-${quality}`, [W, H], `const img = g.createImageData(W, H)
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; img.data[i] = Math.round(x * 255 / (W - 1)); img.data[i + 1] = Math.round(y * 255 / (H - 1)); img.data[i + 3] = 255 }
     g.putImageData(img, 0, 0)`)
   const id = await place(file)
@@ -156,6 +169,10 @@ for (const quality of [1, 2]) {
     ['вогнутая −70%', { strength: -0.7 }],
     ['выпуклая 30%, увеличение 150%, мягкость 50%', { strength: 0.3, zoom: 1.5, soft: 0.5 }],
     ['вогнутая −40%, увеличение 70%, центр сбоку', { strength: -0.4, zoom: 0.7, cx: 0.4, cy: 0.55, size: 0.35 }],
+    ['эллипс 140×70% с поворотом 25°', { strength: 0.8, width: 1.4, height: 0.7, rotation: 25 }],
+    ['прямоугольник без скругления', { form: 1, round: 0, strength: 0.7, size: 0.4 }],
+    ['сквиркл 50% с поворотом −10°, вогнутая', { form: 1, round: 0.5, strength: -0.6, size: 0.4, width: 1.2, rotation: -10 }],
+    ['по форме слоя, центр сбоку', { form: 2, strength: 0.7, cx: 0.45, cy: 0.55 }],
   ]) {
     const v = { ...BASE, ...values }
     await setFx(id, f, v)
@@ -171,6 +188,8 @@ for (const quality of [1, 2]) {
     ok(worst <= 2, `качество ×${quality}, ${label}: расхождение с профилем ${worst.toFixed(2)} уровня ${where}`)
   }
   // За кругом при «Картинке» кадр прежний: угол кадра
+  await setFx(id, f, BASE)
+  await snap('lens')
   const a = await pxAt('flat', 20, 20), b = await pxAt('lens', 20, 20)
   ok(a.join() === b.join(), `за кругом картинка не тронута: ${a} = ${b}`)
   // «Прозрачно»: за кругом фон проекта, внутри — та же линза
@@ -239,7 +258,7 @@ section('Дисперсия')
   await png('v2-lens-disp')
 }
 
-section('Центр и радиус мышью на холсте, отмена')
+section('Линза мышью на холсте: стороны, размер, поворот, сдвиг, отмена')
 {
   await reset([1920, 1080])
   const id = await place(path.join(FIX, 'photo.jpg'))
@@ -247,41 +266,85 @@ section('Центр и радиус мышью на холсте, отмена')
   const f = await addFx(id)
   await wait(300)
   const button = page.locator('[data-fx-place-button]')
-  ok(await button.count() === 1, 'в карточке кнопка «Точка»')
-  await button.click()
-  await wait(200)
-  const center = page.locator('[data-fx-handle=center]'), radius = page.locator('[data-fx-handle=radius]')
-  ok(await center.count() === 1 && await radius.count() === 1 && await page.locator('[data-fx-clear]').count() === 1, 'на холсте центр, круг и ручка радиуса')
-  const box = async (l) => { const b = await l.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 } }
-  const c0 = await box(center), r0 = await box(radius)
-  const size0 = await getFx(id, f, 'size') ?? 0.45
-  // Радиус: тянем ручку наружу на 80 экранных пикселей — круг и размер растут в той же доле
-  await page.mouse.move(r0.x, r0.y)
-  await page.mouse.down()
-  await page.mouse.move(r0.x + 40, r0.y, { steps: 4 })
-  await page.mouse.move(r0.x + 80, r0.y, { steps: 4 })
-  await page.mouse.up()
+  ok(await page.locator('[data-fx-ring]').count() === 1 && await button.getAttribute('aria-pressed') === 'true', 'добавил линзу — правка на холсте открыта сразу')
+  ok((await button.textContent()).includes('На холсте'), 'кнопка в карточке — «На холсте»')
+  const box = async (sel) => { const b = await page.locator(sel).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 } }
+  const drag = async (from, to, opts = {}) => {
+    if (opts.shift) await page.keyboard.down('Shift')
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 4 })
+    await page.mouse.move(to.x, to.y, { steps: 4 })
+    const tag = opts.readout ? await page.locator('[data-fx-readout]').textContent().catch(() => '') : ''
+    await page.mouse.up()
+    if (opts.shift) await page.keyboard.up('Shift')
+    // Шаг истории закрывается паузой 280 мс после отпускания мыши: жест — один шаг отмены
+    await wait(500)
+    return tag
+  }
+  const val = async (key, def) => (await getFx(id, f, key)) ?? def
+  const c0 = await box('[data-fx-handle=center]')
+  // Правая сторона: на 60 точек экрана дальше — ширина растёт в той же доле, высота и размер прежние
+  const r0 = await box('[data-fx-side=r]')
+  const tag = await drag(r0, { x: r0.x + 60, y: r0.y }, { readout: true })
+  const width = await val('width', 1)
+  const want = (r0.x + 60 - c0.x) / (r0.x - c0.x)
+  ok(Math.abs(width - want) < 0.004 && await val('height', 1) === 1 && await val('size', 0.45) === 0.45, `сторона — ширина ${width.toFixed(4)} (по мыши ${want.toFixed(4)}), высота и размер прежние`)
+  ok(/Ширина \d+%/.test(tag), `во время жеста рядом значение: «${tag}»`)
+  // ⇧ + верхняя сторона: размер целиком, пропорции прежние
+  const t0 = await box('[data-fx-side=t]')
+  await drag(t0, { x: t0.x, y: t0.y - 40 }, { shift: true })
+  const size = await val('size', 0.45), wantSize = 0.45 * (c0.y - t0.y + 40) / (c0.y - t0.y)
+  ok(Math.abs(size - wantSize) < 0.003 && Math.abs(await val('width', 1) - width) < 1e-9 && await val('height', 1) === 1, `⇧ + сторона — размер ${size.toFixed(4)} (по мыши ${wantSize.toFixed(4)}), пропорции прежние`)
+  // Контур: взял в любом месте и тянешь от центра — размер растёт как расстояние вдоль луча
+  const ring = await ev(() => {
+    const pg = document.querySelector('[data-fx-ring]'), svg = pg.ownerSVGElement.getBoundingClientRect()
+    const pts = pg.getAttribute('points').split(' ').map((p) => p.split(',').map(Number))
+    const [x, y] = pts[140]
+    return { x: svg.x + x, y: svg.y + y }
+  })
+  const dir = { x: ring.x - c0.x, y: ring.y - c0.y }, len = Math.hypot(dir.x, dir.y)
+  await drag(ring, { x: ring.x + dir.x / len * 50, y: ring.y + dir.y / len * 50 })
+  const size2 = await val('size', 0.45)
+  ok(Math.abs(size2 - size * (len + 50) / len) < 0.003, `контур — размер ${size.toFixed(4)} → ${size2.toFixed(4)} (по мыши ${(size * (len + 50) / len).toFixed(4)})`)
+  // Ручка на ножке: четверть оборота вокруг центра — поворот 90°. Линза меньше — ножка в видимой части холста
+  await setFx(id, f, { size: 0.25 })
   await wait(500)
-  const size1 = await getFx(id, f, 'size'), r1 = await box(radius)
-  const want = size0 * (r1.x - c0.x) / (r0.x - c0.x)
-  ok(Math.abs(size1 - want) < 0.003 && size1 > size0, `радиус тянется: размер ${size0} → ${size1.toFixed(4)}, по ручке ${want.toFixed(4)}`)
-  // Клик мимо ручек ставит центр туда
-  const target = { x: c0.x - 160, y: c0.y + 60 }
+  const k0 = await box('[data-fx-handle=rotate]')
+  const arm = Math.hypot(k0.x - c0.x, k0.y - c0.y)
+  await drag(k0, { x: c0.x + arm, y: c0.y })
+  const turn = await val('rotation', 0)
+  ok(Math.abs(turn - 90) < 0.6, `ножка — поворот ${turn.toFixed(2)}°`)
+  const side = await box('[data-fx-side=r]')
+  ok(Math.abs(side.x - c0.x) < 2 && side.y > c0.y + 20, `после поворота «ширина» смотрит вниз: ${side.x.toFixed(1)}, ${side.y.toFixed(1)}`)
+  await shot('v2-lens-canvas')
+  // Внутри контура — сдвиг: центр едет вместе с мышью
+  await drag({ x: c0.x + 40, y: c0.y - 30 }, { x: c0.x - 60, y: c0.y + 10 })
+  const c1 = await box('[data-fx-handle=center]')
+  ok(Math.hypot(c1.x - (c0.x - 100), c1.y - (c0.y + 40)) <= 1.5, `тянешь внутри — линза едет: ${c1.x.toFixed(1)}, ${c1.y.toFixed(1)}`)
+  // Клик мимо — центр туда
+  const target = { x: c0.x + 420, y: c0.y - 150 }
   await page.mouse.click(target.x, target.y)
   await wait(500)
-  const c1 = await box(center)
-  ok(Math.hypot(c1.x - target.x, c1.y - target.y) <= 1.5, `клик ставит центр: ${c1.x.toFixed(1)}, ${c1.y.toFixed(1)} против ${target.x}, ${target.y}`)
-  const cx = await getFx(id, f, 'cx'), cy = await getFx(id, f, 'cy')
-  ok(cx < 0.5 && cy > 0.5, `центр левее и ниже середины: ${cx.toFixed(3)}, ${cy.toFixed(3)}`)
-  await shot('v2-lens-canvas')
-  // Отмена — по одному шагу на жест: сначала центр, потом радиус. Шаг истории закрывается паузой 280 мс после отпускания мыши
+  const c2 = await box('[data-fx-handle=center]')
+  ok(Math.hypot(c2.x - target.x, c2.y - target.y) <= 1.5, `клик ставит центр: ${c2.x.toFixed(1)}, ${c2.y.toFixed(1)} против ${target.x}, ${target.y}`)
+  // Отмена — по шагу на жест: клик, затем сдвиг, затем поворот
   await page.mouse.move(5, 500)
   await page.keyboard.press('Meta+KeyZ')
   await wait(150)
-  ok(await getFx(id, f, 'cx') !== cx && Math.abs(await getFx(id, f, 'size') - size1) < 1e-9, 'отмена возвращает центр, размер остаётся')
+  const u1 = await box('[data-fx-handle=center]')
+  ok(Math.hypot(u1.x - c1.x, u1.y - c1.y) <= 1.5, 'первая отмена возвращает центр до клика')
   await page.keyboard.press('Meta+KeyZ')
   await wait(150)
-  ok((await getFx(id, f, 'size') ?? 0.45) === size0, `вторая отмена возвращает размер ${size0}`)
+  const u2 = await box('[data-fx-handle=center]')
+  ok(Math.hypot(u2.x - c0.x, u2.y - c0.y) <= 1.5 && Math.abs(await val('rotation', 0) - turn) < 1e-9, 'вторая — до сдвига, поворот остаётся')
+  await page.keyboard.press('Meta+KeyZ')
+  await wait(150)
+  ok(await val('rotation', 0) === 0, 'третья — поворот 0°')
+  // По форме слоя контур — сам слой: на холсте только центр лучей
+  await setFx(id, f, { form: 2 })
+  await wait(200)
+  ok(await page.locator('[data-fx-handle=center]').count() === 1 && await page.locator('[data-fx-ring]').count() === 0 && await page.locator('[data-fx-side]').count() === 0, '«По форме слоя»: только центр, без контура и ручек')
   await page.keyboard.press('Escape')
 }
 
