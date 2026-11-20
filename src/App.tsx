@@ -114,8 +114,10 @@ function useHotkeys() {
         case 'Enter': {
           if ((e.target as HTMLElement).closest('input,textarea,select,[contenteditable=true]')) return
           const c = s.clips.find((c) => c.id === s.selection.at(-1))
-          if (c && !effectiveLocked(s.clips, c)) return act(() => useEditor.setState({ renamingId: c.id }))
-          return
+          if (!c || effectiveLocked(s.clips, c)) return
+          // У линии и своей фигуры Enter — правка точек, как в редакторах графики; второй Enter её заканчивает (ловит само перо)
+          if (c.kind === 'line' && s.selection.length === 1 && !s.lineTool) return act(() => useEditor.setState({ lineEdit: c.id, linePoints: [], textCurveTool: null }))
+          return act(() => useEditor.setState({ renamingId: c.id }))
         }
         case 'Space':
           e.preventDefault()

@@ -127,6 +127,11 @@ await smoke(async h => {
     await page.keyboard.press('Enter'); await h.wait(150)
     ok(await h.ev(() => window.__editor.getState().lineEdit) === null && await page.locator('[data-path-overlay]').count() === 0 && JSON.stringify((await h.clip(id)).props.lineDepth.v) === kept,
       'Enter при выбранной точке принимает правку и выходит, как Esc')
+    await page.keyboard.press('Enter'); await h.wait(150)
+    ok(await h.ev(() => window.__editor.getState().lineEdit) === id && await page.locator('[data-path-overlay="edit"]').count() === 1 && await h.ev(() => window.__editor.getState().renamingId) === null,
+      'Enter на выделенной линии снова включает правку точек, а не переименование')
+    await page.keyboard.press('Enter'); await h.wait(150)
+    ok(await h.ev(() => window.__editor.getState().lineEdit) === null, 'следующий Enter её заканчивает')
     await h.reloadKeeps(0, 'перезагрузка сохраняет 3D-линию')
   }
 
