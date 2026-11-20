@@ -6,7 +6,8 @@ import { numAt } from '../lib/anim'
 import { isActive } from '../lib/project'
 import { isAudioFx } from '../lib/audioFx'
 import { evalTransform, localMat4, mulMat4, parentMat4, slotMat4, IDENT4, type LayerTransform, type Mat4 } from '../lib/transform'
-import { slotOf, type LayoutEdge } from '../lib/layout'
+import type { LayoutEdge } from '../lib/layout'
+import { carouselSlot } from '../lib/carousel/place'
 import { trackIndex, type TrackRow } from '../lib/tracks'
 import type { Clip, LightClip, Project } from '../lib/types'
 import { effectDef } from './effects'
@@ -26,7 +27,7 @@ export interface FrameNode {
   isolate?: boolean
   /** Размытие в движении: своё или от группы */
   blur: boolean
-  slot?: { index: number; count: number; d: number; far: number; bend: [number, number]; edge?: LayoutEdge }
+  slot?: { index: number; d: number; bend: [number, number]; edge?: LayoutEdge }
 }
 
 export interface FrameEval {
@@ -63,15 +64,15 @@ export function evalFrame(clips: Clip[], project: Project, t: number): FrameEval
         out.push({ clip: c, tf: { ...NO_TRANSFORM, opacity: Math.min(1, Math.max(0, numAt(c, 'opacity', t, fps, 1))) }, m4: IDENT4, path, blur: false })
         continue
       }
-      const slot = slotOf(clips, c, t, fps)
-      const s = parent && !c.link ? slotMat4(clips, parent, c, t, fps, project) : null
+      const slot = parent ? carouselSlot(clips, parent, c, t, fps, project) : null
+      const s = parent && !c.link ? slot?.m ?? slotMat4(clips, parent, c, t, fps, project) : null
       const parentMatrix = c.link ? parentMat4(clips, c, t, fps, project) : s ? mulMat4(pm, s) : pm
       const tf = evalTransform(c, t, fps, project, parentMatrix, clips)
-      if (slot) tf.opacity *= slot.pose.opacity
+      if (slot) tf.opacity *= slot.opacity
       const m4 = mulMat4(parentMatrix, localMat4(tf))
       const blur = parentBlur || c.motionBlur
       const node: FrameNode = { clip: c, tf, m4, path, blur }
-      if (slot) node.slot = { index: slot.index, count: slot.count, d: slot.pose.d, far: slot.pose.far, bend: slot.pose.bend, edge: slot.pose.edge }
+      if (slot) node.slot = { index: slot.index, d: slot.d, bend: slot.bend, edge: slot.edge }
       if (c.kind === 'group') {
         node.isolate = isIsolated(c)
         node.children = walk(r.children, c, m4, [...path, c.id], blur)

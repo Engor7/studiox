@@ -5,7 +5,7 @@ import { animAt, animPath } from './enterExit'
 import { framePose, rayAt, rayPlane, toScreen } from './space'
 import { numAt, vecAt } from './anim'
 import { trackIndex } from './tracks'
-import { slotOf } from './layout'
+import { carouselSlot } from './carousel/place'
 import { followProgress, motionPoint3, motionShape } from './motionPath'
 import { linePoint } from './linePath'
 import type { Clip, Vec3 } from './types'
@@ -207,11 +207,7 @@ export function slotMat4(clips: Clip[], parent: Clip, child: Clip, t: number, fp
     const p = motionPoint3(parent, t, fps, u) ?? (shape.n > 1 ? [...linePoint(shape, u).slice(0, 2), 0] : [0, 0, 0])
     return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, p[0], p[1], p[2], 1]
   }
-  const slot = slotOf(clips, child, t, fps)
-  if (!slot || slot.group.id !== parent.id) return null
-  const anchor = vecAt(parent, 'anchor', t, fps), { pos, rot, scale, stretch } = slot.pose
-  return localMat4({ position: [anchor[0] + pos[0], anchor[1] + pos[1], anchor[2] + pos[2]],
-    anchor: [size.width / 2, size.height / 2, 0], scale: [scale * (stretch?.[0] ?? 1), scale * (stretch?.[1] ?? 1), scale], rotX: rot[0], rotY: rot[1], rotZ: rot[2], opacity: 1 })
+  return carouselSlot(clips, parent, child, t, fps, size)?.m ?? null
 }
 
 /** Матрица всех родителей движения над слоем. */

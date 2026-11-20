@@ -1,0 +1,57 @@
+/// Свойства карусели `car.*`: у каждой формы видны только свои числа.
+import type { PropDef } from '../props'
+import type { Carousel, CarouselForm, Clip } from '../types'
+
+export const PATH_FORMS: CarouselForm[] = ['line', 'arc', 'circle', 'ring', 'helix', 'wave']
+export const isPathForm = (f: CarouselForm) => PATH_FORMS.includes(f)
+/** Замкнутые пути: «По кругу» у них всегда */
+export const CLOSED_FORMS: CarouselForm[] = ['circle', 'ring']
+
+type CarDef = PropDef & { forms?: CarouselForm[]; motion?: Carousel['motion'] }
+const S = 'Карусель' as const
+const ROUND: CarouselForm[] = ['arc', 'circle', 'ring', 'helix', 'sphere', 'tunnel']
+
+const DEFS: CarDef[] = [
+  { path: 'car.cell', label: 'Размер карточки', section: S, type: 'vec3', dims: 2, letters: 'ШВ', min: 1, step: 1, digits: 0, def: [300, 400, 0] },
+  { path: 'car.gap', label: 'Отступ', section: S, type: 'number', min: -2000, max: 4000, step: 1, digits: 1, def: 20, forms: [...PATH_FORMS, 'wall'] },
+  { path: 'car.dir', label: 'Направление', section: S, type: 'angle', step: 0.5, digits: 1, def: 0, forms: ['line', 'wave'] },
+  { path: 'car.radius', label: 'Радиус', section: S, type: 'number', min: 1, max: 40000, step: 1, digits: 0, def: 600, forms: ROUND },
+  { path: 'car.rise', label: 'Высота витка', section: S, type: 'number', min: -20000, max: 20000, step: 1, digits: 0, def: 500, forms: ['helix'] },
+  { path: 'car.amp', label: 'Высота', section: S, type: 'number', min: -4000, max: 4000, step: 1, digits: 0, def: 120, forms: ['wave'] },
+  { path: 'car.waveLen', label: 'Длина волны', section: S, type: 'number', min: 20, max: 40000, step: 1, digits: 0, def: 1600, forms: ['wave'] },
+  { path: 'car.offset', label: 'Сдвиг', section: S, type: 'vec3', dims: 2, step: 1, digits: 1, def: [24, -18, 0], forms: ['stack'] },
+  { path: 'car.fan', label: 'Веер', section: S, type: 'angle', min: -45, max: 45, step: 0.5, digits: 1, def: 3, forms: ['stack'] },
+  { path: 'car.shrink', label: 'Уменьшение', section: S, type: 'percent', min: 0, max: 0.95, step: 0.005, digits: 1, def: 0.3, forms: ['stack'] },
+  { path: 'car.cols', label: 'Столбцов', section: S, type: 'number', min: 1, max: 50, step: 1, digits: 0, def: 4, forms: ['wall'] },
+  { path: 'car.curve', label: 'Изгиб', section: S, type: 'angle', min: -180, max: 180, step: 0.5, digits: 1, def: 40, forms: ['wall'] },
+  { path: 'car.perRing', label: 'В кольце', section: S, type: 'number', min: 3, max: 24, step: 1, digits: 0, def: 4, forms: ['tunnel'] },
+  { path: 'car.depth', label: 'Шаг вглубь', section: S, type: 'number', min: 1, max: 20000, step: 1, digits: 0, def: 340, forms: ['tunnel'] },
+  { path: 'car.pos', label: 'Позиция', section: S, type: 'number', min: -100000, max: 100000, step: 0.01, digits: 2, def: 0 },
+  { path: 'car.speed', label: 'Скорость', section: S, type: 'number', min: -20, max: 20, step: 0.01, digits: 2, unit: '/с', def: 0, rate: true, motion: 'drive' },
+  { path: 'car.hold', label: 'Стоит в шаге', section: S, type: 'percent', min: 0, max: 0.95, step: 0.005, digits: 1, def: 0.6, motion: 'steps' },
+  { path: 'car.bounce', label: 'Перелёт', section: S, type: 'percent', min: 0, max: 1, step: 0.005, digits: 1, def: 0.3, motion: 'steps' },
+  { path: 'car.tilt', label: 'Наклон', section: S, type: 'angle', min: -89, max: 89, step: 0.5, digits: 1, def: 0, group: 'Вид' },
+  { path: 'car.turn', label: 'Поворот', section: S, type: 'angle', step: 0.5, digits: 1, def: 0, group: 'Вид' },
+  { path: 'car.mainScale', label: 'Крупнее', section: S, type: 'percent', min: 0.2, max: 4, step: 0.005, digits: 1, def: 1, group: 'Главная карточка', closed: true, forms: PATH_FORMS },
+  { path: 'car.mainNear', label: 'Ближе', section: S, type: 'number', min: -4000, max: 4000, step: 1, digits: 0, def: 0, group: 'Главная карточка', closed: true, forms: PATH_FORMS },
+  { path: 'car.mainTilt', label: 'Наклон соседей', section: S, type: 'angle', min: -89, max: 89, step: 0.5, digits: 1, def: 0, group: 'Главная карточка', closed: true, forms: PATH_FORMS },
+  { path: 'car.visible', label: 'Видно штук', section: S, type: 'number', min: 0, max: 100, step: 0.5, digits: 1, def: 0, group: 'Главная карточка', closed: true, forms: PATH_FORMS },
+]
+
+export const carDef = (path: string): PropDef | undefined => DEFS.find(d => d.path === path)
+export const carDefault = (path: string) => carDef(path)?.def as number | number[]
+
+/** Числа, которые нужны этой карусели: форма и режим движения. */
+export function formDefs(car: Pick<Carousel, 'form' | 'motion'>): PropDef[] {
+  return DEFS.filter(d => (!d.forms || d.forms.includes(car.form)) && (!d.motion || d.motion === car.motion))
+}
+
+/** Свойства слоя: у карусели — её числа. Все `car.*` нужны и при чтении проекта, чтобы ключи не пропали при смене формы. */
+export function carouselDefs(c: Clip): PropDef[] {
+  if (c.kind !== 'group' || !c.carousel) return []
+  const shown = formDefs(c.carousel)
+  return [...shown, ...DEFS.filter(d => !shown.includes(d) && c.props[d.path]?.keys.length).map(d => ({ ...d, rare: true }))]
+}
+
+/** Все свойства карусели: для чтения документа. */
+export const allCarDefs = (): PropDef[] => DEFS

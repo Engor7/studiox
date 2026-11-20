@@ -1,4 +1,4 @@
-// A2: плоские формы папки и выделения, порядок стопки и воспроизводимый хаос.
+// A2: раскладка выделения без папки. Папки с раскладкой заменены каруселью K1 (проверка v3-k1).
 import { ok, section, smoke } from './smoke.mjs'
 
 await smoke(async h => {
@@ -45,60 +45,5 @@ await smoke(async h => {
   ok(repeated && shrunk && gridChaos && restored,
     `выделение: повтор спирали до байта, размер 60, хаос сетки от зерна, возврат исходного размера и поворота: ${[repeated, shrunk, gridChaos, restored].join('/')}${restored ? '' : ` ${JSON.stringify(finalPoses)}`}`)
 
-  section('Круг, дуга и спираль')
-  await h.reset([W, H])
-  const ids = []
-  for (const c of [...colors].reverse()) ids.push(await h.shape(c, [120, 120]))
-  await h.select(ids)
-  const group = await h.ev(() => window.__groups.groupSelection())
-  await h.wait()
-  const choose = async kind => {
-    await h.page.locator('[data-layout-kind]').selectOption(kind)
-    await h.page.waitForFunction(({ group, kind }) => window.__editor.getState().clips.find(c => c.id === group)?.layout?.kind === kind, { group, kind })
-  }
-  await choose('circle')
-  await h.set(group, 'lay.cell', [120, 120, 0])
-  await h.set(group, 'lay.radius', 300)
-  await h.set(group, 'lay.start', -90)
-  await h.snap('circle')
-  ok(await color('circle', 540, 375, colors[0]) && await color('circle', 540, 975, colors[3]), 'круг: первая фигура сверху на радиусе 300, четвёртая снизу')
-  await h.png('v3-a2-circle')
-  await h.page.locator('[data-layout-orient]').selectOption('tangent')
-  await h.snap('tangent')
-  await h.differs('circle', 'tangent', 'поворот по касательной меняет кадр')
-  await h.page.locator('[data-layout-orient]').selectOption('none')
-
-  await choose('arc')
-  await h.set(group, 'lay.arc', 180)
-  await h.snap('arc')
-  ok(await color('arc', 240, 675, colors[0]) && await color('arc', 840, 675, colors[5]), 'дуга 180°: крайние фигуры на одной высоте слева и справа')
-
-  await choose('spiral')
-  await h.snap('spiral')
-  ok(await color('spiral', 595, 375, colors[0]) && await color('spiral', 565, 630, colors[5]) && await color('spiral', 580, 630, [0, 0, 0]),
-    'спираль: первая шириной 120, последняя ближе к центру и шириной 60')
-  await h.png('v3-a2-spiral')
-
-  section('Стопка и хаос')
-  await choose('stack')
-  await h.set(group, 'lay.offset', [40, 0, 0])
-  await h.snap('stack')
-  ok(await color('stack', 540, 675, colors[0]) && await color('stack', 760, 675, colors[5]), 'стопка: первая сверху в центре, шестая видна правее при сдвиге 40')
-  await h.set(group, 'lay.chaos', 0.6)
-  await h.wait()
-  await h.shot('v3-a2-stack')
-  await h.set(group, 'lay.chaos', 1)
-  await h.stable(0, 'хаос с одним зерном воспроизводится после прыжка')
-  await h.snap('seed1')
-  await h.set(group, 'lay.seed', 2)
-  await h.snap('seed2')
-  await h.differs('seed1', 'seed2', 'другое зерно меняет хаос')
-
-  await choose('circle')
-  await h.set(group, 'lay.chaos', 0)
-  await h.set(group, 'lay.shift', 1)
-  await h.snap('shift')
-  ok(await color('shift', 540, 375, colors[1]), 'прокрутка круга на 1 ставит вторую фигуру на место первой')
-  await h.page.locator('[data-layout-orient]').selectOption('radial')
   await h.reloadKeeps(0)
 })

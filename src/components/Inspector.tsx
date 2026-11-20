@@ -24,6 +24,7 @@ import {
   Scissors,
   SlidersHorizontal,
   Sparkles,
+  GalleryHorizontalEnd,
   Trash2,
   Type,
   Volume2,
@@ -73,19 +74,20 @@ import { TimecodeInput } from './ui/TimecodeInput'
 import { canFreezeFrame, deleteCutout, duplicateClip, openCutout, restoreBackground, toggleTool3d } from '../lib/edit'
 import { ContextMenu, freezeMenu, parentMenu } from './timeline/menus'
 import { ungroupSelection } from '../lib/groups'
-import { bakeLayout, fitToCell, LAYOUT_3D, RIBBON, layoutDefs, setLayout } from '../lib/layout'
+import { makeCarousel } from '../lib/carousel/actions'
+import { plural } from '../lib/plural'
 import { childLimits, descendants, effectiveLocked, growParents } from '../lib/tree'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../lib/audio'
 import { isAudioFx } from '../lib/audioFx/types'
 import { LevelMeter, SoundFields } from './props/SoundFields'
-import { BLEND_MODES, type BlendMode, type Clip, type Color, type CutClip, type GroupClip, type LayoutKind, type LightClip, type LightType, type SourceClip, type TextClip, type Vec3 } from '../lib/types'
+import { BLEND_MODES, type BlendMode, type Clip, type Color, type CutClip, type GroupClip, type LightClip, type LightType, type SourceClip, type TextClip, type Vec3 } from '../lib/types'
 import { FieldRow, Select, Button, Section, Segmented, Disclosure, Toggle, cx } from './ui/controls'
 import { NumberField, PropLine, usePropValue } from './props/PropControls'
 import { EaseSection } from './props/EaseLibrary'
 import { PaintFields } from './props/PaintFields'
 import { AlignPanel } from './props/AlignPanel'
 import { SelectionLayoutPanel } from './props/SelectionLayoutPanel'
-import { LayoutPresets } from './props/LayoutPresets'
+import { CarouselPanel } from './props/CarouselPanel'
 
 const COLORS = ['#ffffff', '#111111', '#ff4d6d', '#ffd60a', '#3ddc97', '#4cc9f0', '#b5179e', '#f77f00']
 
@@ -115,8 +117,6 @@ function SpeechCard({ clip }: { clip: SourceClip }) {
 }
 
 function GroupCard({ clip }: { clip: GroupClip }) {
-  const [presetsOpen, setPresetsOpen] = useState(false)
-  const presetsAnchor = useRef<HTMLButtonElement>(null)
   const count = useEditor((s) => descendants(s.clips, clip.id).length)
   const fps = useEditor((s) => s.project.fps) || 30
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
@@ -136,8 +136,8 @@ function GroupCard({ clip }: { clip: GroupClip }) {
   return (
     <div className="space-y-2 border-b border-line p-4">
       <div className="flex items-center gap-2 text-[12.5px]">
-        <FolderOpen size={14} className="text-muted" />
-        <span className="font-semibold">{count ? `Объектов внутри: ${count}` : 'Пустая папка'}</span>
+        {clip.carousel ? <GalleryHorizontalEnd size={14} className="text-muted" /> : <FolderOpen size={14} className="text-muted" />}
+        <span className="font-semibold">{clip.carousel ? `Карусель · ${count} ${plural(count, 'карточка', 'карточки', 'карточек')}` : count ? `Объектов внутри: ${count}` : 'Пустая папка'}</span>
         <span className="ml-auto font-mono text-[10.5px] text-dim">{toFrames(clip.duration, fps)} к</span>
       </div>
       {count > 0 ? (
@@ -154,58 +154,10 @@ function GroupCard({ clip }: { clip: GroupClip }) {
       ) : (
         <p className="text-[11px] leading-snug text-dim">Перетащи в папку слои на таймлайне.</p>
       )}
-      <FieldRow label="Раскладка">
-        <Select data-layout-kind="" aria-label="Раскладка" value={clip.layout?.kind ?? ''} disabled={locked}
-          onChange={e => void setLayout(clip.id, (e.target.value || null) as LayoutKind | null)} className="w-[160px]">
-          <option value="">Нет</option><option value="row">Ряд</option><option value="column">Колонка</option><option value="grid">Сетка</option>
-          <option value="circle">Круг</option><option value="arc">Дуга</option><option value="spiral">Спираль</option><option value="stack">Стопка</option>
-          <option value="ring">Кольцо 3D</option><option value="helix">Винт</option><option value="sphere">Сфера</option><option value="screen">Экран</option><option value="tunnel">Туннель</option>
-        </Select>
-      </FieldRow>
-      <button type="button" ref={presetsAnchor} data-layout-presets="" disabled={locked || !count} className="flex w-full items-center justify-center gap-2 rounded-md bg-raised py-1.5 text-[11.5px] text-fg ring-1 ring-line enabled:hover:bg-hover disabled:opacity-40" onClick={() => setPresetsOpen(open => !open)}>
-        <Sparkles size={13} /> Готовые карусели
-      </button>
-      {presetsOpen && <LayoutPresets groupId={clip.id} anchor={presetsAnchor} onClose={() => setPresetsOpen(false)} />}
-      {clip.layout && <>
-        {['circle', 'arc', 'spiral', ...LAYOUT_3D].includes(clip.layout.kind) && <FieldRow label="Поворот элементов">
-          <Select data-layout-orient="" aria-label="Поворот элементов" value={clip.layout.ribbon && RIBBON.includes(clip.layout.kind) || LAYOUT_3D.includes(clip.layout.kind) && clip.layout.orient !== 'none' ? 'radial' : clip.layout.orient} disabled={locked || clip.layout.ribbon && RIBBON.includes(clip.layout.kind)} className="w-[160px]"
-            onChange={e => patchSelectedClips(clip.id, c => c.kind === 'group' && c.layout ? { layout: { ...c.layout, orient: e.target.value as NonNullable<GroupClip['layout']>['orient'] } } : {})}>
-            {LAYOUT_3D.includes(clip.layout.kind) ? <><option value="none">Лицом к зрителю</option><option value="radial">По форме</option></>
-              : <><option value="none">Не поворачивать</option><option value="tangent">По касательной</option><option value="radial">От центра</option></>}
-          </Select>
-        </FieldRow>}
-        {layoutDefs(clip).filter(d => !d.group).map(d => <PropLine key={d.path} clipId={clip.id} path={d.path} variant="inspector" />)}
-        {RIBBON.includes(clip.layout.kind) && <>
-          <fieldset data-layout-ribbon="" disabled={locked}>
-            <Toggle row label="Лента" checked={clip.layout.ribbon}
-              onChange={ribbon => patchSelectedClips(clip.id, c => c.kind === 'group' && c.layout ? { layout: { ...c.layout, ribbon } } : {})} />
-          </fieldset>
-          {clip.layout.ribbon && layoutDefs(clip).some(d => d.group === 'Лента') && <Disclosure title="Лента" defaultOpen={false}>
-            {layoutDefs(clip).filter(d => d.group === 'Лента').map(d => <PropLine key={d.path} clipId={clip.id} path={d.path} variant="inspector" />)}
-          </Disclosure>}
-        </>}
-        {['Движение', 'Фокус', 'К краям', 'Сборка'].map(title => {
-          const defs = layoutDefs(clip).filter(d => d.group === title && (clip.layout?.stepped || !['lay.hold', 'lay.bounce'].includes(d.path)))
-          if (!defs.length) return null
-          return <Disclosure key={title} title={title} defaultOpen={false}>
-            {title === 'Движение' && <>
-              <fieldset data-layout-loop="" disabled={locked}>
-                <Toggle row label="По кругу" checked={clip.layout!.loop}
-                  onChange={loop => patchSelectedClips(clip.id, c => c.kind === 'group' && c.layout ? { layout: { ...c.layout, loop } } : {})} />
-              </fieldset>
-              <fieldset data-layout-stepped="" disabled={locked}>
-                <Toggle row label="Шагами" checked={clip.layout!.stepped}
-                  onChange={stepped => patchSelectedClips(clip.id, c => c.kind === 'group' && c.layout ? { layout: { ...c.layout, stepped } } : {})} />
-              </fieldset>
-            </>}
-            {defs.map(d => <PropLine key={d.path} clipId={clip.id} path={d.path} variant="inspector" />)}
-          </Disclosure>
-        })}
-        <div className="flex gap-2 pt-1">
-          <Button data-layout-fit="" disabled={locked} className="flex-1 !py-1.5 !text-[11.5px]" onClick={() => void fitToCell(clip.id)}>Один размер</Button>
-          <Button data-layout-bake="" disabled={locked} className="flex-1 !py-1.5 !text-[11.5px]" onClick={() => void bakeLayout(clip.id)}>Запечь</Button>
-        </div>
-      </>}
+      {clip.carousel ? <CarouselPanel clip={clip} locked={locked} />
+        : count > 0 && <Button data-carousel-make="" disabled={locked} className="w-full !py-1.5 !text-[11.5px]" title="Карточки встанут на путь: ряд, дуга, кольцо, спираль…" onClick={() => makeCarousel(clip.id)}>
+          <GalleryHorizontalEnd size={13} /> Сделать каруселью
+        </Button>}
     </div>
   )
 }
@@ -230,7 +182,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
   const top = index >= count - 1 && !shared
   const bottom = index <= 0 && !shared
   const icon =
-    clip.kind === 'video' ? <Film size={14} /> : clip.kind === 'image' ? <ImageIcon size={14} /> : clip.kind === 'audio' ? <AudioLines size={14} /> : clip.kind === 'shape' || isPathShape(clip) ? <Square size={14} /> : clip.kind === 'line' ? <Spline size={14} /> : clip.kind === 'group' ? <FolderOpen size={14} /> : clip.kind === 'light' ? <Lightbulb size={14} /> : clip.kind === 'adjust' ? <Contrast size={14} /> : clip.kind === 'null' ? <Crosshair size={14} /> : clip.kind === 'mask' ? <MaskGlyph /> : <Type size={14} />
+    clip.kind === 'video' ? <Film size={14} /> : clip.kind === 'image' ? <ImageIcon size={14} /> : clip.kind === 'audio' ? <AudioLines size={14} /> : clip.kind === 'shape' || isPathShape(clip) ? <Square size={14} /> : clip.kind === 'line' ? <Spline size={14} /> : clip.kind === 'group' ? clip.carousel ? <GalleryHorizontalEnd size={14} /> : <FolderOpen size={14} /> : clip.kind === 'light' ? <Lightbulb size={14} /> : clip.kind === 'adjust' ? <Contrast size={14} /> : clip.kind === 'null' ? <Crosshair size={14} /> : clip.kind === 'mask' ? <MaskGlyph /> : <Type size={14} />
   // Маски у слоя «Маска» — его содержимое, поэтому первым разделом; у остальных — после трансформа
   const masks = (
     <Section title="Маски" icon={<MaskGlyph />} right={<MaskTools clip={clip} />}>

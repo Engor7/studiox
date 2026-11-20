@@ -518,9 +518,29 @@ export interface GroupLayout {
   fitCell: [number, number] | null
 }
 
+/** Форма карусели: пути (Прямая … Волна) и расклады (Стопка … Туннель). */
+export type CarouselForm = 'line' | 'arc' | 'circle' | 'ring' | 'helix' | 'wave' | 'stack' | 'wall' | 'sphere' | 'tunnel'
+/** Карусель — особая папка: карточки (строки содержимого сверху вниз) на пути. Числа — свойства `car.*`. */
+export interface Carousel {
+  form: CarouselForm
+  /** Посадка: лицом к зрителю, жёстко по касательной или лентой (изгиб по пути) */
+  seat: 'face' | 'path' | 'ribbon'
+  /** Вписать каждую в размер карточки или одна высота у всех */
+  fit: 'contain' | 'height'
+  /** Незамкнутый путь: ушедшая за край карточка возвращается с другой стороны */
+  loop: boolean
+  /** Кольцо: радиус подбирается так, чтобы карточки с отступом ровно замкнули круг */
+  close: boolean
+  /** Позиция: своими ключами, едет со скоростью или шагами (из старых раскладок) */
+  motion: 'still' | 'drive' | 'steps'
+  /** Масштаб папки, который поставило последнее «Вписать в кадр»: другой — значит, размер менял пользователь */
+  fitScale: number | null
+}
+
 export interface GroupClip extends ClipCommon {
   kind: 'group'
-  layout: GroupLayout | null
+  /** null — обычная папка */
+  carousel: Carousel | null
   /** Динамик группы: выключает звук всего содержимого */
   muted: boolean
   /** Папка субтитров: слова со временем и деление на фразы */

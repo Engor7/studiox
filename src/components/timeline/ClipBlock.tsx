@@ -1,6 +1,6 @@
 /// Клип на дорожке: подпись, кадры, волна звука, линия громкости, края для обрезки.
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
-import { AudioLines, Contrast, FolderOpen, Lightbulb, Lock, Scissors, Spline, Square, VolumeX } from 'lucide-react'
+import { AudioLines, Contrast, FolderOpen, GalleryHorizontalEnd, Lightbulb, Lock, Scissors, Spline, Square, VolumeX } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { animFrames, canAnimate, type AnimEdge } from '../../lib/enterExit'
 import { setAnimation } from '../../lib/animationActions'
@@ -162,7 +162,7 @@ export function ClipBlock({
           {locked && <Lock size={9} className="shrink-0 text-fg/60" />}
           {applied && <Scissors size={10} className="shrink-0 text-accent" />}
           {c.kind === 'audio' && !shortSound && <AudioLines size={10} className="shrink-0" style={{ color }} />}
-          {c.kind === 'group' && <FolderOpen size={10} className="shrink-0" style={{ color }} />}
+          {c.kind === 'group' && (c.carousel ? <GalleryHorizontalEnd size={10} className="shrink-0" style={{ color }} /> : <FolderOpen size={10} className="shrink-0" style={{ color }} />)}
           {c.kind === 'light' && <Lightbulb size={10} className="shrink-0" style={{ color }} />}
           {c.kind === 'shape' && <Square size={10} className="shrink-0" style={{ color }} />}
           {c.kind === 'line' && (isPathShape(c) ? <Square size={10} className="shrink-0" style={{ color }} /> : <Spline size={10} className="shrink-0" style={{ color }} />)}

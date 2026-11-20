@@ -2,7 +2,7 @@
 import { ok, section, smoke } from './smoke.mjs'
 
 await smoke(async h => {
-  await h.page.waitForFunction(() => !!window.__layout && !!window.__groups)
+  await h.page.waitForFunction(() => !!window.__layout && !!window.__groups && !!window.__carousel)
   const W = 2400, H = 900
   await h.reset([W, H])
   const original = await h.photo()
@@ -33,9 +33,12 @@ await smoke(async h => {
   }, { id, i, W, H })
   await h.select(ids)
   const group = await h.ev(() => window.__groups.groupSelection())
-  await h.ev(group => window.__layout.setLayout(group, 'row'), group)
-  await h.set(group, 'lay.cell', [240, 240, 0])
-  await h.set(group, 'lay.gap', 20)
+  // С K1 ряд — карусель «Прямая»; края старых раскладок (lay.edge*) карусель читает до K5
+  await h.ev(group => window.__carousel.makeCarousel(group, 'line'), group)
+  await h.set(group, 'car.cell', [240, 240, 0])
+  await h.set(group, 'car.gap', 20)
+  await h.set(group, 'scale', [1, 1, 1])
+  await h.set(group, 'position', [W / 2, H / 2, 0])
   const initialEffects = await Promise.all(ids.map(async id => (await h.clip(id)).effects.length))
   const set = async values => { for (const [key, value] of Object.entries(values)) await h.set(group, `lay.${key}`, value) }
   const region = (name, before, rect) => h.ev(({ name, before, rect }) => {

@@ -2,6 +2,7 @@
 /// Новое свойство — одна запись здесь.
 import { behaviorParam, bhPath } from './behaviorDefs'
 import { layoutDef, layoutDefs } from './layout'
+import { carDef, carouselDefs } from './carousel/defs'
 import { isDynamic } from './behaviors'
 import { axisOf, axisPath, parentPath } from './propAxes'
 import { isPainted, paintOf, paintPath, type PaintClip } from './paint'
@@ -13,7 +14,7 @@ import type { Clip, Color, Effect, LayerMask, LightClip, MaskKind, Project, Prop
 
 /** path — контур маски: не число, полей ввода и графика у него нет, ключи на таймлайне есть */
 export type PropType = 'number' | 'angle' | 'percent' | 'vec3' | 'color' | 'toggle' | 'select' | 'path'
-export type SectionName = 'Текст' | 'Фигура' | 'Линия' | 'Свет' | 'Наложение' | 'Трансформ' | 'Маски' | 'Эффекты' | 'Звук' | 'Раскладка'
+export type SectionName = 'Текст' | 'Фигура' | 'Линия' | 'Свет' | 'Наложение' | 'Трансформ' | 'Маски' | 'Эффекты' | 'Звук' | 'Раскладка' | 'Карусель'
 
 export interface PropDef {
   path: string
@@ -205,7 +206,7 @@ const DEFS: Record<Clip['kind'], PropDef[]> = {
   mask: TRANSFORM,
 }
 
-export const SECTIONS_OPEN: Record<SectionName, boolean> = { Текст: false, Фигура: true, Линия: true, Свет: true, Наложение: true, Трансформ: true, Маски: true, Эффекты: true, Звук: true, Раскладка: true }
+export const SECTIONS_OPEN: Record<SectionName, boolean> = { Текст: false, Фигура: true, Линия: true, Свет: true, Наложение: true, Трансформ: true, Маски: true, Эффекты: true, Звук: true, Раскладка: true, Карусель: true }
 
 export const defsOfKind = (kind: Clip['kind']) => DEFS[kind]
 
@@ -346,6 +347,7 @@ export function propDef(path: string, kind?: Clip['kind']): PropDef | undefined 
   }
   if (path.startsWith('paint:')) return paintDef(path, kind)
   if (path.startsWith('lay.')) return layoutDef(path)
+  if (path.startsWith('car.')) return carDef(path)
   if (path.startsWith('bh:')) {
     const p = behaviorParam(path)
     return p ? { ...p, path, section: 'Трансформ', rare: true, digits: 2 } : undefined
@@ -402,7 +404,7 @@ export const isObject = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light' &&
 export const hasImage = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light' && c.kind !== 'null'
 
 /** Свойства, которые есть у этого слоя (в порядке показа). */
-const baseClipDefs = (c: Clip) => [...DEFS[c.kind].filter((d) => defVisible(d, c)), ...layoutDefs(c), ...(isPainted(c) ? paintDefs(c) : []), ...allMasks(c).flatMap(maskDefs), ...c.effects.flatMap((e) => effectDefs(e.type, e.id).filter((d) => !linkedFxShape(c, d.path)))]
+const baseClipDefs = (c: Clip) => [...DEFS[c.kind].filter((d) => defVisible(d, c)), ...carouselDefs(c), ...layoutDefs(c), ...(isPainted(c) ? paintDefs(c) : []), ...allMasks(c).flatMap(maskDefs), ...c.effects.flatMap((e) => effectDefs(e.type, e.id).filter((d) => !linkedFxShape(c, d.path)))]
 
 export const clipDefs = (c: Clip): PropDef[] => {
   const defs = baseClipDefs(c).flatMap(d => [d, ...(c.props[d.path]?.split ? vecAxes(d).map(i => propDef(axisPath(d.path, i), c.kind)!) : [])])

@@ -1,10 +1,8 @@
-/// Места слоёв в раскладке папки. Расчёт не зависит от рендера и матриц трансформа.
-import { numAt, vecAt } from './anim'
-import { phaseAt } from './fxClock'
-import { trackIndex } from './tracks'
+/// Раскладка выделения без папки: места слоёв по форме. Расчёт не зависит от рендера и матриц трансформа.
+import { numAt } from './anim'
 import { hash01, pcg } from '../render/effects/noiseGlsl'
 import type { PropDef } from './props'
-import type { Clip, GroupClip, GroupLayout, LayoutKind, Project, Prop, Vec3 } from './types'
+import type { Clip, GroupLayout, LayoutKind, Vec3 } from './types'
 
 const ROUND: LayoutKind[] = ['circle', 'arc', 'spiral']
 const CHAOS: LayoutKind[] = ['stack', 'circle', 'grid']
@@ -66,26 +64,12 @@ export const layoutDef = (path: string) => DEFS.find(d => d.path === path)
 export const layoutDefault = (kind: LayoutKind | null, path: string) =>
   path === 'lay.radius' && kind && LAYOUT_3D.includes(kind) ? 700 : path === 'lay.depthStep' && kind === 'tunnel' ? 400 : layoutDef(path)?.def
 export const layoutKindDefs = (kind: LayoutKind) => DEFS.filter(d => !d.kinds || d.kinds.includes(kind)).map(d => ({ ...d, def: layoutDefault(kind, d.path)! }))
-export const layoutDefs = (c: Clip) => c.kind === 'group' && c.layout ? layoutKindDefs(c.layout.kind)
-  : DEFS.filter(d => Object.values(EDGE_FIELDS).some(key => d.path === `lay.${key}`) && c.props?.[d.path]).map(d => ({ ...d, rare: true }))
+/** Края из раскладки выделения (и старых папок): строки только у слоёв, где они есть. */
+export const layoutDefs = (c: Clip) => DEFS.filter(d => Object.values(EDGE_FIELDS).some(key => d.path === `lay.${key}`) && c.props?.[d.path]).map(d => ({ ...d, rare: true }))
 
 export function layerEdgeAt(c: Clip, t: number, fps: number): LayoutEdge | undefined {
   const edge = Object.fromEntries(Object.entries(EDGE_FIELDS).map(([key, name]) => [key, numAt(c, `lay.${name}`, t, fps, 0)])) as LayoutEdge
   return edge.blur > 0 || edge.smear > 0 || edge.fringe > 0 || edge.flare > 0 ? edge : undefined
-}
-
-export function layoutValues(kind: LayoutKind, project: Project): Record<string, Prop> {
-  return Object.fromEntries(layoutKindDefs(kind).map(d => {
-    const v = typeof d.def === 'function' ? d.def(project) : d.def
-    return [d.path, { v: Array.isArray(v) ? [...v] : v, keys: [] }]
-  }))
-}
-
-const participates = (c: Clip) => ['video', 'image', 'text', 'shape', 'line', 'group'].includes(c.kind)
-
-export function layoutRows(clips: Clip[], group: GroupClip) {
-  const children = trackIndex(clips).rows.get(group.track)?.children ?? []
-  return children.filter(r => r.clips.some(c => c.parent === group.id && participates(c))).reverse()
 }
 
 export interface SlotPose { pos: Vec3; rot: Vec3; scale: number; opacity: number; bend: [number, number]; stretch?: [number, number]; edge?: LayoutEdge }
@@ -324,32 +308,8 @@ export function slotPose(kind: LayoutKind, index: number, count: number, P: Layo
   return pose
 }
 
-export function slotOf(clips: Clip[], child: Clip, t: number, fps: number) {
-  if (child.link || !child.parent || !participates(child)) return null
-  const group = trackIndex(clips).byId.get(child.parent)
-  if (group?.kind !== 'group' || !group.layout) return null
-  const rows = layoutRows(clips, group), index = rows.findIndex(r => r.id === child.track)
-  if (index < 0) return null
-  const cell = vecAt(group, 'lay.cell', t, fps).map((v, i) => i < 2 ? Math.max(1, v) : v) as Vec3
-  const numbers = Object.fromEntries(DEFS.filter(d => d.type !== 'vec3').map(d => [d.path.slice(4), numAt(group, d.path, t, fps, layoutDefault(group.layout!.kind, d.path) as number)])) as Omit<LayoutParams, 'cell' | 'fitCell' | 'orient' | 'offset' | 'loop' | 'stepped' | 'ribbon'>
-  const shiftAt = (time: number) => numAt(group, 'lay.shift', time, fps) + phaseAt(group, 'lay.speed', time, fps, 0, -20, 20)
-  const motion = { ...numbers, stepped: group.layout.stepped }
-  const scrollSpeed = group.layout.ribbon && numbers.wave && numbers.waveBySpeed
-    ? (steppedShift(shiftAt(t + 0.5 / fps), motion) - steppedShift(shiftAt(t - 0.5 / fps), motion)) * fps : 0
-  const pose = slotPose(group.layout.kind, index, rows.length, {
-    ...numbers, cell, fitCell: group.layout.fitCell, loop: group.layout.loop, stepped: group.layout.stepped,
-    shift: numbers.shift + phaseAt(group, 'lay.speed', t, fps, 0, -20, 20),
-    orient: group.layout.orient, offset: vecAt(group, 'lay.offset', t, fps), ribbon: group.layout.ribbon,
-    wavePhase: group.layout.ribbon && numbers.wave ? phaseAt(group, 'lay.waveSpeed', t, fps, 0.3, -5, 5) % 1 : 0, scrollSpeed,
-  })
-  return { group, index, count: rows.length, pose }
-}
-
 // Действия загружаются отдельно, чтобы общий путь матриц не импортировал сам себя через стор и группы.
-export const setLayout = async (groupId: string, kind: LayoutKind | null) => (await import('./layoutActions')).setLayout(groupId, kind)
 export const arrangeSelected = async (kind: LayoutKind) => (await import('./layoutActions')).arrangeSelected(kind)
 export type SelectionLayoutPatch = Partial<Omit<SelectionLayout, 'ids' | 'poses' | 'origin' | 'formCell'>>
 export const changeSelectionLayout = async (patch: SelectionLayoutPatch) => (await import('./layoutActions')).changeSelectionLayout(patch)
 export const resizeSelected = async (axis: 'width' | 'height', value?: number) => (await import('./layoutActions')).resizeSelected(axis, value)
-export const fitToCell = async (groupId: string) => (await import('./layoutActions')).fitToCell(groupId)
-export const bakeLayout = async (groupId: string) => (await import('./layoutActions')).bakeLayout(groupId)

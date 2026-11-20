@@ -2,7 +2,7 @@
 import { ok, section, smoke } from './smoke.mjs'
 
 await smoke(async h => {
-  await h.page.waitForFunction(() => !!window.__groups && !!window.__layout)
+  await h.page.waitForFunction(() => !!window.__groups && !!window.__carousel)
   const W = 1920, H = 1080
   const addFx = async (id, values) => {
     const fx = await h.ev(id => window.__effects.addEffect(id, 'dof'), id)
@@ -125,14 +125,17 @@ await smoke(async h => {
   for (let i = 1; i < 10; i++) photos.push(await duplicate(photo))
   for (const id of photos) await h.set(id, 'scale', [0.18, 0.18, 1])
   const ring = await groupPhotos(photos)
-  await h.ev(ring => window.__layout.setLayout(ring, 'ring'), ring)
-  await h.set(ring, 'lay.cell', [360, 240, 0])
-  await h.set(ring, 'lay.radius', 680)
+  // Карусель K1: кольцо радиуса 680 лицом к зрителю, наклон папкой, как раньше
+  await h.ev(ring => window.__carousel.makeCarousel(ring, 'ring'), ring)
+  await h.set(ring, 'car.cell', [360, 240, 0])
+  await h.set(ring, 'car.radius', 680)
+  await h.set(ring, 'car.tilt', 0)
+  await h.set(ring, 'scale', [1, 1, 1])
   await h.set(ring, 'position', [W / 2, H / 2, 680])
   const ringClip = await h.clip(ring)
-  await h.patch(ring, { layout: { ...ringClip.layout, orient: 'none' } })
+  await h.patch(ring, { carousel: { ...ringClip.carousel, seat: 'face', motion: 'drive' } })
   await h.set(ring, 'rotation', [20, 0, 0])
-  await h.set(ring, 'lay.speed', 0.25)
+  await h.set(ring, 'car.speed', 0.25)
   await addFx(ring, { focus: 680 * (1 - Math.cos(20 * Math.PI / 180)), range: 100, amount: 70, dim: 0.3, chroma: 0.25, stretch: 0.6 })
   await h.png('v3-a7-ring')
   await h.stable(4)

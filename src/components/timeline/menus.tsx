@@ -1,7 +1,7 @@
 /// Контекстные меню таймлайна: само меню и пункты для клипа, дорожки, линейки и ключей.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Brackets, Captions, Check, ChevronRight, Copy, FolderMinus, FolderPlus, FoldHorizontal, Link2, Scissors, SquareSplitHorizontal, Trash2, Unlink, Volume2, VolumeX, Sparkles } from 'lucide-react'
+import { Brackets, Captions, Check, ChevronRight, Copy, FolderMinus, FolderOpen, FolderPlus, FoldHorizontal, GalleryHorizontalEnd, Link2, Scissors, SquareSplitHorizontal, Trash2, Unlink, Volume2, VolumeX, Sparkles } from 'lucide-react'
 import { notify, useEditor } from '../../store/editor'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../../lib/audio'
 import * as cuts from '../../lib/cuts'
@@ -10,6 +10,7 @@ import { addSelectedEffect } from '../../lib/effectSelection'
 import { hasImage, isObject } from '../../lib/props'
 import { EFFECTS } from '../../render/effects'
 import { EFFECT_CATEGORIES } from '../../render/effects/types'
+import { carouselFromSelection, carouselToFolder, makeCarousel } from '../../lib/carousel/actions'
 import { attachToNewNull, groupSelection, linkTargets, setLink, takeOutOfGroup, ungroupSelection } from '../../lib/groups'
 import { canTransform } from '../../lib/transform'
 import { copySelectedKeys, deleteSelectedKeys, findKeys, selectedShape, setKeyType, straightenPaths } from '../../lib/keys'
@@ -140,6 +141,12 @@ export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Re
       useEditor.getState().setSelection(many)
       groupSelection()
     } },
+    ...(c.kind === 'group' && c.carousel ? [{ label: 'Сделать папкой', icon: <FolderOpen size={13} />, disabled: effectiveLocked(clips, c), onClick: () => carouselToFolder(c.id) }]
+      : c.kind === 'group' && !c.subtitles && many.length === 1 ? [{ label: 'Сделать каруселью', icon: <GalleryHorizontalEnd size={13} />, disabled: effectiveLocked(clips, c), onClick: () => makeCarousel(c.id) }]
+        : [{ label: 'В карусель', icon: <GalleryHorizontalEnd size={13} />, onClick: () => {
+          useEditor.getState().setSelection(many)
+          carouselFromSelection()
+        } }]),
     { label: 'Разгруппировать', hint: '⇧⌘G', icon: <FolderMinus size={13} />, disabled: c.kind !== 'group', onClick: () => {
       useEditor.getState().setSelection(many)
       ungroupSelection()

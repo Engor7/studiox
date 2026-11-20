@@ -3,13 +3,14 @@
 import { axisPath } from '../propAxes'
 import { propDef } from '../props'
 import { layoutDefs } from '../layout'
+import { allCarDefs } from '../carousel/defs'
 import { ANIM_NEUTRAL, canAnimate, makeAnim, type AnimFinish, type AnimVia } from '../enterExit'
 import { EASE_FNS } from '../ease'
 import { canCut, clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId } from '../project'
 import { isPathValue } from '../bezier'
 import { allMasks, defsOfKind, defValue, effectDefs, maskDefs, paintDefs, type PropDef } from '../props'
 import { isPainted, revivePaint } from '../paint'
-import { BLEND_MODES, DEFAULT_MATTE, type Asset, type AssetMeta, type Clip, type Ease, type Effect, type LayerMask, type LineClip, type Project, type Prop, type Subject, type Value } from '../types'
+import { BLEND_MODES, DEFAULT_MATTE, type Asset, type AssetMeta, type Carousel, type Clip, type Ease, type Effect, type LayerMask, type LineClip, type Project, type Prop, type Subject, type Value } from '../types'
 import { lineName } from '../vectorShape'
 import { effectDef } from '../../render/effects'
 import { INK_WASH_VALUES } from '../../render/effects/ink'
@@ -231,6 +232,58 @@ function reviveEffect(e: Effect): Effect {
 }
 
 /** Слой из документа: значения по умолчанию для всего, чего нет. null — слой не прочитать. */
+const FORMS = ['line', 'arc', 'circle', 'ring', 'helix', 'wave', 'stack', 'wall', 'sphere', 'tunnel'] as const
+
+function reviveCarousel(raw: unknown): Carousel | null {
+  if (!isObj(raw)) return null
+  const form = FORMS.find(f => f === raw.form)
+  if (!form) return null
+  return {
+    form, seat: raw.seat === 'face' || raw.seat === 'ribbon' ? raw.seat : 'path', fit: raw.fit === 'height' ? 'height' : 'contain',
+    loop: raw.loop === true, close: raw.close === true, motion: raw.motion === 'drive' || raw.motion === 'steps' ? raw.motion : 'still',
+    fitScale: typeof raw.fitScale === 'number' && Number.isFinite(raw.fitScale) && raw.fitScale > 0 ? raw.fitScale : null,
+  }
+}
+
+/** Папка с раскладкой (A1–A9) открывается каруселью ближайшей формы. */
+const LEGACY_FORM: Record<string, Carousel['form']> = {
+  row: 'line', column: 'line', grid: 'wall', screen: 'wall', circle: 'circle', arc: 'arc', spiral: 'helix', stack: 'stack', ring: 'ring', helix: 'helix', sphere: 'sphere', tunnel: 'tunnel',
+}
+
+function legacyLayout(raw: unknown, rawProps: unknown): Carousel | null {
+  if (!isObj(raw) || typeof raw.kind !== 'string' || !LEGACY_FORM[raw.kind]) return null
+  const form = LEGACY_FORM[raw.kind], props = isObj(rawProps) ? rawProps : {}
+  const speed = isObj(props['lay.speed']) ? props['lay.speed'] : null
+  const moving = !!speed && (num(speed.v, 0) !== 0 || Array.isArray(speed.keys) && speed.keys.length > 0)
+  const ribbon = raw.ribbon === true && (form === 'ring' || form === 'helix')
+  return {
+    form, seat: ribbon ? 'ribbon' : raw.orient === 'none' && raw.ribbon !== true ? 'face' : 'path', fit: 'contain',
+    loop: raw.loop === true, close: false, motion: raw.stepped === true ? 'steps' : moving ? 'drive' : 'still', fitScale: null,
+  }
+}
+
+const LEGACY_PROPS: Record<string, string> = {
+  'lay.cell': 'car.cell', 'lay.gap': 'car.gap', 'lay.cols': 'car.cols', 'lay.shift': 'car.pos', 'lay.radius': 'car.radius', 'lay.speed': 'car.speed',
+  'lay.hold': 'car.hold', 'lay.bounce': 'car.bounce', 'lay.offset': 'car.offset', 'lay.fan': 'car.fan', 'lay.shrink': 'car.shrink',
+  'lay.perRing': 'car.perRing', 'lay.focusScale': 'car.mainScale', 'lay.focusLift': 'car.mainNear', 'lay.tilt': 'car.mainTilt', 'lay.visible': 'car.visible',
+}
+
+/** Числа старой раскладки → свойства карусели. Края (lay.edge*) и прочее остаются: их переводят следующие этапы. */
+function legacyLayoutProps(props: Record<string, unknown>, layout: Record<string, unknown>) {
+  const v = (path: string, def: number) => isObj(props[path]) ? num((props[path] as { v: unknown }).v, def) : def
+  const kind = layout.kind
+  const extra: Record<string, number> = {}
+  if (kind === 'column') extra['car.dir'] = 90
+  if (kind === 'helix') extra['car.rise'] = v('lay.pitch', 60) * 360 / Math.max(1, v('lay.step', 40))
+  if (kind === 'spiral') extra['car.rise'] = 0
+  if (kind === 'screen') extra['car.curve'] = v('lay.curve', 0.5) * 60
+  if (kind === 'tunnel' && props['lay.depthStep']) props['car.depth'] = props['lay.depthStep']
+  if ((kind === 'ring' || kind === 'helix' || kind === 'sphere' || kind === 'tunnel') && !props['lay.radius']) extra['car.radius'] = 700
+  for (const [from, to] of Object.entries(LEGACY_PROPS)) if (props[from]) { props[to] = props[from]; delete props[from] }
+  for (const [path, value] of Object.entries(extra)) props[path] = { v: value, keys: [] }
+  for (const path of ['lay.pitch', 'lay.step', 'lay.curve', 'lay.depthStep', 'lay.start', 'lay.arc', 'lay.turns', 'lay.inner', 'lay.gapY', 'lay.twist', 'lay.chaos', 'lay.seed', 'lay.focusWidth', 'lay.edgeScale', 'lay.edgeFade', 'lay.throw']) delete props[path]
+}
+
 export function reviveClip(raw: unknown, project: Project): Clip | null {
   if (!isObj(raw) || typeof raw.id !== 'string' || typeof raw.kind !== 'string' || !KINDS.has(raw.kind)) return null
   const kind = raw.kind as Clip['kind']
@@ -248,13 +301,8 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   }
   if (clip.kind === 'group') {
     clip.subtitles = reviveSubtitles(raw.subtitles)
-    const l = raw.layout
-    const kind = isObj(l) ? (['row', 'column', 'grid', 'circle', 'arc', 'spiral', 'stack', 'ring', 'helix', 'sphere', 'screen', 'tunnel'] as const).find(k => k === l.kind) : null
-    clip.layout = kind && isObj(l) ? {
-      kind, orient: l.orient === 'tangent' || l.orient === 'radial' ? l.orient : 'none',
-      loop: l.loop === true, stepped: l.stepped === true, ribbon: l.ribbon === true,
-      fitCell: Array.isArray(l.fitCell) && l.fitCell.length === 2 && l.fitCell.every(v => typeof v === 'number' && Number.isFinite(v) && v > 0) ? [l.fitCell[0], l.fitCell[1]] : null,
-    } : null
+    clip.carousel = reviveCarousel(raw.carousel) ?? legacyLayout(raw.layout, raw.props)
+    delete (clip as { layout?: unknown }).layout
   }
   if (clip.kind === 'text') {
     clip.textPath = ['arc', 'circle', 'wave', 'own', 'layer', 'ring'].includes(String(raw.textPath)) ? raw.textPath as typeof clip.textPath : 'none'
@@ -341,6 +389,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   if (!BLEND_MODES.some((m) => m.id === clip.blend)) clip.blend = 'normal'
   if (!clip.track) clip.track = newId('k')
   const props: Record<string, unknown> = isObj(raw.props) ? { ...raw.props } : {}
+  if (clip.kind === 'group' && clip.carousel && isObj(raw.layout) && !isObj(raw.carousel)) legacyLayoutProps(props, raw.layout)
   // «Чернила» объединены с «Гуашью»: переносим целые свойства, чтобы сохранить ключи, поведение и прежний вид.
   for (const e of clip.effects) if (e.type === 'inkWash') {
     const before = `fx:inkWash:${e.id}.`, after = `fx:ink:${e.id}.`
@@ -358,7 +407,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   // Отделка ASCII отменена пользователем. Её старые ключи не должны возвращаться в график и документ.
   for (const e of clip.effects) if (e.type === 'ascii') for (const key of REMOVED_FINISH) delete props[`fx:ascii:${e.id}.${key}`]
   // Свойства из реестра и параметры эффектов. Чужие не трогаем: они могли появиться в более новой версии
-  const defs = [...defsOfKind(kind), ...layoutDefs(clip), ...(isPainted(clip) ? paintDefs(clip) : []), ...allMasks(clip).flatMap(maskDefs), ...clip.effects.flatMap((e) => effectDefs(e.type, e.id))]
+  const defs = [...defsOfKind(kind), ...(clip.kind === 'group' && clip.carousel ? allCarDefs() : []), ...layoutDefs(clip), ...(isPainted(clip) ? paintDefs(clip) : []), ...allMasks(clip).flatMap(maskDefs), ...clip.effects.flatMap((e) => effectDefs(e.type, e.id))]
   for (const d of defs) {
     const p = reviveProp(props[d.path], d, project)
     props[d.path] = p

@@ -8,6 +8,7 @@ import type { SpaceView } from '../lib/space'
 import type { StageView } from '../lib/stageView'
 import type { AlignReference } from '../lib/align'
 import { selectionLayoutDefaults, type SelectionLayout } from '../lib/layout'
+import { setCardAssets } from '../lib/carousel/size'
 import { DEFAULT_OVERLAY, type OverlaySettings } from '../lib/overlays'
 import { TRACKERS, type TrackerId } from '../lib/trackers'
 import { DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId, newTextClip } from '../lib/project'
@@ -500,3 +501,9 @@ export const selectedClip = (s: Pick<EditorState, 'selection' | 'clips'>) => {
 function primaryClip(s: Pick<EditorState, 'selection' | 'clips'>) {
   return selectedClip(s) ?? undefined
 }
+
+// Карусель вписывает карточки по размеру файла: общий путь матриц берёт размеры отсюда
+setCardAssets((id) => {
+  const a = useEditor.getState().assets[id]
+  return a && a.kind !== 'audio' ? a : undefined
+})

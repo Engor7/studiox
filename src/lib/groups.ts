@@ -389,7 +389,7 @@ export function reparentClips(ids: string[], parent: string | null | ((c: Clip) 
     const next = p === c.parent ? { ...c, track } : withParent(s.clips, c, p, track, t)
     const group = s.clips.find(x => x.id === p)
     const keyed = [next.props.position, ...[0, 1, 2].map(i => next.props[axisPath('position', i)])].some(v => v?.keys.length)
-    if (p !== c.parent && !next.link && next.props.position && !keyed && group?.kind === 'group' && group.layout) {
+    if (p !== c.parent && !next.link && next.props.position && !keyed && group?.kind === 'group' && group.carousel) {
       return mapVector(next, 'position', () => [s.project.width / 2, s.project.height / 2, 0])
     }
     return next

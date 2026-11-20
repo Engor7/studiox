@@ -1,4 +1,4 @@
-// A1: место слоя проходит через общую матрицу, группировка и запекание сохраняют кадр.
+// A1: раскладка выделения без папки (папки с раскладкой заменены каруселью K1, её проверка — v3-k1).
 import { ok, section, smoke } from './smoke.mjs'
 
 await smoke(async h => {
@@ -19,61 +19,6 @@ await smoke(async h => {
     return p[channel] === 255 && p.filter((_, i) => i < 3 && i !== channel).every(v => v === 0)
   }
   const black = async (name, x, y) => (await h.px(name, x / W, y / H)).slice(0, 3).every(v => v === 0)
-
-  section('Группировка и места по порядку строк')
-  const ids = await scene()
-  await h.snap('before')
-  const group = await h.ev(() => window.__groups.groupSelection())
-  await h.snap('grouped')
-  await h.same('before', 'grouped', 'обычная папка сохраняет кадр')
-  await call('setLayout', group, 'row')
-  await h.set(group, 'lay.cell', [200, 200, 0])
-  await h.set(group, 'lay.gap', 100)
-  await h.snap('row')
-  ok(await color('row', 240, 675, 2) && await color('row', 540, 675, 1) && await color('row', 840, 675, 0), 'ряд: шаг 300, верхняя строка синяя слева, красная справа')
-  await h.png('v3-a1-row')
-  await h.wait()
-  await h.page.setViewportSize({ width: 1513, height: 1100 })
-  await h.wait()
-  await h.page.setViewportSize({ width: 1512, height: 1100 })
-  await h.shot('v3-a1-panel')
-
-  await h.set(group, 'lay.gap', 0)
-  await h.snap('touching')
-  const row = await color('touching', 340, 675, 2) && await color('touching', 740, 675, 0)
-  await call('setLayout', group, 'column')
-  await h.snap('column')
-  const column = await color('column', 540, 475, 2) && await color('column', 540, 875, 0)
-  await call('setLayout', group, 'grid')
-  await h.set(group, 'lay.cols', 2)
-  await h.set(group, 'lay.gapY', 0)
-  await h.snap('grid')
-  ok(row && column && await color('grid', 440, 575, 2) && await color('grid', 640, 575, 1) && await color('grid', 440, 775, 0), 'нулевой отступ: ряд и колонка с шагом 200; сетка в два столбца, третья фигура во втором ряду')
-
-  await call('setLayout', group, 'row')
-  await h.set(group, 'lay.shift', 1)
-  await h.snap('shift')
-  ok(await color('shift', 140, 675, 2) && await color('shift', 340, 675, 1) && await color('shift', 540, 675, 0), 'прокрутка 1 сдвигает ряд влево на шаг')
-  await h.set(group, 'lay.shift', 0)
-  await h.set(ids.red, 'position', [590, 675, 0])
-  await h.snap('offset')
-  ok(await color('offset', 880, 675, 0) && await black('offset', 665, 675), 'позиция +50 сдвигает слой от своего места')
-  await h.set(ids.red, 'position', [540, 675, 0])
-
-  section('Общий размер и запекание')
-  await h.set(group, 'lay.cell', [100, 100, 0])
-  await h.set(group, 'lay.gap', 100)
-  await h.wait()
-  await call('fitToCell', group)
-  await h.snap('small')
-  const small = await color('small', 585, 675, 1) && await black('small', 595, 675)
-  await h.set(group, 'lay.cell', [200, 200, 0])
-  await h.snap('big')
-  ok(small && await color('big', 635, 675, 1) && await black('big', 645, 675), 'один размер: ячейка 100 даёт фигуры 100×100, ячейка 200 — снова 200×200')
-  await call('bakeLayout', group)
-  await h.snap('baked')
-  const diff = await h.diff('big', 'baked'), baked = await h.clip(group)
-  ok(diff.count === 0 && baked.layout === null && !Object.keys(baked.props).some(p => p.startsWith('lay.')), `запекание сохраняет кадр до байта и убирает раскладку: ${diff.count} отличий`)
 
   section('Одна отмена и попадание настоящей мышью')
   const next = await scene()

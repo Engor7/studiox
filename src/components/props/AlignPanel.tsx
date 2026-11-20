@@ -1,8 +1,10 @@
-import { AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceBetween, AlignVerticalSpaceBetween, Columns3, Rows3, LayoutGrid } from 'lucide-react'
+import { AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceBetween, AlignVerticalSpaceBetween, Columns3, Rows3, LayoutGrid, FolderPlus, GalleryHorizontalEnd } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { alignCandidates, alignFolder, type AlignReference } from '../../lib/align'
 import { alignSelected } from '../../lib/alignActions'
 import { arrangeSelected } from '../../lib/layout'
+import { groupSelection } from '../../lib/groups'
+import { carouselFromSelection, makeCarousel } from '../../lib/carousel/actions'
 import { Select } from '../ui/controls'
 
 const BUTTONS = [
@@ -23,8 +25,11 @@ export function AlignPanel() {
   const fallback = selection.length > 1 ? 'selection' : 'frame'
   const unavailable = (preference === 'folder' && !folder) || (preference === 'selection' && selection.length < 2)
   const reference = unavailable ? fallback : preference ?? fallback
-  const folderSelected = selection.length === 1 && clips.some(c => c.id === selection[0] && c.kind === 'group')
-  const canArrange = folderSelected || !free && candidates.length >= 2
+  const only = selection.length === 1 ? clips.find(c => c.id === selection[0]) : undefined
+  const carouselSelected = only?.kind === 'group' && !!only.carousel
+  const plainFolder = only?.kind === 'group' && !only.carousel && !only.subtitles
+  const canArrange = carouselSelected || !free && candidates.length >= 2
+  const canGroup = selection.length > 1 || plainFolder
   return <div className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-1 border-b border-line px-4 py-2">
     <div data-align-panel="" role="group" aria-label="Выравнивание" className="col-start-1 col-span-2 row-start-1 grid grid-cols-subgrid gap-y-1">
       <div className="col-start-1 row-start-1 flex items-center">
@@ -51,6 +56,13 @@ export function AlignPanel() {
       {ARRANGE.map(([kind, label, Icon]) => <button key={kind} type="button" data-arrange={kind} title={label} aria-label={label} disabled={!canArrange}
         onMouseDown={e => e.preventDefault()} onClick={() => void arrangeSelected(kind)}
         className="flex h-6 w-[22px] items-center justify-center rounded-md text-muted transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-30"><Icon size={14} /></button>)}
+      <span className="mx-0.5 h-4 border-l border-line" />
+      <button type="button" data-group-selection="" title="Папка (⌘G)" aria-label="Папка" disabled={selection.length < 2}
+        onMouseDown={e => e.preventDefault()} onClick={() => groupSelection()}
+        className="flex h-6 w-[22px] items-center justify-center rounded-md text-muted transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-30"><FolderPlus size={14} /></button>
+      <button type="button" data-carousel-create="" title={plainFolder ? 'Сделать каруселью' : 'Карусель из выделенного'} aria-label="Карусель" disabled={!canGroup}
+        onMouseDown={e => e.preventDefault()} onClick={() => plainFolder ? makeCarousel(only.id) : carouselFromSelection()}
+        className="flex h-6 w-[22px] items-center justify-center rounded-md text-muted transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-30"><GalleryHorizontalEnd size={14} /></button>
     </div>
   </div>
 }

@@ -1,22 +1,16 @@
 /// Команды раскладки: каждый вызов меняет документ одним шагом отмены.
-import { notify, useEditor } from '../store/editor'
+import { useEditor } from '../store/editor'
 import { alignCandidates, alignItem, alignShift, boxBounds, parentShift, unionBounds } from './align'
-import { baseAt, editFrame, numAt, vecAt } from './anim'
-import { compensate } from './groups'
+import { baseAt, editFrame } from './anim'
 import { batchHistory, holdHistory } from './history'
 import { writeProp } from './keys'
 import { stageBoxes } from './layerOverlay'
-import { EDGE_FIELDS, RIBBON, edgePose, focusDistance, layoutDefault, layoutRows, layoutValues, slotOf, slotPose } from './layout'
-import { axisPath } from './propAxes'
-import { invMat4, mulMat4, parentMat4 } from './transform'
+import { EDGE_FIELDS, RIBBON, edgePose, focusDistance, layoutDefault, slotPose } from './layout'
 import { resizeItems } from './multiResize'
-import { effectiveLocked, isVisibleAt } from './tree'
 import type { LayoutEdge, SelectionLayoutPatch, SelectionPose, SlotPose } from './layout'
 import type { Clip, LayoutKind, Vec3 } from './types'
 
 const st = () => useEditor.getState()
-const hasPositionKeys = (c: Clip) => [c.props.position, ...[0, 1, 2].map(i => c.props[axisPath('position', i)])].some(p => p?.keys.length)
-const center = (): Vec3 => [st().project.width / 2, st().project.height / 2, 0]
 
 function writeEdge(id: string, edge?: LayoutEdge) {
   const c = st().clips.find(c => c.id === id)
@@ -33,41 +27,13 @@ function writeEdge(id: string, edge?: LayoutEdge) {
   }
 }
 
-export function setLayout(groupId: string, kind: LayoutKind | null) {
-  const s = st(), group = s.clips.find(c => c.id === groupId)
-  if (group?.kind !== 'group' || effectiveLocked(s.clips, group)) return
-  batchHistory(() => {
-    const props = { ...group.props }
-    if (kind) for (const [path, p] of Object.entries(layoutValues(kind, s.project))) {
-      const old = props[path]
-      if (!old || !old.keys.length && !old.behaviors?.length && old.v === layoutDefault(group.layout?.kind ?? null, path)) props[path] = p
-    }
-    else for (const path of Object.keys(props)) if (path.startsWith('lay.')) delete props[path]
-    if (kind && !group.layout && !group.props['lay.cell']) {
-      const bounds = stageBoxes().filter(b => s.clips.some(c => c.id === b.id && c.parent === groupId && !c.link)).map(boxBounds)
-      if (bounds.length) props['lay.cell'] = { v: [Math.max(1, ...bounds.map(b => b.x1 - b.x0)), Math.max(1, ...bounds.map(b => b.y1 - b.y0)), 0], keys: [] }
-    }
-    s.updateClip(groupId, { layout: kind ? { kind, orient: group.layout?.orient ?? 'none', fitCell: group.layout?.fitCell ?? null,
-      loop: group.layout?.loop ?? false, stepped: group.layout?.stepped ?? false, ribbon: group.layout?.ribbon ?? false } : null, props })
-    if (kind === 'ring' || kind === 'helix') {
-      const position = vecAt(group, 'position', s.time, s.project.fps), zPath = axisPath('position', 2)
-      if (!group.props.position.keys.length && !group.props[zPath]?.keys.length && position[2] === 0) {
-        const radius = numAt(st().clips.find(c => c.id === groupId)!, 'lay.radius', s.time, s.project.fps)
-        if (group.props.position.split) writeProp(groupId, zPath, radius)
-        else writeProp(groupId, 'position', [position[0], position[1], radius])
-      }
-    }
-    if (kind && !group.layout) for (const c of s.clips) {
-      if (slotOf(st().clips, c, s.time, s.project.fps) && c.parent === groupId && !hasPositionKeys(c)) writeProp(c.id, 'position', center())
-    }
-  })
-}
-
 export function arrangeSelected(kind: LayoutKind, origin?: [number, number]) {
   const s = st(), selected = alignCandidates(s.clips, s.selection, s.time)
   const only = s.selection.length === 1 ? s.clips.find(c => c.id === s.selection[0]) : null
   if (only?.kind === 'group') {
-    setLayout(only.id, kind)
+    // Папка сама не раскладывается: у карусели «В ряд», «В колонку», «Сеткой» — её формы
+    if (!only.carousel) return null
+    void import('./carousel/actions').then(m => m.setCarouselForm(only.id, kind === 'grid' ? 'wall' : 'line', kind === 'column' ? { 'car.dir': 90 } : kind === 'row' ? { 'car.dir': 0 } : {}))
     return only.id
   }
   if (selected.length < 2 || s.space.mode !== 'frame') return null
@@ -286,51 +252,4 @@ async function resizeSelection(axis: 'width' | 'height', value?: number) {
   if (options.kind && bounds && options.ids.length === now.selection.length && now.selection.every(id => options.ids.includes(id))) {
     await arrangeSelected(options.kind, options.origin ?? [(bounds.x0 + bounds.x1) / 2, (bounds.y0 + bounds.y1) / 2])
   }
-}
-
-export function fitToCell(groupId: string) {
-  const s = st(), group = s.clips.find(c => c.id === groupId), fps = s.project.fps || 30
-  if (group?.kind !== 'group' || !group.layout || effectiveLocked(s.clips, group)) return
-  const cell = vecAt(group, 'lay.cell', s.time, fps), boxes = stageBoxes()
-  const rows = new Set(layoutRows(s.clips, group).map(r => r.id))
-  batchHistory(() => {
-    for (const c of s.clips) {
-      if (c.parent !== groupId || c.link || !rows.has(c.track) || !isVisibleAt(s.clips, c, s.time)) continue
-      const slot = slotOf(s.clips, c, s.time, fps), box = boxes.find(b => b.id === c.id)
-      if (!slot || !box) continue
-      const b = boxBounds(box), w = b.x1 - b.x0, h = b.y1 - b.y0
-      if (w <= 0 || h <= 0) continue
-      const k = Math.min(cell[0] / w, cell[1] / h) * slot.pose.scale
-      const path = c.kind === 'shape' ? 'size' : 'scale', v = baseAt(c, path, editFrame(c, s.time, fps)) as Vec3
-      writeProp(c.id, path, [v[0] * k, v[1] * k, v[2]])
-    }
-    st().updateClip(groupId, { layout: { ...group.layout!, fitCell: [cell[0], cell[1]] } })
-  })
-}
-
-export function bakeLayout(groupId: string) {
-  const s = st(), group = s.clips.find(c => c.id === groupId), fps = s.project.fps || 30
-  if (group?.kind !== 'group' || !group.layout || effectiveLocked(s.clips, group)) return
-  const without = s.clips.map(c => c.id === groupId ? { ...group, layout: null } : c)
-  const clips = s.clips.map(c => {
-    if (c.parent !== groupId || !slotOf(s.clips, c, s.time, fps)) return c
-    const inv = invMat4(parentMat4(without, c, s.time, fps, s.project))
-    return inv ? compensate(c, mulMat4(inv, parentMat4(s.clips, c, s.time, fps, s.project)), s.time) : c
-  })
-  batchHistory(() => {
-    useEditor.setState({ clips })
-    for (const c of s.clips) {
-      if (c.parent !== groupId) continue
-      const pose = slotOf(s.clips, c, s.time, fps)?.pose
-      if (!pose) continue
-      writeEdge(c.id, pose.edge)
-      const bend = pose.bend
-      if (!c.props.bend) continue
-      if (!bend?.some(v => v)) continue
-      const base = baseAt(c, 'bend', editFrame(c, s.time, fps)) as Vec3
-      writeProp(c.id, 'bend', base.map((v, i) => v + (bend[i] ?? 0) * 180 / Math.PI) as Vec3)
-    }
-    setLayout(groupId, null)
-  })
-  if (Object.entries(group.props).some(([path, p]) => path.startsWith('lay.') && p.keys.length)) notify('Раскладка анимирована: запечён текущий кадр')
 }
