@@ -233,13 +233,14 @@ function reviveEffect(e: Effect): Effect {
 }
 
 /** Слой из документа: значения по умолчанию для всего, чего нет. null — слой не прочитать. */
-const FORMS = ['line', 'arc', 'circle', 'ring', 'helix', 'wave', 'stack', 'wall', 'sphere', 'tunnel'] as const
+const FORMS = ['line', 'arc', 'circle', 'ring', 'helix', 'wave', 'stack', 'wall', 'sphere', 'tunnel', 'inside', 'sCurve', 'twist', 'custom'] as const
 
 function reviveCarousel(raw: unknown): Carousel | null {
   if (!isObj(raw)) return null
   const form = FORMS.find(f => f === raw.form)
   if (!form) return null
   return {
+    lineId: typeof raw.lineId === 'string' ? raw.lineId : null, flex: raw.flex === true,
     form, seat: raw.seat === 'face' || raw.seat === 'ribbon' ? raw.seat : 'path', fit: raw.fit === 'height' ? 'height' : 'contain',
     loop: raw.loop === true, close: raw.close === true, motion: raw.motion === 'drive' || raw.motion === 'steps' ? raw.motion : 'still',
     fitScale: typeof raw.fitScale === 'number' && Number.isFinite(raw.fitScale) && raw.fitScale > 0 ? raw.fitScale : null,

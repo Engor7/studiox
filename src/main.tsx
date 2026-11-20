@@ -24,7 +24,7 @@ void start()
 
 function installDebug() {
   void import('./lib/layout').then((m) => Object.assign(window, { __layout: m }))
-  void Promise.all([import('./lib/carousel/place'), import('./lib/carousel/actions'), import('./lib/carousel/path'), import('./lib/carousel/size')]).then(([place, actions, path, size]) => Object.assign(window, { __carousel: { ...place, ...actions, ...path, ...size } }))
+  void Promise.all([import('./lib/carousel/place'), import('./lib/carousel/actions'), import('./lib/carousel/path'), import('./lib/carousel/size'), import('./lib/carousel/ribbon')]).then(([place, actions, path, size, ribbon]) => Object.assign(window, { __carousel: { ...place, ...actions, ...path, ...size, ...ribbon } }))
   void import('./lib/background').then((m) => Object.assign(window, { __background: m }))
   // Отладочный доступ из консоли / e2e-тестов
   void Promise.all([

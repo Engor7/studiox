@@ -627,7 +627,7 @@ export function paste(insert = false, at?: { t: number; track: string }) {
     const clips = st().clips.map(c => {
       if (!added.has(c.id)) return c
       const link = c.link ? copies.get(c.link) ?? c.link : null
-      return { ...c, link }
+      return { ...c, link, ...(c.kind === 'group' && c.carousel?.lineId ? { carousel: { ...c.carousel, lineId: copies.get(c.carousel.lineId) ?? c.carousel.lineId } } : {}) }
     })
     useEditor.setState({ clips: remapAdjustScopes(remapMattes(sanitizeLinks(clips), copies), copies), selection: pasted, keySelection: new Set() })
     // Внутри группы копия растит группу

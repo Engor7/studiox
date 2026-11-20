@@ -5,6 +5,7 @@
 /// (UNPACK_FLIP_Y выключен), а в цель рисуем камерой, у которой y = 0 попадает на строку 0. На холст кадр выводится одним
 /// проходом с переворотом. Поэтому цепочка проходов любой длины не переворачивает картинку.
 import { animAt } from '../lib/enterExit'
+import { ribbonFrame, ribbonLocal } from '../lib/carousel/ribbon'
 import { lineFillPreviews } from '../lib/animationPreview'
 import { textAnimationAt } from '../lib/textAnimation'
 import { wordVisualAt } from '../lib/subtitleHighlight'
@@ -1607,7 +1608,7 @@ export class FrameRenderer {
       return x || y ? [x, y] : undefined
     }
     const planOf = (n: FrameNode, d: LayerDraw) => {
-      if (!(blurOn && n.blur && d.tex) || bendOf(n) || d.ring || d.m4 || d.curve) return null
+      if (!(blurOn && n.blur && d.tex) || n.slot?.ribbon || bendOf(n) || d.ring || d.m4 || d.curve) return null
       if (!plans.has(n)) plans.set(n, blurPlan({ clips: sc.clips, clip: n.clip, project: p, W, H, t: sc.time, rect: d }))
       return plans.get(n)!
     }
@@ -1633,7 +1634,7 @@ export class FrameRenderer {
       if (!source || !base) return undefined
       return { tex: this.cutouts.get(source.clip.id)!.raw!.tex, opacity: source.tf.opacity, m4: source.m4, x0: -base.w / 2, y0: -base.h / 2, x1: base.w / 2, y1: base.h / 2 }
     }
-    const itemOf = (n: FrameNode, d: LayerDraw): SpaceItem => ({ clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: d.m4 ?? n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: planOf(n, d), bend: bendOf(n), ring: d.ring, subject: subjectItem(n), depth: d.depth, curve: d.curve })
+    const itemOf = (n: FrameNode, d: LayerDraw): SpaceItem => ({ clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: d.m4 ?? n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: planOf(n, d), bend: bendOf(n), ribbon: n.slot?.ribbon ? { data: n.slot.ribbon, frame: ribbonFrame(n.tf, p), ink: [d.box.x0, d.box.x1] } : undefined, ring: d.ring, subject: subjectItem(n), depth: d.depth, curve: d.curve })
     /** Где в кадре то, что нарисуют слои, в пикселях кадра, со смазом. За камерой — без границ */
     const extentOf = (nodes: FrameNode[]) => {
       const e = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
@@ -1647,8 +1648,9 @@ export class FrameRenderer {
         if (n.children) return n.children.forEach(add)
         const d = draws.get(n)
         if (!d?.tex || n.clip.kind === 'mask') return
-        for (const [x, y] of [[d.x0, d.y0], [d.x1, d.y0], [d.x1, d.y1], [d.x0, d.y1]]) {
-          const q = toScreen(pose, applyMat4(n.m4, x, y, 0), size)
+        const border = n.slot?.ribbon ? Array.from({ length: 49 }, (_, j) => [d.y0, d.y1].map(y => ribbonLocal(n.slot!.ribbon!, ribbonFrame(n.tf, p), d.x0 + j / 48 * (d.x1 - d.x0), y))).flat() : [[d.x0, d.y0, 0], [d.x1, d.y0, 0], [d.x1, d.y1, 0], [d.x0, d.y1, 0]]
+        for (const [x, y, z] of border) {
+          const q = toScreen(pose, applyMat4(n.m4, x, y, z), size)
           if (q.depth <= 0) {
             put(-Infinity, -Infinity)
             put(Infinity, Infinity)
@@ -2220,9 +2222,13 @@ function collectBoxes(tree: FrameNode[], draws: Map<FrameNode, LayerDraw | null>
       }
       // Линия с глубиной и текст на ней: рамка на плоскости к камере, точки правятся в плоскости самого слоя
       const m4 = d.boxM4 ?? d.m4 ?? n.m4
-      const corner = (x: number, y: number) => applyMat4(m4, x, y, 0)
+      const r = n.slot?.ribbon, rf = r ? ribbonFrame(n.tf, p) : null
+      const corner = (x: number, y: number) => applyMat4(m4, ...(r && rf ? ribbonLocal(r, rf, x, y) : [x, y, 0] as Vec3))
+      const rim = r ? [...Array.from({ length: 49 }, (_, j) => corner(b.x0 + j / 48 * (b.x1 - b.x0), b.y0)), ...Array.from({ length: 49 }, (_, j) => corner(b.x1 - j / 48 * (b.x1 - b.x0), b.y1))] : undefined
+      const outline = rim?.map(w => { const q = toScreen(pose, w, p); return [q.x, q.y] as [number, number] })
       const quad = [corner(b.x0, b.y0), corner(b.x1, b.y0), corner(b.x1, b.y1), corner(b.x0, b.y1)].map((w): [number, number] => { const q = toScreen(pose, w, p); return [q.x, q.y] })
-      out.push({ id: n.clip.id, x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, path: n.path, group: false, ...pivotOf(n), quad, m4, batch: batches.get(n) ?? -1, ...(d.hit ? { line: d.hit, lineFill: d.hitFill } : {}), ...(m4 !== n.m4 ? { layer: n.m4 } : {}) })
+      out.push({ id: n.clip.id, x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, path: n.path, group: false, ...pivotOf(n), quad, outline, m4, batch: batches.get(n) ?? -1, ...(d.hit ? { line: d.hit, lineFill: d.hitFill } : {}), ...(m4 !== n.m4 ? { layer: n.m4 } : {}) })
+      if (rim) world.push(...rim)
       world.push(corner(b.x0, b.y0), corner(b.x1, b.y0), corner(b.x1, b.y1), corner(b.x0, b.y1))
     }
     return world

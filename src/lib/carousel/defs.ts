@@ -2,10 +2,10 @@
 import type { PropDef } from '../props'
 import type { Carousel, CarouselForm, Clip } from '../types'
 
-export const PATH_FORMS: CarouselForm[] = ['line', 'arc', 'circle', 'ring', 'helix', 'wave']
+export const PATH_FORMS: CarouselForm[] = ['line', 'arc', 'circle', 'ring', 'helix', 'wave', 'inside', 'sCurve', 'twist', 'custom']
 export const isPathForm = (f: CarouselForm) => PATH_FORMS.includes(f)
 /** Замкнутые пути: «По кругу» у них всегда */
-export const CLOSED_FORMS: CarouselForm[] = ['circle', 'ring']
+export const CLOSED_FORMS: CarouselForm[] = ['circle', 'ring', 'twist']
 
 type CarDef = PropDef & { forms?: CarouselForm[]; motion?: Carousel['motion'] }
 const S = 'Карусель' as const
@@ -14,11 +14,16 @@ const ROUND: CarouselForm[] = ['arc', 'circle', 'ring', 'helix', 'sphere', 'tunn
 const DEFS: CarDef[] = [
   { path: 'car.cell', label: 'Размер карточки', section: S, type: 'vec3', dims: 2, letters: 'ШВ', min: 1, step: 1, digits: 0, def: [300, 400, 0] },
   { path: 'car.gap', label: 'Отступ', section: S, type: 'number', min: -2000, max: 4000, step: 1, digits: 1, def: 20, forms: [...PATH_FORMS, 'wall'] },
-  { path: 'car.dir', label: 'Направление', section: S, type: 'angle', step: 0.5, digits: 1, def: 0, forms: ['line', 'wave'] },
+  { path: 'car.dir', label: 'Направление', section: S, type: 'angle', step: 0.5, digits: 1, def: 0, forms: ['line', 'wave', 'sCurve'] },
   { path: 'car.radius', label: 'Радиус', section: S, type: 'number', min: 1, max: 40000, step: 1, digits: 0, def: 600, forms: ROUND },
   { path: 'car.rise', label: 'Высота витка', section: S, type: 'number', min: -20000, max: 20000, step: 1, digits: 0, def: 500, forms: ['helix'] },
-  { path: 'car.amp', label: 'Высота', section: S, type: 'number', min: -4000, max: 4000, step: 1, digits: 0, def: 120, forms: ['wave'] },
-  { path: 'car.waveLen', label: 'Длина волны', section: S, type: 'number', min: 20, max: 40000, step: 1, digits: 0, def: 1600, forms: ['wave'] },
+  { path: 'car.amp', label: 'Высота', section: S, type: 'number', min: -4000, max: 4000, step: 1, digits: 0, def: 120, forms: ['wave', 'sCurve'] },
+  { path: 'car.waveLen', label: 'Длина волны', section: S, type: 'number', min: 20, max: 40000, step: 1, digits: 0, def: 1600, forms: ['wave', 'sCurve'] },
+  { path: 'car.coverage', label: 'Охват', section: S, type: 'angle', min: 10, max: 175, step: 0.5, digits: 1, def: 140, forms: ['inside'] },
+  { path: 'car.twists', label: 'Оборотов скрутки', section: S, type: 'number', min: -8, max: 8, step: 0.05, digits: 2, def: 0.5, forms: ['twist'] },
+  { path: 'car.ribbonWidth', label: 'Ширина ленты', section: S, type: 'number', min: 1, max: 20000, step: 1, digits: 0, def: 400, forms: ['twist', 'helix'] },
+  { path: 'car.settle', label: 'Успокоение', section: S, type: 'number', min: 0.05, max: 4, step: 0.05, digits: 2, unit: 'с', def: 0.5, forms: ['line', 'wave'] },
+  { path: 'car.flex', label: 'Сила изгиба', section: S, type: 'number', min: 0, max: 2, step: 0.01, digits: 2, def: 0.6, forms: ['line', 'wave'] },
   { path: 'car.offset', label: 'Сдвиг', section: S, type: 'vec3', dims: 2, step: 1, digits: 1, def: [24, -18, 0], forms: ['stack'] },
   { path: 'car.fan', label: 'Веер', section: S, type: 'angle', min: -45, max: 45, step: 0.5, digits: 1, def: 3, forms: ['stack'] },
   { path: 'car.shrink', label: 'Уменьшение', section: S, type: 'percent', min: 0, max: 0.95, step: 0.005, digits: 1, def: 0.3, forms: ['stack'] },

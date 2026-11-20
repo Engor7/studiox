@@ -124,6 +124,7 @@ export function cloneTree(all: Clip[], root: Clip, opts: { start?: number; track
       track,
       parent: isRoot ? (opts.parent === undefined ? root.parent : opts.parent) : (ids.get(c.parent!) ?? null),
       link: c.link ? ids.get(c.link) ?? c.link : null,
+      ...(c.kind === 'group' && c.carousel ? { carousel: { ...c.carousel, lineId: c.carousel.lineId ? ids.get(c.carousel.lineId) ?? c.carousel.lineId : null } } : {}),
       ...(c.kind === 'text' ? { pathLine: c.pathLine ? ids.get(c.pathLine) ?? c.pathLine : null } : {}),
       color,
       name: isRoot && opts.name ? opts.name : c.name,

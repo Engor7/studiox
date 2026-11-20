@@ -537,7 +537,7 @@ export interface GroupLayout {
 }
 
 /** Форма карусели: пути (Прямая … Волна) и расклады (Стопка … Туннель). */
-export type CarouselForm = 'line' | 'arc' | 'circle' | 'ring' | 'helix' | 'wave' | 'stack' | 'wall' | 'sphere' | 'tunnel'
+export type CarouselForm = 'line' | 'arc' | 'circle' | 'ring' | 'helix' | 'wave' | 'stack' | 'wall' | 'sphere' | 'tunnel' | 'inside' | 'sCurve' | 'twist' | 'custom'
 /** Карусель — особая папка: карточки (строки содержимого сверху вниз) на пути. Числа — свойства `car.*`. */
 export interface Carousel {
   form: CarouselForm
@@ -553,6 +553,8 @@ export interface Carousel {
   motion: 'still' | 'drive' | 'steps'
   /** Масштаб папки, который поставило последнее «Вписать в кадр»: другой — значит, размер менял пользователь */
   fitScale: number | null
+  lineId?: string | null
+  flex?: boolean
 }
 
 export interface GroupClip extends ClipCommon {

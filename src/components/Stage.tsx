@@ -116,6 +116,14 @@ const CORNERS = ['-1,-1', '1,-1', '1,1', '-1,1']
 
 /** Попадание по плоскости слоя: глубина или null. */
 function spatialHit(b: ClipBox, pose: CamPose, size: { width: number; height: number }, x: number, y: number, marginPx: number) {
+  if (b.outline) {
+    let inside = false
+    for (let i = 0, j = b.outline.length - 1; i < b.outline.length; j = i++) {
+      const a = b.outline[i], c = b.outline[j]
+      if ((a[1] > y) !== (c[1] > y) && x < (c[0] - a[0]) * (y - a[1]) / (c[1] - a[1]) + a[0]) inside = !inside
+    }
+    return inside ? toScreen(pose, applyMat4(b.m4, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, 0), size).depth : null
+  }
   const inv = invMat4(b.m4)
   if (!inv) return null
   const ray = rayAt(pose, x, y, size)
@@ -867,7 +875,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   const frames = selection.flatMap((id) => {
     const b = boxes.find((x) => x.id === id)
     if (!b || lineDrawing) return []
-    return [{ id, quad: boxQuad(b).map(([x, y]) => [x * k, y * k] as [number, number]) }]
+    return [{ id, outline: b.outline?.map(([x, y]) => [x * k, y * k] as [number, number]), quad: boxQuad(b).map(([x, y]) => [x * k, y * k] as [number, number]) }]
   })
   const resizeClips = resizeCandidates(useEditor.getState().clips, selection, boxes, time)
   const resizeClip = selection.length === 1 ? selected : resizeClips.length === 1 ? resizeClips[0] : undefined
@@ -941,7 +949,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
               <polygon
                 key={f.id}
                 data-selection-frame={f.id}
-                points={f.quad.map((p) => p.join(',')).join(' ')}
+                points={(f.outline ?? f.quad).map((p) => p.join(',')).join(' ')}
                 fill="transparent"
                 stroke="var(--color-accent)"
                 strokeWidth={resizeClips.length > 1 ? 0.75 : 1.5}

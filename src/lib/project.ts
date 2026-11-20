@@ -197,6 +197,7 @@ export interface ClipBox {
   anchor: [number, number]
   /** Углы на экране, с учётом перспективы */
   quad: [number, number][]
+  outline?: [number, number][]
   /** Матрица в мир */
   m4: Mat4
   /** Номер сцены: подряд идущие в стопке слои пересекаются друг с другом, отдельные сцены — нет */

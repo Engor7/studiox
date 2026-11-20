@@ -9,6 +9,8 @@ import { applyMat4, worldMat4, type Mat4 } from '../transform'
 import { framePose, toScreen } from '../space'
 import { closingRadius, makePath, type CarPath } from './path'
 import { CLOSED_FORMS, isPathForm } from './defs'
+import { makeRibbon, type Ribbon } from './ribbon'
+import { customPath } from './custom'
 import { cardSize } from './size'
 import type { Carousel, Clip, GroupClip, Vec3 } from '../types'
 
@@ -31,6 +33,7 @@ export interface CardPlace {
   scale: number
   opacity: number
   bend: [number, number]
+  ribbon?: Ribbon
   edge?: LayoutEdge
   /** Центр и оси карточки в единицах карусели, уже с наклоном и поворотом вида */
   p: Vec3
@@ -114,8 +117,9 @@ function compute(clips: Clip[], group: GroupClip, car: Carousel, t: number, fps:
     // Собственный масштаб карточки без ключей входит в её размер: иначе вписанная карточка уменьшилась бы дважды
     const own = Array.isArray(clip.props.scale?.v) ? (clip.props.scale.v as number[]).map(v => Math.abs(v) || 1) : [1, 1]
     const raw = cardSize(clip, t, fps, size)
+    const ribbonHeight = car.seat === 'ribbon' && ['twist', 'helix'].includes(car.form) ? num('car.ribbonWidth', ch) : ch
     const natural = raw ? [raw[0] * own[0], raw[1] * own[1]] : [cw, ch]
-    const k = car.fit === 'height' ? ch / natural[1] : Math.min(cw / natural[0], ch / natural[1])
+    const k = car.seat === 'ribbon' ? ribbonHeight / natural[1] : car.fit === 'height' ? ch / natural[1] : Math.min(cw / natural[0], ch / natural[1])
     return { row: r.id, clip, index, w: natural[0] * k, h: natural[1] * k, fit: k }
   })
   const anchor = vecAt(group, 'anchor', t, fps)
@@ -127,10 +131,12 @@ function compute(clips: Clip[], group: GroupClip, car: Carousel, t: number, fps:
   let path: CarPath | null = null, pitch = Math.max(1, cw + gap), wrap = 0
 
   if (isPathForm(car.form)) {
-    const ribbon = car.seat === 'ribbon' && (car.form === 'ring' || car.form === 'helix')
+    const ribbon = car.seat === 'ribbon'
     let radius = num('car.radius', 600)
-    if (car.form === 'ring' && car.close && n) radius = closingRadius(cards.map(c => c.w), gap, car.seat === 'path')
-    path = makePath(car.form, { dir: num('car.dir'), radius, rise: num('car.rise', 500), amp: num('car.amp', 120), waveLen: num('car.waveLen', 1600) })!
+    if ((car.form === 'ring' && car.close || car.form === 'twist') && n) radius = closingRadius(cards.map(c => c.w), gap, car.seat === 'path')
+    const span = cards.reduce((a, c) => a + c.w + gap, 0)
+    const flex = car.flex && ['line', 'wave'].includes(car.form) ? flexAt(group, t, fps) * num('car.flex', 0.6) * ch : 0
+    path = (car.form === 'custom' ? customPath(clips, group, t, fps, size) : null) ?? makePath(car.form === 'line' && flex ? 'wave' : car.form, { span, coverage: num('car.coverage', 140), twists: num('car.twists', 0.5), dir: num('car.dir'), radius, rise: num('car.rise', 500), amp: (car.form === 'line' ? 0 : num('car.amp', 120)) + flex, waveLen: num('car.waveLen', 1600) }) ?? makePath('line', { dir: 0, radius: 1, rise: 0, amp: 0, waveLen: 1 })!
     const T0 = path.at(0).T
     const half = (c: { w: number; h: number }) => ribbon ? c.w / 2
       : car.seat === 'face' ? (car.form === 'line' || car.form === 'wave' ? (c.w * Math.abs(T0[0]) + c.h * Math.abs(T0[1])) / 2 : c.w / 2)
@@ -183,8 +189,9 @@ function compute(clips: Clip[], group: GroupClip, car: Carousel, t: number, fps:
       const p: Vec3 = [pt.p[0], pt.p[1], pt.p[2] - near * weight[i]]
       let opacity = 1
       if (shown > 0) opacity *= 1 - smooth(Math.abs(d) - (shown / 2 - 0.5))
-      const bend: [number, number] = ribbon ? [c.w * grow[i] / radius, 0] : [0, 0]
-      places.push(finish(c, s[i], halves[i] * grow[i], d, c.fit * grow[i], opacity, bend, p, axes))
+      const place = finish(c, s[i], halves[i] * grow[i], d, c.fit * grow[i], opacity, [0, 0], p, axes)
+      if (ribbon) place.ribbon = makeRibbon(path, s[i], c.w * grow[i], place.scale, Math.abs(gap) < 1e-7)
+      places.push(place)
     }
   } else {
     const step = place2(car.form, cards, { cw, ch, gap, n, pos, loop: car.loop, offset: vecAt(group, 'car.offset', t, fps), num })
@@ -295,4 +302,10 @@ function legacyEdge(group: GroupClip, t: number, fps: number, visible: number) {
   const v = (name: string, def: number) => numAt(group, `lay.${name}`, t, fps, def)
   const P = { edgeZone: v('edgeZone', 0.5), edgeBlur: v('edgeBlur', 0), edgeSmear: v('edgeSmear', 0), edgeFringe: v('edgeFringe', 0), edgeFlare: v('edgeFlare', 0), edgeAngle: v('edgeAngle', 0), visible }
   return (d: number, n: number) => edgePose(P, d, n)
+}
+
+/** Средняя скорость по окну успокоения: интеграл производной позиции, без состояния и зависимости от порядка кадров. */
+export function flexAt(group: GroupClip, t: number, fps: number) {
+  const settle = Math.max(0.05, numAt(group, 'car.settle', t, fps, 0.5))
+  return Math.tanh((positionAt(group, t, fps) - positionAt(group, t - settle, fps)) / settle * 0.5)
 }

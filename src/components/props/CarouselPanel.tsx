@@ -4,7 +4,7 @@ import { useEditor } from '../../store/editor'
 import { carouselToFolder, fitToFrame, patchCarousel, radiusHint, setCarouselForm, setRadiusHint } from '../../lib/carousel/actions'
 import { formDefs, isPathForm, CLOSED_FORMS } from '../../lib/carousel/defs'
 import type { CarouselForm, GroupClip } from '../../lib/types'
-import { Button, Disclosure, FieldRow, Segmented, Toggle, cx } from '../ui/controls'
+import { Button, Disclosure, FieldRow, Segmented, Select, Toggle, cx } from '../ui/controls'
 import { NumberField } from '../ui/NumberField'
 import { PropLine } from './PropControls'
 
@@ -13,6 +13,10 @@ const card = (x: number, y: number, w = 5, h = 7, r = 0) => <rect x={x - w / 2} 
 
 /** Значки: сама форма и карточки на ней. */
 const ICONS: Record<CarouselForm, ReactNode> = {
+  inside: <path d="M3 4 Q12 11 21 4 M3 20 Q12 13 21 20 M3 4V20 M21 4V20" {...S} />,
+  sCurve: <path d="M3 18 C20 22 4 2 21 6 M3 12 C20 16 4 -4 21 0" {...S} />,
+  twist: <path d="M2 5 C12 5 12 19 22 19 M2 19 C12 19 12 5 22 5 M2 5V19 M22 5V19" {...S} />,
+  custom: <path d="M3 18 C3 0 21 24 21 6" {...S} />,
   line: <>{card(5, 12)}{card(12, 12)}{card(19, 12)}</>,
   arc: <><path d="M3 17 Q12 3 21 17" {...S} strokeOpacity={0.35} />{card(5.5, 13.5, 4.5, 6, -38)}{card(12, 9, 4.5, 6)}{card(18.5, 13.5, 4.5, 6, 38)}</>,
   circle: <><circle cx={12} cy={12} r={7.5} {...S} strokeOpacity={0.35} />{card(12, 4.5, 4.5, 4)}{card(19.5, 12, 4, 4.5)}{card(12, 19.5, 4.5, 4)}{card(4.5, 12, 4, 4.5)}</>,
@@ -27,15 +31,16 @@ const ICONS: Record<CarouselForm, ReactNode> = {
 
 export const FORMS: { form: CarouselForm; label: string; title?: string }[] = [
   { form: 'line', label: 'Прямая' }, { form: 'arc', label: 'Дуга' }, { form: 'circle', label: 'Круг' }, { form: 'wave', label: 'Волна' }, { form: 'ring', label: 'Кольцо', title: 'Кольцо 3D' },
+  { form: 'inside', label: 'Изнутри' }, { form: 'sCurve', label: 'S-изгиб' }, { form: 'twist', label: 'Скрутка' }, { form: 'custom', label: 'Своя линия' },
   { form: 'helix', label: 'Спираль', title: 'Спираль 3D' }, { form: 'stack', label: 'Стопка' }, { form: 'wall', label: 'Стена' }, { form: 'sphere', label: 'Сфера' }, { form: 'tunnel', label: 'Туннель' },
 ]
 
-const FORM_PARAMS = ['car.dir', 'car.radius', 'car.rise', 'car.amp', 'car.waveLen', 'car.offset', 'car.fan', 'car.shrink', 'car.cols', 'car.curve', 'car.perRing', 'car.depth']
+const FORM_PARAMS = ['car.dir', 'car.radius', 'car.rise', 'car.amp', 'car.waveLen', 'car.offset', 'car.fan', 'car.shrink', 'car.cols', 'car.curve', 'car.perRing', 'car.depth', 'car.coverage', 'car.twists', 'car.ribbonWidth']
 
 export function CarouselPanel({ clip, locked }: { clip: GroupClip; locked: boolean }) {
   const car = clip.carousel!
   // Подсказки зависят от размеров карточек: пересчёт при любом изменении слоёв и кадра
-  useEditor(s => s.clips)
+  const clips = useEditor(s => s.clips)
   useEditor(s => s.time)
   const defs = formDefs(car), paths = new Set(defs.map(d => d.path))
   const path = isPathForm(car.form), closed = CLOSED_FORMS.includes(car.form)
@@ -61,12 +66,13 @@ export function CarouselPanel({ clip, locked }: { clip: GroupClip; locked: boole
       {car.form !== 'stack' && <FieldRow label="Посадка">
         <span data-carousel-seat=""><Segmented size="sm" value={car.seat} onChange={seat => patchCarousel(clip.id, { seat })}
           options={[{ value: 'face', label: 'Лицом', title: 'Лицом к зрителю: карточка не поворачивается' }, { value: 'path', label: 'По пути', title: 'Жёсткая карточка по касательной к пути' },
-            ...(car.seat === 'ribbon' ? [{ value: 'ribbon' as const, label: 'Лентой' }] : [])]} /></span>
+            ...(path ? [{ value: 'ribbon' as const, label: 'Лентой' }] : [])]} /></span>
       </FieldRow>}
     </fieldset>
 
     <fieldset disabled={locked} className="space-y-0.5 border-t border-line pt-2">
-      {car.form === 'ring' && <Toggle row label="Сомкнуть" checked={car.close} onChange={close => patchCarousel(clip.id, { close })} />}
+      {car.form === 'custom' && <FieldRow label="Линия"><span data-carousel-line=""><Select value={car.lineId ?? ''} onChange={e => patchCarousel(clip.id, { lineId: e.target.value || null })}><option value="">Выбрать линию</option>{clips.filter(c => c.kind === 'line' && c.parent !== clip.id).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></span></FieldRow>}
+      {car.form === 'ring' && <span data-carousel-close=""><Toggle row label="Сомкнуть" checked={car.close} onChange={close => patchCarousel(clip.id, { close })} /></span>}
       {defs.filter(d => FORM_PARAMS.includes(d.path) && !(d.path === 'car.radius' && car.form === 'ring' && car.close)).map(d =>
         <PropLine key={d.path} clipId={clip.id} path={d.path} variant="inspector" />)}
       {hint && <FieldRow label={hint}>
@@ -76,6 +82,10 @@ export function CarouselPanel({ clip, locked }: { clip: GroupClip; locked: boole
       {!closed && car.form !== 'stack' && car.form !== 'sphere' && <span data-carousel-loop="" className="block">
         <Toggle row label="По кругу" checked={car.loop} onChange={loop => patchCarousel(clip.id, { loop })} />
       </span>}
+      {car.seat === 'ribbon' && ['line', 'wave'].includes(car.form) && <div data-carousel-flex="">
+        <Toggle row label="Гнётся на ходу" checked={car.flex === true} onChange={flex => patchCarousel(clip.id, { flex })} />
+        {car.flex && <><PropLine clipId={clip.id} path="car.settle" variant="inspector" /><PropLine clipId={clip.id} path="car.flex" variant="inspector" /></>}
+      </div>}
       <PropLine clipId={clip.id} path="car.pos" variant="inspector" />
       {defs.filter(d => d.path === 'car.speed' || d.path === 'car.hold' || d.path === 'car.bounce').map(d => <PropLine key={d.path} clipId={clip.id} path={d.path} variant="inspector" />)}
     </fieldset>

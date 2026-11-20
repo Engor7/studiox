@@ -12,6 +12,7 @@ import { effectiveLocked } from '../tree'
 import { allCarDefs, carDefault, CLOSED_FORMS } from './defs'
 import { closingRadius } from './path'
 import { carouselPlaces, carouselRows } from './place'
+import { ribbonFrame, ribbonLocal } from './ribbon'
 import { cardSize } from './size'
 import type { Carousel, CarouselForm, Clip, GroupClip, Prop, Vec3 } from '../types'
 
@@ -24,10 +25,10 @@ const groupOf = (id: string) => {
 }
 
 export const FORM_SEAT: Record<CarouselForm, Carousel['seat']> = {
-  line: 'face', arc: 'path', circle: 'path', ring: 'path', helix: 'path', wave: 'path', stack: 'face', wall: 'path', sphere: 'path', tunnel: 'path',
+  line: 'face', arc: 'path', circle: 'path', ring: 'path', helix: 'path', wave: 'path', stack: 'face', wall: 'path', sphere: 'path', tunnel: 'path', inside: 'ribbon', sCurve: 'ribbon', twist: 'ribbon', custom: 'ribbon',
 }
 /** Взгляд чуть сверху у объёмных форм: иначе кольцо и спираль — плоская полоса */
-const FORM_TILT: Partial<Record<CarouselForm, number>> = { ring: 14, helix: 16, sphere: 8 }
+const FORM_TILT: Partial<Record<CarouselForm, number>> = { ring: 14, helix: 16, sphere: 8, twist: 48 }
 
 /** Выделенное — в новую карусель. */
 export function carouselFromSelection(form: CarouselForm = 'line'): string | null {
@@ -72,7 +73,7 @@ export function setCarouselForm(groupId: string, form: CarouselForm, extra: Reco
   if (!group?.carousel) return
   const auto = autoFits(group)
   batchHistory(() => {
-    st().updateClip(groupId, { carousel: { ...group.carousel!, form, seat: FORM_SEAT[form] } })
+    st().updateClip(groupId, { carousel: { ...group.carousel!, form, seat: group.carousel!.seat === 'ribbon' && !['stack', 'wall', 'sphere', 'tunnel'].includes(form) ? 'ribbon' : FORM_SEAT[form] } })
     const g = st().clips.find(c => c.id === groupId) as GroupClip
     const values = { ...formValues(g, form), 'car.tilt': FORM_TILT[form] ?? 0, ...extra }
     for (const [path, v] of Object.entries(values)) if (!keyed(g, path)) writeProp(groupId, path, v)
@@ -91,7 +92,10 @@ function formValues(group: GroupClip, form: CarouselForm): Record<string, number
   switch (form) {
     case 'arc': return { 'car.radius': Math.max(cw, total / (2 * Math.PI / 3)) }
     case 'circle': case 'ring': return { 'car.radius': closingRadius(ws.length ? ws : [cw], gap) }
-    case 'helix': return { 'car.radius': 6 * (avg + gap) / (2 * Math.PI), 'car.rise': Math.round(ch * 1.6) }
+    case 'helix': return { 'car.radius': 6 * (avg + gap) / (2 * Math.PI), 'car.rise': Math.round(ch * 1.6), 'car.ribbonWidth': ch }
+    case 'inside': return { 'car.coverage': 140 }
+    case 'twist': return { 'car.twists': 0.5, 'car.ribbonWidth': ch }
+    case 'sCurve': return { 'car.amp': ch * 1.2, 'car.waveLen': total * 1.2 }
     case 'wave': return { 'car.amp': Math.round(ch * 0.3), 'car.waveLen': Math.round((avg + gap) * 4) }
     case 'stack': return { 'car.offset': [Math.round(cw * 0.08), -Math.round(ch * 0.05), 0], 'car.fan': 3, 'car.shrink': 0.3 }
     case 'wall': return { 'car.cols': Math.max(1, Math.ceil(Math.sqrt(n))), 'car.curve': 40 }
@@ -135,6 +139,14 @@ function cardCorners(group: GroupClip): Vec3[] {
     if (c.opacity <= 0.001) continue
     const size = cardSize(c.clip, t, f, s.project) ?? [c.w / c.scale, c.h / c.scale]
     const m = mulMat4(inv, worldMat4(s.clips, c.clip, t, f, s.project))
+    if (c.ribbon) {
+      const tf = evalTransform(c.clip, t, f, s.project, parentMat4(s.clips, c.clip, t, f, s.project), s.clips), frame = ribbonFrame(tf, s.project)
+      for (let j = 0; j <= 48; j++) for (const y of [-size[1] / 2, size[1] / 2]) {
+        const q = ribbonLocal(c.ribbon, frame, (j / 48 - 0.5) * size[0], y)
+        out.push(applyMat4(m, ...q))
+      }
+      continue
+    }
     for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) out.push(applyMat4(m, x * size[0] / 2, y * size[1] / 2, 0))
   }
   return out

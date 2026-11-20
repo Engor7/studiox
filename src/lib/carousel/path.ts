@@ -13,7 +13,7 @@ export interface CarPath {
   half(w: number): number
 }
 
-export interface PathParams { dir: number; radius: number; rise: number; amp: number; waveLen: number }
+export interface PathParams { dir: number; radius: number; rise: number; amp: number; waveLen: number; twists?: number; span?: number; coverage?: number }
 
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 const point = (p: Vec3, T: Vec3, B: Vec3): PathPoint => ({ p, T, B, N: cross(T, B) })
@@ -100,6 +100,26 @@ function wave(dir: number, amp: number, waveLen: number): CarPath {
   }
 }
 
+/** Внутренняя стенка вытянутого цилиндра: центр далеко, края приближаются к зрителю.
+ * Таблица длины сохраняет масштаб картинки даже на глубокой эллиптической дуге. */
+function inside(span: number, coverage: number): CarPath {
+  const angle = Math.max(0.05, coverage * Math.PI / 360), n = 1024, aspect = 4
+  const acc = new Float64Array(n + 1), speed = (a: number) => Math.hypot(Math.cos(a), aspect * Math.sin(a))
+  for (let i = 0; i < n; i++) {
+    const a = angle * i / n, b = angle * (i + 1) / n
+    acc[i + 1] = acc[i] + (b - a) / 6 * (speed(a) + 4 * speed((a + b) / 2) + speed(b))
+  }
+  const radius = span / Math.max(1e-6, 2 * acc[n])
+  return { length: Infinity, closed: false, half: w => w / 2, at: s => {
+    const d = Math.min(acc[n], Math.abs(s) / radius)
+    let lo = 0, hi = n
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (acc[m] < d) lo = m; else hi = m }
+    const a = Math.sign(s) * angle / n * (lo + (d - acc[lo]) / Math.max(1e-12, acc[hi] - acc[lo]))
+    const v = speed(a), T: Vec3 = [Math.cos(a) / v, 0, -aspect * Math.sin(a) / v], extra = s - Math.sign(s) * d * radius
+    return point([radius * Math.sin(a) + T[0] * extra, 0, radius * aspect * (Math.cos(a) - 1) + T[2] * extra], T, [0, 1, 0])
+  } }
+}
+
 export function makePath(form: CarouselForm, P: PathParams): CarPath | null {
   const R = Math.max(1, P.radius)
   switch (form) {
@@ -108,6 +128,15 @@ export function makePath(form: CarouselForm, P: PathParams): CarPath | null {
     case 'circle': return round(R, true)
     case 'ring': return ring(R)
     case 'helix': return helix(R, P.rise)
+    case 'inside': return inside(P.span ?? 4000, P.coverage ?? 140)
+    case 'sCurve': return wave(P.dir, P.amp, P.waveLen)
+    case 'twist': {
+      const l = ring(R), span = 2 * Math.PI * R
+      return { ...l, at: s => {
+        const p = l.at(s), a = s / span * 2 * Math.PI * (P.twists ?? 0.5)
+        return point(p.p, p.T, p.B.map((v, k) => v * Math.cos(a) + p.N[k] * Math.sin(a)) as Vec3)
+      } }
+    }
     case 'wave': return wave(P.dir, P.amp, P.waveLen)
     default: return null
   }

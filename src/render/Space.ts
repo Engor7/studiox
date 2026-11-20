@@ -7,6 +7,7 @@ import { cameraWorldMatrix, projMatrix, toScreen, v3, viewMatrix, type CamPose }
 import { applyMat4, mulMat4, parentMat4, type Mat4 } from '../lib/transform'
 import type { Clip, LightClip, Project, Vec3 } from '../lib/types'
 import { BLUR_FS, BLUR_VS, MAX_KEYS, MAX_SAMPLES, type BlurPlan } from './motionBlur'
+import { ribbonLocal, type Ribbon } from '../lib/carousel/ribbon'
 import { ringPoint, type TextRing } from './textRing'
 
 export interface SpaceItem {
@@ -20,6 +21,7 @@ export interface SpaceItem {
   opacity: number
   opaque: boolean
   bend?: [number, number]
+  ribbon?: { data: Ribbon; frame: Mat4; ink: [number, number] }
   ring?: TextRing
   /** Вырезанный объект рядом с кольцом, 3D-линией или текстом на ней: закрывает то, что за его плоскостью по глубине */
   subject?: { tex: THREE.Texture; opacity: number; m4: Mat4; x0: number; y0: number; x1: number; y1: number }
@@ -147,6 +149,14 @@ interface PlaneUniforms {
   uBake: { value: boolean }
   uBend: { value: THREE.Vector2 }
   uSize: { value: THREE.Vector2 }
+  uRibbon: { value: boolean }
+  uJoined: { value: boolean }
+  uSeamRange: { value: THREE.Vector2 }
+  uPath: { value: THREE.Vector3[] }
+  uBin: { value: THREE.Vector3[] }
+  uRibbonWidth: { value: number }
+  uRibbonFrame: { value: THREE.Matrix4 }
+  uRibbonInv: { value: THREE.Matrix4 }
   uRing: { value: boolean }
   uRingShape: { value: THREE.Vector3 }
   uOrigin: { value: THREE.Vector2 }
@@ -164,6 +174,22 @@ interface PlaneUniforms {
   uDepthTab: { value: THREE.Texture | null }
   uDepthRect: { value: THREE.Vector4 }
 }
+
+const RIBBON_POSITION = /* glsl */ `
+uniform bool uRibbon;
+uniform vec3 uPath[49], uBin[49];
+uniform float uRibbonWidth;
+uniform mat4 uRibbonFrame, uRibbonInv;
+vec3 ribbonPosition(vec3 p) {
+  vec3 along = (uRibbonFrame * vec4(p, 1.0)).xyz;
+  float q = (along.x / uRibbonWidth + 0.5) * 48.0;
+  int i = int(clamp(floor(q), 0.0, 47.0));
+  float f = q - float(i);
+  vec3 b = mix(uBin[i], uBin[i+1], f);
+  vec3 n = normalize(cross(uPath[i+1] - uPath[i], b));
+  vec3 v = mix(uPath[i], uPath[i+1], f) + b * along.y + n * along.z;
+  return (uRibbonInv * vec4(v, 1.0)).xyz;
+}`
 
 const RING_POSITION = /* glsl */ `
 vec3 ringPosition( vec2 uv ) {
@@ -194,7 +220,7 @@ function planeMaterial(u: PlaneUniforms, solid: boolean, bent = false) {
         .replace('#include <begin_vertex>', 'vec3 transformed = vec3( mix( -uExpand, vec2( 1.0 ) + uExpand, position.xy ), 0.0 ); vRingDepth = 0.0; vCurveAlpha = 1.0; vQuadUv = transformed.xy;')
         .replace('#include <project_vertex>', '#include <project_vertex>\n gl_Position.z -= uBias * gl_Position.w;\n if ( uBake ) gl_Position = vec4( position.xy * 2.0 - 1.0, 0.0, 1.0 );')
     if (bent) {
-      sh.vertexShader = /* glsl */ `uniform vec2 uBend, uSize, uOrigin; uniform bool uRing, uCurve; uniform vec3 uRingShape; attribute vec3 aCurve; attribute float aCurveAlpha;\n${RING_POSITION}\n` + sh.vertexShader
+      sh.vertexShader = /* glsl */ `uniform vec2 uBend, uSize, uOrigin; uniform bool uRing, uCurve; uniform vec3 uRingShape; attribute vec3 aCurve; attribute float aCurveAlpha;\n${RING_POSITION}\n${RIBBON_POSITION}\n` + sh.vertexShader
         .replace('vQuadUv = transformed.xy;', /* glsl */ `
           vQuadUv = transformed.xy;
           vec2 c = ( transformed.xy - 0.5 ) * uSize;
@@ -216,6 +242,7 @@ function planeMaterial(u: PlaneUniforms, solid: boolean, bent = false) {
             vec3 center = vec3( ( vec2( 0.0, coord.y * ct ) - uOrigin ) / uSize + 0.5, coord.y * st );
             vRingDepth = -( modelViewMatrix * vec4( transformed - center, 0.0 ) ).z;
           }
+          if (uRibbon) transformed = ribbonPosition(transformed);
           // Буква на 3D-линии: клетка растра стоит на своём месте кривой целиком, без растяжения
           if ( uCurve ) {
             vQuadUv = position.xy;
@@ -233,6 +260,12 @@ function planeMaterial(u: PlaneUniforms, solid: boolean, bent = false) {
             float a = ( ( position.x - 0.5 ) * uSize.x + uOrigin.x ) / uRingShape.x + uRingShape.z;
             objectNormal = vec3( sin( a ) * uSize.x, cos( a ) * sin( uRingShape.y ) * uSize.y, -cos( a ) * cos( uRingShape.y ) );
           }
+          if (uRibbon) {
+            vec3 p = vec3(position.xy, 0.0);
+            vec3 dx = ribbonPosition(p + vec3(0.0001, 0.0, 0.0)) - ribbonPosition(p - vec3(0.0001, 0.0, 0.0));
+            vec3 dy = ribbonPosition(p + vec3(0.0, 0.0001, 0.0)) - ribbonPosition(p - vec3(0.0, 0.0001, 0.0));
+            objectNormal = normalize(cross(dy, dx));
+          }
           if ( uCurve ) objectNormal = vec3( normal.xy * uSize, normal.z );
         `)
     }
@@ -242,7 +275,8 @@ function planeMaterial(u: PlaneUniforms, solid: boolean, bent = false) {
       varying vec2 vQuadUv;
       uniform sampler2D uTex;
       uniform float uOpacity;
-      uniform bool uOpaque, uLit, uSolid, uHide, uBake;
+      uniform bool uOpaque, uLit, uSolid, uHide, uBake, uJoined;
+      uniform vec2 uSeamRange;
       varying float vRingDepth;
       uniform float uRingBack;
       uniform bool uOcclude;
@@ -265,9 +299,12 @@ function planeMaterial(u: PlaneUniforms, solid: boolean, bent = false) {
           /* glsl */ `
           vec2 w = max( fwidth( vQuadUv ), vec2( 1e-6 ) );
           vec2 cov = clamp( ( 0.5 - abs( vQuadUv - 0.5 ) ) / w + 0.5, 0.0, 1.0 );
-          float edge = cov.x * cov.y;
+          float edge = (uJoined ? 1.0 : cov.x) * cov.y;
           if ( edge <= 0.0 ) discard;
-          vec4 tx = texture2D( uTex, vQuadUv );
+          // В растре фигуры есть прозрачный запас: на сомкнутом стыке продолжаем цвет изнутри края.
+          vec2 texUv = vQuadUv;
+          if (uJoined) texUv.x = clamp(texUv.x, uSeamRange.x, uSeamRange.y);
+          vec4 tx = texture2D( uTex, texUv );
           if ( uOpaque ) tx.a = 1.0;
           tx *= uOpacity * edge * vCurveAlpha;
           if ( vRingDepth > 0.0 ) tx *= uRingBack;
@@ -394,6 +431,14 @@ export class SpaceRenderer {
       uBake: { value: false },
       uBend: { value: new THREE.Vector2() },
       uSize: { value: new THREE.Vector2() },
+      uRibbon: { value: false },
+      uJoined: { value: false },
+      uSeamRange: { value: new THREE.Vector2(0, 1) },
+      uPath: { value: Array.from({ length: 49 }, () => new THREE.Vector3()) },
+      uBin: { value: Array.from({ length: 49 }, () => new THREE.Vector3(0, 1, 0)) },
+      uRibbonWidth: { value: 1 },
+      uRibbonFrame: { value: new THREE.Matrix4() },
+      uRibbonInv: { value: new THREE.Matrix4() },
       uRing: { value: false },
       uRingShape: { value: new THREE.Vector3() },
       uOrigin: { value: new THREE.Vector2() },
@@ -442,8 +487,8 @@ export class SpaceRenderer {
     for (const m of [new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: 0.5, side: THREE.DoubleSide }), new THREE.MeshDistanceMaterial({ alphaTest: 0.5, side: THREE.DoubleSide })]) {
       m.onBeforeCompile = sh => {
         Object.assign(sh.uniforms, p.u)
-        sh.vertexShader = `uniform vec2 uSize, uOrigin; uniform vec3 uRingShape; uniform bool uCurve; attribute vec3 aCurve;\n${RING_POSITION}\n` + sh.vertexShader
-        sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = uCurve ? aCurve : ringPosition( position.xy );')
+        sh.vertexShader = `uniform vec2 uSize, uOrigin; uniform vec3 uRingShape; uniform bool uCurve; attribute vec3 aCurve;\n${RING_POSITION}\n${RIBBON_POSITION}\n` + sh.vertexShader
+        sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = uRibbon ? ribbonPosition(vec3(position.xy, 0.0)) : uCurve ? aCurve : ringPosition( position.xy );')
       }
       m.customProgramCacheKey = () => 'studiox-bent-shadow'
       if (m instanceof THREE.MeshDepthMaterial) p.solidBent.customDepthMaterial = m
@@ -829,7 +874,7 @@ export class SpaceRenderer {
     items.forEach((it, i) => {
       used.add(it.clip.id)
       const pl = this.plane(it.clip.id)
-      const bent = !!it.ring || !!it.curve || !!it.bend && !!(it.bend[0] || it.bend[1])
+      const bent = !!it.ribbon || !!it.ring || !!it.curve || !!it.bend && !!(it.bend[0] || it.bend[1])
       if (bent) this.bendMeshes(pl)
       if (pl.solidBent) pl.solidBent.geometry = pl.softBent!.geometry = it.curve ? this.curveGeo(pl, it.curve) : it.ring ? this.geoRing : this.geoFine
       const u = pl.u
@@ -844,6 +889,18 @@ export class SpaceRenderer {
       const sy = it.y1 - it.y0
       u.uSize.value.set(sx, sy)
       u.uBend.value.set(it.bend?.[0] ?? 0, it.bend?.[1] ?? 0)
+      u.uRibbon.value = !!it.ribbon
+      u.uJoined.value = !!it.ribbon?.data.joined
+      if (it.ribbon) {
+        const d = it.ribbon.data
+        for (let j = 0; j <= 48; j++) { u.uPath.value[j].fromArray(d.points[j]); u.uBin.value[j].fromArray(d.bins[j]) }
+        u.uRibbonWidth.value = d.width
+        const image = it.tex.image as { width?: number } | undefined
+        const inset = 2 / Math.max(16, image?.width ?? sx)
+        u.uSeamRange.value.set((it.ribbon.ink[0] - it.x0) / sx + inset, (it.ribbon.ink[1] - it.x0) / sx - inset)
+        u.uRibbonFrame.value.fromArray(mulMat4(it.ribbon.frame, [sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, 1, 0, it.x0, it.y0, 0, 1]))
+        u.uRibbonInv.value.copy(u.uRibbonFrame.value).invert()
+      }
       u.uRing.value = !!it.ring
       u.uRingShape.value.set(it.ring?.radius ?? 1, it.ring?.tilt ?? 0, it.ring?.rotation ?? 0)
       u.uRingBack.value = it.ring?.back ?? 1
@@ -871,6 +928,11 @@ export class SpaceRenderer {
         for (let j = 0; j <= 64; j++) for (const y of [it.y0, it.y1]) {
           const q = applyMat4(it.m4, ...ringPoint(it.ring, j / 64 * Math.PI * 2 * it.ring.radius, y))
           corners.push(q); cs.push(q)
+        }
+      } else if (it.ribbon) {
+        for (let j = 0; j <= 48; j++) for (const y of [it.y0, it.y1]) {
+          const q = ribbonLocal(it.ribbon.data, it.ribbon.frame, it.x0 + j / 48 * sx, y)
+          corners.push(applyMat4(it.m4, ...q)); cs.push(applyMat4(it.m4, ...q))
         }
       } else if (bent) {
         // Границы по вершинам сетки: отрицательный изгиб и поворот кольца могут выйти за плоскую рамку
@@ -932,9 +994,9 @@ export class SpaceRenderer {
         corners.push(...it.blur.world)
       } else if (pl.blur) pl.blur.visible = false
       const casts = it.clip.material.castsShadow && it.opacity > 0.02
-      pl.solid.castShadow = casts && !it.ring && !it.curve
+      pl.solid.castShadow = casts && !it.ribbon && !it.ring && !it.curve
       if (pl.solidBent) {
-        pl.solidBent.castShadow = casts && (!!it.ring || !!it.curve)
+        pl.solidBent.castShadow = casts && (!!it.ribbon || !!it.ring || !!it.curve)
         for (const m of [pl.solidBent.customDepthMaterial, pl.solidBent.customDistanceMaterial]) if (m) (m as THREE.MeshDepthMaterial).map = it.tex
       }
       pl.soft.castShadow = false

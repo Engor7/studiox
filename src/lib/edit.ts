@@ -253,6 +253,7 @@ export function duplicateClips(ids = st().selection): string[] {
   const clips = st().clips.map((c) => {
     if (!added.has(c.id)) return c
     const next = c.link && copies.has(c.link) ? { ...c, link: copies.get(c.link)! } : c
+    if (next.kind === 'group' && next.carousel?.lineId && copies.has(next.carousel.lineId)) return { ...next, carousel: { ...next.carousel, lineId: copies.get(next.carousel.lineId)! } }
     return next.kind === 'text' && next.pathLine && copies.has(next.pathLine) ? { ...next, pathLine: copies.get(next.pathLine)! } : next
   })
   useEditor.setState({ clips: remapAdjustScopes(remapMattes(sanitizeLinks(clips), copies), copies), selection: selected, keySelection: new Set() })
