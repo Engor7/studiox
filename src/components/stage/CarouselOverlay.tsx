@@ -18,7 +18,8 @@ const CURSOR: Record<CarouselHandleKind, string> = { size: 'nwse-resize', radius
 export function CarouselOverlay({ view, k, toProject, hidden }: { view: OverlayView; k: number; toProject: (e: { clientX: number; clientY: number }) => { x: number; y: number }; hidden: boolean }) {
   const clips = useEditor(s => s.clips), selection = useEditor(s => s.selection), time = useEditor(s => s.time), fps = useEditor(s => s.project.fps)
   const drag = useRef<ReturnType<typeof beginCarouselHandle>>(null)
-  const [active, setActive] = useState<CarouselHandleKind | null>(null)
+  // Подпись — только у ручки, которую тянут: у четырёх уголков размера вид один, а подпись одна
+  const [active, setActive] = useState<string | null>(null)
   const [hover, setHover] = useState<string | null>(null)
   const end = () => { drag.current?.end(); drag.current = null; setActive(null) }
   const group = selection.length === 1 ? clips.find(c => c.id === selection[0]) : null
@@ -31,7 +32,7 @@ export function CarouselOverlay({ view, k, toProject, hidden }: { view: OverlayV
     if (e.button !== 0) return
     e.preventDefault(); e.stopPropagation()
     drag.current = beginCarouselHandle(group.id, h, toProject(e), view.pose)
-    if (drag.current) { e.currentTarget.setPointerCapture(e.pointerId); setActive(h.kind) }
+    if (drag.current) { e.currentTarget.setPointerCapture(e.pointerId); setActive(h.id) }
   }
   const handlers = { onPointerMove: (e: PointerEvent<SVGElement>) => drag.current?.move(toProject(e), e.shiftKey), onPointerUp: end, onPointerCancel: end, onLostPointerCapture: end }
   const readout = (kind: CarouselHandleKind) => {
@@ -50,7 +51,7 @@ export function CarouselOverlay({ view, k, toProject, hidden }: { view: OverlayV
     })}
     <polyline points={geometry.tiltArc.map(point).join(' ')} fill="none" {...FRAME_STYLE} strokeOpacity={0.7} strokeDasharray="3 3" />
     {geometry.handles.map(h => {
-      const p = screen(h.world), show = active === h.kind || hover === h.id
+      const p = screen(h.world), show = active ? active === h.id : hover === h.id
       if (p.depth <= 1) return null
       const label = `${LABEL[h.kind]} · ${readout(h.kind)}`
       const cursor = h.id === 'size:1' || h.id === 'size:3' ? 'nesw-resize' : CURSOR[h.kind]
