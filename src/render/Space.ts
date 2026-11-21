@@ -9,6 +9,8 @@ import type { Clip, LightClip, Project, Vec3 } from '../lib/types'
 import { BLUR_FS, BLUR_VS, MAX_KEYS, MAX_SAMPLES, type BlurPlan } from './motionBlur'
 import { ribbonLocal, type Ribbon } from '../lib/carousel/ribbon'
 import { ringPoint, type TextRing } from './textRing'
+import type { DepthField } from '../lib/depth'
+import { SHADE_GLSL } from './depthShade'
 
 export interface SpaceItem {
   clip: Clip
@@ -34,6 +36,8 @@ export interface SpaceItem {
   curve?: { key: string; uv: Float32Array; place: Float32Array; normal: Float32Array; alpha: Float32Array; index: Uint32Array }
   /** Движется при открытом затворе: рисуется шейдером смаза */
   blur?: BlurPlan | null
+  /** Блок «Глубина»: темнее и туман вдали, ярче вблизи — по мировой Z пикселя между near и far */
+  shade?: Pick<DepthField, 'near' | 'far' | 'dark' | 'fog' | 'fogColor' | 'bright'> | null
 }
 
 export interface SpaceContext {
@@ -173,7 +177,13 @@ interface PlaneUniforms {
   uDepthCover: { value: THREE.Texture | null }
   uDepthTab: { value: THREE.Texture | null }
   uDepthRect: { value: THREE.Vector4 }
+  uShadeOn: { value: boolean }
+  uShadeZ: { value: THREE.Vector2 }
+  uShade: { value: THREE.Vector3 }
+  uFogColor: { value: THREE.Vector4 }
+  uInk: { value: THREE.Vector2 }
 }
+
 
 const RIBBON_POSITION = /* glsl */ `
 uniform bool uRibbon;
@@ -214,11 +224,12 @@ function planeMaterial(u: PlaneUniforms, solid: boolean, bent = false) {
       varying vec2 vQuadUv;
       varying float vRingDepth;
       varying float vCurveAlpha;
+      varying float vDepthW;
       ` +
       sh.vertexShader
         // Квад шире на полтора пикселя: край сглаживается покрытием в пиксельном шейдере, как у 2D-слоёв
         .replace('#include <begin_vertex>', 'vec3 transformed = vec3( mix( -uExpand, vec2( 1.0 ) + uExpand, position.xy ), 0.0 ); vRingDepth = 0.0; vCurveAlpha = 1.0; vQuadUv = transformed.xy;')
-        .replace('#include <project_vertex>', '#include <project_vertex>\n gl_Position.z -= uBias * gl_Position.w;\n if ( uBake ) gl_Position = vec4( position.xy * 2.0 - 1.0, 0.0, 1.0 );')
+        .replace('#include <project_vertex>', '#include <project_vertex>\n vDepthW = ( modelMatrix * vec4( transformed, 1.0 ) ).z;\n gl_Position.z -= uBias * gl_Position.w;\n if ( uBake ) gl_Position = vec4( position.xy * 2.0 - 1.0, 0.0, 1.0 );')
     if (bent) {
       sh.vertexShader = /* glsl */ `uniform vec2 uBend, uSize, uOrigin; uniform bool uRing, uCurve; uniform vec3 uRingShape; attribute vec3 aCurve; attribute float aCurveAlpha;\n${RING_POSITION}\n${RIBBON_POSITION}\n` + sh.vertexShader
         .replace('vQuadUv = transformed.xy;', /* glsl */ `
@@ -289,6 +300,9 @@ function planeMaterial(u: PlaneUniforms, solid: boolean, bent = false) {
       uniform bool uDepthOn;
       uniform sampler2D uDepthCover, uDepthTab;
       uniform vec4 uDepthRect;
+      uniform vec2 uInk, uExpand;
+      varying float vDepthW;
+      ${SHADE_GLSL}
       ` +
       sh.fragmentShader
         .replace('#include <shadowmap_pars_fragment>', shadowChunk)
@@ -301,6 +315,8 @@ function planeMaterial(u: PlaneUniforms, solid: boolean, bent = false) {
           vec2 cov = clamp( ( 0.5 - abs( vQuadUv - 0.5 ) ) / w + 0.5, 0.0, 1.0 );
           float edge = (uJoined ? 1.0 : cov.x) * cov.y;
           if ( edge <= 0.0 ) discard;
+          // Сомкнутая лента: запас эффектов за краем карточки лёг бы на соседку
+          if ( uJoined && ( vQuadUv.x < uInk.x - uExpand.x || vQuadUv.x > uInk.y + uExpand.x ) ) discard;
           // В растре фигуры есть прозрачный запас: на сомкнутом стыке продолжаем цвет изнутри края.
           vec2 texUv = vQuadUv;
           if (uJoined) texUv.x = clamp(texUv.x, uSeamRange.x, uSeamRange.y);
@@ -322,6 +338,7 @@ function planeMaterial(u: PlaneUniforms, solid: boolean, bent = false) {
             vec2 uv = q.xy / q.z;
             if ( behind > 0.0 && all( greaterThanEqual( uv, vec2( 0.0 ) ) ) && all( lessThanEqual( uv, vec2( 1.0 ) ) ) ) tx *= 1.0 - behind * uSubjectOpacity * texture2D( uSubject, uv ).a;
           }
+          tx = depthShade( tx, vDepthW );
           if ( uHide ) discard;
           // Непрозрачное — с записью глубины, мягкие края и прозрачность — отдельно, сзади вперёд
           if ( !uBake && uSolid != ( tx.a >= 0.998 ) ) discard;
@@ -454,6 +471,11 @@ export class SpaceRenderer {
       uDepthCover: { value: null },
       uDepthTab: { value: null },
       uDepthRect: { value: new THREE.Vector4(1, 1, 0, 0) },
+      uShadeOn: { value: false },
+      uShadeZ: { value: new THREE.Vector2() },
+      uShade: { value: new THREE.Vector3() },
+      uFogColor: { value: new THREE.Vector4() },
+      uInk: { value: new THREE.Vector2(0, 1) },
     }
     const mesh = (m: THREE.Material) => {
       const o = new THREE.Mesh(this.geo, m)
@@ -551,6 +573,11 @@ export class SpaceRenderer {
         uOpMean: { value: 1 },
         uOpaque: { value: false },
         uBox: { value: new THREE.Vector4() },
+        uShadeOn: { value: false },
+        uShadeZ: { value: new THREE.Vector2() },
+        uShade: { value: new THREE.Vector3() },
+        uFogColor: { value: new THREE.Vector4() },
+        uShadeZc: { value: 0 },
       },
       transparent: true,
       depthTest: false,
@@ -898,6 +925,7 @@ export class SpaceRenderer {
         const image = it.tex.image as { width?: number } | undefined
         const inset = 2 / Math.max(16, image?.width ?? sx)
         u.uSeamRange.value.set((it.ribbon.ink[0] - it.x0) / sx + inset, (it.ribbon.ink[1] - it.x0) / sx - inset)
+        u.uInk.value.set((it.ribbon.ink[0] - it.x0) / sx, (it.ribbon.ink[1] - it.x0) / sx)
         u.uRibbonFrame.value.fromArray(mulMat4(it.ribbon.frame, [sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, 1, 0, it.x0, it.y0, 0, 1]))
         u.uRibbonInv.value.copy(u.uRibbonFrame.value).invert()
       }
@@ -909,6 +937,13 @@ export class SpaceRenderer {
       u.uOcclude.value = !!it.subject
       u.uSubject.value = it.subject?.tex ?? null
       u.uTarget.value.set(view.w, view.h)
+      const sh = it.shade && (it.shade.dark > 0 || it.shade.fog > 0 || it.shade.bright > 0) ? it.shade : null
+      u.uShadeOn.value = !!sh
+      if (sh) {
+        u.uShadeZ.value.set(sh.near, sh.far)
+        u.uShade.value.set(sh.dark, sh.fog, sh.bright)
+        u.uFogColor.value.set(...sh.fogColor)
+      }
       u.uDepthOn.value = !!it.depth
       u.uDepthCover.value = it.depth?.cover ?? null
       u.uDepthTab.value = it.depth?.table ?? null
@@ -989,6 +1024,14 @@ export class SpaceRenderer {
         bu.uH.value = H
         ;(bu.uShift.value as THREE.Vector2).set(view.ox, view.h - view.oy - H)
         bu.uOpaque.value = it.opaque
+        // Запечённый освещённый вид уже затемнён по пикселям
+        bu.uShadeOn.value = !!sh && !(litNow && it.clip.material.receivesLight)
+        if (sh) {
+          ;(bu.uShadeZ.value as THREE.Vector2).set(sh.near, sh.far)
+          ;(bu.uShade.value as THREE.Vector3).set(sh.dark, sh.fog, sh.bright)
+          ;(bu.uFogColor.value as THREE.Vector4).set(...sh.fogColor)
+          bu.uShadeZc.value = applyMat4(it.m4, (it.x0 + it.x1) / 2, (it.y0 + it.y1) / 2, 0)[2]
+        }
         const [x0, y0, x1, y1] = it.blur.box
         ;(bu.uBox.value as THREE.Vector4).set(((x0 + view.ox) / view.w) * 2 - 1, 1 - ((y0 + view.oy) / view.h) * 2, ((x1 + view.ox) / view.w) * 2 - 1, 1 - ((y1 + view.oy) / view.h) * 2)
         corners.push(...it.blur.world)

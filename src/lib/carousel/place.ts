@@ -4,7 +4,6 @@ import { numAt, vecAt } from '../anim'
 import { isActive } from '../project'
 import { isVisibleAt } from '../tree'
 import { trackIndex } from '../tracks'
-import { edgePose, type LayoutEdge } from '../layout'
 import { applyMat4, worldMat4, type Mat4 } from '../transform'
 import { framePose, toScreen } from '../space'
 import { closingRadius, makePath, type CarPath } from './path'
@@ -37,7 +36,6 @@ export interface CardPlace {
   opacity: number
   bend: [number, number]
   ribbon?: Ribbon
-  edge?: LayoutEdge
   /** Центр и оси карточки в единицах карусели, уже с наклоном и поворотом вида */
   p: Vec3
   axes: M3
@@ -56,6 +54,8 @@ export interface Places {
   wrap: number
   /** Ось папки → вид карусели: опорная точка, наклон и поворот */
   base: Mat4
+  /** Отрезок пути, который занимает карусель независимо от «Позиции»: по нему считаются её ближняя и дальняя точки */
+  rest: [number, number] | null
 }
 
 const PARTICIPATES = new Set(['video', 'image', 'text', 'shape', 'line', 'group'])
@@ -119,14 +119,13 @@ function compute(clips: Clip[], group: GroupClip, car: Carousel, t: number, fps:
   const view = mm(rotX(num('car.tilt')), rotY(num('car.turn')))
   const base = place3(anchor, view, 1, [0, 0])
   const pos = positionAt(group, t, fps)
-  const edgeOf = legacyEdge(group, t, fps, num('car.visible'))
   const mainStraight = Math.max(0, Math.min(1, num('car.mainStraight'))), mainRotation = vecAt(group, 'car.mainRotation', t, fps)
   const mainAxes = (axes: M3, weight: number): M3 => {
     const flat = straighten(axes, mainStraight * weight)
     return mainRotation.some(v => v !== 0) && weight > 0 ? mm(mm(rotZ(mainRotation[2] * weight), mm(rotY(mainRotation[1] * weight), rotX(mainRotation[0] * weight))), flat) : flat
   }
   const places: CardPlace[] = []
-  let path: CarPath | null = null, pitch = Math.max(1, cw + gap), wrap = 0
+  let path: CarPath | null = null, pitch = Math.max(1, cw + gap), wrap = 0, rest: [number, number] | null = null
 
   if (isPathForm(car.form)) {
     const ribbon = car.seat === 'ribbon'
@@ -165,6 +164,8 @@ function compute(clips: Clip[], group: GroupClip, car: Carousel, t: number, fps:
         center = (seen.a + seen.b) / 2
       }
     }
+    const total = n ? at[n - 1] + halves[n - 1] + halves[0] : 0
+    rest = closed ? [0, path.length] : wrap > 0 ? [center - wrap / 2, center + wrap / 2] : [-total / 2, total / 2]
     const raw = at.map(a => {
       const s = a - shift
       return wrap > 0 ? center + mod(s - center + wrap / 2, wrap) - wrap / 2 : s
@@ -209,11 +210,11 @@ function compute(clips: Clip[], group: GroupClip, car: Carousel, t: number, fps:
     scale *= a.scale
     opacity *= a.opacity
     const pv: Vec3 = [anchor[0] + vp[0], anchor[1] + vp[1], anchor[2] + vp[2]]
-    return { row: c.row, clip: c.clip, index: c.index, s, half, w: c.w, h: c.h, d, scale, opacity, bend, edge: edgeOf?.(d, n),
+    return { row: c.row, clip: c.clip, index: c.index, s, half, w: c.w, h: c.h, d, scale, opacity, bend,
       p: pv, axes: va, m: place3(pv, va, scale, [size.width / 2, size.height / 2]) }
   }
 
-  return { group, cards: places, byRow: new Map(places.map(p => [p.row, p])), path, pitch, wrap, base }
+  return { group, cards: places, byRow: new Map(places.map(p => [p.row, p])), path, pitch, wrap, base, rest }
 }
 
 /** Матрица: точка (ox, oy) ребёнка — в p, оси — axes с масштабом k. */
@@ -311,14 +312,6 @@ function visibleSpan(clips: Clip[], group: GroupClip, t: number, fps: number, si
 }
 
 const det3 = (m: Mat4) => m[0] * (m[5] * m[10] - m[9] * m[6]) - m[4] * (m[1] * m[10] - m[9] * m[2]) + m[8] * (m[1] * m[6] - m[5] * m[2])
-
-/** Края из старых раскладок (lay.edge*): считаются от главной карточки, пока их не заменил блок «Вблизи и вдали». */
-function legacyEdge(group: GroupClip, t: number, fps: number, visible: number) {
-  if (!['lay.edgeBlur', 'lay.edgeSmear', 'lay.edgeFringe', 'lay.edgeFlare'].some(p => group.props[p])) return null
-  const v = (name: string, def: number) => numAt(group, `lay.${name}`, t, fps, def)
-  const P = { edgeZone: v('edgeZone', 0.5), edgeBlur: v('edgeBlur', 0), edgeSmear: v('edgeSmear', 0), edgeFringe: v('edgeFringe', 0), edgeFlare: v('edgeFlare', 0), edgeAngle: v('edgeAngle', 0), visible }
-  return (d: number, n: number) => edgePose(P, d, n)
-}
 
 /** Средняя скорость по окну успокоения: интеграл производной позиции, без состояния и зависимости от порядка кадров. */
 export function flexAt(group: GroupClip, t: number, fps: number) {

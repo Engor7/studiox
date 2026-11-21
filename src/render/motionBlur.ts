@@ -2,6 +2,7 @@
 /// в каждом пикселе идёт интеграл по пути (обратные гомографии на ключевых долях окна), число сэмплов — от длины пути в этом пикселе.
 /// Окно из двух частей: размытие — сам объект, равные веса вокруг кадра; след — хвост позади него, вес падает с возрастом. Итог: объект поверх следа.
 import { axisPath } from '../lib/propAxes'
+import { SHADE_GLSL } from './depthShade'
 import { animAt, animFrames } from '../lib/enterExit'
 import { behaviorBreaks, hasBehaviors } from '../lib/behaviors'
 import { keyTime, numAt, lfAt } from '../lib/anim'
@@ -306,6 +307,9 @@ uniform float uBias, uH, uOpMean, uDensity;
 // Где кадр в цели с запасом за кадром, снизу вверх: всё считается в пикселях кадра
 uniform vec2 uShift;
 uniform bool uOpaque;
+// Глубина смазанной плоскости — по её центру в момент кадра
+uniform float uShadeZc;
+${SHADE_GLSL}
 out vec4 o;
 void main() {
   // Цель сцены — снизу вверх
@@ -369,6 +373,7 @@ void main() {
     if (z > scene) continue;
     vec4 c = textureGrad(uTex, uv, mdx, mdy);
     if (uOpaque) c.a = 1.0;
+    c = depthShade(c, uShadeZc);
     if (inTail) {
       // Вес падает с настоящим возрастом следа и к дальнему концу доходит до нуля: обрыва нет
       float age = mix(uTau.x, uTau.y, s / spanT);

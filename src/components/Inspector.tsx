@@ -89,6 +89,8 @@ import { PaintFields } from './props/PaintFields'
 import { AlignPanel } from './props/AlignPanel'
 import { SelectionLayoutPanel } from './props/SelectionLayoutPanel'
 import { CarouselPanel } from './props/CarouselPanel'
+import { DepthFields } from './props/DepthFields'
+import { depthUsed } from '../lib/depth'
 
 const COLORS = ['#ffffff', '#111111', '#ff4d6d', '#ffd60a', '#3ddc97', '#4cc9f0', '#b5179e', '#f77f00']
 
@@ -526,6 +528,7 @@ function TransformFields({ clip }: { clip: Clip }) {
         </button>
       </div>
       <PropList clip={clip} section="Трансформ" />
+      {(clip.tool3d || depthUsed(clip)) && !(clip.kind === 'group' && clip.carousel) && <DepthFields clip={clip} />}
       <ParentField clip={clip} />
       {clip.kind === 'text' ? <Disclosure title="Движение всего слоя" defaultOpen={false}><MotionPathFields clip={clip} /></Disclosure> : <MotionPathFields clip={clip} />}
       {clip.props.cropTop && <CropFields clip={clip} />}

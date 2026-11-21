@@ -8,6 +8,7 @@ import { Button, Disclosure, FieldRow, Segmented, Select, Toggle, cx } from '../
 import { NumberField } from '../ui/NumberField'
 import { PropLine } from './PropControls'
 import { CarouselMotion } from './CarouselMotion'
+import { DepthFields, EdgeFields } from './DepthFields'
 
 const S = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
 const card = (x: number, y: number, w = 5, h = 7, r = 0) => <rect x={x - w / 2} y={y - h / 2} width={w} height={h} rx={1} transform={r ? `rotate(${r} ${x} ${y})` : undefined} {...S} />
@@ -102,6 +103,9 @@ export function CarouselPanel({ clip, locked }: { clip: GroupClip; locked: boole
       <PropLine clipId={clip.id} path="car.turn" variant="inspector" />
       <Button data-carousel-fit="" disabled={locked} className="mt-1 w-full !py-1.5 !text-[11.5px]" title="Вся карусель в кадре с полями" onClick={() => fitToFrame(clip.id)}>Вписать в кадр</Button>
     </fieldset>
+
+    <DepthFields clip={clip} />
+    <EdgeFields clip={clip} locked={locked} />
 
     {(path || car.form === 'stack') && <Disclosure key={car.form === 'stack' ? 'stack' : 'path'} title="Главная карточка" defaultOpen={car.form === 'stack'}>
       <fieldset disabled={locked} data-carousel-main="">

@@ -232,6 +232,7 @@ const common: Omit<ClipCommon, 'id' | 'name' | 'start' | 'duration' | 'props'> =
   material: { receivesLight: true, castsShadow: true, receivesShadow: true },
   scaleLock: true,
   tool3d: false,
+  depthRange: null,
   effects: [],
   fxOn: true,
   fxTarget: 'self',

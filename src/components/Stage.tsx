@@ -44,6 +44,7 @@ import { TextPathOverlay } from './stage/TextPathOverlay'
 import { TextCurveOverlay } from './stage/TextCurveOverlay'
 import { beginCarouselScroll } from '../lib/carousel/scroll'
 import { CarouselOverlay } from './stage/CarouselOverlay'
+import { FocusOverlay } from './stage/FocusOverlay'
 
 /** Прилипание к центру холста, в долях его размера */
 const SNAP = 0.012
@@ -1056,6 +1057,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         <TextCurveOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} hidden={playing || free || previewingAnimation} />
         <MotionPathOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} hidden={playing || free || previewingAnimation || maskOn || fxOn} />
         {viewInfo && <CarouselOverlay view={{ pose: viewInfo.pose, project: size }} k={k} toProject={toProject} hidden={playing || lineDrawing || lineEditing || previewingAnimation || maskOn || fxOn} />}
+        {viewInfo && <FocusOverlay view={{ pose: viewInfo.pose, project: size }} k={k} toProject={toProject} boxes={boxes} hidden={playing || lineDrawing || lineEditing || previewingAnimation || maskOn || fxOn} />}
         </div>
         {band && (
           <div

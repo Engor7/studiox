@@ -6,6 +6,7 @@ import { propDef } from '../props'
 import { layoutDefs } from '../layout'
 import { allCarDefs } from '../carousel/defs'
 import { migrateCarouselMotion } from '../carousel/legacy'
+import { migrateDof } from '../depth'
 import { ANIM_NEUTRAL, canAnimate, makeAnim, type AnimFinish, type AnimVia } from '../enterExit'
 import { EASE_FNS } from '../ease'
 import { canCut, clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId } from '../project'
@@ -250,6 +251,7 @@ function reviveCarousel(raw: unknown): Carousel | null {
     motionSpan: typeof raw.motionSpan === 'number' && Number.isFinite(raw.motionSpan) && raw.motionSpan > 0 ? raw.motionSpan : undefined,
     motionVersion: raw.motionVersion === 1 ? 1 : undefined,
     fitScale: typeof raw.fitScale === 'number' && Number.isFinite(raw.fitScale) && raw.fitScale > 0 ? raw.fitScale : null,
+    focus: raw.focus === 'free' ? 'free' : 'main', edges: raw.edges === true,
   }
 }
 
@@ -399,6 +401,15 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   if (!clip.track) clip.track = newId('k')
   const props: Record<string, unknown> = isObj(raw.props) ? { ...raw.props } : {}
   if (clip.kind === 'group' && clip.carousel && isObj(raw.layout) && !isObj(raw.carousel)) legacyLayoutProps(props, raw.layout)
+  // Края старых раскладок (lay.edge*) — блок «Края» карусели с теми же числами
+  if (clip.kind === 'group' && clip.carousel && ['Blur', 'Smear', 'Fringe', 'Flare'].some(k => isObj(props[`lay.edge${k}`]))) {
+    for (const k of ['Zone', 'Blur', 'Smear', 'Fringe', 'Flare']) {
+      if (isObj(props[`lay.edge${k}`])) props[`car.edge${k}`] = props[`lay.edge${k}`]
+      else if (k !== 'Zone') props[`car.edge${k}`] = { v: 0, keys: [] }
+    }
+    for (const k of ['Zone', 'Blur', 'Smear', 'Fringe', 'Flare', 'Angle']) delete props[`lay.edge${k}`]
+    clip.carousel = { ...clip.carousel, edges: true }
+  }
   if (clip.kind === 'group' && clip.carousel && clip.carousel.motionVersion !== 1) {
     props['car.speed'] ??= { v: 0, keys: [] }
     props['car.bounce'] ??= { v: 0.3, keys: [] }
@@ -417,6 +428,10 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     migrateParticles(props,e.id)
     e.data = { ...(e.data as object), particleVersion: 2 }
   }
+  // «Глубина резкости» больше не эффект: значения переходят в блок «Глубина» того же слоя
+  const range = Array.isArray(raw.depthRange) && raw.depthRange.length === 2 && raw.depthRange.every(v => typeof v === 'number' && Number.isFinite(v)) && raw.depthRange[1] > raw.depthRange[0] ? raw.depthRange as [number, number] : null
+  clip.depthRange = migrateDof(clip.effects, clip.fxOn !== false, props) ?? range
+  clip.effects = clip.effects.filter(e => e.type !== 'dof')
   // Отделка ASCII отменена пользователем. Её старые ключи не должны возвращаться в график и документ.
   for (const e of clip.effects) if (e.type === 'ascii') for (const key of REMOVED_FINISH) delete props[`fx:ascii:${e.id}.${key}`]
   // Свойства из реестра и параметры эффектов. Чужие не трогаем: они могли появиться в более новой версии

@@ -52,6 +52,10 @@ import { painted, strokeTrim, trimmed } from '../lib/paint'
 import { trackIndex } from '../lib/tracks'
 import { layerEdgeAt } from '../lib/layout'
 import { layoutEdge } from './effects/layoutEdge'
+import { depthBlur, depthStepValues, type EdgeAt } from './effects/depthBlur'
+import { depthAt, depthField, sigmaAtZ, type DepthField } from '../lib/depth'
+import { carouselPlaces, type Places } from '../lib/carousel/place'
+import { carouselDepth, edgeSpan, edgeValues, type EdgeValues } from '../lib/carousel/depth'
 import { PAINT_GLSL, paintUniforms, setPaintUniforms } from './paint'
 import type { Scene, SceneVideo } from './types'
 
@@ -1460,6 +1464,80 @@ export class FrameRenderer {
     return out.x1 > out.x0 && out.y1 > out.y0 ? out : undefined
   }
 
+  /** Блок «Глубина» и «Края» для каждого листа кадра: чей блок действует и его поле в мировых Z. */
+  private depthOf = new Map<FrameNode, LeafDepth>()
+
+  /**
+   * Владелец блока — сам слой или ближайшая папка/карусель с ненулевым блоком. Границы: у карусели — по её пути,
+   * у папки — по всем её слоям, у слоя — по его углам; переведённый старый эффект хранит свои (`depthRange`).
+   */
+  private prepareDepth(tree: FrameNode[], draws: Map<FrameNode, LayerDraw | null>, sc: Scene) {
+    const out = new Map<FrameNode, LeafDepth>()
+    const t = sc.time, fps = sc.project.fps || 30, size = sc.project
+    const owners = new Map<FrameNode, Owner | null>()
+    const leaves = (n: FrameNode): FrameNode[] => n.children ? n.children.flatMap(leaves) : [n]
+    const zs = (n: FrameNode) => {
+      const d = draws.get(n)
+      if (!d?.tex || n.clip.kind === 'mask') return []
+      const m = d.m4 ?? n.m4, b = d.box
+      return [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]].map(([x, y]) => applyMat4(m, x, y, 0)[2])
+    }
+    const ownerOf = (n: FrameNode): Owner | null => {
+      if (owners.has(n)) return owners.get(n)!
+      const c = n.clip, v = depthAt(c, t, fps)
+      const places = c.kind === 'group' && c.carousel ? carouselPlaces(sc.clips, c, t, fps, size) : null
+      const edge = places ? edgeValues(places.group, t, fps) : null
+      let field: DepthField | null = null, top = 0
+      if (v) {
+        const cd = places ? carouselDepth(places, n.m4) : null
+        let near = Infinity, far = -Infinity
+        if (c.depthRange) [near, far] = c.depthRange
+        else if (cd) ({ near, far } = cd)
+        else for (const z of leaves(n).flatMap(zs)) { near = Math.min(near, z); far = Math.max(far, z) }
+        field = depthField(v, near, far, cd && c.kind === 'group' && c.carousel?.focus !== 'free' ? cd.main : undefined)
+      }
+      // У карусели уровни размытия общие на все карточки: стыки ленты совпадают
+      if (places) top = Math.hypot(field ? Math.max(sigmaAtZ(field, field.near), sigmaAtZ(field, field.far)) : 0, edge?.blur ?? 0)
+      const o = field || edge ? { field, top, places, edge } : null
+      owners.set(n, o)
+      return o
+    }
+    const walk = (list: FrameNode[], chain: FrameNode[]) => {
+      for (const n of list) {
+        if (n.children) { walk(n.children, [...chain, n]); continue }
+        let field: Owner | null = null
+        for (const a of [n, ...chain.slice().reverse()]) {
+          const o = ownerOf(a)
+          if (o?.field) { field = o; break }
+        }
+        const parent = chain.at(-1), card = n.slot && parent ? ownerOf(parent) : null
+        const edge = card?.edge && card.places ? { ...card.edge, ...edgeSpan(card.places, n.slot!.d, n.slot!.half, { t, fps }) } : undefined
+        if (field || edge) out.set(n, { field: field?.field ?? null, top: card?.places ? card.top : field?.places ? field.top : 0, edge })
+      }
+    }
+    walk(tree, [])
+    return out
+  }
+
+  /** Шаг размытия глубины и краёв: после эффектов слоя. Глубина пикселей — плоскость слоя или 49 точек ленты. */
+  private depthStep(n: FrameNode, d: LayerDraw): FxStep | null {
+    const info = this.depthOf.get(n)
+    if (!info || !(info.field?.amount || info.edge)) return null
+    const { x0, y0, x1, y1 } = d.box, m = d.m4 ?? n.m4
+    const ribbon = n.slot?.ribbon
+    let table: number[] | undefined
+    if (ribbon && info.field?.amount) {
+      const frame = ribbonFrame(n.tf, this.projectSize)
+      table = []
+      for (let j = 0; j <= 48; j++) for (const y of [y0, y1]) table.push(applyMat4(m, ...ribbonLocal(ribbon, frame, x0 + j / 48 * (x1 - x0), y))[2])
+    }
+    const r = depthStepValues({
+      field: info.field, zc: m[14] + m[2] * (x0 + x1) / 2 + m[6] * (y0 + y1) / 2, zx: m[2] * (x1 - x0), zy: m[6] * (y1 - y0),
+      table, top: info.top, joined: !!ribbon?.joined, edge: info.edge,
+    })
+    return r ? { def: depthBlur, values: r.values, data: r.data ?? undefined } : null
+  }
+
   /** Обрезка и эффекты слоя: в его пространстве, до трансформа. Дальше слой — обычный квад с другой текстурой и прямоугольником. */
   private applyEffects(n: FrameNode, d: LayerDraw, sc: Scene, kx: number, ky: number) {
     const fps = sc.project.fps || 30
@@ -1468,7 +1546,7 @@ export class FrameRenderer {
     if (!d.tex) return
     const back = n.clip.fxTarget === 'back'
     let steps = back ? this.fxSteps({ ...n.clip, effects: [] }, sc.time, fps) : this.fxSteps(n.clip, sc.time, fps)
-    const edge = n.slot?.edge ?? layerEdgeAt(n.clip, sc.time, fps)
+    const edge = n.slot ? undefined : layerEdgeAt(n.clip, sc.time, fps)
     if (edge) steps.push({ def: layoutEdge, values: edge as unknown as FxValues })
     const idx = trackIndex(sc.clips)
     for (const id of n.path) {
@@ -1481,6 +1559,8 @@ export class FrameRenderer {
       zc: m[14] + m[2] * (x0 + x1) / 2 + m[6] * (y0 + y1) / 2,
       zx: m[2] * (x1 - x0), zy: m[6] * (y1 - y0),
     })
+    const deep = this.depthStep(n, d)
+    if (deep) steps.push(deep)
     // Нейтральность по глубине известна только после матрицы: резкому слою не нужна пересэмплировка цели.
     steps = steps.filter(s => !s.def.depth || !s.def.neutral?.(s.values) || revealHides(s.values))
     if (back) d.cover ??= d.tex
@@ -1589,6 +1669,7 @@ export class FrameRenderer {
         }
       }
     }
+    this.depthOf = this.prepareDepth(tree, draws, sc)
     walkFx(tree)
 
     // Сборка стопки
@@ -1634,7 +1715,7 @@ export class FrameRenderer {
       if (!source || !base) return undefined
       return { tex: this.cutouts.get(source.clip.id)!.raw!.tex, opacity: source.tf.opacity, m4: source.m4, x0: -base.w / 2, y0: -base.h / 2, x1: base.w / 2, y1: base.h / 2 }
     }
-    const itemOf = (n: FrameNode, d: LayerDraw): SpaceItem => ({ clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: d.m4 ?? n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: planOf(n, d), bend: bendOf(n), ribbon: n.slot?.ribbon ? { data: n.slot.ribbon, frame: ribbonFrame(n.tf, p), ink: [d.box.x0, d.box.x1] } : undefined, ring: d.ring, subject: subjectItem(n), depth: d.depth, curve: d.curve })
+    const itemOf = (n: FrameNode, d: LayerDraw): SpaceItem => ({ clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: d.m4 ?? n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: planOf(n, d), bend: bendOf(n), ribbon: n.slot?.ribbon ? { data: n.slot.ribbon, frame: ribbonFrame(n.tf, p), ink: [d.box.x0, d.box.x1] } : undefined, ring: d.ring, subject: subjectItem(n), depth: d.depth, curve: d.curve, shade: this.depthOf.get(n)?.field })
     /** Где в кадре то, что нарисуют слои, в пикселях кадра, со смазом. За камерой — без границ */
     const extentOf = (nodes: FrameNode[]) => {
       const e = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
@@ -2236,3 +2317,7 @@ function collectBoxes(tree: FrameNode[], draws: Map<FrameNode, LayerDraw | null>
   walk(tree)
   return out
 }
+
+/** Чей блок «Глубина» действует на слой и края его карусели. */
+interface Owner { field: DepthField | null; top: number; places: Places | null; edge: EdgeValues | null }
+interface LeafDepth { field: DepthField | null; top: number; edge?: EdgeAt }

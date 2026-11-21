@@ -307,6 +307,8 @@ export interface ClipCommon {
   scaleLock: boolean
   /** Стрелки и кольца на холсте. На изображение и значения не влияет */
   tool3d: boolean
+  /** Границы блока «Глубина» в мировых Z, если он переведён из старого эффекта «Глубина резкости»; иначе — по самому слою */
+  depthRange: [number, number] | null
   /** Стек эффектов снизу вверх. Значения параметров — в props, по пути fx:тип:id.параметр */
   effects: Effect[]
   /** Общий выключатель эффектов слоя */
@@ -561,6 +563,10 @@ export interface Carousel {
   fitScale: number | null
   lineId?: string | null
   flex?: boolean
+  /** Фокус блока «Глубина»: на главной карточке (едет с ней) или своя доля глубины */
+  focus?: 'main' | 'free'
+  /** Блок «Края»: вспышка, смаз, кайма и размытие от главной карточки вдоль пути */
+  edges?: boolean
 }
 
 export interface GroupClip extends ClipCommon {

@@ -3,6 +3,7 @@
 import { behaviorParam, bhPath } from './behaviorDefs'
 import { layoutDef, layoutDefs } from './layout'
 import { carDef, carouselDefs } from './carousel/defs'
+import { DEPTH_DEFS } from './depth'
 import { isDynamic } from './behaviors'
 import { axisOf, axisPath, parentPath } from './propAxes'
 import { isPainted, paintOf, paintPath, type PaintClip } from './paint'
@@ -14,7 +15,7 @@ import type { Clip, Color, Effect, LayerMask, LightClip, MaskKind, Project, Prop
 
 /** path — контур маски: не число, полей ввода и графика у него нет, ключи на таймлайне есть */
 export type PropType = 'number' | 'angle' | 'percent' | 'vec3' | 'color' | 'toggle' | 'select' | 'path'
-export type SectionName = 'Текст' | 'Фигура' | 'Линия' | 'Свет' | 'Наложение' | 'Трансформ' | 'Маски' | 'Эффекты' | 'Звук' | 'Раскладка' | 'Карусель'
+export type SectionName = 'Текст' | 'Фигура' | 'Линия' | 'Свет' | 'Наложение' | 'Трансформ' | 'Маски' | 'Эффекты' | 'Звук' | 'Раскладка' | 'Карусель' | 'Глубина'
 
 export interface PropDef {
   path: string
@@ -202,20 +203,20 @@ const LIGHT: PropDef[] = [
 ]
 
 const DEFS: Record<Clip['kind'], PropDef[]> = {
-  video: [...TRANSFORM, ...CROP, ...BEND, VOLUME, PAN],
-  image: [...TRANSFORM, ...CROP, ...BEND],
-  text: [...TEXT, ...TRANSFORM, ...CROP, ...BEND],
+  video: [...TRANSFORM, ...CROP, ...BEND, ...DEPTH_DEFS, VOLUME, PAN],
+  image: [...TRANSFORM, ...CROP, ...BEND, ...DEPTH_DEFS],
+  text: [...TEXT, ...TRANSFORM, ...CROP, ...BEND, ...DEPTH_DEFS],
   audio: [VOLUME, PAN],
-  shape: [...SHAPE, ...TRANSFORM, ...CROP, ...BEND],
-  line: [...LINE, ...TRANSFORM, ...CROP, ...BEND],
-  group: [...TRANSFORM, ...WORD_DEFS],
+  shape: [...SHAPE, ...TRANSFORM, ...CROP, ...BEND, ...DEPTH_DEFS],
+  line: [...LINE, ...TRANSFORM, ...CROP, ...BEND, ...DEPTH_DEFS],
+  group: [...TRANSFORM, ...WORD_DEFS, ...DEPTH_DEFS],
   light: LIGHT,
   adjust: ADJUST,
   null: TRANSFORM.filter((d) => d.path !== 'opacity'),
   mask: TRANSFORM,
 }
 
-export const SECTIONS_OPEN: Record<SectionName, boolean> = { Текст: false, Фигура: true, Линия: true, Свет: true, Наложение: true, Трансформ: true, Маски: true, Эффекты: true, Звук: true, Раскладка: true, Карусель: true }
+export const SECTIONS_OPEN: Record<SectionName, boolean> = { Текст: false, Фигура: true, Линия: true, Свет: true, Наложение: true, Трансформ: true, Маски: true, Эффекты: true, Звук: true, Раскладка: true, Карусель: true, Глубина: true }
 
 export const defsOfKind = (kind: Clip['kind']) => DEFS[kind]
 

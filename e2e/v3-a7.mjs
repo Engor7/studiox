@@ -1,14 +1,11 @@
-// A7: фокус по мировой Z, наследование без изоляции и плавная резкость наклонённого фото.
+// A7 (с K5 — блок «Глубина»): фокус по глубине, блок папки без изоляции и плавная резкость наклонённого фото.
 import { ok, section, smoke } from './smoke.mjs'
 
 await smoke(async h => {
   await h.page.waitForFunction(() => !!window.__groups && !!window.__carousel)
   const W = 1920, H = 1080
-  const addFx = async (id, values) => {
-    const fx = await h.ev(id => window.__effects.addEffect(id, 'dof'), id)
-    await h.fxSet(id, 'dof', fx, values)
-    return fx
-  }
+  // Блок «Глубина»: доли глубины владельца; размытие — сигма на всю глубину от фокуса
+  const depth = async (id, values) => { for (const [key, v] of Object.entries(values)) await h.set(id, `depth.${key}`, v) }
   const duplicate = id => h.ev(id => {
     const S = window.__editor.getState(), c = structuredClone(S.clips.find(c => c.id === id))
     c.id = crypto.randomUUID()
@@ -46,25 +43,26 @@ await smoke(async h => {
   }
   const group = await groupPhotos(ids)
   await h.snap('base')
-  const fx = await h.fx(group, 'dof', { amount: 0 })
+  await depth(group, { blur: 0, focus: 0.4, zone: 0.1 })
   await h.snap('zero')
   await h.same('base', 'zero', 'размытие 0 сохраняет кадр')
-  await h.fxSet(group, 'dof', fx, { amount: 100, focus: 0, range: 100 })
+  // Глубина папки −400…600: фокус на средней (Z 0 — доля 0,4), зона 100 из 1000
+  await depth(group, { blur: 100 })
   await h.snap('depth')
   const regions = [[0.20, 0.46, 0.28, 0.54], [0.46, 0.46, 0.54, 0.54], [0.68, 0.46, 0.74, 0.54]]
   const [near, middle, far] = await Promise.all(regions.map(r => measure('depth', r, 'base')))
   ok(middle.diff === 0 && middle.sharp > 0.5 && near.sharp < middle.sharp && far.sharp < middle.sharp
     && near.ratio < 0.8 && far.ratio < 0.8, `центр до байта, ближняя/средняя/дальняя резкость: ${JSON.stringify([near, middle, far])}`)
-  await h.fxSet(group, 'dof', fx, { near: 0 })
+  await depth(group, { near: 0 })
   await h.snap('near0')
   const near0 = await measure('near0', regions[0], 'base'), far0 = await measure('near0', regions[2], 'base')
   ok(near0.diff === 0 && far0.ratio < 0.8, `«Спереди» 0 сохраняет ближнюю до байта, дальняя мягче: ${JSON.stringify([near0, far0])}`)
 
   section('Общая глубина с внешним слоем')
   await h.reset([W, H])
-  const red = await h.shape([1, 0, 0, 1], [500, 500], { position: [W / 2, H / 2, 600] })
+  const red = await h.shape([1, 0, 0, 1], [500, 500], { position: [W / 2, H / 2, 600], rotation: [0, 30, 0] })
   const g = await groupPhotos([red])
-  await addFx(g, { amount: 12 })
+  await depth(g, { blur: 30, focus: 0 })
   await h.shape([0, 0.2, 1, 1], [500, 500], { position: [W / 2, H / 2, 0] })
   await h.snap('overlap')
   const pixel = await h.px('overlap', 0.5, 0.5)
@@ -100,23 +98,23 @@ await smoke(async h => {
     }
     return [top / H, bottom / H]
   })
-  const tiltFx = await addFx(tilt, { amount: 100, range: 20 })
+  await depth(tilt, { blur: 60, focus: 0.5, zone: 0.02 })
   await h.snap('tilt')
   const thirds = [[0.08, 0.27], [0.42, 0.58], [0.73, 0.92]].map(([a, b]) => [0.4, bounds[0] + a * (bounds[1] - bounds[0]), 0.6, bounds[0] + b * (bounds[1] - bounds[0])])
   const thirdsSharp = await Promise.all(thirds.map(r => measure('tilt', r, 'tilt-base')))
   ok(thirdsSharp[0].sharp < thirdsSharp[1].sharp && thirdsSharp[2].sharp < thirdsSharp[1].sharp
     && thirdsSharp[0].ratio < thirdsSharp[1].ratio && thirdsSharp[2].ratio < thirdsSharp[1].ratio,
   `верх/середина/низ наклонённого фото: ${JSON.stringify(thirdsSharp)}`)
-  await h.fxSet(tilt, 'dof', tiltFx, { chroma: 1 })
+  await depth(tilt, { chroma: 1 })
   await h.snap('chroma')
   const chroma = await measure('chroma', [0.2, bounds[0], 0.8, bounds[1]], 'tilt-base')
   ok(chroma.fringe > 50, `вне фокуса красный и синий расходятся сильнее исходника: ${chroma.fringe} пикселей`)
-  await h.fxSet(tilt, 'dof', tiltFx, { chroma: 0.25, stretch: 0.6, dim: 0.2 })
+  await depth(tilt, { chroma: 0.25, stretch: 0.6, dim: 0.2 })
   await h.set(tilt, 'opacity', 0)
   await h.set(original, 'opacity', 1)
   await h.set(original, 'scale', [0.85, 0.85, 1])
   await h.set(original, 'rotation', [60, 0, 0])
-  await addFx(original, { amount: 100, range: 20, chroma: 0.25, stretch: 0.6, dim: 0.2 })
+  await depth(original, { blur: 60, focus: 0.5, zone: 0.02, chroma: 0.25, stretch: 0.6, dim: 0.2 })
   await h.png('v3-a7-tilt')
 
   section('Кольцо с эффектом на папке')
@@ -136,7 +134,8 @@ await smoke(async h => {
   await h.patch(ring, { carousel: { ...ringClip.carousel, seat: 'face', motion: 'drive' } })
   await h.set(ring, 'rotation', [20, 0, 0])
   await h.set(ring, 'car.speed', 0.25)
-  await addFx(ring, { focus: 680 * (1 - Math.cos(20 * Math.PI / 180)), range: 100, amount: 70, dim: 0.3, chroma: 0.25, stretch: 0.6 })
+  // Фокус «на главной»: передняя карточка резкая, едет вместе с кольцом
+  await depth(ring, { blur: 50, zone: 0.07, dim: 0.3, chroma: 0.25, stretch: 0.6 })
   await h.png('v3-a7-ring')
   await h.stable(4)
   await h.reloadKeeps(0)
