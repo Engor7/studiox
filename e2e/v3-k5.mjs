@@ -250,11 +250,11 @@ await smoke(async h => {
   await openDepth()
   await number('depth.blur', 40)
   await h.snap('layer-near')
-  ok(await page.locator('[data-focus-ruler]').count() === 1 && await page.locator('[data-focus-pick]').count() === 1, 'на холсте шкала фокуса «близко — далеко» и кнопка «Навести»')
+  ok(await page.locator('[data-focus-ruler]').count() === 1 && await page.locator('[data-focus-pick]').count() === 0, 'на холсте шкала фокуса «близко — далеко», без кнопки наведения')
   // Панель стоит рядом с кадром и не ложится на содержимое и рамку выделения
   const hud = await page.locator('[data-focus-hud]').boundingBox(), frameBox = await page.locator('[data-selection-frame]').first().boundingBox()
   ok(hud.x >= frameBox.x + frameBox.width + 4 || hud.x + hud.width <= frameBox.x - 4, `панель фокуса не заходит на рамку слоя: панель ${Math.round(hud.x)}…${Math.round(hud.x + hud.width)}, рамка ${Math.round(frameBox.x)}…${Math.round(frameBox.x + frameBox.width)}`)
-  // Фото наклонено вокруг X: один край ближе, другой дальше. «Навести» и клик на 75% пути от ближнего края к дальнему
+  // Фото наклонено вокруг X: один край ближе, другой дальше. Пунктир фокуса тянем на 75% пути от ближнего края к дальнему
   const quad = await h.ev(id => {
     const s = window.__editor.getState(), P = s.project, c = s.clips.find(c => c.id === id), T = window.__transform, SP = window.__space
     const b = window.__project.baseSize(s.assets[c.assetId], P), m = T.worldMat4(s.clips, c, s.time, P.fps, P), w = b.w / 2, hh = b.h / 2, pose = SP.framePose(P)
@@ -264,21 +264,22 @@ await smoke(async h => {
   // Верхний край (точки 0, 1) ближе или дальше — по Z; доля 0 — ближний
   const topNear = quad[0][2] < quad[2][2], rowAt = k => topNear ? top + (bottom - top) * k : bottom - (bottom - top) * k
   const target = [0.42, rowAt(0.75)]
-  await page.locator('[data-focus-pick]').click(); await h.wait(150)
-  await h.shot('v3-k5-layer-pick')
-  await h.clickAt(...target); await h.wait(250)
+  // Пунктир лежит на ближнем краю (фокус 0): берём его середину и ведём к цели
+  const dash = await page.locator('[data-focus-line]').first().boundingBox(), to = await h.at(...target)
+  await page.mouse.move(dash.x + dash.width * 0.42, dash.y + dash.height / 2); await page.mouse.down()
+  await page.mouse.move(to.x, to.y, { steps: 10 }); await page.mouse.up(); await h.wait(250)
   const focus = (await h.clip(photo)).props['depth.focus'].v
   const far = Math.max(...quad.map(q => q[2])), near = Math.min(...quad.map(q => q[2]))
-  ok(focus > 0.6 && focus < 0.9 && await page.locator('[data-focus-catch]').count() === 0, `«Навести» и клик по слою: фокус ${(focus * 100).toFixed(1)}% глубины (ближний край ${near.toFixed(0)}, дальний ${far.toFixed(0)}), режим наведения закрыт`)
+  ok(focus > 0.6 && focus < 0.9, `пунктир фокуса перетащен по слою: фокус ${(focus * 100).toFixed(1)}% глубины (ближний край ${near.toFixed(0)}, дальний ${far.toFixed(0)})`)
   await h.snap('layer-focus')
   const rows = [0.75, 0.45, 0.1].map(k => { const y = rowAt(k); return [0.35, y - (bottom - top) * 0.06, 0.65, y + (bottom - top) * 0.06] })
   const sh = []
   for (const r of rows) sh.push(await sharp('layer-focus', r) / Math.max(1e-6, await sharp('layer-near', r)))
-  ok(sh[0] > 1.5 && sh[2] < 0.7, `резкость ушла к точке, куда навели: там ×${sh[0].toFixed(2)}, середина ×${sh[1].toFixed(2)}, ближний край ×${sh[2].toFixed(2)} к прежнему`)
+  ok(sh[0] > 1.5 && sh[2] < 0.7, `резкость ушла к точке, куда утащили пунктир: там ×${sh[0].toFixed(2)}, середина ×${sh[1].toFixed(2)}, ближний край ×${sh[2].toFixed(2)} к прежнему`)
   await h.shot('v3-k5-layer')
   await h.png('v3-k5-layer-frame')
   await h.undo()
-  ok(Math.abs((await h.clip(photo)).props['depth.focus'].v) < 1e-9, '«Навести» — один шаг отмены')
+  ok(Math.abs((await h.clip(photo)).props['depth.focus'].v) < 1e-9, 'перетаскивание пунктира — один шаг отмены')
   await h.ev(() => window.__history.redo())
   // Шкала: бегунок до самого верха — «далеко»; шкала и бегунок не пропадают и на краю
   const knob = await page.locator('[data-focus-knob]').boundingBox()
