@@ -131,6 +131,8 @@ export function makePath(form: CarouselForm, P: PathParams): CarPath | null {
     case 'inside': return inside(P.span ?? 4000, P.coverage ?? 140)
     case 'sCurve': return wave(P.dir, P.amp, P.waveLen)
     case 'twist': {
+      // Угол от главного места (s = 0) в обе стороны: спереди карточки стоят прямо, стык полуоборота (B и −B) — сзади.
+      // s не сворачивается: карточка, лежащая на стыке, остаётся целой
       const l = ring(R), span = 2 * Math.PI * R
       return { ...l, at: s => {
         const p = l.at(s), a = s / span * 2 * Math.PI * (P.twists ?? 0.5)

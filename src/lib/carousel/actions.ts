@@ -28,7 +28,7 @@ export const FORM_SEAT: Record<CarouselForm, Carousel['seat']> = {
   line: 'face', arc: 'path', circle: 'path', ring: 'path', helix: 'path', wave: 'path', stack: 'face', wall: 'path', sphere: 'path', inside: 'ribbon', sCurve: 'ribbon', twist: 'ribbon', custom: 'ribbon',
 }
 /** Взгляд чуть сверху у объёмных форм: иначе кольцо и спираль — плоская полоса */
-const FORM_TILT: Partial<Record<CarouselForm, number>> = { ring: 14, helix: 16, sphere: 8, twist: 48 }
+const FORM_TILT: Partial<Record<CarouselForm, number>> = { ring: 14, helix: 16, sphere: 8, twist: 20 }
 
 /** Выделенное — в новую карусель. */
 export function carouselFromSelection(form: CarouselForm = 'line'): string | null {
@@ -110,7 +110,8 @@ function formValues(group: GroupClip, form: CarouselForm): Record<string, number
     case 'circle': case 'ring': return { 'car.radius': closingRadius(ws.length ? ws : [cw], gap) }
     case 'helix': return { 'car.radius': 6 * (avg + gap) / (2 * Math.PI), 'car.rise': Math.round(ch * 1.6), 'car.ribbonWidth': ch }
     case 'inside': return { 'car.coverage': 140 }
-    case 'twist': return { 'car.twists': 0.5, 'car.ribbonWidth': ch }
+    // Скрутка — сплошная лента: со щелями полуоборот читается как россыпь перевёрнутых карточек
+    case 'twist': return { 'car.twists': 0.5, 'car.ribbonWidth': ch, 'car.gap': 0 }
     case 'sCurve': return { 'car.amp': ch * 1.2, 'car.waveLen': total * 1.2 }
     case 'wave': return { 'car.amp': Math.round(ch * 0.3), 'car.waveLen': Math.round((avg + gap) * 4) }
     case 'stack': return { 'car.offset': [Math.round(cw * 0.08), -Math.round(ch * 0.05), 0], 'car.fan': 3, 'car.shrink': 0.3, 'car.mainStraight': 1 }
