@@ -273,7 +273,7 @@ await smoke(async h => {
   const knob = await page.locator('[data-focus-knob]').boundingBox()
   await page.mouse.move(knob.x + knob.width / 2, knob.y + knob.height / 2); await page.mouse.down()
   // Конец шкалы с подписью «далеко»: у фото, наклонённого верхом к зрителю, он снизу
-  const farLabel = await page.locator('[data-focus-hud] span', { hasText: 'Далеко' }).boundingBox()
+  const farLabel = await page.locator('[data-focus-hud] span', { hasText: 'далеко' }).boundingBox()
   await page.mouse.move(knob.x + knob.width / 2, farLabel.y + farLabel.height / 2, { steps: 8 }); await page.mouse.up(); await h.wait(200)
   const farFocus = (await h.clip(photo)).props['depth.focus'].v
   ok(farFocus === 1 && await page.locator('[data-focus-knob]').count() === 1, `шкала: бегунок к «далеко» до упора — фокус ${(farFocus * 100).toFixed(1)}%, бегунок на месте`)

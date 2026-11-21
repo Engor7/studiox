@@ -1,5 +1,5 @@
-/// Фокус блока «Глубина» на холсте. Панель справа от кадра (места нет — у его правого края): шкала глубины с делениями,
-/// риска — фокус, светлая полоса — зона резкости, число и «Навести» (клик по точке слоя ставит фокус на её глубину).
+/// Фокус блока «Глубина» на холсте. Справа от кадра (места нет — у его правого края), без подложки: тонкая шкала глубины,
+/// точка — фокус, светлый отрезок — зона резкости, число и «Навести» (клик по точке слоя ставит фокус на её глубину).
 /// Пунктир — где плоскость фокуса режет слой или путь карусели, его тоже можно тянуть. Панель не ложится на содержимое.
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Crosshair } from 'lucide-react'
@@ -14,7 +14,7 @@ import type { Vec3 } from '../../lib/types'
 import { cx } from '../ui/controls'
 
 const SCALE = 176
-const PANEL = 46
+const PANEL = 40
 const LINE = { stroke: 'rgba(255, 255, 255, 0.9)', style: { filter: 'drop-shadow(0 0 1px rgba(0, 0, 0, 0.6))' } }
 
 /** Где стоит панель: w, h — кадр на экране, room — свободное место справа от него в окне холста. */
@@ -74,8 +74,8 @@ export function FocusOverlay({ view, k, toProject, boxes, hidden, dock }: { view
     d?.move(toProject(e)); d?.end()
     setPicking(false)
   }
-  const value = owner.main ? 'Глав.' : `${Math.round(f * 100)}%`
-  const label = (text: string) => <span className="text-[8.5px] font-medium uppercase tracking-[0.08em] text-white/40">{text}</span>
+  const value = owner.main ? 'главная' : `${Math.round(f * 100)}%`
+  const label = (text: string) => <span className="text-[10px] text-white/45">{text}</span>
   return <>
     <svg data-focus-overlay={clip.id} className="pointer-events-none absolute inset-0 touch-none overflow-visible" width="100%" height="100%">
       {lines.map(([p, q], i) => <g key={i}>
@@ -89,23 +89,21 @@ export function FocusOverlay({ view, k, toProject, boxes, hidden, dock }: { view
         <text x={9} y={15} fill="white" fontSize={11}>Клик — резко здесь</text>
       </g>}
     </svg>
-    <div data-focus-hud="" className="pointer-events-auto absolute flex select-none flex-col items-center gap-1.5 rounded-xl bg-[#15161c]/90 py-2.5 shadow-[0_6px_24px_rgba(0,0,0,0.45)] ring-1 ring-white/10 backdrop-blur-md"
-      style={{ left, top, width: PANEL }} onPointerDown={e => e.stopPropagation()}>
-      {label(flip ? 'Близко' : 'Далеко')}
-      <div ref={scale} data-focus-ruler="" className="relative w-full cursor-ns-resize touch-none" style={{ height: SCALE }} title="Фокус: тяни вверх и вниз · светлая полоса — зона резкости"
+    <div data-focus-hud="" className="pointer-events-auto absolute flex select-none flex-col items-center gap-2" style={{ left, top, width: PANEL }} onPointerDown={e => e.stopPropagation()}>
+      {label(flip ? 'близко' : 'далеко')}
+      <div ref={scale} data-focus-ruler="" className="relative w-full cursor-ns-resize touch-none" style={{ height: SCALE }} title="Фокус: тяни вверх и вниз · светлый отрезок — зона резкости"
         onPointerDown={startScale} {...follow}>
-        {Array.from({ length: 21 }, (_, i) => <span key={i} className={cx('absolute left-[9px] h-px bg-white', i % 10 === 0 ? 'w-[9px] opacity-50' : i % 2 === 0 ? 'w-[6px] opacity-30' : 'w-[4px] opacity-15')} style={{ top: i / 20 * SCALE }} />)}
-        <span className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-white/15" />
-        <span data-focus-zone="" className="absolute left-1/2 w-[10px] -translate-x-1/2 rounded-[2px] bg-white/20 ring-1 ring-white/25" style={{ top: zone[0], height: Math.max(3, zone[1] - zone[0]) }} />
-        <span data-focus-knob="" className={cx('absolute left-1/2 h-[5px] w-[22px] -translate-x-1/2 -translate-y-1/2 rounded-full shadow-[0_0_0_1px_rgba(0,0,0,0.5),0_2px_6px_rgba(0,0,0,0.5)] transition-[width] duration-100',
-          owner.main ? 'border border-white bg-transparent' : 'bg-white', active && 'w-[26px]')} style={{ top: at(f) }} />
+        <span className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-white/30" />
+        <span data-focus-zone="" className="absolute left-1/2 w-[3px] -translate-x-1/2 rounded-full bg-white/60" style={{ top: zone[0], height: Math.max(3, zone[1] - zone[0]) }} />
+        <span data-focus-knob="" className={cx('absolute left-1/2 h-[9px] w-[9px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-white', owner.main ? 'bg-transparent' : 'bg-white', active && 'scale-125')} style={{ top: at(f) }} />
+        <span data-focus-value="" className="pointer-events-none absolute left-[calc(50%+10px)] -translate-y-1/2 font-mono text-[10px] tabular-nums text-white/80" style={{ top: at(f) }}
+          title={owner.main ? 'Фокус на главной карточке — тронь шкалу, чтобы задать свой' : 'Доля глубины: 0 — ближняя точка, 100% — дальняя'}>{value}</span>
       </div>
-      {label(flip ? 'Далеко' : 'Близко')}
-      <span data-focus-value="" className="mt-0.5 font-mono text-[10.5px] tabular-nums text-white/90" title={owner.main ? 'Фокус на главной карточке — тронь шкалу, чтобы задать свой' : 'Доля глубины: 0 — ближняя точка, 100% — дальняя'}>{value}</span>
+      {label(flip ? 'далеко' : 'близко')}
       <button type="button" data-focus-pick="" aria-pressed={picking} title="Навести: кликни по точке слоя (Esc — отмена)"
         onClick={() => setPicking(v => !v)}
-        className={cx('grid h-7 w-7 place-items-center rounded-md transition-colors', picking ? 'bg-white text-[#15161c]' : 'text-white/70 hover:bg-white/10 hover:text-white')}>
-        <Crosshair size={14} strokeWidth={1.75} />
+        className={cx('grid h-6 w-6 place-items-center rounded transition-colors', picking ? 'bg-white text-black' : 'text-white/60 hover:text-white')}>
+        <Crosshair size={14} strokeWidth={1.5} />
       </button>
     </div>
   </>
