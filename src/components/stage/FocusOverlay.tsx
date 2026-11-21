@@ -41,7 +41,7 @@ export function FocusOverlay({ view, k, toProject, boxes, hidden, dock }: { view
   const bounds = owner && focusBounds(owner, view.pose, view.project)
   if (!owner || !bounds) return null
   const screen = (p: Vec3) => { const q = toScreen(view.pose, p, view.project); return { x: q.x * k, y: q.y * k, depth: q.depth } }
-  const lines = focusLines(owner).map(([a, b]) => [screen(a), screen(b)]).filter(([a, b]) => a.depth > 1 && b.depth > 1)
+  const lines = focusLines(owner).map(l => l.map(screen)).filter(l => l.every(q => q.depth > 1))
   // Свободное место вокруг всего нарисованного: кадра (в виде «Камера»), рамки слоя, контура и ручек карусели, пунктира.
   // Справа или слева — вертикальная шкала, снизу или сверху — горизонтальная в полосе под кадром. Поверх — только если места нет
   const pts: [number, number][] = [[bounds.x0 * k, bounds.y0 * k], [bounds.x1 * k, bounds.y1 * k]], box = boxes.find(b => b.id === clip.id)
@@ -51,7 +51,7 @@ export function FocusOverlay({ view, k, toProject, boxes, hidden, dock }: { view
     const g = handlesOf(clips, clip, t, fps, view.project, view.pose)
     for (const p of [...g.outline, ...g.handles.map(h => h.world), ...g.path.map(p => p.world)]) { const q = screen(p); if (q.depth > 1) pts.push([q.x, q.y]) }
   }
-  for (const [a, b] of lines) pts.push([a.x, a.y], [b.x, b.y])
+  for (const l of lines) for (const q of l) pts.push([q.x, q.y])
   const X0 = Math.min(...pts.map(p => p[0])), X1 = Math.max(...pts.map(p => p[0])), Y0 = Math.min(...pts.map(p => p[1])), Y1 = Math.max(...pts.map(p => p[1]))
   const win = { x0: -dock.roomLeft, x1: dock.w + dock.room, y0: -dock.roomTop, y1: dock.h + dock.roomBottom }
   const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
@@ -92,10 +92,13 @@ export function FocusOverlay({ view, k, toProject, boxes, hidden, dock }: { view
   const label = (text: string) => <span className="text-[10px] text-white/45">{text}</span>
   return <>
     <svg data-focus-overlay={clip.id} className="pointer-events-none absolute inset-0 touch-none overflow-visible" width="100%" height="100%">
-      {lines.map(([p, q], i) => <g key={i}>
-        <line x1={p.x} y1={p.y} x2={q.x} y2={q.y} {...LINE} strokeWidth={active ? 1.5 : 1} strokeDasharray="5 4" />
-        <line data-focus-line="" x1={p.x} y1={p.y} x2={q.x} y2={q.y} stroke="transparent" strokeWidth={10} pointerEvents="stroke" style={{ cursor: 'grab' }} onPointerDown={startLine} {...follow}><title>Тяни по слою: фокус встанет на глубину под курсором</title></line>
-      </g>)}
+      {lines.map((l, i) => {
+        const points = l.map(q => `${q.x},${q.y}`).join(' ')
+        return <g key={i}>
+          <polyline points={points} fill="none" {...LINE} strokeWidth={active ? 1.5 : 1} strokeDasharray="5 4" />
+          <polyline data-focus-line="" points={points} fill="none" stroke="transparent" strokeWidth={10} pointerEvents="stroke" style={{ cursor: 'grab' }} onPointerDown={startLine} {...follow}><title>Тяни по слою: фокус встанет на глубину под курсором</title></polyline>
+        </g>
+      })}
     </svg>
     <div data-focus-hud="" data-focus-orient={vertical ? 'v' : 'h'} className={cx('pointer-events-auto absolute flex select-none items-center', vertical ? 'flex-col gap-2' : 'flex-row gap-3')}
       style={{ left: place.left, top: place.top, width: vertical ? PANEL : undefined, height: vertical ? undefined : H_H }} onPointerDown={e => e.stopPropagation()}>
