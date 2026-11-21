@@ -43,6 +43,7 @@ import { MultiResizeOverlay } from './stage/MultiResizeOverlay'
 import { TextPathOverlay } from './stage/TextPathOverlay'
 import { TextCurveOverlay } from './stage/TextCurveOverlay'
 import { beginCarouselScroll } from '../lib/carousel/scroll'
+import { CarouselOverlay } from './stage/CarouselOverlay'
 
 /** Прилипание к центру холста, в долях его размера */
 const SNAP = 0.012
@@ -971,7 +972,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
                 data-selection-frame={f.id}
                 points={(f.outline ?? f.quad).map((p) => p.join(',')).join(' ')}
                 fill="transparent"
-                stroke="var(--color-accent)"
+                stroke={selected?.kind === 'group' && selected.carousel ? 'none' : 'var(--color-accent)'}
                 strokeWidth={resizeClips.length > 1 ? 0.75 : 1.5}
                 pointerEvents="all"
                 className="cursor-move"
@@ -1016,7 +1017,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
             ))}
           </svg>
         )}
-        {single && !free && !maskOn && !fxOn && !lineEditing && !sizeHandles && resizeClip?.kind !== 'mask' && (
+        {single && !free && !maskOn && !fxOn && !lineEditing && !sizeHandles && resizeClip?.kind !== 'mask' && !(selected?.kind === 'group' && selected.carousel) && (
           <svg className="pointer-events-none absolute inset-0 touch-none overflow-visible" width={stage.w} height={stage.h}>
             {single.quad.map(([x, y], i) => (
               <rect
@@ -1054,6 +1055,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         <LineOverlay boxes={boxes} k={k} unit={unit} camera={!free} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} />
         <TextCurveOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} hidden={playing || free || previewingAnimation} />
         <MotionPathOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} hidden={playing || free || previewingAnimation || maskOn || fxOn} />
+        {viewInfo && <CarouselOverlay view={{ pose: viewInfo.pose, project: size }} k={k} toProject={toProject} hidden={playing || lineDrawing || lineEditing || previewingAnimation || maskOn || fxOn} />}
         </div>
         {band && (
           <div

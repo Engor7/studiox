@@ -12,7 +12,7 @@ import { effectiveLocked } from '../tree'
 import { allCarDefs, carDefault, CLOSED_FORMS } from './defs'
 import { closingRadius } from './path'
 import { carouselPlaces, carouselRows } from './place'
-import { ribbonFrame, ribbonLocal } from './ribbon'
+import { cardOutline } from './handles'
 import { cardSize } from './size'
 import type { Carousel, CarouselForm, Clip, GroupClip, Prop, Vec3 } from '../types'
 
@@ -156,17 +156,7 @@ function cardCorners(group: GroupClip): Vec3[] {
   const out: Vec3[] = []
   for (const c of places.cards) {
     if (c.opacity <= 0.001) continue
-    const size = cardSize(c.clip, t, f, s.project) ?? [c.w / c.scale, c.h / c.scale]
-    const m = mulMat4(inv, worldMat4(s.clips, c.clip, t, f, s.project))
-    if (c.ribbon) {
-      const tf = evalTransform(c.clip, t, f, s.project, parentMat4(s.clips, c.clip, t, f, s.project), s.clips), frame = ribbonFrame(tf, s.project)
-      for (let j = 0; j <= 48; j++) for (const y of [-size[1] / 2, size[1] / 2]) {
-        const q = ribbonLocal(c.ribbon, frame, (j / 48 - 0.5) * size[0], y)
-        out.push(applyMat4(m, ...q))
-      }
-      continue
-    }
-    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) out.push(applyMat4(m, x * size[0] / 2, y * size[1] / 2, 0))
+    for (const p of cardOutline(s.clips, c, t, f, s.project)) out.push(applyMat4(inv, ...p))
   }
   return out
 }
