@@ -52,8 +52,8 @@ const DEFS: CarDef[] = [
   { path: 'car.mainScale', label: 'Крупнее', section: S, type: 'percent', min: 0.2, max: 4, step: 0.005, digits: 1, def: 1, group: 'Главная карточка', closed: true, forms: PATH_FORMS },
   { path: 'car.mainNear', label: 'Ближе', section: S, type: 'number', min: -4000, max: 4000, step: 1, digits: 0, def: 0, group: 'Главная карточка', closed: true, forms: PATH_FORMS },
   { path: 'car.mainTilt', label: 'Наклон соседей', section: S, type: 'angle', min: -89, max: 89, step: 0.5, digits: 1, def: 0, group: 'Главная карточка', closed: true, forms: PATH_FORMS },
-  // Края: от главной карточки вдоль пути. Значения по умолчанию сверены с Spiral Flux: тонкая кайма и свет у дальних краёв
-  { path: 'car.edgeZone', label: 'Откуда край', section: S, type: 'percent', min: 0, max: 0.95, step: 0.005, digits: 0, def: 0.3, group: 'Края', rare: true },
+  // Края: по месту карточки в кадре, 0 — центр, 100% — край кадра. Значения по умолчанию сверены с Spiral Flux: тонкая кайма и свет у краёв
+  { path: 'car.edgeZone', label: 'Откуда край', section: S, type: 'percent', min: 0, max: 0.95, step: 0.005, digits: 0, def: 0.5, group: 'Края', rare: true },
   { path: 'car.edgeFlare', label: 'Вспышка', section: S, type: 'percent', min: 0, max: 2, step: 0.005, digits: 0, def: 0.45, group: 'Края', rare: true },
   { path: 'car.edgeSmear', label: 'Смаз', section: S, type: 'number', min: 0, max: 1500, step: 1, digits: 0, def: 90, group: 'Края', rare: true },
   { path: 'car.edgeFringe', label: 'Цветная кайма', section: S, type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.6, group: 'Края', rare: true },

@@ -1,7 +1,7 @@
 /// Карточка карусели: форма плитками, карточки, числа формы, вид и главная карточка.
 import type { ReactNode } from 'react'
 import { useEditor } from '../../store/editor'
-import { carouselToFolder, fitToFrame, patchCarousel, radiusHint, setCarouselForm, setRadiusHint } from '../../lib/carousel/actions'
+import { carouselToFolder, fitToFrame, patchCarousel, radiusHint, resetCarouselView, setCarouselForm, setRadiusHint } from '../../lib/carousel/actions'
 import { formDefs, isPathForm, CLOSED_FORMS } from '../../lib/carousel/defs'
 import type { CarouselForm, GroupClip } from '../../lib/types'
 import { Button, Disclosure, FieldRow, Segmented, Select, Toggle, cx } from '../ui/controls'
@@ -101,7 +101,10 @@ export function CarouselPanel({ clip, locked }: { clip: GroupClip; locked: boole
     <fieldset disabled={locked} className="space-y-0.5 border-t border-line pt-2">
       <PropLine clipId={clip.id} path="car.tilt" variant="inspector" />
       <PropLine clipId={clip.id} path="car.turn" variant="inspector" />
-      <Button data-carousel-fit="" disabled={locked} className="mt-1 w-full !py-1.5 !text-[11.5px]" title="Вся карусель в кадре с полями" onClick={() => fitToFrame(clip.id)}>Вписать в кадр</Button>
+      <div className="mt-1 flex gap-1.5">
+        <Button data-carousel-fit="" disabled={locked} className="flex-1 !py-1.5 !text-[11.5px]" title="Вся карусель в кадре с полями" onClick={() => fitToFrame(clip.id)}>Вписать в кадр</Button>
+        <Button data-carousel-reset="" disabled={locked} className="flex-1 !py-1.5 !text-[11.5px]" title="Числа формы, наклон, поворот и главная карточка — как у готовой формы; карусель вписана в кадр" onClick={() => resetCarouselView(clip.id)}>Сбросить вид</Button>
+      </div>
     </fieldset>
 
     <DepthFields clip={clip} />

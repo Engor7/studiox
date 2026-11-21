@@ -1,5 +1,5 @@
-/// Фокус блока «Глубина» на холсте: где плоскость фокуса пересекает слой, слои папки или путь карусели, и жест перетаскивания.
-/// Тянут по самому содержимому: фокус встаёт на глубину точки под курсором. Весь жест — одна отмена.
+/// Фокус блока «Глубина» на холсте: шкала «близко — далеко» рядом с содержимым, линия, где плоскость фокуса режет слой
+/// или путь карусели, и «навести»: клик по точке содержимого ставит фокус на её глубину. Каждый жест — одна отмена.
 import { useEditor } from '../store/editor'
 import { holdHistory } from './history'
 import { writeProp } from './keys'
@@ -19,25 +19,28 @@ type Leaf = { m4: Mat4; x0: number; y0: number; x1: number; y1: number }
 
 export interface FocusOwner {
   near: number; far: number; focus: number
+  /** Карусель с фокусом «На главной»: фокус едет сам, жест переключит на свой */
+  main: boolean
+  zone: number
   /** Слои, по которым ищется глубина под курсором */
   leaves: Leaf[]
   /** Точки пути карусели в мире (сэмплы) и половина высоты карточки поперёк пути */
   path: { p: Vec3; across: Vec3 }[] | null
 }
 
-/** Свой фокус есть, если размытие включено и фокус не «на главной карточке». */
+/** Фокус есть, если размытие включено. */
 export function focusOwner(clips: Clip[], clip: Clip, t: number, fps: number, size: Size, boxes: ClipBox[]): FocusOwner | null {
   const v = depthAt(clip, t, fps)
   if (!v || !(v.blur > 0)) return null
   const car = clip.kind === 'group' ? clip.carousel : null
-  if (car && car.focus !== 'free') return null
+  let main: number | null = null
   const leaves: Leaf[] = boxes.filter(b => !b.group && (b.id === clip.id || b.path.includes(clip.id)))
   let near = Infinity, far = -Infinity, path: FocusOwner['path'] = null
   const put = (z: number) => { near = Math.min(near, z); far = Math.max(far, z) }
   const places = car ? carouselPlaces(clips, clip, t, fps, size) : null
   if (places) {
     const world = worldMat4(clips, clip, t, fps, size), d = carouselDepth(places, world)
-    if (d) { near = d.near; far = d.far }
+    if (d) { near = d.near; far = d.far; main = d.main }
     if (places.path && places.rest && isPathForm(car!.form)) {
       const [a, b] = places.rest, h = Math.max(...places.cards.map(c => c.h * c.scale)) / 2
       path = Array.from({ length: 241 }, (_, i) => {
@@ -50,7 +53,8 @@ export function focusOwner(clips: Clip[], clip: Clip, t: number, fps: number, si
   } else for (const l of leaves) for (const [x, y] of corners(l)) put(applyMat4(l.m4, x, y, 0)[2])
   if (clip.depthRange) [near, far] = clip.depthRange
   if (!(far - near > 1e-3)) return null
-  return { near, far, focus: near + v.focus * (far - near), leaves, path }
+  const onMain = !!car && car.focus !== 'free' && main !== null
+  return { near, far, focus: onMain ? main! : near + v.focus * (far - near), main: onMain, zone: v.zone, leaves, path }
 }
 
 const corners = (l: Leaf) => [[l.x0, l.y0], [l.x1, l.y0], [l.x1, l.y1], [l.x0, l.y1]]
@@ -83,12 +87,15 @@ export function focusLines(o: FocusOwner): [Vec3, Vec3][] {
 /** Мировая Z содержимого под курсором (точка в пикселях проекта на экране вида). */
 export function depthUnder(o: FocusOwner, pose: CamPose, pointer: { x: number; y: number }, size: Size): number | null {
   if (o.path) {
-    let best: number | null = null, dist = Infinity
+    // Точка пути под курсором с учётом высоты карточки; из нескольких — ближняя к зрителю
+    let best: { z: number; d: number } | null = null
     for (const s of o.path) {
-      const q = toScreen(pose, s.p, size), d = Math.hypot(q.x - pointer.x, q.y - pointer.y)
-      if (q.depth > 1 && d < dist) { dist = d; best = s.p[2] }
+      const q = toScreen(pose, s.p, size), top = toScreen(pose, [s.p[0] + s.across[0], s.p[1] + s.across[1], s.p[2] + s.across[2]], size)
+      if (q.depth <= 1) continue
+      const h = Math.max(8, Math.hypot(top.x - q.x, top.y - q.y)), d = Math.hypot(q.x - pointer.x, q.y - pointer.y) / h
+      if (!best || (d < 1 && (best.d >= 1 || s.p[2] < best.z)) || (best.d >= 1 && d < best.d)) best = { z: s.p[2], d }
     }
-    return best
+    return best?.z ?? null
   }
   const ray = rayAt(pose, pointer.x, pointer.y, size)
   let best: { z: number; t: number; out: number } | null = null
@@ -111,8 +118,24 @@ const normal = (m: Mat4): Vec3 => {
   return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
-/** Перетаскивание фокуса: доля глубины под курсором → «Фокус». */
-export function beginFocusDrag(id: string, boxes: ClipBox[], pose: CamPose, view: Size) {
+/** Где на экране показать шкалу: справа от содержимого. Пиксели вида. */
+export function focusBounds(o: FocusOwner, pose: CamPose, size: Size) {
+  const pts = o.path ? o.path.flatMap(s => [s.p, [s.p[0] + s.across[0], s.p[1] + s.across[1], s.p[2] + s.across[2]] as Vec3, [s.p[0] - s.across[0], s.p[1] - s.across[1], s.p[2] - s.across[2]] as Vec3])
+    : o.leaves.flatMap(l => corners(l).map(([x, y]) => applyMat4(l.m4, x, y, 0)))
+  const all = pts.map(p => ({ p, q: toScreen(pose, p, size) })).filter(v => v.q.depth > 1), q = all.map(v => v.q)
+  if (!q.length) return null
+  // Ближнее содержимое на экране выше дальнего — шкала переворачивается: бегунок идёт туда же, куда линия фокуса
+  const zs = all.map(v => v.p[2]), lo = Math.min(...zs), hi = Math.max(...zs), cut = (hi - lo) * 0.25
+  const meanY = (keep: (z: number) => boolean) => { const ys = all.filter(v => keep(v.p[2])).map(v => v.q.y); return ys.reduce((a, b) => a + b, 0) / Math.max(1, ys.length) }
+  const nearTop = hi - lo > 1e-3 && meanY(z => z <= lo + cut) < meanY(z => z >= hi - cut) - 1
+  return { x0: Math.min(...q.map(v => v.x)), x1: Math.max(...q.map(v => v.x)), y0: Math.min(...q.map(v => v.y)), y1: Math.max(...q.map(v => v.y)), nearTop }
+}
+
+/**
+ * Жест фокуса: по шкале (доля глубины из положения курсора) или по содержимому (глубина точки под курсором).
+ * У карусели с фокусом «На главной» первый же жест переключает на свой — в том же шаге отмены.
+ */
+export function beginFocusDrag(id: string, boxes: ClipBox[], pose: CamPose, view: Size, by: { content: true } | { ruler: (p: { x: number; y: number }) => number }) {
   const s = useEditor.getState(), clip = s.clips.find(c => c.id === id)
   if (!clip || effectiveLocked(s.clips, clip)) return null
   const owner = focusOwner(s.clips, clip, s.time, s.project.fps, s.project, boxes)
@@ -122,10 +145,19 @@ export function beginFocusDrag(id: string, boxes: ClipBox[], pose: CamPose, view
   return {
     move(p: { x: number; y: number }) {
       if (ended) return
-      const z = depthUnder(owner, pose, p, view)
-      if (z === null) return
-      release ??= holdHistory()
-      writeProp(id, 'depth.focus', Math.min(1, Math.max(0, (z - owner.near) / (owner.far - owner.near))))
+      let f: number
+      if ('ruler' in by) f = by.ruler(p)
+      else {
+        const z = depthUnder(owner, pose, p, view)
+        if (z === null) return
+        f = (z - owner.near) / (owner.far - owner.near)
+      }
+      if (!release) {
+        release = holdHistory()
+        const c = useEditor.getState().clips.find(c => c.id === id)
+        if (c?.kind === 'group' && c.carousel && c.carousel.focus !== 'free') useEditor.getState().updateClip(id, { carousel: { ...c.carousel, focus: 'free' } })
+      }
+      writeProp(id, 'depth.focus', Math.min(1, Math.max(0, f)))
     },
     end() { if (!ended) { ended = true; release?.() } },
   }

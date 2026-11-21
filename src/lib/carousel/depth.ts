@@ -45,16 +45,6 @@ export interface EdgeValues { zone: number; flare: number; smear: number; fringe
 export function edgeValues(group: GroupClip, t: number, fps: number): EdgeValues | null {
   if (!group.carousel?.edges) return null
   const n = (key: string, def: number) => numAt(group, `car.edge${key}`, t, fps, def)
-  const v = { zone: n('Zone', 0.3), flare: n('Flare', 0.45), smear: n('Smear', 90), fringe: n('Fringe', 0.6), blur: n('Blur', 3) }
+  const v = { zone: n('Zone', 0.5), flare: n('Flare', 0.45), smear: n('Smear', 90), fringe: n('Fringe', 0.6), blur: n('Blur', 3) }
   return v.flare > 0 || v.smear > 0 || v.fringe > 0 || v.blur > 0 ? v : null
-}
-
-/**
- * Где карточка относительно края: d в её центре и прибавка d поперёк карточки (слева направо по её X), половина «видимого».
- * Край растёт по пикселю, а не по карточке: на сомкнутой ленте у соседей на стыке одинаковая сила.
- */
-export function edgeSpan(pl: Places, d: number, half: number, at: { t: number; fps: number }) {
-  const car = pl.group.carousel!, visible = numAt(pl.group, 'car.visible', at.t, at.fps, 0)
-  const along = isPathForm(car.form) && car.seat !== 'face' ? 2 * half / pl.pitch : 0
-  return { d, along, reach: Math.max(1, (visible > 0 ? visible : pl.cards.length) / 2) }
 }

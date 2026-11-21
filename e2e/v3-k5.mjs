@@ -184,7 +184,7 @@ await smoke(async h => {
   await openDepth()
   await number('depth.blur', 40)
   const ringClip = await h.clip(rg)
-  ok((ringClip.carousel.focus ?? 'main') === 'main', `фокус карусели: ${ringClip.carousel.focus}`)
+  ok((ringClip.carousel.focus ?? 'main') === 'main', `фокус карусели по умолчанию — «На главной»: ${ringClip.carousel.focus ?? 'main'}`)
   await h.strip('v3-k5-focus', [0, 5, 10, 15, 20, 25, 30, 35])
   const kept = [], soft = []
   for (const f of frames) {
@@ -205,6 +205,16 @@ await smoke(async h => {
   }
   ok(Math.min(...kept) >= 0.95, `главная карточка резкая на 10 кадрах движения: ${kept.map(v => v.toFixed(3)).join(' ')}`)
   ok(Math.max(...soft) < 0.6, `дальняя видимая карточка размыта: ${soft.map(v => v.toFixed(2)).join(' ')}`)
+  // «На главной»: шкала есть, бегунок полый; жест по шкале переключает на свой фокус в том же шаге отмены
+  await h.select(rg); await h.wait(200)
+  ok(await page.locator('[data-focus-knob]').count() === 1, 'у кольца с фокусом на главной на холсте есть шкала фокуса')
+  const rk = await page.locator('[data-focus-knob]').boundingBox()
+  await page.mouse.move(rk.x + rk.width / 2, rk.y + rk.height / 2); await page.mouse.down()
+  await page.mouse.move(rk.x + rk.width / 2, rk.y - 60, { steps: 6 }); await page.mouse.up(); await h.wait(200)
+  const moved = await h.clip(rg)
+  ok(moved.carousel.focus === 'free' && moved.props['depth.focus'].v > 0.1, `бегунок переключил фокус на свой: ${moved.carousel.focus}, ${(moved.props['depth.focus'].v * 100).toFixed(1)}%`)
+  await h.undo()
+  ok(((await h.clip(rg)).carousel.focus ?? 'main') === 'main', 'одна отмена возвращает фокус «На главной»')
 
   section('3D-слой: наклон 60°, ручка фокуса на холсте')
   await h.reset([1080, 1350])
@@ -229,9 +239,8 @@ await smoke(async h => {
   await openDepth()
   await number('depth.blur', 40)
   await h.snap('layer-near')
-  const handle = page.locator('[data-focus-handle]')
-  ok(await handle.count() === 1, 'ручка фокуса на холсте')
-  // Фото наклонено вокруг X: один край ближе, другой дальше. Тянем ручку на 75% пути от ближнего края к дальнему
+  ok(await page.locator('[data-focus-ruler]').count() === 1 && await page.locator('[data-focus-pick]').count() === 1, 'на холсте шкала фокуса «близко — далеко» и кнопка «Навести»')
+  // Фото наклонено вокруг X: один край ближе, другой дальше. «Навести» и клик на 75% пути от ближнего края к дальнему
   const quad = await h.ev(id => {
     const s = window.__editor.getState(), P = s.project, c = s.clips.find(c => c.id === id), T = window.__transform, SP = window.__space
     const b = window.__project.baseSize(s.assets[c.assetId], P), m = T.worldMat4(s.clips, c, s.time, P.fps, P), w = b.w / 2, hh = b.h / 2, pose = SP.framePose(P)
@@ -241,23 +250,66 @@ await smoke(async h => {
   // Верхний край (точки 0, 1) ближе или дальше — по Z; доля 0 — ближний
   const topNear = quad[0][2] < quad[2][2], rowAt = k => topNear ? top + (bottom - top) * k : bottom - (bottom - top) * k
   const target = [0.42, rowAt(0.75)]
-  const hb = await handle.boundingBox(), to = await h.at(...target)
-  await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2); await page.mouse.down()
-  await page.mouse.move(to.x, to.y, { steps: 10 }); await page.mouse.up(); await h.wait(200)
+  await page.locator('[data-focus-pick]').click(); await h.wait(150)
+  await h.shot('v3-k5-layer-pick')
+  await h.clickAt(...target); await h.wait(250)
   const focus = (await h.clip(photo)).props['depth.focus'].v
-  // Глубина под точкой: по краям наклонённой плоскости линейно вдоль высоты на экране не равна, но фокус должен уйти к дальней четверти
   const far = Math.max(...quad.map(q => q[2])), near = Math.min(...quad.map(q => q[2]))
-  ok(focus > 0.6 && focus < 0.9, `фокус после перетаскивания: ${(focus * 100).toFixed(1)}% глубины (ближний край ${near.toFixed(0)}, дальний ${far.toFixed(0)})`)
+  ok(focus > 0.6 && focus < 0.9 && await page.locator('[data-focus-catch]').count() === 0, `«Навести» и клик по слою: фокус ${(focus * 100).toFixed(1)}% глубины (ближний край ${near.toFixed(0)}, дальний ${far.toFixed(0)}), режим наведения закрыт`)
   await h.snap('layer-focus')
   const rows = [0.75, 0.45, 0.1].map(k => { const y = rowAt(k); return [0.35, y - (bottom - top) * 0.06, 0.65, y + (bottom - top) * 0.06] })
   const sh = []
   for (const r of rows) sh.push(await sharp('layer-focus', r) / Math.max(1e-6, await sharp('layer-near', r)))
-  ok(sh[0] > 1.5 && sh[2] < 0.7, `резкость ушла к точке, куда утащили ручку: там ×${sh[0].toFixed(2)}, середина ×${sh[1].toFixed(2)}, ближний край ×${sh[2].toFixed(2)} к прежнему`)
+  ok(sh[0] > 1.5 && sh[2] < 0.7, `резкость ушла к точке, куда навели: там ×${sh[0].toFixed(2)}, середина ×${sh[1].toFixed(2)}, ближний край ×${sh[2].toFixed(2)} к прежнему`)
   await h.shot('v3-k5-layer')
   await h.png('v3-k5-layer-frame')
   await h.undo()
-  ok(Math.abs((await h.clip(photo)).props['depth.focus'].v) < 1e-9, 'перетаскивание фокуса — один шаг отмены')
+  ok(Math.abs((await h.clip(photo)).props['depth.focus'].v) < 1e-9, '«Навести» — один шаг отмены')
   await h.ev(() => window.__history.redo())
+  // Шкала: бегунок до самого верха — «далеко»; шкала и бегунок не пропадают и на краю
+  const knob = await page.locator('[data-focus-knob]').boundingBox()
+  await page.mouse.move(knob.x + knob.width / 2, knob.y + knob.height / 2); await page.mouse.down()
+  // Конец шкалы с подписью «далеко»: у фото, наклонённого верхом к зрителю, он снизу
+  const farLabel = await page.locator('[data-focus-overlay] text', { hasText: 'далеко' }).boundingBox()
+  await page.mouse.move(knob.x + knob.width / 2, farLabel.y + farLabel.height / 2, { steps: 8 }); await page.mouse.up(); await h.wait(200)
+  const farFocus = (await h.clip(photo)).props['depth.focus'].v
+  ok(farFocus === 1 && await page.locator('[data-focus-knob]').count() === 1, `шкала: бегунок к «далеко» до упора — фокус ${(farFocus * 100).toFixed(1)}%, бегунок на месте`)
+  await h.shot('v3-k5-layer-far')
+  await h.undo()
+  ok(Math.abs((await h.clip(photo)).props['depth.focus'].v - focus) < 1e-9, 'жест по шкале — один шаг отмены')
+
+  section('Смена формы — чистый готовый вид, «Сбросить вид», одна отмена')
+  const forms = await photos(h, 8, [1920, 1080])
+  await h.select(forms); await h.wait()
+  await page.locator('[data-carousel-create]').click(); await h.wait()
+  const fg = await h.ev(() => window.__editor.getState().selection[0])
+  const framed = () => h.ev(async g => {
+    const s = window.__editor.getState(), P = s.project, C = window.__carousel, SP = window.__space, pose = SP.framePose(P)
+    const pl = C.carouselPlaces(s.clips, s.clips.find(c => c.id === g), s.time, P.fps, P)
+    const q = pl.cards.filter(c => c.opacity > 0.01).flatMap(c => C.cardOutline(s.clips, c, s.time, P.fps, P)).map(p => SP.toScreen(pose, p, P))
+    const xs = q.map(v => v.x / P.width), ys = q.map(v => v.y / P.height)
+    return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }
+  }, fg)
+  // Монтажёр покрутил: размер, наклон, поворот папки
+  await number('car.tilt', 50); await number('scale', 260, 0); await number('rotation', 30, 1)
+  const messy = await h.clip(fg)
+  const results = []
+  for (const f of ['ring', 'helix', 'wave', 'stack', 'line']) {
+    await form(f)
+    const b = await framed(), c = await h.clip(fg)
+    const inFrame = b.x0 > 0.01 && b.x1 < 0.99 && b.y0 > 0.01 && b.y1 < 0.99 && Math.max(b.x1 - b.x0, b.y1 - b.y0) > 0.8
+    results.push({ f, inFrame, rot: c.props.rotation.v.every(v => v === 0), b: [b.x0, b.y0, b.x1, b.y1].map(v => v.toFixed(2)).join(' ') })
+  }
+  ok(results.every(r => r.inFrame && r.rot), `каждая форма вписана в кадр, поворот папки снят: ${results.map(r => `${r.f} [${r.b}]${r.rot ? '' : ' поворот!'}`).join('; ')}`)
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Meta+z'), await h.wait(350)
+  const back = await h.clip(fg)
+  ok(JSON.stringify(back.props) === JSON.stringify(messy.props) && back.carousel.form === messy.carousel.form, `⌘Z пять раз возвращает исходную карусель до последнего числа (форма ${back.carousel.form})`)
+  await form('ring'); await number('car.radius', 2400); await number('car.tilt', -40)
+  await page.locator('[data-carousel-reset]').click(); await h.wait(250)
+  const reset = await h.clip(fg), rb = await framed()
+  ok(reset.carousel.form === 'ring' && reset.props['car.tilt'].v === 14 && reset.props['car.radius'].v < 2400 && rb.x0 > 0.01 && rb.x1 < 0.99, `«Сбросить вид»: кольцо с наклоном ${reset.props['car.tilt'].v}°, радиус ${Math.round(reset.props['car.radius'].v)}, в кадре`)
+  await h.undo()
+  ok((await h.clip(fg)).props['car.radius'].v === 2400, '«Сбросить вид» — один шаг отмены')
 
   section('Края на ленте как reel-flux')
   const reel = await photos(h, 9, [1920, 1080])
@@ -282,6 +334,7 @@ await smoke(async h => {
     return max
   }, { r: [Math.min(...mx), Math.min(...my), Math.max(...mx), Math.max(...my)] })
   ok(mainDiff <= 1, `главная карточка без краёв: отличие ${mainDiff} уровня`)
+
   const outer = rc.filter(c => Math.abs(c.d) >= 3 && c.at.every(v => v > 0 && v < 1))
   let fringe = 0
   for (const c of outer) fringe += await h.ev(({ at }) => {
@@ -302,6 +355,29 @@ await smoke(async h => {
       [fs.readFileSync(edgesPng).toString('base64'), fs.readFileSync(reelRef).toString('base64')])
     await writeStrip(page, path.join(OUT, 'v3-k5-edges-ref.png'), tiles, { cols: 2, width: 720 })
   }
+
+  section('Края у карусели из трёх карточек: главная чистая')
+  const three = await photos(h, 3, [1080, 1350])
+  await h.select(three); await h.wait()
+  await page.locator('[data-carousel-create]').click(); await h.wait()
+  const tg = await h.ev(() => window.__editor.getState().selection[0])
+  await h.snap('three-base')
+  await page.locator('[data-carousel-edges] [data-disclosure="Края"] > button').click(); await h.wait()
+  await page.locator('[data-carousel-edges-on] [role=switch]').click(); await h.wait(200)
+  await h.snap('three-edges')
+  const tc = await cards(h, tg), tm = tc.reduce((m, c) => Math.abs(c.d) < Math.abs(m.d) ? c : m)
+  const diffIn = (poly) => h.ev(({ r }) => {
+    const A = window.__snaps['three-base'], B = window.__snaps['three-edges']
+    let max = 0, sum = 0, n = 0
+    for (let y = Math.round(r[1] * A.H) + 2; y < Math.round(r[3] * A.H) - 2; y++) for (let x = Math.round(r[0] * A.W) + 2; x < Math.round(r[2] * A.W) - 2; x++) {
+      const p = ((A.H - 1 - y) * A.W + x) * 4
+      for (let c = 0; c < 3; c++) { const d = Math.abs(A.data[p + c] - B.data[p + c]); max = Math.max(max, d); sum += d; n++ }
+    }
+    return { max, mean: sum / Math.max(1, n) }
+  }, { r: [Math.min(...poly.map(p => p[0])), Math.min(...poly.map(p => p[1])), Math.max(...poly.map(p => p[0])), Math.max(...poly.map(p => p[1]))] })
+  const md = await diffIn(tm.poly), sides = await Promise.all(tc.filter(c => c !== tm).map(c => diffIn(c.poly)))
+  ok(md.max <= 1 && sides.every(d => d.mean > 3), `три карточки: главная отличается на ${md.max} уровня, крайние — в среднем на ${sides.map(d => d.mean.toFixed(1)).join(' и ')}`)
+  await h.png('v3-k5-edges-three')
 
   section('Старый проект с «Глубиной резкости»')
   const reference = await referenceServer('4093985')

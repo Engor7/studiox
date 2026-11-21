@@ -9,8 +9,9 @@ uniform vec4 uRect;
 uniform vec3 uDepth;
 uniform bool uTab;
 uniform vec2 uZ[49];
-uniform float uFocus, uRange, uAmount, uNear, uFar, uMaxBlur, uSigmaMax, uEdgeBlur;
-uniform vec4 uEdge;
+uniform float uFocus, uRange, uAmount, uNear, uFar, uMaxBlur, uSigmaMax, uEdgeBlur, uEdgeZone;
+uniform bool uEdgeOn;
+uniform float uR[9];
 float zAt(vec2 q) {
   if (uTab) {
     float x = clamp(q.x, 0.0, 1.0) * 48.0;
@@ -20,10 +21,13 @@ float zAt(vec2 q) {
   }
   return uDepth.x + dot(uDepth.yz, q - 0.5);
 }
+// Место на экране камеры: 0 — центр кадра, 1 — его край; по девяти точкам ширины карточки
 float edgeAt(vec2 q) {
-  if (uEdge.w <= 0.0) return 0.0;
-  float d = abs(uEdge.y + (clamp(q.x, 0.0, 1.0) - 0.5) * uEdge.z) / uEdge.w;
-  return smoothstep(0.0, 1.0, (d - uEdge.x) / max(0.05, 1.0 - uEdge.x));
+  if (!uEdgeOn) return 0.0;
+  float x = clamp(q.x, 0.0, 1.0) * 8.0;
+  int i = int(min(floor(x), 7.0));
+  float r = mix(uR[i], uR[i + 1], x - float(i));
+  return smoothstep(0.0, 1.0, (r - uEdgeZone) / max(0.05, 1.0 - uEdgeZone));
 }
 vec2 qOf(vec2 uv) { return (uv - uRect.xy) / uRect.zw; }
 float sigmaAt(vec2 uv) {
@@ -127,8 +131,8 @@ void main() {
   o = vec4(rgb * alpha, alpha);
 }`
 
-/** Где карточка относительно края: d в центре, прибавка d поперёк карточки, «половина видимого», числа блока. */
-export interface EdgeAt { d: number; along: number; reach: number; zone: number; flare: number; smear: number; fringe: number; blur: number }
+/** Края: место на экране в девяти точках ширины карточки (0 — центр кадра, 1 — край) и числа блока. */
+export interface EdgeAt { r: number[]; zone: number; flare: number; smear: number; fringe: number; blur: number }
 
 /** Шаг для слоя: глубина его пикселей — плоскость zc/zx/zy или таблица (верх, низ) по 49 точкам ширины. */
 export interface DepthStepInput {
@@ -142,15 +146,15 @@ export interface DepthStepInput {
 }
 
 const smooth = (x: number) => { const q = Math.min(1, Math.max(0, x)); return q * q * (3 - 2 * q) }
-const edgeAt = (e: EdgeAt, qx: number) => smooth((Math.abs(e.d + (qx - 0.5) * e.along) / e.reach - e.zone) / Math.max(0.05, 1 - e.zone))
+const edgeAt = (e: EdgeAt, r: number) => smooth((r - e.zone) / Math.max(0.05, 1 - e.zone))
 
 /** Числа шага: наибольшие сигма и сила края по углам слоя, всё остальное — как есть. null — шаг ничего не меняет. */
-export function depthStepValues(s: DepthStepInput): { values: FxValues; data: number[] | null } | null {
+export function depthStepValues(s: DepthStepInput): { values: FxValues; data: { table: number[] | null; r: number[] | null } } | null {
   const f = s.field, e = s.edge
   const zs = s.table ?? [-1, 1].flatMap(x => [-1, 1].map(y => s.zc + x * s.zx / 2 + y * s.zy / 2))
   const sig = (z: number) => f ? Math.min(f.amount * Math.max(Math.abs(z - f.focus) - f.range / 2, 0) / 1000 * (z < f.focus ? f.nearMul : f.farMul), f.maxBlur) : 0
   const depthMax = f && f.amount > 0 ? Math.max(...zs.map(sig)) : 0
-  const edgeMax = e ? Math.max(edgeAt(e, 0), edgeAt(e, 1)) : 0
+  const edgeMax = e ? Math.max(...e.r.map(r => edgeAt(e, r))) : 0
   const sigmaMax = Math.hypot(depthMax, e ? e.blur * edgeMax : 0)
   const lit = e && edgeMax > 0 && (e.smear > 0 || e.fringe > 0 || e.flare > 0)
   if (sigmaMax <= 0 && !lit) return null
@@ -160,28 +164,29 @@ export function depthStepValues(s: DepthStepInput): { values: FxValues; data: nu
       zc: s.zc, zx: s.zx, zy: s.zy, tab: s.table ? 1 : 0, top: s.top, joined: s.joined ? 1 : 0, sigmaMax, depthMax, sigmaC: f && f.amount > 0 ? sig(s.zc) : 0,
       focus: n(f?.focus), range: n(f?.range), amount: depthMax > 0 ? f!.amount : 0, near: n(f?.nearMul), far: n(f?.farMul), maxBlur: f?.maxBlur ?? 80,
       chroma: depthMax > 0 ? n(f?.chroma) : 0, stretch: depthMax > 0 ? n(f?.stretch) : 0, dim: depthMax > 0 ? n(f?.dim) : 0,
-      eD: n(e?.d), eAlong: n(e?.along), eReach: e && edgeMax > 0 ? e.reach : 0, eZone: n(e?.zone), eBlur: n(e?.blur), eSmear: edgeMax * n(e?.smear) > 0 ? n(e?.smear) : 0, eFringe: n(e?.fringe), eFlare: n(e?.flare),
+      // Наружу — туда, где карточка ближе к краю кадра
+      eOn: e && edgeMax > 0 ? 1 : 0, eSide: e && e.r[8] < e.r[0] ? -1 : 1, eZone: n(e?.zone), eBlur: edgeMax > 0 ? n(e?.blur) : 0, eSmear: edgeMax * n(e?.smear) > 0 ? n(e?.smear) : 0, eFringe: n(e?.fringe), eFlare: n(e?.flare),
     } as unknown as FxValues,
-    data: s.table ?? null,
+    data: { table: s.table ?? null, r: e?.r ?? null },
   }
 }
 
 export const depthBlur: EffectDef = {
   type: 'depthBlur', name: 'Глубина', category: 'Размытие', params: [],
   pad: v => v.sigmaMax * 3 * (1 + Math.abs(v.stretch) * 3) + v.eSmear + v.eFringe * (4 + v.eSmear * 0.05) + 2,
-  neutral: v => !(v.sigmaMax > 0) && !(v.eReach > 0),
+  neutral: v => !(v.sigmaMax > 0) && !(v.eOn > 0),
   render(ctx, input, v, data) {
-    const px = ctx.pxPerUnit
+    const px = ctx.pxPerUnit, d = data as { table: number[] | null; r: number[] | null }
     const field = {
-      uRect: ctx.rect, uDepth: [v.zc, v.zx, v.zy], uTab: v.tab > 0, uZ: (data as number[] | null) ?? ZERO_TAB,
+      uRect: ctx.rect, uDepth: [v.zc, v.zx, v.zy], uTab: v.tab > 0, uZ: d.table ?? ZERO_TAB,
       uFocus: v.focus, uRange: v.range, uAmount: v.amount, uNear: v.near, uFar: v.far, uMaxBlur: v.maxBlur,
-      uEdge: [v.eZone, v.eD, v.eAlong, v.eReach], uEdgeBlur: v.eBlur, uSigmaMax: 1,
+      uEdgeOn: v.eOn > 0, uR: d.r ?? ZERO_R, uEdgeZone: v.eZone, uEdgeBlur: v.eBlur, uSigmaMax: 1,
     }
     let img = v.joined > 0 ? ctx.pass(EXTEND, { uInput: input, uRect: ctx.rect }) : input
     if (v.sigmaMax * px >= 0.3) {
       // Уровни: свои у слоя (как у прежнего эффекта) или общие у карусели; лишние сверху не считаются
       const S = v.top > 0 ? v.top : v.sigmaMax
-      const tilt = v.tab > 0 || Math.abs(v.zx) + Math.abs(v.zy) >= 1 || v.eReach > 0 && v.eAlong !== 0 && v.eBlur > 0 || v.top > 0
+      const tilt = v.tab > 0 || Math.abs(v.zx) + Math.abs(v.zy) >= 1 || v.eOn > 0 && v.eBlur > 0 || v.top > 0
       const b1 = tilt ? ctx.blur(img, S * px / 4) : null
       const b2 = tilt && v.sigmaMax > S / 4 ? ctx.blur(img, S * px / 2) : b1
       const b3 = !tilt ? ctx.blur(img, v.sigmaC * px) : v.sigmaMax > S / 2 ? ctx.blur(img, S * px) : b2!
@@ -194,9 +199,8 @@ export const depthBlur: EffectDef = {
         uInput: img, ...field, uAxis: v.stretch > 0 ? [1, 0] : [0, 1], uAxisSigma: S * (2 ** (Math.abs(v.stretch) * 2) - 1), uPx: px,
       })
     }
-    if (v.eReach > 0) {
-      // Наружу от главной: по X слоя со знаком стороны
-      const side = v.eD >= 0 ? 1 : -1
+    if (v.eOn > 0) {
+      const side = v.eSide
       if (v.eSmear > 0) img = ctx.pass(SMEAR, { uInput: img, ...field, uDir: [side / img.width, 0], uLength: v.eSmear * px })
       if (v.eFringe > 0 || v.eFlare > 0) {
         const shift = v.eFringe * (4 + v.eSmear * 0.05) * px
@@ -208,3 +212,4 @@ export const depthBlur: EffectDef = {
 }
 
 const ZERO_TAB = new Array(98).fill(0)
+const ZERO_R = new Array(9).fill(0)

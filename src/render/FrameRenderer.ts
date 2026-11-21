@@ -55,7 +55,7 @@ import { layoutEdge } from './effects/layoutEdge'
 import { depthBlur, depthStepValues, type EdgeAt } from './effects/depthBlur'
 import { depthAt, depthField, sigmaAtZ, type DepthField } from '../lib/depth'
 import { carouselPlaces, type Places } from '../lib/carousel/place'
-import { carouselDepth, edgeSpan, edgeValues, type EdgeValues } from '../lib/carousel/depth'
+import { carouselDepth, edgeValues, type EdgeValues } from '../lib/carousel/depth'
 import { PAINT_GLSL, paintUniforms, setPaintUniforms } from './paint'
 import type { Scene, SceneVideo } from './types'
 
@@ -1466,6 +1466,7 @@ export class FrameRenderer {
 
   /** Блок «Глубина» и «Края» для каждого листа кадра: чей блок действует и его поле в мировых Z. */
   private depthOf = new Map<FrameNode, LeafDepth>()
+  private edgeFrame: { width: number; height: number } | null = null
 
   /**
    * Владелец блока — сам слой или ближайшая папка/карусель с ненулевым блоком. Границы: у карусели — по её пути,
@@ -1473,6 +1474,7 @@ export class FrameRenderer {
    */
   private prepareDepth(tree: FrameNode[], draws: Map<FrameNode, LayerDraw | null>, sc: Scene) {
     const out = new Map<FrameNode, LeafDepth>()
+    this.edgeFrame = sc.project
     const t = sc.time, fps = sc.project.fps || 30, size = sc.project
     const owners = new Map<FrameNode, Owner | null>()
     const leaves = (n: FrameNode): FrameNode[] => n.children ? n.children.flatMap(leaves) : [n]
@@ -1511,7 +1513,7 @@ export class FrameRenderer {
           if (o?.field) { field = o; break }
         }
         const parent = chain.at(-1), card = n.slot && parent ? ownerOf(parent) : null
-        const edge = card?.edge && card.places ? { ...card.edge, ...edgeSpan(card.places, n.slot!.d, n.slot!.half, { t, fps }) } : undefined
+        const edge = card?.edge ?? undefined
         if (field || edge) out.set(n, { field: field?.field ?? null, top: card?.places ? card.top : field?.places ? field.top : 0, edge })
       }
     }
@@ -1531,11 +1533,22 @@ export class FrameRenderer {
       table = []
       for (let j = 0; j <= 48; j++) for (const y of [y0, y1]) table.push(applyMat4(m, ...ribbonLocal(ribbon, frame, x0 + j / 48 * (x1 - x0), y))[2])
     }
+    // Края — по месту на экране камеры: 0 в центре кадра, 1 у его края. Девять точек по ширине карточки, у соседей на стыке общая
+    let edge: EdgeAt | undefined
+    if (info.edge) {
+      const P = this.edgeFrame!, pose = framePose(P), frame = ribbon ? ribbonFrame(n.tf, this.projectSize) : null, yc = (y0 + y1) / 2
+      const r = Array.from({ length: 9 }, (_, j) => {
+        const x = x0 + j / 8 * (x1 - x0), l = ribbon ? ribbonLocal(ribbon, frame!, x, yc) : [x, yc, 0] as const
+        const q = toScreen(pose, applyMat4(m, l[0], l[1], l[2]), P)
+        return q.depth > 0 ? Math.max(Math.abs(q.x / P.width - 0.5), Math.abs(q.y / P.height - 0.5)) * 2 : 2
+      })
+      edge = { ...info.edge, r }
+    }
     const r = depthStepValues({
       field: info.field, zc: m[14] + m[2] * (x0 + x1) / 2 + m[6] * (y0 + y1) / 2, zx: m[2] * (x1 - x0), zy: m[6] * (y1 - y0),
-      table, top: info.top, joined: !!ribbon?.joined, edge: info.edge,
+      table, top: info.top, joined: !!ribbon?.joined, edge,
     })
-    return r ? { def: depthBlur, values: r.values, data: r.data ?? undefined } : null
+    return r ? { def: depthBlur, values: r.values, data: r.data } : null
   }
 
   /** Обрезка и эффекты слоя: в его пространстве, до трансформа. Дальше слой — обычный квад с другой текстурой и прямоугольником. */
@@ -2320,4 +2333,4 @@ function collectBoxes(tree: FrameNode[], draws: Map<FrameNode, LayerDraw | null>
 
 /** Чей блок «Глубина» действует на слой и края его карусели. */
 interface Owner { field: DepthField | null; top: number; places: Places | null; edge: EdgeValues | null }
-interface LeafDepth { field: DepthField | null; top: number; edge?: EdgeAt }
+interface LeafDepth { field: DepthField | null; top: number; edge?: EdgeValues }

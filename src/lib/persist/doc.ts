@@ -401,7 +401,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   if (!clip.track) clip.track = newId('k')
   const props: Record<string, unknown> = isObj(raw.props) ? { ...raw.props } : {}
   if (clip.kind === 'group' && clip.carousel && isObj(raw.layout) && !isObj(raw.carousel)) legacyLayoutProps(props, raw.layout)
-  // Края старых раскладок (lay.edge*) — блок «Края» карусели с теми же числами
+  // Края старых раскладок (lay.edge*) — блок «Края» карусели с теми же силами; «Откуда край» теперь считается от центра кадра
   if (clip.kind === 'group' && clip.carousel && ['Blur', 'Smear', 'Fringe', 'Flare'].some(k => isObj(props[`lay.edge${k}`]))) {
     for (const k of ['Zone', 'Blur', 'Smear', 'Fringe', 'Flare']) {
       if (isObj(props[`lay.edge${k}`])) props[`car.edge${k}`] = props[`lay.edge${k}`]

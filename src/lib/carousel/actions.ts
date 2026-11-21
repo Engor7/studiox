@@ -14,7 +14,7 @@ import { closingRadius } from './path'
 import { carouselPlaces, carouselRows } from './place'
 import { cardOutline } from './handles'
 import { cardSize } from './size'
-import type { Carousel, CarouselForm, Clip, GroupClip, Prop, Vec3 } from '../types'
+import type { Carousel, CarouselForm, Clip, GroupClip, Prop, Value, Vec3 } from '../types'
 
 const st = () => useEditor.getState()
 const fps = () => st().project.fps || 30
@@ -67,18 +67,34 @@ export function makeCarousel(groupId: string, form: CarouselForm = 'line') {
   })
 }
 
-/** Новая форма: свои числа подбираются по карточкам, порядок, размер и эффекты карточек остаются. */
+/** Числа вида, которые у каждой формы свои: при смене формы и «Сбросить вид» они возвращаются к своим значениям. */
+const VIEW_PATHS = ['car.dir', 'car.radius', 'car.rise', 'car.amp', 'car.waveLen', 'car.coverage', 'car.twists', 'car.ribbonWidth', 'car.offset', 'car.fan', 'car.fanCurve',
+  'car.fanPivot', 'car.shrink', 'car.cols', 'car.curve', 'car.perRing', 'car.depth', 'car.tilt', 'car.turn', 'car.mainStraight', 'car.mainRotation', 'car.mainScale', 'car.mainNear', 'car.mainTilt', 'car.visible']
+
+/**
+ * Новая форма — как готовый вид: числа формы подобраны по карточкам, наклон, поворот и «Главная карточка» — свои у формы,
+ * поворот папки снят, карусель вписана в кадр. Остаются карточки, размер карточки, отступ, посадка «Лентой», движение,
+ * глубина и края. Свойства с ключами не трогаются. Один шаг отмены.
+ */
 export function setCarouselForm(groupId: string, form: CarouselForm, extra: Record<string, number> = {}) {
   const group = groupOf(groupId)
   if (!group?.carousel) return
-  const auto = autoFits(group)
   batchHistory(() => {
     st().updateClip(groupId, { carousel: { ...group.carousel!, form, seat: group.carousel!.seat === 'ribbon' && !['stack', 'wall', 'sphere', 'tunnel'].includes(form) ? 'ribbon' : FORM_SEAT[form] } })
-    const g = st().clips.find(c => c.id === groupId) as GroupClip
+    let g = st().clips.find(c => c.id === groupId) as GroupClip
+    for (const path of VIEW_PATHS) if (!keyed(g, path)) writeProp(groupId, path, structuredClone(carDefault(path)) as Value)
+    if (!keyed(g, 'rotation')) writeAxes(groupId, 'rotation', [0, 0, 0])
+    g = st().clips.find(c => c.id === groupId) as GroupClip
     const values = { ...formValues(g, form), 'car.tilt': FORM_TILT[form] ?? 0, ...extra }
     for (const [path, v] of Object.entries(values)) if (!keyed(g, path)) writeProp(groupId, path, v)
-    if (auto) fitToFrame(groupId)
+    fitToFrame(groupId)
   })
+}
+
+/** «Сбросить вид»: та же форма заново — свои числа, без поворотов, вписана в кадр. */
+export function resetCarouselView(groupId: string) {
+  const g = groupOf(groupId)
+  if (g?.carousel) setCarouselForm(groupId, g.carousel.form)
 }
 
 /** Подбор чисел формы по размерам карточек: всё видно, ничего не налезает. */
@@ -109,13 +125,6 @@ function formValues(group: GroupClip, form: CarouselForm): Record<string, number
 function cardWidths(group: GroupClip) {
   const s = st()
   return carouselPlaces(s.clips, group, s.time, fps(), s.project)?.cards.map(c => c.w) ?? []
-}
-
-/** Размер не трогали руками: масштаб тот, что поставило прошлое «Вписать в кадр» (или исходный 100%). */
-function autoFits(group: GroupClip) {
-  if (keyed(group, 'scale')) return false
-  const v = group.props.scale.v as number[], fit = group.carousel?.fitScale
-  return fit == null ? v.every(x => Math.abs(x - 1) < 1e-9) : Math.abs(v[0] - fit) < 1e-6 && Math.abs(v[1] - fit) < 1e-6
 }
 
 /** Поля карусели (не числа): одна отмена, у всех выделенных каруселей. */
