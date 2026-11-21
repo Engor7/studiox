@@ -82,66 +82,25 @@ await smoke(async h => {
   const still = await sample(group, [0, 60, 120])
   ok(still.every(v => v === still[0]), '«Стоит» отключает автоматическую скорость')
 
-  section('Ручная прокрутка: два ключа, три карточки, один жест — одна отмена')
-  // Исходный вид для длинного жеста: все девять карточек вписаны; скорость больше не участвует.
+  section('На холсте карусель только двигают: тяга за карточку не листает её')
+  // Решение пользователя 2026-11-21: позиция и движение — только в панели. Тяга за карточку сдвигает всю карусель.
   await h.ev(() => window.__playback.seek(0)); await h.wait()
   await page.locator('[data-carousel-loop] [role=switch]').click()
   await page.locator('[data-carousel-fit]').click(); await h.wait()
-  await mode('keys')
-  const pointAt = (value, child) => h.ev(({ group, value, child }) => {
-    const s = window.__editor.getState(), P = s.project, g = s.clips.find(c => c.id === group)
-    const copy = { ...g, props: { ...g.props, 'car.pos': { v: value, keys: [] } } }, clips = s.clips.map(c => c.id === group ? copy : c)
-    const c = clips.find(c => c.id === child), T = window.__transform
-    const p = T.applyMat4(T.worldMat4(clips, c, s.time, P.fps, P), 0, 0, 0)
-    const q = window.__space.toScreen(window.__space.framePose(P), p, P)
+  const before = await h.clip(group)
+  const card = await h.ev(({ group, child }) => {
+    const s = window.__editor.getState(), P = s.project, T = window.__transform, c = s.clips.find(c => c.id === child)
+    const q = window.__space.toScreen(window.__space.framePose(P), T.applyMat4(T.worldMat4(s.clips, c, s.time, P.fps, P), 0, 0, 0), P)
     return [q.x / P.width, q.y / P.height]
-  }, { group, value, child })
-  // Начальный ключ тоже задаётся жестом: без доводки возвращаемся в нулевую позицию.
-  let c = ids[3], a = await pointAt(0, c), b = await pointAt(0.15, c)
-  await h.drag(a, b, { mods: ['Alt'] }); await h.wait(100)
-  await h.drag(b, a); await h.wait(250)
-  const first = await h.clip(group)
-  ok(first.props['car.pos'].keys.length === 1 && first.props['car.pos'].keys[0].f === 0 && Math.abs(first.props['car.pos'].keys[0].v) < 0.02, 'на 0 с мышью поставлен ключ нулевой позиции')
-  await h.ev(() => window.__playback.seek(2)); await h.wait()
-  a = await pointAt(0, c); b = await pointAt(3, c)
-  await h.drag(a, b, { steps: 24 }); await h.wait(280)
-  const dragged = await h.clip(group), keys = dragged.props['car.pos'].keys
-  ok(keys.length === 2 && Math.abs(keys.at(-1).v - 3) < 0.02, `перетаскивание на 3 места: ${keys.map(k => `${k.f}:${k.v.toFixed(5)}`).join(', ')}`)
+  }, { group, child: ids[3] })
+  await h.select(group); await h.wait()
+  await h.drag(card, [card[0] + 0.1, card[1] + 0.05], { steps: 12 }); await h.wait(300)
+  const after = await h.clip(group)
+  const moved = after.props.position.v.map((v, i) => v - before.props.position.v[i])
+  ok(JSON.stringify(after.props['car.pos']) === JSON.stringify(before.props['car.pos']) && Math.abs(moved[0] - 192) < 2 && Math.abs(moved[1] - 54) < 2,
+    `тяга за карточку: позиция карусели не изменилась, папка сдвинулась на ${moved.slice(0, 2).map(v => v.toFixed(1)).join(', ')}`)
   await page.keyboard.press('Meta+z'); await h.wait()
-  const undone = await h.clip(group)
-  ok(undone.props['car.pos'].keys.length === 1 && Math.abs(undone.props['car.pos'].keys[0].v) < 0.02, 'одна отмена убирает весь жест вместе с доводкой')
-  await page.keyboard.press('Meta+Shift+z'); await h.wait()
-  await h.strip('v3-k3-drag', [0, 12, 24, 36, 48, 60])
-  // ⌥ сохраняет дробную позицию, выбранный слой при этом не сдвигается.
-  const beforeTransform = JSON.stringify(dragged.props.position)
-  a = await pointAt(3, c); b = await pointAt(3.35, c)
-  await h.drag(a, b, { mods: ['Alt'] }); await h.wait()
-  const free = await h.clip(group)
-  ok(Math.abs(free.props['car.pos'].keys.at(-1).v - 3.35) < 0.02 && JSON.stringify(free.props.position) === beforeTransform, `⌥ оставляет 3,35 без доводки; положение папки не меняется: ${free.props['car.pos'].keys.at(-1).v.toFixed(5)}`)
-  await page.keyboard.press('Meta+z'); await h.wait()
-
-  section('Карточка на 3D-кольце следует за курсором в перспективе')
-  await page.locator('[data-carousel-form="ring"]').click(); await h.wait()
-  await page.locator('[data-carousel-seat]').getByText('Лентой', { exact: true }).click()
-  await page.locator('[data-carousel-close] [role=switch]').click()
-  await page.locator('[data-carousel-fit]').click(); await h.wait()
-  const front = await h.ev(group => {
-    const s = window.__editor.getState(), P = s.project, T = window.__transform, C = window.__carousel, g = s.clips.find(c => c.id === group)
-    return C.carouselPlaces(s.clips, g, s.time, P.fps, P).cards.map(c => {
-      const p = T.applyMat4(T.worldMat4(s.clips, c.clip, s.time, P.fps, P), 0, 0, 0)
-      return { id: c.clip.id, ...window.__space.toScreen(window.__space.framePose(P), p, P) }
-    }).filter(p => p.x > P.width * 0.2 && p.x < P.width * 0.8).sort((a, b) => a.depth - b.depth)[0].id
-  }, group)
-  a = await pointAt(3, front); b = await pointAt(3.65, front)
-  const from = await h.at(...a), to = await h.at(...b)
-  await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(to.x, to.y, { steps: 24 })
-  const during = await h.clip(group), atMouse = await pointAt(during.props['car.pos'].keys.at(-1).v, front)
-  const error = Math.hypot((atMouse[0] - b[0]) * 1920, (atMouse[1] - b[1]) * 1080)
-  await page.mouse.up(); await h.wait(280)
-  const ring = await h.clip(group)
-  ok(error < 1 && Math.abs(ring.props['car.pos'].keys.at(-1).v - 4) < 0.02, `кольцо: отставание центра ${error.toFixed(4)} px, доводка до ${ring.props['car.pos'].keys.at(-1).v.toFixed(5)}`)
-  await h.strip('v3-k3-ring-drag', [0, 15, 30, 45, 60])
-  await page.locator('[data-carousel-form="line"]').click(); await h.wait()
+  ok(JSON.stringify((await h.clip(group)).props.position) === JSON.stringify(before.props.position), 'сдвиг — одна отмена')
 
   section('Сборка за 0,8 с, уход, лента и исходные часы после разреза')
   await mode('still'); await h.ev(() => window.__playback.seek(0))

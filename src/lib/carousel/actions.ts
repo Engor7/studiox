@@ -148,14 +148,6 @@ export function setCarouselMotion(groupId: string, motion: Carousel['motion']) {
   })
 }
 
-/** Общая запись ручной прокрутки: в режиме ключей первый жест сразу включает секундомер. */
-export function setCarouselPosition(groupId: string, value: number) {
-  const g = groupOf(groupId)
-  if (!g?.carousel) return
-  if (g.carousel.motion === 'keys' && !g.props['car.pos']?.keys.length) toggleAnim(groupId, 'car.pos')
-  writeProp(groupId, 'car.pos', value)
-}
-
 /** Углы всех карточек в осях папки. */
 function cardCorners(group: GroupClip): Vec3[] {
   const s = st(), t = s.time, f = fps(), places = carouselPlaces(s.clips, group, t, f, s.project)
