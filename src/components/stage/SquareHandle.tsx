@@ -1,12 +1,14 @@
-/// Ручки рамки выделения — один вид у слоёв, групп и каруселей: нейтральные белые, тонкая серая обводка, без скругления.
-/// Линия рамки белая с мягкой тёмной тенью: видна и на светлой картинке, и на тёмной.
+/// Ручки рамки выделения — один вид у слоёв, групп и каруселей: нейтральные светло-серые (#DBDBDB, не чисто белые), тонкая серая обводка, без скругления.
+/// Линия рамки того же цвета с мягкой тёмной тенью: видна и на светлой картинке, и на тёмной.
 /// Квадрат — размер, круг — число формы (радиус, наклон, высота витка), ромб — зазор и волна. Зона захвата шире видимого.
 import type { ReactNode, SVGProps } from 'react'
 
 const HALO = { filter: 'drop-shadow(0 0 1px rgba(0, 0, 0, 0.55))' }
-export const HANDLE_STYLE = { fill: '#fff', stroke: 'rgba(24, 26, 34, 0.5)', strokeWidth: 1, style: HALO } as const
+/** Цвет рамки и ручек: чуть темнее белого, чтобы не резал глаз */
+export const FRAME_COLOR = '#dbdbdb'
+export const HANDLE_STYLE = { fill: FRAME_COLOR, stroke: 'rgba(24, 26, 34, 0.5)', strokeWidth: 1, style: HALO } as const
 /** Рамка выделения и контур карусели */
-export const FRAME_STYLE = { stroke: 'rgba(255, 255, 255, 0.9)', strokeWidth: 1, style: HALO } as const
+export const FRAME_STYLE = { stroke: FRAME_COLOR, strokeWidth: 1, style: HALO } as const
 
 export function HandleMark({ shape = 'square', size = 8 }: { shape?: 'square' | 'circle' | 'diamond'; size?: number }) {
   const r = size / 2

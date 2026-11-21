@@ -10,7 +10,7 @@ import { effectiveLocked, isVisibleAt } from '../../lib/tree'
 import { renderTime } from '../../lib/timecode'
 import type { OverlayView } from '../../lib/layerOverlay'
 import type { Vec3 } from '../../lib/types'
-import { FRAME_STYLE, HandleLabel, HandleMark } from './SquareHandle'
+import { FRAME_COLOR, FRAME_STYLE, HandleLabel, HandleMark } from './SquareHandle'
 
 const LABEL: Record<CarouselHandleKind, string> = { size: 'Размер', radius: 'Радиус', direction: 'Направление', tilt: 'Наклон', rise: 'Высота витка', wave: 'Волна', card: 'Размер карточки', gap: 'Отступ' }
 const CURSOR: Record<CarouselHandleKind, string> = { size: 'nwse-resize', radius: 'ew-resize', direction: 'crosshair', tilt: 'ns-resize', rise: 'ns-resize', wave: 'move', card: 'nesw-resize', gap: 'ew-resize' }
@@ -47,7 +47,7 @@ export function CarouselOverlay({ view, k, toProject, hidden }: { view: OverlayV
     <polygon data-carousel-bounds="" points={geometry.outline.map(point).join(' ')} fill="none" {...FRAME_STYLE} />
     {geometry.path.slice(1).map((p, i) => {
       const a = screen(geometry.path[i].world), b = screen(p.world)
-      return a.depth > 1 && b.depth > 1 && <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="white" strokeOpacity={p.back ? 0.2 : 0.55} strokeWidth={1} strokeDasharray="3 3" />
+      return a.depth > 1 && b.depth > 1 && <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={FRAME_COLOR} strokeOpacity={p.back ? 0.2 : 0.55} strokeWidth={1} strokeDasharray="3 3" />
     })}
     <polyline points={geometry.tiltArc.map(point).join(' ')} fill="none" {...FRAME_STYLE} strokeOpacity={0.7} strokeDasharray="3 3" />
     {geometry.handles.map(h => {
