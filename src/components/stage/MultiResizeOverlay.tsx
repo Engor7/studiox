@@ -1,3 +1,4 @@
+import { FRAME_STYLE, SquareHandle } from './SquareHandle'
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { useEditor } from '../../store/editor'
 import { holdHistory } from '../../lib/history'
@@ -42,7 +43,7 @@ export function MultiResizeOverlay({ boxes, k, toProject, pass, flash }: {
     setCursor(null)
     flash(null)
   }
-  const down = (e: RPointerEvent<SVGRectElement>, sx: number, sy: number) => {
+  const down = (e: RPointerEvent<SVGElement>, sx: number, sy: number) => {
     if (e.button !== 0 || !bounds) return
     e.stopPropagation()
     const s = useEditor.getState()
@@ -52,7 +53,7 @@ export function MultiResizeOverlay({ boxes, k, toProject, pass, flash }: {
     setCursor(toProject(e))
     e.currentTarget.setPointerCapture(e.pointerId)
   }
-  const move = (e: RPointerEvent<SVGRectElement>) => {
+  const move = (e: RPointerEvent<SVGElement>) => {
     const d = gesture.current
     if (!d) return
     const q = toProject(e), s = useEditor.getState()
@@ -95,19 +96,17 @@ export function MultiResizeOverlay({ boxes, k, toProject, pass, flash }: {
   const x0 = bounds.x0 * k, y0 = bounds.y0 * k, w = (bounds.x1 - bounds.x0) * k, h = (bounds.y1 - bounds.y0) * k
   return <>
     <svg className="pointer-events-none absolute inset-0 touch-none overflow-visible h-full w-full">
-      <rect data-multi-resize-frame x={x0} y={y0} width={w} height={h} fill="transparent" stroke="var(--color-accent)" strokeWidth={1.5}
+      <rect data-multi-resize-frame x={x0} y={y0} width={w} height={h} fill="transparent" {...FRAME_STYLE}
         pointerEvents="all" className="cursor-move" onPointerDown={pass.down} onPointerMove={pass.move} onPointerUp={pass.up} onPointerCancel={pass.up}>
         <title>Тяни внутри — двигать выделенное · уголки — общий размер · стороны — растянуть</title>
       </rect>
       {HANDLES.map(([sx, sy]) => {
-        const size = sx && sy ? 12 : 10
-        return <rect key={`${sx},${sy}`} data-multi-resize-handle={`${sx},${sy}`}
-          x={x0 + (sx + 1) * w / 2 - size / 2} y={y0 + (sy + 1) * h / 2 - size / 2} width={size} height={size} rx={2}
-          fill="#fff" stroke="var(--color-accent)" pointerEvents="all"
+        return <SquareHandle key={`${sx},${sy}`} data-multi-resize-handle={`${sx},${sy}`}
+          x={x0 + (sx + 1) * w / 2} y={y0 + (sy + 1) * h / 2} size={sx && sy ? 8 : 7}
           style={{ cursor: !sx ? 'ns-resize' : !sy ? 'ew-resize' : sx === sy ? 'nwse-resize' : 'nesw-resize' }}
           onPointerDown={e => down(e, sx, sy)} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish} onContextMenu={e => e.preventDefault()}>
           <title>{sx && sy ? 'Тяни — размер выделенного · ⇧ — без пропорций · ⌥ — от центра · ⌘ — без прилипания' : 'Тяни — растянуть выделенное · ⌥ — от центра · ⌘ — без прилипания'}</title>
-        </rect>
+        </SquareHandle>
       })}
     </svg>
     {cursor && <div ref={readout} data-multi-resize-size className="pointer-events-none absolute whitespace-nowrap rounded border border-white/10 bg-panel/95 px-2 py-1 font-mono text-[11px] tabular-nums text-white shadow-lg"

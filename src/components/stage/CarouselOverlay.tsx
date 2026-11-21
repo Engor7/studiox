@@ -10,6 +10,7 @@ import { effectiveLocked, isVisibleAt } from '../../lib/tree'
 import { renderTime } from '../../lib/timecode'
 import type { OverlayView } from '../../lib/layerOverlay'
 import type { Vec3 } from '../../lib/types'
+import { FRAME_STYLE, HandleLabel, HandleMark } from './SquareHandle'
 
 const LABEL: Record<CarouselHandleKind, string> = { size: 'Размер', radius: 'Радиус', direction: 'Направление', tilt: 'Наклон', rise: 'Высота витка', wave: 'Волна', card: 'Размер карточки', gap: 'Отступ' }
 const CURSOR: Record<CarouselHandleKind, string> = { size: 'nwse-resize', radius: 'ew-resize', direction: 'crosshair', tilt: 'ns-resize', rise: 'ns-resize', wave: 'move', card: 'nesw-resize', gap: 'ew-resize' }
@@ -42,12 +43,12 @@ export function CarouselOverlay({ view, k, toProject, hidden }: { view: OverlayV
     return `${Math.round(numAt(group, `car.${path}`, t, fps))}${kind === 'tilt' || kind === 'direction' ? '°' : ''}`
   }
   return <svg data-carousel-overlay={group.id} className="pointer-events-none absolute inset-0 touch-none overflow-visible" width="100%" height="100%">
-    <polygon data-carousel-bounds="" points={geometry.outline.map(point).join(' ')} fill="none" stroke="var(--color-accent)" strokeWidth={0.75} strokeOpacity={0.6} />
+    <polygon data-carousel-bounds="" points={geometry.outline.map(point).join(' ')} fill="none" {...FRAME_STYLE} />
     {geometry.path.slice(1).map((p, i) => {
       const a = screen(geometry.path[i].world), b = screen(p.world)
-      return a.depth > 1 && b.depth > 1 && <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="white" strokeOpacity={p.back ? 0.22 : 0.65} strokeWidth={1} strokeDasharray="2 3" />
+      return a.depth > 1 && b.depth > 1 && <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="white" strokeOpacity={p.back ? 0.2 : 0.55} strokeWidth={1} strokeDasharray="3 3" />
     })}
-    <polyline points={geometry.tiltArc.map(point).join(' ')} fill="none" stroke="white" strokeOpacity={0.85} strokeWidth={2} />
+    <polyline points={geometry.tiltArc.map(point).join(' ')} fill="none" {...FRAME_STYLE} strokeOpacity={0.7} strokeDasharray="3 3" />
     {geometry.handles.map(h => {
       const p = screen(h.world), show = active === h.kind || hover === h.id
       if (p.depth <= 1) return null
@@ -55,14 +56,9 @@ export function CarouselOverlay({ view, k, toProject, hidden }: { view: OverlayV
       const cursor = h.id === 'size:1' || h.id === 'size:3' ? 'nesw-resize' : CURSOR[h.kind]
       return <g key={h.id} data-carousel-handle={h.id} data-carousel-kind={h.kind} transform={`translate(${p.x} ${p.y})`} pointerEvents="all" style={{ cursor }} onPointerDown={e => down(e, h)} onPointerEnter={() => setHover(h.id)} onPointerLeave={() => setHover(null)} {...handlers}>
         <circle r={9} fill="transparent" />
-        {h.kind === 'size' || h.kind === 'card' ? <rect x={-4} y={-4} width={8} height={8} rx={1.5} fill="white" stroke="#272936" strokeWidth={1.5} />
-          : h.kind === 'gap' || h.kind === 'wave' ? <path d="M0 -5 5 0 0 5 -5 0Z" fill="white" stroke="#272936" strokeWidth={1.5} />
-            : <circle r={4.5} fill="white" stroke="#272936" strokeWidth={1.5} />}
+        <HandleMark shape={h.kind === 'size' || h.kind === 'card' ? 'square' : h.kind === 'gap' || h.kind === 'wave' ? 'diamond' : 'circle'} size={h.kind === 'card' ? 7 : 8} />
         <title>{LABEL[h.kind]}{h.kind === 'size' ? ' · ⇧ — свободно' : h.kind === 'direction' ? ' · ⇧ — по 15°' : ''}</title>
-        {show && <g data-carousel-readout="" transform="translate(13 -26)" pointerEvents="none">
-          <rect width={label.length * 6.4 + 16} height={22} rx={6} fill="#14161e" fillOpacity={0.95} />
-          <text x={8} y={15} fill="white" fontSize={11} style={{ fontVariantNumeric: 'tabular-nums' }}>{label}</text>
-        </g>}
+        {show && <g data-carousel-readout=""><HandleLabel text={label} /></g>}
       </g>
     })}
   </svg>

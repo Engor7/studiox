@@ -45,6 +45,7 @@ import { TextCurveOverlay } from './stage/TextCurveOverlay'
 import { beginCarouselScroll } from '../lib/carousel/scroll'
 import { CarouselOverlay } from './stage/CarouselOverlay'
 import { FocusOverlay } from './stage/FocusOverlay'
+import { FRAME_STYLE, SquareHandle } from './stage/SquareHandle'
 
 /** Прилипание к центру холста, в долях его размера */
 const SNAP = 0.012
@@ -973,8 +974,10 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
                 data-selection-frame={f.id}
                 points={(f.outline ?? f.quad).map((p) => p.join(',')).join(' ')}
                 fill="transparent"
-                stroke={selected?.kind === 'group' && selected.carousel ? 'none' : 'var(--color-accent)'}
-                strokeWidth={resizeClips.length > 1 ? 0.75 : 1.5}
+                stroke={selected?.kind === 'group' && selected.carousel ? 'none' : FRAME_STYLE.stroke}
+                strokeWidth={FRAME_STYLE.strokeWidth}
+                style={FRAME_STYLE.style}
+                strokeOpacity={resizeClips.length > 1 ? 0.5 : 1}
                 pointerEvents="all"
                 className="cursor-move"
                 onPointerDown={onSelectionDown}
@@ -995,43 +998,32 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         {single && !free && !maskOn && !fxOn && !lineEditing && sizeHandles && (
           <svg className="pointer-events-none absolute inset-0 touch-none overflow-visible" width={stage.w} height={stage.h}>
             {sizeHandles.map(({ x, y, sx, sy }) => (
-              <rect
+              <SquareHandle
                 key={`${sx}${sy}`}
                 data-size-handle={`${sx},${sy}`}
                 // Уголки — с тем же номером, что у уголков масштаба: по часовой от левого верхнего
                 data-selection-handle={sx && sy ? CORNERS.indexOf(`${sx},${sy}`) : undefined}
-                x={x - (sx && sy ? 6 : 5)}
-                y={y - (sx && sy ? 6 : 5)}
-                width={sx && sy ? 12 : 10}
-                height={sx && sy ? 12 : 10}
-                rx={2}
-                fill="#fff"
-                stroke="var(--color-accent)"
-                pointerEvents="all"
+                x={x}
+                y={y}
+                size={sx && sy ? 8 : 7}
                 style={{ cursor: cornerCursor(qc[0], qc[1], x, y) }}
                 onPointerDown={(e) => (media ? onMediaDown(e, single.id, sx, sy) : onSizeDown(e, single.id, sx, sy))}
                 onContextMenu={(e) => e.preventDefault()}
                 {...moveHandlers}
               >
                 <title>{media ? (sx && sy ? 'Тяни — масштаб (⇧ — без пропорций) · Ctrl или ⌘ — обрезать' : 'Тяни — растянуть · Ctrl или ⌘ — обрезать') : 'Тяни — размер фигуры (⇧ — пропорции, ⌥ — от центра)'}</title>
-              </rect>
+              </SquareHandle>
             ))}
           </svg>
         )}
         {single && !free && !maskOn && !fxOn && !lineEditing && !sizeHandles && resizeClip?.kind !== 'mask' && !(selected?.kind === 'group' && selected.carousel) && (
           <svg className="pointer-events-none absolute inset-0 touch-none overflow-visible" width={stage.w} height={stage.h}>
             {single.quad.map(([x, y], i) => (
-              <rect
+              <SquareHandle
                 key={i}
                 data-selection-handle={i}
-                x={x - 6}
-                y={y - 6}
-                width={12}
-                height={12}
-                rx={2}
-                fill="#fff"
-                stroke="var(--color-accent)"
-                pointerEvents="all"
+                x={x}
+                y={y}
                 style={{ cursor: cornerCursor(qc[0], qc[1], x, y) }}
                 onPointerDown={(e) => onHandleDown(e, single.id)}
                 {...moveHandlers}
