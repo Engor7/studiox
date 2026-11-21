@@ -80,6 +80,12 @@ export function CarouselPanel({ clip, locked }: { clip: GroupClip; locked: boole
         <span data-carousel-hint={car.form}><NumberField value={radiusHint(clip)} step={car.form === 'arc' ? 0.5 : 0.05} digits={car.form === 'arc' ? 1 : 1} min={car.form === 'arc' ? 1 : 0.5} max={car.form === 'arc' ? 3600 : 200}
           unit={car.form === 'arc' ? '°' : ''} disabled={locked} onChange={v => setRadiusHint(clip.id, v)} /></span>
       </FieldRow>}
+      {car.form === 'stack' && <Disclosure title="Изгиб веера" defaultOpen={false}>
+        <div data-carousel-fan="">
+          <PropLine clipId={clip.id} path="car.fanCurve" variant="inspector" />
+          <PropLine clipId={clip.id} path="car.fanPivot" variant="inspector" />
+        </div>
+      </Disclosure>}
       {!closed && car.form !== 'stack' && car.form !== 'sphere' && <span data-carousel-loop="" className="block">
         <Toggle row label="По кругу" checked={car.loop} onChange={loop => patchCarousel(clip.id, { loop })} />
       </span>}
@@ -97,7 +103,7 @@ export function CarouselPanel({ clip, locked }: { clip: GroupClip; locked: boole
       <Button data-carousel-fit="" disabled={locked} className="mt-1 w-full !py-1.5 !text-[11.5px]" title="Вся карусель в кадре с полями" onClick={() => fitToFrame(clip.id)}>Вписать в кадр</Button>
     </fieldset>
 
-    {path && <Disclosure title="Главная карточка" defaultOpen={false}>
+    {(path || car.form === 'stack') && <Disclosure key={car.form === 'stack' ? 'stack' : 'path'} title="Главная карточка" defaultOpen={car.form === 'stack'}>
       <fieldset disabled={locked} data-carousel-main="">
         {defs.filter(d => d.group === 'Главная карточка').map(d => <PropLine key={d.path} clipId={clip.id} path={d.path} variant="inspector" />)}
       </fieldset>

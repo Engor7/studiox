@@ -2,6 +2,7 @@
 /// Пути: карточки идут с равным зазором «Отступ» по длине пути. Расклады (стопка, стена, сфера, туннель) — свои формулы.
 import { numAt, vecAt } from '../anim'
 import { isActive } from '../project'
+import { isVisibleAt } from '../tree'
 import { trackIndex } from '../tracks'
 import { edgePose, type LayoutEdge } from '../layout'
 import { applyMat4, worldMat4, type Mat4 } from '../transform'
@@ -11,6 +12,7 @@ import { CLOSED_FORMS, isPathForm } from './defs'
 import { makeRibbon, type Ribbon } from './ribbon'
 import { customPath } from './custom'
 import { cardSize } from './size'
+import { straighten } from './orientation'
 import { appearanceAt, positionAt } from './motion'
 export { appearanceAt, positionAt, stepCurve, velocityAt } from './motion'
 import type { Carousel, Clip, GroupClip, Vec3 } from '../types'
@@ -111,13 +113,18 @@ function compute(clips: Clip[], group: GroupClip, car: Carousel, t: number, fps:
     const ribbonHeight = car.seat === 'ribbon' && ['twist', 'helix'].includes(car.form) ? num('car.ribbonWidth', ch) : ch
     const natural = raw ? [raw[0] * own[0], raw[1] * own[1]] : [cw, ch]
     const k = car.seat === 'ribbon' ? ribbonHeight / natural[1] : car.fit === 'height' ? ch / natural[1] : Math.min(cw / natural[0], ch / natural[1])
-    return { row: r.id, clip, index, w: natural[0] * k, h: natural[1] * k, fit: k }
+    return { row: r.id, clip, index, w: natural[0] * k, h: natural[1] * k, fit: k, shown: isVisibleAt(clips, clip, t) && numAt(clip, 'opacity', t, fps, 1) > 0 }
   })
   const anchor = vecAt(group, 'anchor', t, fps)
   const view = mm(rotX(num('car.tilt')), rotY(num('car.turn')))
   const base = place3(anchor, view, 1, [0, 0])
   const pos = positionAt(group, t, fps)
   const edgeOf = legacyEdge(group, t, fps, num('car.visible'))
+  const mainStraight = Math.max(0, Math.min(1, num('car.mainStraight'))), mainRotation = vecAt(group, 'car.mainRotation', t, fps)
+  const mainAxes = (axes: M3, weight: number): M3 => {
+    const flat = straighten(axes, mainStraight * weight)
+    return mainRotation.some(v => v !== 0) && weight > 0 ? mm(mm(rotZ(mainRotation[2] * weight), mm(rotY(mainRotation[1] * weight), rotX(mainRotation[0] * weight))), flat) : flat
+  }
   const places: CardPlace[] = []
   let path: CarPath | null = null, pitch = Math.max(1, cw + gap), wrap = 0
 
@@ -166,6 +173,8 @@ function compute(clips: Clip[], group: GroupClip, car: Carousel, t: number, fps:
     const mainScale = num('car.mainScale', 1), near = num('car.mainNear'), tilt = num('car.mainTilt'), shown = num('car.visible')
     const dOf = (s: number) => s / pitch
     const weight = raw.map(s => 1 - smooth(Math.abs(dOf(s))))
+    const primaryWeight = Math.max(...weight.filter((_, i) => cards[i].shown), 0)
+    const primaryDistance = Math.min(...raw.filter((_, i) => cards[i].shown).map(s => Math.abs(dOf(s))))
     const grow = raw.map((_, i) => (1 + (mainScale - 1) * weight[i]))
     const diff = (a: number, b: number) => wrap > 0 ? mod(a - b + wrap / 2, wrap) - wrap / 2 : a - b
     const s = raw.map((si, i) => {
@@ -177,6 +186,7 @@ function compute(clips: Clip[], group: GroupClip, car: Carousel, t: number, fps:
       const c = cards[i], pt = path.at(s[i]), d = dOf(s[i])
       let axes: M3 = car.seat === 'face' ? IDENT3 : [pt.T, pt.B, pt.N]
       if (tilt && d) axes = mm(axes, rotY(-Math.sign(d) * tilt * Math.min(Math.abs(d), 1)))
+      axes = mainAxes(axes, primaryWeight ? Math.min(1, weight[i] / primaryWeight) : Number.isFinite(primaryDistance) ? 1 - smooth(Math.max(0, Math.abs(d) - primaryDistance)) : 0)
       const p: Vec3 = [pt.p[0], pt.p[1], pt.p[2] - near * weight[i]]
       let opacity = 1
       if (shown > 0) opacity *= 1 - smooth(Math.abs(d) - (shown / 2 - 0.5))
@@ -185,10 +195,11 @@ function compute(clips: Clip[], group: GroupClip, car: Carousel, t: number, fps:
       places.push(place)
     }
   } else {
-    const step = place2(car.form, cards, { cw, ch, gap, n, position: i => pos - appearanceAt(group, t, fps, i, n).shift, loop: car.loop, offset: vecAt(group, 'car.offset', t, fps), num })
+    const step = place2(car.form, cards, { cw, ch, gap, n, position: i => pos - appearanceAt(group, t, fps, i, n).shift, loop: car.loop, offset: vecAt(group, 'car.offset', t, fps), pivot: vecAt(group, 'car.fanPivot', t, fps), num })
+    const rotate = car.form === 'stack' && mainRotation.some(v => v !== 0) ? mm(rotZ(mainRotation[2]), mm(rotY(mainRotation[1]), rotX(mainRotation[0]))) : null
     for (const [i, c] of cards.entries()) {
       const q = step[i], axes = car.seat === 'face' && car.form !== 'stack' ? IDENT3 : q.axes
-      places.push(finish(c, 0, c.w / 2, q.d, c.fit * q.scale, 1, [0, 0], q.p, axes))
+      places.push(finish(c, 0, c.w / 2, q.d, c.fit * q.scale, 1, [0, 0], rotate ? mv(rotate, q.p) : q.p, rotate ? mm(rotate, axes) : axes))
     }
   }
 
@@ -217,20 +228,31 @@ function place3(p: Vec3, axes: M3, k: number, [ox, oy]: [number, number]): Mat4 
 }
 
 interface Placed { p: Vec3; axes: M3; scale: number; d: number }
-interface FormCtx { cw: number; ch: number; gap: number; n: number; position: (i: number) => number; loop: boolean; offset: Vec3; num: (path: string, def?: number) => number }
+interface FormCtx { cw: number; ch: number; gap: number; n: number; position: (i: number) => number; loop: boolean; offset: Vec3; pivot: Vec3; num: (path: string, def?: number) => number }
 
 /** Расклады, которые не путь. */
-function place2(form: Carousel['form'], cards: { w: number; h: number }[], ctx: FormCtx): Placed[] {
+function place2(form: Carousel['form'], cards: { w: number; h: number; shown: boolean }[], ctx: FormCtx): Placed[] {
   const { cw, ch, gap, n, position, num } = ctx
   switch (form) {
     case 'stack': {
       const shrink = num('car.shrink', 0.3), fan = num('car.fan', 3), [ox, oy] = ctx.offset
+      const straight = Math.max(0, Math.min(1, num('car.mainStraight'))), curve = Math.max(-1, Math.min(1, num('car.fanCurve')))
+      const pivot: Vec3 = [ctx.pivot[0] * cw / 2, ctx.pivot[1] * ch / 2, 0], mid = (n - 1) / 2
+      const slots = cards.map((_, i) => mod(i - position(i), Math.max(n, 1)))
+      const depthAt = (place: number) => place > n - 1 ? (n - 1) * (n - place) : place
+      const spreadAt = (depth: number) => curve && n > 1 ? depth - curve * depth * (1 - depth / (n - 1)) : depth
+      const visible = slots.filter((_, i) => cards[i].shown)
+      const front = straight && visible.length ? Math.min(...visible.map(place => spreadAt(depthAt(place)))) : 0
       return cards.map((_, i) => {
-        const place = mod(i - position(i), Math.max(n, 1))
+        const place = slots[i]
         // Верхняя уходит назад: между последним местом и верхом — пролёт вбок
         const leaving = place > n - 1, u = leaving ? n - place : 0, depth = leaving ? (n - 1) * u : place
-        const x = ox * depth + (leaving ? Math.sin(Math.PI * u) * cw * 1.15 : 0), y = oy * depth
-        return { p: [x, y, depth * 2], axes: rotZ(fan * (depth - (n - 1) / 2)), scale: (1 - shrink * 0.2) ** depth, d: place }
+        const spread = spreadAt(depth)
+        const angle = fan * (spread - mid) + (straight ? fan * (mid - front) * straight : 0), scale = (1 - shrink * 0.2) ** depth
+        const rotated = pivot[0] || pivot[1] ? mv(rotZ(fan * spread), pivot) : pivot
+        const off = pivot[0] || pivot[1] ? mv(rotZ(-fan * mid * (1 - straight) - fan * front * straight), [pivot[0] - scale * rotated[0], pivot[1] - scale * rotated[1], 0]) : pivot
+        const x = ox * depth + off[0] + (leaving ? Math.sin(Math.PI * u) * cw * 1.15 : 0), y = oy * depth + off[1]
+        return { p: [x, y, depth * 2], axes: rotZ(angle), scale, d: place }
       })
     }
     case 'wall': {

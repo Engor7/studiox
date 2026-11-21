@@ -230,11 +230,14 @@ await smoke(async h => {
     raw.props['lay.radius'] = { v: 680, keys: [] }
     raw.props['lay.cell'] = { v: [360, 240, 0], keys: [] }
     raw.props['lay.speed'] = { v: 0.25, keys: [] }
+    raw.props['lay.shift'] = { v: 0, keys: [] }
     const c = reviveClip(raw, s.project)
-    return { form: c.carousel?.form, seat: c.carousel?.seat, motion: c.carousel?.motion, radius: c.props['car.radius']?.v, cell: c.props['car.cell']?.v, layout: 'layout' in c }
+    const times = [0, 15, 30, 60].map(f => c.start + f / s.project.fps)
+    return { form: c.carousel?.form, seat: c.carousel?.seat, motion: c.carousel?.motion, radius: c.props['car.radius']?.v, cell: c.props['car.cell']?.v, layout: 'layout' in c,
+      motionError: Math.max(...times.map(t => Math.abs(window.__carousel.positionAt(c, t, s.project.fps) - t * 0.25))) }
   })
-  ok(legacy.form === 'ring' && legacy.radius === 680 && legacy.cell[0] === 360 && legacy.seat === 'path' && legacy.motion === 'drive' && !legacy.layout,
-    `открылся каруселью: ${legacy.form}, радиус ${legacy.radius}, карточка ${legacy.cell}, посадка ${legacy.seat}, движение ${legacy.motion}`)
+  ok(legacy.form === 'ring' && legacy.radius === 680 && legacy.cell[0] === 360 && legacy.seat === 'path' && legacy.motion === 'keys' && legacy.motionError < 1e-8 && !legacy.layout,
+    `открылся каруселью: ${legacy.form}, радиус ${legacy.radius}, карточка ${legacy.cell}, посадка ${legacy.seat}, движение ${legacy.motion}, ошибка прежнего хода ${legacy.motionError}`)
 
   section('Воспроизведение 24 карточек')
   await h.reset([1080, 1920])

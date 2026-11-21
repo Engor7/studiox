@@ -97,7 +97,7 @@ function formValues(group: GroupClip, form: CarouselForm): Record<string, number
     case 'twist': return { 'car.twists': 0.5, 'car.ribbonWidth': ch }
     case 'sCurve': return { 'car.amp': ch * 1.2, 'car.waveLen': total * 1.2 }
     case 'wave': return { 'car.amp': Math.round(ch * 0.3), 'car.waveLen': Math.round((avg + gap) * 4) }
-    case 'stack': return { 'car.offset': [Math.round(cw * 0.08), -Math.round(ch * 0.05), 0], 'car.fan': 3, 'car.shrink': 0.3 }
+    case 'stack': return { 'car.offset': [Math.round(cw * 0.08), -Math.round(ch * 0.05), 0], 'car.fan': 3, 'car.shrink': 0.3, 'car.mainStraight': 1 }
     case 'wall': return { 'car.cols': Math.max(1, Math.ceil(Math.sqrt(n))), 'car.curve': 40 }
     case 'sphere': return { 'car.radius': Math.round(Math.sqrt(n * cw * ch * 1.6 / (4 * Math.PI))) }
     case 'tunnel': return { 'car.perRing': 4, 'car.radius': Math.round(ch / 2 + gap), 'car.depth': Math.round(cw + gap) }
