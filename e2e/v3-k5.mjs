@@ -208,9 +208,20 @@ await smoke(async h => {
   // «На главной»: шкала есть, бегунок полый; жест по шкале переключает на свой фокус в том же шаге отмены
   await h.select(rg); await h.wait(200)
   ok(await page.locator('[data-focus-knob]').count() === 1, 'у кольца с фокусом на главной на холсте есть шкала фокуса')
+  // Карусель шире кадра: шкала уходит за её рамку и ручки, а не ложится на них
+  const ringScale = (await h.clip(rg)).props.scale.v
+  await h.set(rg, 'scale', ringScale.map((v, i) => i < 2 ? v * 1.25 : v)); await h.wait(300)
+  const hudBox = await page.locator('[data-focus-hud]').boundingBox()
+  const drawn = [await page.locator('[data-carousel-bounds]').boundingBox(), ...await Promise.all((await page.locator('[data-carousel-handle]').all()).map(l => l.boundingBox()))].filter(Boolean)
+  const hit = drawn.filter(b => b.x < hudBox.x + hudBox.width && b.x + b.width > hudBox.x && b.y < hudBox.y + hudBox.height && b.y + b.height > hudBox.y)
+  ok(hit.length === 0, `шкала фокуса не ложится на рамку и ручки карусели шире кадра: пересечений ${hit.length}, шкала x ${Math.round(hudBox.x)}, рамка до ${Math.round(Math.max(...drawn.map(b => b.x + b.width)))}`)
+  await h.shot('v3-k5-ring-hud')
+  await h.set(rg, 'scale', ringScale); await h.wait(200)
   const rk = await page.locator('[data-focus-knob]').boundingBox()
   await page.mouse.move(rk.x + rk.width / 2, rk.y + rk.height / 2); await page.mouse.down()
-  await page.mouse.move(rk.x + rk.width / 2, rk.y - 60, { steps: 6 }); await page.mouse.up(); await h.wait(200)
+  // Шкала вертикальная (дальше — вверх) или горизонтальная (дальше — вправо)
+  const vertical = await page.locator('[data-focus-hud]').getAttribute('data-focus-orient') === 'v'
+  await page.mouse.move(rk.x + rk.width / 2 + (vertical ? 0 : 60), rk.y + rk.height / 2 - (vertical ? 60 : 0), { steps: 6 }); await page.mouse.up(); await h.wait(200)
   const moved = await h.clip(rg)
   ok(moved.carousel.focus === 'free' && moved.props['depth.focus'].v > 0.1, `бегунок переключил фокус на свой: ${moved.carousel.focus}, ${(moved.props['depth.focus'].v * 100).toFixed(1)}%`)
   await h.undo()
