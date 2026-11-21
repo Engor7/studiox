@@ -45,7 +45,7 @@ function TypeBtn({ children, title, active, onClick }: { children: ReactNode; ti
 }
 
 /** Миниатюра кривой. Полосы — уровни начала и конца: видно заход за край. */
-function CurveSvg({ ease, w = THUMB_W, h = THUMB_H }: { ease: Ease; w?: number; h?: number }) {
+export function CurveSvg({ ease, w = THUMB_W, h = THUMB_H }: { ease: Ease; w?: number; h?: number }) {
   const over = curveOver(ease)
   const lvl = (v: number) => h - ((v + over) / (1 + 2 * over)) * h
   return (

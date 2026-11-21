@@ -4,7 +4,7 @@ import { notify, useEditor } from '../../store/editor'
 import { baseAt, editFrame, vecAt } from '../anim'
 import { compensate, groupSelection } from '../groups'
 import { batchHistory } from '../history'
-import { writeProp } from '../keys'
+import { toggleAnim, writeProp } from '../keys'
 import { axisPath } from '../propAxes'
 import { framePose, toScreen } from '../space'
 import { applyMat4, evalTransform, invMat4, localMat4, mulMat4, parentMat4, worldMat4 } from '../transform'
@@ -60,7 +60,7 @@ export function makeCarousel(groupId: string, form: CarouselForm = 'line') {
     props['car.cell'] = { v: [w, h, 0], keys: [] }
     props['car.gap'] = { v: Math.round(w * 0.06), keys: [] }
     s.updateClip(groupId, {
-      carousel: { form, seat: FORM_SEAT[form], fit: 'contain', loop: false, close: false, motion: 'still', fitScale: null },
+      carousel: { form, seat: FORM_SEAT[form], fit: 'contain', loop: false, close: false, motion: 'still', motionVersion: 1, fitScale: null },
       name: group.name === 'Папка' ? 'Карусель' : group.name, props,
     })
     setCarouselForm(groupId, form)
@@ -127,6 +127,25 @@ export function patchCarousel(groupId: string, patch: Partial<Carousel>) {
       if (g?.carousel) st().updateClip(id, { carousel: { ...g.carousel, ...patch } })
     }
   })
+}
+
+export function setCarouselMotion(groupId: string, motion: Carousel['motion']) {
+  batchHistory(() => {
+    patchCarousel(groupId, { motion, motionVersion: 1 })
+    const s = st(), ids = s.selection.includes(groupId) ? s.selection : [groupId]
+    if (motion === 'keys') for (const id of ids) {
+      const g = groupOf(id)
+      if (g?.carousel && !g.props['car.pos']?.keys.length) toggleAnim(id, 'car.pos')
+    }
+  })
+}
+
+/** Общая запись ручной прокрутки: в режиме ключей первый жест сразу включает секундомер. */
+export function setCarouselPosition(groupId: string, value: number) {
+  const g = groupOf(groupId)
+  if (!g?.carousel) return
+  if (g.carousel.motion === 'keys' && !g.props['car.pos']?.keys.length) toggleAnim(groupId, 'car.pos')
+  writeProp(groupId, 'car.pos', value)
 }
 
 /** Углы всех карточек в осях папки. */

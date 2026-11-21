@@ -7,6 +7,7 @@ import type { CarouselForm, GroupClip } from '../../lib/types'
 import { Button, Disclosure, FieldRow, Segmented, Select, Toggle, cx } from '../ui/controls'
 import { NumberField } from '../ui/NumberField'
 import { PropLine } from './PropControls'
+import { CarouselMotion } from './CarouselMotion'
 
 const S = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
 const card = (x: number, y: number, w = 5, h = 7, r = 0) => <rect x={x - w / 2} y={y - h / 2} width={w} height={h} rx={1} transform={r ? `rotate(${r} ${x} ${y})` : undefined} {...S} />
@@ -86,9 +87,9 @@ export function CarouselPanel({ clip, locked }: { clip: GroupClip; locked: boole
         <Toggle row label="Гнётся на ходу" checked={car.flex === true} onChange={flex => patchCarousel(clip.id, { flex })} />
         {car.flex && <><PropLine clipId={clip.id} path="car.settle" variant="inspector" /><PropLine clipId={clip.id} path="car.flex" variant="inspector" /></>}
       </div>}
-      <PropLine clipId={clip.id} path="car.pos" variant="inspector" />
-      {defs.filter(d => d.path === 'car.speed' || d.path === 'car.hold' || d.path === 'car.bounce').map(d => <PropLine key={d.path} clipId={clip.id} path={d.path} variant="inspector" />)}
     </fieldset>
+
+    <CarouselMotion clip={clip} locked={locked} />
 
     <fieldset disabled={locked} className="space-y-0.5 border-t border-line pt-2">
       <PropLine clipId={clip.id} path="car.tilt" variant="inspector" />

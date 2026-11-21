@@ -1,7 +1,6 @@
 /// Места карточек карусели в кадре t: один расчёт на карусель, дети берут своё из кэша.
 /// Пути: карточки идут с равным зазором «Отступ» по длине пути. Расклады (стопка, стена, сфера, туннель) — свои формулы.
 import { numAt, vecAt } from '../anim'
-import { phaseAt } from '../fxClock'
 import { isActive } from '../project'
 import { trackIndex } from '../tracks'
 import { edgePose, type LayoutEdge } from '../layout'
@@ -12,6 +11,8 @@ import { CLOSED_FORMS, isPathForm } from './defs'
 import { makeRibbon, type Ribbon } from './ribbon'
 import { customPath } from './custom'
 import { cardSize } from './size'
+import { appearanceAt, positionAt } from './motion'
+export { appearanceAt, positionAt, stepCurve, velocityAt } from './motion'
 import type { Carousel, Clip, GroupClip, Vec3 } from '../types'
 
 type Size = { width: number; height: number }
@@ -96,16 +97,6 @@ export function carouselSlot(clips: Clip[], parent: Clip, child: Clip, t: number
   return carouselPlaces(clips, parent, t, fps, size)?.byRow.get(child.track) ?? null
 }
 
-/** Позиция с движением старых раскладок: накопленная скорость и шаги с паузой и перелётом. */
-export function positionAt(group: GroupClip, t: number, fps: number) {
-  const p = numAt(group, 'car.pos', t, fps) + phaseAt(group, 'car.speed', t, fps, 0, -20, 20)
-  if (group.carousel?.motion !== 'steps') return p
-  const k = Math.floor(p), f = p - k, hold = Math.max(0, Math.min(0.95, numAt(group, 'car.hold', t, fps, 0.6)))
-  if (f <= hold) return k
-  const x = (f - hold) / (1 - hold), c = 1.70158 * numAt(group, 'car.bounce', t, fps, 0.3) * 2
-  return k + 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2
-}
-
 function compute(clips: Clip[], group: GroupClip, car: Carousel, t: number, fps: number, size: Size): Places {
   const num = (path: string, def = 0) => numAt(group, path, t, fps, def)
   const rows = carouselRows(clips, group), n = rows.length
@@ -178,7 +169,7 @@ function compute(clips: Clip[], group: GroupClip, car: Carousel, t: number, fps:
     const grow = raw.map((_, i) => (1 + (mainScale - 1) * weight[i]))
     const diff = (a: number, b: number) => wrap > 0 ? mod(a - b + wrap / 2, wrap) - wrap / 2 : a - b
     const s = raw.map((si, i) => {
-      let out = si
+      let out = si + appearanceAt(group, t, fps, i, n).shift * pitch
       for (let j = 0; j < n; j++) if (j !== i && grow[j] !== 1) out += Math.sign(diff(si, raw[j])) * (grow[j] - 1) * halves[j]
       return out
     })
@@ -194,7 +185,7 @@ function compute(clips: Clip[], group: GroupClip, car: Carousel, t: number, fps:
       places.push(place)
     }
   } else {
-    const step = place2(car.form, cards, { cw, ch, gap, n, pos, loop: car.loop, offset: vecAt(group, 'car.offset', t, fps), num })
+    const step = place2(car.form, cards, { cw, ch, gap, n, position: i => pos - appearanceAt(group, t, fps, i, n).shift, loop: car.loop, offset: vecAt(group, 'car.offset', t, fps), num })
     for (const [i, c] of cards.entries()) {
       const q = step[i], axes = car.seat === 'face' && car.form !== 'stack' ? IDENT3 : q.axes
       places.push(finish(c, 0, c.w / 2, q.d, c.fit * q.scale, 1, [0, 0], q.p, axes))
@@ -202,7 +193,10 @@ function compute(clips: Clip[], group: GroupClip, car: Carousel, t: number, fps:
   }
 
   function finish(c: typeof cards[number], s: number, half: number, d: number, scale: number, opacity: number, bend: [number, number], p: Vec3, axes: M3): CardPlace {
-    const vp = mv(view, p), va = mm(view, axes)
+    const a = appearanceAt(group, t, fps, c.index, n)
+    const vp = mv(view, [p[0], p[1] + a.lift * ch, p[2] + a.depth * ch]), va = mm(view, axes)
+    scale *= a.scale
+    opacity *= a.opacity
     const pv: Vec3 = [anchor[0] + vp[0], anchor[1] + vp[1], anchor[2] + vp[2]]
     return { row: c.row, clip: c.clip, index: c.index, s, half, w: c.w, h: c.h, d, scale, opacity, bend, edge: edgeOf?.(d, n),
       p: pv, axes: va, m: place3(pv, va, scale, [size.width / 2, size.height / 2]) }
@@ -223,16 +217,16 @@ function place3(p: Vec3, axes: M3, k: number, [ox, oy]: [number, number]): Mat4 
 }
 
 interface Placed { p: Vec3; axes: M3; scale: number; d: number }
-interface FormCtx { cw: number; ch: number; gap: number; n: number; pos: number; loop: boolean; offset: Vec3; num: (path: string, def?: number) => number }
+interface FormCtx { cw: number; ch: number; gap: number; n: number; position: (i: number) => number; loop: boolean; offset: Vec3; num: (path: string, def?: number) => number }
 
 /** Расклады, которые не путь. */
 function place2(form: Carousel['form'], cards: { w: number; h: number }[], ctx: FormCtx): Placed[] {
-  const { cw, ch, gap, n, pos, num } = ctx
+  const { cw, ch, gap, n, position, num } = ctx
   switch (form) {
     case 'stack': {
       const shrink = num('car.shrink', 0.3), fan = num('car.fan', 3), [ox, oy] = ctx.offset
       return cards.map((_, i) => {
-        const place = mod(i - pos, Math.max(n, 1))
+        const place = mod(i - position(i), Math.max(n, 1))
         // Верхняя уходит назад: между последним местом и верхом — пролёт вбок
         const leaving = place > n - 1, u = leaving ? n - place : 0, depth = leaving ? (n - 1) * u : place
         const x = ox * depth + (leaving ? Math.sin(Math.PI * u) * cw * 1.15 : 0), y = oy * depth
@@ -244,7 +238,7 @@ function place2(form: Carousel['form'], cards: { w: number; h: number }[], ctx: 
       const px = cw + gap, py = ch + gap, width = cols * px, curve = num('car.curve', 40)
       return cards.map((_, i) => {
         const col = i % cols, row = Math.floor(i / cols)
-        let x = (col - (cols - 1) / 2 - pos) * px
+        let x = (col - (cols - 1) / 2 - position(i)) * px
         if (ctx.loop) x = mod(x + width / 2, width) - width / 2
         const y = (row - (rows - 1) / 2) * py
         if (Math.abs(curve) < 0.01) return { p: [x, y, 0], axes: IDENT3, scale: 1, d: x / px }
@@ -257,7 +251,7 @@ function place2(form: Carousel['form'], cards: { w: number; h: number }[], ctx: 
       const R = Math.max(1, num('car.radius', 600))
       return cards.map((_, i) => {
         const y = 1 - 2 * (i + 0.5) / Math.max(n, 1), r = Math.sqrt(Math.max(0, 1 - y * y))
-        const lon = (i * 137.50776 + pos * 360 / Math.max(n, 1)) * Math.PI / 180
+        const pos = position(i), lon = (i * 137.50776 + pos * 360 / Math.max(n, 1)) * Math.PI / 180
         const u: Vec3 = [r * Math.sin(lon), y, -r * Math.cos(lon)], Z: Vec3 = [-u[0], -u[1], -u[2]]
         const Y = r > 1e-4 ? norm([-u[0] * u[1], 1 - u[1] * u[1], -u[2] * u[1]]) : [0, 0, Math.sign(y)] as Vec3
         return { p: [u[0] * R, u[1] * R, u[2] * R], axes: [cross(Y, Z), Y, Z], scale: 1, d: i - pos }
@@ -268,7 +262,7 @@ function place2(form: Carousel['form'], cards: { w: number; h: number }[], ctx: 
       const rings = Math.max(1, Math.ceil(n / m)), length = rings * step
       return cards.map((_, i) => {
         const j = i % m, a = (90 + j * 360 / m) * Math.PI / 180
-        let z = (Math.floor(i / m) - pos / m) * step
+        let z = (Math.floor(i / m) - position(i) / m) * step
         if (ctx.loop) z = mod(z + step / 2, length) - step / 2
         const u: Vec3 = [Math.cos(a), Math.sin(a), 0], Y: Vec3 = [-u[1], u[0], 0]
         return { p: [u[0] * R, u[1] * R, z], axes: [cross(Y, u), Y, u], scale: 1, d: z / step }

@@ -550,7 +550,13 @@ export interface Carousel {
   /** Кольцо: радиус подбирается так, чтобы карточки с отступом ровно замкнули круг */
   close: boolean
   /** Позиция: своими ключами, едет со скоростью или шагами (из старых раскладок) */
-  motion: 'still' | 'drive' | 'steps'
+  motion: 'still' | 'drive' | 'steps' | 'keys'
+  stepEase?: Ease
+  enter?: 'none' | 'spin' | 'assemble' | 'depth'
+  exit?: 'none' | 'spin' | 'assemble' | 'depth'
+  /** Секунды исходной шкалы: разрез сохраняет исходный разгон и остановку */
+  motionSpan?: number
+  motionVersion?: 1
   /** Масштаб папки, который поставило последнее «Вписать в кадр»: другой — значит, размер менял пользователь */
   fitScale: number | null
   lineId?: string | null

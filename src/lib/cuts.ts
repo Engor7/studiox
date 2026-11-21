@@ -86,6 +86,7 @@ export function piece<T extends Clip>(c: T, a: number, b: number, id: string = c
   const s = Math.max(c.start, a)
   const e = Math.min(clipEnd(c), b)
   const p: Clip = { ...c, id, start: s, duration: Math.max(0, e - s), animIn: c.animIn + Math.round((s - c.start) * fps()) }
+  if (p.kind === 'group' && p.carousel && c.kind === 'group') p.carousel = { ...p.carousel, motionSpan: p.carousel.motionSpan ?? c.animIn / fps() + c.duration }
   if (hasSource(p) && hasSource(c)) p.srcIn = c.srcIn + (s - c.start)
   return p as T
 }

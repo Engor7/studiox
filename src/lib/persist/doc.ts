@@ -5,6 +5,7 @@ import { axisPath } from '../propAxes'
 import { propDef } from '../props'
 import { layoutDefs } from '../layout'
 import { allCarDefs } from '../carousel/defs'
+import { migrateCarouselMotion } from '../carousel/legacy'
 import { ANIM_NEUTRAL, canAnimate, makeAnim, type AnimFinish, type AnimVia } from '../enterExit'
 import { EASE_FNS } from '../ease'
 import { canCut, clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId } from '../project'
@@ -242,7 +243,12 @@ function reviveCarousel(raw: unknown): Carousel | null {
   return {
     lineId: typeof raw.lineId === 'string' ? raw.lineId : null, flex: raw.flex === true,
     form, seat: raw.seat === 'face' || raw.seat === 'ribbon' ? raw.seat : 'path', fit: raw.fit === 'height' ? 'height' : 'contain',
-    loop: raw.loop === true, close: raw.close === true, motion: raw.motion === 'drive' || raw.motion === 'steps' ? raw.motion : 'still',
+    loop: raw.loop === true, close: raw.close === true, motion: raw.motion === 'drive' || raw.motion === 'steps' || raw.motion === 'keys' ? raw.motion : 'still',
+    stepEase: validEase(raw.stepEase) ? raw.stepEase : undefined,
+    enter: raw.enter === 'spin' || raw.enter === 'assemble' || raw.enter === 'depth' ? raw.enter : 'none',
+    exit: raw.exit === 'spin' || raw.exit === 'assemble' || raw.exit === 'depth' ? raw.exit : 'none',
+    motionSpan: typeof raw.motionSpan === 'number' && Number.isFinite(raw.motionSpan) && raw.motionSpan > 0 ? raw.motionSpan : undefined,
+    motionVersion: raw.motionVersion === 1 ? 1 : undefined,
     fitScale: typeof raw.fitScale === 'number' && Number.isFinite(raw.fitScale) && raw.fitScale > 0 ? raw.fitScale : null,
   }
 }
@@ -393,6 +399,10 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   if (!clip.track) clip.track = newId('k')
   const props: Record<string, unknown> = isObj(raw.props) ? { ...raw.props } : {}
   if (clip.kind === 'group' && clip.carousel && isObj(raw.layout) && !isObj(raw.carousel)) legacyLayoutProps(props, raw.layout)
+  if (clip.kind === 'group' && clip.carousel && clip.carousel.motionVersion !== 1) {
+    props['car.speed'] ??= { v: 0, keys: [] }
+    props['car.bounce'] ??= { v: 0.3, keys: [] }
+  }
   // «Чернила» объединены с «Гуашью»: переносим целые свойства, чтобы сохранить ключи, поведение и прежний вид.
   for (const e of clip.effects) if (e.type === 'inkWash') {
     const before = `fx:inkWash:${e.id}.`, after = `fx:ink:${e.id}.`
@@ -423,6 +433,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     }
   }
   clip.props = props as Clip['props']
+  if (clip.kind === 'group' && clip.carousel) migrateCarouselMotion(clip, project.fps)
   if (canCut(clip) && clip.cutout) clip.cutout = { applied: !!clip.cutout.applied, matte: { ...DEFAULT_MATTE, ...clip.cutout.matte } }
   return clip
 }

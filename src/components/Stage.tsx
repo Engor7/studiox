@@ -42,6 +42,7 @@ import { resizeCandidates } from '../lib/multiResize'
 import { MultiResizeOverlay } from './stage/MultiResizeOverlay'
 import { TextPathOverlay } from './stage/TextPathOverlay'
 import { TextCurveOverlay } from './stage/TextCurveOverlay'
+import { beginCarouselScroll } from '../lib/carousel/scroll'
 
 /** Прилипание к центру холста, в долях его размера */
 const SNAP = 0.012
@@ -95,6 +96,7 @@ interface MoveItem {
 }
 
 type Drag =
+  | { kind: 'carousel'; scroll: NonNullable<ReturnType<typeof beginCarouselScroll>> }
   | { kind: 'move'; items: MoveItem[]; sx: number; sy: number }
   /** Нажали внутри рамки выбранного слоя: потянули — двигаем его, просто кликнули — выбираем верхний слой под курсором */
   | { kind: 'press'; items: MoveItem[]; sx: number; sy: number; px: number; py: number }
@@ -483,6 +485,18 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   }
 
   // Клик по холсту: выбранный слой не перехватывается верхними — его рамка обрабатывает клики сама
+  const scrollCarousel = (e: RPointerEvent<Element>, top: ClipBox | undefined) => {
+    if (!top || !viewInfo) return false
+    const s = useEditor.getState()
+    const group = [...top.path].reverse().find(id => s.selection.includes(id) && s.clips.some(c => c.id === id && c.kind === 'group' && c.carousel))
+    if (!group) return false
+    const scroll = beginCarouselScroll(group, top.id, toProject(e), viewInfo, 3 * unit)
+    if (!scroll) return false
+    drag.current = { kind: 'carousel', scroll }
+    e.currentTarget.setPointerCapture(e.pointerId)
+    return true
+  }
+
   const onPointerDown = (e: RPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return
     // Клик мимо выбранной маски заканчивает её правку
@@ -505,7 +519,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       s.toggleSelect(target)
       if (!useEditor.getState().selection.includes(target)) return
     } else if (!s.selection.includes(target)) s.select(target)
-    startMove(e)
+    if (!scrollCarousel(e, top)) startMove(e)
   }
 
   const onSelectionDown = (e: RPointerEvent<SVGElement>) => {
@@ -522,6 +536,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       if (top) s.toggleSelect(pickLevel(top, s.clips, s.selection))
       return
     }
+    if (scrollCarousel(e, hits(x, y)[0])) return
     drag.current = { kind: 'press', items: moveItems(), sx: x, sy: y, px: e.clientX, py: e.clientY }
     e.currentTarget.setPointerCapture(e.pointerId)
   }
@@ -591,6 +606,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   const onPointerMove = (e: RPointerEvent<Element>) => {
     let d = drag.current
     if (!d) return
+    if (d.kind === 'carousel') { d.scroll.move(toProject(e)); return }
     if (d.kind === 'stretch') {
       const q = toProject(e)
       const l = fromStage(d.frame, d.view, q.x, q.y)
@@ -729,6 +745,10 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     setGuides({ v: false, h: false })
     setOverlaySnap(null)
     setBand(null)
+    if (d?.kind === 'carousel') {
+      d.scroll.end(e.altKey || e.type === 'pointercancel')
+      if (!d.scroll.moved) clickTop(e)
+    }
     if (d?.kind === 'press') clickTop(e)
   }
 
