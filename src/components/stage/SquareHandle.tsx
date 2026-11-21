@@ -1,12 +1,16 @@
-/// Ручки рамки выделения — один вид у слоёв, групп и каруселей: нейтральные светло-серые (#DBDBDB, не чисто белые), тонкая серая обводка, без скругления.
-/// Линия рамки того же цвета с мягкой тёмной тенью: видна и на светлой картинке, и на тёмной.
+/// Ручки рамки выделения — один вид у слоёв, групп и каруселей: светло-серые (#DBDBDB), едва заметная обводка и мягкая тень, без скругления.
+/// Линия рамки серее ручек (#B4B4B4) с мягкой тёмной тенью: видна и на светлой картинке, и на тёмной.
 /// Квадрат — размер, круг — число формы (радиус, наклон, высота витка), ромб — зазор и волна. Зона захвата шире видимого.
 import type { ReactNode, SVGProps } from 'react'
 
 const HALO = { filter: 'drop-shadow(0 0 1px rgba(0, 0, 0, 0.55))' }
-/** Цвет рамки и ручек: чуть темнее белого, чтобы не резал глаз */
-export const FRAME_COLOR = '#dbdbdb'
-export const HANDLE_STYLE = { fill: FRAME_COLOR, stroke: 'rgba(24, 26, 34, 0.5)', strokeWidth: 1, style: HALO } as const
+/** Цвет линии рамки: серый, темнее ручек, чтобы ручки читались поверх неё */
+export const FRAME_COLOR = '#b4b4b4'
+/** Цвет ручек: чуть темнее белого, светлее линии */
+const HANDLE_COLOR = '#dbdbdb'
+/** У ручек обводка и тень мягче, чем у линии: без чёткого тёмного контура */
+const HANDLE_HALO = { filter: 'drop-shadow(0 0 1px rgba(0, 0, 0, 0.3))' }
+export const HANDLE_STYLE = { fill: HANDLE_COLOR, stroke: 'rgba(24, 26, 34, 0.22)', strokeWidth: 1, style: HANDLE_HALO } as const
 /** Рамка выделения и контур карусели */
 export const FRAME_STYLE = { stroke: FRAME_COLOR, strokeWidth: 1, style: HALO } as const
 
