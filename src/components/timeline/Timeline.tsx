@@ -156,7 +156,6 @@ function saveHeight(h: number) {
 
 function useResizableHeight() {
   const [height, setHeight] = useState(loadHeight)
-  const [resizing, setResizing] = useState(false)
   const boxRef = useRef<HTMLDivElement>(null)
   const drag = useRef<{ y0: number; h0: number; max: number; h: number } | null>(null)
 
@@ -165,7 +164,6 @@ function useResizableHeight() {
     if (!d) return
     drag.current = null
     document.body.style.cursor = ''
-    setResizing(false)
     saveHeight(d.h)
   }
 
@@ -179,7 +177,6 @@ function useResizableHeight() {
       drag.current = { y0: e.clientY, h0, max: Math.max(H_MIN, h0 + stageH - STAGE_MIN), h: h0 }
       e.currentTarget.setPointerCapture(e.pointerId)
       document.body.style.cursor = 'row-resize'
-      setResizing(true)
     },
     onPointerMove: (e: RPointerEvent<HTMLDivElement>) => {
       const d = drag.current
@@ -194,7 +191,7 @@ function useResizableHeight() {
       saveHeight(H_DEFAULT)
     },
   }
-  return { height, resizing, boxRef, handlers }
+  return { height, boxRef, handlers }
 }
 
 /** Состояние выреза слоя: считается ли что-то, всё ли досчитано. */
@@ -1387,12 +1384,10 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     <div ref={panel.boxRef} className="relative mt-3 shrink-0" style={{ height: panel.height, maxHeight: `calc(100% - ${STAGE_MIN}px)` }}>
       <div
         data-timeline-resize=""
-        className="group absolute inset-x-0 -top-3 z-30 flex h-3 cursor-row-resize touch-none items-center justify-center"
+        className="absolute inset-x-0 -top-3 z-30 h-3 cursor-row-resize touch-none"
         title="Потяни — изменить высоту таймлайна · двойной клик — по умолчанию"
         {...panel.handlers}
-      >
-        <div className={cx('h-1 rounded-full transition-all', panel.resizing ? 'w-16 bg-accent' : 'w-10 bg-line-strong group-hover:w-16 group-hover:bg-muted')} />
-      </div>
+      />
       <div className="flex h-full flex-col overflow-hidden rounded-xl bg-panel ring-1 ring-line">
         <Toolbar onPickMedia={onPickMedia} duration={duration} zoomed={zoomed} frameW={frameW} pps={pps} fitPps={fitPps} maxPps={maxPps} />
         <RangeBar />
