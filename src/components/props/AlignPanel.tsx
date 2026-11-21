@@ -53,7 +53,7 @@ export function AlignPanel() {
       </Select>
     </div>
     <div role="group" aria-label="Раскладка" className="col-start-2 row-start-1 flex items-center self-start border-l border-line pl-1">
-      {ARRANGE.map(([kind, label, Icon]) => <button key={kind} type="button" data-arrange={kind} title={label} aria-label={label} disabled={!canArrange}
+      {ARRANGE.map(([kind, label, Icon]) => <button key={kind} type="button" data-arrange={kind} title={label} aria-label={label} disabled={!canArrange || carouselSelected && kind === 'grid'}
         onMouseDown={e => e.preventDefault()} onClick={() => void arrangeSelected(kind)}
         className="flex h-6 w-[22px] items-center justify-center rounded-md text-muted transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-30"><Icon size={14} /></button>)}
       <span className="mx-0.5 h-4 border-l border-line" />

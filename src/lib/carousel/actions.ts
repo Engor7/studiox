@@ -25,7 +25,7 @@ const groupOf = (id: string) => {
 }
 
 export const FORM_SEAT: Record<CarouselForm, Carousel['seat']> = {
-  line: 'face', arc: 'path', circle: 'path', ring: 'path', helix: 'path', wave: 'path', stack: 'face', wall: 'path', sphere: 'path', inside: 'ribbon', sCurve: 'ribbon', twist: 'ribbon', custom: 'ribbon',
+  line: 'face', arc: 'path', circle: 'path', ring: 'path', helix: 'path', wave: 'path', stack: 'face', sphere: 'path', inside: 'ribbon', sCurve: 'ribbon', twist: 'ribbon', custom: 'ribbon',
 }
 /** Взгляд чуть сверху у объёмных форм: иначе кольцо и спираль — плоская полоса */
 const FORM_TILT: Partial<Record<CarouselForm, number>> = { ring: 14, helix: 16, sphere: 8, twist: 20 }
@@ -69,7 +69,7 @@ export function makeCarousel(groupId: string, form: CarouselForm = 'line') {
 
 /** Числа вида, которые у каждой формы свои: при смене формы и «Сбросить вид» они возвращаются к своим значениям. */
 const VIEW_PATHS = ['car.dir', 'car.radius', 'car.rise', 'car.amp', 'car.waveLen', 'car.coverage', 'car.twists', 'car.ribbonWidth', 'car.offset', 'car.fan', 'car.fanCurve',
-  'car.fanPivot', 'car.shrink', 'car.cols', 'car.curve', 'car.tilt', 'car.turn', 'car.mainStraight', 'car.mainRotation', 'car.mainScale', 'car.mainNear', 'car.mainTilt', 'car.visible']
+  'car.fanPivot', 'car.shrink', 'car.tilt', 'car.turn', 'car.mainStraight', 'car.mainRotation', 'car.mainScale', 'car.mainNear', 'car.mainTilt', 'car.visible']
 
 /**
  * Новая форма — как готовый вид: числа формы подобраны по карточкам, наклон, поворот и «Главная карточка» — свои у формы,
@@ -80,7 +80,7 @@ export function setCarouselForm(groupId: string, form: CarouselForm, extra: Reco
   const group = groupOf(groupId)
   if (!group?.carousel) return
   batchHistory(() => {
-    st().updateClip(groupId, { carousel: { ...group.carousel!, form, seat: group.carousel!.seat === 'ribbon' && !['stack', 'wall', 'sphere'].includes(form) ? 'ribbon' : FORM_SEAT[form] } })
+    st().updateClip(groupId, { carousel: { ...group.carousel!, form, seat: group.carousel!.seat === 'ribbon' && !['stack', 'sphere'].includes(form) ? 'ribbon' : FORM_SEAT[form] } })
     let g = st().clips.find(c => c.id === groupId) as GroupClip
     for (const path of VIEW_PATHS) if (!keyed(g, path)) writeProp(groupId, path, structuredClone(carDefault(path)) as Value)
     if (!keyed(g, 'rotation')) writeAxes(groupId, 'rotation', [0, 0, 0])
@@ -115,7 +115,6 @@ function formValues(group: GroupClip, form: CarouselForm): Record<string, number
     case 'sCurve': return { 'car.amp': ch * 1.2, 'car.waveLen': total * 1.2 }
     case 'wave': return { 'car.amp': Math.round(ch * 0.3), 'car.waveLen': Math.round((avg + gap) * 4) }
     case 'stack': return { 'car.offset': [Math.round(cw * 0.08), -Math.round(ch * 0.05), 0], 'car.fan': 3, 'car.shrink': 0.3, 'car.mainStraight': 1 }
-    case 'wall': return { 'car.cols': Math.max(1, Math.ceil(Math.sqrt(n))), 'car.curve': 40 }
     case 'sphere': return { 'car.radius': Math.round(Math.sqrt(n * cw * ch * 1.6 / (4 * Math.PI))) }
   }
   return {}

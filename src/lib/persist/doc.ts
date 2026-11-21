@@ -235,12 +235,12 @@ function reviveEffect(e: Effect): Effect {
 }
 
 /** Слой из документа: значения по умолчанию для всего, чего нет. null — слой не прочитать. */
-const FORMS = ['line', 'arc', 'circle', 'ring', 'helix', 'wave', 'stack', 'wall', 'sphere', 'inside', 'sCurve', 'twist', 'custom'] as const
+const FORMS = ['line', 'arc', 'circle', 'ring', 'helix', 'wave', 'stack', 'sphere', 'inside', 'sCurve', 'twist', 'custom'] as const
 
 function reviveCarousel(raw: unknown): Carousel | null {
   if (!isObj(raw)) return null
-  // «Туннель» убран (пользователь, 2026-11-21): такие карусели открываются кольцом
-  const form = raw.form === 'tunnel' ? 'ring' : FORMS.find(f => f === raw.form)
+  // «Туннель» и «Стена» убраны (пользователь, 2026-11-21): открываются кольцом и прямой
+  const form = raw.form === 'tunnel' ? 'ring' : raw.form === 'wall' ? 'line' : FORMS.find(f => f === raw.form)
   if (!form) return null
   return {
     lineId: typeof raw.lineId === 'string' ? raw.lineId : null, flex: raw.flex === true,
@@ -258,7 +258,7 @@ function reviveCarousel(raw: unknown): Carousel | null {
 
 /** Папка с раскладкой (A1–A9) открывается каруселью ближайшей формы. */
 const LEGACY_FORM: Record<string, Carousel['form']> = {
-  row: 'line', column: 'line', grid: 'wall', screen: 'wall', circle: 'circle', arc: 'arc', spiral: 'helix', stack: 'stack', ring: 'ring', helix: 'helix', sphere: 'sphere', tunnel: 'ring',
+  row: 'line', column: 'line', grid: 'line', screen: 'line', circle: 'circle', arc: 'arc', spiral: 'helix', stack: 'stack', ring: 'ring', helix: 'helix', sphere: 'sphere', tunnel: 'ring',
 }
 
 function legacyLayout(raw: unknown, rawProps: unknown): Carousel | null {

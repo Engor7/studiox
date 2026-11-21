@@ -13,7 +13,7 @@ const ROUND: CarouselForm[] = ['arc', 'circle', 'ring', 'helix', 'sphere']
 
 const DEFS: CarDef[] = [
   { path: 'car.cell', label: 'Размер карточки', section: S, type: 'vec3', dims: 2, letters: 'ШВ', min: 1, step: 1, digits: 0, def: [300, 400, 0] },
-  { path: 'car.gap', label: 'Отступ', section: S, type: 'number', min: -2000, max: 4000, step: 1, digits: 1, def: 20, forms: [...PATH_FORMS, 'wall'] },
+  { path: 'car.gap', label: 'Отступ', section: S, type: 'number', min: -2000, max: 4000, step: 1, digits: 1, def: 20, forms: PATH_FORMS },
   { path: 'car.dir', label: 'Направление', section: S, type: 'angle', step: 0.5, digits: 1, def: 0, forms: ['line', 'wave', 'sCurve'] },
   { path: 'car.radius', label: 'Радиус', section: S, type: 'number', min: 1, max: 40000, step: 1, digits: 0, def: 600, forms: ROUND },
   { path: 'car.rise', label: 'Высота витка', section: S, type: 'number', min: -20000, max: 20000, step: 1, digits: 0, def: 500, forms: ['helix'] },
@@ -29,8 +29,6 @@ const DEFS: CarDef[] = [
   { path: 'car.fanCurve', label: 'Изгиб к концу', section: S, type: 'percent', min: -1, max: 1, step: 0.01, digits: 0, def: 0, forms: ['stack'], group: 'Изгиб веера', closed: true },
   { path: 'car.fanPivot', label: 'Центр веера', section: S, type: 'vec3', dims: 2, min: -2, max: 2, mul: 100, unit: '%', step: 0.01, digits: 0, def: [0, 0, 0], forms: ['stack'], group: 'Изгиб веера', closed: true },
   { path: 'car.shrink', label: 'Уменьшение', section: S, type: 'percent', min: 0, max: 0.95, step: 0.005, digits: 1, def: 0.3, forms: ['stack'] },
-  { path: 'car.cols', label: 'Столбцов', section: S, type: 'number', min: 1, max: 50, step: 1, digits: 0, def: 4, forms: ['wall'] },
-  { path: 'car.curve', label: 'Изгиб', section: S, type: 'angle', min: -180, max: 180, step: 0.5, digits: 1, def: 40, forms: ['wall'] },
   { path: 'car.pos', label: 'Позиция', section: S, type: 'number', min: -100000, max: 100000, step: 0.01, digits: 2, def: 0 },
   { path: 'car.speed', label: 'Скорость', section: S, type: 'number', min: -20, max: 20, step: 0.01, digits: 2, unit: 'карт/с', def: 0.5, rate: true, motion: 'drive' },
   { path: 'car.stand', label: 'Стоит', section: S, type: 'number', min: 0, max: 30, step: 0.05, digits: 2, unit: 'с', def: 0.8, motion: 'steps' },

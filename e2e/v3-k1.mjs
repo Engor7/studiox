@@ -156,7 +156,7 @@ await smoke(async h => {
   }
 
   section('Все десять форм вписаны в кадр')
-  for (const form of ['line', 'arc', 'circle', 'wave', 'ring', 'helix', 'stack', 'wall', 'sphere']) {
+  for (const form of ['line', 'arc', 'circle', 'wave', 'ring', 'helix', 'stack', 'sphere']) {
     await h.page.locator(`[data-carousel-form="${form}"]`).click()
     await h.wait(250)
     const pl = await places(h, group)

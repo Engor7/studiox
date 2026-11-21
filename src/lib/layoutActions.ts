@@ -32,8 +32,9 @@ export function arrangeSelected(kind: LayoutKind, origin?: [number, number]) {
   const only = s.selection.length === 1 ? s.clips.find(c => c.id === s.selection[0]) : null
   if (only?.kind === 'group') {
     // Папка сама не раскладывается: у карусели «В ряд», «В колонку», «Сеткой» — её формы
-    if (!only.carousel) return null
-    void import('./carousel/actions').then(m => m.setCarouselForm(only.id, kind === 'grid' ? 'wall' : 'line', kind === 'column' ? { 'car.dir': 90 } : kind === 'row' ? { 'car.dir': 0 } : {}))
+    // «Стена» убрана (пользователь, 2026-11-21): сеткой карусель не раскладывается
+    if (!only.carousel || kind === 'grid') return null
+    void import('./carousel/actions').then(m => m.setCarouselForm(only.id, 'line', kind === 'column' ? { 'car.dir': 90 } : kind === 'row' ? { 'car.dir': 0 } : {}))
     return only.id
   }
   if (selected.length < 2 || s.space.mode !== 'frame') return null

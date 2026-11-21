@@ -233,7 +233,7 @@ interface FormCtx { cw: number; ch: number; gap: number; n: number; position: (i
 
 /** Расклады, которые не путь. */
 function place2(form: Carousel['form'], cards: { w: number; h: number; shown: boolean }[], ctx: FormCtx): Placed[] {
-  const { cw, ch, gap, n, position, num } = ctx
+  const { cw, ch, n, position, num } = ctx
   switch (form) {
     case 'stack': {
       const shrink = num('car.shrink', 0.3), fan = num('car.fan', 3), [ox, oy] = ctx.offset
@@ -246,28 +246,14 @@ function place2(form: Carousel['form'], cards: { w: number; h: number; shown: bo
       const front = straight && visible.length ? Math.min(...visible.map(place => spreadAt(depthAt(place)))) : 0
       return cards.map((_, i) => {
         const place = slots[i]
-        // Верхняя уходит назад: между последним местом и верхом — пролёт вбок
-        const leaving = place > n - 1, u = leaving ? n - place : 0, depth = leaving ? (n - 1) * u : place
+        // Верхняя уходит назад, как карта в колоде: выезжает вбок на 0,6 ширины, оставаясь у стопки, и плавно ложится вниз
+        const leaving = place > n - 1, u = leaving ? n - place : 0, depth = leaving ? (n - 1) * smooth(u) : place
         const spread = spreadAt(depth)
         const angle = fan * (spread - mid) + (straight ? fan * (mid - front) * straight : 0), scale = (1 - shrink * 0.2) ** depth
         const rotated = pivot[0] || pivot[1] ? mv(rotZ(fan * spread), pivot) : pivot
         const off = pivot[0] || pivot[1] ? mv(rotZ(-fan * mid * (1 - straight) - fan * front * straight), [pivot[0] - scale * rotated[0], pivot[1] - scale * rotated[1], 0]) : pivot
-        const x = ox * depth + off[0] + (leaving ? Math.sin(Math.PI * u) * cw * 1.15 : 0), y = oy * depth + off[1]
+        const x = ox * depth + off[0] + (leaving ? Math.sin(Math.PI * u) * cw * 0.6 : 0), y = oy * depth + off[1]
         return { p: [x, y, depth * 2], axes: rotZ(angle), scale, d: place }
-      })
-    }
-    case 'wall': {
-      const cols = Math.max(1, Math.min(50, Math.round(num('car.cols', 4)))), rows = Math.ceil(n / cols)
-      const px = cw + gap, py = ch + gap, width = cols * px, curve = num('car.curve', 40)
-      return cards.map((_, i) => {
-        const col = i % cols, row = Math.floor(i / cols)
-        let x = (col - (cols - 1) / 2 - position(i)) * px
-        if (ctx.loop) x = mod(x + width / 2, width) - width / 2
-        const y = (row - (rows - 1) / 2) * py
-        if (Math.abs(curve) < 0.01) return { p: [x, y, 0], axes: IDENT3, scale: 1, d: x / px }
-        const R = width / (curve * Math.PI / 180), a = x / R
-        const X: Vec3 = [Math.cos(a), 0, -Math.sin(a)]
-        return { p: [R * Math.sin(a), y, -R * (1 - Math.cos(a))], axes: [X, [0, 1, 0], cross(X, [0, 1, 0])], scale: 1, d: x / px }
       })
     }
     case 'sphere': {

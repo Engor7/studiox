@@ -86,10 +86,6 @@ export function handlesOf(clips: Clip[], group: GroupClip, t: number, fps: numbe
   } else if (car.form === 'sphere') {
     add('radius', view([r, 0, 0]))
     if (guides) for (let i = 0; i <= 128; i++) { const a = i / 128 * Math.PI * 2; path.push({ world: view([r * Math.cos(a), r * Math.sin(a), 0]), back: false }) }
-  } else if (car.form === 'wall' && cards.length > 1) {
-    const next = cards.find(c => c.index === main.index + 1) ?? cards.find(c => c !== main)!
-    const a = edge[edge.length / 2 - 1], b = cardOutline(clips, next, t, fps, size)[0]
-    add('gap', a.map((v, i) => (v + b[i]) / 2) as Vec3)
   }
   return { handles, path, tiltArc, outline }
 }
