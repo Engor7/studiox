@@ -240,6 +240,9 @@ await smoke(async h => {
   await number('depth.blur', 40)
   await h.snap('layer-near')
   ok(await page.locator('[data-focus-ruler]').count() === 1 && await page.locator('[data-focus-pick]').count() === 1, 'на холсте шкала фокуса «близко — далеко» и кнопка «Навести»')
+  // Панель стоит рядом с кадром и не ложится на содержимое и рамку выделения
+  const hud = await page.locator('[data-focus-hud]').boundingBox(), frameBox = await page.locator('[data-selection-frame]').first().boundingBox()
+  ok(hud.x >= frameBox.x + frameBox.width + 4 || hud.x + hud.width <= frameBox.x - 4, `панель фокуса не заходит на рамку слоя: панель ${Math.round(hud.x)}…${Math.round(hud.x + hud.width)}, рамка ${Math.round(frameBox.x)}…${Math.round(frameBox.x + frameBox.width)}`)
   // Фото наклонено вокруг X: один край ближе, другой дальше. «Навести» и клик на 75% пути от ближнего края к дальнему
   const quad = await h.ev(id => {
     const s = window.__editor.getState(), P = s.project, c = s.clips.find(c => c.id === id), T = window.__transform, SP = window.__space
@@ -270,7 +273,7 @@ await smoke(async h => {
   const knob = await page.locator('[data-focus-knob]').boundingBox()
   await page.mouse.move(knob.x + knob.width / 2, knob.y + knob.height / 2); await page.mouse.down()
   // Конец шкалы с подписью «далеко»: у фото, наклонённого верхом к зрителю, он снизу
-  const farLabel = await page.locator('[data-focus-overlay] text', { hasText: 'далеко' }).boundingBox()
+  const farLabel = await page.locator('[data-focus-hud] span', { hasText: 'Далеко' }).boundingBox()
   await page.mouse.move(knob.x + knob.width / 2, farLabel.y + farLabel.height / 2, { steps: 8 }); await page.mouse.up(); await h.wait(200)
   const farFocus = (await h.clip(photo)).props['depth.focus'].v
   ok(farFocus === 1 && await page.locator('[data-focus-knob]').count() === 1, `шкала: бегунок к «далеко» до упора — фокус ${(farFocus * 100).toFixed(1)}%, бегунок на месте`)
