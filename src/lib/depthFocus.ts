@@ -1,5 +1,5 @@
-/// Фокус блока «Глубина» на холсте: шкала «близко — далеко» рядом с содержимым, линия, где плоскость фокуса режет слой
-/// или путь карусели, и «навести»: клик по точке содержимого ставит фокус на её глубину. Каждый жест — одна отмена.
+/// Фокус блока «Глубина» на холсте: шкала «близко — далеко» у кадра и линия, где плоскость фокуса режет слой (у карусели
+/// линии нет). Тяга по линии ставит фокус на глубину под курсором. Каждый жест — одна отмена.
 import { useEditor } from '../store/editor'
 import { holdHistory } from './history'
 import { writeProp } from './keys'
@@ -24,7 +24,7 @@ export interface FocusOwner {
   zone: number
   /** Слои, по которым ищется глубина под курсором */
   leaves: Leaf[]
-  /** Точки пути карусели в мире (сэмплы) и половина высоты карточки поперёк пути */
+  /** Точки пути карусели в мире (сэмплы) и половина высоты карточки поперёк пути: где карусель на экране */
   path: { p: Vec3; across: Vec3 }[] | null
 }
 
@@ -60,42 +60,12 @@ export function focusOwner(clips: Clip[], clip: Clip, t: number, fps: number, si
 const corners = (l: Leaf) => [[l.x0, l.y0], [l.x1, l.y0], [l.x1, l.y1], [l.x0, l.y1]]
 
 /**
- * Линии пересечения плоскости фокуса с содержимым, в мире: ломаные. У карусели — со всей лентой карточек, а не со средней
- * линией пути: границы глубины считаются по краям карточек, и у концов шкалы плоскость режет уже только край ленты.
+ * Линия, где плоскость фокуса режет слой или слои папки, в мире. У карусели линии нет: на изогнутой ленте пересечение —
+ * кривая, которая у краёв глубины пропадает, и это только путает (пользователь, 2026-11-21). Фокус карусели — по шкале.
  */
 export function focusLines(o: FocusOwner): Vec3[][] {
   const out: Vec3[][] = []
-  if (o.path) {
-    const rows = 16, path = o.path, reach = Math.max(4, Math.round(path.length / 12))
-    const at = (i: number, v: number): Vec3 => { const s = path[i]; return [s.p[0] + s.across[0] * v, s.p[1] + s.across[1] * v, s.p[2] + s.across[2] * v] }
-    // Пересечения в каждом ряду по высоте ленты (v от −1 до 1), место — дробный номер сэмпла
-    const hits = Array.from({ length: rows + 1 }, (_, j) => {
-      const v = -1 + 2 * j / rows, found: { i: number; p: Vec3; used?: boolean }[] = []
-      for (let i = 1; i < path.length; i++) {
-        const a = at(i - 1, v), b = at(i, v), da = a[2] - o.focus, db = b[2] - o.focus
-        if (da === 0 || da * db >= 0) continue
-        const k = da / (da - db)
-        found.push({ i: i - 1 + k, p: [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, o.focus] })
-      }
-      return found
-    })
-    // Ряды сшиваются в ломаные по ближайшему месту на пути
-    for (let j = 0; j <= rows; j++) for (const start of hits[j]) {
-      if (start.used) continue
-      start.used = true
-      const line = [start.p]
-      let cur = start
-      for (let r = j + 1; r <= rows; r++) {
-        const next = hits[r].filter(h => !h.used && Math.abs(h.i - cur.i) <= reach).sort((a, b) => Math.abs(a.i - cur.i) - Math.abs(b.i - cur.i))[0]
-        if (!next) break
-        next.used = true
-        line.push(next.p)
-        cur = next
-      }
-      if (line.length > 1) out.push(line)
-    }
-    return out
-  }
+  if (o.path) return out
   for (const l of o.leaves) {
     const c = corners(l).map(([x, y]) => applyMat4(l.m4, x, y, 0)), hits: Vec3[] = []
     for (let i = 0; i < 4; i++) {
@@ -111,17 +81,6 @@ export function focusLines(o: FocusOwner): Vec3[][] {
 
 /** Мировая Z содержимого под курсором (точка в пикселях проекта на экране вида). */
 export function depthUnder(o: FocusOwner, pose: CamPose, pointer: { x: number; y: number }, size: Size): number | null {
-  if (o.path) {
-    // Точка пути под курсором с учётом высоты карточки; из нескольких — ближняя к зрителю
-    let best: { z: number; d: number } | null = null
-    for (const s of o.path) {
-      const q = toScreen(pose, s.p, size), top = toScreen(pose, [s.p[0] + s.across[0], s.p[1] + s.across[1], s.p[2] + s.across[2]], size)
-      if (q.depth <= 1) continue
-      const h = Math.max(8, Math.hypot(top.x - q.x, top.y - q.y)), d = Math.hypot(q.x - pointer.x, q.y - pointer.y) / h
-      if (!best || (d < 1 && (best.d >= 1 || s.p[2] < best.z)) || (best.d >= 1 && d < best.d)) best = { z: s.p[2], d }
-    }
-    return best?.z ?? null
-  }
   const ray = rayAt(pose, pointer.x, pointer.y, size)
   let best: { z: number; t: number; out: number } | null = null
   for (const l of o.leaves) {
