@@ -34,7 +34,7 @@ export function SelectionLayoutPanel() {
         onChange={e => void changeSelectionLayout({ kind: (e.target.value || null) as LayoutKind | null })}>
         <option value="">Свободно</option><option value="row">Ряд</option><option value="column">Колонка</option><option value="grid">Сетка</option>
         <option value="circle">Круг</option><option value="arc">Дуга</option><option value="spiral">Спираль</option><option value="stack">Стопка</option>
-        <option value="ring">Кольцо 3D</option><option value="helix">Винт</option><option value="sphere">Сфера</option><option value="screen">Экран</option><option value="tunnel">Туннель</option>
+        <option value="ring">Кольцо 3D</option><option value="helix">Винт</option><option value="sphere">Сфера</option><option value="screen">Экран</option>
       </Select>
     </FieldRow>
     {(!kind || ['row', 'column', 'grid', 'screen'].includes(kind)) && <FieldRow label={kind === 'grid' || kind === 'screen' ? 'Между столбцами' : 'Отступ'}>

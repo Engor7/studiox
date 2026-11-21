@@ -280,17 +280,6 @@ function place2(form: Carousel['form'], cards: { w: number; h: number; shown: bo
         return { p: [u[0] * R, u[1] * R, u[2] * R], axes: [cross(Y, Z), Y, Z], scale: 1, d: i - pos }
       })
     }
-    case 'tunnel': {
-      const m = Math.max(3, Math.min(24, Math.round(num('car.perRing', 6)))), R = Math.max(1, num('car.radius', 600)), step = num('car.depth', 340)
-      const rings = Math.max(1, Math.ceil(n / m)), length = rings * step
-      return cards.map((_, i) => {
-        const j = i % m, a = (90 + j * 360 / m) * Math.PI / 180
-        let z = (Math.floor(i / m) - position(i) / m) * step
-        if (ctx.loop) z = mod(z + step / 2, length) - step / 2
-        const u: Vec3 = [Math.cos(a), Math.sin(a), 0], Y: Vec3 = [-u[1], u[0], 0]
-        return { p: [u[0] * R, u[1] * R, z], axes: [cross(Y, u), Y, u], scale: 1, d: z / step }
-      })
-    }
   }
   return cards.map(() => ({ p: [0, 0, 0], axes: IDENT3, scale: 1, d: 0 }))
 }

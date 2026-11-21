@@ -9,7 +9,7 @@ export const CLOSED_FORMS: CarouselForm[] = ['circle', 'ring', 'twist']
 
 type CarDef = PropDef & { forms?: CarouselForm[]; motion?: Carousel['motion'] }
 const S = 'Карусель' as const
-const ROUND: CarouselForm[] = ['arc', 'circle', 'ring', 'helix', 'sphere', 'tunnel']
+const ROUND: CarouselForm[] = ['arc', 'circle', 'ring', 'helix', 'sphere']
 
 const DEFS: CarDef[] = [
   { path: 'car.cell', label: 'Размер карточки', section: S, type: 'vec3', dims: 2, letters: 'ШВ', min: 1, step: 1, digits: 0, def: [300, 400, 0] },
@@ -31,8 +31,6 @@ const DEFS: CarDef[] = [
   { path: 'car.shrink', label: 'Уменьшение', section: S, type: 'percent', min: 0, max: 0.95, step: 0.005, digits: 1, def: 0.3, forms: ['stack'] },
   { path: 'car.cols', label: 'Столбцов', section: S, type: 'number', min: 1, max: 50, step: 1, digits: 0, def: 4, forms: ['wall'] },
   { path: 'car.curve', label: 'Изгиб', section: S, type: 'angle', min: -180, max: 180, step: 0.5, digits: 1, def: 40, forms: ['wall'] },
-  { path: 'car.perRing', label: 'В кольце', section: S, type: 'number', min: 3, max: 24, step: 1, digits: 0, def: 4, forms: ['tunnel'] },
-  { path: 'car.depth', label: 'Шаг вглубь', section: S, type: 'number', min: 1, max: 20000, step: 1, digits: 0, def: 340, forms: ['tunnel'] },
   { path: 'car.pos', label: 'Позиция', section: S, type: 'number', min: -100000, max: 100000, step: 0.01, digits: 2, def: 0 },
   { path: 'car.speed', label: 'Скорость', section: S, type: 'number', min: -20, max: 20, step: 0.01, digits: 2, unit: 'карт/с', def: 0.5, rate: true, motion: 'drive' },
   { path: 'car.stand', label: 'Стоит', section: S, type: 'number', min: 0, max: 30, step: 0.05, digits: 2, unit: 'с', def: 0.8, motion: 'steps' },

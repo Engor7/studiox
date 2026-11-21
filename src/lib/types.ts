@@ -539,7 +539,7 @@ export interface GroupLayout {
 }
 
 /** Форма карусели: пути (Прямая … Волна) и расклады (Стопка … Туннель). */
-export type CarouselForm = 'line' | 'arc' | 'circle' | 'ring' | 'helix' | 'wave' | 'stack' | 'wall' | 'sphere' | 'tunnel' | 'inside' | 'sCurve' | 'twist' | 'custom'
+export type CarouselForm = 'line' | 'arc' | 'circle' | 'ring' | 'helix' | 'wave' | 'stack' | 'wall' | 'sphere' | 'inside' | 'sCurve' | 'twist' | 'custom'
 /** Карусель — особая папка: карточки (строки содержимого сверху вниз) на пути. Числа — свойства `car.*`. */
 export interface Carousel {
   form: CarouselForm

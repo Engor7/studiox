@@ -1,6 +1,6 @@
 /// Геометрия ручек: те же матрицы и поверхность ленты, что в рендере, без React и состояния редактора.
 import { numAt } from '../anim'
-import { applyMat4, evalTransform, invMat4, parentMat4, worldMat4 } from '../transform'
+import { applyMat4, evalTransform, parentMat4, worldMat4 } from '../transform'
 import { framePose, rayAt, rayPlane, toScreen, type CamPose } from '../space'
 import { carouselPlaces, type CardPlace } from './place'
 import { cardSize } from './size'
@@ -83,11 +83,9 @@ export function handlesOf(clips: Clip[], group: GroupClip, t: number, fps: numbe
       const depths = world.map(p => toScreen(pose, p, size).depth), middle = (Math.min(...depths) + Math.max(...depths)) / 2
       world.forEach((p, i) => path.push({ world: p, back: depths[i] > middle + 1 }))
     }
-  } else if (['sphere', 'tunnel'].includes(car.form)) {
-    const inv = invMat4(places.base)
-    const localZ = car.form === 'tunnel' && inv ? Math.min(...cards.map(c => applyMat4(inv, ...c.p)[2])) : 0
-    add('radius', view([r, 0, localZ]))
-    if (guides) for (let i = 0; i <= 128; i++) { const a = i / 128 * Math.PI * 2; path.push({ world: view([r * Math.cos(a), r * Math.sin(a), localZ]), back: false }) }
+  } else if (car.form === 'sphere') {
+    add('radius', view([r, 0, 0]))
+    if (guides) for (let i = 0; i <= 128; i++) { const a = i / 128 * Math.PI * 2; path.push({ world: view([r * Math.cos(a), r * Math.sin(a), 0]), back: false }) }
   } else if (car.form === 'wall' && cards.length > 1) {
     const next = cards.find(c => c.index === main.index + 1) ?? cards.find(c => c !== main)!
     const a = edge[edge.length / 2 - 1], b = cardOutline(clips, next, t, fps, size)[0]

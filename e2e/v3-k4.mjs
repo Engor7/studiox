@@ -172,7 +172,7 @@ await smoke(async h => {
   await undo()
   await gesture('size:2', 'scale', { mods: ['Shift'] })
   await h.shot('v3-k4-wave-window')
-  for (const f of ['line', 'arc', 'circle', 'sphere', 'tunnel']) {
+  for (const f of ['line', 'arc', 'circle', 'sphere']) {
     await form(f)
     await gesture(f === 'line' ? 'direction' : 'radius', f === 'line' ? 'car.dir' : 'car.radius')
   }

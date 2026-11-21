@@ -28,16 +28,15 @@ const ICONS: Record<CarouselForm, ReactNode> = {
   stack: <>{card(14, 9, 8, 10)}{card(12, 11, 8, 10)}<rect x={6} y={8} width={8} height={10} rx={1} {...S} fill="var(--color-panel, #18181d)" /></>,
   wall: <>{[7, 12, 17].flatMap(x => [8.5, 15.5].map(y => <rect key={`${x}${y}`} x={x - 2} y={y - 2.8} width={4} height={5.6} rx={0.8} {...S} />))}</>,
   sphere: <><circle cx={12} cy={12} r={8} {...S} strokeOpacity={0.35} /><ellipse cx={12} cy={12} rx={3.5} ry={8} {...S} strokeOpacity={0.35} />{card(12, 12, 4.5, 5.5)}{card(6.5, 8, 3, 4)}{card(17.5, 15.5, 3, 4)}</>,
-  tunnel: <><rect x={3} y={3} width={18} height={18} rx={1.5} {...S} strokeOpacity={0.35} /><rect x={9} y={9} width={6} height={6} rx={0.8} {...S} />{['M3 3 9 9', 'M21 3 15 9', 'M3 21 9 15', 'M21 21 15 15'].map(d => <path key={d} d={d} {...S} strokeOpacity={0.5} />)}</>,
 }
 
 export const FORMS: { form: CarouselForm; label: string; title?: string }[] = [
   { form: 'line', label: 'Прямая' }, { form: 'arc', label: 'Дуга' }, { form: 'circle', label: 'Круг' }, { form: 'wave', label: 'Волна' }, { form: 'ring', label: 'Кольцо', title: 'Кольцо 3D' },
   { form: 'inside', label: 'Изнутри' }, { form: 'sCurve', label: 'S-изгиб' }, { form: 'twist', label: 'Скрутка' }, { form: 'custom', label: 'Своя линия' },
-  { form: 'helix', label: 'Спираль', title: 'Спираль 3D' }, { form: 'stack', label: 'Стопка' }, { form: 'wall', label: 'Стена' }, { form: 'sphere', label: 'Сфера' }, { form: 'tunnel', label: 'Туннель' },
+  { form: 'helix', label: 'Спираль', title: 'Спираль 3D' }, { form: 'stack', label: 'Стопка' }, { form: 'wall', label: 'Стена' }, { form: 'sphere', label: 'Сфера' },
 ]
 
-const FORM_PARAMS = ['car.dir', 'car.radius', 'car.rise', 'car.amp', 'car.waveLen', 'car.offset', 'car.fan', 'car.shrink', 'car.cols', 'car.curve', 'car.perRing', 'car.depth', 'car.coverage', 'car.twists', 'car.ribbonWidth']
+const FORM_PARAMS = ['car.dir', 'car.radius', 'car.rise', 'car.amp', 'car.waveLen', 'car.offset', 'car.fan', 'car.shrink', 'car.cols', 'car.curve', 'car.coverage', 'car.twists', 'car.ribbonWidth']
 
 export function CarouselPanel({ clip, locked }: { clip: GroupClip; locked: boolean }) {
   const car = clip.carousel!
