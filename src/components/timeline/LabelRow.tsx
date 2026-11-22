@@ -206,10 +206,10 @@ export function TrackLabel({
         </span>
       )}
       {canTransform(show) ? <button type="button" data-link={show.id} title={show.link ? `Следует за: ${clips.find((c) => c.id === show.link)?.name ?? 'Нет'}` : 'Привязка: потяни на родителя или нажми для выбора'}
-        className={cx('flex h-[18px] w-[18px] shrink-0 touch-none items-center justify-center rounded-[3px] hover:bg-hover', !show.link && 'opacity-0 group-hover:opacity-100 focus:opacity-100')}
+        className="ml-1 flex h-[18px] w-[18px] shrink-0 touch-none items-center justify-center rounded-[3px] text-dim transition-colors hover:bg-hover hover:text-fg"
         style={{ color: show.link ? clips.find((c) => c.id === show.link)?.color : undefined }}
         onPointerDown={(e) => { e.stopPropagation(); onLinkDown(e, show) }} onPointerMove={onLinkMove} onPointerUp={(e) => { e.stopPropagation(); onLinkUp() }} onPointerCancel={onLinkUp}
-        onDoubleClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.preventDefault()} onClick={(e) => e.stopPropagation()}><Link2 size={12} /></button> : <span className="w-[18px] shrink-0" />}
+        onDoubleClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.preventDefault()} onClick={(e) => e.stopPropagation()}><Link2 size={12} /></button> : <span className="ml-1 w-[18px] shrink-0" />}
       {/* Флажки показывают состояние активного объекта строки */}
       {show.effects.length > 0 ? (
         <RowSwitch testId="effects" title={show.fxOn ? 'Эффекты включены: выключить все' : 'Эффекты выключены: включить'} on={show.fxOn} onClick={() => setSelectedFxOn(show.id, !show.fxOn)}>
@@ -243,7 +243,7 @@ export function TrackLabel({
         {allHidden ? <EyeOff size={12} /> : <Eye size={12} />}
       </RowSwitch>
       <RowSwitch title={ownLocked ? 'Снять замок' : allLocked ? 'Заблокировано папкой' : 'Замок: нельзя выделить, сдвинуть или изменить'} on={allLocked} onClick={toggleLock}>
-        {allLocked ? <Lock size={12} /> : <LockOpen size={12} className="opacity-0 transition-opacity group-hover:opacity-100" />}
+        {allLocked ? <Lock size={12} /> : <LockOpen size={12} />}
       </RowSwitch>
     </div>
   )
