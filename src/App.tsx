@@ -347,7 +347,7 @@ export default function App() {
       <input
         ref={fileRef}
         type="file"
-        accept="video/*,image/*,audio/*,.mov,.mkv,.mp3,.wav,.m4a,.flac,.ogg,.glb,.gltf,.bin"
+        accept="video/*,image/*,audio/*,.mov,.mkv,.mp3,.wav,.m4a,.flac,.ogg,.glb,.gltf,.bin,.fbx,.obj,.mtl,.stl,.tga"
         multiple
         hidden
         onChange={(e) => {

@@ -2,7 +2,7 @@
 import { notify, useEditor } from '../store/editor'
 import { probeAudio, probeVideo } from './media'
 import { audible, canCut, clipDefaults, clipEnd, cloneClip, hasSound, hasSource, newCutout, newId, newImageClip, newModelClip, newVideoClip } from './project'
-import { dropModel, isModelFile, isOther3dFile, loadModel, OTHER_3D_MESSAGE, packGltf } from './model3d'
+import { dropModel, isModelFile, isOther3dFile, loadModel, OTHER_3D_MESSAGE, packModel, type PackedModel } from './model3d'
 import { commitClip, copySubjects, createSubject, moveSubjects, registerAsset, removeClipSubjects, removeSubject, stopClip, syncClipSubjects } from './engine'
 import { masks } from './masks'
 import { copyMedia } from './persist/autosave'
@@ -118,16 +118,29 @@ export function importFiles(files: File[]) {
   const task = queue.tail.then(async () => {
     const assets: (ImageAsset | VideoAsset | AudioAsset | ModelAsset)[] = [], errors: string[] = foreign.map((f) => `${f.name}: ${OTHER_3D_MESSAGE}`)
     try {
-      // Файлы, на которые ссылается .gltf из той же пачки, — его части, а не свои слои
-      const parts = await gltfParts(usable)
+      // Модели собираются первыми: файлы, которые они забрали себе (буферы, текстуры, .mtl), — их части, а не свои слои
+      const packed = new Map<File, PackedModel | Error>(), parts = new Set<string>()
+      for (const f of usable.filter(isModelFile)) {
+        if (st().session !== session) return
+        try {
+          const p = await packModel(f, files)
+          packed.set(f, p)
+          for (const n of p.used) parts.add(n)
+        } catch (err) {
+          packed.set(f, err instanceof Error ? err : new Error(String(err)))
+        }
+      }
       for (const f of usable) {
         if (st().session !== session) return
-        if (parts.has(f)) continue
+        if (!isModelFile(f) && parts.has(f.name.toLowerCase())) continue
         try {
           if (isModelFile(f)) {
-            const model: ModelAsset = { kind: 'model', id: newId('a'), file: await packGltf(f, files), name: f.name, width: 1000, height: 1000 }
+            const p = packed.get(f)!
+            if (p instanceof Error) throw p
+            const model: ModelAsset = { kind: 'model', id: newId('a'), file: p.file, name: f.name, width: 1000, height: 1000 }
             await loadModel(model)
             assets.push(model)
+            if (p.missing.length) errors.push(`${f.name}: открыта без ${p.missing.map((n) => `«${n}»`).join(', ')} — брось эти файлы вместе с моделью`)
           } else if (isAudioFile(f)) assets.push(await probeAudio(f, newId('a')))
           else if (isVideoFile(f)) assets.push(await probeVideo(f, newId('a')))
           else {
@@ -186,21 +199,6 @@ export function importFiles(files: File[]) {
   })
   queue.tail = task
   return task
-}
-
-/** Имена файлов, которые .gltf пачки берёт себе: буферы и картинки. */
-async function gltfParts(files: File[]) {
-  const names = new Set<string>()
-  for (const f of files) {
-    if (!/\.gltf$/i.test(f.name)) continue
-    try {
-      const json = JSON.parse(await f.text()) as { buffers?: { uri?: string }[]; images?: { uri?: string }[] }
-      for (const x of [...(json.buffers ?? []), ...(json.images ?? [])]) if (x.uri && !x.uri.startsWith('data:')) names.add(decodeURIComponent(x.uri).split(/[\\/]/).pop()!.toLowerCase())
-    } catch {
-      // Битый .gltf скажет о себе при чтении
-    }
-  }
-  return new Set(files.filter((f) => names.has(f.name.toLowerCase())))
 }
 
 /** Выбор частоты: проект пересчитан, вырез следует за новыми границами, плейхед показывает кадр новой сетки. */

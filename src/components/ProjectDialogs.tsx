@@ -89,7 +89,7 @@ function LostRow({ asset }: { asset: MissingAsset }) {
         ref={input}
         type="file"
         hidden
-        accept={video ? 'video/*,.mov,.mkv' : m.kind === 'audio' ? 'audio/*,.mp3,.wav' : m.kind === 'model' ? '.glb,.gltf' : 'image/*'}
+        accept={video ? 'video/*,.mov,.mkv' : m.kind === 'audio' ? 'audio/*,.mp3,.wav' : m.kind === 'model' ? '.glb,.gltf,.fbx,.obj,.stl' : 'image/*'}
         onChange={(e) => {
           void pick(e.target.files?.[0])
           e.target.value = ''

@@ -12,9 +12,9 @@ import basisWasm from 'three/examples/jsm/libs/basis/basis_transcoder.wasm?url'
 import { applyMat4, mulMat4, type Mat4 } from './transform'
 import type { ModelAsset, Vec3 } from './types'
 
-export const isModelFile = (f: File) => /\.(glb|gltf)$/i.test(f.name) || f.type === 'model/gltf-binary' || f.type === 'model/gltf+json'
+export const isModelFile = (f: File) => /\.(glb|gltf|fbx|obj|stl)$/i.test(f.name) || f.type === 'model/gltf-binary' || f.type === 'model/gltf+json'
 /** Другие форматы 3D: понятное сообщение вместо молчания */
-export const isOther3dFile = (f: File) => /\.(fbx|obj|blend|stl|dae|3ds|max|c4d|usdz?|ply|3mf)$/i.test(f.name)
+export const isOther3dFile = (f: File) => /\.(blend|dae|3ds|max|c4d|usdz?|ply|3mf|ma|mb)$/i.test(f.name)
 export const OTHER_3D_MESSAGE = 'Сохрани модель как GLB (в Blender: Файл → Экспорт → glTF)'
 
 export interface ModelData {
@@ -105,11 +105,27 @@ export function resetModels() {
 
 const GLB_MAGIC = 0x46546c67
 
+export interface PackedModel {
+  /** Всегда .glb */
+  file: File
+  /** Имена файлов пачки (в нижнем регистре), которые модель забрала себе: буферы, текстуры, .mtl */
+  used: Set<string>
+  /** На что модель ссылается, но этого нет в пачке: открылась без них */
+  missing: string[]
+}
+
+/** Любой поддержанный файл модели — в один .glb. FBX, OBJ и STL пересобираются модулем, который грузится только для них. */
+export async function packModel(main: File, siblings: File[]): Promise<PackedModel> {
+  if (/\.(fbx|obj|stl)$/i.test(main.name)) return (await import('./model3dConvert')).convertModel(main, siblings)
+  const used = new Set<string>()
+  return { file: await packGltf(main, siblings, used), used, missing: [] }
+}
+
 /**
  * .gltf ссылается на .bin и картинки рядом. В проекте хранится один файл, поэтому всё собирается в .glb:
  * внешние буферы склеиваются в один, картинки ложатся в него же. Чего нет среди брошенных файлов — ошибка с именем файла.
  */
-export async function packGltf(main: File, siblings: File[]): Promise<File> {
+async function packGltf(main: File, siblings: File[], used: Set<string>): Promise<File> {
   if (/\.glb$/i.test(main.name)) return main
   let json: Record<string, unknown> & { buffers?: { uri?: string; byteLength: number }[]; bufferViews?: { buffer: number; byteOffset?: number; byteLength: number }[]; images?: { uri?: string; mimeType?: string; bufferView?: number }[] }
   try {
@@ -123,6 +139,7 @@ export async function packGltf(main: File, siblings: File[]): Promise<File> {
     const name = decodeURIComponent(uri).split(/[\\/]/).pop()!.toLowerCase()
     const f = byName.get(name)
     if (!f) throw new Error(`Не хватает файла «${decodeURIComponent(uri)}»: брось его вместе с .gltf или ${OTHER_3D_MESSAGE.toLowerCase()}`)
+    used.add(name)
     return f.arrayBuffer()
   }
   const chunks: Uint8Array[] = []

@@ -14,7 +14,11 @@ const isolationHeaders = {
 export default defineConfig({
   plugins: [libraryPlugin(), modelsPlugin(), react(), babel({ presets: [reactCompilerPreset()] }), tailwindcss()],
   worker: { format: 'es' },
-  optimizeDeps: { exclude: ['onnxruntime-web'] },
+  // Загрузчики FBX/OBJ/STL берутся лениво при первом импорте: без include Vite находит их только тогда и перезагружает страницу посреди импорта
+  optimizeDeps: {
+    exclude: ['onnxruntime-web'],
+    include: ['three/examples/jsm/loaders/FBXLoader.js', 'three/examples/jsm/loaders/OBJLoader.js', 'three/examples/jsm/loaders/MTLLoader.js', 'three/examples/jsm/loaders/STLLoader.js', 'three/examples/jsm/loaders/TGALoader.js', 'three/examples/jsm/exporters/GLTFExporter.js', 'three/examples/jsm/utils/SkeletonUtils.js'],
+  },
   // Библиотеки — тысячи файлов, модели — сотни мегабайт: не следим, их запись не перезагружает страницу.
   server: { host: 'localhost', headers: isolationHeaders, watch: { ignored: ['**/public/library/**', '**/public/models/**'] } },
   preview: { host: 'localhost', headers: isolationHeaders },

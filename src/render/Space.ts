@@ -12,6 +12,7 @@ import { ringPoint, type TextRing } from './textRing'
 import type { DepthField } from '../lib/depth'
 import { SHADE_GLSL } from './depthShade'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { modelData } from '../lib/model3d'
 
 export interface SpaceItem {
@@ -755,7 +756,8 @@ export class SpaceRenderer {
     if (!data) return null
     const root = new THREE.Group()
     root.matrixAutoUpdate = false
-    const scene = data.scene.clone(true)
+    // Обычный clone оставляет кости у оригинала: модель со скелетом рисовалась бы позой и местом оригинала
+    const scene = cloneSkinned(data.scene)
     scene.matrixAutoUpdate = false
     scene.matrix.copy(data.fit)
     root.add(scene)

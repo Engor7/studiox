@@ -1,5 +1,6 @@
-/// Проверочная модель для e2e: куб со стороной 1, у каждой грани свой матовый цвет. Цвета граней — в sRGB, в файл идут линейными, как требует glTF.
-/// node scripts/make-test-model.mjs [путь] — по умолчанию e2e/fixtures/models/cube6.glb
+/// Проверочные модели для e2e: куб со стороной 1, у каждой грани свой матовый цвет. Цвета граней — в sRGB, в .glb идут линейными, как требует glTF.
+/// Рядом тот же куб в OBJ + MTL (в MTL цвет пишется в sRGB) и STL-башня 0,5 × 0,5 × 1 высотой по Z, как пишут программы печати.
+/// node scripts/make-test-model.mjs [путь] — по умолчанию e2e/fixtures/models/cube6.glb, остальные файлы ложатся в ту же папку
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -67,3 +68,26 @@ const chunk = (data, type) => {
 fs.mkdirSync(path.dirname(out), { recursive: true })
 fs.writeFileSync(out, Buffer.concat([head, chunk(text, 0x4e4f534a), chunk(bin, 0x004e4942)]))
 console.log(out)
+
+const dir = path.dirname(out)
+const obj = ['mtllib cube6.mtl']
+for (let i = 0; i < pos.length; i += 3) obj.push(`v ${pos[i]} ${pos[i + 1]} ${pos[i + 2]}`)
+for (const f of FACES) obj.push(`vn ${f.n.join(' ')}`)
+for (const [i, f] of FACES.entries()) {
+  const o = i * 4 + 1
+  obj.push(`usemtl ${f.name}`, `f ${o}//${i + 1} ${o + 1}//${i + 1} ${o + 2}//${i + 1}`, `f ${o}//${i + 1} ${o + 2}//${i + 1} ${o + 3}//${i + 1}`)
+}
+fs.writeFileSync(path.join(dir, 'cube6.obj'), obj.join('\n') + '\n')
+fs.writeFileSync(path.join(dir, 'cube6.mtl'), FACES.map((f) => `newmtl ${f.name}\nKd ${f.color.map((c) => (c / 255).toFixed(6)).join(' ')}\nKs 0 0 0\nNs 0\n`).join('\n'))
+
+// Башня: те же грани, сжатые до 0,5 по X и Y, высота 1 по Z
+const tris = []
+for (let i = 0; i < idx.length; i += 3) tris.push(idx.slice(i, i + 3).map((k) => [pos[k * 3] * 0.5, pos[k * 3 + 1] * 0.5, pos[k * 3 + 2]]))
+const stl = Buffer.alloc(84 + tris.length * 50)
+stl.writeUInt32LE(tris.length, 80)
+for (const [t, tri] of tris.entries()) {
+  const at = 84 + t * 50, f = FACES[Math.floor(t / 2)]
+  f.n.forEach((v, k) => stl.writeFloatLE(v, at + k * 4))
+  tri.forEach((p, j) => p.forEach((v, k) => stl.writeFloatLE(v, at + 12 + j * 12 + k * 4)))
+}
+fs.writeFileSync(path.join(dir, 'tower.stl'), stl)

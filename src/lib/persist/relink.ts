@@ -7,7 +7,7 @@ import { playback } from '../playback'
 import { lostAssets } from '../project'
 import { thumbs } from '../thumbs'
 import type { AssetMeta, MediaAsset, ModelAsset, VideoAsset } from '../types'
-import { isModelFile, loadModel, packGltf } from '../model3d'
+import { isModelFile, loadModel, packModel } from '../model3d'
 import { waveforms } from '../waveform'
 import { contentRefs, copyMedia, markSaved } from './autosave'
 import { ProjectError } from './folder'
@@ -37,9 +37,10 @@ async function realAsset(id: string, picked: File, meta: AssetMeta): Promise<Med
     return { ...await probeAudio(picked, id), ...(meta.lib ? { lib: meta.lib } : {}) }
   }
   if (meta.kind === 'model') {
-    if (!isModelFile(picked)) throw new ProjectError('Это не 3D-модель: нужен файл .glb')
-    const model: ModelAsset = { kind: 'model', id, file: await packGltf(picked, []), name: picked.name, width: meta.width, height: meta.height }
+    if (!isModelFile(picked)) throw new ProjectError('Это не 3D-модель: нужен файл .glb, .fbx, .obj или .stl')
+    let model: ModelAsset
     try {
+      model = { kind: 'model', id, file: (await packModel(picked, [])).file, name: picked.name, width: meta.width, height: meta.height }
       await loadModel(model)
     } catch (err) {
       throw new ProjectError(err instanceof Error ? err.message : 'Модель не открывается')
