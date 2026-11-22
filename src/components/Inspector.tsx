@@ -35,6 +35,7 @@ import {
   Lightbulb,
   Box,
   Focus,
+  ScanSearch,
 } from 'lucide-react'
 import { selectedClip, useEditor } from '../store/editor'
 import { FONTS, fontDef } from '../lib/text'
@@ -77,6 +78,8 @@ import { BLEND_MODES, type BlendMode, type Clip, type Color, type CutClip, type 
 import { FieldRow, Select, Button, Section, Segmented, Disclosure, Toggle, cx } from './ui/controls'
 import { NumberField, PropLine, usePropValue } from './props/PropControls'
 import { EaseSection } from './props/EaseLibrary'
+import { TrackFields } from './props/TrackFields'
+import { isTrack } from '../lib/tracking'
 import { PaintFields } from './props/PaintFields'
 import { AlignPanel } from './props/AlignPanel'
 import { SelectionLayoutPanel } from './props/SelectionLayoutPanel'
@@ -202,6 +205,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
         </Section>
       )}
       {canCut(clip) && <CutoutCard clip={clip} />}
+      {(clip.kind === 'video' || isTrack(clip)) && <Section title="Трекинг" icon={<ScanSearch size={14} />}><TrackFields clip={clip} /></Section>}
       {(clip.kind === 'video' || clip.kind === 'audio') && <SpeechCard clip={clip} />}
       {clip.kind === 'text' && (
         <Section title="Текст" icon={<Type size={14} />}>

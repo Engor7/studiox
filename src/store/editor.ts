@@ -1,4 +1,5 @@
 import { mapVector } from '../lib/vectorMap'
+import { retimeTracks } from '../lib/trackKeys'
 import type { AnimationPreview } from '../lib/animationPreview'
 import type { CounterPreview } from '../lib/counterLooks'
 import { create } from 'zustand'
@@ -374,7 +375,8 @@ export const useEditor = create<EditorState>()(
             x: s.project.guides.x.map(x => x * project.width / s.project.width),
             y: s.project.guides.y.map(y => y * project.height / s.project.height),
           }
-          return { project, clips: rescalePositions(s.clips, s.project, project), space: { ...s.space, mode: 'frame' as const, orbitSet: false } }
+          // Трек живёт в единицах видео, а они зависят от кадра: ключи собираются заново
+          return { project, clips: retimeTracks(rescalePositions(s.clips, s.project, project), project, s.assets), space: { ...s.space, mode: 'frame' as const, orbitSet: false } }
         }),
       setFps: (fps) =>
         set((s) => {

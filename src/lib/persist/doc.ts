@@ -1,6 +1,7 @@
 /// Документ проекта: то, что пишется на диск, и обратно. Снимок — только ссылки на неизменяемое состояние, поэтому дешёвый.
 /// Всё, что читается из документа, идёт через revive*: старый проект открывается, даже если полей тогда ещё не было.
 import { reviveCounter } from '../counter'
+import { reviveTrack } from '../trackKeys'
 import { axisPath } from '../propAxes'
 import { propDef } from '../props'
 import { layoutDefs } from '../layout'
@@ -321,6 +322,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     clip.modelEnv = ['soft', 'contrast', 'dark', 'none'].includes(raw.modelEnv as string) ? raw.modelEnv as ModelClip['modelEnv'] : 'studio'
     clip.floor = raw.floor === true
   }
+  if (clip.kind === 'null') clip.tracker = reviveTrack(raw.tracker)
   if (clip.kind === 'focus') {
     clip.aims = Array.isArray(raw.aims) ? raw.aims.filter((v): v is string => typeof v === 'string') : []
     clip.spot = Array.isArray(raw.spot) && raw.spot.length === 2 && raw.spot.every(v => typeof v === 'number' && Number.isFinite(v)) ? [raw.spot[0], raw.spot[1]] : [0.5, 0.5]

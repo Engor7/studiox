@@ -82,10 +82,13 @@ function installDebug() {
     import('./lib/cutSelect'),
     import('./render/text'),
     import('./lib/counter'),
-  ]).then(([e, m, eng, p, ed, cp, th, cu, hi, au, wf, fs, tv, ke, an, pr, df, ex, gr, pj, tr, tk, te, ea, cv, gh, pa, sp, nv, fxl, mbl, fxr, sv, fo, fm, rl, hd, lk, tc, me, lm, bz, ach, afx, asp, lo, fsel, atr, ach2, alk, cs, txt, ctr]) => {
+    import('./lib/tracking'),
+    import('./lib/trackKeys'),
+  ]).then(([e, m, eng, p, ed, cp, th, cu, hi, au, wf, fs, tv, ke, an, pr, df, ex, gr, pj, tr, tk, te, ea, cv, gh, pa, sp, nv, fxl, mbl, fxr, sv, fo, fm, rl, hd, lk, tc, me, lm, bz, ach, afx, asp, lo, fsel, atr, ach2, alk, cs, txt, ctr, trk, tkk]) => {
     Object.assign(window, {
       __editor: e.useEditor,
       __counter: ctr,
+      __tracking: { ...trk, ...tkk },
       __textPath: { geometry: (c: Parameters<typeof txt.textPathGeometry>[0], t: number, fps: number) => txt.textPathGeometry(c, t, fps, e.useEditor.getState().clips, e.useEditor.getState().project) },
       __masks: m.masks,
       __engine: eng,

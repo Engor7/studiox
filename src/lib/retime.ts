@@ -1,6 +1,7 @@
 /// Смена частоты кадров сохраняет время, а не номера кадров: момент ключа в секундах тот же, ролик играет с той же скоростью.
 /// Всё, что хранится в кадрах проекта, пересчитывается здесь: новые данные в кадрах добавлять сюда же.
 /// Не трогаем: маски и Subject (кадры исходного файла), кривые ключей (нормированы), shutterAngle (это угол).
+import { retimeTracks } from './trackKeys'
 import { clipEnd, hasSource, sourceDuration } from './project'
 import { snapToFrame } from './timecode'
 import { retimeSubtitles } from './subtitles'
@@ -88,7 +89,8 @@ export function retimeProject(clips: Clip[], project: Project, next: number, ass
   const nextProject = { ...project, fps: next }
   return {
     // Фразы субтитров встают на новую сетку от слов папки: время слов в секундах ролика то же
-    clips: retimeSubtitles(clips, clips.map((c) => retimeClip(c, from, next, spans.get(c.id), assets)), nextProject, from),
+    // Ключи трека — по кадрам проекта из отсчётов в секундах файла: на новой сетке собираются заново
+    clips: retimeTracks(retimeSubtitles(clips, clips.map((c) => retimeClip(c, from, next, spans.get(c.id), assets)), nextProject, from), nextProject, assets),
     project: {
       ...project,
       fps: next,
