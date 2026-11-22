@@ -13,7 +13,8 @@ import { canCut, clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId } fr
 import { isPathValue } from '../bezier'
 import { allMasks, defsOfKind, defValue, effectDefs, maskDefs, paintDefs, type PropDef } from '../props'
 import { isPainted, revivePaint } from '../paint'
-import { BLEND_MODES, DEFAULT_MATTE, type Asset, type AssetMeta, type Carousel, type Clip, type Ease, type Effect, type LayerMask, type LineClip, type Project, type Prop, type Subject, type Value } from '../types'
+import { BLEND_MODES, DEFAULT_MATTE, type Asset, type AssetMeta, type Carousel, type CarouselEdge, type Clip, type Ease, type Effect, type LayerMask, type LineClip, type Project, type Prop, type Subject, type Value } from '../types'
+const EDGE_KINDS: CarouselEdge[] = ['fade', 'spin', 'assemble', 'depth']
 import { lineName } from '../vectorShape'
 import { effectDef } from '../../render/effects'
 import { INK_WASH_VALUES } from '../../render/effects/ink'
@@ -247,8 +248,8 @@ function reviveCarousel(raw: unknown): Carousel | null {
     form, seat: raw.seat === 'face' || raw.seat === 'ribbon' ? raw.seat : 'path', fit: raw.fit === 'height' ? 'height' : 'contain',
     loop: raw.loop === true, close: raw.close === true, motion: raw.motion === 'drive' || raw.motion === 'steps' || raw.motion === 'keys' ? raw.motion : 'still',
     stepEase: validEase(raw.stepEase) ? raw.stepEase : undefined,
-    enter: raw.enter === 'spin' || raw.enter === 'assemble' || raw.enter === 'depth' ? raw.enter : 'none',
-    exit: raw.exit === 'spin' || raw.exit === 'assemble' || raw.exit === 'depth' ? raw.exit : 'none',
+    enter: EDGE_KINDS.includes(raw.enter as never) ? raw.enter as CarouselEdge : 'none',
+    exit: EDGE_KINDS.includes(raw.exit as never) ? raw.exit as CarouselEdge : 'none',
     motionSpan: typeof raw.motionSpan === 'number' && Number.isFinite(raw.motionSpan) && raw.motionSpan > 0 ? raw.motionSpan : undefined,
     motionVersion: raw.motionVersion === 1 ? 1 : undefined,
     fitScale: typeof raw.fitScale === 'number' && Number.isFinite(raw.fitScale) && raw.fitScale > 0 ? raw.fitScale : null,

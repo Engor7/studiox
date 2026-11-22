@@ -27,8 +27,10 @@ await smoke(async h => {
     await h.patch(ids.at(-1), { start: 0, duration: 8 })
   }
   await h.select(ids); await h.wait(); await page.locator('[data-carousel-create]').click(); await h.wait()
+  // Ручкам не нужна библиотека готовых: свернуть, чтобы мышь после тяги не примеряла виды
+  await page.locator('[data-carousel-presets]').click(); await h.wait()
   const group = await h.ev(() => window.__editor.getState().selection[0])
-  const form = async f => { await page.locator(`[data-carousel-form="${f}"]`).click(); await h.wait(); await page.locator('[data-carousel-fit]').click(); await h.wait() }
+  const form = async f => { await page.locator('[data-carousel-forms] select').selectOption(`${f}`); await h.wait(); await page.locator('[data-carousel-fit]').click(); await h.wait() }
   const states = []
   const state = async label => states.push({ png: await h.ev(() => window.__frame.framePng(0)), label })
   const read = () => h.ev(id => {
@@ -139,7 +141,7 @@ await smoke(async h => {
   await gesture('size:2', 'scale')
   for (const corner of [0, 1, 3]) await gesture(`size:${corner}`, 'scale')
   // Заканчиваем почти сомкнутым кольцом, как в образце: после пробы большого отступа убираем наложение на шве.
-  await placeValue('gap', 'car.gap', 20)
+  await h.ev(id => window.__keys.writeProp(id, 'car.gap', 20), group); await h.wait()
   const closingRadius = await h.ev(id => { const s = window.__editor.getState(), g = s.clips.find(c => c.id === id); return window.__carousel.carouselPlaces(s.clips, g, s.time, s.project.fps, s.project).cards.reduce((sum, c) => sum + c.w + 20, 0) / (2 * Math.PI) }, group)
   await placeValue('radius', 'car.radius', closingRadius)
   const resize = await data('size:2', 'scale')

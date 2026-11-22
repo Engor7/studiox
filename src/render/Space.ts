@@ -37,6 +37,8 @@ export interface SpaceItem {
   /** Движется при открытом затворе: рисуется шейдером смаза */
   blur?: BlurPlan | null
   /** Блок «Глубина»: темнее и туман вдали, ярче вблизи — по мировой Z пикселя между near и far */
+  /** Яркость карточки карусели («Выделить главную») */
+  dim?: number
   shade?: Pick<DepthField, 'near' | 'far' | 'dark' | 'fog' | 'fogColor' | 'bright'> | null
 }
 
@@ -143,6 +145,7 @@ let shadowChunk: string | null = null
 interface PlaneUniforms {
   uTex: { value: THREE.Texture | null }
   uOpacity: { value: number }
+  uDim: { value: number }
   uOpaque: { value: boolean }
   uLit: { value: boolean }
   uExpand: { value: THREE.Vector2 }
@@ -286,6 +289,7 @@ function planeMaterial(u: PlaneUniforms, solid: boolean, bent = false) {
       varying vec2 vQuadUv;
       uniform sampler2D uTex;
       uniform float uOpacity;
+      uniform float uDim;
       uniform bool uOpaque, uLit, uSolid, uHide, uBake, uJoined;
       uniform vec2 uSeamRange;
       varying float vRingDepth;
@@ -339,6 +343,7 @@ function planeMaterial(u: PlaneUniforms, solid: boolean, bent = false) {
             if ( behind > 0.0 && all( greaterThanEqual( uv, vec2( 0.0 ) ) ) && all( lessThanEqual( uv, vec2( 1.0 ) ) ) ) tx *= 1.0 - behind * uSubjectOpacity * texture2D( uSubject, uv ).a;
           }
           tx = depthShade( tx, vDepthW );
+          tx.rgb *= uDim;
           if ( uHide ) discard;
           // Непрозрачное — с записью глубины, мягкие края и прозрачность — отдельно, сзади вперёд
           if ( !uBake && uSolid != ( tx.a >= 0.998 ) ) discard;
@@ -440,6 +445,7 @@ export class SpaceRenderer {
     const u: PlaneUniforms = {
       uTex: { value: null },
       uOpacity: { value: 1 },
+      uDim: { value: 1 },
       uOpaque: { value: false },
       uLit: { value: false },
       uExpand: { value: new THREE.Vector2() },
@@ -907,6 +913,7 @@ export class SpaceRenderer {
       const u = pl.u
       u.uTex.value = it.tex
       u.uOpacity.value = it.opacity
+      u.uDim.value = it.dim ?? 1
       u.uHide.value = !!it.blur || bent
       u.uBake.value = false
       u.uOpaque.value = it.opaque

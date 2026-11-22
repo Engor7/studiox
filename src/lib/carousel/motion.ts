@@ -92,11 +92,14 @@ export function appearanceAt(g: GroupClip, t: number, fps: number, index: number
     const kind = car[edge]
     if (!kind || kind === 'none') continue
     const duration = Math.min(end, Math.max(1 / fps, numAt(g, edge === 'enter' ? 'car.inDur' : 'car.outDur', t, fps, 0.8)))
-    const stagger = clamp(numAt(g, 'car.stagger', t, fps, 0.5), 0, 0.95)
+    // Порядок свой у появления и ухода; старые проекты — общий «По очереди»
+    const shared = numAt(g, 'car.stagger', t, fps, 0.5)
+    const stagger = clamp(edge === 'enter' ? shared : g.props['car.outStagger'] ? numAt(g, 'car.outStagger', t, fps, shared) : shared, 0, 0.95)
     const rank = count > 1 ? (edge === 'enter' ? index : count - 1 - index) / (count - 1) : 0
     const progress = clamp(((edge === 'enter' ? x : end - x) / Math.max(1e-9, duration) - rank * stagger) / (1 - stagger))
     const q = kind === 'spin' ? smooth(progress) : 1 - (1 - progress) ** 3, left = 1 - q
-    out.opacity *= smooth(clamp(progress * 4))
+    out.opacity *= kind === 'fade' ? smooth(progress) : smooth(clamp(progress * 4))
+    if (kind === 'fade') { out.scale *= 0.94 + 0.06 * q; out.lift += left * 0.08 }
     if (kind === 'spin') out.shift += left * 2.5 * (edge === 'enter' ? 1 : -1)
     if (kind === 'assemble') { out.lift += left * (index % 2 ? -1.4 : 1.4); out.depth += left * 2 }
     if (kind === 'depth') { out.depth += left * 4; out.scale *= 0.45 + q * 0.55 }

@@ -74,8 +74,11 @@ export function handlesOf(clips: Clip[], group: GroupClip, t: number, fps: numbe
       for (let i = 0; i < 35; i++) { const m = (low + high) / 2; if (along(m) < x) low = m; else high = m }
       add('wave', view(pth.at((low + high) / 2).p))
     }
+    // Ромб отступа — на шве перед главной: ручки направления, гребня и радиуса стоят после неё, иначе на волне они совпадают
+    const prev = cards.filter(c => c.s < main.s - 1e-5).sort((a, b) => b.s - a.s)[0]
     const next = cards.filter(c => c.s > main.s + 1e-5).sort((a, b) => a.s - b.s)[0]
-    if (next) add('gap', view(pth.at((main.s + main.half + next.s - next.half) / 2).p))
+    if (prev) add('gap', view(pth.at((prev.s + prev.half + main.s - main.half) / 2).p))
+    else if (next) add('gap', view(pth.at((main.s + main.half + next.s - next.half) / 2).p))
     if (guides) {
       const a = pth.closed ? 0 : Math.min(lo, car.form === 'helix' ? -turn / 4 : lo)
       const b = pth.closed ? pth.length : Math.max(hi, car.form === 'helix' ? turn / 2 : hi)

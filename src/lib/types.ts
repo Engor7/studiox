@@ -539,6 +539,8 @@ export interface GroupLayout {
 }
 
 /** Форма карусели: пути (Прямая … Волна) и расклады (Стопка … Туннель). */
+/** Появление и уход карусели: проявление, раскрутка, сборка, из глубины */
+export type CarouselEdge = 'none' | 'fade' | 'spin' | 'assemble' | 'depth'
 export type CarouselForm = 'line' | 'arc' | 'circle' | 'ring' | 'helix' | 'wave' | 'stack' | 'sphere' | 'inside' | 'sCurve' | 'twist' | 'custom'
 /** Карусель — особая папка: карточки (строки содержимого сверху вниз) на пути. Числа — свойства `car.*`. */
 export interface Carousel {
@@ -554,8 +556,8 @@ export interface Carousel {
   /** Позиция: своими ключами, едет со скоростью или шагами (из старых раскладок) */
   motion: 'still' | 'drive' | 'steps' | 'keys'
   stepEase?: Ease
-  enter?: 'none' | 'spin' | 'assemble' | 'depth'
-  exit?: 'none' | 'spin' | 'assemble' | 'depth'
+  enter?: CarouselEdge
+  exit?: CarouselEdge
   /** Секунды исходной шкалы: разрез сохраняет исходный разгон и остановку */
   motionSpan?: number
   motionVersion?: 1

@@ -72,7 +72,7 @@ await smoke(async h => {
     if (await button.getAttribute('aria-expanded') !== 'true') await button.click()
     await h.wait(120)
   }
-  const form = async value => { await page.locator(`[data-carousel-form="${value}"]`).click(); await h.wait(180) }
+  const form = async value => { await page.locator('[data-carousel-forms] select').selectOption(`${value}`); await h.wait(180) }
   const seat = async label => { await page.locator('[data-carousel-seat]').getByText(label, { exact: true }).click(); await h.wait(150) }
   const fit = async () => { await page.locator('[data-carousel-fit]').click(); await h.wait(180) }
   /** Яркость (сумма каналов / 3) в квадрате вокруг доли кадра, строки снимка снизу вверх. */
@@ -101,7 +101,7 @@ await smoke(async h => {
   await h.select(ids); await h.wait()
   await page.locator('[data-carousel-create]').click(); await h.wait()
   const helix = await h.ev(() => window.__editor.getState().selection[0])
-  await form('helix'); await seat('Лентой'); await number('car.gap', 0); await fit()
+  await form('helix'); await seat('Лентой'); await h.ev(v => { const s = window.__editor.getState(); window.__keys.writeProp(s.selection[0], 'car.gap', v) }, 0); await fit()
   await h.snap('helix-base')
   await openDepth()
   await h.shot('v3-k5-panel-closed')
@@ -331,7 +331,7 @@ await smoke(async h => {
   await h.select(reel); await h.wait()
   await page.locator('[data-carousel-create]').click(); await h.wait()
   const rl = await h.ev(() => window.__editor.getState().selection[0])
-  await seat('Лентой'); await number('car.gap', 0); await fit()
+  await seat('Лентой'); await h.ev(v => { const s = window.__editor.getState(); window.__keys.writeProp(s.selection[0], 'car.gap', v) }, 0); await fit()
   await h.snap('reel-base')
   await page.locator('[data-carousel-edges] [data-disclosure="Края"] > button').click(); await h.wait()
   await page.locator('[data-carousel-edges-on] [role=switch]').click(); await h.wait(200)
@@ -454,7 +454,7 @@ await smoke(async h => {
   const again = await photos(h, 8, [1920, 1080])
   await h.select(again); await h.wait()
   await page.locator('[data-carousel-create]').click(); await h.wait()
-  await form('ring'); await seat('Лентой'); await number('car.gap', 0); await fit()
+  await form('ring'); await seat('Лентой'); await h.ev(v => { const s = window.__editor.getState(); window.__keys.writeProp(s.selection[0], 'car.gap', v) }, 0); await fit()
   await page.locator('[data-carousel-mode="drive"]').click(); await h.wait()
   await openDepth()
   await number('depth.dark', 50); await number('depth.blur', 30)

@@ -47,12 +47,13 @@ export const CAROUSEL_PRESETS: CarouselPreset[] = [
   { id: 'inside', name: 'Изнутри', ref: 'tunnel-fold-slider', form: 'inside', seat: 'ribbon', motion: 'still', gap: 0.02,
     values: () => ({ 'car.coverage': 150, 'depth.dark': 0.3 }) },
   { id: 'fold', name: 'Складка', ref: 'fold-carousel', form: 'line', seat: 'face', motion: 'steps', loop: true, frameCards: 3, edges: true, gap: 0.02, stepEase: SMOOTH,
-    values: () => ({ 'car.mainTilt': 60, 'car.mainScale': 1.15, 'car.stand': 0.9, 'car.travel': 0.6, 'car.edgeSmear': 260, 'car.edgeZone': 0.25 }) },
-  { id: 'deck', name: 'Колода из трёх', ref: 'orbit-deck', form: 'line', seat: 'face', motion: 'steps', loop: true, frameCards: 3, gap: -0.45, stepEase: SMOOTH,
-    // Главная впереди и крупнее, соседи прячутся за ней наполовину; дальше третьей видно ничего
-    values: m => ({ 'car.visible': 3, 'car.mainScale': 1.3, 'car.mainNear': Math.round(m.cw * 0.5), 'car.stand': 1, 'car.travel': 0.55, 'depth.dark': 0.45 }) },
-  { id: 'skew', name: 'Наклонный ряд', ref: 'skewed-carousel', form: 'line', seat: 'face', motion: 'drive', loop: true, frameCards: 6, gap: 0.05,
-    values: () => ({ 'car.mainTilt': 50, 'car.speed': 0.5 }) },
+    values: () => ({ 'car.mainTilt': 60, 'car.mainScale': 1.15, 'car.mainDim': 0.25, 'car.stand': 0.9, 'car.travel': 0.6, 'car.edgeSmear': 260, 'car.edgeZone': 0.25 }) },
+  { id: 'deck', name: 'Колода из трёх', ref: 'orbit-deck', form: 'line', seat: 'face', motion: 'steps', loop: true, frameCards: 3, gap: -0.3, stepEase: SMOOTH,
+    // Главная впереди, крупнее и светлее; две соседки выглядывают из-за неё с боков
+    values: m => ({ 'car.visible': 3, 'car.mainScale': 1.3, 'car.mainNear': Math.round(m.cw * 0.6), 'car.mainDim': 0.55, 'car.stand': 1, 'car.travel': 0.55 }) },
+  { id: 'skew', name: 'Ряд в перспективу', ref: 'skewed-carousel', form: 'line', seat: 'path', motion: 'drive', loop: true, frameCards: 6, gap: 0.08,
+    // Ровный ряд, повёрнутый от зрителя: ближние карточки крупные, дальние уходят в глубину, все стоят одинаково
+    values: () => ({ 'car.turn': -38, 'car.speed': 0.45, 'depth.dark': 0.5 }) },
   { id: 'fan', name: 'Веер-дуга', ref: 'orbit-cards', form: 'circle', seat: 'path', motion: 'drive', gap: 0.12,
     // Колесо, у которого видна верхняя половина: карточки выходят снизу слева, проходят дугой и уходят вниз справа
     values: () => ({ 'car.visible': 6, 'car.tilt': 24, 'car.speed': -0.4 }) },
@@ -62,7 +63,7 @@ export const CAROUSEL_PRESETS: CarouselPreset[] = [
     values: () => ({ 'car.dir': 50, 'car.speed': 0.45, 'car.mainRotation': [0, 0, -12], 'car.edgeFringe': 1, 'car.edgeZone': 0.35 }) },
   { id: 'lumen', name: 'Световые карточки', ref: 'lumen-rise', form: 'line', seat: 'face', motion: 'steps', loop: true, frameCards: 3, gap: 0.1, stepEase: SMOOTH,
     // Колонка снизу вверх, взгляд чуть сверху: главная крупнее и светлее, соседи в темноте
-    values: () => ({ 'car.dir': 90, 'car.tilt': -18, 'car.mainScale': 1.25, 'car.stand': 1, 'car.travel': 0.7, 'depth.dark': 0.85, 'depth.bright': 0.4 }) },
+    values: () => ({ 'car.dir': 90, 'car.tilt': -18, 'car.mainScale': 1.25, 'car.mainDim': 0.7, 'car.stand': 1, 'car.travel': 0.7 }) },
   { id: 'flip', name: 'Стопка-перелистывание', form: 'stack', motion: 'steps', stepEase: SMOOTH,
     values: m => ({ 'car.offset': [Math.round(m.cw * 0.06), -Math.round(m.ch * 0.05), 0], 'car.fan': 4, 'car.shrink': 0.35, 'car.stand': 0.9, 'car.travel': 0.7 }) },
   { id: 'sphere', name: 'Сфера', form: 'sphere', motion: 'drive',
@@ -71,6 +72,21 @@ export const CAROUSEL_PRESETS: CarouselPreset[] = [
     values: () => ({ 'car.speed': 0.35, 'depth.dark': 0.4 }) },
   { id: 'scurve', name: 'Бегущая S-лента', form: 'sCurve', seat: 'ribbon', motion: 'drive', loop: true, frameCards: 6, gap: 0.02,
     values: m => ({ 'car.dir': -18, 'car.amp': m.ch * 0.9, 'car.speed': 0.6 }) },
+  { id: 'coverflow', name: 'Витрина', form: 'line', seat: 'face', motion: 'steps', loop: true, frameCards: 5, gap: -0.3, stepEase: SMOOTH,
+    // Как витрина обложек: главная прямо, крупнее и ближе, соседи развёрнуты к ней и стоят плотно
+    values: m => ({ 'car.mainTilt': 58, 'car.mainScale': 1.25, 'car.mainNear': Math.round(m.cw * 0.5), 'car.mainDim': 0.35, 'car.stand': 1.1, 'car.travel': 0.6 }) },
+  { id: 'vreel', name: 'Вертикальная лента', form: 'line', seat: 'ribbon', motion: 'steps', loop: true, flex: true, frameCards: 2.4, gap: 0.04, stepEase: SMOOTH,
+    // Лента снизу вверх, как сторис: на переезде изгибается, остановилась — ровная
+    values: () => ({ 'car.dir': 90, 'car.stand': 0.8, 'car.travel': 0.8, 'car.flex': 0.9, 'car.settle': 0.6 }) },
+  { id: 'wave', name: 'Волна', form: 'wave', seat: 'ribbon', motion: 'drive', loop: true, frameCards: 5, gap: 0.03,
+    // Сплошная лента бежит по волне, карточки изгибаются на гребнях
+    values: m => ({ 'car.amp': Math.round(m.ch * 0.35), 'car.waveLen': Math.round((m.avg + m.gap) * 3.2), 'car.speed': 0.5 }) },
+  { id: 'hand', name: 'Веер карт', form: 'stack', motion: 'steps', stepEase: SMOOTH,
+    // Карты в руке: веер из одной точки снизу, верхняя ровная и светлая
+    values: () => ({ 'car.offset': [0, 0, 0], 'car.fan': 4.5, 'car.fanPivot': [0, 2.4, 0], 'car.shrink': 0, 'car.mainDim': 0.3, 'car.stand': 0.9, 'car.travel': 0.6 }) },
+  { id: 'carousel3d', name: 'Карусель 3D', form: 'ring', seat: 'path', motion: 'steps', close: true, gap: 0.25, stepEase: SMOOTH,
+    // Классическая 3D-карусель: кольцо в лоб, отдельные карточки, переезд на соседнюю, главная крупнее и светлее
+    values: () => ({ 'car.tilt': 6, 'car.mainScale': 1.2, 'car.mainDim': 0.5, 'car.stand': 1, 'car.travel': 0.7 }) },
 ]
 
 /** Движение и края: у вида свои, остальное — по умолчанию. */

@@ -34,6 +34,8 @@ export interface CardPlace {
   d: number
   scale: number
   opacity: number
+  /** Яркость карточки: «Выделить главную» темнит остальные; 1 — как есть */
+  dim: number
   bend: [number, number]
   ribbon?: Ribbon
   /** Центр и оси карточки в единицах карусели, уже с наклоном и поворотом вида */
@@ -102,6 +104,8 @@ export function carouselSlot(clips: Clip[], parent: Clip, child: Clip, t: number
 function compute(clips: Clip[], group: GroupClip, car: Carousel, t: number, fps: number, size: Size): Places {
   const num = (path: string, def = 0) => numAt(group, path, t, fps, def)
   const rows = carouselRows(clips, group), n = rows.length
+  // «Выделить главную»: остальные темнее на долю, главная (main = 1) как есть
+  const mainDim = Math.max(0, Math.min(1, num('car.mainDim')))
   const [cw, ch] = vecAt(group, 'car.cell', t, fps).map(v => Math.max(1, v))
   const gap = num('car.gap', 20)
   const cards = rows.map((r, index) => {
@@ -187,11 +191,12 @@ function compute(clips: Clip[], group: GroupClip, car: Carousel, t: number, fps:
       const c = cards[i], pt = path.at(s[i]), d = dOf(s[i])
       let axes: M3 = car.seat === 'face' ? IDENT3 : [pt.T, pt.B, pt.N]
       if (tilt && d) axes = mm(axes, rotY(-Math.sign(d) * tilt * Math.min(Math.abs(d), 1)))
-      axes = mainAxes(axes, primaryWeight ? Math.min(1, weight[i] / primaryWeight) : Number.isFinite(primaryDistance) ? 1 - smooth(Math.max(0, Math.abs(d) - primaryDistance)) : 0)
+      const main = primaryWeight ? Math.min(1, weight[i] / primaryWeight) : Number.isFinite(primaryDistance) ? 1 - smooth(Math.max(0, Math.abs(d) - primaryDistance)) : 0
+      axes = mainAxes(axes, main)
       const p: Vec3 = [pt.p[0], pt.p[1], pt.p[2] - near * weight[i]]
       let opacity = 1
       if (shown > 0) opacity *= 1 - smooth(Math.abs(d) - (shown / 2 - 0.5))
-      const place = finish(c, s[i], halves[i] * grow[i], d, c.fit * grow[i], opacity, [0, 0], p, axes)
+      const place = finish(c, s[i], halves[i] * grow[i], d, c.fit * grow[i], opacity, [0, 0], p, axes, main)
       if (ribbon) place.ribbon = makeRibbon(path, s[i], c.w * grow[i], place.scale, Math.abs(gap) < 1e-7)
       places.push(place)
     }
@@ -200,17 +205,17 @@ function compute(clips: Clip[], group: GroupClip, car: Carousel, t: number, fps:
     const rotate = car.form === 'stack' && mainRotation.some(v => v !== 0) ? mm(rotZ(mainRotation[2]), mm(rotY(mainRotation[1]), rotX(mainRotation[0]))) : null
     for (const [i, c] of cards.entries()) {
       const q = step[i], axes = car.seat === 'face' && car.form !== 'stack' ? IDENT3 : q.axes
-      places.push(finish(c, 0, c.w / 2, q.d, c.fit * q.scale, 1, [0, 0], rotate ? mv(rotate, q.p) : q.p, rotate ? mm(rotate, axes) : axes))
+      places.push(finish(c, 0, c.w / 2, q.d, c.fit * q.scale, 1, [0, 0], rotate ? mv(rotate, q.p) : q.p, rotate ? mm(rotate, axes) : axes, q.main))
     }
   }
 
-  function finish(c: typeof cards[number], s: number, half: number, d: number, scale: number, opacity: number, bend: [number, number], p: Vec3, axes: M3): CardPlace {
+  function finish(c: typeof cards[number], s: number, half: number, d: number, scale: number, opacity: number, bend: [number, number], p: Vec3, axes: M3, main: number): CardPlace {
     const a = appearanceAt(group, t, fps, c.index, n)
     const vp = mv(view, [p[0], p[1] + a.lift * ch, p[2] + a.depth * ch]), va = mm(view, axes)
     scale *= a.scale
     opacity *= a.opacity
     const pv: Vec3 = [anchor[0] + vp[0], anchor[1] + vp[1], anchor[2] + vp[2]]
-    return { row: c.row, clip: c.clip, index: c.index, s, half, w: c.w, h: c.h, d, scale, opacity, bend,
+    return { row: c.row, clip: c.clip, index: c.index, s, half, w: c.w, h: c.h, d, scale, opacity, dim: 1 - mainDim * (1 - Math.max(0, Math.min(1, main))), bend,
       p: pv, axes: va, m: place3(pv, va, scale, [size.width / 2, size.height / 2]) }
   }
 
@@ -228,7 +233,8 @@ function place3(p: Vec3, axes: M3, k: number, [ox, oy]: [number, number]): Mat4 
   ]
 }
 
-interface Placed { p: Vec3; axes: M3; scale: number; d: number }
+/** main — насколько карточка главная: 1 — главная, 0 — нет */
+interface Placed { p: Vec3; axes: M3; scale: number; d: number; main: number }
 interface FormCtx { cw: number; ch: number; gap: number; n: number; position: (i: number) => number; loop: boolean; offset: Vec3; pivot: Vec3; num: (path: string, def?: number) => number }
 
 /** Расклады, которые не путь. */
@@ -253,7 +259,8 @@ function place2(form: Carousel['form'], cards: { w: number; h: number; shown: bo
         const rotated = pivot[0] || pivot[1] ? mv(rotZ(fan * spread), pivot) : pivot
         const off = pivot[0] || pivot[1] ? mv(rotZ(-fan * mid * (1 - straight) - fan * front * straight), [pivot[0] - scale * rotated[0], pivot[1] - scale * rotated[1], 0]) : pivot
         const x = ox * depth + off[0] + (leaving ? Math.sin(Math.PI * u) * cw * 0.6 : 0), y = oy * depth + off[1]
-        return { p: [x, y, depth * 2], axes: rotZ(angle), scale, d: place }
+        // Главная — верхняя; уходящая назад перестаёт быть главной по мере ухода
+        return { p: [x, y, depth * 2], axes: rotZ(angle), scale, d: place, main: leaving ? 1 - u : Math.max(0, 1 - place) }
       })
     }
     case 'sphere': {
@@ -263,11 +270,11 @@ function place2(form: Carousel['form'], cards: { w: number; h: number; shown: bo
         const pos = position(i), lon = (i * 137.50776 + pos * 360 / Math.max(n, 1)) * Math.PI / 180
         const u: Vec3 = [r * Math.sin(lon), y, -r * Math.cos(lon)], Z: Vec3 = [-u[0], -u[1], -u[2]]
         const Y = r > 1e-4 ? norm([-u[0] * u[1], 1 - u[1] * u[1], -u[2] * u[1]]) : [0, 0, Math.sign(y)] as Vec3
-        return { p: [u[0] * R, u[1] * R, u[2] * R], axes: [cross(Y, Z), Y, Z], scale: 1, d: i - pos }
+        return { p: [u[0] * R, u[1] * R, u[2] * R], axes: [cross(Y, Z), Y, Z], scale: 1, d: i - pos, main: Math.max(0, -u[2]) ** 2 }
       })
     }
   }
-  return cards.map(() => ({ p: [0, 0, 0], axes: IDENT3, scale: 1, d: 0 }))
+  return cards.map(() => ({ p: [0, 0, 0], axes: IDENT3, scale: 1, d: 0, main: 1 }))
 }
 
 /** Отрезок пути, который попадает в кадр камеры (с запасом на карточку). null — путь не виден. */

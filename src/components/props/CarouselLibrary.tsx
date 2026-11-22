@@ -1,5 +1,5 @@
 /// «Готовые карусели»: плитки с живыми превью. Наведение — примерка на холсте с карточками пользователя, клик — применить.
-/// Одна WebGL-сцена рисует все превью по 8 кадров при открытии; дальше плитки только листают готовые кадры.
+/// Одна WebGL-сцена: при открытии — стоп-кадр каждого вида, при наведении плитка рисуется каждый кадр, плавно.
 import { useEffect, useRef, useState } from 'react'
 import { allCarDefs } from '../../lib/carousel/defs'
 import { applyCarouselPreset, CAROUSEL_PRESETS, presetView, previewCarouselPreset } from '../../lib/carousel/presets'
@@ -12,7 +12,8 @@ import { FrameRenderer } from '../../render/FrameRenderer'
 import { useEditor } from '../../store/editor'
 import { cx } from '../ui/controls'
 
-const FRAMES = 8, STEP = 0.3, TILE_W = 96
+/** Плитка: ширина колонки из четырёх и потолок высоты; стоп-кадр — через полсекунды хода, цикл наведения — 4 с */
+const TILE_W = 70, TILE_H = 76, STILL = 0.5, LOOP = 4
 /** Серые карточки превью: соседние заметно разные, чтобы читался порядок и изгиб */
 const GRAYS = [0.66, 0.4, 0.78, 0.5, 0.7, 0.36, 0.84, 0.46]
 
@@ -34,83 +35,73 @@ function sampleWorld(project: Project) {
 export function CarouselLibrary({ clip, locked }: { clip: GroupClip; locked: boolean }) {
   const project = useEditor(s => s.project)
   const refs = useRef(new Map<string, HTMLCanvasElement>())
-  const frames = useRef(new Map<string, ImageBitmap[]>())
+  const engine = useRef<{ draw: (id: string, time: number) => void } | null>(null)
   const [hover, setHover] = useState<string | null>(null)
   const [applied, setApplied] = useState<string | null>(null)
   const aspect = project.width / project.height
-  const tileH = Math.round(Math.min(150, TILE_W / aspect))
+  const tileH = Math.round(Math.min(TILE_H, TILE_W / aspect))
 
-  // Кадры превью: по виду за кадр анимации, чтобы панель не замирала
+  // Одна сцена на все плитки: стоп-кадр каждого вида при открытии, по виду за кадр анимации
   useEffect(() => {
     let cancelled = false, raf = 0
-    const scale = 2, H = tileH * scale, W = Math.round(Math.min(TILE_W * scale, H * aspect)), Hh = Math.round(W / aspect)
+    const H = tileH * 2, W = Math.round(H * aspect)
     const canvas = new OffscreenCanvas(2, 2), renderer = new FrameRenderer(canvas)
     const { P, clips, group } = sampleWorld(project), fps = P.fps || 30
-    const queue = [...CAROUSEL_PRESETS]
-    const next = async () => {
-      const preset = queue.shift()
-      if (!preset || cancelled) return
-      const g = presetView({ clips, project: P, time: 0, fps }, group, preset), world = clips.map(c => c.id === g.id ? g : c)
-      const out: ImageBitmap[] = []
-      for (let i = 0; i < FRAMES; i++) {
-        renderer.render({ project: P, clips: world, assets: {}, subjects: [], time: renderTime(i * STEP, fps), W, H: Hh, video: () => null })
-        out.push(await createImageBitmap(canvas))
-        if (cancelled) return
+    const worlds = new Map(CAROUSEL_PRESETS.map(p => [p.id, null as Clip[] | null]))
+    const worldOf = (id: string) => {
+      let w = worlds.get(id)
+      if (!w) {
+        const g = presetView({ clips, project: P, time: 0, fps }, group, CAROUSEL_PRESETS.find(p => p.id === id)!)
+        worlds.set(id, w = clips.map(c => c.id === g.id ? g : c))
       }
-      frames.current.set(preset.id, out)
-      draw(preset.id, 0)
-      raf = requestAnimationFrame(() => void next())
+      return w
     }
-    raf = requestAnimationFrame(() => void next())
-    return () => { cancelled = true; cancelAnimationFrame(raf); renderer.dispose(); for (const f of frames.current.values()) f.forEach(b => b.close()); frames.current.clear() }
+    const draw = (id: string, time: number) => {
+      const target = refs.current.get(id)
+      if (!target || cancelled) return
+      renderer.render({ project: P, clips: worldOf(id), assets: {}, subjects: [], time: renderTime(time, fps), W, H, video: () => null })
+      if (target.width !== W || target.height !== H) { target.width = W; target.height = H }
+      const ctx = target.getContext('2d')!
+      ctx.fillStyle = '#0b0b0e'
+      ctx.fillRect(0, 0, W, H)
+      ctx.drawImage(canvas, 0, 0)
+      target.dataset.ready = ''
+    }
+    engine.current = { draw }
+    const queue = CAROUSEL_PRESETS.map(p => p.id)
+    const next = () => { const id = queue.shift(); if (!id || cancelled) return; draw(id, STILL); raf = requestAnimationFrame(next) }
+    raf = requestAnimationFrame(next)
+    return () => { cancelled = true; engine.current = null; cancelAnimationFrame(raf); renderer.dispose() }
   }, [project.width, project.height, project.fps, aspect, tileH])
 
-  const draw = (id: string, i: number) => {
-    const c = refs.current.get(id), list = frames.current.get(id)
-    if (!c || !list) return
-    const ctx = c.getContext('2d')!, b = list[i % list.length]
-    if (c.width !== b.width || c.height !== b.height) { c.width = b.width; c.height = b.height }
-    ctx.fillStyle = '#0b0b0e'
-    ctx.fillRect(0, 0, c.width, c.height)
-    ctx.drawImage(b, 0, 0)
-  }
-
-  // Живые плитки: все листают свои 8 кадров
-  useEffect(() => {
-    let i = 0
-    const timer = setInterval(() => { i++; for (const p of CAROUSEL_PRESETS) draw(p.id, i) }, STEP * 1000)
-    return () => clearInterval(timer)
-  }, [])
-
-  // Примерка: вид на холсте и его ход с плейхеда, до 3 секунд по кругу
+  // Наведение: плитка играет вид плавно, холст примеряет его на карточках пользователя с плейхеда, до 3 секунд по кругу
   useEffect(() => {
     if (!hover) return
     previewCarouselPreset(clip.id, hover)
     const s = useEditor.getState(), from = s.time, end = clip.start + clip.duration - 1 / (s.project.fps || 30)
     const span = Math.min(3, end - from), started = performance.now()
     let raf = 0
-    if (span > 0.5) {
-      const tick = (now: number) => {
-        const p = useEditor.getState().carouselPreview, time = from + ((now - started) / 1000) % span
-        if (p) { playback.preview(time); useEditor.setState({ carouselPreview: { ...p, time } }) }
-        raf = requestAnimationFrame(tick)
-      }
+    const tick = (now: number) => {
+      const sec = (now - started) / 1000
+      engine.current?.draw(hover, STILL + sec % LOOP)
+      const p = useEditor.getState().carouselPreview
+      if (p && span > 0.5) { const time = from + sec % span; playback.preview(time); useEditor.setState({ carouselPreview: { ...p, time } }) }
       raf = requestAnimationFrame(tick)
     }
-    return () => { cancelAnimationFrame(raf); previewCarouselPreset(clip.id, null); playback.preview(useEditor.getState().time) }
+    raf = requestAnimationFrame(tick)
+    return () => { cancelAnimationFrame(raf); engine.current?.draw(hover, STILL); previewCarouselPreset(clip.id, null); playback.preview(useEditor.getState().time) }
   }, [hover, clip.id, clip.start, clip.duration])
 
-  return <div data-carousel-library="" className="grid grid-cols-3 gap-1.5" onMouseLeave={() => setHover(null)}>
+  return <div data-carousel-library="" className="grid grid-cols-4 gap-1" onMouseLeave={() => setHover(null)}>
     {CAROUSEL_PRESETS.map(p => <button key={p.id} type="button" data-carousel-preset={p.id} aria-pressed={applied === p.id} disabled={locked}
-      title={p.ref ? `${p.name} — как ${p.ref}` : p.name}
-      onMouseDown={e => e.preventDefault()} onMouseEnter={() => setHover(p.id)} onFocus={() => setHover(p.id)} onBlur={() => setHover(null)}
+      title={p.name} aria-label={p.name}
+      onMouseDown={e => e.preventDefault()} onMouseEnter={e => { if (!e.buttons) setHover(p.id) }} onMouseMove={e => { if (!e.buttons && hover !== p.id) setHover(p.id) }} onFocus={() => setHover(p.id)} onBlur={() => setHover(null)}
       onClick={() => { setHover(null); previewCarouselPreset(clip.id, null); applyCarouselPreset(clip.id, p.id); setApplied(p.id) }}
       className={cx('flex min-w-0 flex-col overflow-hidden rounded-md bg-bg text-left ring-1 transition-colors disabled:opacity-40',
         applied === p.id ? 'text-accent ring-accent/70' : 'text-muted ring-line enabled:hover:text-fg enabled:hover:ring-line-strong')}>
       <span className="flex w-full justify-center bg-[#0b0b0e]" style={{ height: tileH }}>
         <canvas ref={el => { if (el) refs.current.set(p.id, el); else refs.current.delete(p.id) }} className="block h-full max-w-full" style={{ aspectRatio: `${project.width} / ${project.height}` }} />
       </span>
-      <span className="truncate px-1.5 py-1 text-[10.5px] leading-tight">{p.name}</span>
     </button>)}
   </div>
 }

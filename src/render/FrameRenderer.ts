@@ -1728,7 +1728,7 @@ export class FrameRenderer {
       if (!source || !base) return undefined
       return { tex: this.cutouts.get(source.clip.id)!.raw!.tex, opacity: source.tf.opacity, m4: source.m4, x0: -base.w / 2, y0: -base.h / 2, x1: base.w / 2, y1: base.h / 2 }
     }
-    const itemOf = (n: FrameNode, d: LayerDraw): SpaceItem => ({ clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: d.m4 ?? n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: planOf(n, d), bend: bendOf(n), ribbon: n.slot?.ribbon ? { data: n.slot.ribbon, frame: ribbonFrame(n.tf, p), ink: [d.box.x0, d.box.x1] } : undefined, ring: d.ring, subject: subjectItem(n), depth: d.depth, curve: d.curve, shade: this.depthOf.get(n)?.field })
+    const itemOf = (n: FrameNode, d: LayerDraw): SpaceItem => ({ clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: d.m4 ?? n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: planOf(n, d), bend: bendOf(n), ribbon: n.slot?.ribbon ? { data: n.slot.ribbon, frame: ribbonFrame(n.tf, p), ink: [d.box.x0, d.box.x1] } : undefined, ring: d.ring, subject: subjectItem(n), depth: d.depth, curve: d.curve, shade: this.depthOf.get(n)?.field, dim: n.slot?.dim })
     /** Где в кадре то, что нарисуют слои, в пикселях кадра, со смазом. За камерой — без границ */
     const extentOf = (nodes: FrameNode[]) => {
       const e = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }

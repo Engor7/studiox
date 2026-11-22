@@ -79,13 +79,24 @@ await smoke(async h => {
   const all = await h.ev(() => [...document.querySelectorAll('[data-carousel-preset]')].map(b => b.dataset.carouselPreset))
   const presets = process.env.ONLY ? all.filter(id => process.env.ONLY.split(',').includes(id)) : all
   ok(all.length >= 16, `видов в библиотеке: ${all.length}`)
-  // Превью готовы, когда все плитки нарисованы, и они живые: через полсекунды кадр другой
-  const tile = () => h.ev(() => [...document.querySelectorAll('[data-carousel-preset] canvas')].map(c => c.width > 2 ? c.toDataURL().length + ':' + c.toDataURL().slice(-200) : ''))
-  await h.page.waitForFunction(() => [...document.querySelectorAll('[data-carousel-preset] canvas')].every(c => c.width > 2), null, { timeout: 30000 })
-  const t0 = await tile()
-  await h.wait(650)
-  const t1 = await tile()
-  ok(t0.filter((v, i) => v !== t1[i]).length >= 12, `живые превью: ${t0.filter((v, i) => v !== t1[i]).length} из ${t0.length} плиток сменили кадр`)
+  // Превью готовы, когда все плитки нарисованы. В покое стоят, при наведении плитка играет плавно
+  const tiles = () => h.ev(() => [...document.querySelectorAll('[data-carousel-preset] canvas')].map(c => c.width > 2 ? c.toDataURL() : ''))
+  await h.page.waitForFunction(() => [...document.querySelectorAll('[data-carousel-preset] canvas')].every(c => c.dataset.ready !== undefined), null, { timeout: 30000 })
+  const t0 = await tiles()
+  await h.wait(500)
+  const t1 = await tiles()
+  ok(t0.every((v, i) => v === t1[i]), 'в покое плитки стоят')
+  await h.page.locator('[data-carousel-preset="spiral"]').hover()
+  await h.wait(200)
+  const frames = await h.ev(async () => {
+    const c = document.querySelector('[data-carousel-preset="spiral"] canvas'), seen = new Set()
+    const start = performance.now()
+    while (performance.now() - start < 1000) { seen.add(c.toDataURL()); await new Promise(r => requestAnimationFrame(r)) }
+    return seen.size
+  })
+  ok(frames >= 24, `при наведении плитка играет плавно (кадры проекта): ${frames} разных кадров за секунду`)
+  await h.page.mouse.move(10, 10)
+  await h.wait(300)
   await h.shot('v3-k6-library')
 
   section('Примерка: наведение показывает вид, уход возвращает, следа нет')
@@ -149,6 +160,33 @@ await smoke(async h => {
       await writeStrip(h.page, 'e2e/out/v3-k6-sheet-16x9.png', sheet.map((png, i) => ({ png, label: presets[i] })), { cols: 4, width: 360 })
       console.log('  лист: e2e/out/v3-k6-sheet-16x9.png')
     }
+  }
+
+  section('«Остальные темнее»: главная как есть, остальные темнее — у пути и у стопки')
+  for (const id of ['ringTop', 'flip']) {
+    await h.ev(() => window.__playback.seek(0))
+    await h.page.locator(`[data-carousel-preset="${id}"]`).click()
+    await h.page.mouse.move(10, 10)
+    await h.wait(300)
+    const center = await h.ev(group => {
+      const s = window.__editor.getState(), P = s.project, C = window.__carousel, S = window.__space, g = s.clips.find(c => c.id === group)
+      const main = [...C.carouselPlaces(s.clips, g, 0, P.fps, P).cards].sort((a, b) => Math.abs(a.d) - Math.abs(b.d))[0]
+      const q = C.cardOutline(s.clips, main, 0, P.fps, P).map(p => S.toScreen(S.framePose(P), p, P))
+      return [q.reduce((a, p) => a + p.x, 0) / q.length / P.width, q.reduce((a, p) => a + p.y, 0) / q.length / P.height]
+    }, group)
+    await h.snap(`${id}-lit`)
+    const field = h.page.locator('[data-prop="car.mainDim"] [data-numfield]').first()
+    await field.click()
+    await h.page.keyboard.press('Meta+A')
+    await h.page.keyboard.type('60')
+    await h.page.keyboard.press('Enter')
+    await h.wait(300)
+    await h.snap(`${id}-dim`)
+    const a = await h.px(`${id}-lit`, ...center), b = await h.px(`${id}-dim`, ...center)
+    const m0 = (await h.stats(`${id}-lit`)).mean, m1 = (await h.stats(`${id}-dim`)).mean, sum = m => m[0] + m[1] + m[2]
+    ok(Math.max(...[0, 1, 2].map(i => Math.abs(a[i] - b[i]))) <= 2 && sum(m1) < sum(m0) * 0.85,
+      `«${id}»: центр главной ${a.slice(0, 3)} → ${b.slice(0, 3)}, кадр в среднем ×${(sum(m1) / sum(m0)).toFixed(2)}`)
+    await h.png(`v3-k6-dim-${id}`, 0)
   }
 
   section('Инварианты')

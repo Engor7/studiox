@@ -73,7 +73,7 @@ await smoke(async h => {
   const made = await h.clip(group)
   ok(made.name === 'Карусель' && made.carousel.form === 'line', `карусель создана из выделения: «${made.name}», форма ${made.carousel.form}`)
   await h.wait(300)
-  await h.page.locator('[data-carousel-form="ring"]').click()
+  await h.page.locator('[data-carousel-forms] select').selectOption('ring')
   await h.wait(300)
   await h.page.locator('[data-carousel-panel] [role=switch]').first().click()
   const tilt = h.page.locator('[data-prop="car.tilt"] [data-numfield]').first()
@@ -90,7 +90,7 @@ await smoke(async h => {
   await h.shot('v3-k1-panel')
 
   section('Сценарий 2: спираль')
-  await h.page.locator('[data-carousel-form="helix"]').click()
+  await h.page.locator('[data-carousel-forms] select').selectOption('helix')
   await h.wait(300)
   const turn = h.page.locator('[data-carousel-hint="helix"] [data-numfield]').first()
   await turn.click()
@@ -103,7 +103,7 @@ await smoke(async h => {
   await h.png('v3-k1-helix', 0)
 
   section('Сценарий 3: ряд → диагональ → дуга')
-  await h.page.locator('[data-carousel-form="line"]').click()
+  await h.page.locator('[data-carousel-forms] select').selectOption('line')
   await h.wait(300)
   await h.png('v3-k1-line', 0)
   const dir = h.page.locator('[data-prop="car.dir"] [data-numfield]').first()
@@ -115,7 +115,7 @@ await smoke(async h => {
   await h.page.locator('[data-carousel-fit]').click()
   await h.wait(300)
   await h.png('v3-k1-diag', 0)
-  await h.page.locator('[data-carousel-form="arc"]').click()
+  await h.page.locator('[data-carousel-forms] select').selectOption('arc')
   await h.wait(300)
   await h.png('v3-k1-arc', 0)
 
@@ -135,7 +135,7 @@ await smoke(async h => {
     helix: (pl, q, c) => { const ca = 2 * Math.PI * pl.radius / Math.hypot(2 * Math.PI * pl.radius, pl.rise); return c.s + pl.radius / ca * unwrap(Math.atan2(q[0], -q[2]) - c.s * ca / pl.radius) },
   }
   for (const form of ['line', 'arc', 'ring', 'helix']) {
-    await h.page.locator(`[data-carousel-form="${form}"]`).click()
+    await h.page.locator('[data-carousel-forms] select').selectOption(`${form}`)
     await h.wait(200)
     await h.set(group, 'car.tilt', 0)
     await h.set(group, 'car.gap', 26)
@@ -157,7 +157,7 @@ await smoke(async h => {
 
   section('Все десять форм вписаны в кадр')
   for (const form of ['line', 'arc', 'circle', 'wave', 'ring', 'helix', 'stack', 'sphere']) {
-    await h.page.locator(`[data-carousel-form="${form}"]`).click()
+    await h.page.locator('[data-carousel-forms] select').selectOption(`${form}`)
     await h.wait(250)
     const pl = await places(h, group)
     const k = fill(pl)
@@ -166,7 +166,7 @@ await smoke(async h => {
   }
 
   section('«По кругу»: шов за кадром')
-  await h.page.locator('[data-carousel-form="line"]').click()
+  await h.page.locator('[data-carousel-forms] select').selectOption('line')
   await h.wait(200)
   await h.set(group, 'car.dir', 0)
   await h.page.locator('[data-carousel-loop] [role=switch]').click()
@@ -246,7 +246,7 @@ await smoke(async h => {
   await h.wait(200)
   await h.page.locator('[data-carousel-create]').click()
   await h.wait(300)
-  await h.page.locator('[data-carousel-form="ring"]').click()
+  await h.page.locator('[data-carousel-forms] select').selectOption('ring')
   await h.wait(300)
   const big = await h.ev(() => window.__editor.getState().clips.find(c => c.kind === 'group').id)
   await h.set(big, 'car.speed', 0.5)

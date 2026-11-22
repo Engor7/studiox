@@ -1,22 +1,23 @@
-/// Режимы движения карусели и общая библиотека кривых с теми же миниатюрами, что у ключей.
+/// Блоки «Движение» и «Появление и уход» карусели. Плавность шага — общая библиотека кривых, как у ключей.
 import { useEditor } from '../../store/editor'
 import { numAt } from '../../lib/anim'
 import { EASE_FAMILIES, EASE_SIDES, EASY_EASE, FAMILY_TITLE, LINEAR, easeName, familyEase, sameEase } from '../../lib/ease'
 import { writeProp } from '../../lib/keys'
 import { patchCarousel, setCarouselMotion } from '../../lib/carousel/actions'
 import type { Carousel, Ease, GroupClip } from '../../lib/types'
-import { Button, Disclosure, FieldRow, Select, cx } from '../ui/controls'
+import { Button, Disclosure, FieldRow, Segmented, Select, cx } from '../ui/controls'
+import { Block } from './CarouselPanel'
 import { CurveSvg } from './EaseLibrary'
 import { PropLine } from './PropControls'
 
 const BASIC: { name: string; ease: Ease }[] = [
   { name: 'Ровно', ease: LINEAR }, { name: 'Мягко', ease: EASY_EASE }, { name: 'Резко', ease: { kind: 'fn', fn: 'outExpo' } },
 ]
-const MODES: { value: Carousel['motion']; label: string; icon: string }[] = [
-  { value: 'still', label: 'Стоит', icon: 'M7 5v14M17 5v14' }, { value: 'drive', label: 'Едет', icon: 'M3 12h18M15 6l6 6-6 6' },
-  { value: 'steps', label: 'Шагами', icon: 'M2 19h7v-7h7V5h6' }, { value: 'keys', label: 'Ключами', icon: 'M12 3l8 9-8 9-8-9Z' },
+const MODES: { value: Carousel['motion']; label: string; title: string }[] = [
+  { value: 'still', label: 'Стоит', title: 'Карусель стоит; «Позиция» — какая карточка главная' }, { value: 'drive', label: 'Едет', title: 'Едет ровно с заданной скоростью' },
+  { value: 'steps', label: 'Шагами', title: 'Стоит, переезжает на карточку, снова стоит' }, { value: 'keys', label: 'Ключами', title: 'Позиция по ключам на таймлайне' },
 ]
-const EDGES = [{ value: 'none', label: 'Нет' }, { value: 'spin', label: 'Раскрутка' }, { value: 'assemble', label: 'Сборка' }, { value: 'depth', label: 'Из глубины' }] as const
+const EDGES = [{ value: 'none', label: 'Нет' }, { value: 'fade', label: 'Проявление' }, { value: 'assemble', label: 'Сборка' }, { value: 'depth', label: 'Из глубины' }, { value: 'spin', label: 'Раскрутка' }] as const
 
 function StepEase({ clip }: { clip: GroupClip }) {
   const presets = useEditor(s => s.easePresets), ease = clip.carousel!.stepEase ?? EASY_EASE
@@ -40,30 +41,47 @@ export function CarouselMotion({ clip, locked }: { clip: GroupClip; locked: bool
   const car = clip.carousel!, time = useEditor(s => s.time), fps = useEditor(s => s.project.fps)
   const drive = car.motion === 'drive', step = car.motion === 'steps'
   const directionPath = drive ? 'car.speed' : 'car.direction', direction = numAt(clip, directionPath, time, fps, 1)
-  return <fieldset disabled={locked} data-carousel-motion="" className="space-y-0.5 border-t border-line pt-2">
-    <div className="mb-1.5 text-[11.5px] text-muted">Движение</div>
-    <div role="radiogroup" aria-label="Движение" className="mb-2 grid grid-cols-4 gap-1">
-      {MODES.map(m => <button key={m.value} type="button" role="radio" data-carousel-mode={m.value} aria-checked={car.motion === m.value}
-        className={cx('flex flex-col items-center gap-1 rounded-md p-1.5 text-[10px] ring-1', car.motion === m.value ? 'bg-accent/15 text-accent ring-accent/50' : 'bg-raised text-muted ring-line hover:text-fg')}
-        onClick={() => setCarouselMotion(clip.id, m.value)}>
-        <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round"><path d={m.icon} /></svg>{m.label}
-      </button>)}
-    </div>
-    <PropLine clipId={clip.id} path="car.pos" variant="inspector" />
-    {drive && <PropLine clipId={clip.id} path="car.speed" variant="inspector" />}
-    {(drive || step) && <FieldRow label="Направление"><Button data-carousel-direction="" title="Сменить направление" className="!px-3 !py-0.5 !text-[12px]" onClick={() => writeProp(clip.id, directionPath, direction === 0 ? -1 : -direction)}>{direction < 0 ? '←' : '→'} ⇄</Button></FieldRow>}
-    {step && <>
-      {['car.stand', 'car.travel'].map(path => <PropLine key={path} clipId={clip.id} path={path} variant="inspector" />)}
-      <StepEase clip={clip} />
-      {['car.bounce', 'car.step'].map(path => <PropLine key={path} clipId={clip.id} path={path} variant="inspector" />)}
-    </>}
-    {drive && ['car.accel', 'car.brake'].map(path => <PropLine key={path} clipId={clip.id} path={path} variant="inspector" />)}
-    <Disclosure title="Появление и уход" defaultOpen={false}>
-      {(['enter', 'exit'] as const).map(edge => <div key={edge} data-carousel-edge={edge} className="mb-2">
-        <FieldRow label={edge === 'enter' ? 'Появление' : 'Уход'}><Select value={car[edge] ?? 'none'} onChange={e => patchCarousel(clip.id, { [edge]: e.target.value })}>{EDGES.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</Select></FieldRow>
-        {car[edge] && car[edge] !== 'none' && <PropLine clipId={clip.id} path={edge === 'enter' ? 'car.inDur' : 'car.outDur'} variant="inspector" />}
-      </div>)}
-      {((car.enter && car.enter !== 'none') || (car.exit && car.exit !== 'none')) && <PropLine clipId={clip.id} path="car.stagger" variant="inspector" />}
-    </Disclosure>
+  const line = (path: string) => <PropLine key={path} clipId={clip.id} path={path} variant="inspector" />
+  return <fieldset disabled={locked} data-carousel-motion="">
+    <Block title="Движение">
+      <div role="radiogroup" aria-label="Движение" className="mb-1.5 grid grid-cols-4 gap-1 rounded-lg bg-bg p-0.5 ring-1 ring-line">
+        {MODES.map(m => <button key={m.value} type="button" role="radio" data-carousel-mode={m.value} aria-checked={car.motion === m.value} title={m.title}
+          className={cx('rounded-md py-1 text-[11px] transition-colors', car.motion === m.value ? 'bg-raised text-fg ring-1 ring-line-strong' : 'text-muted hover:text-fg')}
+          onClick={() => setCarouselMotion(clip.id, m.value)}>{m.label}</button>)}
+      </div>
+      {(car.motion === 'still' || car.motion === 'keys') && line('car.pos')}
+      {drive && line('car.speed')}
+      {step && <>{line('car.stand')}{line('car.travel')}</>}
+      {(drive || step) && <FieldRow label="Направление"><Button data-carousel-direction="" title="Сменить направление" className="!px-3 !py-0.5 !text-[12px]" onClick={() => writeProp(clip.id, directionPath, direction === 0 ? -1 : -direction)}>{direction < 0 ? '← назад' : 'вперёд →'}</Button></FieldRow>}
+      {step && <StepEase clip={clip} />}
+      {drive && <>{line('car.accel')}{line('car.brake')}</>}
+      {(drive || step) && <Disclosure title="Ещё" defaultOpen={false}>
+        {line('car.pos')}
+        {step && <>{line('car.bounce')}{line('car.step')}</>}
+      </Disclosure>}
+    </Block>
+  </fieldset>
+}
+
+/** Появление и уход: как, в каком порядке и за сколько секунд — всё от первой карточки до последней. */
+export function CarouselEdges({ clip, locked }: { clip: GroupClip; locked: boolean }) {
+  const car = clip.carousel!, time = useEditor(s => s.time), fps = useEditor(s => s.project.fps)
+  return <fieldset disabled={locked}>
+    <Block title="Появление и уход">
+      {(['enter', 'exit'] as const).map(edge => {
+        const kind = car[edge] ?? 'none', order = edge === 'enter' ? 'car.stagger' : 'car.outStagger'
+        // Старые проекты: у ухода своей очереди нет — общая
+        const stagger = clip.props[order] ? numAt(clip, order, time, fps, 0.5) : numAt(clip, 'car.stagger', time, fps, 0.5)
+        return <div key={edge} data-carousel-edge={edge}>
+          <FieldRow label={edge === 'enter' ? 'Появление' : 'Уход'}><Select value={kind} onChange={e => patchCarousel(clip.id, { [edge]: e.target.value })}>{EDGES.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</Select></FieldRow>
+          {kind !== 'none' && <>
+            <FieldRow label="Порядок"><span data-carousel-order={edge}><Segmented size="sm" value={stagger > 0.02 ? 'one' : 'all'}
+              onChange={v => writeProp(clip.id, order, v === 'one' ? 0.8 : 0)}
+              options={[{ value: 'all', label: 'Все сразу' }, { value: 'one', label: 'По очереди', title: 'Карточки одна за другой; «За» — от первой до последней' }]} /></span></FieldRow>
+            <PropLine clipId={clip.id} path={edge === 'enter' ? 'car.inDur' : 'car.outDur'} variant="inspector" />
+          </>}
+        </div>
+      })}
+    </Block>
   </fieldset>
 }

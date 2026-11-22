@@ -51,7 +51,7 @@ await smoke(async h => {
     await row.locator('[data-numfield]').nth(axis).click()
     await row.locator('input').fill(String(value)); await row.locator('input').press('Enter')
   }
-  const form = async value => { await page.locator(`[data-carousel-form="${value}"]`).click(); await h.wait(180) }
+  const form = async value => { await page.locator('[data-carousel-forms] select').selectOption(`${value}`); await h.wait(180) }
   const fit = async () => { await page.locator('[data-carousel-fit]').click(); await h.wait(180) }
   const seat = async () => page.locator('[data-carousel-seat]').getByText('Лентой', { exact: true }).click()
   const lengthCheck = async (id, title, frame = 0) => {
@@ -66,7 +66,7 @@ await smoke(async h => {
   await h.select(ids); await h.wait()
   await page.locator('[data-carousel-create]').click(); await h.wait()
   const group = await h.ev(() => window.__editor.getState().selection[0])
-  await seat(); await number('car.gap', 9)
+  await seat(); await h.ev(v => { const s = window.__editor.getState(); window.__keys.writeProp(s.selection[0], 'car.gap', v) }, 9)
   await page.locator('[data-carousel-flex] [role=switch]').click()
   await number('car.settle', 0.5)
   // Позицию анимирует монтажёр секундомером, значения вводит в панели.
@@ -88,7 +88,7 @@ await smoke(async h => {
   await h.set(group, 'car.pos', 0)
 
   section('Кольцо, спираль, вогнутая лента и полоборота скрутки')
-  await form('ring'); await seat(); await number('car.gap', 0)
+  await form('ring'); await seat(); await h.ev(v => { const s = window.__editor.getState(); window.__keys.writeProp(s.selection[0], 'car.gap', v) }, 0)
   await page.locator('[data-carousel-close] [role=switch]').click(); await fit()
   const ring = await lengthCheck(group, 'Кольцо')
   const sorted = ring.toSorted((a, b) => a.s - b.s)
@@ -96,7 +96,7 @@ await smoke(async h => {
   ok(seam <= 0.05, `все стыки сомкнутого кольца: ${seam.toFixed(6)} px`)
   await h.png('v3-k2-ring'); await h.strip('v3-k2-ring-motion', [0, 10, 20, 30])
   await h.select(ids[0]); await h.wait(200); await h.shot('v3-k2-card-frame'); await h.select(group)
-  await number('car.gap', 9)
+  await h.ev(v => { const s = window.__editor.getState(); window.__keys.writeProp(s.selection[0], 'car.gap', v) }, 9)
   await form('helix'); await fit(); await lengthCheck(group, 'Спираль'); await h.png('v3-k2-helix')
   await form('inside'); await fit(); await lengthCheck(group, 'Изнутри'); await h.png('v3-k2-inside')
   await form('twist'); await number('car.twists', 0.5); await fit(); await lengthCheck(group, 'Скрутка'); await h.png('v3-k2-twist')
@@ -141,7 +141,7 @@ await smoke(async h => {
   for (let i = 0; i < 12; i++) cards.push(await h.shape([0.35, 0.6, 0.8, 1], [600, 450]))
   await h.select(cards); await page.locator('[data-carousel-create]').click()
   const cylinder = await h.ev(() => window.__editor.getState().selection[0])
-  await form('ring'); await seat(); await number('car.gap', 0)
+  await form('ring'); await seat(); await h.ev(v => { const s = window.__editor.getState(); window.__keys.writeProp(s.selection[0], 'car.gap', v) }, 0)
   await page.locator('[data-carousel-close] [role=switch]').click(); await fit()
   await h.snap('seam4k'); await h.png('v3-k2-seams-4k')
   const pixelError = await h.ev(id => {

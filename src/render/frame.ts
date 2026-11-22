@@ -27,7 +27,7 @@ export interface FrameNode {
   isolate?: boolean
   /** Размытие в движении: своё или от группы */
   blur: boolean
-  slot?: { index: number; d: number; half: number; bend: [number, number]; ribbon?: Ribbon }
+  slot?: { index: number; d: number; half: number; bend: [number, number]; ribbon?: Ribbon; dim: number }
 }
 
 export interface FrameEval {
@@ -72,7 +72,7 @@ export function evalFrame(clips: Clip[], project: Project, t: number): FrameEval
       const m4 = mulMat4(parentMatrix, localMat4(tf))
       const blur = parentBlur || c.motionBlur
       const node: FrameNode = { clip: c, tf, m4, path, blur }
-      if (slot) node.slot = { index: slot.index, d: slot.d, half: slot.half, bend: slot.bend, ribbon: slot.ribbon }
+      if (slot) node.slot = { index: slot.index, d: slot.d, half: slot.half, bend: slot.bend, ribbon: slot.ribbon, dim: slot.dim }
       if (c.kind === 'group') {
         node.isolate = isIsolated(c)
         node.children = walk(r.children, c, m4, [...path, c.id], blur)

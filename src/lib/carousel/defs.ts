@@ -38,15 +38,18 @@ const DEFS: CarDef[] = [
   { path: 'car.bounce', label: 'Перелёт', section: S, type: 'percent', min: 0, max: 1, step: 0.005, digits: 1, def: 0, motion: 'steps' },
   { path: 'car.accel', label: 'Разгон', section: S, type: 'number', min: 0, max: 30, step: 0.1, digits: 2, unit: 'с', def: 0, motion: 'drive' },
   { path: 'car.brake', label: 'Торможение', section: S, type: 'number', min: 0, max: 30, step: 0.1, digits: 2, unit: 'с', def: 0, motion: 'drive' },
-  { path: 'car.inDur', label: 'Длительность', section: S, type: 'number', min: 0.05, max: 30, step: 0.05, digits: 2, unit: 'с', def: 0.8, group: 'Появление карусели', closed: true },
-  { path: 'car.outDur', label: 'Длительность', section: S, type: 'number', min: 0.05, max: 30, step: 0.05, digits: 2, unit: 'с', def: 0.8, group: 'Уход карусели', closed: true },
-  { path: 'car.stagger', label: 'По очереди', section: S, type: 'percent', min: 0, max: 0.95, step: 0.01, digits: 0, def: 0.5, group: 'Появление карусели', closed: true },
+  // «За»: всё появление от первой карточки до последней. «Наложение»: 0 — все сразу, больше — по очереди
+  { path: 'car.inDur', label: 'За', section: S, type: 'number', min: 0.05, max: 60, step: 0.05, digits: 2, unit: 'с', def: 0.8, group: 'Появление', closed: true },
+  { path: 'car.outDur', label: 'За', section: S, type: 'number', min: 0.05, max: 60, step: 0.05, digits: 2, unit: 'с', def: 0.8, group: 'Уход', closed: true },
+  { path: 'car.stagger', label: 'Очередь', section: S, type: 'percent', min: 0, max: 0.95, step: 0.01, digits: 0, def: 0.5, group: 'Появление', closed: true },
+  { path: 'car.outStagger', label: 'Очередь', section: S, type: 'percent', min: 0, max: 0.95, step: 0.01, digits: 0, def: 0.5, group: 'Уход', closed: true },
   { path: 'car.tilt', label: 'Наклон', section: S, type: 'angle', min: -89, max: 89, step: 0.5, digits: 1, def: 0, group: 'Вид' },
   { path: 'car.turn', label: 'Поворот', section: S, type: 'angle', step: 0.5, digits: 1, def: 0, group: 'Вид' },
   { path: 'car.mainStraight', label: 'Главная ровно', section: S, type: 'toggle', min: 0, max: 1, def: 0, group: 'Главная карточка', closed: true, forms: [...PATH_FORMS, 'stack'] },
   { path: 'car.mainRotation', label: 'Поворот главной', section: S, type: 'vec3', min: -3600, max: 3600, unit: '°', step: 0.5, digits: 1, def: [0, 0, 0], group: 'Главная карточка', closed: true, forms: [...PATH_FORMS, 'stack'] },
   { path: 'car.mainScale', label: 'Крупнее', section: S, type: 'percent', min: 0.2, max: 4, step: 0.005, digits: 1, def: 1, group: 'Главная карточка', closed: true, forms: PATH_FORMS },
   { path: 'car.mainNear', label: 'Ближе', section: S, type: 'number', min: -4000, max: 4000, step: 1, digits: 0, def: 0, group: 'Главная карточка', closed: true, forms: PATH_FORMS },
+  { path: 'car.mainDim', label: 'Остальные темнее', section: S, type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0, group: 'Главная карточка' },
   { path: 'car.mainTilt', label: 'Наклон соседей', section: S, type: 'angle', min: -89, max: 89, step: 0.5, digits: 1, def: 0, group: 'Главная карточка', closed: true, forms: PATH_FORMS },
   // Края: по месту карточки в кадре, 0 — центр, 100% — край кадра. Значения по умолчанию сверены с Spiral Flux: тонкая кайма и свет у краёв
   { path: 'car.edgeZone', label: 'Откуда край', section: S, type: 'percent', min: 0, max: 0.95, step: 0.005, digits: 0, def: 0.5, group: 'Края', rare: true },
@@ -54,7 +57,7 @@ const DEFS: CarDef[] = [
   { path: 'car.edgeSmear', label: 'Смаз', section: S, type: 'number', min: 0, max: 1500, step: 1, digits: 0, def: 90, group: 'Края', rare: true },
   { path: 'car.edgeFringe', label: 'Цветная кайма', section: S, type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.6, group: 'Края', rare: true },
   { path: 'car.edgeBlur', label: 'Размытие', section: S, type: 'number', min: 0, max: 200, step: 0.25, digits: 1, def: 3, group: 'Края', rare: true },
-  { path: 'car.visible', label: 'Видно штук', section: S, type: 'number', min: 0, max: 100, step: 0.5, digits: 1, def: 0, group: 'Главная карточка', closed: true, forms: PATH_FORMS },
+  { path: 'car.visible', label: 'Видно карточек', section: S, type: 'number', min: 0, max: 100, step: 0.5, digits: 1, def: 0, group: 'Главная карточка', closed: true, forms: PATH_FORMS },
 ]
 
 export const carDef = (path: string): PropDef | undefined => DEFS.find(d => d.path === path)

@@ -50,7 +50,7 @@ await smoke(async h => {
   await number('scale', 85)
   await number('position', 960, 0); await number('position', 540, 1); await number('position', 0, 2)
   await h.strip('v3-k3-steps', Array.from({ length: 25 }, (_, i) => i * 3), { columns: 5 })
-  await page.locator('[data-carousel-motion]').evaluate(el => el.scrollIntoView({ block: 'start' }))
+  await page.locator('[data-carousel-edge="enter"]').evaluate(el => el.scrollIntoView({ block: 'start' }))
   await h.shot('v3-k3-steps-panel')
   const frames = Array.from({ length: 73 }, (_, i) => i), p = await sample(group, frames)
   const pauses = [...p.slice(0, 25).map(v => Math.abs(v)), ...p.slice(36, 61).map(v => Math.abs(v - 1))]
@@ -108,11 +108,10 @@ await smoke(async h => {
   await h.set(group, 'car.pos', 0)
   await page.locator('[data-carousel-loop] [role=switch]').click()
   await number('scale', 85); await number('position', 960, 0); await number('position', 540, 1)
-  await page.locator('[data-carousel-motion]').getByText('Появление и уход', { exact: true }).click()
   await page.locator('[data-carousel-edge="enter"] select').selectOption('assemble')
-  await number('car.inDur', 0.8); await number('car.stagger', 50)
+  await number('car.inDur', 0.8); await page.locator('[data-carousel-order="enter"]').getByText('По очереди', { exact: true }).click()
   await h.strip('v3-k3-assemble', [0, 3, 6, 9, 12, 15, 18, 21, 24])
-  await page.locator('[data-carousel-motion]').evaluate(el => el.scrollIntoView({ block: 'start' }))
+  await page.locator('[data-carousel-edge="enter"]').evaluate(el => el.scrollIntoView({ block: 'start' }))
   await h.shot('v3-k3-appearance-panel')
   const appearances = await h.ev(id => {
     const s = window.__editor.getState(), g = s.clips.find(c => c.id === id), C = window.__carousel

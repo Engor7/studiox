@@ -31,7 +31,7 @@ await smoke(async h => {
   section('Нейтральные настройки сохраняют прежние кадры')
   const before = process.env.CAR_MAIN_CAPTURE === '1', baseline = before ? {} : fs.existsSync(baselineFile) ? JSON.parse(fs.readFileSync(baselineFile, 'utf8')) : null
   for (const form of ['stack', 'wave', 'ring']) {
-    await page.locator(`[data-carousel-form="${form}"]`).click(); await h.wait()
+    await page.locator('[data-carousel-forms] select').selectOption(`${form}`); await h.wait()
     for (const [prop, value] of Object.entries({ 'car.mainStraight': 0, 'car.mainRotation': [0, 0, 0], 'car.fanCurve': 0, 'car.fanPivot': [0, 0, 0], scale: [0.85, 0.85, 0.85], position: [480, 360, 0] })) await h.set(group, prop, value)
     if (form === 'ring') await page.locator('[data-carousel-seat]').getByText('Лентой', { exact: true }).click()
     const pixels = await h.ev(async () => { const f = await window.__frame.framePixels(0); return Array.from(f.data) })
@@ -40,7 +40,7 @@ await smoke(async h => {
   }
   if (before) {
     fs.writeFileSync(baselineFile, JSON.stringify(baseline))
-    await page.locator('[data-carousel-form="stack"]').click(); await number('car.fan', 12)
+    await page.locator('[data-carousel-forms] select').selectOption('stack'); await number('car.fan', 12)
     await h.set(group, 'car.mainStraight', 0)
     const front = (await places()).toSorted((a, b) => a.d - b.d)[0], angle = Math.atan2(front.axes[0][1], front.axes[0][0]) * 180 / Math.PI
     ok(Math.abs(angle + 36) < 1e-8, `опасное предположение: у семи карточек передняя наклонена на ${angle.toFixed(3)}°, компенсация +36° выровняет её`)
@@ -49,7 +49,8 @@ await smoke(async h => {
   }
 
   section('Передняя карточка ровная, веер начинается от неё')
-  await page.locator('[data-carousel-form="stack"]').click(); await h.wait()
+  await page.locator('[data-carousel-forms] select').selectOption('stack'); await h.wait()
+  await page.locator('[data-carousel-main]').getByText('Повернуть главную', { exact: true }).click()
   const straight = () => page.locator('aside [data-prop="car.mainStraight"] [role=switch]').first()
   const angles = list => list.toSorted((a, b) => a.d - b.d).map(c => Math.atan2(c.axes[0][1], c.axes[0][0]) * 180 / Math.PI)
   ok(await straight().getAttribute('aria-checked') === 'true', 'у новой стопки «Главная ровно» включено сразу')
@@ -124,7 +125,7 @@ await smoke(async h => {
 
   section('Выравнивание главной есть у путей: волна и 3D-кольцо')
   await h.ev(() => window.__playback.seek(0)); await h.set(group, 'car.mainRotation', [0, 0, 0])
-  await page.locator('[data-carousel-form="wave"]').click(); await h.wait()
+  await page.locator('[data-carousel-forms] select').selectOption('wave'); await h.wait()
   await page.locator('[data-carousel-main]').count().then(async count => { if (!count) await page.locator('[data-carousel-panel]').getByText('Главная карточка', { exact: true }).click() })
   await h.set(group, 'car.mainStraight', 0)
   const wave = await places(), closest = list => list.toSorted((a, b) => Math.abs(a.d) - Math.abs(b.d))[0]
@@ -137,7 +138,7 @@ await smoke(async h => {
   await number('car.mainRotation', -15, 2)
   ok(Math.abs(Math.atan2(closest(await places()).axes[0][1], closest(await places()).axes[0][0]) * 180 / Math.PI + 15) < 1e-8, 'главной на волне можно задать свой поворот −15°')
   await page.locator('[data-carousel-fit]').click(); await h.png('v2-carousel-main-wave')
-  await page.locator('[data-carousel-form="ring"]').click(); await h.wait()
+  await page.locator('[data-carousel-forms] select').selectOption('ring'); await h.wait()
   await h.set(group, 'car.mainRotation', [0, 0, 0]); await h.set(group, 'car.pos', 0.35)
   await number('car.tilt', 0)
   const ring = await places(), main = closest(ring)
@@ -145,7 +146,7 @@ await smoke(async h => {
   ok(ring.every(c => c.axes.every(a => Math.abs(Math.hypot(...a) - 1) < 1e-8) && Math.abs(c.axes[0].reduce((s, v, i) => s + v * c.axes[1][i], 0)) < 1e-8), 'частичное выравнивание соседей сохраняет ортонормальные оси без растяжения')
 
   section('Разрез, копия, папка, сохранение и экспорт')
-  await page.locator('[data-carousel-form="stack"]').click(); await h.wait()
+  await page.locator('[data-carousel-forms] select').selectOption('stack'); await h.wait()
   await h.set(group, 'car.pos', 0); await h.set(group, 'car.mainRotation', [0, 0, 10])
   await page.locator('[data-carousel-fit]').click(); await h.wait()
   await h.select(group); await h.wait(350); await page.keyboard.press('Meta+d'); await h.wait(350)

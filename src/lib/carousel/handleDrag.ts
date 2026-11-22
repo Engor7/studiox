@@ -50,6 +50,15 @@ export function beginCarouselHandle(id: string, handle: CarouselHandle, pointer:
   }
   const origin = project(initial, false)
   if (!origin) return null
+  // Отступ — прямо от мыши: сдвиг вдоль ряда на экране, наклон пересчёта взят один раз в начале жеста.
+  // Иначе на сомкнутом кольце и бесконечном ряду вместе с отступом едет всё вокруг, и решение прыгает
+  const gapRate = (() => {
+    if (handle.kind !== 'gap') return null
+    const k = Math.max(1, cell[0] * 0.02), A = project([initial[0] - k], false), B = project([initial[0] + k], false)
+    if (!A || !B) return null
+    const d = [(B.x - A.x) / (2 * k), (B.y - A.y) / (2 * k)], len2 = d[0] ** 2 + d[1] ** 2
+    return len2 > 1e-8 ? { d, len2 } : null
+  })()
   return {
     move(p: Point, shift: boolean) {
       if (ended) return
@@ -60,6 +69,12 @@ export function beginCarouselHandle(id: string, handle: CarouselHandle, pointer:
           s.updateClip(id, { carousel: g.carousel })
           writeProp(id, 'car.radius', manualRadius)
         }
+      }
+      if (gapRate) {
+        const dx = p.x - pointer.x, dy = p.y - pointer.y, w = cell[0]
+        const v = initial[0] + (dx * gapRate.d[0] + dy * gapRate.d[1]) / gapRate.len2
+        writeProp(id, 'car.gap', Math.round(Math.max(-0.5 * w, Math.min(3 * w, v))))
+        return
       }
       const free = handle.kind === 'size' && shift, count = handle.kind === 'wave' || free ? 2 : 1
       const target = { x: origin.x + p.x - pointer.x, y: origin.y + p.y - pointer.y }
