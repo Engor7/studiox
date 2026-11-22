@@ -389,7 +389,18 @@ export type CutClip = VideoClip | ImageClip
 export interface ModelClip extends ClipCommon {
   kind: 'model'
   assetId: string
+  /** Анимация из файла по имени; null — модель стоит в позе файла */
+  anim: string | null
+  /** Что после конца анимации: заново, замереть на последнем кадре, назад */
+  animLoop: ModelLoop
+  /** Свет вокруг объекта и отражения: готовые окружения, «none» — только свет проекта */
+  modelEnv: ModelEnv
+  /** Невидимый пол под моделью с мягкой контактной тенью */
+  floor: boolean
 }
+
+export type ModelLoop = 'repeat' | 'once' | 'pingpong'
+export type ModelEnv = 'studio' | 'soft' | 'contrast' | 'dark' | 'none'
 
 export type PaintMode = 'solid' | 'linear' | 'radial' | 'conic' | 'along'
 export interface Paint { on: boolean; mode: PaintMode; stops: { id: string }[] }

@@ -215,9 +215,16 @@ const FOCUS: PropDef[] = [
   { path: 'focus.chroma', label: 'Цветная кайма', section: 'Фокус', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0 },
 ]
 
-/** 3D-модель: нейтральный свет окружения, который есть всегда; 0 — только свет проекта. */
+/** 3D-модель: анимация файла, поворот на месте, окружение и пол. «Поворот на месте» — вокруг своей вертикали, внутри наклона слоя. */
 const MODEL: PropDef[] = [
-  { path: 'envLight', label: 'Окружение', section: 'Модель', type: 'percent', min: 0, max: 4, step: 0.005, digits: 0, def: 1 },
+  { path: 'turn', label: 'Поворот на месте', section: 'Модель', type: 'angle', step: 0.5, digits: 1, def: 0 },
+  { path: 'animSpeed', label: 'Скорость анимации', section: 'Модель', type: 'number', min: 0, max: 10, step: 0.01, digits: 2, unit: '×', rate: true, def: 1 },
+  { path: 'animStart', label: 'Начать с', section: 'Модель', type: 'number', min: 0, step: 0.01, digits: 2, unit: ' с', def: 0 },
+  { path: 'envLight', label: 'Сила окружения', section: 'Модель', type: 'percent', min: 0, max: 4, step: 0.005, digits: 0, def: 1 },
+  { path: 'envTurn', label: 'Поворот окружения', section: 'Модель', type: 'angle', step: 0.5, digits: 0, def: 0 },
+  { path: 'floorDensity', label: 'Плотность тени', section: 'Модель', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.75 },
+  { path: 'floorSoft', label: 'Мягкость тени', section: 'Модель', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.4 },
+  { path: 'floorLift', label: 'Подъём над полом', section: 'Модель', type: 'percent', min: 0, max: 2, step: 0.002, digits: 0, def: 0 },
 ]
 
 const DEFS: Record<Clip['kind'], PropDef[]> = {

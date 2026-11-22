@@ -264,7 +264,7 @@ const KIND_FIELDS: KindFields = {
   null: {},
   mask: {},
   focus: { aims: [], spot: [0.5, 0.5], bokehShape: 'disc' },
-  model: {},
+  model: { anim: null, animLoop: 'repeat', modelEnv: 'studio', floor: false },
 }
 
 /** Значения по умолчанию для полей слоя, кроме свойств: для открытия сохранённого проекта. */

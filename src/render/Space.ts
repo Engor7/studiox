@@ -5,13 +5,14 @@ import * as THREE from 'three'
 import { colorAt, numAt, vecAt } from '../lib/anim'
 import { cameraWorldMatrix, projMatrix, toScreen, v3, viewMatrix, type CamPose } from '../lib/space'
 import { applyMat4, mulMat4, parentMat4, type Mat4 } from '../lib/transform'
-import type { Clip, LightClip, Project, Vec3 } from '../lib/types'
+import type { Clip, LightClip, ModelEnv, Project, Vec3 } from '../lib/types'
 import { BLUR_FS, BLUR_VS, MAX_KEYS, MAX_SAMPLES, type BlurPlan } from './motionBlur'
 import { ribbonLocal, type Ribbon } from '../lib/carousel/ribbon'
 import { ringPoint, type TextRing } from './textRing'
 import type { DepthField } from '../lib/depth'
 import { SHADE_GLSL } from './depthShade'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { ModelEnvs } from './modelEnv'
+import { ContactShadow } from './contactShadow'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { modelData } from '../lib/model3d'
 
@@ -43,8 +44,23 @@ export interface SpaceItem {
   /** Яркость карточки карусели («Выделить главную») */
   dim?: number
   shade?: Pick<DepthField, 'near' | 'far' | 'dark' | 'fog' | 'fogColor' | 'bright'> | null
-  /** 3D-модель: вместо плоскости — копия сцены файла. matrix — из нормированной модели в мир, env — сила окружения */
-  model?: { asset: string; matrix: Mat4; env: number }
+  /** 3D-модель: вместо плоскости — копия сцены файла */
+  model?: ModelPlace
+}
+
+/** Модель в кадре: всё, что зависит от времени, посчитано заранее — сцена не хранит состояния между кадрами. */
+export interface ModelPlace {
+  asset: string
+  /** Из нормированной модели в мир, вместе с поворотом на месте и подъёмом над полом */
+  matrix: Mat4
+  /** Без поворота на месте и подъёма: в нём стоит пол */
+  base: Mat4
+  /** Окружение: какое, сила, поворот в градусах */
+  env: { kind: ModelEnv; amount: number; turn: number }
+  /** Анимация файла и её секунда */
+  anim: { name: string; time: number } | null
+  /** Пол с контактной тенью: плотность, мягкость 0…1, подъём модели в долях её размера */
+  floor: { density: number; soft: number; lift: number } | null
 }
 
 export interface SpaceContext {
@@ -390,8 +406,15 @@ interface Plane {
 interface ModelInst {
   asset: string
   root: THREE.Group
+  /** Копия сцены файла: на ней играет анимация */
+  scene: THREE.Object3D
   meshes: THREE.Mesh[]
   mats: { m: THREE.Material; opacity: number; transparent: boolean; depthWrite: boolean }[]
+  /** Проигрыватель анимации у каждого слоя свой: одна модель в двух слоях с разным временем не мешает себе */
+  mixer: THREE.AnimationMixer | null
+  action: THREE.AnimationAction | null
+  env: ModelEnv | null
+  floor: ContactShadow | null
 }
 
 /**
@@ -435,7 +458,7 @@ export class SpaceRenderer {
   private geoRing: THREE.BufferGeometry
   private planes = new Map<string, Plane>()
   private models = new Map<string, ModelInst>()
-  private env: THREE.Texture | null = null
+  private envs: ModelEnvs
   /** Отступ точки модели вдоль нормали при чтении тени: широкая мягкая тень иначе затеняет кривую поверхность саму собой */
   private modelBias = { value: 0 }
   private lights = new Map<string, LightRes>()
@@ -449,6 +472,7 @@ export class SpaceRenderer {
 
   constructor(private three: THREE.WebGLRenderer) {
     const r = three
+    this.envs = new ModelEnvs(three)
     r.shadowMap.enabled = true
     r.shadowMap.type = THREE.PCFShadowMap
     this.persp.matrixAutoUpdate = false
@@ -737,17 +761,6 @@ export class SpaceRenderer {
 
   // ---------------- модели ----------------
 
-  /** Нейтральное окружение, как у просмотрщиков glTF: RoomEnvironment через PMREM, тот же вызов, что в примерах three.js. */
-  private envMap() {
-    if (this.env) return this.env
-    const pmrem = new THREE.PMREMGenerator(this.three)
-    const room = new RoomEnvironment()
-    this.env = pmrem.fromScene(room, 0.04).texture
-    room.dispose()
-    pmrem.dispose()
-    return this.env
-  }
-
   private model(id: string, asset: string): ModelInst | null {
     const have = this.models.get(id)
     if (have?.asset === asset) return have
@@ -763,9 +776,6 @@ export class SpaceRenderer {
     root.add(scene)
     const meshes: THREE.Mesh[] = []
     const mats: ModelInst['mats'] = []
-    const env = this.envMap()
-    // Окружение повёрнуто: у кадра Y смотрит вниз, а Z — от камеры, у glTF наоборот
-    const rotation = new THREE.Euler(Math.PI, 0, 0)
     scene.traverse((o) => {
       const mesh = o as THREE.Mesh
       if (!mesh.isMesh) return
@@ -773,32 +783,52 @@ export class SpaceRenderer {
       meshes.push(mesh)
       const list = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((src) => {
         const m = modelMaterial(src, this.modelBias)
-        if ('envMap' in m) {
-          ;(m as THREE.MeshStandardMaterial).envMap = env
-          ;(m as THREE.MeshStandardMaterial).envMapRotation.copy(rotation)
-        }
         mats.push({ m, opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite })
         return m
       })
       mesh.material = Array.isArray(mesh.material) ? list : list[0]
     })
     this.scene.add(root)
-    const inst = { asset, root, meshes, mats }
+    const inst: ModelInst = { asset, root, scene, meshes, mats, mixer: null, action: null, env: null, floor: null }
     this.models.set(id, inst)
     return inst
   }
 
   private removeModel(id: string, inst: ModelInst) {
     this.scene.remove(inst.root)
+    inst.mixer?.stopAllAction()
+    if (inst.floor) {
+      this.scene.remove(inst.floor.plane)
+      inst.floor.dispose()
+    }
     for (const { m } of inst.mats) m.dispose()
     this.models.delete(id)
+  }
+
+  /** Поза анимации файла на заданной секунде. Время задаётся каждый раз заново: прыжок равен проигрыванию подряд. */
+  private animate(inst: ModelInst, anim: ModelPlace['anim']) {
+    const clip = anim ? modelData(inst.asset)?.animations.find((a) => a.name === anim.name) : undefined
+    if (inst.action && inst.action.getClip() !== clip) {
+      // Остановка возвращает кости и узлы в позу файла
+      inst.action.stop()
+      inst.action = null
+    }
+    if (!clip) return
+    if (!inst.action) {
+      inst.mixer ??= new THREE.AnimationMixer(inst.scene)
+      inst.action = inst.mixer.clipAction(clip).play()
+    }
+    inst.action.time = anim!.time
+    inst.mixer!.update(0)
   }
 
   /** Модель в кадре: матрица, тени, прозрачность слоя и сила окружения. Возвращает углы рамки в мире. */
   private placeModel(it: SpaceItem, rank: number): Vec3[] {
     const inst = this.model(it.clip.id, it.model!.asset)
     if (!inst) return []
-    inst.root.matrix.fromArray(it.model!.matrix)
+    const place = it.model!
+    this.animate(inst, place.anim)
+    inst.root.matrix.fromArray(place.matrix)
     inst.root.matrixWorldNeedsUpdate = true
     inst.root.updateMatrixWorld(true)
     inst.root.visible = it.opacity > 0.001
@@ -809,9 +839,21 @@ export class SpaceRenderer {
       mesh.renderOrder = rank
     }
     const fade = it.opacity < 0.999
+    const env = this.envs.get(place.env.kind)
+    const envChanged = inst.env !== place.env.kind
+    inst.env = place.env.kind
     for (const r of inst.mats) {
       const m = r.m as THREE.MeshStandardMaterial
-      if ('envMapIntensity' in m) m.envMapIntensity = it.model!.env
+      if ('envMap' in m) {
+        // Без окружения у материала другая программа
+        if (envChanged) {
+          m.envMap = env
+          m.needsUpdate = true
+        }
+        // Окружение повёрнуто: у кадра Y смотрит вниз, а Z — от камеры, у glTF наоборот. «Поворот окружения» — вокруг вертикали
+        m.envMapRotation.set(Math.PI, (place.env.turn * Math.PI) / 180, 0)
+        m.envMapIntensity = place.env.amount
+      }
       m.opacity = r.opacity * it.opacity
       // Полупрозрачная модель: без записи глубины видна целиком, как плоскость слоя
       const transparent = r.transparent || fade
@@ -819,7 +861,14 @@ export class SpaceRenderer {
       m.transparent = transparent
       m.depthWrite = fade ? false : r.depthWrite
     }
-    const data = modelData(it.model!.asset)!
+    const data = modelData(place.asset)!
+    if (place.floor && inst.root.visible) {
+      inst.floor ??= new ContactShadow()
+      if (!inst.floor.plane.parent) this.scene.add(inst.floor.plane)
+      inst.floor.plane.visible = true
+      inst.floor.plane.renderOrder = rank
+      inst.floor.update(this.three, inst.root, place.base, data.size, place.floor.density * it.opacity, place.floor.soft, place.floor.lift)
+    } else if (inst.floor) inst.floor.plane.visible = false
     const h = data.size.clone().multiplyScalar(0.5)
     const out: Vec3[] = []
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) out.push(applyMat4(it.model!.matrix, sx * h.x, sy * h.y, sz * h.z))
@@ -1203,6 +1252,7 @@ export class SpaceRenderer {
     for (const [id, inst] of this.models) {
       if (modelsUsed.has(id)) continue
       inst.root.visible = false
+      if (inst.floor) inst.floor.plane.visible = false
       if (!ctx.clips.some((c) => c.id === id && c.kind === 'model' && c.assetId === inst.asset) || !modelData(inst.asset)) this.removeModel(id, inst)
     }
     for (const [id, pl] of this.planes) {
@@ -1298,7 +1348,7 @@ export class SpaceRenderer {
     for (const [id, p] of this.planes) this.removePlane(id, p)
     for (const [id, l] of this.lights) this.removeLight(id, l)
     for (const [id, m] of this.models) this.removeModel(id, m)
-    this.env?.dispose()
+    this.envs.dispose()
     for (const list of this.targets.values()) for (const t of list) t.dispose()
     for (const rt of this.depthRTs.values()) rt.dispose()
     if (this.grid) {

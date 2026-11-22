@@ -26,11 +26,12 @@ import { maskSignature, maskSteps, type MaskStep } from '../lib/layerMasks'
 import { stageScale, type LayerFrame } from '../lib/layerOverlay'
 import { masks } from '../lib/masks'
 import { baseSize, canCut, modelSide, type ClipBox } from '../lib/project'
-import { modelCorners, modelData, modelMatrix } from '../lib/model3d'
+import { modelAnimations, modelCorners, modelData, modelMatrix } from '../lib/model3d'
+import { modelAnimTime } from '../lib/modelShow'
 import { facingMat4Of } from '../lib/line3d'
 import { effectDefs, fxPath } from '../lib/props'
 import { framePose, rayAt, rayPlane, toScreen, v3, viewPose, type CamPose } from '../lib/space'
-import { applyMat4, invMat4, parentMat4, transformAncestors, type Mat4 } from '../lib/transform'
+import { applyMat4, invMat4, mulMat4, parentMat4, transformAncestors, type Mat4 } from '../lib/transform'
 import { BLEND_MODES, type BlendMode, type Clip, type CutClip, type LineClip, type MatteFrom, type ModelClip, type ShapeClip, type TextClip, type Value, type Vec3, type VideoClip } from '../lib/types'
 import { matteState } from '../lib/matte'
 import { effectDef } from './effects'
@@ -44,7 +45,7 @@ import { FxRunner, overscanOf, type FxStep, type MaskSpace } from './FxRunner'
 import { BLEND_GLSL } from './blendGlsl'
 import { missingBitmap } from './missing'
 import { blurPlan } from './motionBlur'
-import { SpaceRenderer, type FrameView, type SpaceItem } from './Space'
+import { SpaceRenderer, type FrameView, type ModelPlace, type SpaceItem } from './Space'
 import { hasTextPath, rasterText, measureText, scaleBucket, textParams, textSig, glyphStrokes, nestedTextStroke } from './text'
 import { rasterLineFill, rasterShape } from './shape'
 import { ringPoint, ringSubject, textRing } from './textRing'
@@ -418,7 +419,7 @@ interface LayerDraw {
   /** Буквы на 3D-линии: сетка по буквам в координатах слоя */
   curve?: SpaceItem['curve']
   /** 3D-модель: плоскости нет, рисуется копия сцены файла */
-  model?: { asset: string; matrix: Mat4 }
+  model?: ModelPlace
 }
 
 /** Мипмапы, если слой показан мельче этого: иначе мелкие детали рябят */
@@ -868,7 +869,7 @@ export class FrameRenderer {
     if (asset?.kind !== 'model' || !modelData(asset.id)) return null
     const h = modelSide(sc.project) / 2
     const box = { x0: -h, y0: -h, x1: h, y1: h }
-    return { tex: this.white, ...box, opaque: true, box, key: `o${asset.id}`, model: { asset: asset.id, matrix: modelMatrix(n.m4, h * 2) } }
+    return { tex: this.white, ...box, opaque: true, box, key: `o${asset.id}`, model: modelPlace(c, asset.id, modelMatrix(n.m4, h * 2), sc.time, sc.project.fps || 30) }
   }
 
   private prepareImage(n: FrameNode, assetId: string, sc: Scene, kx: number, ky: number): LayerDraw | null {
@@ -1765,7 +1766,7 @@ export class FrameRenderer {
       if (!source || !base) return undefined
       return { tex: this.cutouts.get(source.clip.id)!.raw!.tex, opacity: source.tf.opacity, m4: source.m4, x0: -base.w / 2, y0: -base.h / 2, x1: base.w / 2, y1: base.h / 2 }
     }
-    const itemOf = (n: FrameNode, d: LayerDraw): SpaceItem => ({ model: d.model && { ...d.model, env: numAt(n.clip, 'envLight', sc.time, fps, 1) }, clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: d.m4 ?? n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: planOf(n, d), bend: bendOf(n), ribbon: n.slot?.ribbon ? { data: n.slot.ribbon, frame: ribbonFrame(n.tf, p), ink: [d.box.x0, d.box.x1] } : undefined, ring: d.ring, subject: subjectItem(n), depth: d.depth, curve: d.curve, shade: this.depthOf.get(n)?.field, dim: n.slot?.dim })
+    const itemOf = (n: FrameNode, d: LayerDraw): SpaceItem => ({ model: d.model, clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: d.m4 ?? n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: planOf(n, d), bend: bendOf(n), ribbon: n.slot?.ribbon ? { data: n.slot.ribbon, frame: ribbonFrame(n.tf, p), ink: [d.box.x0, d.box.x1] } : undefined, ring: d.ring, subject: subjectItem(n), depth: d.depth, curve: d.curve, shade: this.depthOf.get(n)?.field, dim: n.slot?.dim })
     /** Где в кадре то, что нарисуют слои, в пикселях кадра, со смазом. За камерой — без границ */
     const extentOf = (nodes: FrameNode[]) => {
       const e = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
@@ -2412,3 +2413,17 @@ function collectBoxes(tree: FrameNode[], draws: Map<FrameNode, LayerDraw | null>
 /** Чей блок «Глубина» действует на слой и края его карусели. */
 interface Owner { field: DepthField | null; top: number; places: Places | null; edge: EdgeValues | null }
 interface LeafDepth { field: DepthField | null; top: number; edge?: EdgeValues }
+
+/** Поворот на месте вокруг вертикали модели и подъём над полом — внутри рамки слоя: пол и наклон слоя остаются на месте. */
+function modelPlace(c: ModelClip, asset: string, base: Mat4, t: number, fps: number): ModelPlace {
+  const turn = (numAt(c, 'turn', t, fps) * Math.PI) / 180, lift = Math.max(0, numAt(c, 'floorLift', t, fps))
+  const co = Math.cos(turn), si = Math.sin(turn)
+  const matrix = mulMat4(base, [co, 0, -si, 0, 0, 1, 0, 0, si, 0, co, 0, 0, lift, 0, 1])
+  const clip = c.anim ? modelAnimations(asset).find((a) => a.name === c.anim) : undefined
+  return {
+    asset, matrix, base,
+    env: { kind: c.modelEnv, amount: numAt(c, 'envLight', t, fps, 1), turn: numAt(c, 'envTurn', t, fps) },
+    anim: clip ? { name: clip.name, time: modelAnimTime(c, t, fps, clip.duration) } : null,
+    floor: c.floor ? { density: numAt(c, 'floorDensity', t, fps, 0.75), soft: numAt(c, 'floorSoft', t, fps, 0.4), lift } : null,
+  }
+}

@@ -81,6 +81,7 @@ import { PaintFields } from './props/PaintFields'
 import { AlignPanel } from './props/AlignPanel'
 import { SelectionLayoutPanel } from './props/SelectionLayoutPanel'
 import { CarouselPanel } from './props/CarouselPanel'
+import { ModelFields } from './props/ModelFields'
 import { FocusFields } from './props/FocusFields'
 import { DepthFields } from './props/DepthFields'
 import { depthUsed } from '../lib/depth'
@@ -197,7 +198,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
       )}
       {clip.kind === 'model' && (
         <Section title="Модель" icon={<Box size={14} />}>
-          <PropList clip={clip} section="Модель" />
+          <ModelFields clip={clip} />
         </Section>
       )}
       {canCut(clip) && <CutoutCard clip={clip} />}

@@ -884,4 +884,6 @@
 - `THREE.ColorManagement.enabled = false` (FrameRenderer): загрузчики MTL, FBX, STL оставляют цвета в sRGB, хотя glTF ждёт линейные. Переводить самим (`convertSRGBToLinear`), иначе модель из OBJ светлее и бледнее той же в `.glb`.
 - Копия модели со скелетом — только `SkeletonUtils.clone`: обычный `clone` оставляет кости у оригинала, и модель рисуется в месте и позе оригинала.
 - Загрузчики, которые берутся лениво, перечислены в `optimizeDeps.include` (vite.config): иначе Vite находит их при первом импорте, перезагружает страницу посреди импорта и отвечает 504 «Outdated Optimize Dep».
+- Камера three.js r187 в `updateMatrixWorld` выбрасывает масштаб из вида: камеру в единицах модели (ортокамера контактной тени, `render/contactShadow.ts`) ставить с `matrixWorldAutoUpdate = false` и своими `matrixWorld`/`matrixWorldInverse`, как камеру кадра в Space.
+- Поворот слоя Rz·Ry·Rx: вращение по Y при наклоне X качает модель. Вращение «на месте» — свойство модели `turn` внутри рамки слоя (`modelPlace` в FrameRenderer), пол стоит в рамке без него.
 

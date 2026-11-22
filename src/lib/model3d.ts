@@ -25,6 +25,8 @@ export interface ModelData {
   /** Рамка после fit: доли единицы */
   size: THREE.Vector3
   meshes: number
+  /** Анимации файла: у каждого слоя свой проигрыватель на своей копии сцены */
+  animations: THREE.AnimationClip[]
 }
 
 const loaded = new Map<string, ModelData>()
@@ -74,12 +76,17 @@ export async function loadModel(asset: ModelAsset): Promise<ModelData> {
   const k = 1 / Math.max(size.x, size.y, size.z, 1e-9)
   const center = box.getCenter(new THREE.Vector3())
   const fit = new THREE.Matrix4().makeScale(k, k, k).multiply(new THREE.Matrix4().makeTranslation(-center.x, -center.y, -center.z))
-  const data = { scene, fit, size: size.multiplyScalar(k), meshes }
+  const data = { scene, fit, size: size.multiplyScalar(k), meshes, animations: gltf.animations.filter((a) => a.duration > 0) }
+  // Слой хранит анимацию по имени: безымянным — номер
+  data.animations.forEach((a, i) => { a.name ||= `Анимация ${i + 1}` })
   loaded.set(asset.id, data)
   return data
 }
 
 export const modelData = (id: string) => loaded.get(id) ?? null
+
+/** Имена и длины анимаций файла: для списка «Анимация» и времени проигрывания. */
+export const modelAnimations = (id: string) => (loaded.get(id)?.animations ?? []).map((a) => ({ name: a.name, duration: a.duration }))
 
 /** Файл ушёл из проекта: геометрии, материалы и текстуры освобождаются. Копии в сцене кадра делят их с оригиналом. */
 export function dropModel(id: string) {

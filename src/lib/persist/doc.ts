@@ -13,7 +13,7 @@ import { canCut, clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId } fr
 import { isPathValue } from '../bezier'
 import { allMasks, defsOfKind, defValue, effectDefs, maskDefs, paintDefs, type PropDef } from '../props'
 import { isPainted, revivePaint } from '../paint'
-import { BLEND_MODES, DEFAULT_MATTE, type Asset, type AssetMeta, type BokehShape, type Carousel, type CarouselEdge, type Clip, type Ease, type Effect, type LayerMask, type LineClip, type Project, type Prop, type Subject, type Value } from '../types'
+import { BLEND_MODES, DEFAULT_MATTE, type Asset, type AssetMeta, type BokehShape, type Carousel, type CarouselEdge, type Clip, type Ease, type Effect, type LayerMask, type LineClip, type ModelClip, type Project, type Prop, type Subject, type Value } from '../types'
 const EDGE_KINDS: CarouselEdge[] = ['fade', 'spin', 'assemble', 'depth']
 import { lineName } from '../vectorShape'
 import { effectDef } from '../../render/effects'
@@ -314,6 +314,12 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     clip.fillPaint = revivePaint(raw.fillPaint, clip.fillPaint)
     clip.strokePaint = revivePaint(raw.strokePaint, { ...clip.strokePaint, on: hasStroke })
     clip.strokeDir = clip.strokeDir === 'x' || clip.strokeDir === 'sequence' ? clip.strokeDir : 'path'
+  }
+  if (clip.kind === 'model') {
+    clip.anim = typeof raw.anim === 'string' ? raw.anim : null
+    clip.animLoop = raw.animLoop === 'once' || raw.animLoop === 'pingpong' ? raw.animLoop : 'repeat'
+    clip.modelEnv = ['soft', 'contrast', 'dark', 'none'].includes(raw.modelEnv as string) ? raw.modelEnv as ModelClip['modelEnv'] : 'studio'
+    clip.floor = raw.floor === true
   }
   if (clip.kind === 'focus') {
     clip.aims = Array.isArray(raw.aims) ? raw.aims.filter((v): v is string => typeof v === 'string') : []
