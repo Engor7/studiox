@@ -1,6 +1,7 @@
 /// «Трекинг» в инспекторе видео, Null «Трек» и «Камера»: отследить точку, считать вперёд, назад или весь слой, ход
-/// расчёта со «Стоп», масштаб и поворот по двум рамкам, сглаживание и «Прикрепить слой» — из списка или пипеткой
-/// по холсту. Ниже — «Камера за объектом»: видео едет так, что трек держится в точке кадра.
+/// расчёта со «Стоп», сглаживание и «Прикрепить слой» — из списка или пипеткой по холсту. Ниже — «Камера за объектом»:
+/// видео едет так, что трек держится в точке кадра. Масштаб и поворот по двум рамкам сняты с панели (путали):
+/// переключатель виден только у трека, где вторая рамка уже есть, — чтобы её можно было убрать.
 import { ChevronLeft, ChevronRight, ChevronsLeftRight, Crosshair, Pipette, Square, Trash2, Video } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { activeTrack, addTrack, attachCandidates, attachToTrack, attachedTo, runTrack, setTrackOptions, setTrackScaleRotate, stopTrack, tracksOf, useTracking } from '../../lib/tracking'
@@ -10,7 +11,7 @@ import { removeClip } from '../../lib/edit'
 import { checkpoint } from '../../lib/history'
 import { effectiveLocked } from '../../lib/tree'
 import type { Clip, NullClip, NullTrack, VideoClip } from '../../lib/types'
-import { Button, FieldRow, ProgressBar, Segmented, Select, Slider, Toggle, cx } from '../ui/controls'
+import { Button, FieldRow, ProgressBar, Select, Slider, Toggle, cx } from '../ui/controls'
 
 export function TrackFields({ clip }: { clip: Clip }) {
   const clips = useEditor((s) => s.clips)
@@ -61,14 +62,9 @@ function PointCard({ nul, locked }: { nul: NullClip & { tracker: NullTrack }; lo
   const busy = !!run
   const two = nul.tracker.boxes.length > 1
   return <>
-    <div data-track-similarity="">
-      <Toggle row checked={two} disabled={locked || busy} onChange={(on) => setTrackScaleRotate(nul.id, on)} label="Масштаб и поворот" hint="Вторая рамка: по двум точкам — ещё масштаб и поворот" />
-    </div>
-    {two && <FieldRow label="Опора">
-      <div data-track-pivot="">
-        <Segmented size="sm" value={nul.tracker.pivot} onChange={(pivot) => setTrackOptions(nul.id, { pivot })} options={[{ value: 'mid', label: 'Середина' }, { value: 'first', label: 'Рамка 1' }]} />
-      </div>
-    </FieldRow>}
+    {two && <div data-track-similarity="">
+      <Toggle row checked disabled={locked || busy} onChange={() => setTrackScaleRotate(nul.id, false)} label="Масштаб и поворот" hint="Выключи — останется одна рамка, только позиция" />
+    </div>}
     <div className="flex gap-1.5">
       <Button data-track-run="back" disabled={locked || busy} className="flex-1 !px-1 !py-1.5 !text-[11.5px]" title="Считать от этого кадра к началу слоя" onClick={() => runTrack(nul.id, 'back')}><ChevronLeft size={13} /> Назад</Button>
       <Button data-track-run="all" variant="primary" disabled={locked || busy} className="flex-[1.3] !px-1 !py-1.5 !text-[11.5px]" title="От этого кадра вперёд до конца и назад до начала" onClick={() => runTrack(nul.id, 'all')}><ChevronsLeftRight size={13} /> Весь слой</Button>

@@ -239,7 +239,8 @@ function ClipInspector({ clip }: { clip: Clip }) {
         </Section>
       )}
       {clip.kind === 'mask' && masks}
-      {isObject(clip) && (
+      {/* У «Трека» позицию ведёт расчёт, а опорная точка только сдвигала прикреплённые слои с детали: раздела нет */}
+      {isObject(clip) && !isTrack(clip) && (
         <Section title="Трансформ" icon={<SlidersHorizontal size={14} />}>
           <TransformFields clip={clip} />
         </Section>
