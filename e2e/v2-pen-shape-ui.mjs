@@ -3,9 +3,10 @@ import { smoke, ok, section } from './smoke.mjs'
 
 await smoke(async h => {
   const { page } = h
+  let id
   const shape = () => page.locator('[data-path-shape-fields]')
   const contour = () => page.locator('aside [data-disclosure="Контур"] > button')
-  const name = () => page.locator('aside [data-clip-name]')
+  const name = () => page.locator(`[data-layer-name="${id}"]`)
   const close = () => page.getByRole('switch', { name: 'Замкнуть', exact: true }).click()
   const seek = async frame => {
     const input = page.locator('input[title^="Перейти к моменту"]')
@@ -18,10 +19,10 @@ await smoke(async h => {
   await page.locator('[data-line-menu-button]').click(); await page.locator('[data-line-tool="pen"]').click()
   for (const [a, b] of [[[0.22,0.42],[0.22,0.32]],[[0.5,0.27],[0.6,0.27]],[[0.78,0.42],[0.78,0.52]],[[0.5,0.73],[0.4,0.73]]]) await h.drag(a,b)
   await page.locator('[data-line-overlay="pen"] [data-path-point="0"]').click()
-  let id = await h.ev(() => window.__editor.getState().selection[0])
-  ok((await h.clip(id)).name === 'Своя фигура' && await name().inputValue() === 'Своя фигура', 'замыкание сразу даёт слою имя «Своя фигура»')
+  id = await h.ev(() => window.__editor.getState().selection[0])
+  ok((await h.clip(id)).name === 'Своя фигура' && await name().innerText() === 'Своя фигура', 'замыкание сразу даёт слою имя «Своя фигура»')
   ok(await page.locator('aside [data-section="Фигура"]').count() === 1 && await page.locator('aside [data-section="Линия"]').count() === 0, 'основной раздел называется «Фигура»')
-  ok(await page.locator('aside [data-layer-kind="shape"] .lucide-square').count() === 1, 'в шапке значок фигуры')
+  ok(await page.locator('aside [data-clip-name], aside [data-layer-kind], aside button[title="Дублировать"], aside button[title="Удалить клип (Del)"], aside button[title*="на один слой"], aside button[title*="план (⌘"]').count() === 0, 'правая панель без шапки с именем и командами слоя')
   ok(await page.locator('[data-track-kind="shape"] .lucide-square').count() === 1 && await page.locator('[data-track-kind="line"]').count() === 0, 'строка таймлайна тоже имеет значок фигуры')
   ok(await page.locator('[data-line-styles], [data-line-head], [data-line-cap]').count() === 0, 'стили линии, концы и наконечники скрыты')
   ok(await shape().locator('[data-paint-row="fill"]').count() === 1 && await shape().locator('[data-paint-row="stroke"] [data-prop-label]').innerText() === 'Обводка' && await shape().locator('[data-paint-width]').count() === 1, 'заливка и обводка устроены как у обычной фигуры')
@@ -31,7 +32,7 @@ await smoke(async h => {
 
   section('Заливка и обводка независимы; фигура сохраняет свой вид слоя')
   await page.locator('[data-paint-on="fill"]').click()
-  ok(!(await h.clip(id)).fillOn && await shape().count() === 1 && await name().inputValue() === 'Своя фигура', 'выключенная заливка оставляет фигуру с обводкой')
+  ok(!(await h.clip(id)).fillOn && await shape().count() === 1 && await name().innerText() === 'Своя фигура', 'выключенная заливка оставляет фигуру с обводкой')
   await h.shot('v2-pen-shape-no-fill')
   await page.locator('[data-paint-on="fill"]').click()
   await page.locator('[data-paint-on="stroke"]').click()
@@ -56,16 +57,18 @@ await smoke(async h => {
   section('Размыкание возвращает линию; имя пользователя сохраняется')
   const props = JSON.stringify((await h.clip(id)).props)
   await close()
-  ok(await name().inputValue() === 'Линия' && await page.locator('[data-line-fields] [data-line-styles]').count() === 1 && await page.locator('[data-line-head="end"]').count() === 1, 'разомкнутый контур снова показан как линия')
+  ok(await name().innerText() === 'Линия' && await page.locator('[data-line-fields] [data-line-styles]').count() === 1 && await page.locator('[data-line-head="end"]').count() === 1, 'разомкнутый контур снова показан как линия')
   ok(JSON.stringify((await h.clip(id)).props) === props, 'размыкание сохраняет все значения и ключи')
   await h.shot('v2-pen-shape-open')
   await page.keyboard.press('Meta+KeyZ'); await h.wait(120)
-  ok((await h.clip(id)).path.closed && await shape().count() === 1 && await name().inputValue() === 'Своя фигура', 'отмена размыкания возвращает фигуру целиком')
-  await name().fill('Плашка'); await name().press('Enter')
+  ok((await h.clip(id)).path.closed && await shape().count() === 1 && await name().innerText() === 'Своя фигура', 'отмена размыкания возвращает фигуру целиком')
+  await name().dblclick()
+  const rename = page.locator(`[data-tl-row="t:${(await h.clip(id)).track}"] input`).first()
+  await rename.fill('Плашка'); await rename.press('Enter')
   await close(); await close()
   ok((await h.clip(id)).name === 'Плашка', 'своё имя не заменяется при открытии и замыкании')
   await h.reloadKeeps(30)
-  ok(await shape().count() === 1 && await name().inputValue() === 'Плашка', 'после перезагрузки сохраняются имя и панель фигуры')
+  ok(await shape().count() === 1 && await name().innerText() === 'Плашка', 'после перезагрузки сохраняются имя и панель фигуры')
 
   section('От руки, готовый замкнутый контур и старый проект')
   await h.reset([1000,700]);await page.locator('[data-line-menu-button]').click();await page.locator('[data-line-tool="free"]').click()

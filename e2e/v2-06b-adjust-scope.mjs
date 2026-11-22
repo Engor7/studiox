@@ -124,9 +124,9 @@ const black = (rgb) => {
 }
 const base = [0.8, 0.4, 0.2], first = black(base.map((x) => x / 2)).map((x) => x * 255)
 ok(match(await pixels([[200, 150]]), [first]), 'два корректирующих снизу вверх: затемнение, потом чёрная точка по формуле')
-// Перестановка строк тем же действием, что кнопки инспектора
+// Перестановка строк горячей клавишей таймлайна
 await select(color)
-await page.getByTitle('Ниже на один слой (⌘[)', { exact: true }).click()
+await page.keyboard.press('Meta+BracketLeft')
 const reverse = black(base).map((x) => x * 0.5 * 255)
 ok(match(await pixels([[200, 150]]), [reverse]) && Math.round(first[0]) !== Math.round(reverse[0]), 'перестановка корректирующих меняет порядок по формуле')
 

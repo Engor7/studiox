@@ -159,9 +159,9 @@ await smoke(async h => {
     const cut = await cutToLayer()
     const ring = await h.text('STUDIO X • STUDIO X • ', { fontSize: 84, position: [540, 600, 0], tpRadius: 300, tpSpin: 0 }, { fontWeight: 700, textPath: 'ring', pathFit: true, ringBack: 'show' })
     await h.select(ring); await h.snap('order-above'); await h.png('v3-b3-order-above', 0)
-    await page.getByTitle('Ниже на один слой (⌘[)', { exact: true }).click()
+    await page.keyboard.press('Meta+BracketLeft')
     const order = await h.ev(() => window.__editor.getState().clips.map(c => c.kind === 'text' ? 'text' : c.cutout?.applied ? 'cut' : 'photo').join(' '))
-    ok(order === 'photo text cut', `кольцо опущено под вырез кнопкой: ${order}`)
+    ok(order === 'photo text cut', `кольцо опущено под вырез клавишами ⌘[: ${order}`)
     await h.snap('order-below'); await h.png('v3-b3-order-below', 0)
     await h.same('order-above', 'order-below', 'кольцо над вырезом и под ним даёт один кадр до байта')
     /** Кадр сцены и слои по отдельности при глубине выреза z: буквы кольца целиком (без фото и выреза) и силуэт выреза */

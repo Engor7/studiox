@@ -1,21 +1,15 @@
 import { axisOf } from '../lib/propAxes'
 import { baseAt } from '../lib/anim'
 import { isDynamic } from '../lib/behaviors'
-import { Fragment, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import {
   AlignCenter,
   AlignLeft,
   AlignRight,
-  ArrowDown,
-  ArrowUp,
   Blend,
   Captions,
   ChevronDown,
-  ChevronsDown,
-  ChevronsUp,
-  Copy,
   Crosshair,
-  Film,
   Image as ImageIcon,
   Italic,
   Maximize,
@@ -30,10 +24,8 @@ import {
   Volume2,
   VolumeX,
   Clock,
-  Contrast,
   ArrowRightToLine,
   SquareSplitHorizontal,
-  AudioLines,
   FolderMinus,
   FolderOpen,
   Link2,
@@ -66,13 +58,13 @@ import { writeProp } from '../lib/keys'
 import { patchSelectedClips, writeSelectedProp } from '../lib/selectionActions'
 import { selectedClips } from '../lib/selection'
 import { AnimationFields } from './props/AnimationFields'
-import { neighbors, trackCount, trackIndexOf } from '../lib/tracks'
+import { neighbors } from '../lib/tracks'
 import { frameStart, toFrames } from '../lib/timecode'
-import { deleteClip, moveClipTime, settleClip, splitAt } from '../lib/cuts'
+import { moveClipTime, settleClip, splitAt } from '../lib/cuts'
 import { commitClip, syncClipSubjects } from '../lib/engine'
 import { cutCoverage } from '../lib/cutStatus'
 import { TimecodeInput } from './ui/TimecodeInput'
-import { canFreezeFrame, deleteCutout, duplicateClip, openCutout, restoreBackground, toggleTool3d } from '../lib/edit'
+import { canFreezeFrame, deleteCutout, openCutout, restoreBackground, toggleTool3d } from '../lib/edit'
 import { ContextMenu, freezeMenu, parentMenu } from './timeline/menus'
 import { ungroupSelection } from '../lib/groups'
 import { makeCarousel } from '../lib/carousel/actions'
@@ -177,16 +169,6 @@ function ClipInspector({ clip }: { clip: Clip }) {
   const selected = useEditor((s) => s.selection.length)
   // Материал важен, только когда в сцене есть свет
   const lit = useEditor((s) => s.clips.some((c) => c.kind === 'light'))
-  const moveClip = useEditor((s) => s.moveClip)
-  const moveClipTo = useEditor((s) => s.moveClipTo)
-  // Порядок — по дорожкам; клип, который делит дорожку с другими, можно вынести выше / ниже всегда
-  const index = useEditor((s) => trackIndexOf(s.clips, clip.id))
-  const count = useEditor((s) => trackCount(s.clips, clip.track))
-  const shared = useEditor((s) => s.clips.some((c) => c.track === clip.track && c.id !== clip.id))
-  const top = index >= count - 1 && !shared
-  const bottom = index <= 0 && !shared
-  const icon =
-    clip.kind === 'video' ? <Film size={14} /> : clip.kind === 'image' ? <ImageIcon size={14} /> : clip.kind === 'audio' ? <AudioLines size={14} /> : clip.kind === 'shape' || isPathShape(clip) ? <Square size={14} /> : clip.kind === 'line' ? <Spline size={14} /> : clip.kind === 'group' ? clip.carousel ? <GalleryHorizontalEnd size={14} /> : <FolderOpen size={14} /> : clip.kind === 'light' ? <Lightbulb size={14} /> : clip.kind === 'adjust' ? <Contrast size={14} /> : clip.kind === 'null' ? <Crosshair size={14} /> : clip.kind === 'mask' ? <MaskGlyph /> : clip.kind === 'focus' ? <Focus size={14} /> : clip.kind === 'model' ? <Box size={14} /> : <Type size={14} />
   // Маски у слоя «Маска» — его содержимое, поэтому первым разделом; у остальных — после трансформа
   const masks = (
     <Section title="Маски" icon={<MaskGlyph />} right={<MaskTools clip={clip} />}>
@@ -197,37 +179,6 @@ function ClipInspector({ clip }: { clip: Clip }) {
   )
   return (
     <>
-      <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-        <span data-layer-kind={isPathShape(clip) ? 'shape' : clip.kind} className="text-accent">{icon}</span>
-        <input
-          data-clip-name=""
-          value={clip.name}
-          onChange={(e) => update(clip.id, { name: e.target.value })}
-          title={clip.name}
-          className="min-w-0 flex-1 truncate rounded-md bg-transparent px-1 py-0.5 text-[13px] font-semibold outline-none hover:bg-raised focus:bg-raised"
-        />
-        <div className="flex shrink-0 items-center">
-        <IconBtn title="На передний план (⌘⇧])" disabled={top} onClick={() => moveClipTo(clip.id, Infinity)}>
-          <ChevronsUp size={14} />
-        </IconBtn>
-        <IconBtn title="Выше на один слой (⌘])" disabled={top} onClick={() => moveClip(clip.id, 1)}>
-          <ArrowUp size={14} />
-        </IconBtn>
-        <IconBtn title="Ниже на один слой (⌘[)" disabled={bottom} onClick={() => moveClip(clip.id, -1)}>
-          <ArrowDown size={14} />
-        </IconBtn>
-        <IconBtn title="На задний план (⌘⇧[)" disabled={bottom} onClick={() => moveClipTo(clip.id, 0)}>
-          <ChevronsDown size={14} />
-        </IconBtn>
-        <IconBtn title="Дублировать" onClick={() => duplicateClip(clip.id)}>
-          <Copy size={14} />
-        </IconBtn>
-        <IconBtn title="Удалить клип (Del)" onClick={() => deleteClip(clip.id, false)} danger>
-          <Trash2 size={14} />
-        </IconBtn>
-        </div>
-      </div>
-
       {selected > 1 && <p data-multi-selection className="border-b border-line px-4 py-2 text-[11.5px] text-muted">Выделено объектов: {selected}. Изменения свойств — для всех выделенных.</p>}
       <AlignPanel />
       <SelectionLayoutPanel />
@@ -875,19 +826,5 @@ function TimingFields({ l }: { l: Clip }) {
         Время — м:сс:кк (кк — кадр). В поле можно ввести 3.5 (секунды), 12к (кадры), +5к (сдвиг), ↑/↓ — по кадру.
       </p>
     </>
-  )
-}
-
-function IconBtn({ children, onClick, title, disabled, danger }: { children: ReactNode; onClick: () => void; title: string; disabled?: boolean; danger?: boolean }) {
-  return (
-    <button
-      type="button"
-      title={title}
-      disabled={disabled}
-      onClick={onClick}
-      className={cx('flex h-7 w-7 items-center justify-center rounded-md text-muted transition hover:bg-raised disabled:opacity-30', danger ? 'hover:text-accent' : 'hover:text-fg')}
-    >
-      {children}
-    </button>
   )
 }
