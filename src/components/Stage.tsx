@@ -229,7 +229,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         view: s.space,
         viewSize: sizeRef.current.view,
         grid: s.showGuides,
-        peaking: s.focusUi.peak && !s.playing,
+        peaking: (s.focusUi.peak || s.focusUi.show) && !s.playing,
         blurMax: s.playing ? blurMax : undefined,
       })
       const coverageFrame = previewMask ? layerFrame(previewMask.clip, b, s.project, !!previewMask.effectId) : null
@@ -267,7 +267,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         s.project !== prev.project ||
         s.space !== prev.space ||
         s.showGuides !== prev.showGuides ||
-        s.focusUi.peak !== prev.focusUi.peak ||
+        s.focusUi !== prev.focusUi ||
         // Тот же кадр проекта рисовать незачем
         frameOf(s.time, s.project.fps) !== frameOf(prev.time, prev.project.fps) ||
         s.maskSel !== prev.maskSel ||

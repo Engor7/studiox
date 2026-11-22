@@ -15,7 +15,7 @@ import type { Clip, Color, Effect, LayerMask, LightClip, MaskKind, Project, Prop
 
 /** path — контур маски: не число, полей ввода и графика у него нет, ключи на таймлайне есть */
 export type PropType = 'number' | 'angle' | 'percent' | 'vec3' | 'color' | 'toggle' | 'select' | 'path'
-export type SectionName = 'Текст' | 'Фигура' | 'Линия' | 'Свет' | 'Наложение' | 'Трансформ' | 'Маски' | 'Эффекты' | 'Звук' | 'Раскладка' | 'Карусель' | 'Глубина'
+export type SectionName = 'Текст' | 'Фигура' | 'Линия' | 'Свет' | 'Наложение' | 'Трансформ' | 'Маски' | 'Эффекты' | 'Звук' | 'Раскладка' | 'Карусель' | 'Глубина' | 'Фокус'
 
 export interface PropDef {
   path: string
@@ -204,6 +204,17 @@ const LIGHT: PropDef[] = [
   { path: 'shadowDensity', label: 'Плотность тени', section: 'Свет', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.7 },
 ]
 
+/** Фокус камеры. «На что» — номер объекта в `aims` (0 — расстояние): значения ключей дискретны, переезд считает `lib/cameraFocus`. */
+const FOCUS: PropDef[] = [
+  { path: 'focus.target', label: 'На что', section: 'Фокус', type: 'select', keyed: true, options: [], def: 0 },
+  { path: 'focus.distance', label: 'Расстояние', section: 'Фокус', type: 'number', step: 1, digits: 0, def: 0 },
+  { path: 'focus.blur', label: 'Размытие', section: 'Фокус', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.45 },
+  { path: 'focus.zone', label: 'Зона резкости', section: 'Фокус', type: 'percent', min: 0, max: 1, step: 0.002, digits: 1, def: 0.08 },
+  { path: 'focus.bokeh', label: 'Блики', section: 'Фокус', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.35 },
+  { path: 'focus.near', label: 'Ближе сильнее', section: 'Фокус', type: 'percent', min: -1, max: 1, step: 0.005, digits: 0, def: 0 },
+  { path: 'focus.chroma', label: 'Цветная кайма', section: 'Фокус', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0 },
+]
+
 const DEFS: Record<Clip['kind'], PropDef[]> = {
   video: [...TRANSFORM, ...CROP, ...BEND, ...DEPTH_DEFS, VOLUME, PAN],
   image: [...TRANSFORM, ...CROP, ...BEND, ...DEPTH_DEFS],
@@ -216,9 +227,10 @@ const DEFS: Record<Clip['kind'], PropDef[]> = {
   adjust: ADJUST,
   null: TRANSFORM.filter((d) => d.path !== 'opacity'),
   mask: TRANSFORM,
+  focus: FOCUS,
 }
 
-export const SECTIONS_OPEN: Record<SectionName, boolean> = { Текст: false, Фигура: true, Линия: true, Свет: true, Наложение: true, Трансформ: true, Маски: true, Эффекты: true, Звук: true, Раскладка: true, Карусель: true, Глубина: true }
+export const SECTIONS_OPEN: Record<SectionName, boolean> = { Текст: false, Фигура: true, Линия: true, Свет: true, Наложение: true, Трансформ: true, Маски: true, Эффекты: true, Звук: true, Раскладка: true, Карусель: true, Глубина: true, Фокус: true }
 
 export const defsOfKind = (kind: Clip['kind']) => DEFS[kind]
 
@@ -411,10 +423,10 @@ export function defVisible(d: PropDef, c: Clip) {
 export const vecAxes = (d: PropDef): number[] => (d.dims === 2 ? [0, 1] : [0, 1, 2])
 
 /** Слой с картинкой или группа: то, что двигают и вращают. Свет устроен иначе, у звука и корректирующего трансформа нет. */
-export const isObject = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light' && c.kind !== 'adjust'
+export const isObject = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light' && c.kind !== 'adjust' && c.kind !== 'focus'
 
 /** Слой влияет на картинку кадра: у него есть режим наложения и эффекты. */
-export const hasImage = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light' && c.kind !== 'null'
+export const hasImage = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light' && c.kind !== 'null' && c.kind !== 'focus'
 
 /** Свойства, которые есть у этого слоя (в порядке показа). */
 const baseClipDefs = (c: Clip) => [...DEFS[c.kind].filter((d) => defVisible(d, c)), ...carouselDefs(c), ...layoutDefs(c), ...(isPainted(c) ? paintDefs(c) : []), ...allMasks(c).flatMap(maskDefs), ...c.effects.flatMap((e) => effectDefs(e.type, e.id).filter((d) => !linkedFxShape(c, d.path)))]

@@ -1,19 +1,16 @@
-/// K8: фокус камеры — общая резкость для всего 3D: пипетка, прицел, переводы фокуса, готовые виды.
+/// K8: фокус камеры — слой «Фокус камеры» поверх всего: пипетка, прицел у выделенного слоя, «На что» и переводы ключами,
+/// готовые виды, формы боке.
 import { smoke, ok, section } from './smoke.mjs'
 
 await smoke(async h => {
   const page = h.page
   await page.waitForFunction(() => !!window.__cameraFocus && !!window.__carousel)
 
-  const menu = async () => { if (!await page.locator('[data-canvas-menu]').count()) await page.locator('[data-canvas-btn]').click(); await h.wait(150) }
-  const closeMenu = async () => { if (await page.locator('[data-canvas-menu]').count()) await page.locator('[data-canvas-btn]').click(); await h.wait(150) }
-  const openFocus = async () => {
-    await menu()
-    const head = page.locator('[data-camera-focus-head]')
-    if (await head.getAttribute('aria-expanded') !== 'true') await head.click()
-    await h.wait(120)
-  }
-  const focus = () => h.ev(() => JSON.parse(JSON.stringify(window.__editor.getState().project.focus)))
+  const layer = () => h.ev(() => JSON.parse(JSON.stringify(window.__editor.getState().clips.find(c => c.kind === 'focus') ?? null)))
+  const target = frame => h.ev(n => { const s = window.__editor.getState(), c = s.clips.find(c => c.kind === 'focus'); return window.__cameraFocus.focusAt(s.project, s.clips, c, n / s.project.fps).target }, frame)
+  const z = frame => h.ev(n => { const s = window.__editor.getState(), c = s.clips.find(c => c.kind === 'focus'); return window.__cameraFocus.focusAt(s.project, s.clips, c, n / s.project.fps).z }, frame)
+  const seek = async frame => { await h.ev(n => window.__playback.seek(n / window.__editor.getState().project.fps), frame); await h.wait(150) }
+  const addFocus = async () => { await page.locator('[data-add-focus]').click(); await h.wait(250); return (await layer()).id }
   /** Резкость: средний модуль лапласиана яркости в прямоугольнике (доли кадра). */
   const sharp = (name, [x0, y0, x1, y1]) => h.ev(({ name, x0, y0, x1, y1 }) => {
     const { data, W, H } = window.__snaps[name]
@@ -24,6 +21,7 @@ await smoke(async h => {
     }
     return sum / Math.max(1, n)
   }, { name, x0, y0, x1, y1 })
+  const ratio = async (a, b, box) => (await sharp(b, box)) / Math.max(1e-6, await sharp(a, box))
   /** Рамка на экране в долях кадра: слой — по его рамке, карусель — по главной карточке; inner — доля от середины. */
   const region = (id, frame = 0, inner = 0.6) => h.ev(async ({ id, frame, inner }) => {
     const s = window.__editor.getState(), P = s.project, t = frame / P.fps, C = window.__carousel, T = window.__transform, SP = window.__space
@@ -43,9 +41,15 @@ await smoke(async h => {
     const w = (Math.max(...xs) - Math.min(...xs)) * inner / 2, hh = (Math.max(...ys) - Math.min(...ys)) * inner / 2
     return [Math.max(0, cx - w), Math.max(0, cy - hh), Math.min(1, cx + w), Math.min(1, cy + hh)]
   }, { id, frame, inner })
-  const ratio = async (a, b, box) => (await sharp(b, box)) / Math.max(1e-6, await sharp(a, box))
-  const z = frame => h.ev(n => { const s = window.__editor.getState(); return window.__cameraFocus.focusAt(s.project, s.clips, n / s.project.fps).z }, frame)
-  const seek = async frame => { await h.ev(n => window.__playback.seek(n / window.__editor.getState().project.fps), frame); await h.wait(150) }
+  const regionDiff = (a, b, [x0, y0, x1, y1]) => h.ev(({ a, b, x0, y0, x1, y1 }) => {
+    const A = window.__snaps[a], B = window.__snaps[b]
+    let diff = 0
+    for (let y = Math.round(y0 * A.H); y < Math.round(y1 * A.H); y++) for (let x = Math.round(x0 * A.W); x < Math.round(x1 * A.W); x++) {
+      const i = ((A.H - 1 - y) * A.W + x) * 4
+      for (let c = 0; c < 4; c++) diff = Math.max(diff, Math.abs(A.data[i + c] - B.data[i + c]))
+    }
+    return diff
+  }, { a, b, x0, y0, x1, y1 })
 
   /** Сцена монтажёра: кольцо из 8 фото, заголовок с «3D» и наклоном X 20°, фото под наклоном, плоский титр. */
   const scene = async () => {
@@ -69,70 +73,38 @@ await smoke(async h => {
     await h.set(title, 'rotation', [20, 0, 0])
     const sub = await h.text('титры остаются резкими', { fontSize: 50 }, { duration: 6 })
     await h.set(sub, 'position', [P.width / 2, P.height * 0.93, 0])
-      await h.select([]); await h.wait(300)
+    await h.select([]); await h.wait(300)
     return { ring, tilted, title, sub }
   }
 
-  section('Кино: «Кадр» → «Фокус камеры» → вкл., пипеткой на главную карточку')
+  section('Кино: кнопка «Фокус камеры» → слой поверх всего, пипеткой на главную карточку')
   const s = await scene()
   await h.snap('off')
-  await openFocus()
-  await page.locator('[data-focus-switch]').click(); await h.wait(150)
-  ok((await focus()).on, 'главный переключатель включает фокус камеры')
+  const fid = await addFocus()
+  const info = await h.ev(id => { const S = window.__editor.getState(), c = S.clips.find(c => c.id === id); return { parent: c.parent, end: c.start + c.duration, selected: S.selection.join() === id } }, fid)
+  ok(info.parent === null && info.end >= 5.99 && info.selected, `слой «Фокус камеры» на весь ролик (${info.end.toFixed(2)} с), выделен`)
+  await h.ev(({ fid, t }) => window.__cameraFocus.setFocusTarget(fid, t), { fid, t: s.title }); await h.wait(100)
   await page.locator('[data-focus-pick]').click(); await h.wait(100)
   const mainBox = await region(s.ring)
   const pick = await h.at((mainBox[0] + mainBox[2]) / 2, (mainBox[1] + mainBox[3]) / 2)
-  await page.mouse.click(pick.x, pick.y); await h.wait(200)
-  ok((await focus()).target === s.ring, 'пипетка по карточке ставит фокус на карусель (её главную карточку)')
+  await page.mouse.click(pick.x, pick.y); await h.wait(250)
+  ok(await target(0) === s.ring, 'пипетка по карточке ставит фокус на карусель (её главную карточку)')
   await h.shot('v3-k8-panel')
-  await closeMenu()
   await h.snap('ring')
   await h.png('v3-k8-ring')
   const rMain = await ratio('off', 'ring', mainBox), rTitle = await ratio('off', 'ring', await region(s.title))
   ok(rMain >= 0.95, `главная карточка резкая: ${(rMain * 100).toFixed(1)}% резкости без фокуса`)
   ok(rTitle <= 0.6, `заголовок на другой глубине размыт: ${(rTitle * 100).toFixed(1)}%`)
-  const subBox = await region(s.sub, 0, 1.1)
-  const subSame = await h.ev(({ box: [x0, y0, x1, y1] }) => {
-    const A = window.__snaps.off, B = window.__snaps.ring
-    let diff = 0
-    for (let y = Math.round(y0 * A.H); y < Math.round(y1 * A.H); y++) for (let x = Math.round(x0 * A.W); x < Math.round(x1 * A.W); x++) {
-      const i = ((A.H - 1 - y) * A.W + x) * 4
-      for (let c = 0; c < 4; c++) diff = Math.max(diff, Math.abs(A.data[i + c] - B.data[i + c]))
-    }
-    return diff
-  }, { box: subBox })
-  ok(subSame === 0, `плоский титр без 3D не тронут: наибольшая разница ${subSame} уровней`)
+  const subDiff = await regionDiff('off', 'ring', await region(s.sub, 0, 1.1))
+  ok(subDiff === 0, `плоский титр без 3D не тронут: наибольшая разница ${subDiff} уровней`)
 
-  section('Перевод фокуса: на 1 с — «Перевести сюда» на заголовок, переход 0,6 с')
-  await seek(30)
-  await openFocus()
-  await page.locator('select[data-focus-pull-target]').selectOption(s.title); await h.wait(80)
-  await page.locator('[data-focus-dur] [data-numfield]').first().click()
-  await page.locator('[data-focus-dur] input').fill('0.6'); await page.locator('[data-focus-dur] input').press('Enter'); await h.wait(80)
-  const before = await focus()
-  await page.locator('[data-focus-pull]').click(); await h.wait(400)
-  const pulled = await focus()
-  ok(pulled.pulls.length === 1 && pulled.pulls[0].target === s.title && Math.abs(pulled.pulls[0].t - 1) < 1e-6 && Math.abs(pulled.pulls[0].dur - 0.6) < 1e-6,
-    `перевод на 1 с к заголовку за ${pulled.pulls[0]?.dur} с`)
-  await h.undo(1); await h.wait(100)
-  ok(JSON.stringify(await focus()) === JSON.stringify(before), 'перевод отменяется одним шагом')
-  await h.ev(() => window.__history.redo()); await h.wait(100)
-  await closeMenu()
-  const zs = []
-  for (let f = 24; f <= 54; f++) zs.push(await z(f))
-  const zRing = zs[0], zTitle = zs.at(-1), eps = 1e-3
-  const startF = 24 + zs.findIndex(v => Math.abs(v - zRing) > eps), endF = 24 + zs.findIndex(v => Math.abs(v - zTitle) <= eps)
-  const mono = zs.every((v, i) => !i || (zTitle < zRing ? v <= zs[i - 1] + eps : v >= zs[i - 1] - eps))
-  ok(mono && Math.abs(startF - 31) <= 1 && Math.abs(endF - startF + 1 - 18) <= 1,
-    `расстояние фокуса монотонно ${zRing.toFixed(0)} → ${zTitle.toFixed(0)}, меняется с кадра ${startF} по ${endF} (${endF - startF + 1} кадров при 18 ожидаемых)`)
-  await h.strip('v3-k8-pull', [24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54])
-  const marks = await page.locator('[data-focus-mark]').count()
-  ok(marks === 1, `перевод — отметка на линейке таймлайна (${marks})`)
-
-  section('Прицел: перетащить на фото под наклоном')
-  await seek(0)
-  await closeMenu()
-  const from = await h.ev(() => { const s = window.__editor.getState(), P = s.project; const p = window.__cameraFocus.sightAt(P, s.clips, 0); return [p.x / P.width, p.y / P.height] })
+  section('Прицел: только у выделенного слоя; перетащить на фото под наклоном')
+  await h.select([]); await h.wait(150)
+  const hiddenSight = await page.locator('[data-focus-sight]').count()
+  await h.select(fid); await h.wait(150)
+  const shownSight = await page.locator('[data-focus-sight]').count()
+  ok(hiddenSight === 0 && shownSight === 1, `прицел виден только у выделенного слоя фокуса (без выделения ${hiddenSight}, с выделением ${shownSight})`)
+  const from = await h.ev(() => { const s = window.__editor.getState(), P = s.project, c = s.clips.find(c => c.kind === 'focus'); const p = window.__cameraFocus.focusAt(P, s.clips, c, 0).sight; return [p.x / P.width, p.y / P.height] })
   const tiltBox = await region(s.tilted, 0, 0.3)
   const a = await h.at(...from), b = await h.at((tiltBox[0] + tiltBox[2]) / 2, (tiltBox[1] + tiltBox[3]) / 2)
   await page.mouse.move(a.x, a.y); await page.mouse.down()
@@ -141,38 +113,110 @@ await smoke(async h => {
   const peaking = await h.ev(() => window.__editor.getState().focusUi.peak)
   await h.shot('v3-k8-window')
   await page.mouse.up(); await h.wait(300)
-  const moved = await focus()
   ok(peaking, 'пока тянут прицел — подсветка резкого включена')
-  ok(moved.target === s.tilted, 'прицел перетащен на фото: фокус на нём')
-  await h.undo(1); await h.wait(100)
-  ok((await focus()).target === s.ring, 'перетаскивание прицела — один шаг отмены')
-  await h.ev(() => window.__history.redo()); await h.wait(100)
+  ok(await target(0) === s.tilted, 'прицел перетащен на фото: фокус на нём')
+  await h.undo(1); await h.wait(150)
+  ok(await target(0) === s.ring, 'перетаскивание прицела — один шаг отмены')
+
+  section('Перевод фокуса: на 1 с — «Перевести сюда» на заголовок, переход 0,6 с')
+  await seek(30)
+  await page.locator('select[data-focus-pull-target]').selectOption(s.title); await h.wait(80)
+  await page.locator('[data-focus-dur] [data-numfield]').first().click()
+  await page.locator('[data-focus-dur] input').fill('0.6'); await page.locator('[data-focus-dur] input').press('Enter'); await h.wait(80)
+  const before = JSON.stringify((await layer()).props['focus.target'])
+  await page.locator('[data-focus-pull]').click(); await h.wait(400)
+  const keys = (await layer()).props['focus.target'].keys
+  ok(keys.length === 2 && keys[0].f === 30 && keys[1].f === 48, `два ключа «На что»: кадры ${keys.map(k => k.f).join(', ')}`)
+  await h.undo(1); await h.wait(120)
+  ok(JSON.stringify((await layer()).props['focus.target']) === before, 'перевод отменяется одним шагом')
+  await h.ev(() => window.__history.redo()); await h.wait(120)
+  const zs = []
+  for (let f = 24; f <= 54; f++) zs.push(await z(f))
+  const zRing = zs[0], zTitle = zs.at(-1), eps = 1e-3
+  const startF = 24 + zs.findIndex(v => Math.abs(v - zRing) > eps), endF = 24 + zs.findIndex(v => Math.abs(v - zTitle) <= eps)
+  const mono = zs.every((v, i) => !i || (zTitle < zRing ? v <= zs[i - 1] + eps : v >= zs[i - 1] - eps))
+  ok(mono && Math.abs(startF - 31) <= 1 && Math.abs(endF - startF + 1 - 18) <= 1,
+    `расстояние фокуса монотонно ${zRing.toFixed(0)} → ${zTitle.toFixed(0)}, меняется с кадра ${startF} по ${endF} (${endF - startF + 1} кадров при 18 ожидаемых)`)
+  await h.strip('v3-k8-pull', [24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54])
+  // Ключи «На что» на таймлайне: строка слоя раскрыта
+  await page.locator('[title="Показать свойства"]').first().click(); await h.wait(250)
+  await h.shot('v3-k8-timeline')
+
+  section('Ключи силы: «Размытие» от 0 до 60% за секунду')
+  await h.keys(fid, 'focus.blur', [[0, 0], [30, 0.6]])
+  await h.snap('k0', 0); await h.snap('k15', 15); await h.snap('k30', 30)
+  const tb = await region(s.tilted, 0)
+  const r15 = await ratio('k0', 'k15', tb), r30 = await ratio('k0', 'k30', tb)
+  ok(r15 < 0.95 && r30 < r15, `фото мягчеет по ключам размытия: кадр 15 — ${(r15 * 100).toFixed(1)}%, кадр 30 — ${(r30 * 100).toFixed(1)}%`)
+  await h.set(fid, 'focus.blur', 0.45)
 
   section('Макро: эффект миниатюры на наклонённом фото')
-  await openFocus()
-  await page.locator('[data-focus-look="macro"]').click(); await h.wait(200)
-  await closeMenu()
+  await seek(0)
+  await page.locator('[data-focus-look="macro"]').click(); await h.wait(150)
+  await page.locator('[data-focus-pick]').click(); await h.wait(100)
+  const tc = await region(s.tilted, 0, 0.2), tp = await h.at((tc[0] + tc[2]) / 2, (tc[1] + tc[3]) / 2)
+  await page.mouse.click(tp.x, tp.y); await h.wait(250)
+  ok(await target(0) === s.tilted, 'пипетка: фокус на фото')
   await h.snap('macro')
   await h.png('v3-k8-macro')
   const T = await region(s.tilted, 0, 1)
   const mid = [T[0], T[1] + (T[3] - T[1]) * 0.42, T[2], T[1] + (T[3] - T[1]) * 0.58]
-  const top = [T[0], T[1], T[2], T[1] + (T[3] - T[1]) * 0.12], bottom = [T[0], T[3] - (T[3] - T[1]) * 0.12, T[2], T[3]]
-  const rMid = await ratio('off', 'macro', mid), rTop = await ratio('off', 'macro', top), rBottom = await ratio('off', 'macro', bottom)
+  const topE = [T[0], T[1], T[2], T[1] + (T[3] - T[1]) * 0.12], bottom = [T[0], T[3] - (T[3] - T[1]) * 0.12, T[2], T[3]]
+  const rMid = await ratio('off', 'macro', mid), rTop = await ratio('off', 'macro', topE), rBottom = await ratio('off', 'macro', bottom)
   ok(rMid >= 0.95 && rTop <= 0.6 && rBottom <= 0.6, `середина фото резкая ${(rMid * 100).toFixed(1)}%, дальний край ${(rTop * 100).toFixed(1)}%, ближний ${(rBottom * 100).toFixed(1)}%`)
 
-  section('Выключенный фокус камеры — прежний кадр')
-  await openFocus()
-  await page.locator('[data-focus-switch]').click(); await h.wait(150)
-  await closeMenu()
+  section('Скрытый слой фокуса — прежний кадр; повтор и перезагрузка')
+  await h.patch(fid, { hidden: true }); await h.wait(150)
   await h.snap('offAgain')
-  await h.same('off', 'offAgain', 'выключатель возвращает кадр')
-  await openFocus()
-  await page.locator('[data-focus-switch]').click(); await h.wait(150)
-  await closeMenu()
-
-  section('Повтор и перезагрузка')
+  await h.same('off', 'offAgain', 'без слоя фокуса кадр прежний')
+  await h.patch(fid, { hidden: false }); await h.wait(150)
   await h.stable(10)
   await h.reloadKeeps(10)
+
+  section('Формы боке: огни вдали за резким заголовком')
+  await h.reset([1080, 1920])
+  const P2 = await h.ev(() => window.__editor.getState().project)
+  for (const [x, y] of [[0.3, 0.45], [0.7, 0.5], [0.5, 0.62]]) {
+    const id = await h.shape([1, 0.9, 0.7, 1], [22, 22])
+    await h.patch(id, { geom: { kind: 'ellipse' } })
+    await h.set(id, 'position', [P2.width * x, P2.height * y, 1500])
+  }
+  const near = await h.text('РЕЗКО', { fontSize: 90 }, { tool3d: true })
+  await h.set(near, 'position', [P2.width / 2, P2.height * 0.25, 0])
+  await h.select([]); await h.wait(150)
+  const f2 = await addFocus()
+  await h.ev(({ f2, near }) => window.__cameraFocus.setFocusTarget(f2, near), { f2, near }); await h.wait(100)
+  await h.set(f2, 'focus.blur', 0.5)
+  await h.set(f2, 'focus.bokeh', 0.6)
+  const spot = name => h.ev(({ name, x, y }) => {
+    // Пятно огня по моментам яркости: ширина и высота (2σ), яркость в середине и на окружности радиуса 0,8σ
+    const { data, W, H } = window.__snaps[name], cx = Math.round(x * W), cy = Math.round(y * H), R = 150
+    const L = (px, py) => { const i = ((H - 1 - py) * W + px) * 4; return (data[i] + data[i + 1] + data[i + 2]) / 3 }
+    let sw = 0, mx = 0, my = 0
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const v = L(cx + dx, cy + dy); sw += v; mx += v * dx; my += v * dy }
+    mx /= sw; my /= sw
+    let vx = 0, vy = 0
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const v = L(cx + dx, cy + dy); vx += v * (dx - mx) ** 2; vy += v * (dy - my) ** 2 }
+    const w = 2 * Math.sqrt(vx / sw), hh = 2 * Math.sqrt(vy / sw), ox = Math.round(cx + mx), oy = Math.round(cy + my)
+    let rim = 0
+    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; rim += L(Math.round(ox + Math.cos(a) * w * 0.8), Math.round(oy + Math.sin(a) * hh * 0.8)) / 16 }
+    let center = 0
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) center += L(ox + dx, oy + dy) / 25
+    return { w: Math.round(w), h: Math.round(hh), center, rim }
+  }, { name, x: 0.5, y: 0.62 })
+  const shapes = {}
+  for (const id of ['soft', 'disc', 'hex', 'oval', 'ring', 'star', 'heart']) {
+    await page.locator(`[data-bokeh-shape="${id}"]`).click(); await h.wait(120)
+    await h.snap(`b-${id}`)
+    await h.png(`v3-k8-bokeh-${id}`)
+    shapes[id] = await spot(`b-${id}`)
+  }
+  const d = shapes.disc, o = shapes.oval, r = shapes.ring
+  ok(d.w > 20 && Math.abs(d.h / d.w - 1) < 0.15, `круг: пятно ${d.w}×${d.h} пикс.`)
+  ok(o.h / o.w > 1.5, `анаморфот: пятно вытянуто ${o.w}×${o.h} пикс.`)
+  ok(r.center < r.rim * 0.5, `кольцо: в середине темнее (${r.center.toFixed(1)}), чем на кольце (${r.rim.toFixed(1)})`)
+  const rn = await ratio('b-soft', 'b-disc', await region(near, 0))
+  ok(rn >= 0.95, `объект фокуса резкий при любой форме: ${(rn * 100).toFixed(1)}%`)
 
   section('Карусель едет вглубь: главная карточка резкая на каждом кадре')
   await h.reset([1080, 1920])
@@ -188,10 +232,8 @@ await smoke(async h => {
   await h.keys(car, 'position', [[0, pos], [20, [pos[0], pos[1], pos[2] + 1500]]])
   await h.select([]); await h.wait(200)
   for (let f = 0; f < 20; f++) await h.snap(`d${f}`, f)
-  await openFocus()
-  await page.locator('[data-focus-switch]').click(); await h.wait(150)
-  await closeMenu()
-  ok((await focus()).target === car, 'включение без выделения: фокус на самом крупном 3D — карусели')
+  await addFocus()
+  ok(await target(0) === car, 'слой фокуса без выделения: фокус на самом крупном 3D — карусели')
   const deep = []
   for (let f = 0; f < 20; f++) { await h.snap(`f${f}`, f); deep.push(await ratio(`d${f}`, `f${f}`, await region(car, f))) }
   ok(deep.every(r => r >= 0.95), `главная карточка резкая на 20 кадрах: наименьшая ${(Math.min(...deep) * 100).toFixed(1)}%`)
@@ -202,10 +244,8 @@ await smoke(async h => {
   await h.photo(); await h.text('ТИТР')
   await h.select([]); await h.wait(200)
   await h.snap('flatOff')
-  await openFocus()
-  await page.locator('[data-focus-switch]').click(); await h.wait(150)
-  await h.ev(() => { const s = window.__editor.getState(); s.setProject({ focus: { ...s.project.focus, target: null, distance: 900 } }) }); await h.wait(150)
-  await closeMenu()
+  const f3 = await addFocus()
+  await h.ev(f3 => window.__cameraFocus.setFocusTarget(f3, null, 900), f3); await h.wait(150)
   await h.snap('flatOn')
   await h.same('flatOff', 'flatOn', 'фото и титр без 3D не размываются')
 })

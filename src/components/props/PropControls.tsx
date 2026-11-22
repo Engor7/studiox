@@ -15,6 +15,7 @@ import { ColorValue } from '../ui/ColorPopover'
 export { NumberField } from '../ui/NumberField'
 export { ColorValue } from '../ui/ColorPopover'
 import { BehaviorButton } from './BehaviorButton'
+import { FocusTarget } from './FocusFields'
 import { Select, cx } from '../ui/controls'
 
 const clampTo = (d: PropDef, v: number) => {
@@ -62,6 +63,7 @@ export function ValueFields({ d, clip, value, onChange, disabled, showHex, autoE
       </button>
     )
   }
+  if (d.path === 'focus.target' && clip.kind === 'focus') return <FocusTarget clip={clip} value={value as number} disabled={disabled} compact={!showHex} />
   if (d.type === 'select') {
     const width = d.fx?.type === 'rim' && d.path.endsWith('.placement') ? 'w-[140px]'
       : d.fx?.type === 'ascii' && d.group ? 'w-[120px]'

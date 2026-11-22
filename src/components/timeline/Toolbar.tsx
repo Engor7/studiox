@@ -1,6 +1,6 @@
 /// Панель инструментов таймлайна, полоса отрезка I/O, масштаб, время.
 import { useEffect, useState, type CSSProperties } from 'react'
-import { Brackets, ChartSpline, ChevronsLeftRight, Contrast, Copy, FolderPlus, FoldHorizontal, Grid3x3, Lightbulb, Link2, Magnet, MousePointer2, Pause, Play, Plus, Redo2, Repeat2, Scissors, Spline, Square, SquareSplitHorizontal, StepBack, StepForward, Trash2, Type, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { Brackets, ChartSpline, ChevronsLeftRight, Contrast, Copy, FolderPlus, FoldHorizontal, Grid3x3, Lightbulb, Link2, Magnet, MousePointer2, Pause, Play, Plus, Redo2, Repeat2, Scissors, Spline, Square, SquareSplitHorizontal, StepBack, StepForward, Trash2, Type, Undo2, X, ZoomIn, ZoomOut, Focus } from 'lucide-react'
 import { addLibraryShape } from '../../lib/shapeLibrary'
 import { addBackground, backgroundTypes } from '../../lib/background'
 import { ShapesButton } from '../library/LibraryPanel'
@@ -16,6 +16,8 @@ import { addLight } from '../../lib/nav'
 import { MotionBlurIcon } from './LabelRow'
 import { toggleGraph } from '../../lib/keys'
 import { clipLabel, newAdjustClip, newLineClip } from '../../lib/project'
+import { addFocusLayer } from '../../lib/cameraFocus'
+import { stageBoxes } from '../../lib/layerOverlay'
 import { formatSpan, formatTC, frameStart } from '../../lib/timecode'
 import { zoomFit, zoomStep, zoomTo } from '../../lib/timelineView'
 import { TimecodeInput } from '../ui/TimecodeInput'
@@ -168,6 +170,9 @@ export function Toolbar({
         </AddBtn>
         <AddBtn onClick={addMaskLayer} title="Маска — отдельный слой с масками: привяжи к нему слои значком привязки (или ⌘ + потянуть), они будут видны только внутри">
           <MaskGlyph size={13} />
+        </AddBtn>
+        <AddBtn data-add-focus="" onClick={() => addFocusLayer(stageBoxes())} title="Фокус камеры — слой поверх всего: всё 3D размыто по глубине, как у объектива. «На что» и переводы фокуса — ключами">
+          <Focus size={13} />
         </AddBtn>
         <AddBtn
           onClick={() => {

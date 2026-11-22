@@ -42,6 +42,7 @@ import {
   Unlink,
   Lightbulb,
   Box,
+  Focus,
 } from 'lucide-react'
 import { selectedClip, useEditor } from '../store/editor'
 import { FONTS, fontDef } from '../lib/text'
@@ -88,6 +89,7 @@ import { PaintFields } from './props/PaintFields'
 import { AlignPanel } from './props/AlignPanel'
 import { SelectionLayoutPanel } from './props/SelectionLayoutPanel'
 import { CarouselPanel } from './props/CarouselPanel'
+import { FocusFields } from './props/FocusFields'
 import { DepthFields } from './props/DepthFields'
 import { depthUsed } from '../lib/depth'
 
@@ -184,7 +186,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
   const top = index >= count - 1 && !shared
   const bottom = index <= 0 && !shared
   const icon =
-    clip.kind === 'video' ? <Film size={14} /> : clip.kind === 'image' ? <ImageIcon size={14} /> : clip.kind === 'audio' ? <AudioLines size={14} /> : clip.kind === 'shape' || isPathShape(clip) ? <Square size={14} /> : clip.kind === 'line' ? <Spline size={14} /> : clip.kind === 'group' ? clip.carousel ? <GalleryHorizontalEnd size={14} /> : <FolderOpen size={14} /> : clip.kind === 'light' ? <Lightbulb size={14} /> : clip.kind === 'adjust' ? <Contrast size={14} /> : clip.kind === 'null' ? <Crosshair size={14} /> : clip.kind === 'mask' ? <MaskGlyph /> : <Type size={14} />
+    clip.kind === 'video' ? <Film size={14} /> : clip.kind === 'image' ? <ImageIcon size={14} /> : clip.kind === 'audio' ? <AudioLines size={14} /> : clip.kind === 'shape' || isPathShape(clip) ? <Square size={14} /> : clip.kind === 'line' ? <Spline size={14} /> : clip.kind === 'group' ? clip.carousel ? <GalleryHorizontalEnd size={14} /> : <FolderOpen size={14} /> : clip.kind === 'light' ? <Lightbulb size={14} /> : clip.kind === 'adjust' ? <Contrast size={14} /> : clip.kind === 'null' ? <Crosshair size={14} /> : clip.kind === 'mask' ? <MaskGlyph /> : clip.kind === 'focus' ? <Focus size={14} /> : <Type size={14} />
   // Маски у слоя «Маска» — его содержимое, поэтому первым разделом; у остальных — после трансформа
   const masks = (
     <Section title="Маски" icon={<MaskGlyph />} right={<MaskTools clip={clip} />}>
@@ -261,6 +263,11 @@ function ClipInspector({ clip }: { clip: Clip }) {
       {clip.kind === 'light' && (
         <Section title="Свет" icon={<Lightbulb size={14} />}>
           <LightFields clip={clip} />
+        </Section>
+      )}
+      {clip.kind === 'focus' && (
+        <Section title="Фокус камеры" icon={<Focus size={14} />}>
+          <FocusFields clip={clip} />
         </Section>
       )}
       {clip.kind === 'adjust' && (

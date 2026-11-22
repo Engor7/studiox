@@ -11,7 +11,7 @@ import type { Mat4 } from './transform'
 import {
   DEFAULT_MATTE,
   type AdjustClip,
-  type CameraFocus,
+  type FocusClip,
   type Asset,
   type AudioAsset,
   type AudioClip,
@@ -42,10 +42,7 @@ export const canCut = (c: Clip): c is CutClip => c.kind === 'video' || c.kind ==
 
 export const DEFAULT_PROJECT_NAME = 'Без названия'
 
-/** Фокус камеры выключен; числа — то, что даст первое включение: умеренное размытие, как «Кино» */
-export const FOCUS_OFF: CameraFocus = { on: false, target: null, distance: 0, at: [0.5, 0.5], blur: 0.45, zone: 0.08, balance: 0, bokeh: 0.35, pulls: [] }
-
-export const DEFAULT_PROJECT: Project = { width: 1080, height: 1920, quality: 1, fps: 30, fpsAuto: true, background: '#000000', motionBlur: true, shutterAngle: 360, trailFrames: 4, trailGain: 1, guides: { x: [], y: [] }, focus: FOCUS_OFF }
+export const DEFAULT_PROJECT: Project = { width: 1080, height: 1920, quality: 1, fps: 30, fpsAuto: true, background: '#000000', motionBlur: true, shutterAngle: 360, trailFrames: 4, trailGain: 1, guides: { x: [], y: [] } }
 
 export const PROJECT_PRESETS: { label: string; title: string; width: number; height: number }[] = [
   { label: '9:16', title: 'Рилсы, Shorts, TikTok — 1080×1920', width: 1080, height: 1920 },
@@ -262,6 +259,7 @@ const KIND_FIELDS: KindFields = {
   adjust: { scope: 'all', scopeTrack: null, area: false },
   null: {},
   mask: {},
+  focus: { aims: [], spot: [0.5, 0.5], bokehShape: 'disc' },
 }
 
 /** Значения по умолчанию для полей слоя, кроме свойств: для открытия сохранённого проекта. */
@@ -387,6 +385,11 @@ export function newGroupClip(project: Project, start: number, partial: Partial<G
 
 export function newNullClip(project: Project, start: number, partial: Partial<NullClip> = {}, values: Record<string, Value> = {}): NullClip {
   return { ...common, ...KIND_FIELDS.null, id: newId('n'), kind: 'null', name: 'Null', start, duration: 5, props: makeProps('null', project, values), ...partial }
+}
+
+/** Фокус камеры: слой без картинки, поверх всего. */
+export function newFocusClip(project: Project, start: number, partial: Partial<FocusClip> = {}, values: Record<string, Value> = {}): FocusClip {
+  return { ...common, ...KIND_FIELDS.focus, id: newId('f'), kind: 'focus', name: 'Фокус камеры', start, duration: 5, props: makeProps('focus', project, values), ...partial }
 }
 
 /** Слой «Маска» по центру кадра: картинка размером с кадр, её ограничивают маски. */

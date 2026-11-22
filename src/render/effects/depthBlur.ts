@@ -43,6 +43,7 @@ const COMBINE = /* glsl */ `
 uniform sampler2D uInput, uB1, uB2, uB3;
 uniform bool uTilt;
 uniform float uChroma, uDim, uPx, uBokeh;
+uniform int uShape;
 ${FIELD}
 vec4 blurred(vec2 uv, float k) {
   if (!uTilt) return texture(uB3, uv);
@@ -50,27 +51,47 @@ vec4 blurred(vec2 uv, float k) {
   if (k < 0.5) return mix(texture(uB1, uv), texture(uB2, uv), (k - 0.25) * 4.0);
   return mix(texture(uB2, uv), texture(uB3, uv), (k - 0.5) * 2.0);
 }
-// Боке: диск радиуса 2σ (та же дисперсия, что у Гаусса σ) из уровня вдвое мягче — между выборками нет зерна.
-// Светлое весит больше: блики становятся пятнами с краем, как у объектива
-vec4 disc(vec2 uv, float sigma, float k) {
+// Боке: пятно формы диафрагмы. Выборки — 112 точек спиралью в круге радиуса R из чуть размытого уровня (между ними нет зерна),
+// вес — внутри ли фигуры: по кругу, без квадратной сетки. R подобран так, чтобы размер пятна был как у Гаусса σ. Светлое весит больше: блики становятся пятнами с краем
+float inShape(vec2 p) {
+  float l = length(p);
+  if (uShape == 2) return 1.0 - smoothstep(0.86, 0.95, max(abs(p.x) * 0.866 + abs(p.y) * 0.5, abs(p.y)));
+  if (uShape == 4) return smoothstep(0.55, 0.72, l) * (1.0 - smoothstep(0.9, 1.0, l)) * (0.6 + 0.6 * smoothstep(0.7, 0.95, l));
+  if (uShape == 5) {
+    if (l < 1e-4) return 1.0;
+    float a = atan(p.y, p.x), c = 0.5 + 0.5 * cos(5.0 * a - 1.5708);
+    return 1.0 - smoothstep(0.88, 1.0, l / mix(0.42, 1.0, c * c));
+  }
+  if (uShape == 6) {
+    vec2 q = p * 1.25 + vec2(0.0, 0.12);
+    float a = q.x * q.x + q.y * q.y - 1.0, f = a * a * a - q.x * q.x * q.y * q.y * q.y;
+    return 1.0 - smoothstep(-0.03, 0.03, f);
+  }
+  return 1.0 - smoothstep(0.88, 1.0, l);
+}
+vec4 shaped(vec2 uv, float sigma, float k) {
   vec2 px = 1.0 / vec2(textureSize(uInput, 0));
-  float r = 2.0 * sigma * uPx;
+  // Овал — анаморфот: пятно вдвое выше ширины
+  vec2 r = vec2(uShape == 3 ? 1.45 : uShape == 5 ? 2.5 : uShape == 6 ? 2.4 : 2.1, uShape == 3 ? 2.9 : uShape == 5 ? 2.5 : uShape == 6 ? 2.4 : 2.1) * sigma * uPx;
   vec4 sum = vec4(0.0);
   float total = 0.0;
-  for (int i = 0; i < 32; i++) {
+  for (int i = 0; i < 112; i++) {
     float fi = float(i) + 0.5, a = fi * 2.39996323;
-    vec4 c = blurred(uv + vec2(cos(a), sin(a)) * sqrt(fi / 32.0) * r * px, k * 0.5);
+    vec2 p = vec2(cos(a), sin(a)) * sqrt(fi / 112.0);
+    float w = inShape(p);
+    if (w <= 0.0) continue;
+    vec4 c = blurred(uv + p * r * px, k * 0.3);
     float l = c.a > 1e-4 ? dot(c.rgb / c.a, vec3(0.299, 0.587, 0.114)) : 0.0;
-    float w = 1.0 + uBokeh * 4.0 * smoothstep(0.6, 1.0, l);
+    w *= 1.0 + uBokeh * 5.0 * smoothstep(0.55, 1.0, l);
     sum += c * w;
     total += w;
   }
-  return sum / total;
+  return total > 0.0 ? sum / total : texture(uInput, uv);
 }
 void main() {
   float sigma = sigmaAt(vUv), k = clamp(sigma / uSigmaMax, 0.0, 1.0);
   vec4 c = blurred(vUv, k);
-  if (uBokeh > 0.0 && sigma * uPx > 0.5) c = mix(c, disc(vUv, sigma, k), uBokeh);
+  if (uShape > 0 && sigma * uPx > 0.5) c = shaped(vUv, sigma, k);
   if (uChroma > 0.0 && sigma > 0.0) {
     vec2 size = vec2(textureSize(uInput, 0));
     vec2 radial = (vUv - uRect.xy - uRect.zw * 0.5) * size;
@@ -196,7 +217,7 @@ export function depthStepValues(s: DepthStepInput): { values: FxValues; data: { 
     values: {
       zc: s.zc, zx: s.zx, zy: s.zy, tab: s.table ? 1 : 0, top: s.top, joined: s.joined ? 1 : 0, sigmaMax, depthMax, sigmaC: f && f.amount > 0 ? sig(s.zc) : 0,
       focus: n(f?.focus), range: n(f?.range), amount: depthMax > 0 ? f!.amount : 0, near: n(f?.nearMul), far: n(f?.farMul), maxBlur: f?.maxBlur ?? 80,
-      chroma: depthMax > 0 ? n(f?.chroma) : 0, bokeh: depthMax > 0 ? n(f?.bokeh) : 0, peak: f?.peak ? 1 : 0, stretch: depthMax > 0 ? n(f?.stretch) : 0, dim: depthMax > 0 ? n(f?.dim) : 0,
+      chroma: depthMax > 0 ? n(f?.chroma) : 0, bokeh: depthMax > 0 ? n(f?.bokeh) : 0, shape: depthMax > 0 ? n(f?.shape) : 0, peak: f?.peak ? 1 : 0, stretch: depthMax > 0 ? n(f?.stretch) : 0, dim: depthMax > 0 ? n(f?.dim) : 0,
       // Наружу — туда, где карточка ближе к краю кадра
       eOn: e && edgeMax > 0 ? 1 : 0, eSide: e && e.r[8] < e.r[0] ? -1 : 1, eZone: n(e?.zone), eBlur: edgeMax > 0 ? n(e?.blur) : 0, eSmear: edgeMax * n(e?.smear) > 0 ? n(e?.smear) : 0, eFringe: n(e?.fringe), eFlare: n(e?.flare),
     } as unknown as FxValues,
@@ -220,14 +241,14 @@ export const depthBlur: EffectDef = {
       // Уровни: свои у слоя (как у прежнего эффекта) или общие у карусели; лишние сверху не считаются
       const S = v.top > 0 ? v.top : v.sigmaMax
       // Боке берёт выборки из уровней мягче своего: нужны все три
-      const tilt = v.tab > 0 || Math.abs(v.zx) + Math.abs(v.zy) >= 1 || v.eOn > 0 && v.eBlur > 0 || v.top > 0 || v.bokeh > 0
+      const tilt = v.tab > 0 || Math.abs(v.zx) + Math.abs(v.zy) >= 1 || v.eOn > 0 && v.eBlur > 0 || v.top > 0 || v.shape > 0
       const b1 = tilt ? ctx.blur(img, S * px / 4) : null
       const b2 = tilt && v.sigmaMax > S / 4 ? ctx.blur(img, S * px / 2) : b1
       const b3 = !tilt ? ctx.blur(img, v.sigmaC * px) : v.sigmaMax > S / 2 ? ctx.blur(img, S * px) : b2!
       field.uSigmaMax = S
       const base = img
       img = !tilt && v.chroma === 0 && v.dim === 0 ? b3 : ctx.pass(COMBINE, {
-        uInput: base, uB1: b1 ?? b3, uB2: b2 ?? b3, uB3: b3, uTilt: tilt, ...field, uChroma: v.chroma, uDim: v.dim, uPx: px, uBokeh: v.bokeh,
+        uInput: base, uB1: b1 ?? b3, uB2: b2 ?? b3, uB3: b3, uTilt: tilt, ...field, uChroma: v.chroma, uDim: v.dim, uPx: px, uBokeh: v.bokeh, uShape: Math.round(v.shape),
       })
       if (v.stretch !== 0) img = ctx.pass(STRETCH, {
         uInput: img, ...field, uAxis: v.stretch > 0 ? [1, 0] : [0, 1], uAxisSigma: S * (2 ** (Math.abs(v.stretch) * 2) - 1), uPx: px,

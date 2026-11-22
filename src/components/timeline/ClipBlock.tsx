@@ -1,6 +1,6 @@
 /// Клип на дорожке: подпись, кадры, волна звука, линия громкости, края для обрезки.
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
-import { AudioLines, Contrast, FolderOpen, GalleryHorizontalEnd, Lightbulb, Lock, Scissors, Spline, Square, VolumeX } from 'lucide-react'
+import { AudioLines, Contrast, Focus, FolderOpen, GalleryHorizontalEnd, Lightbulb, Lock, Scissors, Spline, Square, VolumeX } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { animFrames, canAnimate, type AnimEdge } from '../../lib/enterExit'
 import { setAnimation } from '../../lib/animationActions'
@@ -22,7 +22,7 @@ import { cx } from '../ui/controls'
 import { usePointerDrag } from '../ui/usePointerDrag'
 import { CLIP_PAD, WAVE_H } from './layout'
 
-export const KIND_COLOR: Record<Clip['kind'], string> = { video: '#4c8dff', image: '#3ddc97', text: '#a78bfa', audio: '#ff9f43', shape: '#f472b6', line: '#a3e635', group: '#94a3b8', light: '#fde047', adjust: '#22d3ee', null: '#fca5a5', mask: '#ffd23f' }
+export const KIND_COLOR: Record<Clip['kind'], string> = { video: '#4c8dff', image: '#3ddc97', text: '#a78bfa', audio: '#ff9f43', shape: '#f472b6', line: '#a3e635', group: '#94a3b8', light: '#fde047', adjust: '#22d3ee', null: '#fca5a5', mask: '#ffd23f', focus: '#7cf2a0' }
 /** Волна: фон и столбики */
 const WAVE_BG: Record<'video' | 'audio', string> = { video: '#0d1830', audio: '#2a1a0a' }
 const WAVE_FG: Record<'video' | 'audio', string> = { video: '#8fb6ff', audio: '#ffbf80' }
@@ -164,6 +164,7 @@ export function ClipBlock({
           {c.kind === 'audio' && !shortSound && <AudioLines size={10} className="shrink-0" style={{ color }} />}
           {c.kind === 'group' && (c.carousel ? <GalleryHorizontalEnd size={10} className="shrink-0" style={{ color }} /> : <FolderOpen size={10} className="shrink-0" style={{ color }} />)}
           {c.kind === 'light' && <Lightbulb size={10} className="shrink-0" style={{ color }} />}
+          {c.kind === 'focus' && <Focus size={10} className="shrink-0" style={{ color }} />}
           {c.kind === 'shape' && <Square size={10} className="shrink-0" style={{ color }} />}
           {c.kind === 'line' && (isPathShape(c) ? <Square size={10} className="shrink-0" style={{ color }} /> : <Spline size={10} className="shrink-0" style={{ color }} />)}
           {c.kind === 'adjust' && <Contrast size={10} className="shrink-0" style={{ color }} />}

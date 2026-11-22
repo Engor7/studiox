@@ -54,7 +54,7 @@ export function evalFrame(clips: Clip[], project: Project, t: number): FrameEval
     for (const r of rows) {
       // На строке в момент t активен максимум один клип; у частей группы строки содержимого общие
       const c = r.clips.find((x) => (parent ? x.parent === parent.id : true) && isActive(x, t))
-      if (!c || c.kind === 'audio' || c.kind === 'null') continue
+      if (!c || c.kind === 'audio' || c.kind === 'null' || c.kind === 'focus') continue
       if (c.kind === 'light') {
         lights.push(c)
         continue

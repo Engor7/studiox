@@ -8,12 +8,12 @@ import { allCarDefs } from '../carousel/defs'
 import { migrateCarouselMotion } from '../carousel/legacy'
 import { migrateDof } from '../depth'
 import { ANIM_NEUTRAL, canAnimate, makeAnim, type AnimFinish, type AnimVia } from '../enterExit'
-import { EASE_FNS, EASY_EASE } from '../ease'
+import { EASE_FNS } from '../ease'
 import { canCut, clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId } from '../project'
 import { isPathValue } from '../bezier'
 import { allMasks, defsOfKind, defValue, effectDefs, maskDefs, paintDefs, type PropDef } from '../props'
 import { isPainted, revivePaint } from '../paint'
-import { BLEND_MODES, DEFAULT_MATTE, type Asset, type AssetMeta, type CameraFocus, type FocusAim, type FocusPull, type Carousel, type CarouselEdge, type Clip, type Ease, type Effect, type LayerMask, type LineClip, type Project, type Prop, type Subject, type Value } from '../types'
+import { BLEND_MODES, DEFAULT_MATTE, type Asset, type AssetMeta, type BokehShape, type Carousel, type CarouselEdge, type Clip, type Ease, type Effect, type LayerMask, type LineClip, type Project, type Prop, type Subject, type Value } from '../types'
 const EDGE_KINDS: CarouselEdge[] = ['fade', 'spin', 'assemble', 'depth']
 import { lineName } from '../vectorShape'
 import { effectDef } from '../../render/effects'
@@ -213,7 +213,8 @@ function reviveMasks(raw: unknown): LayerMask[] {
 }
 
 const hasAsset = (kind: string) => kind === 'video' || kind === 'audio' || kind === 'image'
-const KINDS = new Set<string>(['video', 'audio', 'image', 'text', 'shape', 'line', 'group', 'light', 'adjust', 'null', 'mask'])
+const BOKEH_SHAPES: BokehShape[] = ['soft', 'disc', 'hex', 'oval', 'ring', 'star', 'heart']
+const KINDS = new Set<string>(['video', 'audio', 'image', 'text', 'shape', 'line', 'group', 'light', 'adjust', 'null', 'mask', 'focus'])
 
 const point = (v: unknown): [number, number] | null => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) ? [v[0], v[1]] : null
 
@@ -309,6 +310,11 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     clip.fillPaint = revivePaint(raw.fillPaint, clip.fillPaint)
     clip.strokePaint = revivePaint(raw.strokePaint, { ...clip.strokePaint, on: hasStroke })
     clip.strokeDir = clip.strokeDir === 'x' || clip.strokeDir === 'sequence' ? clip.strokeDir : 'path'
+  }
+  if (clip.kind === 'focus') {
+    clip.aims = Array.isArray(raw.aims) ? raw.aims.filter((v): v is string => typeof v === 'string') : []
+    clip.spot = Array.isArray(raw.spot) && raw.spot.length === 2 && raw.spot.every(v => typeof v === 'number' && Number.isFinite(v)) ? [raw.spot[0], raw.spot[1]] : [0.5, 0.5]
+    clip.bokehShape = BOKEH_SHAPES.includes(raw.bokehShape as BokehShape) ? raw.bokehShape as BokehShape : 'disc'
   }
   if (clip.kind === 'group') {
     clip.subtitles = reviveSubtitles(raw.subtitles)
@@ -460,25 +466,11 @@ export function reviveSubject(raw: unknown): Subject | null {
   return { name: 'Объект', color: '#ff4d6d', kind: 'tracked', start: 0, end: 0, keyframes: [], anchor: -1, detail: true, edge: 0.5, enabled: true, ...raw } as unknown as Subject
 }
 
-export const reviveProject = (raw: unknown): Project => ({ ...DEFAULT_PROJECT, ...(isObj(raw) ? raw : null), guides: reviveGuides(isObj(raw) ? raw.guides : null), focus: reviveFocus(isObj(raw) ? raw.focus : null) })
-
-/** Фокус камеры: старый проект — выключен; непонятные числа — значения по умолчанию. */
-function reviveFocus(raw: unknown): CameraFocus {
-  const d = DEFAULT_PROJECT.focus
-  if (!isObj(raw)) return d
-  const clamp = (x: unknown, def: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, num(x, def)))
-  const aim = (r: Record<string, unknown>, base: FocusAim): FocusAim => ({
-    target: typeof r.target === 'string' ? r.target : null,
-    distance: num(r.distance, base.distance),
-    at: Array.isArray(r.at) && r.at.length === 2 && r.at.every(v => typeof v === 'number' && Number.isFinite(v)) ? [r.at[0], r.at[1]] : base.at,
-  })
-  const pulls = (Array.isArray(raw.pulls) ? raw.pulls : []).filter(isObj).filter(p => typeof p.id === 'string' && num(p.t, NaN) >= 0)
-    .map((p): FocusPull => ({ ...aim(p, d), id: p.id as string, t: num(p.t, 0), dur: clamp(p.dur, 0.6, 0, 10), ease: validEase(p.ease) ? p.ease : EASY_EASE }))
-    .sort((a, b) => a.t - b.t)
-  return {
-    ...aim(raw, d), on: raw.on === true, blur: clamp(raw.blur, d.blur, 0, 1), zone: clamp(raw.zone, d.zone, 0, 1),
-    balance: clamp(raw.balance, d.balance, -1, 1), bokeh: clamp(raw.bokeh, d.bokeh, 0, 1), pulls,
-  }
+export function reviveProject(raw: unknown): Project {
+  const p = { ...DEFAULT_PROJECT, ...(isObj(raw) ? raw : null), guides: reviveGuides(isObj(raw) ? raw.guides : null) }
+  // Фокус камеры из первой версии K8 был в проекте; теперь это слой «Фокус камеры»
+  delete (p as { focus?: unknown }).focus
+  return p
 }
 
 function reviveAssets(raw: unknown): Record<string, AssetMeta> {

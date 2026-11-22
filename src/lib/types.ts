@@ -53,40 +53,8 @@ export interface Project {
   trailFrames: number
   /** Яркость следа, 0..2 */
   trailGain: number
-  /** Фокус камеры: общая резкость для всего, что в 3D. Выключен — кадр как без него */
-  focus: CameraFocus
 }
 
-/** Цель фокуса: слой или карусель (у неё — главная карточка); null — своё расстояние. */
-export interface FocusAim {
-  target: string | null
-  /** Мировая Z фокуса при «На расстояние» */
-  distance: number
-  /** Где на кадре стоит прицел при «На расстояние», доли кадра */
-  at: [number, number]
-}
-
-/** Перевод фокуса: с момента t за dur секунд с прежней цели на свою. */
-export interface FocusPull extends FocusAim {
-  id: string
-  t: number
-  dur: number
-  ease: Ease
-}
-
-export interface CameraFocus extends FocusAim {
-  on: boolean
-  /** «Размытие», 0..1: размытие бесконечно далёкого, как «f» у объектива */
-  blur: number
-  /** «Зона резкости», 0..1: глубина резкой зоны в долях расстояния от камеры до кадра */
-  zone: number
-  /** «Ближе сильнее», −1..1: больше нуля — передний план размыт сильнее заднего */
-  balance: number
-  /** «Боке», 0..1: 0 — мягкие пятна, 1 — диски с чётким краем */
-  bokeh: number
-  /** Переводы по времени, по возрастанию t */
-  pulls: FocusPull[]
-}
 
 // ---------------- медиа ----------------
 
@@ -631,6 +599,22 @@ export interface NullClip extends ClipCommon {
   kind: 'null'
 }
 
+/** Форма пятен боке: мягкое — Гаусс, остальные — фигура диафрагмы. */
+export type BokehShape = 'soft' | 'disc' | 'hex' | 'oval' | 'ring' | 'star' | 'heart'
+
+/**
+ * Фокус камеры — слой поверх всего: пока он идёт по времени, всё 3D размыто по глубине, как у объектива.
+ * «На что» — ключи по объектам (номер в `aims`, 0 — своё расстояние): между ключами фокус переезжает с плавностью ключа.
+ */
+export interface FocusClip extends ClipCommon {
+  kind: 'focus'
+  /** Объекты фокуса: номер в «На что» минус один. Только дописываются — ключи не теряют смысла */
+  aims: string[]
+  /** Где на кадре прицел при фокусе на расстоянии, доли кадра */
+  spot: [number, number]
+  bokehShape: BokehShape
+}
+
 export type LightType = 'ambient' | 'directional' | 'point' | 'spot'
 
 /** Свет — слой, влияет на все объекты. */
@@ -640,7 +624,7 @@ export interface LightClip extends ClipCommon {
   castShadow: boolean
 }
 
-export type Clip = VideoClip | ImageClip | TextClip | AudioClip | ShapeClip | LineClip | GroupClip | LightClip | AdjustClip | NullClip | MaskLayerClip
+export type Clip = VideoClip | ImageClip | TextClip | AudioClip | ShapeClip | LineClip | GroupClip | LightClip | AdjustClip | NullClip | MaskLayerClip | FocusClip
 
 // ---------------- объекты внутри видеослоя (что вырезаем) ----------------
 

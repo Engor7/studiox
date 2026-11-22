@@ -140,8 +140,8 @@ export interface EditorState {
   carouselPreview: { group: GroupClip; preset: string; time?: number } | null
   /** У какой карусели открыты «Готовые карусели»: открываются сами у только что созданной */
   carouselLibrary: string | null
-  /** Фокус камеры на холсте: раздел открыт, ждёт тык пипетки, тянут ползунок или прицел (подсветка резкого) */
-  focusUi: { open: boolean; pick: boolean; peak: boolean }
+  /** Фокус камеры на холсте: ждёт тык пипетки, тянут прицел (подсветка резкого), подсветка включена кнопкой */
+  focusUi: { pick: boolean; peak: boolean; show: boolean }
   easePresets: EasePreset[]
   /** Просмотр значения при наведении: только холст, в проект и отмену не попадает */
   animPreview: AnimationPreview | null
@@ -300,7 +300,7 @@ export const useEditor = create<EditorState>()(
       subtitlePreview: null,
       carouselPreview: null,
       carouselLibrary: null,
-      focusUi: { open: false, pick: false, peak: false },
+      focusUi: { pick: false, peak: false, show: false },
       easePresets: [],
       animPreview: null,
       counterPreview: null,

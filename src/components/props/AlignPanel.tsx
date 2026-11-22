@@ -30,6 +30,8 @@ export function AlignPanel() {
   const plainFolder = only?.kind === 'group' && !only.carousel && !only.subtitles
   const canArrange = carouselSelected || !free && candidates.length >= 2
   const canGroup = selection.length > 1 || plainFolder
+  // У слоя «Фокус камеры» нет рамки: выравнивать нечего
+  if (only?.kind === 'focus') return null
   return <div className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-1 border-b border-line px-4 py-2">
     <div data-align-panel="" role="group" aria-label="Выравнивание" className="col-start-1 col-span-2 row-start-1 grid grid-cols-subgrid gap-y-1">
       <div className="col-start-1 row-start-1 flex items-center">
