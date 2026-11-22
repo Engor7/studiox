@@ -24,7 +24,6 @@ function Btn({ on, title, onClick, children, testId }: { on?: boolean; title: st
 }
 
 export function ViewPanel() {
-  const any = useEditor((s) => s.clips.some(isObject))
   const free = useEditor((s) => s.space.mode === 'free')
   const tool3d = useEditor((s) => s.selection.length === 1 && s.clips.some((c) => c.id === s.selection[0] && isObject(c) && c.tool3d))
   const axes = useEditor((s) => s.gizmoSpace)
@@ -32,7 +31,6 @@ export function ViewPanel() {
   const scale = useEditor((s) => s.stageView.scale)
   const fit = useEditor((s) => s.stageFit)
   const project = useEditor((s) => s.project)
-  if (!any) return null
   const set = useEditor.setState
   const pct = Math.round(scalePercent(scale ?? fit, project) * 100)
   return (

@@ -85,6 +85,7 @@ const SUITE = [
   'v3-line3d',
   'v2-lens',
   'v2-carousel-main',
+  'v2-empty-view',
 ]
 
 const args = process.argv.slice(2)
