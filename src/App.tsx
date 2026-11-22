@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Download, Loader2, Plus } from 'lucide-react'
+import { Loader2, Plus } from 'lucide-react'
 import { notify, primaryId, useEditor } from './store/editor'
 import { playback } from './lib/playback'
 import { duplicateClips, importFiles, toggleTool3d } from './lib/edit'
@@ -388,9 +388,6 @@ export default function App() {
           <SoundsButton />
           <Button variant="ghost" onClick={pick}>
             <Plus size={14} /> Медиа
-          </Button>
-          <Button variant="primary" disabled={clips.length === 0} onClick={() => useEditor.getState().setExportOpen(true)}>
-            <Download size={14} /> Экспорт
           </Button>
         </div>
       </header>

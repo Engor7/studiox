@@ -1,6 +1,6 @@
 /// Шапка: меню «Файл», название проекта с точкой несохранённых изменений, напоминание о потерянных файлах.
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, FilePlus2, FolderOpen, HardDrive, Save, SaveAll } from 'lucide-react'
+import { AlertTriangle, Download, FilePlus2, FolderOpen, HardDrive, Save, SaveAll } from 'lucide-react'
 import { hasUnsaved, useEditor } from '../store/editor'
 import { openProject, saveProject, saveProjectAs, startNewProject } from '../lib/persist/fileMenu'
 import { lostAssets } from '../lib/project'
@@ -9,6 +9,7 @@ import { cx } from './ui/controls'
 
 export function FileMenu() {
   const canNew = useEditor((s) => s.clips.length > 0 || !!s.projectFolder)
+  const canExport = useEditor((s) => s.clips.length > 0)
   const [at, setAt] = useState<{ x: number; y: number } | null>(null)
   // Меню закрывается по нажатию вне его: нажатие на саму кнопку не должно открыть его снова
   const wasOpen = useRef(false)
@@ -18,6 +19,7 @@ export function FileMenu() {
     { sep: true },
     { label: 'Сохранить', hint: '⌘S', icon: <Save size={13} />, onClick: () => void saveProject() },
     { label: 'Сохранить как…', hint: '⇧⌘S', icon: <SaveAll size={13} />, onClick: () => void saveProjectAs() },
+    { label: 'Экспорт…', icon: <Download size={13} />, disabled: !canExport, onClick: () => useEditor.getState().setExportOpen(true) },
     { sep: true },
     { label: 'Место на диске…', icon: <HardDrive size={13} />, onClick: () => useEditor.setState({ storageOpen: true }) },
   ]
