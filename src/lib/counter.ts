@@ -5,7 +5,7 @@ import { hasBehaviors } from './behaviors'
 import { evalEase } from './ease'
 import type { CounterSettings, Ease, Key, TextClip } from './types'
 
-export const COUNTER_DEFAULTS: CounterSettings = { mode: 'plain', format: 'number', hours: false, tenths: false, compactLocale: 'ru', wheelAll: false, wheelStagger: true, cubeFace: true, decimals: 0, separator: 'space', prefix: '', suffix: '', minDigits: 1, direction: 'auto', counting: false }
+export const COUNTER_DEFAULTS: CounterSettings = { mode: 'plain', format: 'number', hours: false, tenths: false, compactLocale: 'ru', wheelAll: false, wheelStagger: true, cubeFace: true, decimals: 0, separator: 'space', prefix: '', suffix: '', minDigits: 1, direction: 'auto', counting: false, enabled: true }
 export const COUNTER_EASE: Ease = { kind: 'fn', fn: 'outCubic' }
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v))
 const mod = (v: number, n: number) => ((v % n) + n) % n
@@ -24,7 +24,7 @@ export function reviveCounter(raw: unknown): CounterSettings | null {
     decimals: integer(r.decimals, 0, 6), minDigits: Math.max(1, integer(r.minDigits, 1, 15)),
     separator: r.separator === 'comma' || r.separator === 'dot' || r.separator === 'none' ? r.separator : 'space',
     prefix: typeof r.prefix === 'string' ? r.prefix.slice(0, 500) : '', suffix: typeof r.suffix === 'string' ? r.suffix.slice(0, 500) : '',
-    direction: r.direction === 'up' || r.direction === 'down' ? r.direction : 'auto', counting: r.counting === true,
+    direction: r.direction === 'up' || r.direction === 'down' ? r.direction : 'auto', counting: r.counting === true, enabled: r.enabled !== false,
   }
 }
 
@@ -91,7 +91,7 @@ export function counterTokens(value: number, s: CounterSettings): CounterToken[]
 export const formatCounter = (value: number, s: CounterSettings = COUNTER_DEFAULTS) => counterTokens(value, s).map(t => t.text).join('')
 
 export function counterSettings(c: TextClip): CounterSettings | null {
-  const s = c.counter
+  const s = c.counter?.enabled === false ? null : c.counter
   // Барабан и колесо держат все разряды с начала: цифры не выскакивают на переносе, ширина не скачет.
   if (!s || s.format !== 'number' || s.mode !== 'drum' && s.mode !== 'wheel') return s
   const values = [c.props.count?.v ?? 0, ...(c.props.count?.keys ?? []).map(k => k.v)]

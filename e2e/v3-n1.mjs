@@ -24,7 +24,7 @@ await smoke(async h => {
     await page.locator('[data-counter-looks-group] button', { hasText: ['flow', 'slide', 'wave', 'cube', 'flip', 'blur', 'pop', 'scramble'].includes(name) ? 'Сразу к цели' : 'Все числа' }).click()
     await page.locator(`[data-counter-look="${name}"]`).click()
   }
-  const enable = async () => page.getByRole('switch', { name: 'Счётчик', exact: true }).click()
+  const enable = async () => (async () => { await page.locator('[data-add-effect]').click(); await page.getByText('Счётчик', { exact: true }).last().click() })()
   const text = async (size = 86, partial = {}) => {
     const id = await h.text('Текст', { fontSize: size, position: [600, 220, 0] }, { fontFamily: 'Montserrat', fontWeight: 600, uppercase: false, duration: 5, ...partial })
     await h.select(id); await enable()

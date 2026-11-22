@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { Brackets, Captions, Check, ChevronRight, Copy, FolderMinus, FolderOpen, FolderPlus, FoldHorizontal, GalleryHorizontalEnd, Link2, Scissors, SquareSplitHorizontal, Trash2, Unlink, Volume2, VolumeX, Sparkles } from 'lucide-react'
 import { notify, useEditor } from '../../store/editor'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../../lib/audio'
+import { enableCounter } from '../../lib/counterActions'
 import * as cuts from '../../lib/cuts'
 import { canFreezeFrame, duplicateClips, freezeFrame, toggleTool3d } from '../../lib/edit'
 import { addSelectedEffect } from '../../lib/effectSelection'
@@ -43,12 +44,15 @@ export interface MenuItem {
 }
 
 /** «Добавить эффект»: по разделам. */
-export const effectMenu = (clipId: string): MenuItem[] =>
-  EFFECT_CATEGORIES.flatMap((title) => {
-    const clip = useEditor.getState().clips.find(c => c.id === clipId)
+export const effectMenu = (clipId: string): MenuItem[] => {
+  const clip = useEditor.getState().clips.find(c => c.id === clipId)
+  // Счётчик меняет сами цифры текста, но добавляется и живёт как эффект: одна карточка на слой.
+  const text: MenuItem[] = clip?.kind === 'text' && !clip.counter ? [{ title: 'Текст' }, { label: 'Счётчик', onClick: () => enableCounter(clipId, true) }] : []
+  return [...text, ...EFFECT_CATEGORIES.flatMap((title) => {
     const list = EFFECTS.filter((d) => d.category === title && !(d.type === 'outline' && (clip?.kind === 'shape' || clip?.kind === 'text' || clip?.kind === 'line')))
     return list.length ? [{ title }, ...list.map((d): MenuItem => ({ label: d.name, onClick: () => addSelectedEffect(clipId, d.type) }))] : []
-  })
+  })]
+}
 
 export const freezeMenu = (clipId: string): MenuItem[] => [
   { label: 'Вырезать из видео', onClick: () => void freezeFrame(clipId, 'cut') },

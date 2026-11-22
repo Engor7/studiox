@@ -20,6 +20,7 @@ import { FX_BODY } from './ColorCards'
 import { MaskGlyph, MaskList, MaskTools } from './MasksPanel'
 import { EffectParams, VignetteLink } from './EffectParams'
 import { usePropValue } from './PropControls'
+import { CounterCard } from '../text/CounterFields'
 
 function Tool({ title, onClick, children }: { title: string; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -232,6 +233,7 @@ export function EffectsPanel({ clip }: { clip: Clip }) {
           </div>
         </FieldRow>
       )}
+      {clip.kind === 'text' && clip.counter && <CounterCard clip={clip} />}
       <EffectStack clip={clip} list={visual} />
       <AddButton label="Добавить эффект" title="Добавить эффект на этот слой" items={() => effectMenu(clip.id)} data={{ 'data-add-effect': '' }} />
     </div>

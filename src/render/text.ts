@@ -34,7 +34,7 @@ export function textParams(l: TextClip, t: number, fps: number, clips?: Clip[], 
   const curve = deep ? null : textCurve(l, t, fps, clips, size)
   const runEnd = l.props.tpShift?.keys.length > 1 && (l.textPath === 'own' || l.textPath === 'layer') ? l.pathRunEnd ?? 'exit' : undefined
   return {
-    ...(l.counter ? { counter: counterAt(l, t, fps)! } : {}),
+    ...(l.counter?.enabled !== false && l.counter ? { counter: counterAt(l, t, fps)! } : {}),
     ...(l.textPath && l.textPath !== 'none' ? { path: {
       kind: l.textPath, fit: l.pathFit, inside: l.pathInside, upright: l.pathUpright, anchor: l.pathAnchor, reverse: l.pathReverse,
       origin: l.textPath === 'arc' ? baselineOrigin(l, Math.max(1, numAt(l, 'fontSize', t, fps, 220))) : 0,

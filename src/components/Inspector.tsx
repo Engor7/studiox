@@ -46,7 +46,6 @@ import {
 import { selectedClip, useEditor } from '../store/editor'
 import { FONTS, fontDef } from '../lib/text'
 import { HighlightFields, SubtitleSettings } from './subs/SubtitleSettings'
-import { CounterFields } from './text/CounterFields'
 import { TextPathFields } from './text/TextPathFields'
 import { changeSubtitleDisplay } from '../lib/subtitleEditor'
 import { SUB_MODES } from '../lib/subtitles'
@@ -633,7 +632,6 @@ function TextFields({ l }: { l: TextClip }) {
   const def = fontDef(l.fontFamily)
   return (
     <>
-      <CounterFields clip={l} />
       {!l.counter && <textarea
         value={l.text}
         // Название следует за текстом, пока его не переименовали вручную

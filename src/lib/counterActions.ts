@@ -1,9 +1,10 @@
 /// Поля счётчика редактируют обычные ключи числа; вся правка — один шаг отмены.
 import { useEditor } from '../store/editor'
 import { newKeyId } from './anim'
-import { COUNTER_DEFAULTS, COUNTER_EASE, counterRange, isTransitionCounter, parseCounterText } from './counter'
+import { COUNTER_DEFAULTS, COUNTER_EASE, counterRange, formatCounter, isTransitionCounter, parseCounterText } from './counter'
 import { batchHistory } from './history'
 import { writeProp, writePropAtFrame } from './keys'
+import { defsOfKind, defValue } from './props'
 import { selectedClips } from './selection'
 import { effectiveLocked, growParents } from './tree'
 import type { CounterSettings, Ease, TextClip } from './types'
@@ -14,7 +15,7 @@ export function enableCounter(id: string, on: boolean) {
     const s = useEditor.getState(), fps = s.project.fps || 30
     for (const c of selectedClips(id)) {
       if (c.kind !== 'text' || effectiveLocked(s.clips, c)) continue
-      if (!on) { s.updateClip(c.id, { counter: null }); continue }
+      if (!on) { syncCounterText(c.id); s.updateClip(c.id, { counter: null }); continue }
       const keys = c.props.count.keys.length ? c.props.count.keys : [
         { id: newKeyId(), f: c.animIn, v: 0, ease: COUNTER_EASE },
         { id: newKeyId(), f: c.animIn + Math.max(1, Math.min(Math.round(2 * fps), Math.round(c.duration * fps) - 1)), v: 1000, ease: COUNTER_EASE },
@@ -28,11 +29,41 @@ export function enableCounter(id: string, on: boolean) {
   })
 }
 
+/** Строка слоя — конечное число счётчика: выключенный глазом или удалённый счётчик оставляет «1 000 подписчиков», а не прежний текст. */
+function syncCounterText(id: string) {
+  const s = useEditor.getState(), c = s.clips.find(x => x.id === id)
+  if (c?.kind !== 'text' || !c.counter) return
+  const text = formatCounter(counterRange(c, s.project.fps || 30).to, c.counter)
+  if (text !== c.text) s.updateClip(c.id, { text })
+}
+
+/** Глаз карточки: выключенный счётчик — обычный текст той же строки; настройки и ключи остаются. */
+export function setCounterEnabled(id: string, enabled: boolean) {
+  batchHistory(() => {
+    setCounterSettings(id, { enabled })
+    for (const c of selectedClips(id)) syncCounterText(c.id)
+  })
+}
+
+/** «Сбросить параметры»: анимация по умолчанию и её настройки; текст, формат и ключи «Числа» не трогаются. */
+export function resetCounterLook(id: string) {
+  batchHistory(() => {
+    const s = useEditor.getState()
+    setCounterSettings(id, { mode: 'flow', counting: true, direction: 'auto', wheelAll: false, wheelStagger: true, cubeFace: true, enabled: true })
+    for (const c of selectedClips(id)) {
+      if (c.kind !== 'text' || !c.counter || effectiveLocked(s.clips, c)) continue
+      for (const d of defsOfKind('text')) if (d.path.startsWith('count') && d.path !== 'count') writeProp(c.id, d.path, defValue(d, s.project))
+    }
+    applyCounterLook(id, 'tick')
+  })
+}
+
 export function setCounterSettings(id: string, patch: Partial<CounterSettings>) {
   batchHistory(() => {
     for (const c of selectedClips(id)) if (c.kind === 'text' && c.counter && !effectiveLocked(useEditor.getState().clips, c)) {
       const counter = { ...c.counter, ...patch }
       useEditor.getState().updateClip(c.id, { counter })
+      syncCounterText(c.id)
     }
   })
 }
@@ -51,6 +82,7 @@ export function setCounterTimer(id: string, backwards: boolean) {
       writePropAtFrame(c.id, 'count', c.animIn, from)
       writePropAtFrame(c.id, 'count', c.animIn + Math.round(seconds * fps), to)
       useEditor.setState(x => ({ clips: growParents(x.clips, c.id, fps) }))
+      syncCounterText(c.id)
     }
   })
 }
@@ -75,6 +107,7 @@ export function setCounterText(id: string, text: string) {
       const { value, ...patch } = parseCounterText(text, c.counter)
       setCounterSettings(c.id, patch)
       if (value !== undefined && value !== counterRange(c, fps).to) setCounterRange(c.id, { to: value })
+      syncCounterText(c.id)
     }
   })
 }
@@ -100,6 +133,7 @@ export function setCounterRange(id: string, patch: Partial<{ from: number; to: n
       if (patch.from !== undefined || old.length < 2) writePropAtFrame(c.id, 'count', keys[0].f, r.from)
       if (patch.to !== undefined || old.length < 2) writePropAtFrame(c.id, 'count', keys.at(-1)!.f, r.to)
       useEditor.setState(x => ({ clips: growParents(x.clips, c.id, fps) }))
+      syncCounterText(c.id)
     }
   })
 }

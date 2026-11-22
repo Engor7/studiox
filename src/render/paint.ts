@@ -1,4 +1,5 @@
 /// Одна окраска для SDF, путей и текста. Вход — покрытие, выход — премультиплированный sRGB в HalfFloat.
+import { hasCounterFace } from '../lib/counter'
 import * as THREE from 'three'
 import { paintAt, strokeTrim, type PaintClip } from '../lib/paint'
 import { colorAt } from '../lib/anim'
@@ -108,6 +109,6 @@ export function setPaintUniforms(u: Record<string, THREE.IUniform>, c: PaintClip
   u.uTrimX.value = dir === 'x'
   u.uText.value = c.kind === 'text'
   u.uCover.value = false
-  u.uCounterFace.value.fromArray(c.kind === 'text' && c.counter?.mode === 'cube' && c.counter.cubeFace ? colorAt(c, 'countFaceColor', time, fps) : [0, 0, 0, 0])
+  u.uCounterFace.value.fromArray(c.kind === 'text' && c.counter?.enabled !== false && c.counter && hasCounterFace(c.counter) ? colorAt(c, 'countFaceColor', time, fps) : [0, 0, 0, 0])
   return JSON.stringify([f, s, trim, dir])
 }
