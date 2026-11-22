@@ -138,7 +138,7 @@ const typeInto = async (sel, text) => {
 // ---------------------------------------------------------------------------------------------
 section('Кнопка в шапке, окно, раздела «Проект» больше нет')
 {
-  ok((await btn.innerText()).trim() === '' && await btn.getAttribute('aria-label') === 'Настройки холста' && await btn.locator('svg path').count() === 1, 'настройки холста открываются одной иконкой камеры без размера и частоты в шапке')
+  ok((await btn.innerText()).trim() === '' && await btn.getAttribute('aria-label') === 'Настройки холста' && await btn.locator('svg path').count() === 1, 'настройки холста открываются одной иконкой рамки без размера и частоты в шапке')
   ok(!/\d+,\d с/.test(await page.locator('header').innerText()), 'общая длительность не показывается в шапке')
   ok((await menu.count()) === 0, 'окно закрыто')
   const asideText = await page.locator('aside').innerText()
