@@ -38,7 +38,7 @@ export function counterLayout(ctx: Ctx, l: TextClip, p: TextParams, b: number) {
   const old = positions(ctx, state.from), next = positions(ctx, state.to)
   const oldMap = new Map(old.items.map(t => [t.id, t])), newMap = new Map(next.items.map(t => [t.id, t]))
   const transition = isTransitionCounter(state.settings), mode = state.mode
-  const progress = transition ? state.progress : 1
+  const tick = !!state.ticks, progress = transition || tick ? state.progress : 1
   const width = mix(old.width, next.width, progress)
   const face = hasCounterFace(state.settings)
   const metric = ctx.measureText('0123456789')
@@ -70,7 +70,12 @@ export function counterLayout(ctx: Ctx, l: TextClip, p: TextParams, b: number) {
   const units: TextUnit[] = placed.map(({ token, a, z, x }, index) => {
     const digit = token.place !== undefined
     let position = Number(token.text), velocity = 0, opacity = 1, lu = 1, pr = 1
-    if (transition) {
+    if (tick) {
+      // Цифра проявляется по своему положению: уже набранные разряды видны, даже если старший ещё выезжает.
+      const at = digit ? state.ticks![token.id] : undefined
+      opacity = a && z ? 1 : at ? smooth(Math.max(0, Math.min(1, at.pos))) : !a ? smooth(progress) : smooth(1 - progress)
+      if (at) { position = at.pos; velocity = at.vel }
+    } else if (transition) {
       const r = rank.get(index)!, n = placed.length, at = (u: number) => ease(cellProgress(u, r, n, state.stagger))
       lu = state.moving ? cellProgress(state.timeProgress, r, n, state.stagger) : 1
       pr = state.moving ? ease(lu) : 1
@@ -135,6 +140,7 @@ export function drawCounterUnit(c: Ctx, u: TextUnit, p: TextParams, b: number) {
   const radix = cell.radix ?? 10, glyph = (k: number) => String(((Math.round(k) % radix) + radix) % radix)
   if (!cell.digit) { c.save(); c.globalAlpha = alpha; paint(c, u.text, -u.width / 2, 0); c.restore(); return }
   const still = Math.abs(cell.velocity) < 1e-8 && Math.abs(cell.position - Math.round(cell.position)) < 1e-8
+  if (state.ticks) return drawTick(c, u, p, b, paint, alpha, glyph, still)
   if (isTransitionCounter(state.settings)) {
     const changing = state.moving && cell.lu > 0 && cell.lu < 1 && cell.from !== cell.to
     if (!changing) return drawStatic(c, u, p, b, paint, alpha, (cell.lu <= 0 ? cell.from : cell.to) ?? cell.from ?? cell.to ?? u.text)
@@ -152,6 +158,25 @@ export function drawCounterUnit(c: Ctx, u: TextUnit, p: TextParams, b: number) {
   if (state.mode === 'wheel') return state.neighbors > 0 || !still ? drawSurfaceUnit(c, u, p, b, paint, alpha, glyph, cell.position, cell.velocity) : drawStatic(c, u, p, b, paint, alpha, glyph(cell.position))
   if (still) return drawStatic(c, u, p, b, paint, alpha, glyph(cell.position))
   drawColumn(c, u, p, b, paint, alpha, glyph, cell.position, cell.velocity)
+}
+
+/** Отсчёт со сменами: роль цифры — положение между двумя соседними; стиль смены тот же, что у перехода. Слишком частые смены — вращение колонки со смазом. */
+function drawTick(c: Ctx, u: TextUnit, p: TextParams, b: number, paint: Paint, alpha: number, glyph: (k: number) => string, still: boolean) {
+  const cell = u.counter!, state = cell.state, pos = cell.position, vel = cell.velocity
+  if (still) return drawStatic(c, u, p, b, paint, alpha, glyph(pos))
+  // «Вниз» у роста числа: новые цифры падают сверху — та же колонка, отражённая по ходу.
+  const flipView = state.settings.direction === 'down' && state.direction > 0 || state.settings.direction === 'up' && state.direction < 0
+  const column = () => flipView ? drawColumn(c, u, p, b, paint, alpha, k => glyph(-k), -pos, -vel) : drawColumn(c, u, p, b, paint, alpha, glyph, pos, vel)
+  if (state.mode === 'flow' || Math.abs(vel) > 0.35) return column()
+  if (state.mode === 'cube') return flipView ? drawSurfaceUnit(c, u, p, b, paint, alpha, k => glyph(-k), -pos, -vel) : drawSurfaceUnit(c, u, p, b, paint, alpha, glyph, pos, vel)
+  const down = state.direction < 0, k = down ? Math.ceil(pos - 1e-9) : Math.floor(pos + 1e-9), t = clamp(Math.abs(pos - k))
+  const step: TextUnit = { ...u, counter: { ...cell, from: glyph(k), to: glyph(down ? k - 1 : k + 1), p: t, lu: t } }
+  switch (state.mode) {
+    case 'flip': return drawFlip(c, step, p, b, paint, alpha)
+    case 'blur': return drawBlur(c, step, p, b, paint, alpha, down ? -1 : 1)
+    case 'pop': return drawPop(c, step, paint, alpha)
+    default: return drawStatic(c, u, p, b, paint, alpha, t < 1e-6 ? glyph(k) : String(scrambleDigit({ ...state, frame: state.frame + k * 7 }, cell.id, cell.radix ?? 10)))
+  }
 }
 
 /** Покой: обычный текст, у куба и табло — на плашке. Красное и зелёное покрытия складываются, поэтому плашка с цифрой собирается на своём холсте. */

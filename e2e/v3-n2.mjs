@@ -12,7 +12,11 @@ await smoke(async h => {
   const field = (name, value) => number(`[data-counter-${name}]`, value)
   const prop = (name, value) => number(`aside [data-prop="${name}"]`, value)
   const seek = async f => { const input = page.locator('input[title^="Перейти к моменту"]'); await input.fill(`${f}к`); await input.press('Enter') }
-  const look = async name => { await page.locator('[data-counter-looks-open]').click(); await page.locator(`[data-counter-look="${name}"]`).click() }
+  const look = async name => {
+    await page.locator('[data-counter-looks-open]').click()
+    await page.locator('[data-counter-looks-group] button', { hasText: ['flow', 'slide', 'wave', 'cube', 'flip', 'blur', 'pop', 'scramble'].includes(name) ? 'Сразу к цели' : 'Все числа' }).click()
+    await page.locator(`[data-counter-look="${name}"]`).click()
+  }
   const text = async (size = 130) => {
     const pos = await h.ev(() => { const p = window.__editor.getState().project; return [p.width / 2, p.height / 2, 0] })
     const id = await h.text('Текст', { fontSize: size, position: pos }, { uppercase: false, fontFamily: 'Montserrat', fontWeight: 600, duration: 5 })
@@ -110,10 +114,40 @@ await smoke(async h => {
   }, id)
   ok(timer.text === '0:07' && timer.ease, `через 7 с от начала слоя — ${timer.text}, ключи линейные`)
 
-  section('Двенадцать живых анимаций, примерка и цвета пользователя')
+  section('Отсчёт со сменами: каждая смена перетекает за «Время смены»')
+  await h.reset([900, 300]); id = await text(120)
+  ok((await page.locator('[data-counter-look-name]').innerText()) === 'Поток' && (await h.clip(id)).counter.counting, 'новый счётчик сразу бежит по всем числам потоком')
+  const tick = await h.ev(id => {
+    const source = window.__editor.getState().clips.find(c => c.id === id), T = window.N2, ctx = new OffscreenCanvas(2, 2).getContext('2d')
+    const lin = { kind: 'linear' }, keyed = (a, b, frames) => ({ ...source, props: { ...source.props, count: { v: a, keys: [{ id: 'a', f: 0, v: a, ease: lin }, { id: 'b', f: frames, v: b, ease: lin }] } } })
+    // Одна смена 5 → 6 в момент 5,5 (кадр 15), «Время смены» 0,45 с: середина — по кривой 1 − (1 − u)³.
+    const one = keyed(5, 6, 30), at = (c, f) => window.__counter.counterAt(c, f / 30, 30)
+    const mid = at(one, 15 + 0.225 * 30).ticks.d0.pos, settle = [at(one, 14).moving, at(one, 28).moving, at(one, 29).moving]
+    // 994 → 1 003: ни одна цифра не едет назад, ширина растёт непрерывно через 1 000.
+    const run = keyed(994, 1003, 60), rows = [], widths = []
+    for (let f = 0; f <= 80; f++) {
+      const s = at(run, f), p = T.textParams(run, f / 30, 30)
+      rows.push(Object.fromEntries(Object.entries(s.ticks).map(([k, v]) => [k, v.pos])))
+      widths.push(T.layoutText(ctx, run, p, 1, 'char').boxW)
+    }
+    const back = rows.some((r, i) => i && Object.keys(r).some(k => k in rows[i - 1] && r[k] < rows[i - 1][k] - 1e-9))
+    const jumps = Math.max(...widths.slice(1).map((w, i) => Math.abs(w - widths[i])))
+    return { mid, settle, back, grow: widths.at(-1) - widths[0], jumps, rest: at(run, 80).moving }
+  }, id)
+  ok(Math.abs(tick.mid - 5.875) < 0.01, `смена 5 → 6 на середине «Времени смены» стоит на 5,875: ${tick.mid}`)
+  ok(!tick.settle[0] && tick.settle[1] && !tick.settle[2], `смена начинается в момент перехода числа и заканчивается через 0,45 с: ${JSON.stringify(tick.settle)}`)
+  ok(!tick.back && !tick.rest, 'при росте числа ни одна цифра ни на кадр не едет назад; в конце число стоит')
+  ok(tick.grow > 20 && tick.jumps < tick.grow / 4, `ширина растёт через 1 000 плавно, без скачка: рост ${tick.grow.toFixed(1)}, наибольший шаг ${tick.jumps.toFixed(1)}`)
+  await h.ev(id => { const s = window.__editor.getState(), c = s.clips.find(c => c.id === id), lin = { kind: 'linear' }; s.updateClip(id, { props: { ...c.props, count: { v: 994, keys: [{ id: 'a', f: 0, v: 994, ease: lin }, { id: 'b', f: 60, v: 1003, ease: lin }] } } }) }, id)
+  await h.strip('v3-n2-tick', [0, 6, 8, 10, 12, 14, 17, 36, 38, 40, 42, 45, 52, 58, 66, 80])
+
+  section('Живые анимации, примерка и цвета пользователя')
   await h.reset([1280, 800]); id = await text(120)
   await page.locator('[data-counter-looks-open]').click(); await h.wait(850); await h.shot('v3-n2-looks')
-  ok(await page.locator('[data-counter-look] canvas').count() === 12, 'в окне двенадцать живых миниатюр')
+  ok(await page.locator('[data-counter-look] canvas').count() === 12, 'во вкладке «Все числа» двенадцать живых миниатюр')
+  await page.locator('[data-counter-looks-group] button', { hasText: 'Сразу к цели' }).click()
+  ok(await page.locator('[data-counter-look] canvas').count() === 8, 'во вкладке «Сразу к цели» восемь')
+  await page.locator('[data-counter-looks-group] button', { hasText: 'Все числа' }).click()
   const tileFps = await h.ev(() => new Promise(res => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 1000) requestAnimationFrame(f); else res(n) }; requestAnimationFrame(f) }))
   ok(tileFps >= 50, `живые миниатюры не тормозят окно: ${tileFps} кадров в секунду`)
   const original = await h.clip(id)
@@ -121,8 +155,8 @@ await smoke(async h => {
   ok(await h.ev(c => window.__editor.getState().counterPreview?.look === 'slot' && JSON.stringify(window.__editor.getState().clips.find(x => x.id === c.id)) === JSON.stringify(c), original), 'наведение примеряет анимацию без изменения документа')
   await page.keyboard.press('Escape')
   ok(await h.ev(() => window.__editor.getState().counterPreview === null), 'Escape убирает примерку')
-  const NAMES = { plain: 'Просто', drum: 'Барабан', wheel: 'Колесо', slot: 'Слот', flow: 'Поток', slide: 'Сдвиг', wave: 'Волна', cube: 'Куб', flip: 'Табло', blur: 'Проявление', pop: 'Выскок', scramble: 'Перебор' }
-  for (const name of ['plain', 'drum', 'wheel', 'slot', 'flow', 'slide', 'wave', 'cube', 'flip', 'blur', 'pop', 'scramble']) {
+  const NAMES = { tick: 'Поток', spring: 'Пружина', fall: 'Падение', 'count-cube': 'Куб', 'count-flip': 'Табло', 'count-blur': 'Проявление', 'count-pop': 'Выскок', 'count-scramble': 'Перебор', plain: 'Просто', drum: 'Барабан', wheel: 'Колесо', slot: 'Слот', flow: 'Поток', slide: 'Сдвиг', wave: 'Волна', cube: 'Куб', flip: 'Табло', blur: 'Проявление', pop: 'Выскок', scramble: 'Перебор' }
+  for (const name of ['tick', 'spring', 'fall', 'count-cube', 'count-flip', 'count-blur', 'count-pop', 'count-scramble', 'plain', 'drum', 'wheel', 'slot', 'flow', 'slide', 'wave', 'cube', 'flip', 'blur', 'pop', 'scramble']) {
     await look(name)
     const c = await h.clip(id)
     const shown = await page.locator('[data-counter-look-name]').innerText()
@@ -132,8 +166,8 @@ await smoke(async h => {
     ok(stats.lit > 0.001 && c.fontFamily === original.fontFamily && JSON.stringify(c.props.textColor) === JSON.stringify(original.props.textColor) && c.counter.prefix === original.counter.prefix, `${name}: середина непустая, шрифт, цвет и текст сохранены`)
     // Сравнение покоя — без соседей колеса и без плашки; их вид проверен отдельно выше.
     if (name === 'wheel' || name === 'slot') await prop('countNeighbors', 0)
-    if (name === 'cube' || name === 'flip') await page.getByRole('switch', { name: 'Плашка', exact: true }).click()
-    const diff = await compare(id, 70)
+    if (['cube', 'flip', 'count-cube', 'count-flip'].includes(name)) await page.getByRole('switch', { name: 'Плашка', exact: true }).click()
+    const diff = await compare(id, 90)
     ok(diff.max <= 1, `${name}: конечные цифры равны тексту «${diff.string}»: ${diff.max}`)
   }
   await look('cube'); await field('duration', 0.1)

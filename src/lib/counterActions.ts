@@ -20,7 +20,10 @@ export function enableCounter(id: string, on: boolean) {
         { id: newKeyId(), f: c.animIn + Math.max(1, Math.min(Math.round(2 * fps), Math.round(c.duration * fps) - 1)), v: 1000, ease: COUNTER_EASE },
       ]
       useEditor.setState(x => ({ rowView: { ...x.rowView, [c.track]: { mode: 'list', paths: ['count'] } } }))
-      s.updateClip(c.id, { duration: Math.max(c.duration, 2 / fps), counter: { ...COUNTER_DEFAULTS }, name: 'Счётчик', uppercase: false, props: { ...c.props, count: { ...c.props.count, keys } } })
+      // Новый счётчик сразу красивый: бежит по всем числам, каждая смена цифры перетекает потоком.
+      const { settings, values } = counterLook('tick'), props: TextClip['props'] = { ...c.props, count: { ...c.props.count, keys } }
+      for (const [path, v] of Object.entries(values)) props[path] = { ...(props[path] ?? { keys: [] }), v }
+      s.updateClip(c.id, { duration: Math.max(c.duration, 2 / fps), counter: { ...COUNTER_DEFAULTS, ...settings }, name: 'Счётчик', uppercase: false, props })
     }
   })
 }

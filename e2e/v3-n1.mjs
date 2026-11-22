@@ -19,7 +19,11 @@ await smoke(async h => {
     const button = page.locator('[data-counter] [data-disclosure="Формат числа"] > button')
     if (await button.getAttribute('aria-expanded') !== 'true') await button.click()
   }
-  const look = async name => { await page.locator('[data-counter-looks-open]').click(); await page.locator(`[data-counter-look="${name}"]`).click() }
+  const look = async name => {
+    await page.locator('[data-counter-looks-open]').click()
+    await page.locator('[data-counter-looks-group] button', { hasText: ['flow', 'slide', 'wave', 'cube', 'flip', 'blur', 'pop', 'scramble'].includes(name) ? 'Сразу к цели' : 'Все числа' }).click()
+    await page.locator(`[data-counter-look="${name}"]`).click()
+  }
   const enable = async () => page.getByRole('switch', { name: 'Счётчик', exact: true }).click()
   const text = async (size = 86, partial = {}) => {
     const id = await h.text('Текст', { fontSize: size, position: [600, 220, 0] }, { fontFamily: 'Montserrat', fontWeight: 600, uppercase: false, duration: 5, ...partial })

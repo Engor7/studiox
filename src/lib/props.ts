@@ -116,6 +116,8 @@ export const WORD_DEFS: PropDef[] = [
 
 const TEXT: PropDef[] = [
   { path: 'count', label: 'Число', section: 'Текст', type: 'number', step: 1, digits: 2, def: 0, rare: true },
+  { path: 'countTick', label: 'Время смены', section: 'Текст', type: 'number', min: 0.08, max: 2, step: 0.01, digits: 2, unit: ' с', def: 0.45, rare: true },
+  { path: 'countBounce', label: 'Отскок', section: 'Текст', type: 'percent', min: 0, max: 1, step: 0.01, digits: 0, def: 0, rare: true },
   { path: 'countStagger', label: 'Волна', section: 'Текст', type: 'percent', min: 0, max: 1, step: 0.01, digits: 0, def: 0, rare: true },
   { path: 'countBlur', label: 'Смаз', section: 'Текст', type: 'percent', min: 0, max: 1, step: 0.01, digits: 0, def: 0.65, rare: true },
   { path: 'countFade', label: 'Растушёвка', section: 'Текст', type: 'percent', min: 0, max: 0.5, step: 0.01, digits: 0, def: 0.18, rare: true },

@@ -451,6 +451,8 @@ export interface SubtitleDoc {
 
 export type SubtitleMode = 'phrase' | 'word' | 'accumulate' | 'highlight' | 'both'
 export interface SubtitleDisplay {
+  /** Пробегает все числа, а каждая смена цифры идёт выбранной анимацией (Поток, Куб, Табло…). Иначе — смена «От» → «До» одним переходом */
+  counting: boolean
   mode: SubtitleMode
   maxWords: number
   /** Общие свойства подсветки; у фразы могут быть свои. Время ключей — от начала фразы. */

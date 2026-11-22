@@ -3,19 +3,31 @@ import { useEditor } from '../../store/editor'
 import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { COUNTER_EASE, counterRange, counterSettings, formatCounter } from '../../lib/counter'
-import { enableCounter, setCounterRange, setCounterSettings, setCounterText, setCounterTimer } from '../../lib/counterActions'
-import { currentLook } from '../../lib/counterLooks'
+import { applyCounterLook, enableCounter, setCounterRange, setCounterSettings, setCounterText, setCounterTimer } from '../../lib/counterActions'
+import { counterLook, currentLook, lookGroup, type CounterLookId } from '../../lib/counterLooks'
 import { CounterLooks } from './CounterLooks'
 import { EASE_FAMILIES, EASE_SIDES, easeName, familyEase, LINEAR, sameEase } from '../../lib/ease'
 import type { CounterSettings, Ease, TextClip } from '../../lib/types'
 import { NumberField, PropLine } from '../props/PropControls'
-import { Button, Disclosure, FieldRow, Select, Toggle } from '../ui/controls'
+import { Button, Disclosure, FieldRow, Segmented, Select, Toggle } from '../ui/controls'
 
 const BASIC: { label: string; ease: Ease }[] = [
   { label: 'Мягко', ease: COUNTER_EASE }, { label: 'Ровно', ease: LINEAR },
   { label: 'С перелётом', ease: { kind: 'fn', fn: 'outBack' } }, { label: 'Пружина', ease: { kind: 'fn', fn: 'outElastic' } },
 ]
 const CURVES: Ease[] = [...BASIC.map(p => p.ease), ...EASE_FAMILIES.flatMap(f => EASE_SIDES.map(s => familyEase(f, s.side))).filter(e => !BASIC.some(p => sameEase(p.ease, e)))]
+
+/** Тот же стиль смены цифр в другом счёте; у барабана, колеса и слота пары нет — берётся поток. */
+function switchRun(clip: TextClip, run: 'count' | 'change') {
+  const look = currentLook(clip)
+  if (look.group === run) return
+  const twin = COUNTER_LOOKS_BY_MODE[run][clip.counter!.mode] ?? (run === 'count' ? 'tick' : 'flow')
+  applyCounterLook(clip.id, counterLook(twin).id)
+}
+const COUNTER_LOOKS_BY_MODE: Record<'count' | 'change', Partial<Record<CounterSettings['mode'], CounterLookId>>> = {
+  count: { flow: 'tick', slide: 'tick', cube: 'count-cube', flip: 'count-flip', blur: 'count-blur', pop: 'count-pop', scramble: 'count-scramble' },
+  change: { flow: 'flow', cube: 'cube', flip: 'flip', blur: 'blur', pop: 'pop', scramble: 'scramble' },
+}
 
 /** Пока поле в фокусе, показывается набранное как есть: иначе нельзя стереть число и набрать новое. */
 function CounterText({ clip, s }: { clip: TextClip; s: CounterSettings }) {
@@ -38,6 +50,17 @@ function LookSettings({ clip, s }: { clip: TextClip; s: CounterSettings }) {
     <Toggle row label="Плашка" checked={s.cubeFace} onChange={cubeFace => set({ cubeFace })} />
     {s.cubeFace && <>{line('countFaceColor')}{line('countFaceRadius')}</>}
   </>
+  if (s.counting) {
+    // Отсчёт со сменами: время одной смены и характер; «Волна» здесь не нужна — цифры меняются своим ходом.
+    const tick = <>{line('countTick')}{(s.mode === 'flow' || s.mode === 'cube') && line('countBounce')}</>
+    const rest: Partial<Record<CounterSettings['mode'], ReactNode>> = {
+      flow: <>{direction}{line('countBlur')}{line('countFade')}</>,
+      cube: <>{direction}{line('countPerspective')}{line('countBlur')}{face}</>,
+      flip: <>{line('countPerspective')}{face}</>,
+      blur: line('countBlur', 'Размытие'),
+    }
+    return <div data-counter-look-settings={`count-${s.mode}`} className="space-y-0.5">{tick}{rest[s.mode]}</div>
+  }
   const body: Record<CounterSettings['mode'], ReactNode> = {
     plain: null,
     drum: <>{line('countBlur')}{line('countFade')}</>,
@@ -70,6 +93,8 @@ export function CounterFields({ clip }: { clip: TextClip }) {
         {curve < 0 && <option value={-1}>{easeName(r.ease)}</option>}{curves.map((e, i) => <option key={i} value={i}>{i >= CURVES.length ? saved[i - CURVES.length].name : BASIC[i]?.label ?? easeName(e)}</option>)}
       </Select></FieldRow>
       <PropLine clipId={clip.id} path="count" variant="inspector" />
+      <FieldRow label="Счёт"><span data-counter-run className="block w-[168px]"><Segmented size="xs" value={lookGroup(clip)} onChange={v => switchRun(clip, v)}
+        options={[{ value: 'count', label: 'Все числа', title: 'Число пробегает все значения' }, { value: 'change', label: 'Сразу', title: 'Число одним переходом перетекает из «От» в «До»' }]} /></span></FieldRow>
       <FieldRow label="Анимация">
         <button type="button" ref={anchor} data-counter-looks-open aria-expanded={looks} onClick={() => showLooks(v => !v)}
           className="flex w-[168px] items-center justify-between rounded-md bg-raised px-2.5 py-1 text-[11.5px] text-fg ring-1 ring-line hover:bg-hover">
