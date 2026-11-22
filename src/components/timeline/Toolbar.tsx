@@ -4,6 +4,7 @@ import { Brackets, ChartSpline, ChevronsLeftRight, Contrast, Copy, FolderPlus, F
 import { addLibraryShape } from '../../lib/shapeLibrary'
 import { addBackground, backgroundTypes } from '../../lib/background'
 import { ShapesButton } from '../library/LibraryPanel'
+import { SoundsButton } from '../library/SoundsButton'
 import { LineMenuButton } from './LineMenu'
 import { notify, useEditor } from '../../store/editor'
 import * as cuts from '../../lib/cuts'
@@ -136,6 +137,7 @@ export function Toolbar({
         <AddBtn onClick={onPickMedia} title="Видео или картинка — новым слоем с текущего момента">
           <Plus size={13} /> Медиа
         </AddBtn>
+        <SoundsButton />
         <AddBtn onClick={() => useEditor.getState().addText()} title="Текст — новым слоем над выбранным">
           <Type size={13} /> Текст
         </AddBtn>

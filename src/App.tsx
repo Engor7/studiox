@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, Plus } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { notify, primaryId, useEditor } from './store/editor'
 import { playback } from './lib/playback'
 import { duplicateClips, importFiles, toggleTool3d } from './lib/edit'
@@ -24,11 +24,10 @@ import { CutModal } from './components/cut/CutModal'
 import { SubtitlesModal } from './components/subs/SubtitlesModal'
 import { initSubtitleSync, useSubEditor } from './lib/subtitleEditor'
 import { CanvasButton } from './components/CanvasMenu'
-import { SoundsButton } from './components/library/SoundsButton'
 import { ExportDialog } from './components/ExportDialog'
 import { FileMenu, LostFiles, ProjectTitle } from './components/ProjectHeader'
 import { OpeningOverlay, RelinkDialog, SaveAskDialog, StorageDialog } from './components/ProjectDialogs'
-import { Button, cx } from './components/ui/controls'
+import { cx } from './components/ui/controls'
 
 const isTyping = (el: EventTarget | null) =>
   el instanceof HTMLElement && el.dataset.hotkeys === undefined && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
@@ -385,10 +384,6 @@ export default function App() {
         {importError && <span className="truncate text-[12px] text-accent">{importError}</span>}
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <ViewPanel />
-          <SoundsButton />
-          <Button variant="ghost" onClick={pick}>
-            <Plus size={14} /> Медиа
-          </Button>
         </div>
       </header>
 

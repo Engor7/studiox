@@ -19,8 +19,8 @@ export function SoundsButton() {
   const open = useEditor((s) => s.soundsOpen)
   const anchor = useRef<HTMLButtonElement>(null)
   return <>
-    <button type="button" ref={anchor} className="flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] text-muted hover:bg-raised hover:text-fg" data-sounds-button="" aria-haspopup="dialog" aria-expanded={open} onClick={() => useEditor.setState({ soundsOpen: !open, libraryOpen: false })}>
-      <AudioLines size={14} /> Звуки <ChevronDown size={11} />
+    <button type="button" ref={anchor} className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-raised px-2.5 py-1.5 text-[11.5px] font-semibold text-fg ring-1 ring-line transition hover:bg-hover" data-sounds-button="" aria-haspopup="dialog" aria-expanded={open} onClick={() => useEditor.setState({ soundsOpen: !open, libraryOpen: false })}>
+      <AudioLines size={13} /> Звуки <ChevronDown size={11} />
     </button>
     {open && <SoundsMenu anchor={anchor} />}
   </>
@@ -51,9 +51,10 @@ function SoundsMenu({ anchor }: { anchor: RefObject<HTMLButtonElement | null> })
     const place = () => {
       const r = anchor.current?.getBoundingClientRect()
       if (!r || !panel.current) return
-      const top = Math.max(48, r.bottom) + 6
-      const height = Math.max(0, Math.min(640, window.innerHeight - top - 8))
-      setAt({ left: Math.max(8, Math.min(r.right - panel.current.offsetWidth, window.innerWidth - panel.current.offsetWidth - 8)), top, height })
+      const above = Math.max(0, r.top - 14), below = Math.max(0, window.innerHeight - r.bottom - 14)
+      const down = below >= 640 || below >= above
+      const height = Math.min(640, down ? below : above)
+      setAt({ left: Math.max(8, Math.min(r.right - panel.current.offsetWidth, window.innerWidth - panel.current.offsetWidth - 8)), top: down ? r.bottom + 6 : r.top - 6 - height, height })
     }
     place(); window.addEventListener('resize', place)
     return () => window.removeEventListener('resize', place)
