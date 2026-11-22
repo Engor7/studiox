@@ -153,7 +153,7 @@ export function withTrackKeys(nul: NullClip, clips: Clip[], project: Project, as
     angle0 = a
     // Ключ перед пропуском держит значение до следующего посчитанного кадра
     const gap = pos.length && f !== pos[pos.length - 1].f + 1
-    if (gap) for (const list of [pos, scale, rot]) list[list.length - 1] = { ...list[list.length - 1], ease: { kind: 'hold' } }
+    if (gap) for (const list of [pos, scale, rot]) if (list.length) list[list.length - 1] = { ...list[list.length - 1], ease: { kind: 'hold' } }
     pos.push({ id: newKeyId(), f, v: v.position, ease: LINEAR })
     if (ref) {
       scale.push({ id: newKeyId(), f, v: [v.scale, v.scale, 1], ease: LINEAR })

@@ -33,6 +33,7 @@ import { AnimationPathOverlay } from './stage/AnimationPathOverlay'
 import { MaskOutlines, MaskOverlay } from './stage/MaskOverlay'
 import { FxOverlay } from './stage/FxOverlay'
 import { TrackOverlay } from './stage/TrackOverlay'
+import { CameraHoldOverlay } from './stage/CameraHoldOverlay'
 import { GradientOverlay } from './stage/GradientOverlay'
 import { frameOf as layerFrame, fromStage, rememberBoxes, toStage, type LayerFrame, type OverlayView } from '../lib/layerOverlay'
 import { SceneOverlay } from './stage/SceneOverlay'
@@ -1003,6 +1004,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         <TextPathOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} hidden={playing || free || maskOn || fxOn || lineDrawing || lineEditing || previewingAnimation} />
         {viewInfo && <SceneOverlay view={viewInfo} k={k} width={stage.w} height={stage.h} toProject={toProject} pass={stagePass} />}
         <TrackOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} hidden={playing || free || maskOn || fxOn || lineDrawing || lineEditing || previewingAnimation} />
+        <CameraHoldOverlay k={k} toProject={toProject} hidden={playing || free || maskOn || fxOn || lineDrawing || lineEditing || previewingAnimation} />
         {/* Выбранная маска — поверх значков слоя: её ручки внутри рамки */}
         <MaskOverlay area boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} free={free} />
         <MaskOutlines boxes={boxes} k={k} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} free={free} />

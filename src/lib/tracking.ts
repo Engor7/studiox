@@ -9,6 +9,7 @@ import { setLink } from './groups'
 import { canLink } from './transform'
 import { renderTime } from './timecode'
 import { fileFrame, sampleAt, withTrackKeys } from './trackKeys'
+import { retimeCameras } from './cameraKeys'
 import { playback } from './playback'
 import type { Clip, NullClip, NullTrack, TrackSample, VideoAsset, VideoClip } from './types'
 import type { TrackRequest, TrackResponse } from '../workers/track.worker'
@@ -83,13 +84,13 @@ const unique = (clips: Clip[]) => {
   return n === 1 ? 'Трек' : `Трек ${n}`
 }
 
-/** Записать трек в Null и пересобрать его ключи. */
+/** Записать трек в Null и пересобрать его ключи, а с ними — камеры, которые идут за этим треком. */
 function putTrack(id: string, track: NullTrack) {
   const s = st()
   const nul = s.clips.find((c): c is NullClip => c.id === id && c.kind === 'null')
   if (!nul) return
   const next = withTrackKeys({ ...nul, tracker: track }, s.clips, s.project, s.assets)
-  useEditor.setState({ clips: s.clips.map((c) => c.id === id ? next : c) })
+  useEditor.setState({ clips: retimeCameras(s.clips.map((c) => c.id === id ? next : c), s.project, s.assets, new Set([id])) })
 }
 
 const trackClip = (id: string) => st().clips.find((c): c is NullClip & { tracker: NullTrack } => c.id === id && isTrack(c))

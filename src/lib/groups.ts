@@ -14,7 +14,7 @@ import { ancestors, effectiveLocked, growParents, withDescendants } from './tree
 import { frameStart } from './timecode'
 import { checkpoint } from './history'
 import { axisPath } from './propAxes'
-import type { Clip, Vec3 } from './types'
+import type { Clip, NullClip, Vec3 } from './types'
 
 const st = () => useEditor.getState()
 const fps = () => st().project.fps || 30
@@ -192,7 +192,15 @@ export function setLink(ids: string[], target: string | null, t = frameStart(st(
 
 /** После снятия привязки снова действует папка: это может замкнуть другую, прежде допустимую связь. */
 export function detachRemoved(clips: Clip[], removed: Set<string>, t: number): Clip[] {
+  // Видео камеры привязано без компенсации: без камеры оно возвращается на своё место, к прежнему родителю камеры
+  const cams = new Map<string, string | null>()
+  for (const c of clips) if (c.kind === 'null' && c.camera && removed.has(c.id)) cams.set(c.id, c.link && !removed.has(c.link) ? c.link : null)
+  const free = new Set<string>()
   const next = sanitizeLinks(clips.filter((c) => !removed.has(c.id)).map((c) => {
+    if (c.link && cams.has(c.link) && c.kind === 'video' && (clips.find((x) => x.id === c.link) as NullClip).camera!.videoId === c.id) {
+      free.add(c.id)
+      return { ...c, link: cams.get(c.link)! }
+    }
     const next = c.link && removed.has(c.link) ? { ...c, link: null, followPath: c.followPath ? { ...c.followPath, onLine: false } : null } : c
     return next.kind === 'text' && next.pathLine && removed.has(next.pathLine) ? { ...next, pathLine: null, textPath: 'none' as const } : next
   }))
@@ -204,7 +212,7 @@ export function detachRemoved(clips: Clip[], removed: Set<string>, t: number): C
     const p = transformParent(next, c)
     const pm = p ? resolve(p).world : IDENT4
     const before = old.get(c.id)!
-    const inv = c.link !== before.link ? invMat4(pm) : null
+    const inv = c.link !== before.link && !free.has(c.id) ? invMat4(pm) : null
     const clip = inv ? compensate(c, mulMat4(inv, parentMat4(clips, before, t, fps(), st().project)), t) : c
     const result = { clip, world: canTransform(clip) ? mulMat4(pm, localMat4(evalTransform(clip, t, fps(), st().project, pm, next))) : IDENT4 }
     solved.set(c.id, result)
