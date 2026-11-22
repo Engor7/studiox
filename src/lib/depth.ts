@@ -53,6 +53,8 @@ export interface DepthField {
   focus: number; range: number; amount: number
   nearMul: number; farMul: number; maxBlur: number; chroma: number; stretch: number; dim: number
   dark: number; fog: number; fogColor: Color; bright: number
+  /** Фокус камеры: жёсткость пятен боке 0..1 и подсветка резкого (только превью) */
+  bokeh?: number; peak?: boolean
 }
 
 /** Доли блока → мир. near/far — ближняя и дальняя точка владельца; focus — своя доля или мировая Z главной карточки. */

@@ -11,6 +11,7 @@ import type { Mat4 } from './transform'
 import {
   DEFAULT_MATTE,
   type AdjustClip,
+  type CameraFocus,
   type Asset,
   type AudioAsset,
   type AudioClip,
@@ -41,7 +42,10 @@ export const canCut = (c: Clip): c is CutClip => c.kind === 'video' || c.kind ==
 
 export const DEFAULT_PROJECT_NAME = 'Без названия'
 
-export const DEFAULT_PROJECT: Project = { width: 1080, height: 1920, quality: 1, fps: 30, fpsAuto: true, background: '#000000', motionBlur: true, shutterAngle: 360, trailFrames: 4, trailGain: 1, guides: { x: [], y: [] } }
+/** Фокус камеры выключен; числа — то, что даст первое включение: умеренное размытие, как «Кино» */
+export const FOCUS_OFF: CameraFocus = { on: false, target: null, distance: 0, at: [0.5, 0.5], blur: 0.45, zone: 0.08, balance: 0, bokeh: 0.35, pulls: [] }
+
+export const DEFAULT_PROJECT: Project = { width: 1080, height: 1920, quality: 1, fps: 30, fpsAuto: true, background: '#000000', motionBlur: true, shutterAngle: 360, trailFrames: 4, trailGain: 1, guides: { x: [], y: [] }, focus: FOCUS_OFF }
 
 export const PROJECT_PRESETS: { label: string; title: string; width: number; height: number }[] = [
   { label: '9:16', title: 'Рилсы, Shorts, TikTok — 1080×1920', width: 1080, height: 1920 },
@@ -233,6 +237,7 @@ const common: Omit<ClipCommon, 'id' | 'name' | 'start' | 'duration' | 'props'> =
   scaleLock: true,
   tool3d: false,
   depthRange: null,
+  depthFocus: 'camera',
   effects: [],
   fxOn: true,
   fxTarget: 'self',

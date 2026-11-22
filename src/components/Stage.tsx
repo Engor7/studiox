@@ -12,7 +12,7 @@ import { valueAt } from '../lib/anim'
 import { previewClips } from '../lib/effects'
 import { clearKeySelection, insertKeyOnCurve, writeProp } from '../lib/keys'
 import { buildPath, nearestPathFrame, type PathGeometry } from '../lib/path'
-import { lineContains, lineDistance } from '../lib/linePath'
+import { spatialHit } from '../lib/stageHit'
 import { LineOverlay } from './stage/LineOverlay'
 import { playback } from '../lib/playback'
 import { ensureFonts } from '../lib/text'
@@ -20,7 +20,7 @@ import { baseSize, boxQuad, outputSize, type ClipBox } from '../lib/project'
 import { renderTime } from '../lib/timecode'
 import { navOrbit, navPan, navZoom, setViewport } from '../lib/nav'
 import { isObject } from '../lib/props'
-import { rayAt, rayPlane, toScreen, v3, worldPerPixel, type CamPose } from '../lib/space'
+import { rayAt, rayPlane, toScreen, v3 } from '../lib/space'
 import { FIT_VIEW, PIXELATED_FROM, fitScale, frameBox, markHandUsed, panStage, scalePercent, scrollStage, setStageHover, setStageWindow, zoomStageAt } from '../lib/stageView'
 import { applyDir, applyMat4, evalTransform, invMat4, localMat4, parentMat4, transformAncestors, type Mat4 } from '../lib/transform'
 import { effectiveLocked, isVisibleAt } from '../lib/tree'
@@ -46,6 +46,7 @@ import { TextPathOverlay } from './stage/TextPathOverlay'
 import { TextCurveOverlay } from './stage/TextCurveOverlay'
 import { CarouselOverlay } from './stage/CarouselOverlay'
 import { FocusOverlay } from './stage/FocusOverlay'
+import { CameraFocusOverlay } from './stage/CameraFocusOverlay'
 import { FRAME_STYLE, SquareHandle } from './stage/SquareHandle'
 
 /** Прилипание к центру холста, в долях его размера */
@@ -120,33 +121,6 @@ const CROP_SIDES = ['cropTop', 'cropRight', 'cropBottom', 'cropLeft']
 const CORNERS = ['-1,-1', '1,-1', '1,1', '-1,1']
 
 /** Попадание по плоскости слоя: глубина или null. */
-function spatialHit(b: ClipBox, pose: CamPose, size: { width: number; height: number }, x: number, y: number, marginPx: number) {
-  if (b.outline) {
-    let inside = false
-    for (let i = 0, j = b.outline.length - 1; i < b.outline.length; j = i++) {
-      const a = b.outline[i], c = b.outline[j]
-      if ((a[1] > y) !== (c[1] > y) && x < (c[0] - a[0]) * (y - a[1]) / (c[1] - a[1]) + a[0]) inside = !inside
-    }
-    return inside ? toScreen(pose, applyMat4(b.m4, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, 0), size).depth : null
-  }
-  const inv = invMat4(b.m4)
-  if (!inv) return null
-  const ray = rayAt(pose, x, y, size)
-  const o = applyMat4(inv, ray.o[0], ray.o[1], ray.o[2])
-  const d = applyDir(inv, ray.d[0], ray.d[1], ray.d[2])
-  if (Math.abs(d[2]) < 1e-9) return null
-  const s = -o[2] / d[2]
-  if (s <= 0) return null
-  const lx = o[0] + d[0] * s
-  const ly = o[1] + d[1] * s
-  const w = applyMat4(b.m4, lx, ly, 0)
-  const depth = v3.dot(v3.sub(w, pose.eye), pose.forward)
-  const m = marginPx * worldPerPixel(pose, depth)
-  const mx = m / Math.max(1e-6, Math.hypot(b.m4[0], b.m4[1], b.m4[2]))
-  const my = m / Math.max(1e-6, Math.hypot(b.m4[4], b.m4[5], b.m4[6]))
-  if (b.line) return (b.lineFill && lineContains(b.line, lx, ly)) || lineDistance(b.line, lx, ly) <= Math.max(mx, my) ? depth : null
-  return lx >= b.x0 - mx && lx <= b.x1 + mx && ly >= b.y0 - my && ly <= b.y1 + my ? depth : null
-}
 
 /** Холст проекта: все слои, выделение и перетаскивание мышью. */
 /** Примерка готовой карусели: на холсте папка в готовом виде, в слоях проекта — прежняя. */
@@ -255,6 +229,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         view: s.space,
         viewSize: sizeRef.current.view,
         grid: s.showGuides,
+        peaking: s.focusUi.peak && !s.playing,
         blurMax: s.playing ? blurMax : undefined,
       })
       const coverageFrame = previewMask ? layerFrame(previewMask.clip, b, s.project, !!previewMask.effectId) : null
@@ -292,6 +267,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         s.project !== prev.project ||
         s.space !== prev.space ||
         s.showGuides !== prev.showGuides ||
+        s.focusUi.peak !== prev.focusUi.peak ||
         // Тот же кадр проекта рисовать незачем
         frameOf(s.time, s.project.fps) !== frameOf(prev.time, prev.project.fps) ||
         s.maskSel !== prev.maskSel ||
@@ -1037,6 +1013,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         <MotionPathOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} hidden={playing || free || previewingAnimation || maskOn || fxOn} />
         {viewInfo && <CarouselOverlay view={{ pose: viewInfo.pose, project: size }} k={k} toProject={toProject} hidden={playing || lineDrawing || lineEditing || previewingAnimation || maskOn || fxOn} />}
         {viewInfo && <FocusOverlay view={{ pose: viewInfo.pose, project: size }} k={k} toProject={toProject} boxes={boxes} dock={{ w: stage.w, h: stage.h, room: free ? 0 : win.width - stagePos.left - stage.w, roomLeft: free ? 0 : stagePos.left, roomTop: free ? 0 : stagePos.top, roomBottom: free ? 0 : win.height - stagePos.top - stage.h }} hidden={playing || lineDrawing || lineEditing || previewingAnimation || maskOn || fxOn} />}
+        {viewInfo && !free && <CameraFocusOverlay view={{ pose: viewInfo.pose, project: size }} k={k} toProject={toProject} boxes={boxes} hidden={playing || lineDrawing || lineEditing || previewingAnimation || maskOn || fxOn} />}
         </div>
         {band && (
           <div

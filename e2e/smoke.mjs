@@ -74,7 +74,7 @@ export async function smoke(run, { viewport = { width: 1512, height: 1100 } } = 
     reset: (size = [1080, 1350], fps = 30) => ev(({ size, fps }) => {
       window.__playback.pause()
       window.__editor.setState({ clips: [], subjects: [], selection: [], keySelection: new Set(), rowView: {}, sectionOpen: {}, fxEdit: null, maskSel: null, range: null, graphOpen: false, graphFocus: null, stageView: { scale: null, ox: 0, oy: 0 } })
-      window.__editor.getState().setProject({ width: size[0], height: size[1], fps, quality: 1, background: '#000000', motionBlur: false })
+      window.__editor.getState().setProject({ width: size[0], height: size[1], fps, quality: 1, background: '#000000', motionBlur: false, focus: window.__project.FOCUS_OFF })
       window.__playback.seek(0)
     }, { size, fps }),
 

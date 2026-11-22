@@ -10,6 +10,7 @@ import { NumberField } from './props/PropControls'
 import { FieldRow, Segmented, Disclosure, cx } from './ui/controls'
 import { ColorValue } from './ui/ColorPopover'
 import { colorToHex, hexToColor } from '../lib/props'
+import { CameraFocusSection } from './CameraFocusPanel'
 
 const BG_COLORS = ['#000000', '#ffffff', '#101014', '#ff4d6d', '#ffd60a', '#3ddc97', '#4361ee', 'transparent']
 const CUSTOM = 'custom'
@@ -43,6 +44,7 @@ export function CanvasButton() {
 function CanvasPanel({ anchor, onClose }: { anchor: RefObject<HTMLButtonElement | null>; onClose: () => void }) {
   const panel = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState({ left: 0, top: 0 })
+  const picking = useEditor((s) => s.focusUi.pick)
 
   useLayoutEffect(() => {
     const place = () => {
@@ -59,6 +61,8 @@ function CanvasPanel({ anchor, onClose }: { anchor: RefObject<HTMLButtonElement 
     const down = (e: PointerEvent) => {
       const t = e.target as Node
       if ((e.target as Element).closest('[data-color-popover]')) return
+      // Пипетка и прицел фокуса камеры работают на холсте при открытом окне
+      if (useEditor.getState().focusUi.pick || (e.target as Element).closest('[data-camera-sight]')) return
       // Нажатие на кнопку закроет окно своим кликом, иначе оно тут же откроется снова
       if (!panel.current?.contains(t) && !anchor.current?.contains(t)) {
         const active = document.activeElement
@@ -87,7 +91,8 @@ function CanvasPanel({ anchor, onClose }: { anchor: RefObject<HTMLButtonElement 
       role="dialog"
       aria-label="Настройки холста"
       className="scroll-thin fixed z-[60] w-[min(440px,calc(100vw-16px))] space-y-3 overflow-y-auto rounded-lg bg-panel p-4 shadow-[0_16px_40px_-8px_#000] ring-1 ring-line-strong"
-      style={{ left: at.left, top: at.top, maxHeight: `calc(100vh - ${at.top + 8}px)` }}
+      // Пипетка фокуса камеры: окно уходит с холста до клика по объекту
+      style={{ left: at.left, top: at.top, maxHeight: `calc(100vh - ${at.top + 8}px)`, ...(picking ? { opacity: 0, pointerEvents: 'none' } : null) }}
     >
       <FormatRow />
       <QualityRow />
@@ -96,6 +101,7 @@ function CanvasPanel({ anchor, onClose }: { anchor: RefObject<HTMLButtonElement 
       <MatchVideo />
       <BackgroundRow />
       <MotionBlur />
+      <CameraFocusSection />
     </div>,
     document.body,
   )

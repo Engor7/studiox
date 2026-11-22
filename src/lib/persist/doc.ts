@@ -8,12 +8,12 @@ import { allCarDefs } from '../carousel/defs'
 import { migrateCarouselMotion } from '../carousel/legacy'
 import { migrateDof } from '../depth'
 import { ANIM_NEUTRAL, canAnimate, makeAnim, type AnimFinish, type AnimVia } from '../enterExit'
-import { EASE_FNS } from '../ease'
+import { EASE_FNS, EASY_EASE } from '../ease'
 import { canCut, clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId } from '../project'
 import { isPathValue } from '../bezier'
 import { allMasks, defsOfKind, defValue, effectDefs, maskDefs, paintDefs, type PropDef } from '../props'
 import { isPainted, revivePaint } from '../paint'
-import { BLEND_MODES, DEFAULT_MATTE, type Asset, type AssetMeta, type Carousel, type CarouselEdge, type Clip, type Ease, type Effect, type LayerMask, type LineClip, type Project, type Prop, type Subject, type Value } from '../types'
+import { BLEND_MODES, DEFAULT_MATTE, type Asset, type AssetMeta, type CameraFocus, type FocusAim, type FocusPull, type Carousel, type CarouselEdge, type Clip, type Ease, type Effect, type LayerMask, type LineClip, type Project, type Prop, type Subject, type Value } from '../types'
 const EDGE_KINDS: CarouselEdge[] = ['fade', 'spin', 'assemble', 'depth']
 import { lineName } from '../vectorShape'
 import { effectDef } from '../../render/effects'
@@ -433,6 +433,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   const range = Array.isArray(raw.depthRange) && raw.depthRange.length === 2 && raw.depthRange.every(v => typeof v === 'number' && Number.isFinite(v)) && raw.depthRange[1] > raw.depthRange[0] ? raw.depthRange as [number, number] : null
   clip.depthRange = migrateDof(clip.effects, clip.fxOn !== false, props) ?? range
   clip.effects = clip.effects.filter(e => e.type !== 'dof')
+  clip.depthFocus = raw.depthFocus === 'own' ? 'own' : 'camera'
   // Отделка ASCII отменена пользователем. Её старые ключи не должны возвращаться в график и документ.
   for (const e of clip.effects) if (e.type === 'ascii') for (const key of REMOVED_FINISH) delete props[`fx:ascii:${e.id}.${key}`]
   // Свойства из реестра и параметры эффектов. Чужие не трогаем: они могли появиться в более новой версии
@@ -459,7 +460,26 @@ export function reviveSubject(raw: unknown): Subject | null {
   return { name: 'Объект', color: '#ff4d6d', kind: 'tracked', start: 0, end: 0, keyframes: [], anchor: -1, detail: true, edge: 0.5, enabled: true, ...raw } as unknown as Subject
 }
 
-export const reviveProject = (raw: unknown): Project => ({ ...DEFAULT_PROJECT, ...(isObj(raw) ? raw : null), guides: reviveGuides(isObj(raw) ? raw.guides : null) })
+export const reviveProject = (raw: unknown): Project => ({ ...DEFAULT_PROJECT, ...(isObj(raw) ? raw : null), guides: reviveGuides(isObj(raw) ? raw.guides : null), focus: reviveFocus(isObj(raw) ? raw.focus : null) })
+
+/** Фокус камеры: старый проект — выключен; непонятные числа — значения по умолчанию. */
+function reviveFocus(raw: unknown): CameraFocus {
+  const d = DEFAULT_PROJECT.focus
+  if (!isObj(raw)) return d
+  const clamp = (x: unknown, def: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, num(x, def)))
+  const aim = (r: Record<string, unknown>, base: FocusAim): FocusAim => ({
+    target: typeof r.target === 'string' ? r.target : null,
+    distance: num(r.distance, base.distance),
+    at: Array.isArray(r.at) && r.at.length === 2 && r.at.every(v => typeof v === 'number' && Number.isFinite(v)) ? [r.at[0], r.at[1]] : base.at,
+  })
+  const pulls = (Array.isArray(raw.pulls) ? raw.pulls : []).filter(isObj).filter(p => typeof p.id === 'string' && num(p.t, NaN) >= 0)
+    .map((p): FocusPull => ({ ...aim(p, d), id: p.id as string, t: num(p.t, 0), dur: clamp(p.dur, 0.6, 0, 10), ease: validEase(p.ease) ? p.ease : EASY_EASE }))
+    .sort((a, b) => a.t - b.t)
+  return {
+    ...aim(raw, d), on: raw.on === true, blur: clamp(raw.blur, d.blur, 0, 1), zone: clamp(raw.zone, d.zone, 0, 1),
+    balance: clamp(raw.balance, d.balance, -1, 1), bokeh: clamp(raw.bokeh, d.bokeh, 0, 1), pulls,
+  }
+}
 
 function reviveAssets(raw: unknown): Record<string, AssetMeta> {
   const out: Record<string, AssetMeta> = {}

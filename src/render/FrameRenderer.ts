@@ -54,6 +54,7 @@ import { layerEdgeAt } from '../lib/layout'
 import { layoutEdge } from './effects/layoutEdge'
 import { depthBlur, depthStepValues, type EdgeAt } from './effects/depthBlur'
 import { depthAt, depthField, sigmaAtZ, type DepthField } from '../lib/depth'
+import { cameraField, cameraOptics, inCameraFocus } from '../lib/cameraFocus'
 import { carouselPlaces, type Places } from '../lib/carousel/place'
 import { carouselDepth, edgeValues, type EdgeValues } from '../lib/carousel/depth'
 import { PAINT_GLSL, paintUniforms, setPaintUniforms } from './paint'
@@ -1504,17 +1505,37 @@ export class FrameRenderer {
       owners.set(n, o)
       return o
     }
+    // Фокус камеры: размытие всего 3D. Своё размытие блока «Глубина» остаётся, только если у владельца выбран «Свой»
+    const cam = cameraOptics(sc.project, sc.clips, t, !!sc.peaking)
+    const camSpan = new Map<FrameNode, { near: number; far: number } | null>()
+    const spanOf = (g: FrameNode) => {
+      if (!camSpan.has(g)) {
+        const places = g.clip.kind === 'group' && g.clip.carousel ? carouselPlaces(sc.clips, g.clip, t, fps, size) : null
+        camSpan.set(g, places && carouselDepth(places, g.m4))
+      }
+      return camSpan.get(g)!
+    }
     const walk = (list: FrameNode[], chain: FrameNode[]) => {
       for (const n of list) {
         if (n.children) { walk(n.children, [...chain, n]); continue }
-        let field: Owner | null = null
+        let field: Owner | null = null, holder: FrameNode | null = null
         for (const a of [n, ...chain.slice().reverse()]) {
           const o = ownerOf(a)
-          if (o?.field) { field = o; break }
+          if (o?.field) { field = o; holder = a; break }
         }
         const parent = chain.at(-1), card = n.slot && parent ? ownerOf(parent) : null
         const edge = card?.edge ?? undefined
-        if (field || edge) out.set(n, { field: field?.field ?? null, top: card?.places ? card.top : field?.places ? field.top : 0, edge })
+        let f = field?.field ?? null, top = card?.places ? card.top : field?.places ? field.top : 0
+        const d = draws.get(n), m = d?.m4 ?? n.m4
+        if (cam && d?.tex && holder?.clip.depthFocus !== 'own' && inCameraFocus(n.clip, chain.map(c => c.clip), m, !!n.slot)) {
+          // Карточки карусели: предел и общие уровни — по её середине и краям, иначе на стыках ленты разная смесь
+          const span = n.slot && parent ? spanOf(parent) : null, b = d.box
+          const zc = span ? (span.near + span.far) / 2 : applyMat4(m, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, 0)[2]
+          const c = cameraField(cam, m, zc)
+          f = f ? { ...f, focus: c.focus, range: c.range, amount: c.amount, nearMul: c.nearMul, farMul: c.farMul, maxBlur: c.maxBlur, chroma: 0, stretch: 0, dim: 0, bokeh: c.bokeh, peak: c.peak } : c
+          top = span ? Math.hypot(Math.max(sigmaAtZ(f, span.near), sigmaAtZ(f, span.far)), card?.edge?.blur ?? 0) : 0
+        }
+        if (f || edge) out.set(n, { field: f, top, edge })
       }
     }
     walk(tree, [])
@@ -1524,7 +1545,7 @@ export class FrameRenderer {
   /** Шаг размытия глубины и краёв: после эффектов слоя. Глубина пикселей — плоскость слоя или 49 точек ленты. */
   private depthStep(n: FrameNode, d: LayerDraw): FxStep | null {
     const info = this.depthOf.get(n)
-    if (!info || !(info.field?.amount || info.edge)) return null
+    if (!info || !(info.field?.amount || info.field?.peak || info.edge)) return null
     const { x0, y0, x1, y1 } = d.box, m = d.m4 ?? n.m4
     const ribbon = n.slot?.ribbon
     let table: number[] | undefined

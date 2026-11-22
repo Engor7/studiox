@@ -42,7 +42,7 @@ float sigmaAt(vec2 uv) {
 const COMBINE = /* glsl */ `
 uniform sampler2D uInput, uB1, uB2, uB3;
 uniform bool uTilt;
-uniform float uChroma, uDim, uPx;
+uniform float uChroma, uDim, uPx, uBokeh;
 ${FIELD}
 vec4 blurred(vec2 uv, float k) {
   if (!uTilt) return texture(uB3, uv);
@@ -50,9 +50,27 @@ vec4 blurred(vec2 uv, float k) {
   if (k < 0.5) return mix(texture(uB1, uv), texture(uB2, uv), (k - 0.25) * 4.0);
   return mix(texture(uB2, uv), texture(uB3, uv), (k - 0.5) * 2.0);
 }
+// Боке: диск радиуса 2σ (та же дисперсия, что у Гаусса σ) из уровня вдвое мягче — между выборками нет зерна.
+// Светлое весит больше: блики становятся пятнами с краем, как у объектива
+vec4 disc(vec2 uv, float sigma, float k) {
+  vec2 px = 1.0 / vec2(textureSize(uInput, 0));
+  float r = 2.0 * sigma * uPx;
+  vec4 sum = vec4(0.0);
+  float total = 0.0;
+  for (int i = 0; i < 32; i++) {
+    float fi = float(i) + 0.5, a = fi * 2.39996323;
+    vec4 c = blurred(uv + vec2(cos(a), sin(a)) * sqrt(fi / 32.0) * r * px, k * 0.5);
+    float l = c.a > 1e-4 ? dot(c.rgb / c.a, vec3(0.299, 0.587, 0.114)) : 0.0;
+    float w = 1.0 + uBokeh * 4.0 * smoothstep(0.6, 1.0, l);
+    sum += c * w;
+    total += w;
+  }
+  return sum / total;
+}
 void main() {
   float sigma = sigmaAt(vUv), k = clamp(sigma / uSigmaMax, 0.0, 1.0);
   vec4 c = blurred(vUv, k);
+  if (uBokeh > 0.0 && sigma * uPx > 0.5) c = mix(c, disc(vUv, sigma, k), uBokeh);
   if (uChroma > 0.0 && sigma > 0.0) {
     vec2 size = vec2(textureSize(uInput, 0));
     vec2 radial = (vUv - uRect.xy - uRect.zw * 0.5) * size;
@@ -83,6 +101,21 @@ void main() {
     total += w;
   }
   o = sum / total;
+}`
+
+/** Подсветка резкого (focus peaking): тонкая цветная кайма на контрастных краях там, где размытия нет. Только превью. */
+const PEAK = /* glsl */ `
+uniform sampler2D uInput;
+uniform float uPx;
+${FIELD}
+float lumAt(vec2 uv) { vec4 c = texture(uInput, uv); return dot(c.rgb, vec3(0.299, 0.587, 0.114)) + c.a * 0.25; }
+void main() {
+  vec4 c = texture(uInput, vUv);
+  vec2 d = 1.5 / vec2(textureSize(uInput, 0));
+  float gx = lumAt(vUv + vec2(d.x, 0.0)) - lumAt(vUv - vec2(d.x, 0.0)), gy = lumAt(vUv + vec2(0.0, d.y)) - lumAt(vUv - vec2(0.0, d.y));
+  float sharp = 1.0 - smoothstep(0.35, 1.0, sigmaAt(vUv) * uPx);
+  float e = smoothstep(0.1, 0.3, length(vec2(gx, gy))) * sharp;
+  o = mix(c, vec4(0.36, 1.0, 0.5, 1.0), e * 0.9);
 }`
 
 /** Сомкнутая лента: картинка продлевается за левый и правый край, иначе размытие сделало бы стык полупрозрачным. */
@@ -157,13 +190,13 @@ export function depthStepValues(s: DepthStepInput): { values: FxValues; data: { 
   const edgeMax = e ? Math.max(...e.r.map(r => edgeAt(e, r))) : 0
   const sigmaMax = Math.hypot(depthMax, e ? e.blur * edgeMax : 0)
   const lit = e && edgeMax > 0 && (e.smear > 0 || e.fringe > 0 || e.flare > 0)
-  if (sigmaMax <= 0 && !lit) return null
+  if (sigmaMax <= 0 && !lit && !f?.peak) return null
   const n = (x: number | undefined) => x ?? 0
   return {
     values: {
       zc: s.zc, zx: s.zx, zy: s.zy, tab: s.table ? 1 : 0, top: s.top, joined: s.joined ? 1 : 0, sigmaMax, depthMax, sigmaC: f && f.amount > 0 ? sig(s.zc) : 0,
       focus: n(f?.focus), range: n(f?.range), amount: depthMax > 0 ? f!.amount : 0, near: n(f?.nearMul), far: n(f?.farMul), maxBlur: f?.maxBlur ?? 80,
-      chroma: depthMax > 0 ? n(f?.chroma) : 0, stretch: depthMax > 0 ? n(f?.stretch) : 0, dim: depthMax > 0 ? n(f?.dim) : 0,
+      chroma: depthMax > 0 ? n(f?.chroma) : 0, bokeh: depthMax > 0 ? n(f?.bokeh) : 0, peak: f?.peak ? 1 : 0, stretch: depthMax > 0 ? n(f?.stretch) : 0, dim: depthMax > 0 ? n(f?.dim) : 0,
       // Наружу — туда, где карточка ближе к краю кадра
       eOn: e && edgeMax > 0 ? 1 : 0, eSide: e && e.r[8] < e.r[0] ? -1 : 1, eZone: n(e?.zone), eBlur: edgeMax > 0 ? n(e?.blur) : 0, eSmear: edgeMax * n(e?.smear) > 0 ? n(e?.smear) : 0, eFringe: n(e?.fringe), eFlare: n(e?.flare),
     } as unknown as FxValues,
@@ -174,7 +207,7 @@ export function depthStepValues(s: DepthStepInput): { values: FxValues; data: { 
 export const depthBlur: EffectDef = {
   type: 'depthBlur', name: 'Глубина', category: 'Размытие', params: [],
   pad: v => v.sigmaMax * 3 * (1 + Math.abs(v.stretch) * 3) + v.eSmear + v.eFringe * (4 + v.eSmear * 0.05) + 2,
-  neutral: v => !(v.sigmaMax > 0) && !(v.eOn > 0),
+  neutral: v => !(v.sigmaMax > 0) && !(v.eOn > 0) && !(v.peak > 0),
   render(ctx, input, v, data) {
     const px = ctx.pxPerUnit, d = data as { table: number[] | null; r: number[] | null }
     const field = {
@@ -186,19 +219,21 @@ export const depthBlur: EffectDef = {
     if (v.sigmaMax * px >= 0.3) {
       // Уровни: свои у слоя (как у прежнего эффекта) или общие у карусели; лишние сверху не считаются
       const S = v.top > 0 ? v.top : v.sigmaMax
-      const tilt = v.tab > 0 || Math.abs(v.zx) + Math.abs(v.zy) >= 1 || v.eOn > 0 && v.eBlur > 0 || v.top > 0
+      // Боке берёт выборки из уровней мягче своего: нужны все три
+      const tilt = v.tab > 0 || Math.abs(v.zx) + Math.abs(v.zy) >= 1 || v.eOn > 0 && v.eBlur > 0 || v.top > 0 || v.bokeh > 0
       const b1 = tilt ? ctx.blur(img, S * px / 4) : null
       const b2 = tilt && v.sigmaMax > S / 4 ? ctx.blur(img, S * px / 2) : b1
       const b3 = !tilt ? ctx.blur(img, v.sigmaC * px) : v.sigmaMax > S / 2 ? ctx.blur(img, S * px) : b2!
       field.uSigmaMax = S
       const base = img
       img = !tilt && v.chroma === 0 && v.dim === 0 ? b3 : ctx.pass(COMBINE, {
-        uInput: base, uB1: b1 ?? b3, uB2: b2 ?? b3, uB3: b3, uTilt: tilt, ...field, uChroma: v.chroma, uDim: v.dim, uPx: px,
+        uInput: base, uB1: b1 ?? b3, uB2: b2 ?? b3, uB3: b3, uTilt: tilt, ...field, uChroma: v.chroma, uDim: v.dim, uPx: px, uBokeh: v.bokeh,
       })
       if (v.stretch !== 0) img = ctx.pass(STRETCH, {
         uInput: img, ...field, uAxis: v.stretch > 0 ? [1, 0] : [0, 1], uAxisSigma: S * (2 ** (Math.abs(v.stretch) * 2) - 1), uPx: px,
       })
     }
+    if (v.peak > 0) img = ctx.pass(PEAK, { uInput: img, ...field, uSigmaMax: Math.max(field.uSigmaMax, 1e-6), uPx: px })
     if (v.eOn > 0) {
       const side = v.eSide
       if (v.eSmear > 0) img = ctx.pass(SMEAR, { uInput: img, ...field, uDir: [side / img.width, 0], uLength: v.eSmear * px })

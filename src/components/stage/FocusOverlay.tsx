@@ -34,9 +34,11 @@ export function FocusOverlay({ view, k, toProject, boxes, hidden, dock }: { view
   const pointerX = useRef(0)
   const [active, setActive] = useState(false)
   const clip = selection.length === 1 ? clips.find(c => c.id === selection[0]) : null
+  // При фокусе камеры у блока «Глубина» своего фокуса нет, если не выбрано «Своё»
+  const camera = useEditor(s => s.project.focus.on)
   const end = () => { drag.current?.end(); drag.current = null; setActive(false) }
   useEffect(() => () => { drag.current?.end(); drag.current = null }, [clip?.id, hidden])
-  if (hidden || !clip || effectiveLocked(clips, clip) || !isVisibleAt(clips, clip, time)) return null
+  if (hidden || !clip || camera && clip.depthFocus !== 'own' || effectiveLocked(clips, clip) || !isVisibleAt(clips, clip, time)) return null
   const t = renderTime(time, fps), owner = focusOwner(clips, clip, t, fps, view.project, boxes)
   const bounds = owner && focusBounds(owner, view.pose, view.project)
   if (!owner || !bounds) return null

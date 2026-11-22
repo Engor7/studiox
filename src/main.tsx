@@ -26,6 +26,7 @@ function installDebug() {
   void Promise.all([import('./lib/layoutActions'), import('./lib/arrange')]).then(([a, b]) => Object.assign(window, { __layout: { ...a, ...b } }))
   void Promise.all([import('./lib/carousel/place'), import('./lib/carousel/actions'), import('./lib/carousel/path'), import('./lib/carousel/size'), import('./lib/carousel/ribbon'), import('./lib/carousel/handles')]).then(([place, actions, path, size, ribbon, handles]) => Object.assign(window, { __carousel: { ...place, ...actions, ...path, ...size, ...ribbon, ...handles } }))
   void import('./lib/background').then((m) => Object.assign(window, { __background: m }))
+  void import('./lib/cameraFocus').then((m) => Object.assign(window, { __cameraFocus: m }))
   // Отладочный доступ из консоли / e2e-тестов
   void Promise.all([
     import('./store/editor'),

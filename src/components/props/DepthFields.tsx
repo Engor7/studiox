@@ -2,6 +2,7 @@
 import { patchCarousel } from '../../lib/carousel/actions'
 import { depthUsed } from '../../lib/depth'
 import { effectiveLocked } from '../../lib/tree'
+import { patchSelectedClips } from '../../lib/selectionActions'
 import { useEditor } from '../../store/editor'
 import type { Clip, GroupClip } from '../../lib/types'
 import { Disclosure, FieldRow, Segmented, Toggle } from '../ui/controls'
@@ -14,7 +15,7 @@ const EDGES = ['car.edgeZone', 'car.edgeFlare', 'car.edgeSmear', 'car.edgeFringe
 const on = (c: Clip, path: string) => { const p = c.props[path]; return !!p && (p.keys.length > 0 || (p.v as number) > 0) }
 
 export function DepthFields({ clip }: { clip: Clip }) {
-  const locked = useEditor(s => effectiveLocked(s.clips, clip))
+  const locked = useEditor(s => effectiveLocked(s.clips, clip)), camera = useEditor(s => s.project.focus.on)
   if (!clip.props['depth.dark']) return null
   const car = clip.kind === 'group' ? clip.carousel : null
   const line = (path: string) => <PropLine key={path} clipId={clip.id} path={path} variant="inspector" />
@@ -25,8 +26,12 @@ export function DepthFields({ clip }: { clip: Clip }) {
         {line('depth.fog')}
         {on(clip, 'depth.fog') && line('depth.fogColor')}
         {line('depth.bright')}
-        {line('depth.blur')}
-        {on(clip, 'depth.blur') && <>
+        {camera && <FieldRow label="Размытие" title="Фокус камеры включён: размытие по глубине общее для всей сцены. «Своё» — размытие этого блока">
+          <span data-depth-camera=""><Segmented size="xs" value={clip.depthFocus} onChange={depthFocus => patchSelectedClips(clip.id, () => ({ depthFocus }))}
+            options={[{ value: 'camera', label: 'От камеры', title: 'Резкость как у всей сцены: фокус камеры' }, { value: 'own', label: 'Своё', title: 'Своё размытие и фокус этого блока' }]} /></span>
+        </FieldRow>}
+        {!(camera && clip.depthFocus !== 'own') && line('depth.blur')}
+        {!(camera && clip.depthFocus !== 'own') && on(clip, 'depth.blur') && <>
           {line('depth.zone')}
           {car && <FieldRow label="Фокус">
             <span data-depth-focus=""><Segmented size="xs" value={car.focus ?? 'main'} onChange={focus => patchCarousel(clip.id, { focus })}

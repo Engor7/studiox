@@ -34,6 +34,7 @@ import { KeyPopover } from './KeyPopover'
 import { AppliedLabel, PropLabel, SectionLabel, TrackLabel } from './LabelRow'
 import { CLIP_PAD, HBAR_H, ROW_H, RULER_H, T_PAD, activeClip, activeKeyOf, displayRowAt, layoutOf, layoutRows, parseActiveKey, shownClips, type DisplayRow, type RowsLayout } from './layout'
 import { ContextMenu, clipMenu, keyMenu, parentMenu, rulerMenu, trackMenu, type MenuItem } from './menus'
+import { FocusPulls } from './FocusPulls'
 import { HScrollbar, PlayheadHead, PlayheadLine } from './parts'
 import { RangeBar, Toolbar } from './Toolbar'
 
@@ -1494,6 +1495,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                       />
                     </>
                   )}
+                  <FocusPulls xOf={xOf} pps={pps} timeAt={timeAt} onMenu={setMenu} />
                   <PlayheadHead pps={pps} frameW={frameW} />
                   {tool === 'blade' && hover && (
                     <span className="pointer-events-none absolute top-0.5 z-20 -translate-x-1/2 rounded bg-fg px-1 font-mono text-[9.5px] font-semibold text-bg" style={{ left: xOf(hover.t) }}>
