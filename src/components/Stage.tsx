@@ -1,6 +1,7 @@
 import { previewSubtitles } from '../lib/subtitles'
 import { previewAnimation } from '../lib/animationPreview'
 import { previewCounter } from '../lib/counterLooks'
+import type { EditorState } from '../store/editor'
 import { addLibraryShape, SHAPE_DRAG } from '../lib/shapeLibrary'
 import { useEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
 import { Film, Upload } from 'lucide-react'
@@ -147,6 +148,9 @@ function spatialHit(b: ClipBox, pose: CamPose, size: { width: number; height: nu
 }
 
 /** Холст проекта: все слои, выделение и перетаскивание мышью. */
+/** Примерка готовой карусели: на холсте папка в готовом виде, в слоях проекта — прежняя. */
+const previewCarousel = (clips: Clip[], p: EditorState['carouselPreview']) => p ? clips.map(c => c.id === p.group.id ? p.group : c) : clips
+
 export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   const project = useEditor((s) => s.project)
   const previewQuality = useEditor((s) => s.previewQuality)
@@ -155,7 +159,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   const selected = useEditor((s) => s.selection.length === 1 ? s.clips.find((c) => c.id === s.selection[0]) : undefined)
   const time = useEditor((s) => s.time)
   const hasClips = useEditor((s) => s.clips.length > 0)
-  const previewingAnimation = useEditor((s) => !!s.animPreview || !!s.counterPreview)
+  const previewingAnimation = useEditor((s) => !!s.animPreview || !!s.counterPreview || !!s.carouselPreview)
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
@@ -239,11 +243,11 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       comp.selectMaskPreview(previewMask?.mask.id ?? null)
       const b = comp.render({
         project: s.project,
-        clips: previewCounter(previewAnimation(previewClips(previewSubtitles(s.clips, s.subtitlePreview, s.project), s.fxPreview), s.animPreview, renderTime(s.time, s.project.fps || 30), s.project), s.counterPreview, renderTime(s.time, s.project.fps || 30), s.project),
+        clips: previewCounter(previewAnimation(previewClips(previewSubtitles(previewCarousel(s.clips, s.carouselPreview), s.subtitlePreview, s.project), s.fxPreview), s.animPreview, renderTime(s.time, s.project.fps || 30), s.project), s.counterPreview, renderTime(s.time, s.project.fps || 30), s.project),
         assets: s.assets,
         subjects: s.subjects,
         // Показываем кадры проекта, как в экспорте
-        time: renderTime(s.subtitlePreview?.time ?? s.time, s.project.fps || 30),
+        time: renderTime(s.subtitlePreview?.time ?? s.carouselPreview?.time ?? s.time, s.project.fps || 30),
         W,
         H,
         video: (c) => playback.source(c, s.subtitlePreview?.time),
@@ -280,6 +284,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         s.fxPreview !== prev.fxPreview ||
         s.subtitlePreview !== prev.subtitlePreview ||
         s.animPreview !== prev.animPreview ||
+        s.carouselPreview !== prev.carouselPreview ||
         s.counterPreview !== prev.counterPreview ||
         s.assets !== prev.assets ||
         s.subjects !== prev.subjects ||

@@ -1,7 +1,7 @@
 /// Команды карусели: создать из выделения, перевести папку, сменить форму, вписать в кадр, сделать папкой.
 /// Каждая — один шаг отмены. Интерфейс только вызывает их.
 import { notify, useEditor } from '../../store/editor'
-import { baseAt, editFrame, vecAt } from '../anim'
+import { baseAt, editFrame, setPropValue, vecAt } from '../anim'
 import { compensate, groupSelection } from '../groups'
 import { batchHistory } from '../history'
 import { toggleAnim, writeProp } from '../keys'
@@ -9,12 +9,12 @@ import { axisPath } from '../propAxes'
 import { framePose, toScreen } from '../space'
 import { applyMat4, evalTransform, invMat4, localMat4, mulMat4, parentMat4, worldMat4 } from '../transform'
 import { effectiveLocked } from '../tree'
-import { allCarDefs, carDefault, CLOSED_FORMS } from './defs'
+import { allCarDefs, carDefault, CLOSED_FORMS, isPathForm } from './defs'
 import { closingRadius } from './path'
 import { carouselPlaces, carouselRows } from './place'
 import { cardOutline } from './handles'
 import { cardSize } from './size'
-import type { Carousel, CarouselForm, Clip, GroupClip, Prop, Value, Vec3 } from '../types'
+import type { Carousel, CarouselForm, Clip, GroupClip, Project, Prop, Value, Vec3 } from '../types'
 
 const st = () => useEditor.getState()
 const fps = () => st().project.fps || 30
@@ -65,30 +65,46 @@ export function makeCarousel(groupId: string, form: CarouselForm = 'line') {
     })
     setCarouselForm(groupId, form)
   })
+  // Новая карусель — сразу с готовыми видами в панели
+  useEditor.setState({ carouselLibrary: groupId })
 }
 
 /** Числа вида, которые у каждой формы свои: при смене формы и «Сбросить вид» они возвращаются к своим значениям. */
-const VIEW_PATHS = ['car.dir', 'car.radius', 'car.rise', 'car.amp', 'car.waveLen', 'car.coverage', 'car.twists', 'car.ribbonWidth', 'car.offset', 'car.fan', 'car.fanCurve',
+export const VIEW_PATHS = ['car.dir', 'car.radius', 'car.rise', 'car.amp', 'car.waveLen', 'car.coverage', 'car.twists', 'car.ribbonWidth', 'car.offset', 'car.fan', 'car.fanCurve',
   'car.fanPivot', 'car.shrink', 'car.tilt', 'car.turn', 'car.mainStraight', 'car.mainRotation', 'car.mainScale', 'car.mainNear', 'car.mainTilt', 'car.visible']
 
+/** Кадр, в котором считается вид: слои, проект и время. Чистые функции ниже не трогают хранилище. */
+export interface CarWorld { clips: Clip[]; project: Project; time: number; fps: number }
+export const carWorld = (): CarWorld => ({ clips: st().clips, project: st().project, time: st().time, fps: fps() })
+const withGroup = (w: CarWorld, g: GroupClip): CarWorld => ({ ...w, clips: w.clips.map(c => c.id === g.id ? g : c) })
+
+/** Записать значение без хранилища: у свойства с ключами — ключ в кадре, как writeProp; нет свойства — создать. */
+export function putProp(g: GroupClip, path: string, v: Value, w: CarWorld): GroupClip {
+  if (!g.props[path]) return { ...g, props: { ...g.props, [path]: { v: structuredClone(v), keys: [] } } }
+  return setPropValue(g, path, v, w.time, w.fps)
+}
+const putFree = (g: GroupClip, path: string, v: Value, w: CarWorld) => keyed(g, path) ? g : putProp(g, path, v, w)
+
 /**
- * Новая форма — как готовый вид: числа формы подобраны по карточкам, наклон, поворот и «Главная карточка» — свои у формы,
- * поворот папки снят, карусель вписана в кадр. Остаются карточки, размер карточки, отступ, посадка «Лентой», движение,
- * глубина и края. Свойства с ключами не трогаются. Один шаг отмены.
+ * Вид формы: числа формы подобраны по карточкам, наклон, поворот и «Главная карточка» — свои у формы, поворот папки снят,
+ * карусель вписана в кадр. Остаются карточки, размер карточки, отступ, посадка «Лентой», движение, глубина и края.
+ * Свойства с ключами не трогаются.
  */
+export function formView(w: CarWorld, group: GroupClip, form: CarouselForm, extra: Record<string, Value> = {}): GroupClip {
+  const car = group.carousel!
+  let g: GroupClip = { ...group, carousel: { ...car, form, seat: car.seat === 'ribbon' && !['stack', 'sphere'].includes(form) ? 'ribbon' : FORM_SEAT[form] } }
+  for (const path of VIEW_PATHS) g = putFree(g, path, structuredClone(carDefault(path)) as Value, w)
+  if (!keyed(g, 'rotation')) g = putProp(g, 'rotation', [0, 0, 0], w)
+  const values = { ...formValuesOf(withGroup(w, g), g, form), 'car.tilt': FORM_TILT[form] ?? 0, ...extra }
+  for (const [path, v] of Object.entries(values)) g = putFree(g, path, v, w)
+  return fitted(w, g)
+}
+
 export function setCarouselForm(groupId: string, form: CarouselForm, extra: Record<string, number> = {}) {
   const group = groupOf(groupId)
   if (!group?.carousel) return
-  batchHistory(() => {
-    st().updateClip(groupId, { carousel: { ...group.carousel!, form, seat: group.carousel!.seat === 'ribbon' && !['stack', 'sphere'].includes(form) ? 'ribbon' : FORM_SEAT[form] } })
-    let g = st().clips.find(c => c.id === groupId) as GroupClip
-    for (const path of VIEW_PATHS) if (!keyed(g, path)) writeProp(groupId, path, structuredClone(carDefault(path)) as Value)
-    if (!keyed(g, 'rotation')) writeAxes(groupId, 'rotation', [0, 0, 0])
-    g = st().clips.find(c => c.id === groupId) as GroupClip
-    const values = { ...formValues(g, form), 'car.tilt': FORM_TILT[form] ?? 0, ...extra }
-    for (const [path, v] of Object.entries(values)) if (!keyed(g, path)) writeProp(groupId, path, v)
-    fitToFrame(groupId)
-  })
+  const g = formView(carWorld(), group, form, extra)
+  batchHistory(() => st().updateClip(groupId, { carousel: g.carousel, props: g.props }))
 }
 
 /** «Сбросить вид»: та же форма заново — свои числа, без поворотов, вписана в кадр. */
@@ -97,14 +113,18 @@ export function resetCarouselView(groupId: string) {
   if (g?.carousel) setCarouselForm(groupId, g.carousel.form)
 }
 
-/** Подбор чисел формы по размерам карточек: всё видно, ничего не налезает. */
-function formValues(group: GroupClip, form: CarouselForm): Record<string, number | number[]> {
-  const s = st(), t = s.time, f = fps()
-  const [cw, ch] = vecAt(group, 'car.cell', t, f)
-  const gap = baseAt(group, 'car.gap', editFrame(group, t, f)) as number
-  const ws = cardWidths(group), n = Math.max(1, ws.length)
+/** Средняя и полная ширины карточек: от них считаются числа форм и готовых видов. */
+export function cardMetrics(w: CarWorld, group: GroupClip) {
+  const [cw, ch] = vecAt(group, 'car.cell', w.time, w.fps)
+  const gap = baseAt(group, 'car.gap', editFrame(group, w.time, w.fps)) as number
+  const ws = cardWidths(w, group), n = Math.max(1, ws.length)
   const avg = ws.length ? ws.reduce((a, b) => a + b, 0) / ws.length : cw
-  const total = ws.reduce((a, b) => a + b, 0) + gap * ws.length
+  return { cw, ch, gap, ws, n, avg, total: ws.reduce((a, b) => a + b, 0) + gap * ws.length }
+}
+
+/** Подбор чисел формы по размерам карточек: всё видно, ничего не налезает. */
+export function formValuesOf(w: CarWorld, group: GroupClip, form: CarouselForm): Record<string, Value> {
+  const { cw, ch, gap, ws, n, avg, total } = cardMetrics(w, group)
   switch (form) {
     case 'arc': return { 'car.radius': Math.max(cw, total / (2 * Math.PI / 3)) }
     case 'circle': case 'ring': return { 'car.radius': closingRadius(ws.length ? ws : [cw], gap) }
@@ -121,9 +141,8 @@ function formValues(group: GroupClip, form: CarouselForm): Record<string, number
 }
 
 /** Ширины карточек, вписанных в размер карточки. */
-function cardWidths(group: GroupClip) {
-  const s = st()
-  return carouselPlaces(s.clips, group, s.time, fps(), s.project)?.cards.map(c => c.w) ?? []
+function cardWidths(w: CarWorld, group: GroupClip) {
+  return carouselPlaces(w.clips, group, w.time, w.fps, w.project)?.cards.map(c => c.w) ?? []
 }
 
 /** Поля карусели (не числа): одна отмена, у всех выделенных каруселей. */
@@ -148,23 +167,27 @@ export function setCarouselMotion(groupId: string, motion: Carousel['motion']) {
   })
 }
 
-/** Углы всех карточек в осях папки. */
-function cardCorners(group: GroupClip): Vec3[] {
-  const s = st(), t = s.time, f = fps(), places = carouselPlaces(s.clips, group, t, f, s.project)
-  const inv = invMat4(worldMat4(s.clips, group, t, f, s.project))
+/** «Карточек в кадре» у бесконечного ряда: вписывается видимая часть, а не весь ряд. */
+export const endlessSpan = (g: GroupClip) => g.carousel?.loop && !CLOSED_FORMS.includes(g.carousel.form) && isPathForm(g.carousel.form) ? g.carousel.frameCards ?? 0 : 0
+
+/** Углы карточек в осях папки. */
+function cardCorners(w: CarWorld, group: GroupClip): Vec3[] {
+  const places = carouselPlaces(w.clips, group, w.time, w.fps, w.project)
+  const inv = invMat4(worldMat4(w.clips, group, w.time, w.fps, w.project))
   if (!places || !inv) return []
   const out: Vec3[] = []
+  const span = endlessSpan(group)
   for (const c of places.cards) {
-    if (c.opacity <= 0.001) continue
-    for (const p of cardOutline(s.clips, c, t, f, s.project)) out.push(applyMat4(inv, ...p))
+    if (c.opacity <= 0.001 || span && Math.abs(c.d) > span / 2) continue
+    for (const p of cardOutline(w.clips, c, w.time, w.fps, w.project)) out.push(applyMat4(inv, ...p))
   }
   return out
 }
 
 /** Рамка карточек в кадре камеры при масштабе и положении папки. */
-function frameBox(group: GroupClip, local: Vec3[], scale: number, position: Vec3) {
-  const s = st(), t = s.time, f = fps(), P = s.project
-  const pm = parentMat4(s.clips, group, t, f, P), tf = evalTransform(group, t, f, P, pm, s.clips)
+function frameBox(w: CarWorld, group: GroupClip, local: Vec3[], scale: number, position: Vec3) {
+  const P = w.project
+  const pm = parentMat4(w.clips, group, w.time, w.fps, P), tf = evalTransform(group, w.time, w.fps, P, pm, w.clips)
   const W = mulMat4(pm, localMat4({ ...tf, position, scale: [scale, scale, scale] }))
   const pts = local.map(l => applyMat4(W, l[0], l[1], l[2]))
   const pose = framePose(P), q = pts.map(p => toScreen(pose, p, P))
@@ -172,19 +195,28 @@ function frameBox(group: GroupClip, local: Vec3[], scale: number, position: Vec3
   return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys), near: Math.min(...pts.map(p => p[2])), depth: q.reduce((a, v) => a + v.depth, 0) / q.length }
 }
 
-/** «Вписать в кадр»: карусель целиком в кадре камеры с полями 6%, ближняя карточка на глубине кадра. */
-export function fitToFrame(groupId: string) {
-  const group = groupOf(groupId)
-  if (!group?.carousel) return
-  const local = cardCorners(group)
-  if (!local.length) return
-  const s = st(), P = s.project, t = s.time, f = fps(), zoom = framePose(P).zoom
-  let scale = Math.abs(vecAt(group, 'scale', t, f)[0]) || 1
-  const position = [...vecAt(group, 'position', t, f)] as Vec3
+/** Карусель целиком в кадре камеры с полями 6%, ближняя карточка на глубине кадра.
+ * У бесконечного ряда шов «По кругу» уходит за видимую часть кадра, то есть места карточек зависят от вписывания: несколько проходов. */
+export function fitted(w0: CarWorld, group: GroupClip): GroupClip {
+  let g = group
+  for (let i = 0; i < (endlessSpan(group) || group.carousel?.loop ? 4 : 1); i++) {
+    const next = fitOnce(w0, g)
+    if (next === g) break
+    g = next
+  }
+  return g
+}
+
+function fitOnce(w0: CarWorld, group: GroupClip): GroupClip {
+  const w = withGroup(w0, group), local = cardCorners(w, group)
+  if (!local.length) return group
+  const P = w.project, zoom = framePose(P).zoom
+  let scale = Math.abs(vecAt(group, 'scale', w.time, w.fps)[0]) || 1
+  const position = [...vecAt(group, 'position', w.time, w.fps)] as Vec3
   for (let i = 0; i < 60; i++) {
-    let b = frameBox(group, local, scale, position)
+    let b = frameBox(w, group, local, scale, position)
     position[2] -= b.near
-    b = frameBox(group, local, scale, position)
+    b = frameBox(w, group, local, scale, position)
     const r = Math.max((b.x1 - b.x0) / (P.width * 0.88), (b.y1 - b.y0) / (P.height * 0.88))
     const dx = P.width / 2 - (b.x0 + b.x1) / 2, dy = P.height / 2 - (b.y0 + b.y1) / 2
     if (Math.abs(r - 1) < 1e-5 && Math.abs(dx) < 0.02 && Math.abs(dy) < 0.02) break
@@ -192,18 +224,25 @@ export function fitToFrame(groupId: string) {
     position[1] += dy * b.depth / zoom
     if (r > 0) scale /= r ** 0.9
   }
-  batchHistory(() => {
-    writeAxes(groupId, 'position', position)
-    writeAxes(groupId, 'scale', [scale, scale, scale])
-    const g = st().clips.find(c => c.id === groupId) as GroupClip
-    st().updateClip(groupId, { carousel: { ...g.carousel!, fitScale: scale } })
-  })
+  let g = putProp(group, 'position', position, w)
+  g = putProp(g, 'scale', [scale, scale, scale], w)
+  return { ...g, carousel: { ...g.carousel!, fitScale: scale } }
 }
 
-function writeAxes(id: string, path: string, v: Vec3) {
-  const c = st().clips.find(x => x.id === id)!
-  if (c.props[path]?.split) v.forEach((x, i) => writeProp(id, axisPath(path, i), x))
-  else writeProp(id, path, v)
+/** «Карточек в кадре» у бесконечного ряда: сразу вписать по ним, одна отмена. */
+export function setFrameCards(groupId: string, n: number) {
+  const group = groupOf(groupId)
+  if (!group?.carousel) return
+  const g = fitted(carWorld(), { ...group, carousel: { ...group.carousel, frameCards: Math.max(0, Math.round(n * 2) / 2) } })
+  batchHistory(() => st().updateClip(groupId, { carousel: g.carousel, props: g.props }))
+}
+
+/** «Вписать в кадр». */
+export function fitToFrame(groupId: string) {
+  const group = groupOf(groupId)
+  if (!group?.carousel) return
+  const g = fitted(carWorld(), group)
+  if (g !== group) batchHistory(() => st().updateClip(groupId, { carousel: g.carousel, props: g.props }))
 }
 
 /** «Сделать папкой»: карточки остаются там, где стоят в этом кадре; свойства карусели уходят. */
@@ -229,7 +268,7 @@ export function carouselToFolder(groupId: string) {
 
 /** Подсказки, которые пишут радиус: «Угол дуги» и «Карточек на виток». Ширины карточек от радиуса не зависят. */
 function spanOf(group: GroupClip) {
-  const s = st(), ws = cardWidths(group), car = group.carousel!
+  const s = st(), ws = cardWidths(carWorld(), group), car = group.carousel!
   const rise = baseAt(group, 'car.rise', editFrame(group, s.time, fps())) as number
   const gap = baseAt(group, 'car.gap', editFrame(group, s.time, fps())) as number
   return (R: number) => {
@@ -243,12 +282,12 @@ function spanOf(group: GroupClip) {
 const radiusOf = (g: GroupClip) => baseAt(g, 'car.radius', editFrame(g, st().time, fps())) as number
 
 /** Угол дуги в градусах или карточек на виток спирали при нынешнем радиусе. */
-export const radiusHint = (group: GroupClip) => cardWidths(group).length ? spanOf(group)(radiusOf(group)) : 0
+export const radiusHint = (group: GroupClip) => cardWidths(carWorld(), group).length ? spanOf(group)(radiusOf(group)) : 0
 
 /** Радиус, при котором подсказка равна value: она монотонна по радиусу, делим пополам. */
 export function setRadiusHint(groupId: string, value: number) {
   const g = groupOf(groupId)
-  if (!g?.carousel || !(value > 0) || !cardWidths(g).length) return
+  if (!g?.carousel || !(value > 0) || !cardWidths(carWorld(), g).length) return
   const at = spanOf(g)
   let lo = 0.5, hi = 2e5
   const rising = at(hi) > at(lo)

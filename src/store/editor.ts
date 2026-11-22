@@ -18,7 +18,7 @@ import { frameStart, snapToFrame } from '../lib/timecode'
 import { aliveKeys, retimeProject, retimeRange } from '../lib/retime'
 import { fits, moveTrack, normalize, siblingRows, toNewTrack, trackIds, trackIndex } from '../lib/tracks'
 import { effectiveLocked, growParents } from '../lib/tree'
-import type { Asset, Clip, EasePreset, Project, SubtitleStyle, SubtitleDoc, Subject, SubjectRuntime, TextClip, Value, Vec3, ViewMode } from '../lib/types'
+import type { Asset, Clip, EasePreset, GroupClip, Project, SubtitleStyle, SubtitleDoc, Subject, SubjectRuntime, TextClip, Value, Vec3, ViewMode } from '../lib/types'
 
 export interface ExportState {
   status: 'idle' | 'running' | 'done' | 'error'
@@ -94,7 +94,7 @@ export interface FxPreview {
   patch?: Partial<Clip>
 }
 
-interface EditorState {
+export interface EditorState {
   /** Название проекта: не настройка кадра, поэтому не в project и не в отмене */
   projectName: string
   /** Есть правки, которых нет в папке проекта */
@@ -136,6 +136,10 @@ interface EditorState {
   /** Свои кривые: хранятся между запусками */
   subtitleStyles: SubtitleStyle[]
   subtitlePreview: { folderId: string; doc: SubtitleDoc; time: number } | null
+  /** Примерка готовой карусели: папка в готовом виде только для холста, без истории и файла; time — свой ход примерки */
+  carouselPreview: { group: GroupClip; preset: string; time?: number } | null
+  /** У какой карусели открыты «Готовые карусели»: открываются сами у только что созданной */
+  carouselLibrary: string | null
   easePresets: EasePreset[]
   /** Просмотр значения при наведении: только холст, в проект и отмену не попадает */
   animPreview: AnimationPreview | null
@@ -292,6 +296,8 @@ export const useEditor = create<EditorState>()(
       graphFocus: null,
       subtitleStyles: [],
       subtitlePreview: null,
+      carouselPreview: null,
+      carouselLibrary: null,
       easePresets: [],
       animPreview: null,
       counterPreview: null,

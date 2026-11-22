@@ -1,7 +1,7 @@
 /// Карточка карусели: форма плитками, карточки, числа формы, вид и главная карточка.
 import type { ReactNode } from 'react'
 import { useEditor } from '../../store/editor'
-import { carouselToFolder, fitToFrame, patchCarousel, radiusHint, resetCarouselView, setCarouselForm, setRadiusHint } from '../../lib/carousel/actions'
+import { carouselToFolder, fitToFrame, patchCarousel, radiusHint, resetCarouselView, setCarouselForm, setFrameCards, setRadiusHint } from '../../lib/carousel/actions'
 import { formDefs, isPathForm, CLOSED_FORMS } from '../../lib/carousel/defs'
 import type { CarouselForm, GroupClip } from '../../lib/types'
 import { Button, Disclosure, FieldRow, Segmented, Select, Toggle, cx } from '../ui/controls'
@@ -9,6 +9,8 @@ import { NumberField } from '../ui/NumberField'
 import { PropLine } from './PropControls'
 import { CarouselMotion } from './CarouselMotion'
 import { DepthFields, EdgeFields } from './DepthFields'
+import { CarouselLibrary } from './CarouselLibrary'
+import { ChevronDown, Sparkles } from 'lucide-react'
 
 const S = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
 const card = (x: number, y: number, w = 5, h = 7, r = 0) => <rect x={x - w / 2} y={y - h / 2} width={w} height={h} rx={1} transform={r ? `rotate(${r} ${x} ${y})` : undefined} {...S} />
@@ -45,7 +47,14 @@ export function CarouselPanel({ clip, locked }: { clip: GroupClip; locked: boole
   const defs = formDefs(car), paths = new Set(defs.map(d => d.path))
   const path = isPathForm(car.form), closed = CLOSED_FORMS.includes(car.form)
   const hint = car.form === 'arc' ? 'Угол дуги' : car.form === 'helix' ? 'Карточек на виток' : null
+  const library = useEditor(s => s.carouselLibrary === clip.id)
   return <div data-carousel-panel="" className="space-y-2">
+    <button type="button" data-carousel-presets="" aria-expanded={library} disabled={locked} onMouseDown={e => e.preventDefault()}
+      onClick={() => useEditor.setState({ carouselLibrary: library ? null : clip.id })}
+      className={cx('flex h-[30px] w-full items-center justify-center gap-1.5 rounded-lg text-[12px] font-medium ring-1 transition-colors disabled:opacity-40', library ? 'text-fg ring-accent/50 hover:bg-hover' : 'text-muted ring-line hover:bg-hover hover:text-fg')}>
+      <Sparkles size={13} className={library ? 'text-accent' : undefined} /> Готовые карусели <ChevronDown size={13} className={cx('transition-transform', library && 'rotate-180')} />
+    </button>
+    {library && <CarouselLibrary clip={clip} locked={locked} />}
     <div data-carousel-forms="" role="radiogroup" aria-label="Форма" className="grid grid-cols-5 gap-1">
       {FORMS.map(({ form, label, title }) => <button key={form} type="button" role="radio" aria-checked={car.form === form} data-carousel-form={form} title={title ?? label} disabled={locked}
         onClick={() => setCarouselForm(clip.id, form)}
@@ -88,6 +97,9 @@ export function CarouselPanel({ clip, locked }: { clip: GroupClip; locked: boole
       {!closed && car.form !== 'stack' && car.form !== 'sphere' && <span data-carousel-loop="" className="block">
         <Toggle row label="По кругу" checked={car.loop} onChange={loop => patchCarousel(clip.id, { loop })} />
       </span>}
+      {car.loop && !closed && path && <FieldRow label="Карточек в кадре">
+        <span data-carousel-frame-cards=""><NumberField value={car.frameCards ?? 0} step={0.5} digits={1} min={0} max={100} disabled={locked} onChange={v => setFrameCards(clip.id, v)} /></span>
+      </FieldRow>}
       {car.seat === 'ribbon' && ['line', 'wave'].includes(car.form) && <div data-carousel-flex="">
         <Toggle row label="Гнётся на ходу" checked={car.flex === true} onChange={flex => patchCarousel(clip.id, { flex })} />
         {car.flex && <><PropLine clipId={clip.id} path="car.settle" variant="inspector" /><PropLine clipId={clip.id} path="car.flex" variant="inspector" /></>}

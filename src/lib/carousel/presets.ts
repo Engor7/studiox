@@ -1,0 +1,117 @@
+/// Готовые карусели: вид — только данные (форма, посадка, движение, числа `car.*`, глубина, края).
+/// Числа формы, зависящие от карточек, считаются от их размеров: вид одинаково хорош на 6 и на 24 карточках.
+/// Применение сохраняет карточки, «Размер карточки» и эффекты, вписывает карусель в кадр. Один шаг отмены.
+import { useEditor } from '../../store/editor'
+import { batchHistory } from '../history'
+import { effectiveLocked } from '../tree'
+import { allCarDefs, carDefault } from './defs'
+import { DEPTH_DEFS } from '../depth'
+import { axisPath } from '../propAxes'
+import { cardMetrics, carWorld, FORM_SEAT, formValuesOf, fitted, putProp, VIEW_PATHS, type CarWorld } from './actions'
+import type { Carousel, CarouselForm, Ease, GroupClip, Value } from '../types'
+
+type Metrics = ReturnType<typeof cardMetrics>
+export interface CarouselPreset {
+  id: string
+  name: string
+  /** Образец, с которым вид сверен */
+  ref?: string
+  form: CarouselForm
+  seat?: Carousel['seat']
+  motion: Carousel['motion']
+  loop?: boolean
+  close?: boolean
+  flex?: boolean
+  edges?: boolean
+  stepEase?: Ease
+  /** Бесконечный ряд: сколько карточек вокруг главной вписать в кадр */
+  frameCards?: number
+  /** Отступ в долях средней ширины карточки; не задан — 6% */
+  gap?: number
+  values?: (m: Metrics) => Record<string, Value>
+}
+
+/** Плавный переезд шагом: быстрый уход и долгая доводка, как у образцов horizonx */
+const SMOOTH: Ease = { kind: 'bezier', x1: 0.6, y1: 0, x2: 0.15, y2: 1 }
+
+export const CAROUSEL_PRESETS: CarouselPreset[] = [
+  { id: 'reel', name: 'Лента-волна', ref: 'reel-flux', form: 'line', seat: 'ribbon', motion: 'steps', loop: true, flex: true, frameCards: 2.4, gap: 0.04, stepEase: SMOOTH,
+    values: () => ({ 'car.stand': 0.7, 'car.travel': 0.9, 'car.flex': 0.9, 'car.settle': 0.6, 'car.mainScale': 1.0 }) },
+  { id: 'spiral', name: 'Спираль', ref: 'spiral-flux', form: 'helix', seat: 'ribbon', motion: 'drive', loop: true, edges: true, gap: 0.02,
+    values: m => ({ 'car.radius': 7 * m.avg / (2 * Math.PI), 'car.rise': m.ch * 1.25, 'car.ribbonWidth': m.ch, 'car.speed': 0.6, 'car.tilt': 12, 'depth.dark': 0.55 }) },
+  { id: 'around', name: 'Спираль вокруг', ref: 'freeland', form: 'helix', seat: 'ribbon', motion: 'drive', loop: true, gap: 0.3,
+    // Отдельные карточки, изогнутые по цилиндру, на частых витках; задняя сторона тонет во тьме
+    values: m => ({ 'car.radius': 7 * (m.avg + m.gap) / (2 * Math.PI), 'car.rise': m.ch * 1.2, 'car.tilt': 6, 'car.speed': 0.3, 'depth.dark': 0.9, 'depth.blur': 4 }) },
+  { id: 'ringTop', name: 'Кольцо сверху', ref: 'agenciex', form: 'ring', seat: 'ribbon', motion: 'drive', close: true, gap: 0.05,
+    values: () => ({ 'car.tilt': 18, 'car.speed': 0.4, 'depth.dark': 0.35 }) },
+  { id: 'inside', name: 'Изнутри', ref: 'tunnel-fold-slider', form: 'inside', seat: 'ribbon', motion: 'still', gap: 0.02,
+    values: () => ({ 'car.coverage': 150, 'depth.dark': 0.3 }) },
+  { id: 'fold', name: 'Складка', ref: 'fold-carousel', form: 'line', seat: 'face', motion: 'steps', loop: true, frameCards: 3, edges: true, gap: 0.02, stepEase: SMOOTH,
+    values: () => ({ 'car.mainTilt': 60, 'car.mainScale': 1.15, 'car.stand': 0.9, 'car.travel': 0.6, 'car.edgeSmear': 260, 'car.edgeZone': 0.25 }) },
+  { id: 'deck', name: 'Колода из трёх', ref: 'orbit-deck', form: 'line', seat: 'face', motion: 'steps', loop: true, frameCards: 3, gap: -0.45, stepEase: SMOOTH,
+    // Главная впереди и крупнее, соседи прячутся за ней наполовину; дальше третьей видно ничего
+    values: m => ({ 'car.visible': 3, 'car.mainScale': 1.3, 'car.mainNear': Math.round(m.cw * 0.5), 'car.stand': 1, 'car.travel': 0.55, 'depth.dark': 0.45 }) },
+  { id: 'skew', name: 'Наклонный ряд', ref: 'skewed-carousel', form: 'line', seat: 'face', motion: 'drive', loop: true, frameCards: 6, gap: 0.05,
+    values: () => ({ 'car.mainTilt': 50, 'car.speed': 0.5 }) },
+  { id: 'fan', name: 'Веер-дуга', ref: 'orbit-cards', form: 'circle', seat: 'path', motion: 'drive', gap: 0.12,
+    // Колесо, у которого видна верхняя половина: карточки выходят снизу слева, проходят дугой и уходят вниз справа
+    values: () => ({ 'car.visible': 6, 'car.tilt': 24, 'car.speed': -0.4 }) },
+  { id: 'orbit', name: 'Орбита', ref: 'pulse-orbit', form: 'circle', seat: 'path', motion: 'drive', gap: 0.3,
+    values: () => ({ 'car.speed': 0.3, 'car.mainScale': 1.5 }) },
+  { id: 'conveyor', name: 'Косой конвейер', ref: 'glass-exit-carousel', form: 'line', seat: 'face', motion: 'drive', loop: true, frameCards: 3, edges: true, gap: -0.25,
+    values: () => ({ 'car.dir': 50, 'car.speed': 0.45, 'car.mainRotation': [0, 0, -12], 'car.edgeFringe': 1, 'car.edgeZone': 0.35 }) },
+  { id: 'lumen', name: 'Световые карточки', ref: 'lumen-rise', form: 'line', seat: 'face', motion: 'steps', loop: true, frameCards: 3, gap: 0.1, stepEase: SMOOTH,
+    // Колонка снизу вверх, взгляд чуть сверху: главная крупнее и светлее, соседи в темноте
+    values: () => ({ 'car.dir': 90, 'car.tilt': -18, 'car.mainScale': 1.25, 'car.stand': 1, 'car.travel': 0.7, 'depth.dark': 0.85, 'depth.bright': 0.4 }) },
+  { id: 'flip', name: 'Стопка-перелистывание', form: 'stack', motion: 'steps', stepEase: SMOOTH,
+    values: m => ({ 'car.offset': [Math.round(m.cw * 0.06), -Math.round(m.ch * 0.05), 0], 'car.fan': 4, 'car.shrink': 0.35, 'car.stand': 0.9, 'car.travel': 0.7 }) },
+  { id: 'sphere', name: 'Сфера', form: 'sphere', motion: 'drive',
+    values: () => ({ 'car.speed': 0.3, 'car.tilt': 10, 'depth.dark': 0.6 }) },
+  { id: 'mobius', name: 'Мёбиус', form: 'twist', seat: 'ribbon', motion: 'drive', gap: 0,
+    values: () => ({ 'car.speed': 0.35, 'depth.dark': 0.4 }) },
+  { id: 'scurve', name: 'Бегущая S-лента', form: 'sCurve', seat: 'ribbon', motion: 'drive', loop: true, frameCards: 6, gap: 0.02,
+    values: m => ({ 'car.dir': -18, 'car.amp': m.ch * 0.9, 'car.speed': 0.6 }) },
+]
+
+/** Движение и края: у вида свои, остальное — по умолчанию. */
+const MOTION_PATHS = ['car.pos', 'car.speed', 'car.stand', 'car.travel', 'car.step', 'car.direction', 'car.bounce', 'car.accel', 'car.brake', 'car.settle', 'car.flex']
+const EDGE_PATHS = allCarDefs().filter(d => d.group === 'Края').map(d => d.path)
+const keyed = (g: GroupClip, path: string) => !!g.props[path]?.keys.length || [0, 1, 2].some(i => !!g.props[axisPath(path, i)]?.keys.length)
+const free = (g: GroupClip, path: string, v: Value, w: CarWorld) => keyed(g, path) ? g : putProp(g, path, v, w)
+const withGroup = (w: CarWorld, g: GroupClip): CarWorld => ({ ...w, clips: w.clips.map(c => c.id === g.id ? g : c) })
+
+/** Карусель в готовом виде: чистая функция, ею пользуются применение, примерка и миниатюры. */
+export function presetView(w: CarWorld, group: GroupClip, preset: CarouselPreset): GroupClip {
+  const car = group.carousel!
+  let g: GroupClip = { ...group, carousel: { ...car, form: preset.form, seat: preset.seat ?? FORM_SEAT[preset.form], motion: preset.motion, motionVersion: 1,
+    loop: !!preset.loop, close: !!preset.close, flex: !!preset.flex, edges: !!preset.edges, stepEase: preset.stepEase, focus: 'main', frameCards: preset.frameCards } }
+  for (const path of [...VIEW_PATHS, ...MOTION_PATHS, ...EDGE_PATHS]) g = free(g, path, structuredClone(carDefault(path)) as Value, w)
+  for (const d of DEPTH_DEFS) if (g.props[d.path] || (d.def as number) !== 0) g = free(g, d.path, structuredClone(d.def) as Value, w)
+  if (!keyed(g, 'rotation')) g = putProp(g, 'rotation', [0, 0, 0], w)
+  const avg = cardMetrics(withGroup(w, g), g).avg
+  g = free(g, 'car.gap', Math.round(avg * (preset.gap ?? 0.06)), w)
+  const m = cardMetrics(withGroup(w, g), g)
+  const values = { ...formValuesOf(withGroup(w, g), g, preset.form), ...preset.values?.(m) }
+  for (const [path, v] of Object.entries(values)) g = free(g, path, v, w)
+  return fitted(w, g)
+}
+
+const st = () => useEditor.getState()
+const carouselOf = (id: string) => {
+  const g = st().clips.find(c => c.id === id)
+  return g?.kind === 'group' && g.carousel && !effectiveLocked(st().clips, g) ? g : null
+}
+
+/** Применить готовую карусель: одна отмена. */
+export function applyCarouselPreset(groupId: string, presetId: string) {
+  const g = carouselOf(groupId), preset = CAROUSEL_PRESETS.find(p => p.id === presetId)
+  if (!g || !preset) return
+  const next = presetView(carWorld(), g, preset)
+  batchHistory(() => st().updateClip(groupId, { carousel: next.carousel, props: next.props }))
+}
+
+/** Примерка: вид только для холста, без истории и без файла. */
+export function previewCarouselPreset(groupId: string, presetId: string | null) {
+  const g = presetId ? carouselOf(groupId) : null, preset = CAROUSEL_PRESETS.find(p => p.id === presetId)
+  useEditor.setState({ carouselPreview: g && preset ? { group: presetView(carWorld(), g, preset), preset: preset.id } : null })
+}

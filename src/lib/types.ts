@@ -567,6 +567,8 @@ export interface Carousel {
   focus?: 'main' | 'free'
   /** Блок «Края»: вспышка, смаз, кайма и размытие от главной карточки вдоль пути */
   edges?: boolean
+  /** Бесконечный ряд: «Вписать в кадр» берёт столько карточек вокруг главной, остальной ряд уходит за край кадра. 0 или нет — все */
+  frameCards?: number
 }
 
 export interface GroupClip extends ClipCommon {

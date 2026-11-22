@@ -252,7 +252,7 @@ function reviveCarousel(raw: unknown): Carousel | null {
     motionSpan: typeof raw.motionSpan === 'number' && Number.isFinite(raw.motionSpan) && raw.motionSpan > 0 ? raw.motionSpan : undefined,
     motionVersion: raw.motionVersion === 1 ? 1 : undefined,
     fitScale: typeof raw.fitScale === 'number' && Number.isFinite(raw.fitScale) && raw.fitScale > 0 ? raw.fitScale : null,
-    focus: raw.focus === 'free' ? 'free' : 'main', edges: raw.edges === true,
+    focus: raw.focus === 'free' ? 'free' : 'main', edges: raw.edges === true, ...(typeof raw.frameCards === 'number' && raw.frameCards > 0 ? { frameCards: Math.min(100, raw.frameCards) } : {}),
   }
 }
 
