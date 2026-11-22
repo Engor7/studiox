@@ -2,6 +2,7 @@ import { FRAME_STYLE, SquareHandle } from './SquareHandle'
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { useEditor } from '../../store/editor'
 import { holdHistory } from '../../lib/history'
+import { scaleLayoutGaps } from '../../lib/layoutActions'
 import { writeProp } from '../../lib/keys'
 import { nearestSnap, overlayCandidates } from '../../lib/overlays'
 import { resizeBounds, resizeCandidates, resizedBounds, resizedValues, resizeItems, resizeTransform, type ResizeItem } from '../../lib/multiResize'
@@ -11,7 +12,7 @@ import { OVERLAY_SNAP_SCREEN } from './FrameOverlay'
 
 const HANDLES = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]]
 type Point = { x: number; y: number }
-interface Gesture { bounds: Bounds; items: ResizeItem[]; start: Point; sx: number; sy: number; release: () => void }
+interface Gesture { bounds: Bounds; items: ResizeItem[]; start: Point; sx: number; sy: number; release: () => void; f?: { x: number; y: number } }
 
 export function MultiResizeOverlay({ boxes, k, toProject, pass, flash }: {
   boxes: ClipBox[]; k: number
@@ -39,6 +40,8 @@ export function MultiResizeOverlay({ boxes, k, toProject, pass, flash }: {
   const finish = () => {
     const d = gesture.current
     gesture.current = null
+    // Отступы раскладки растут вместе с рамкой — в том же шаге отмены
+    if (d?.f) scaleLayoutGaps(d.f.x, d.f.y)
     d?.release()
     setCursor(null)
     flash(null)
@@ -88,6 +91,7 @@ export function MultiResizeOverlay({ boxes, k, toProject, pass, flash }: {
       writeProp(item.id, item.path, next.value)
       writeProp(item.id, 'position', next.position)
     }
+    d.f = f
     setCursor(q)
     flash(snap)
   }

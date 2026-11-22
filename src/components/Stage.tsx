@@ -41,6 +41,7 @@ import { FrameOverlay, OVERLAY_SNAP_SCREEN } from './stage/FrameOverlay'
 import { nearestSnap, overlayCandidates } from '../lib/overlays'
 import { resizeCandidates } from '../lib/multiResize'
 import { MultiResizeOverlay } from './stage/MultiResizeOverlay'
+import { ArrangeOverlay } from './stage/ArrangeOverlay'
 import { TextPathOverlay } from './stage/TextPathOverlay'
 import { TextCurveOverlay } from './stage/TextCurveOverlay'
 import { CarouselOverlay } from './stage/CarouselOverlay'
@@ -979,6 +980,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         {!free && !playing && !maskOn && !fxOn && !lineDrawing && !lineEditing && (
           <MultiResizeOverlay boxes={boxes} k={k} toProject={toProject} pass={stagePass} flash={setOverlaySnap} />
         )}
+        {!free && !playing && !maskOn && !fxOn && !lineDrawing && !lineEditing && <ArrangeOverlay boxes={boxes} k={k} toProject={toProject} />}
         {/* Уголки — размер. Со стороны размер не задают: для этого панель и строка свойства */}
         {single && !free && !maskOn && !fxOn && !lineEditing && sizeHandles && (
           <svg className="pointer-events-none absolute inset-0 touch-none overflow-visible" width={stage.w} height={stage.h}>

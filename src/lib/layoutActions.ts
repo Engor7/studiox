@@ -1,256 +1,154 @@
-/// Команды раскладки: каждый вызов меняет документ одним шагом отмены.
+/// Команды раскладки выделения: каждый вызов — один шаг отмены. Позиция пишется как baseAt + сдвиг, как у выравнивания.
 import { useEditor } from '../store/editor'
-import { alignCandidates, alignItem, alignShift, boxBounds, parentShift, unionBounds } from './align'
+import { alignCandidates, alignItem, boxBounds, parentShift, unionBounds, type AlignItem } from './align'
 import { baseAt, editFrame } from './anim'
+import { arrangeShifts, canvasOrder, type ArrangeParams } from './arrange'
 import { batchHistory, holdHistory } from './history'
 import { writeProp } from './keys'
 import { stageBoxes } from './layerOverlay'
-import { EDGE_FIELDS, RIBBON, edgePose, focusDistance, layoutDefault, slotPose } from './layout'
-import { resizeItems } from './multiResize'
-import type { LayoutEdge, SelectionLayoutPatch, SelectionPose, SlotPose } from './layout'
-import type { Clip, LayoutKind, Vec3 } from './types'
+import { resizedValues, resizeItems } from './multiResize'
+import type { ArrangeKind, SelectionLayout, SelectionLayoutPatch } from './layout'
+import type { Clip, Vec3 } from './types'
 
 const st = () => useEditor.getState()
-
-function writeEdge(id: string, edge?: LayoutEdge) {
-  const c = st().clips.find(c => c.id === id)
-  if (!c) return
-  // writeProp меняет существующее свойство: у раскладки без папки служебные числа создаются при первом применении.
-  if (edge) {
-    const props = { ...c.props }
-    for (const name of Object.values(EDGE_FIELDS)) props[`lay.${name}`] ??= { v: 0, keys: [] }
-    st().updateClip(id, { props })
-  }
-  for (const [key, name] of Object.entries(EDGE_FIELDS)) {
-    const path = `lay.${name}`, value = edge?.[key as keyof LayoutEdge] ?? 0
-    if (edge || c.props[path]) writeProp(id, path, value)
-  }
-}
-
-export function arrangeSelected(kind: LayoutKind, origin?: [number, number]) {
-  const s = st(), selected = alignCandidates(s.clips, s.selection, s.time)
-  const only = s.selection.length === 1 ? s.clips.find(c => c.id === s.selection[0]) : null
-  if (only?.kind === 'group') {
-    // Папка сама не раскладывается: у карусели «В ряд», «В колонку», «Сеткой» — её формы
-    // «Стена» убрана (пользователь, 2026-11-21): сеткой карусель не раскладывается
-    if (!only.carousel || kind === 'grid') return null
-    void import('./carousel/actions').then(m => m.setCarouselForm(only.id, 'line', kind === 'column' ? { 'car.dir': 90 } : kind === 'row' ? { 'car.dir': 0 } : {}))
-    return only.id
-  }
-  if (selected.length < 2 || s.space.mode !== 'frame') return null
-  if (!['row', 'column', 'grid'].includes(kind) || s.selectionLayout.ribbon && RIBBON.includes(kind) || kind === 'grid' && s.selectionLayout.chaos || Object.keys(s.selectionLayout.poses).length) return arrangeForm(kind, origin)
-  return arrangeFlat(kind, origin)
-}
-
-function arrangeFlat(kind: LayoutKind, origin?: [number, number]) {
-  const s = st(), selected = alignCandidates(s.clips, s.selection, s.time)
-  const options = { ...s.selectionLayout, kind, ids: [...s.selection] }, boxes = stageBoxes()
-  const entries = selected.flatMap(c => {
-    const box = boxes.find(b => b.id === c.id), item = box && alignItem(box, boxes, s.project)
-    return item ? [{ c, item, b: item.bounds }] : []
-  })
-  const bounds = unionBounds(entries.map(e => e.b))
-  if (!bounds || entries.length < 2) return null
-  const cx = origin?.[0] ?? (bounds.x0 + bounds.x1) / 2, cy = origin?.[1] ?? (bounds.y0 + bounds.y1) / 2
-  const mid = (b: typeof bounds, axis: 'x' | 'y') => axis === 'x' ? (b.x0 + b.x1) / 2 : (b.y0 + b.y1) / 2
-  const grid = kind === 'grid' || kind === 'screen'
-  entries.sort((a, b) => grid
-    ? Math.abs(mid(a.b, 'y') - mid(b.b, 'y')) > 1 ? mid(a.b, 'y') - mid(b.b, 'y') : mid(a.b, 'x') - mid(b.b, 'x')
-    : Math.abs(mid(a.b, kind === 'row' ? 'x' : 'y') - mid(b.b, kind === 'row' ? 'x' : 'y')) > 1
-      ? mid(a.b, kind === 'row' ? 'x' : 'y') - mid(b.b, kind === 'row' ? 'x' : 'y') : 0)
-  const cols = grid ? Math.max(1, Math.min(50, entries.length, Math.round(options.cols))) : kind === 'row' ? entries.length : 1
-  const rows = Math.ceil(entries.length / cols), widths = Array(cols).fill(0), heights = Array(rows).fill(0)
-  for (const [i, e] of entries.entries()) {
-    widths[i % cols] = Math.max(widths[i % cols], e.b.x1 - e.b.x0)
-    heights[Math.floor(i / cols)] = Math.max(heights[Math.floor(i / cols)], e.b.y1 - e.b.y0)
-  }
-  const gapY = grid ? options.gapY : options.gap
-  const w = widths.reduce((a, b) => a + b, 0) + options.gap * (cols - 1)
-  const h = heights.reduce((a, b) => a + b, 0) + gapY * (rows - 1)
-  batchHistory(() => {
-    useEditor.setState({ selectionLayout: options })
-    for (const [i, { c, item }] of entries.entries()) {
-      const col = i % cols, row = Math.floor(i / cols)
-      const x = cx - w / 2 + widths.slice(0, col).reduce((a, b) => a + b, 0) + options.gap * col + widths[col] / 2
-      const y = cy - h / 2 + heights.slice(0, row).reduce((a, b) => a + b, 0) + gapY * row + heights[row] / 2
-      const delta = parentShift(s.clips, c, s.time, s.project.fps, s.project, [alignShift(item, 'x', 0.5, x), alignShift(item, 'y', 0.5, y), 0])
-      if (!delta) continue
-      const base = baseAt(c, 'position', editFrame(c, s.time, s.project.fps)) as Vec3
-      writeProp(c.id, 'position', base.map((v, j) => v + delta[j]) as Vec3)
-      writeEdge(c.id, edgePose(options, focusDistance({ kind, loop: options.loop }, i, entries.length, options.shift), entries.length))
-    }
-  })
-  return null
-}
-
-export function changeSelectionLayout(patch: SelectionLayoutPatch) {
-  const s = st(), same = s.selection.length === s.selectionLayout.ids.length && s.selection.every(id => s.selectionLayout.ids.includes(id))
-  const next = { ...s.selectionLayout, kind: same ? s.selectionLayout.kind : null, ...patch }
-  if (patch.kind && patch.kind !== s.selectionLayout.kind) for (const key of ['radius', 'depthStep'] as const) {
-    if (!(key in patch) && next[key] === layoutDefault(s.selectionLayout.kind, `lay.${key}`)) next[key] = layoutDefault(patch.kind, `lay.${key}`) as number
-  }
-  if (!same) {
-    next.poses = {}
-    next.origin = null
-    next.formCell = null
-  }
-  useEditor.setState({ selectionLayout: next })
-  if (next.kind) return arrangeSelected(next.kind)
-}
-
-let pendingForm: { kind: LayoutKind; origin?: [number, number]; session: number; ids: string[] } | null = null
-let forming: Promise<void> | null = null
-
-function arrangeForm(kind: LayoutKind, origin?: [number, number]) {
-  const s = st(), release = holdHistory()
-  pendingForm = { kind, origin, session: s.session, ids: [...s.selection] }
-  forming ??= arrangePendingForms().finally(() => { forming = null })
-  return forming.finally(release)
-}
-
-function applySelectionPose(c: Clip, pose: SlotPose, baseSize: [number, number], old?: SelectionPose): SelectionPose {
-  const s = st(), frame = editFrame(c, s.time, s.project.fps)
-  const rotation = baseAt(c, 'rotation', frame) as Vec3
-  const path = c.kind === 'shape' ? 'size' : 'scale', scale = baseAt(c, path, frame) as Vec3
-  // Пересчёт от исходного значения сохраняет точный размер при возврате из спирали и стопки.
-  const baseRotation = rotation.map((v, i) => old && v === old.baseRotation[i] + old.rot[i] ? old.baseRotation[i] : v - (old?.rot[i] ?? 0)) as Vec3
-  const baseScale = scale.map((v, i) => {
-    const factor = (old?.scale ?? 1) * (c.kind === 'shape' ? 1 : old?.stretch?.[i] ?? 1)
-    return i === 2 ? v : old && v === old.baseScale[i] * factor ? old.baseScale[i] : v / factor
-  }) as Vec3
-  const nextRotation = baseRotation.map((v, i) => v + pose.rot[i]) as Vec3
-  const nextScale = baseScale.map((v, i) => i < 2 ? v * pose.scale * (c.kind === 'shape' ? 1 : pose.stretch?.[i] ?? 1) : v) as Vec3
-  let baseStretch: Vec3 | undefined
-  if (c.kind === 'shape') {
-    const transformScale = baseAt(c, 'scale', frame) as Vec3
-    baseStretch = transformScale.map((v, i) => old?.baseStretch && v === old.baseStretch[i] * (old.stretch?.[i] ?? 1)
-      ? old.baseStretch[i] : v / (old?.stretch?.[i] ?? 1)) as Vec3
-    const stretched = baseStretch.map((v, i) => v * (pose.stretch?.[i] ?? 1)) as Vec3
-    if (stretched.some((v, i) => v !== transformScale[i])) writeProp(c.id, 'scale', stretched)
-  }
-  const bend = c.props.bend ? baseAt(c, 'bend', frame) as Vec3 : [0, 0, 0] as Vec3
-  const baseBend = bend.map((v, i) => old?.baseBend && v === old.baseBend[i] + (old.bend[i] ?? 0) * 180 / Math.PI ? old.baseBend[i] : v - (old?.bend[i] ?? 0) * 180 / Math.PI) as Vec3
-  const nextBend = baseBend.map((v, i) => v + (pose.bend[i] ?? 0) * 180 / Math.PI) as Vec3
-  if (nextRotation.some((v, i) => v !== rotation[i])) writeProp(c.id, 'rotation', nextRotation)
-  if (nextScale.some((v, i) => v !== scale[i])) writeProp(c.id, path, nextScale)
-  if (c.props.bend && nextBend.some((v, i) => v !== bend[i])) writeProp(c.id, 'bend', nextBend)
-  writeEdge(c.id, pose.edge)
-  return { ...pose, baseRotation, baseScale, baseBend, baseSize, baseStretch }
-}
-
-function offsetSelectionPose(id: string, delta: Vec3) {
-  const s = st(), c = s.clips.find(c => c.id === id)
-  if (!c) return
-  const shift = parentShift(s.clips, c, s.time, s.project.fps, s.project, delta)
-  if (!shift) return
-  const position = baseAt(c, 'position', editFrame(c, s.time, s.project.fps)) as Vec3
-  writeProp(c.id, 'position', position.map((v, i) => v + shift[i]) as Vec3)
-}
-
-async function arrangePendingForms() {
-  while (pendingForm) {
-    const request = pendingForm
-    pendingForm = null
-    const s = st(), { kind } = request
-    const stillSelected = () => st().session === request.session && st().selection.length === request.ids.length && request.ids.every(id => st().selection.includes(id))
-    if (!stillSelected()) continue
-    const boxes = stageBoxes(), candidates = alignCandidates(s.clips, s.selection, s.time)
-    const entries = candidates.flatMap(c => {
-      const box = boxes.find(b => b.id === c.id)
-      return box ? [{ c, b: boxBounds(box) }] : []
-    })
-    const bounds = unionBounds(entries.map(e => e.b))
-    if (!bounds || entries.length < 2) continue
-    const active = s.selection.length === s.selectionLayout.ids.length && s.selection.every(id => s.selectionLayout.ids.includes(id))
-    const prev = active ? s.selectionLayout.poses : {}
-    const origin = request.origin ?? (active ? s.selectionLayout.origin : null) ?? [(bounds.x0 + bounds.x1) / 2, (bounds.y0 + bounds.y1) / 2]
-    const cell: Vec3 = active && s.selectionLayout.formCell ? s.selectionLayout.formCell
-      : [Math.max(...entries.map(e => e.b.x1 - e.b.x0)), Math.max(...entries.map(e => e.b.y1 - e.b.y0)), 0]
-    entries.sort((a, b) => active && Object.keys(prev).length
-      ? s.selectionLayout.ids.indexOf(a.c.id) - s.selectionLayout.ids.indexOf(b.c.id)
-      : kind === 'stack' ? boxes.findIndex(box => box.id === b.c.id) - boxes.findIndex(box => box.id === a.c.id)
-        : a.b.x0 - b.b.x0 || a.b.y0 - b.b.y0)
-    const flat = ['row', 'column', 'grid'].includes(kind) && !(s.selectionLayout.ribbon && RIBBON.includes(kind)) || kind === 'screen' && Math.abs(s.selectionLayout.curve) < 0.01
-    const jitter = kind === 'grid' && s.selectionLayout.chaos > 0
-    const sizes = entries.map(({ c, b }) => prev[c.id]?.baseSize ?? [b.x1 - b.x0, b.y1 - b.y0] as [number, number])
-    const lineRibbon = s.selectionLayout.ribbon && (kind === 'row' || kind === 'column'), axis = kind === 'column' ? 1 : 0
-    const span = sizes.reduce((sum, size) => sum + size[axis], 0) + s.selectionLayout.gap * (entries.length - 1)
-    let cursor = -span / 2 - s.selectionLayout.shift * (span + s.selectionLayout.gap) / entries.length
-    const poses: Record<string, SelectionPose> = {}
-    for (const [i, { c }] of entries.entries()) {
-      const pose = flat && !jitter ? { pos: [0, 0, 0] as Vec3, rot: [0, 0, 0] as Vec3, scale: 1, opacity: 1, bend: [0, 0] as [number, number],
-        edge: edgePose(s.selectionLayout, focusDistance({ kind, loop: s.selectionLayout.loop }, i, entries.length, s.selectionLayout.shift), entries.length) }
-        : slotPose(kind, i, entries.length, { ...s.selectionLayout, cell: lineRibbon ? [...sizes[i], 0] : cell, fitCell: null,
-          ribbonAt: lineRibbon ? cursor + sizes[i][axis] / 2 : undefined })
-      cursor += sizes[i][axis] + s.selectionLayout.gap
-      if (jitter) {
-        const regular = slotPose(kind, i, entries.length, { ...s.selectionLayout, cell, fitCell: null, chaos: 0 })
-        pose.pos = pose.pos.map((v, axis) => v - regular.pos[axis]) as Vec3
-      }
-      poses[c.id] = applySelectionPose(c, pose, sizes[i], prev[c.id])
-    }
-    // Рамки после поворота и уменьшения нужны для точного переноса центра, в том числе у смещённой опоры.
-    await nextBoxes()
-    if (!stillSelected()) continue
-    const now = st(), next = stageBoxes()
-    if (!flat) for (const { c } of entries) {
-      const clip = now.clips.find(clip => clip.id === c.id), box = next.find(b => b.id === c.id), item = box && alignItem(box, next, now.project)
-      if (!clip || !item) continue
-      const pose = poses[c.id]
-      offsetSelectionPose(c.id, [alignShift(item, 'x', 0.5, origin[0] + pose.pos[0]), alignShift(item, 'y', 0.5, origin[1] + pose.pos[1]), pose.pos[2] - (prev[c.id]?.pos[2] ?? 0)])
-    }
-    else {
-      for (const { c } of entries) if (prev[c.id]?.pos[2]) offsetSelectionPose(c.id, [0, 0, -prev[c.id].pos[2]])
-      arrangeFlat(kind, origin)
-      if (jitter) for (const { c } of entries) offsetSelectionPose(c.id, poses[c.id].pos)
-    }
-    useEditor.setState({ selectionLayout: { ...st().selectionLayout, kind, ids: entries.map(e => e.c.id), poses: flat && !jitter ? {} : poses, origin: flat && !jitter ? null : origin, formCell: flat && !jitter ? null : cell } })
-    if (pendingForm) await nextBoxes()
-  }
-}
-
-let pendingSize: { axis: 'width' | 'height'; value?: number; session: number; ids: string[] } | null = null
-let sizing: Promise<void> | null = null
-
 const nextBoxes = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
 
-export function resizeSelected(axis: 'width' | 'height', value?: number) {
-  const s = st(), release = holdHistory()
-  pendingSize = { axis, value, session: s.session, ids: [...s.selection] }
-  sizing ??= resizePending().finally(() => { sizing = null })
-  return sizing.finally(release)
+/** Раскладка действует, пока выделены ровно её слои */
+export function activeLayout(s: { selection: string[]; selectionLayout: SelectionLayout }): (SelectionLayout & { kind: ArrangeKind }) | null {
+  const L = s.selectionLayout
+  return L.kind && s.selection.length === L.ids.length && s.selection.every(id => L.ids.includes(id)) ? L as SelectionLayout & { kind: ArrangeKind } : null
 }
 
-async function resizePending() {
-  // При быстром перетаскивании нужна последняя величина: следующая правка ждёт настоящих рамок предыдущей.
-  while (pendingSize) {
-    const request = pendingSize
-    pendingSize = null
-    const s = st()
-    if (request.session !== s.session || s.selection.length !== request.ids.length || !request.ids.every(id => s.selection.includes(id))) continue
-    await resizeSelection(request.axis, request.value)
-    if (pendingSize) await nextBoxes()
+/** Снимок раскладки: рамки и позиции в начале жеста, чтобы тяга считалась от него, а не от рамок прошлого кадра. */
+export interface ArrangeSnapshot { entries: { c: Clip; item: AlignItem; position: Vec3 }[]; origin: [number, number] }
+
+export function arrangeSnapshot(order: string[] | null, kind: ArrangeKind, cols: number, origin?: [number, number]): ArrangeSnapshot | null {
+  const s = st(), boxes = stageBoxes(), fps = s.project.fps
+  const entries = alignCandidates(s.clips, s.selection, s.time).flatMap(c => {
+    const box = boxes.find(b => b.id === c.id), item = box && alignItem(box, boxes, s.project)
+    return item ? [{ c, item, position: baseAt(c, 'position', editFrame(c, s.time, fps)) as Vec3 }] : []
+  })
+  const bounds = unionBounds(entries.map(e => e.item.bounds))
+  if (!bounds || entries.length < 2) return null
+  const known = order && entries.every(e => order.includes(e.c.id))
+  return {
+    entries: known ? entries.sort((a, b) => order.indexOf(a.c.id) - order.indexOf(b.c.id)) : canvasOrder(entries, e => e.item.bounds, kind, cols),
+    origin: origin ?? [(bounds.x0 + bounds.x1) / 2, (bounds.y0 + bounds.y1) / 2],
   }
 }
 
-async function resizeSelection(axis: 'width' | 'height', value?: number) {
-  const s = st(), boxes = stageBoxes(), candidates = alignCandidates(s.clips, s.selection, s.time)
-  const items = resizeItems(s.clips, candidates.filter(c => boxes.some(b => b.id === c.id)), boxes, s.time, s.project)
-  const dimension = (id: string) => {
-    const b = boxBounds(boxes.find(b => b.id === id)!)
-    return axis === 'width' ? b.x1 - b.x0 : b.y1 - b.y0
+export function placeSnapshot(snap: ArrangeSnapshot, P: ArrangeParams) {
+  const s = st(), shifts = arrangeShifts(snap.entries.map(e => e.item), P, snap.origin)
+  batchHistory(() => {
+    useEditor.setState({ selectionLayout: { kind: P.kind, gap: P.gap, gapY: P.gapY, cols: P.cols, align: P.align, ids: snap.entries.map(e => e.c.id) } })
+    for (const [i, { c, position }] of snap.entries.entries()) {
+      const delta = parentShift(s.clips, c, s.time, s.project.fps, s.project, [...shifts[i], 0])
+      if (!delta) continue
+      const next = position.map((v, j) => v + delta[j]) as Vec3
+      const now = baseAt(s.clips.find(x => x.id === c.id) ?? c, 'position', editFrame(c, s.time, s.project.fps)) as Vec3
+      if (next.some((v, j) => Math.abs(v - now[j]) > 1e-9)) writeProp(c.id, 'position', next)
+    }
+  })
+}
+
+const paramsOf = (L: SelectionLayout, kind: ArrangeKind): ArrangeParams => ({ kind, gap: L.gap, gapY: L.gapY, cols: L.cols, align: L.align })
+
+/** Кнопки «В ряд», «В колонку», «Сеткой»: порядок берётся с холста. У карусели ряд и колонка — её форма. */
+export function arrangeSelected(kind: ArrangeKind) {
+  const s = st()
+  const only = s.selection.length === 1 ? s.clips.find(c => c.id === s.selection[0]) : null
+  if (only?.kind === 'group') {
+    // «Стена» убрана (пользователь, 2026-11-21): сеткой карусель не раскладывается
+    if (!only.carousel || kind === 'grid') return
+    void import('./carousel/actions').then(m => m.setCarouselForm(only.id, 'line', { 'car.dir': kind === 'column' ? 90 : 0 }))
+    return
   }
-  const target = Math.max(1, value ?? Math.max(1, ...items.map(item => dimension(item.id))))
-  const bounds = unionBounds(boxes.filter(b => candidates.some(c => c.id === b.id)).map(boxBounds))
-  for (const item of items) {
-    const k = target / Math.max(1e-9, dimension(item.id))
-    writeProp(item.id, item.path, [item.value[0] * k, item.value[1] * k, item.value[2]])
+  if (s.space.mode !== 'frame') return
+  const snap = arrangeSnapshot(null, kind, s.selectionLayout.cols)
+  if (snap) placeSnapshot(snap, paramsOf(s.selectionLayout, kind))
+}
+
+/** Числа панели: раскладка выделенного пересобирается в прежнем порядке вокруг прежнего центра. */
+export function changeSelectionLayout(patch: SelectionLayoutPatch) {
+  const s = st(), active = activeLayout(s), next = { ...s.selectionLayout, ...patch }
+  if (!active) {
+    useEditor.setState({ selectionLayout: { ...next, kind: null, ids: [] } })
+    if (patch.kind) arrangeSelected(patch.kind)
+    return
   }
-  // Холст обновляет настоящие рамки после размеров: раскладка использует их, включая текст, группы и 3D.
-  await nextBoxes()
-  const now = st(), options = now.selectionLayout
-  if (now.session !== s.session || now.clips === s.clips || now.selection.length !== s.selection.length || !s.selection.every(id => now.selection.includes(id))) return
-  if (options.kind && bounds && options.ids.length === now.selection.length && now.selection.every(id => options.ids.includes(id))) {
-    await arrangeSelected(options.kind, options.origin ?? [(bounds.x0 + bounds.x1) / 2, (bounds.y0 + bounds.y1) / 2])
+  const kind = patch.kind ?? active.kind
+  const snap = arrangeSnapshot(patch.kind && patch.kind !== active.kind ? null : active.ids, kind, next.cols)
+  if (snap) placeSnapshot(snap, paramsOf(next, kind))
+}
+
+/** Отступы после общего размера выделения: рамка растянута — промежутки тоже */
+export function scaleLayoutGaps(fx: number, fy: number) {
+  const s = st(), active = activeLayout(s)
+  if (!active) return
+  const r = (v: number) => Math.round(v * 100) / 100
+  useEditor.setState({ selectionLayout: { ...active, gap: r(active.gap * (active.kind === 'column' ? fy : fx)), gapY: r(active.gapY * fy) } })
+}
+
+/** Ширина и высота всего выделения из панели: растёт от центра рамки, как при тяге уголка с ⌥. */
+export function resizeSelectionBox(width: number, height: number) {
+  const s = st(), boxes = stageBoxes(), candidates = alignCandidates(s.clips, s.selection, s.time).filter(c => boxes.some(b => b.id === c.id))
+  const bounds = unionBounds(candidates.map(c => boxBounds(boxes.find(b => b.id === c.id)!)))
+  if (!bounds || candidates.length < 2) return
+  const items = resizeItems(s.clips, candidates, boxes, s.time, s.project)
+  const f = { x: Math.max(1e-3, width / Math.max(1e-9, bounds.x1 - bounds.x0)), y: Math.max(1e-3, height / Math.max(1e-9, bounds.y1 - bounds.y0)),
+    px: (bounds.x0 + bounds.x1) / 2, py: (bounds.y0 + bounds.y1) / 2 }
+  batchHistory(() => {
+    for (const item of items) {
+      const next = resizedValues(item, f)
+      writeProp(item.id, item.path, next.value)
+      writeProp(item.id, 'position', next.position)
+    }
+    scaleLayoutGaps(f.x, f.y)
+  })
+}
+
+export type SameSize = 'width' | 'height' | 'fit'
+let sizing = false
+
+/**
+ * «Один размер»: по ширине, по высоте или вписать в ячейку — средняя ширина и средняя высота выделенного,
+ * а не самый крупный: иначе раскладка разом вырастает. Пропорции каждого не меняются. Раскладка остаётся вокруг прежнего центра.
+ */
+export async function sameSize(mode: SameSize) {
+  if (sizing) return
+  const s = st(), ids = [...s.selection], release = holdHistory()
+  sizing = true
+  try {
+    const dims = () => {
+      const boxes = stageBoxes(), now = st()
+      const candidates = alignCandidates(now.clips, now.selection, now.time).filter(c => boxes.some(b => b.id === c.id))
+      return { boxes, candidates, sizes: new Map(candidates.map(c => { const b = boxBounds(boxes.find(x => x.id === c.id)!); return [c.id, [b.x1 - b.x0, b.y1 - b.y0]] })) }
+    }
+    const first = dims(), list = [...first.sizes.values()]
+    if (list.length < 2) return
+    const bounds = unionBounds(first.candidates.map(c => boxBounds(first.boxes.find(b => b.id === c.id)!)))!
+    const mean = (i: number) => list.reduce((a, v) => a + v[i], 0) / list.length
+    const cell = [mean(0), mean(1)]
+    const factor = ([w, h]: number[]) => mode === 'width' ? cell[0] / w : mode === 'height' ? cell[1] / h : Math.min(cell[0] / w, cell[1] / h)
+    // Рамка у 3D-наклона растёт не строго линейно: второй проход добирает остаток
+    for (let pass = 0; pass < 3; pass++) {
+      const { boxes, candidates, sizes } = pass ? dims() : first
+      const now = st(), items = resizeItems(now.clips, candidates, boxes, now.time, now.project)
+      const ks = items.map(item => factor(sizes.get(item.id)!))
+      if (ks.every(k => Math.abs(k - 1) < 1e-5)) break
+      batchHistory(() => {
+        for (const [i, item] of items.entries()) writeProp(item.id, item.path, [item.value[0] * ks[i], item.value[1] * ks[i], item.value[2]])
+      })
+      await nextBoxes()
+      if (st().selection.length !== ids.length || !ids.every(id => st().selection.includes(id))) return
+    }
+    const active = activeLayout(st())
+    if (active) {
+      const snap = arrangeSnapshot(active.ids, active.kind, active.cols, [(bounds.x0 + bounds.x1) / 2, (bounds.y0 + bounds.y1) / 2])
+      if (snap) placeSnapshot(snap, paramsOf(active, active.kind))
+    }
+  } finally {
+    sizing = false
+    release()
   }
 }

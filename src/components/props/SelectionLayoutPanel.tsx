@@ -1,11 +1,19 @@
-import { useEffect, useState } from 'react'
+/// Панель выделения без папки: отступы раскладки, выравнивание в строке, «Один размер» и размер всего выделенного.
+import { useEffect, useState, type ReactNode } from 'react'
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, Link2, Unlink2 } from 'lucide-react'
 import { useEditor } from '../../store/editor'
-import { alignCandidates, boxBounds } from '../../lib/align'
-import { changeSelectionLayout, LAYOUT_3D, RIBBON, layoutKindDefs, resizeSelected, type SelectionLayoutPatch } from '../../lib/layout'
+import { alignCandidates, boxBounds, unionBounds, type Bounds } from '../../lib/align'
+import { activeLayout, changeSelectionLayout, resizeSelectionBox, sameSize, type SameSize } from '../../lib/layoutActions'
 import { stageBoxes } from '../../lib/layerOverlay'
-import type { LayoutKind } from '../../lib/types'
-import { Button, Disclosure, FieldRow, Select, Toggle } from '../ui/controls'
+import type { ArrangeAlign } from '../../lib/layout'
+import { FieldRow, Segmented } from '../ui/controls'
 import { NumberField } from './PropControls'
+
+const SAME: [SameSize, string, string][] = [
+  ['width', 'Ширина', 'Одна ширина у всех — средняя · пропорции сохраняются'],
+  ['height', 'Высота', 'Одна высота у всех — средняя · пропорции сохраняются'],
+  ['fit', 'В ячейку', 'Вписать каждый в одну ячейку — средняя ширина × средняя высота'],
+]
 
 export function SelectionLayoutPanel() {
   const clips = useEditor(s => s.clips)
@@ -13,98 +21,59 @@ export function SelectionLayoutPanel() {
   const time = useEditor(s => s.time)
   const options = useEditor(s => s.selectionLayout)
   const free = useEditor(s => s.space.mode !== 'frame')
-  const [size, setSize] = useState({ width: 0, height: 0 })
+  const [box, setBox] = useState<Bounds | null>(null)
+  const [lock, setLock] = useState(true)
   const candidates = alignCandidates(clips, selection, time)
-  const active = selection.length === options.ids.length && selection.every(id => options.ids.includes(id))
-  const kind = active ? options.kind : null
+  const active = activeLayout({ selection, selectionLayout: options })
   useEffect(() => {
+    // Рамки приходят от холста после отрисовки
     let next = 0
     const frame = requestAnimationFrame(() => {
-      next = requestAnimationFrame(() => {
-        const bounds = stageBoxes().filter(b => candidates.some(c => c.id === b.id)).map(boxBounds)
-        setSize({ width: Math.max(0, ...bounds.map(b => b.x1 - b.x0)), height: Math.max(0, ...bounds.map(b => b.y1 - b.y0)) })
-      })
+      next = requestAnimationFrame(() => setBox(unionBounds(stageBoxes().filter(b => candidates.some(c => c.id === b.id)).map(boxBounds))))
     })
     return () => { cancelAnimationFrame(frame); cancelAnimationFrame(next) }
   }, [clips, selection, time])
   if (candidates.length < 2) return null
-  return <div data-selection-layout="" className="space-y-1 border-b border-line px-4 py-3">
-    <FieldRow label="Раскладка">
-      <Select data-selection-layout-kind="" aria-label="Раскладка выделения" className="w-[160px]" value={kind ?? ''} disabled={free}
-        onChange={e => void changeSelectionLayout({ kind: (e.target.value || null) as LayoutKind | null })}>
-        <option value="">Свободно</option><option value="row">Ряд</option><option value="column">Колонка</option><option value="grid">Сетка</option>
-        <option value="circle">Круг</option><option value="arc">Дуга</option><option value="spiral">Спираль</option><option value="stack">Стопка</option>
-        <option value="ring">Кольцо 3D</option><option value="helix">Винт</option><option value="sphere">Сфера</option><option value="screen">Экран</option>
-      </Select>
-    </FieldRow>
-    {(!kind || ['row', 'column', 'grid', 'screen'].includes(kind)) && <FieldRow label={kind === 'grid' || kind === 'screen' ? 'Между столбцами' : 'Отступ'}>
-      <span data-selection-layout-gap=""><NumberField value={options.gap} step={1} digits={1} min={-2000} max={4000} disabled={free}
-        onChange={gap => void changeSelectionLayout({ gap })} /></span>
-    </FieldRow>}
-    {(kind === 'grid' || kind === 'screen') && <>
-      <FieldRow label="Между рядами"><span data-selection-layout-gap-y=""><NumberField value={options.gapY} step={1} digits={1} min={-2000} max={4000} disabled={free}
-        onChange={gapY => void changeSelectionLayout({ gapY })} /></span></FieldRow>
-      <FieldRow label="Столбцов"><span data-selection-layout-cols=""><NumberField value={options.cols} step={1} digits={0} min={1} max={50} disabled={free}
-        onChange={cols => void changeSelectionLayout({ cols: Math.round(cols) })} /></span></FieldRow>
-    </>}
-    {kind && ['circle', 'arc', 'spiral', ...LAYOUT_3D].includes(kind) && <FieldRow label="Поворот элементов">
-      <Select data-selection-layout-orient="" aria-label="Поворот элементов выделения" className="w-[160px]" value={options.ribbon && RIBBON.includes(kind) || LAYOUT_3D.includes(kind) && options.orient !== 'none' ? 'radial' : options.orient} disabled={free || options.ribbon && RIBBON.includes(kind)}
-        onChange={e => void changeSelectionLayout({ orient: e.target.value as typeof options.orient })}>
-        {LAYOUT_3D.includes(kind) ? <><option value="none">Лицом к зрителю</option><option value="radial">По форме</option></>
-          : <><option value="none">Не поворачивать</option><option value="tangent">По касательной</option><option value="radial">От центра</option></>}
-      </Select>
-    </FieldRow>}
-    {kind && RIBBON.includes(kind) && <>
-      <fieldset data-layout-ribbon="" disabled={free}>
-        <Toggle row label="Лента" checked={options.ribbon} onChange={ribbon => void changeSelectionLayout({ ribbon })} />
-      </fieldset>
-      {options.ribbon && layoutKindDefs(kind).some(d => d.group === 'Лента') && <Disclosure title="Лента" defaultOpen={false}>
-        {layoutKindDefs(kind).filter(d => d.group === 'Лента' && d.path !== 'lay.waveSpeed' && d.path !== 'lay.waveBySpeed').map(d => {
-          const key = d.path.slice(4) as keyof SelectionLayoutPatch
-          return <FieldRow key={key} label={d.label}>
-            <span data-selection-layout-param={key}><NumberField value={options[key] as number} step={d.step} digits={d.digits}
-              min={d.min} max={d.max} unit={d.type === 'angle' ? '°' : ''} disabled={free}
-              onChange={n => void changeSelectionLayout({ [key]: n })} /></span>
-          </FieldRow>
-        })}
-      </Disclosure>}
-    </>}
-    {kind && <Disclosure title="К краям" defaultOpen={false}>
-      {layoutKindDefs(kind).filter(d => d.group === 'К краям').map(d => {
-        const key = d.path.slice(4) as keyof SelectionLayoutPatch, mul = d.type === 'percent' ? 100 : 1
-        return <FieldRow key={key} label={d.label}>
-          <span data-selection-layout-param={key}><NumberField value={(options[key] as number) * mul} step={(d.step ?? 1) * mul} digits={d.digits}
-            min={d.min === undefined ? undefined : d.min * mul} max={d.max === undefined ? undefined : d.max * mul}
-            unit={d.type === 'percent' ? '%' : d.type === 'angle' ? '°' : ''} disabled={free}
-            onChange={n => void changeSelectionLayout({ [key]: n / mul })} /></span>
-        </FieldRow>
-      })}
-    </Disclosure>}
-    {kind && layoutKindDefs(kind).filter(d => !d.group && !['lay.cell', 'lay.gap', 'lay.gapY', 'lay.cols'].includes(d.path)).map(d => {
-      const key = d.path.slice(4) as keyof SelectionLayoutPatch, value = options[key]
-      const mul = d.type === 'percent' ? 100 : 1
-      return <FieldRow key={d.path} label={d.label}>
-        {Array.isArray(value) ? value.slice(0, 2).map((v, i) => <span key={i} data-selection-layout-param={`${key}-${i}`}>
-          <NumberField value={v} step={d.step} digits={d.digits} disabled={free} onChange={n => {
-            const next = [...value]
-            next[i] = n
-            void changeSelectionLayout({ [key]: next })
-          }} />
-        </span>) : <span data-selection-layout-param={key}>
-          <NumberField value={(value as number) * mul} step={(d.step ?? 1) * mul} digits={d.digits}
-            unit={d.type === 'percent' ? '%' : d.type === 'angle' ? '°' : ''}
-            min={d.min === undefined ? undefined : d.min * mul} max={d.max === undefined ? undefined : d.max * mul} disabled={free}
-            onChange={n => void changeSelectionLayout({ [key]: n / mul })} />
-        </span>}
+  const W = box ? box.x1 - box.x0 : 0, H = box ? box.y1 - box.y0 : 0
+  const column = active?.kind === 'column', grid = active?.kind === 'grid'
+  const aligns: { value: ArrangeAlign; label: ReactNode; title: string }[] = column
+    ? [{ value: 'start', label: <AlignStartVertical size={13} />, title: 'По левому краю' }, { value: 'center', label: <AlignCenterVertical size={13} />, title: 'По центру' }, { value: 'end', label: <AlignEndVertical size={13} />, title: 'По правому краю' }]
+    : [{ value: 'start', label: <AlignStartHorizontal size={13} />, title: 'По верху' }, { value: 'center', label: <AlignCenterHorizontal size={13} />, title: 'По центру' }, { value: 'end', label: <AlignEndHorizontal size={13} />, title: 'По низу' }]
+  return <fieldset data-selection-layout="" disabled={free} className="space-y-1 border-b border-line px-4 py-3">
+    {active && <>
+      <FieldRow label={grid ? 'Между столбцами' : 'Отступ'}>
+        <span data-selection-layout-gap=""><NumberField value={active.gap} step={1} digits={0} min={-2000} max={4000} unit="px" disabled={free}
+          onChange={gap => changeSelectionLayout({ gap })} /></span>
       </FieldRow>
-    })}
-    <FieldRow label="Размер элементов">
-      <span className="text-[10px] text-dim">Ш</span><span data-selection-layout-width=""><NumberField value={size.width} step={1} digits={1} min={1} disabled={free || !size.width}
-        title="Максимальная ширина · ввод задаёт ширину каждому с сохранением пропорций" onChange={value => void resizeSelected('width', value)} /></span>
-      <span className="ml-1 text-[10px] text-dim">В</span><span data-selection-layout-height=""><NumberField value={size.height} step={1} digits={1} min={1} disabled={free || !size.height}
-        title="Максимальная высота · ввод задаёт высоту каждому с сохранением пропорций" onChange={value => void resizeSelected('height', value)} /></span>
+      {grid && <>
+        <FieldRow label="Между рядами"><span data-selection-layout-gap-y=""><NumberField value={active.gapY} step={1} digits={0} min={-2000} max={4000} unit="px" disabled={free}
+          onChange={gapY => changeSelectionLayout({ gapY })} /></span></FieldRow>
+        <FieldRow label="Столбцов"><span data-selection-layout-cols=""><NumberField value={active.cols} step={1} digits={0} min={1} max={50} disabled={free}
+          onChange={cols => changeSelectionLayout({ cols: Math.round(cols) })} /></span></FieldRow>
+      </>}
+      <FieldRow label="Выровнять">
+        <span data-selection-layout-align={active.align}><Segmented size="xs" value={active.align} options={aligns} onChange={align => changeSelectionLayout({ align })} /></span>
+      </FieldRow>
+    </>}
+    <FieldRow label="Один размер">
+      <div className="flex rounded-md bg-bg p-[2px] ring-1 ring-line">
+        {SAME.map(([mode, label, title]) => <button key={mode} type="button" data-same-size={mode} title={title} disabled={free || !W}
+          onMouseDown={e => e.preventDefault()} onClick={() => void sameSize(mode)}
+          className="rounded-[4px] px-1.5 py-[1px] text-[11px] leading-[18px] font-medium whitespace-nowrap text-muted transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-40">{label}</button>)}
+      </div>
     </FieldRow>
-    <Button data-selection-layout-fit="" disabled={free || !size.width} className="w-full !py-1.5 !text-[11.5px]" title="Одинаковая ширина по самому широкому элементу · пропорции сохраняются"
-      onClick={() => void resizeSelected('width')}>Один размер</Button>
-  </div>
+    <FieldRow label="Размер">
+      <span className="text-[10px] text-dim">Ш</span>
+      <span data-selection-size-width=""><NumberField value={W} step={1} digits={0} min={1} unit="px" disabled={free || !W} title="Ширина всего выделенного"
+        onChange={w => resizeSelectionBox(w, lock ? H * w / W : H)} /></span>
+      <button type="button" data-selection-size-lock={lock ? 'on' : 'off'} title={lock ? 'Пропорции связаны — разорвать' : 'Связать пропорции'}
+        onMouseDown={e => e.preventDefault()} onClick={() => setLock(!lock)}
+        className={`flex h-[18px] w-[15px] items-center justify-center rounded-[3px] transition-colors ${lock ? 'text-accent' : 'text-dim hover:text-fg'}`}>
+        {lock ? <Link2 size={11} /> : <Unlink2 size={11} />}
+      </button>
+      <span className="text-[10px] text-dim">В</span>
+      <span data-selection-size-height=""><NumberField value={H} step={1} digits={0} min={1} unit="px" disabled={free || !H} title="Высота всего выделенного"
+        onChange={h => resizeSelectionBox(lock ? W * h / H : W, h)} /></span>
+    </FieldRow>
+  </fieldset>
 }

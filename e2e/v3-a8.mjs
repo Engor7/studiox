@@ -1,8 +1,8 @@
-// A8: чистый центр, мягкий край, шлейф и спектральная кайма без эффектов в списке слоя.
+// A8: чистый центр, мягкий край, шлейф и спектральная кайма без эффектов в списке слоя. Края у выделения без папки убраны в K7.
 import { ok, section, smoke } from './smoke.mjs'
 
 await smoke(async h => {
-  await h.page.waitForFunction(() => !!window.__layout && !!window.__groups && !!window.__carousel)
+  await h.page.waitForFunction(() => !!window.__groups && !!window.__carousel)
   const W = 2400, H = 900
   await h.reset([W, H])
   const original = await h.photo()
@@ -97,18 +97,12 @@ await smoke(async h => {
   await h.stable(13)
   ok((await Promise.all(ids.map(async id => (await h.clip(id)).effects.length))).every((n, i) => n === initialEffects[i]), 'служебные шаги не добавляются в эффекты карточек')
 
-  section('Выделение без папки и сохранение')
+  section('Без папки и сохранение')
   await h.select(group)
   await h.ev(() => window.__groups.ungroupSelection())
   await h.select(ids)
   await h.wait()
-  await h.ev(() => window.__layout.changeSelectionLayout({ kind: 'row', gap: 20, edgeZone: 0.5, edgeBlur: 0, edgeSmear: 0, edgeFringe: 0, edgeFlare: 0 }))
-  await h.snap('selection-zero')
-  await h.ev(() => window.__layout.changeSelectionLayout({ edgeSmear: 300, edgeFringe: 1 }))
-  await h.snap('selection-edge')
-  const selectionDiff = await h.diff('selection-zero', 'selection-edge')
-  const selectionClips = await h.ev(ids => window.__editor.getState().clips.filter(c => ids.includes(c.id)).map(c => ({ parent: c.parent, effects: c.effects.length, smear: c.props['lay.edgeSmear']?.v })), ids)
-  ok(selectionDiff.count > 0 && selectionClips.length === 7 && selectionClips.every(c => c.parent === null && c.effects === 0),
-    `края без папки и без эффектов: ${selectionDiff.count} каналов, ${JSON.stringify(selectionClips)}`)
+  const selectionClips = await h.ev(ids => window.__editor.getState().clips.filter(c => ids.includes(c.id)).map(c => ({ parent: c.parent, effects: c.effects.length })), ids)
+  ok(selectionClips.length === 7 && selectionClips.every(c => c.parent === null && c.effects === 0), `после разгруппировки карточки без эффектов: ${JSON.stringify(selectionClips)}`)
   await h.reloadKeeps(0)
 })

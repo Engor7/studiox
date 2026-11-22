@@ -527,17 +527,6 @@ export interface LineClip extends ClipCommon {
  * Группа — обычный слой: свой трансформ, ключи, глаз, замок. Пустой слой — это группа без содержимого.
  * Своей картинки нет: содержимое наследует трансформ, а окно времени группы — окно на содержимое.
  */
-export type LayoutKind = 'row' | 'column' | 'grid' | 'circle' | 'arc' | 'spiral' | 'stack' | 'ring' | 'helix' | 'sphere' | 'screen' | 'tunnel'
-export interface GroupLayout {
-  kind: LayoutKind
-  orient: 'none' | 'tangent' | 'radial'
-  loop: boolean
-  stepped: boolean
-  ribbon: boolean
-  /** Размер ячейки при подгонке: от него считается общий масштаб. */
-  fitCell: [number, number] | null
-}
-
 /** Форма карусели: пути (Прямая … Волна) и расклады (Стопка … Туннель). */
 /** Появление и уход карусели: проявление, раскрутка, сборка, из глубины */
 export type CarouselEdge = 'none' | 'fade' | 'spin' | 'assemble' | 'depth'

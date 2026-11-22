@@ -2,7 +2,7 @@ import { AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHo
 import { useEditor } from '../../store/editor'
 import { alignCandidates, alignFolder, type AlignReference } from '../../lib/align'
 import { alignSelected } from '../../lib/alignActions'
-import { arrangeSelected } from '../../lib/layout'
+import { arrangeSelected } from '../../lib/layoutActions'
 import { groupSelection } from '../../lib/groups'
 import { carouselFromSelection, makeCarousel } from '../../lib/carousel/actions'
 import { Select } from '../ui/controls'
@@ -54,7 +54,7 @@ export function AlignPanel() {
     </div>
     <div role="group" aria-label="Раскладка" className="col-start-2 row-start-1 flex items-center self-start border-l border-line pl-1">
       {ARRANGE.map(([kind, label, Icon]) => <button key={kind} type="button" data-arrange={kind} title={label} aria-label={label} disabled={!canArrange || carouselSelected && kind === 'grid'}
-        onMouseDown={e => e.preventDefault()} onClick={() => void arrangeSelected(kind)}
+        onMouseDown={e => e.preventDefault()} onClick={() => arrangeSelected(kind)}
         className="flex h-6 w-[22px] items-center justify-center rounded-md text-muted transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-30"><Icon size={14} /></button>)}
       <span className="mx-0.5 h-4 border-l border-line" />
       <button type="button" data-group-selection="" title="Папка (⌘G)" aria-label="Папка" disabled={selection.length < 2}
