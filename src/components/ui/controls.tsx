@@ -201,10 +201,11 @@ export function Segmented<T extends string>({
   value: T
   options: { value: T; label: ReactNode; title?: string }[]
   onChange: (v: T) => void
-  size?: 'sm' | 'md'
+  /** xs — внутри строки свойства (28 px): по высоте как список, соседние строки не слипаются */
+  size?: 'xs' | 'sm' | 'md'
 }) {
   return (
-    <div className="flex rounded-lg bg-raised p-0.5 ring-1 ring-line">
+    <div className={cx('flex ring-1 ring-line', size === 'xs' ? 'rounded-md bg-bg p-[2px]' : 'rounded-lg bg-raised p-0.5')}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -213,7 +214,7 @@ export function Segmented<T extends string>({
           onClick={() => onChange(o.value)}
           className={cx(
             'flex flex-1 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors',
-            size === 'sm' ? 'px-2 py-1 text-[11.5px]' : 'px-2.5 py-1.5 text-[12px]',
+            size === 'xs' ? 'rounded-[4px] px-1.5 py-[1px] text-[11px] leading-[18px]' : size === 'sm' ? 'px-2 py-1 text-[11.5px]' : 'px-2.5 py-1.5 text-[12px]',
             value === o.value ? 'bg-hover text-fg shadow-sm ring-1 ring-line-strong' : 'text-muted hover:text-fg',
           )}
         >

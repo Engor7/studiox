@@ -75,7 +75,7 @@ export function CarouselEdges({ clip, locked }: { clip: GroupClip; locked: boole
         return <div key={edge} data-carousel-edge={edge}>
           <FieldRow label={edge === 'enter' ? 'Появление' : 'Уход'}><Select value={kind} onChange={e => patchCarousel(clip.id, { [edge]: e.target.value })}>{EDGES.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</Select></FieldRow>
           {kind !== 'none' && <>
-            <FieldRow label="Порядок"><span data-carousel-order={edge}><Segmented size="sm" value={stagger > 0.02 ? 'one' : 'all'}
+            <FieldRow label="Порядок"><span data-carousel-order={edge}><Segmented size="xs" value={stagger > 0.02 ? 'one' : 'all'}
               onChange={v => writeProp(clip.id, order, v === 'one' ? 0.8 : 0)}
               options={[{ value: 'all', label: 'Все сразу' }, { value: 'one', label: 'По очереди', title: 'Карточки одна за другой; «За» — от первой до последней' }]} /></span></FieldRow>
             <PropLine clipId={clip.id} path={edge === 'enter' ? 'car.inDur' : 'car.outDur'} variant="inspector" />

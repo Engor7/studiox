@@ -29,7 +29,7 @@ export function DepthFields({ clip }: { clip: Clip }) {
         {on(clip, 'depth.blur') && <>
           {line('depth.zone')}
           {car && <FieldRow label="Фокус">
-            <span data-depth-focus=""><Segmented size="sm" value={car.focus ?? 'main'} onChange={focus => patchCarousel(clip.id, { focus })}
+            <span data-depth-focus=""><Segmented size="xs" value={car.focus ?? 'main'} onChange={focus => patchCarousel(clip.id, { focus })}
               options={[{ value: 'main', label: 'На главной', title: 'Резкая главная карточка, фокус едет вместе с ней' }, { value: 'free', label: 'Своя', title: 'Своя глубина: ручка фокуса на холсте' }]} /></span>
           </FieldRow>}
           {(!car || car.focus === 'free') && line('depth.focus')}

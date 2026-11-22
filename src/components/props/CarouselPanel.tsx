@@ -65,12 +65,12 @@ export function CarouselPanel({ clip, locked }: { clip: GroupClip; locked: boole
         {line('car.cell')}
         {paths.has('car.gap') && <GapField clip={clip} />}
         {car.form !== 'stack' && <FieldRow label="Посадка">
-          <span data-carousel-seat=""><Segmented size="sm" value={car.seat} onChange={seat => patchCarousel(clip.id, { seat })}
+          <span data-carousel-seat=""><Segmented size="xs" value={car.seat} onChange={seat => patchCarousel(clip.id, { seat })}
             options={[{ value: 'face', label: 'Лицом', title: 'Лицом к зрителю: карточка не поворачивается' }, { value: 'path', label: 'По пути', title: 'Жёсткая карточка по касательной к пути' },
               ...(path ? [{ value: 'ribbon' as const, label: 'Лентой', title: 'Карточка изгибается по пути' }] : [])]} /></span>
         </FieldRow>}
         <FieldRow label="Разные пропорции">
-          <span data-carousel-fit-mode=""><Segmented size="sm" value={car.fit} onChange={fit => patchCarousel(clip.id, { fit })}
+          <span data-carousel-fit-mode=""><Segmented size="xs" value={car.fit} onChange={fit => patchCarousel(clip.id, { fit })}
             options={[{ value: 'contain', label: 'Вписать', title: 'Каждая карточка вписана в размер' }, { value: 'height', label: 'Одна высота', title: 'Одна высота, своя ширина' }]} /></span>
         </FieldRow>
       </Block>
