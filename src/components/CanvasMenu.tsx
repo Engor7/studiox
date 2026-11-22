@@ -29,11 +29,9 @@ export function CanvasButton() {
         onClick={() => setOpen(!open)}
         className={cx('flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}
       >
-        {/* andrsrxn/icons — Andrés Raxón: https://github.com/andrsrxn/icons/blob/main/LICENSE */}
+        {/* Solar — 480 Design: https://creativecommons.org/licenses/by/4.0/ */}
         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="m16 9.14l.93-.45c2.18-1.04 3.28-1.56 4.12-1.18a2 2 0 0 1 .49.3c.7.6.7 1.81.7 4.23c0 2.4 0 3.59-.7 4.18a2 2 0 0 1-.48.32c-.83.37-1.92-.13-4.09-1.13l-.97-.45" />
-          <path fill="currentColor" d="M1.67 12c0-2.73 0-4.1.64-5.08a4 4 0 0 1 1.2-1.2c.99-.64 2.35-.64 5.07-.64h.69c2.72 0 4.08 0 5.07.64a4 4 0 0 1 1.2 1.2c.64.98.64 2.35.64 5.07s0 4.09-.64 5.08a4 4 0 0 1-1.2 1.2c-.99.63-2.35.63-5.07.63h-.69c-2.72 0-4.08 0-5.07-.63a4 4 0 0 1-1.2-1.2c-.64-1-.64-2.35-.64-5.08" opacity=".2" />
-          <path stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M8.77 18.92h.3c2.74 0 4.1 0 5.1-.64a4 4 0 0 0 1.19-1.19c.64-1 .64-2.36.64-5.09s0-4.1-.64-5.09a4 4 0 0 0-1.2-1.19c-.98-.64-2.35-.64-5.08-.64h-.3c-2.74 0-4.1 0-5.1.64A4 4 0 0 0 2.5 6.91c-.64 1-.64 2.36-.64 5.09s0 4.1.64 5.09a4 4 0 0 0 1.2 1.19c.98.64 2.35.64 5.08.64" />
+          <path fill="none" stroke="currentColor" strokeWidth="1.5" d="M2 11.5c0-3.287 0-4.931.908-6.038a4 4 0 0 1 .554-.554C4.57 4 6.212 4 9.5 4c3.287 0 4.931 0 6.038.908a4 4 0 0 1 .554.554C17 6.57 17 8.212 17 11.5v1c0 3.287 0 4.931-.908 6.038a4 4 0 0 1-.554.554C14.43 20 12.788 20 9.5 20c-3.287 0-4.931 0-6.038-.908a4 4 0 0 1-.554-.554C2 17.43 2 15.788 2 12.5zm15-2l.658-.329c1.946-.973 2.92-1.46 3.63-1.02c.712.44.712 1.528.712 3.703v.292c0 2.176 0 3.263-.711 3.703c-.712.44-1.685-.047-3.63-1.02L17 14.5z" />
         </svg>
       </button>
       {open && <CanvasPanel anchor={btn} onClose={() => setOpen(false)} />}
