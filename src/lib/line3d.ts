@@ -195,6 +195,15 @@ export function facingMat4(pose: CamPose, D: number): Mat4 {
   return [r[0], r[1], r[2], 0, d[0], d[1], d[2], 0, f[0], f[1], f[2], 0, e[0] + f[0] * D, e[1] + f[1] * D, e[2] + f[2] * D, 1]
 }
 
+/** Плоскость к камере через точку w: оси — оси камеры. */
+export function facingMat4Of(pose: CamPose, w: Vec3): Mat4 {
+  const m = facingMat4(pose, dot(sub(w, pose.eye), pose.forward))
+  m[12] = w[0]
+  m[13] = w[1]
+  m[14] = w[2]
+  return m
+}
+
 /** Глубина начала слоя по взгляду камеры: на ней стоит плоскость к камере. */
 export function facingDepth(pose: CamPose, m4: Mat4) {
   const o = applyMat4(m4, 0, 0, 0)

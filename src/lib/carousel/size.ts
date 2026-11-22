@@ -1,7 +1,7 @@
 /// Размер карточки при масштабе 100%, единицы проекта: от него считается вписывание в «Размер карточки».
 /// Размеры файлов приходят из стора через setCardAssets: модуль общего пути матриц не импортирует стор.
 import { vecAt } from '../anim'
-import { baseSize } from '../project'
+import { baseSize, modelSide } from '../project'
 import { stageBoxes } from '../layerOverlay'
 import { measureText, textParams } from '../../render/text'
 import type { Clip } from '../types'
@@ -18,6 +18,10 @@ export function cardSize(c: Clip, t: number, fps: number, project: { width: numb
     if (!a || !(a.width > 0) || !(a.height > 0)) return null
     const b = baseSize(a, project as Parameters<typeof baseSize>[1])
     return [b.w, b.h]
+  }
+  if (c.kind === 'model') {
+    const m = modelSide(project)
+    return [m, m]
   }
   if (c.kind === 'shape') {
     const s = vecAt(c, 'size', t, fps)

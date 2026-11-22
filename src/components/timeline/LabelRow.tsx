@@ -23,7 +23,7 @@ import { KIND_COLOR } from './ClipBlock'
 import { DEPTH_STEP, activeClip } from './layout'
 import { MaskGlyph } from '../props/MasksPanel'
 
-const KIND_ICON = { video: Film, image: ImageIcon, audio: AudioLines, text: Type, shape: Square, line: Spline, group: FolderOpen, light: Lightbulb, adjust: Contrast, null: Crosshair, mask: MaskGlyph, focus: Focus } as const
+const KIND_ICON = { video: Film, image: ImageIcon, audio: AudioLines, text: Type, shape: Square, line: Spline, group: FolderOpen, light: Lightbulb, adjust: Contrast, null: Crosshair, mask: MaskGlyph, focus: Focus, model: Box } as const
 
 /** Значок размытия в движении: круг со следом. */
 export function MotionBlurIcon({ size = 12 }: { size?: number }) {

@@ -83,13 +83,13 @@ function LostRow({ asset }: { asset: MissingAsset }) {
         <div className="truncate text-[12.5px] text-fg" title={asset.name}>
           {asset.name}
         </div>
-        <div className="mt-0.5 truncate text-[11px] text-dim">{error ? <span className="text-accent">{error}</span> : m.kind === 'audio' ? formatDuration(m.duration) : `${m.width}×${m.height}${video ? ` · ${formatDuration(m.duration)}` : ''}`}</div>
+        <div className="mt-0.5 truncate text-[11px] text-dim">{error ? <span className="text-accent">{error}</span> : m.kind === 'audio' ? formatDuration(m.duration) : m.kind === 'model' ? '3D-модель' : `${m.width}×${m.height}${video ? ` · ${formatDuration(m.duration)}` : ''}`}</div>
       </div>
       <input
         ref={input}
         type="file"
         hidden
-        accept={video ? 'video/*,.mov,.mkv' : m.kind === 'audio' ? 'audio/*,.mp3,.wav' : 'image/*'}
+        accept={video ? 'video/*,.mov,.mkv' : m.kind === 'audio' ? 'audio/*,.mp3,.wav' : m.kind === 'model' ? '.glb,.gltf' : 'image/*'}
         onChange={(e) => {
           void pick(e.target.files?.[0])
           e.target.value = ''

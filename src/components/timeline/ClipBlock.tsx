@@ -22,7 +22,7 @@ import { cx } from '../ui/controls'
 import { usePointerDrag } from '../ui/usePointerDrag'
 import { CLIP_PAD, WAVE_H } from './layout'
 
-export const KIND_COLOR: Record<Clip['kind'], string> = { video: '#4c8dff', image: '#3ddc97', text: '#a78bfa', audio: '#ff9f43', shape: '#f472b6', line: '#a3e635', group: '#94a3b8', light: '#fde047', adjust: '#22d3ee', null: '#fca5a5', mask: '#ffd23f', focus: '#7cf2a0' }
+export const KIND_COLOR: Record<Clip['kind'], string> = { video: '#4c8dff', image: '#3ddc97', text: '#a78bfa', audio: '#ff9f43', shape: '#f472b6', line: '#a3e635', group: '#94a3b8', light: '#fde047', adjust: '#22d3ee', null: '#fca5a5', mask: '#ffd23f', focus: '#7cf2a0', model: '#fb923c' }
 /** Волна: фон и столбики */
 const WAVE_BG: Record<'video' | 'audio', string> = { video: '#0d1830', audio: '#2a1a0a' }
 const WAVE_FG: Record<'video' | 'audio', string> = { video: '#8fb6ff', audio: '#ffbf80' }
@@ -302,7 +302,7 @@ function drawFilm(ctx: CanvasRenderingContext2D, asset: Asset, srcIn: number, x0
   const i1 = Math.ceil(x1 / tw)
   const tilePx = Math.ceil(tw * dpr)
   ctx.fillStyle = '#ffffff0d'
-  if (asset.kind === 'missing') {
+  if (asset.kind === 'missing' || asset.kind === 'model') {
     for (let i = i0; i < i1; i++) ctx.fillRect(Math.round((i * tw - x0) * dpr) + 1, 1, tilePx - 2, th - 2)
   } else if (asset.kind === 'image') {
     const bmp = filmstrip.image(asset, th)

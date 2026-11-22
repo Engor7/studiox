@@ -1,10 +1,16 @@
 /// Попадание в слой на холсте: глубина точки под курсором на его плоскости или null. Общая для выделения и фокуса камеры.
 import { lineContains, lineDistance } from './linePath'
+import { modelRay } from './model3d'
 import type { ClipBox } from './project'
 import { rayAt, toScreen, v3, worldPerPixel, type CamPose } from './space'
 import { applyDir, applyMat4, invMat4 } from './transform'
 
 export function spatialHit(b: ClipBox, pose: CamPose, size: { width: number; height: number }, x: number, y: number, marginPx: number) {
+  if (b.mesh) {
+    const ray = rayAt(pose, x, y, size)
+    const w = modelRay(b.mesh.asset, b.mesh.matrix, ray.o, ray.d)
+    return w ? v3.dot(v3.sub(w, pose.eye), pose.forward) : null
+  }
   if (b.outline) {
     let inside = false
     for (let i = 0, j = b.outline.length - 1; i < b.outline.length; j = i++) {

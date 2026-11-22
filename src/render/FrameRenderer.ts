@@ -25,11 +25,13 @@ import { adjustTrack, canAdjust } from '../lib/adjustScope'
 import { maskSignature, maskSteps, type MaskStep } from '../lib/layerMasks'
 import { stageScale, type LayerFrame } from '../lib/layerOverlay'
 import { masks } from '../lib/masks'
-import { baseSize, canCut, type ClipBox } from '../lib/project'
+import { baseSize, canCut, modelSide, type ClipBox } from '../lib/project'
+import { modelCorners, modelData, modelMatrix } from '../lib/model3d'
+import { facingMat4Of } from '../lib/line3d'
 import { effectDefs, fxPath } from '../lib/props'
 import { framePose, rayAt, rayPlane, toScreen, v3, viewPose, type CamPose } from '../lib/space'
 import { applyMat4, invMat4, parentMat4, transformAncestors, type Mat4 } from '../lib/transform'
-import { BLEND_MODES, type BlendMode, type Clip, type CutClip, type LineClip, type MatteFrom, type ShapeClip, type TextClip, type Value, type Vec3, type VideoClip } from '../lib/types'
+import { BLEND_MODES, type BlendMode, type Clip, type CutClip, type LineClip, type MatteFrom, type ModelClip, type ShapeClip, type TextClip, type Value, type Vec3, type VideoClip } from '../lib/types'
 import { matteState } from '../lib/matte'
 import { effectDef } from './effects'
 import { revealHides } from './effects/reveal'
@@ -415,6 +417,8 @@ interface LayerDraw {
   depth?: SpaceItem['depth']
   /** Буквы на 3D-линии: сетка по буквам в координатах слоя */
   curve?: SpaceItem['curve']
+  /** 3D-модель: плоскости нет, рисуется копия сцены файла */
+  model?: { asset: string; matrix: Mat4 }
 }
 
 /** Мипмапы, если слой показан мельче этого: иначе мелкие детали рябят */
@@ -855,6 +859,16 @@ export class FrameRenderer {
     const vs = this.screenScale(n, kx, ky, base.w, base.h, vt.w, vt.h)
     this.applyMips(vt, vs < MIP_BELOW)
     return { tex: vt.tex, ...box, opaque: true, box, key: `v${vt.key}` }
+  }
+
+  /** Модель: квадрат рамки со стороной меньшей стороны кадра при 100%, сама модель вписана в него наибольшим размером. */
+  private prepareModel(n: FrameNode, c: ModelClip, sc: Scene, kx: number, ky: number): LayerDraw | null {
+    const asset = sc.assets[c.assetId]
+    if (asset?.kind === 'missing') return this.prepareImage(n, c.assetId, sc, kx, ky)
+    if (asset?.kind !== 'model' || !modelData(asset.id)) return null
+    const h = modelSide(sc.project) / 2
+    const box = { x0: -h, y0: -h, x1: h, y1: h }
+    return { tex: this.white, ...box, opaque: true, box, key: `o${asset.id}`, model: { asset: asset.id, matrix: modelMatrix(n.m4, h * 2) } }
   }
 
   private prepareImage(n: FrameNode, assetId: string, sc: Scene, kx: number, ky: number): LayerDraw | null {
@@ -1668,6 +1682,7 @@ export class FrameRenderer {
         else if (n.clip.kind === 'video') draws.set(n, this.prepareVideo(n, n.clip, sc, kx, ky))
         else if (n.clip.kind === 'image') draws.set(n, this.prepareImage(n, n.clip.assetId, sc, kx, ky))
         else if (n.clip.kind === 'text') draws.set(n, this.prepareText(n, n.clip, sc, kx, ky))
+        else if (n.clip.kind === 'model') draws.set(n, this.prepareModel(n, n.clip, sc, kx, ky))
         else if (n.clip.kind === 'shape') this.preparePath(n, n.clip, sc, kx, ky)
         else if (n.clip.kind === 'line') this.prepareLineFill(n, n.clip, sc, kx, ky)
       }
@@ -1699,7 +1714,8 @@ export class FrameRenderer {
         if (n.children) walkFx(n.children)
         else {
           const d = draws.get(n)
-          if (d) this.applyEffects(n, d, sc, kx, ky)
+          // Эффекты модели — к её картинке в кадре, своим проходом при сборке стопки
+          if (d && !d.model) this.applyEffects(n, d, sc, kx, ky)
         }
       }
     }
@@ -1723,7 +1739,7 @@ export class FrameRenderer {
       return x || y ? [x, y] : undefined
     }
     const planOf = (n: FrameNode, d: LayerDraw) => {
-      if (!(blurOn && n.blur && d.tex) || n.slot?.ribbon || bendOf(n) || d.ring || d.m4 || d.curve) return null
+      if (!(blurOn && n.blur && d.tex) || d.model || n.slot?.ribbon || bendOf(n) || d.ring || d.m4 || d.curve) return null
       if (!plans.has(n)) plans.set(n, blurPlan({ clips: sc.clips, clip: n.clip, project: p, W, H, t: sc.time, rect: d }))
       return plans.get(n)!
     }
@@ -1749,7 +1765,7 @@ export class FrameRenderer {
       if (!source || !base) return undefined
       return { tex: this.cutouts.get(source.clip.id)!.raw!.tex, opacity: source.tf.opacity, m4: source.m4, x0: -base.w / 2, y0: -base.h / 2, x1: base.w / 2, y1: base.h / 2 }
     }
-    const itemOf = (n: FrameNode, d: LayerDraw): SpaceItem => ({ clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: d.m4 ?? n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: planOf(n, d), bend: bendOf(n), ribbon: n.slot?.ribbon ? { data: n.slot.ribbon, frame: ribbonFrame(n.tf, p), ink: [d.box.x0, d.box.x1] } : undefined, ring: d.ring, subject: subjectItem(n), depth: d.depth, curve: d.curve, shade: this.depthOf.get(n)?.field, dim: n.slot?.dim })
+    const itemOf = (n: FrameNode, d: LayerDraw): SpaceItem => ({ model: d.model && { ...d.model, env: numAt(n.clip, 'envLight', sc.time, fps, 1) }, clip: n.clip, tex: d.tex!, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, m4: d.m4 ?? n.m4, opacity: n.tf.opacity, opaque: d.opaque, blur: planOf(n, d), bend: bendOf(n), ribbon: n.slot?.ribbon ? { data: n.slot.ribbon, frame: ribbonFrame(n.tf, p), ink: [d.box.x0, d.box.x1] } : undefined, ring: d.ring, subject: subjectItem(n), depth: d.depth, curve: d.curve, shade: this.depthOf.get(n)?.field, dim: n.slot?.dim })
     /** Где в кадре то, что нарисуют слои, в пикселях кадра, со смазом. За камерой — без границ */
     const extentOf = (nodes: FrameNode[]) => {
       const e = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
@@ -2008,6 +2024,30 @@ export class FrameRenderer {
           if (!visible || matte === null) return
           const item = itemOf(n, d)
           seen.push({ ...item, tex: d.cover ?? d.tex!, opaque: false, clip: { ...item.clip, material: { receivesLight: false, castsShadow: false, receivesShadow: false } } })
+          // Модель с эффектами или масками — своим проходом той же камерой, эффекты к её картинке в кадре. Глубины с соседями здесь нет
+          const modelSteps = d.model ? this.fxSteps(n.clip, sc.time, fps) : []
+          if (d.model && (modelSteps.length || (!editing && n.clip.masks.length))) {
+            flush()
+            batches.set(n, batchId)
+            const px = Math.max(...this.axisScale(n, kx, ky))
+            const nv = viewFor(n, modelSteps, px)
+            const rt = this.space.render([item], spaceCtx(false, nv))
+            const blank = this.acquire(nv.w, nv.h)
+            this.clear(blank)
+            const flat = this.blendOnto(blank, rt.texture, 'normal', 1, { flip: true })
+            this.space.release(rt)
+            const tex = modelSteps.length ? this.fx.run(`${n.clip.id}:model`, `${this.stats.frames}:${batchId}`, modelSteps, { tex: flat.texture, x0: 0, y0: 0, x1: nv.w, y1: nv.h, box: boxIn(nv), opaque: false, space: fsp(nv) }, 1, px, 0, this.fxTime(sc), { width: nv.w, height: nv.h, real: true }).tex : flat.texture
+            let shown = tex
+            if (nv !== v) {
+              const cropped = this.cropTo(tex, nv, v)
+              this.freeTargets.push(cropped)
+              shown = cropped.texture
+            }
+            target = this.blendOnto(target, shown, n.clip.blend, 1, { mask: editing ? null : fmask(n, v), matte: matte ?? undefined })
+            this.freeTargets.push(flat)
+            batchId++
+            return
+          }
           const backSteps = !editing && n.clip.fxTarget === 'back' ? this.fxSteps({ ...n.clip, enter: null, exit: null }, sc.time, fps) : []
           if (backSteps.length) {
             flush()
@@ -2330,6 +2370,23 @@ function collectBoxes(tree: FrameNode[], draws: Map<FrameNode, LayerDraw | null>
       }
       const d = draws.get(n)
       if (!d) continue
+      if (d.model) {
+        const cs = modelCorners(d.model.asset, d.model.matrix)
+        if (cs.length) {
+          // Рамка — вокруг объёма на экране, на плоскости к камере через центр модели: уголки и рамка совпадают с тем, что нарисовано
+          const fm = facingMat4Of(pose, applyMat4(d.model.matrix, 0, 0, 0))
+          const D = v3.dot(v3.sub([fm[12], fm[13], fm[14]], pose.eye), pose.forward)
+          const loc = cs.map((w) => {
+            const r = v3.sub(w, pose.eye), k = D / Math.max(1e-6, v3.dot(r, pose.forward))
+            return [v3.dot(r, pose.right) * k - v3.dot(v3.sub([fm[12], fm[13], fm[14]], pose.eye), pose.right), v3.dot(r, pose.down) * k - v3.dot(v3.sub([fm[12], fm[13], fm[14]], pose.eye), pose.down)]
+          })
+          const b = { x0: Math.min(...loc.map((q) => q[0])), y0: Math.min(...loc.map((q) => q[1])), x1: Math.max(...loc.map((q) => q[0])), y1: Math.max(...loc.map((q) => q[1])) }
+          const quad = [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]].map(([x, y]): [number, number] => { const q = toScreen(pose, applyMat4(fm, x, y, 0), p); return [q.x, q.y] })
+          out.push({ id: n.clip.id, ...b, path: n.path, group: false, ...pivotOf(n), quad, m4: fm, layer: n.m4, batch: batches.get(n) ?? -1, mesh: d.model })
+          world.push(...cs)
+          continue
+        }
+      }
       let b = d.box
       if (d.ring) {
         const points = Array.from({ length: 129 }, (_, j) => [d.box.y0, d.box.y1].map(y => ringPoint(d.ring!, j / 128 * Math.PI * 2 * d.ring!.radius, y))).flat()

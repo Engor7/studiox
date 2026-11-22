@@ -15,7 +15,7 @@ import type { Clip, Color, Effect, LayerMask, LightClip, MaskKind, Project, Prop
 
 /** path — контур маски: не число, полей ввода и графика у него нет, ключи на таймлайне есть */
 export type PropType = 'number' | 'angle' | 'percent' | 'vec3' | 'color' | 'toggle' | 'select' | 'path'
-export type SectionName = 'Текст' | 'Фигура' | 'Линия' | 'Свет' | 'Наложение' | 'Трансформ' | 'Маски' | 'Эффекты' | 'Звук' | 'Раскладка' | 'Карусель' | 'Глубина' | 'Фокус'
+export type SectionName = 'Текст' | 'Фигура' | 'Линия' | 'Свет' | 'Наложение' | 'Трансформ' | 'Маски' | 'Эффекты' | 'Звук' | 'Раскладка' | 'Карусель' | 'Глубина' | 'Фокус' | 'Модель'
 
 export interface PropDef {
   path: string
@@ -215,6 +215,11 @@ const FOCUS: PropDef[] = [
   { path: 'focus.chroma', label: 'Цветная кайма', section: 'Фокус', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0 },
 ]
 
+/** 3D-модель: нейтральный свет окружения, который есть всегда; 0 — только свет проекта. */
+const MODEL: PropDef[] = [
+  { path: 'envLight', label: 'Окружение', section: 'Модель', type: 'percent', min: 0, max: 4, step: 0.005, digits: 0, def: 1 },
+]
+
 const DEFS: Record<Clip['kind'], PropDef[]> = {
   video: [...TRANSFORM, ...CROP, ...BEND, ...DEPTH_DEFS, VOLUME, PAN],
   image: [...TRANSFORM, ...CROP, ...BEND, ...DEPTH_DEFS],
@@ -228,9 +233,10 @@ const DEFS: Record<Clip['kind'], PropDef[]> = {
   null: TRANSFORM.filter((d) => d.path !== 'opacity'),
   mask: TRANSFORM,
   focus: FOCUS,
+  model: [...TRANSFORM, ...MODEL, ...DEPTH_DEFS],
 }
 
-export const SECTIONS_OPEN: Record<SectionName, boolean> = { Текст: false, Фигура: true, Линия: true, Свет: true, Наложение: true, Трансформ: true, Маски: true, Эффекты: true, Звук: true, Раскладка: true, Карусель: true, Глубина: true, Фокус: true }
+export const SECTIONS_OPEN: Record<SectionName, boolean> = { Текст: false, Фигура: true, Линия: true, Свет: true, Наложение: true, Трансформ: true, Маски: true, Эффекты: true, Звук: true, Раскладка: true, Карусель: true, Глубина: true, Фокус: true, Модель: true }
 
 export const defsOfKind = (kind: Clip['kind']) => DEFS[kind]
 

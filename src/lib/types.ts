@@ -102,14 +102,26 @@ export interface AudioAsset {
   lib?: string
 }
 
+/** 3D-модель glTF: файл всегда .glb (несколько файлов .gltf собираются в один при импорте). Сама сцена — в памяти, `lib/model3d.ts`. */
+export interface ModelAsset {
+  kind: 'model'
+  id: string
+  file: File
+  name: string
+  /** Для заглушки потерянного файла: квадрат */
+  width: number
+  height: number
+}
+
 export type SoundAsset = VideoAsset | AudioAsset
-export type MediaAsset = VideoAsset | ImageAsset | AudioAsset
+export type MediaAsset = VideoAsset | ImageAsset | AudioAsset | ModelAsset
 
 /** Описание файла для документа проекта: всё, кроме самого файла и того, что из него получено. */
 export type VideoMeta = Omit<VideoAsset, 'file' | 'url' | 'frameTimes'>
 export type ImageMeta = Omit<ImageAsset, 'file' | 'bitmap'>
 export type AudioMeta = Omit<AudioAsset, 'file' | 'url'>
-export type AssetMeta = (VideoMeta | ImageMeta | AudioMeta) & {
+export type ModelMeta = Omit<ModelAsset, 'file'>
+export type AssetMeta = (VideoMeta | ImageMeta | AudioMeta | ModelMeta) & {
   /** По размеру видно, докопировался ли файл */
   size: number
   mime: string
@@ -373,6 +385,12 @@ export interface ImageClip extends ClipCommon {
 
 export type CutClip = VideoClip | ImageClip
 
+/** 3D-модель — настоящий объект в сцене слоёв: свет проекта, тени и глубина. При масштабе 100% наибольший размер — меньшая сторона кадра. */
+export interface ModelClip extends ClipCommon {
+  kind: 'model'
+  assetId: string
+}
+
 export type PaintMode = 'solid' | 'linear' | 'radial' | 'conic' | 'along'
 export interface Paint { on: boolean; mode: PaintMode; stops: { id: string }[] }
 export interface Painted { fillPaint: Paint; strokePaint: Paint; strokeDir: 'path' | 'sequence' | 'x' }
@@ -624,7 +642,7 @@ export interface LightClip extends ClipCommon {
   castShadow: boolean
 }
 
-export type Clip = VideoClip | ImageClip | TextClip | AudioClip | ShapeClip | LineClip | GroupClip | LightClip | AdjustClip | NullClip | MaskLayerClip | FocusClip
+export type Clip = VideoClip | ImageClip | TextClip | AudioClip | ShapeClip | LineClip | GroupClip | LightClip | AdjustClip | NullClip | MaskLayerClip | FocusClip | ModelClip
 
 // ---------------- объекты внутри видеослоя (что вырезаем) ----------------
 

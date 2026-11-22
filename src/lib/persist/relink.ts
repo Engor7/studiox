@@ -6,7 +6,8 @@ import { probeAudio, probeVideo } from '../media'
 import { playback } from '../playback'
 import { lostAssets } from '../project'
 import { thumbs } from '../thumbs'
-import type { AssetMeta, MediaAsset, VideoAsset } from '../types'
+import type { AssetMeta, MediaAsset, ModelAsset, VideoAsset } from '../types'
+import { isModelFile, loadModel, packGltf } from '../model3d'
 import { waveforms } from '../waveform'
 import { contentRefs, copyMedia, markSaved } from './autosave'
 import { ProjectError } from './folder'
@@ -35,6 +36,16 @@ async function realAsset(id: string, picked: File, meta: AssetMeta): Promise<Med
     if (!isAudioFile(picked)) throw new ProjectError('Это не звуковой файл')
     return { ...await probeAudio(picked, id), ...(meta.lib ? { lib: meta.lib } : {}) }
   }
+  if (meta.kind === 'model') {
+    if (!isModelFile(picked)) throw new ProjectError('Это не 3D-модель: нужен файл .glb')
+    const model: ModelAsset = { kind: 'model', id, file: await packGltf(picked, []), name: picked.name, width: meta.width, height: meta.height }
+    try {
+      await loadModel(model)
+    } catch (err) {
+      throw new ProjectError(err instanceof Error ? err.message : 'Модель не открывается')
+    }
+    return model
+  }
   if (!isImageFile(picked)) throw new ProjectError('Это не картинка')
   let bitmap: ImageBitmap
   try {
@@ -56,7 +67,7 @@ export async function relinkAsset(id: string, picked: File) {
   const real = await realAsset(id, picked, lost.meta)
   useEditor.setState((s) => ({ assets: { ...s.assets, [id]: real } }))
   copyMedia(real)
-  if (real.kind !== 'audio') reopenAsset(real)
+  if (real.kind !== 'audio' && real.kind !== 'model') reopenAsset(real)
   if (real.kind === 'video') thumbs.build(real)
   if (real.kind === 'video' || real.kind === 'audio') waveforms.build(real)
   playback.syncClips()

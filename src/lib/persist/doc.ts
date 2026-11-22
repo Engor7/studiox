@@ -91,6 +91,10 @@ export function assetMeta(a: Asset): AssetMeta {
     const { file: _f, url: _u, ...meta } = a
     return { ...meta, ...file }
   }
+  if (a.kind === 'model') {
+    const { file: _f, ...meta } = a
+    return { ...meta, ...file }
+  }
   const { file: _f, url: _u, frameTimes: _t, ...meta } = a
   return { ...meta, ...file }
 }
@@ -212,9 +216,9 @@ function reviveMasks(raw: unknown): LayerMask[] {
   })
 }
 
-const hasAsset = (kind: string) => kind === 'video' || kind === 'audio' || kind === 'image'
+const hasAsset = (kind: string) => kind === 'video' || kind === 'audio' || kind === 'image' || kind === 'model'
 const BOKEH_SHAPES: BokehShape[] = ['soft', 'disc', 'hex', 'oval', 'ring', 'star', 'heart']
-const KINDS = new Set<string>(['video', 'audio', 'image', 'text', 'shape', 'line', 'group', 'light', 'adjust', 'null', 'mask', 'focus'])
+const KINDS = new Set<string>(['video', 'audio', 'image', 'text', 'shape', 'line', 'group', 'light', 'adjust', 'null', 'mask', 'focus', 'model'])
 
 const point = (v: unknown): [number, number] | null => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) ? [v[0], v[1]] : null
 
@@ -478,7 +482,7 @@ function reviveAssets(raw: unknown): Record<string, AssetMeta> {
   if (!isObj(raw)) return out
   for (const id in raw) {
     const a = raw[id]
-    if (isObj(a) && a.id === id && ((a.kind === 'audio' && num(a.duration, 0) > 0 && num(a.sampleRate, 0) > 0) || ((a.kind === 'video' || a.kind === 'image') && num(a.width, 0) > 0 && num(a.height, 0) > 0))) out[id] = a as unknown as AssetMeta
+    if (isObj(a) && a.id === id && ((a.kind === 'audio' && num(a.duration, 0) > 0 && num(a.sampleRate, 0) > 0) || ((a.kind === 'video' || a.kind === 'image' || a.kind === 'model') && num(a.width, 0) > 0 && num(a.height, 0) > 0))) out[id] = a as unknown as AssetMeta
   }
   return out
 }

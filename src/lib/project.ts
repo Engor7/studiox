@@ -28,6 +28,8 @@ import {
   type LineClip,
   type NullClip,
   type MaskLayerClip,
+  type ModelAsset,
+  type ModelClip,
   type Project,
   type Prop,
   type ShapeClip,
@@ -208,6 +210,8 @@ export interface ClipBox {
   lineFill?: boolean
   /** Матрица самого слоя, если рамка на другой плоскости: у линии с глубиной рамка смотрит на камеру */
   layer?: Mat4
+  /** 3D-модель: попадание по её силуэту, а не по рамке */
+  mesh?: { asset: string; matrix: Mat4 }
 }
 
 /** Углы рамки в пикселях проекта: по часовой от левого верхнего. */
@@ -260,6 +264,7 @@ const KIND_FIELDS: KindFields = {
   null: {},
   mask: {},
   focus: { aims: [], spot: [0.5, 0.5], bokehShape: 'disc' },
+  model: {},
 }
 
 /** Значения по умолчанию для полей слоя, кроме свойств: для открытия сохранённого проекта. */
@@ -330,6 +335,25 @@ export function newImageClip(project: Project, asset: ImageAsset, start: number,
     start,
     duration: 3,
     props: makeProps('image', project, { scale: [0.6, 0.6, 1], ...values }),
+    ...partial,
+  }
+}
+
+/** Сторона рамки модели при масштабе 100%: меньшая сторона кадра, в любом формате. */
+export const modelSide = (p: Pick<Project, 'width' | 'height'>) => Math.min(p.width, p.height)
+
+/** Модель в центре кадра на половину меньшей стороны, чуть повёрнута: объём читается сразу. */
+export function newModelClip(project: Project, asset: ModelAsset, start: number, partial: Partial<ModelClip> = {}, values: Record<string, Value> = {}): ModelClip {
+  return {
+    ...common,
+    id: newId('o'),
+    kind: 'model',
+    ...KIND_FIELDS.model,
+    name: asset.name.replace(/\.[^.]+$/, ''),
+    assetId: asset.id,
+    start,
+    duration: 5,
+    props: makeProps('model', project, { scale: [0.5, 0.5, 1], rotation: [12, 28, 0], ...values }),
     ...partial,
   }
 }

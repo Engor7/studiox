@@ -186,7 +186,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
   const top = index >= count - 1 && !shared
   const bottom = index <= 0 && !shared
   const icon =
-    clip.kind === 'video' ? <Film size={14} /> : clip.kind === 'image' ? <ImageIcon size={14} /> : clip.kind === 'audio' ? <AudioLines size={14} /> : clip.kind === 'shape' || isPathShape(clip) ? <Square size={14} /> : clip.kind === 'line' ? <Spline size={14} /> : clip.kind === 'group' ? clip.carousel ? <GalleryHorizontalEnd size={14} /> : <FolderOpen size={14} /> : clip.kind === 'light' ? <Lightbulb size={14} /> : clip.kind === 'adjust' ? <Contrast size={14} /> : clip.kind === 'null' ? <Crosshair size={14} /> : clip.kind === 'mask' ? <MaskGlyph /> : clip.kind === 'focus' ? <Focus size={14} /> : <Type size={14} />
+    clip.kind === 'video' ? <Film size={14} /> : clip.kind === 'image' ? <ImageIcon size={14} /> : clip.kind === 'audio' ? <AudioLines size={14} /> : clip.kind === 'shape' || isPathShape(clip) ? <Square size={14} /> : clip.kind === 'line' ? <Spline size={14} /> : clip.kind === 'group' ? clip.carousel ? <GalleryHorizontalEnd size={14} /> : <FolderOpen size={14} /> : clip.kind === 'light' ? <Lightbulb size={14} /> : clip.kind === 'adjust' ? <Contrast size={14} /> : clip.kind === 'null' ? <Crosshair size={14} /> : clip.kind === 'mask' ? <MaskGlyph /> : clip.kind === 'focus' ? <Focus size={14} /> : clip.kind === 'model' ? <Box size={14} /> : <Type size={14} />
   // Маски у слоя «Маска» — его содержимое, поэтому первым разделом; у остальных — после трансформа
   const masks = (
     <Section title="Маски" icon={<MaskGlyph />} right={<MaskTools clip={clip} />}>
@@ -244,6 +244,11 @@ function ClipInspector({ clip }: { clip: Clip }) {
           <LineFields clip={clip} />
         </Section>
       )}
+      {clip.kind === 'model' && (
+        <Section title="Модель" icon={<Box size={14} />}>
+          <PropList clip={clip} section="Модель" />
+        </Section>
+      )}
       {canCut(clip) && <CutoutCard clip={clip} />}
       {(clip.kind === 'video' || clip.kind === 'audio') && <SpeechCard clip={clip} />}
       {clip.kind === 'text' && (
@@ -290,7 +295,11 @@ function ClipInspector({ clip }: { clip: Clip }) {
       {clip.kind !== 'mask' && hasImage(clip) && masks}
       {hasImage(clip) && (
         <Section title="Эффекты" icon={<Sparkles size={14} />} reveal={fxReveal}>
-          <EffectsPanel clip={clip} />
+          {clip.kind === 'model' ? (
+            <div data-model-fx-hint title="С эффектами модель рисуется отдельно и не пересекается с другими слоями по глубине">
+              <EffectsPanel clip={clip} />
+            </div>
+          ) : <EffectsPanel clip={clip} />}
         </Section>
       )}
       {clip.kind === 'video' && (
@@ -338,8 +347,8 @@ function MaterialFields({ clip }: { clip: Clip }) {
   const set = (p: Partial<Clip['material']>) => patchSelectedClips(clip.id, c => isObject(c) && c.kind !== 'null' && c.kind !== 'mask' ? { material: { ...c.material, ...p } } : null)
   return (
     <>
-      <Toggle row checked={clip.material.receivesLight} onChange={(receivesLight) => set({ receivesLight })} label="Принимает свет" />
-      <Toggle row checked={clip.material.castsShadow} onChange={(castsShadow) => set({ castsShadow })} label="Отбрасывает тени" hint="По альфе слоя: вырезанный объект — своим силуэтом" />
+      {clip.kind !== 'model' && <Toggle row checked={clip.material.receivesLight} onChange={(receivesLight) => set({ receivesLight })} label="Принимает свет" />}
+      <Toggle row checked={clip.material.castsShadow} onChange={(castsShadow) => set({ castsShadow })} label="Отбрасывает тени" hint={clip.kind === 'model' ? 'Своим объёмом' : 'По альфе слоя: вырезанный объект — своим силуэтом'} />
       <Toggle row checked={clip.material.receivesShadow} onChange={(receivesShadow) => set({ receivesShadow })} label="Принимает тени" />
     </>
   )

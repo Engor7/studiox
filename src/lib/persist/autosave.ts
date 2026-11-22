@@ -8,7 +8,8 @@ import { masks, type MaskLayer, type Packed } from '../masks'
 import { playback } from '../playback'
 import { thumbs } from '../thumbs'
 import { waveforms } from '../waveform'
-import type { Asset, AssetMeta, AudioAsset, MediaAsset, ImageAsset, MissingAsset, Subject, VideoAsset } from '../types'
+import type { Asset, AssetMeta, AudioAsset, MediaAsset, ImageAsset, MissingAsset, ModelAsset, Subject, VideoAsset } from '../types'
+import { loadModel } from '../model3d'
 import { lostAssets } from '../project'
 import { fromDoc, parseDoc, toDoc, type Doc, type DocUi, reviveClip } from './doc'
 import { forgetFolder, hasAccess, link, mediaInFolder, recallFolder, rememberFolder } from './handle'
@@ -297,6 +298,12 @@ async function reviveAsset(m: AssetMeta, folder: FileSystemDirectoryHandle | nul
     if (m.kind === 'audio') {
       const { size: _s, mime: _m, lastModified: _l, ...meta } = m
       return { ...meta, file, url: URL.createObjectURL(file) } as AudioAsset
+    }
+    if (m.kind === 'model') {
+      const { size: _s, mime: _m, lastModified: _l, ...meta } = m
+      const model = { ...meta, file } as ModelAsset
+      await loadModel(model)
+      return model
     }
     const times = await disk.readTimes(m.id).catch(() => null)
     if (times && times.length === m.frameCount) {

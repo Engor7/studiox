@@ -15,6 +15,7 @@ import { resetSoundLibrary } from '../soundLibrary'
 import { closeMedia } from '../stream'
 import { thumbs } from '../thumbs'
 import { waveforms } from '../waveform'
+import { resetModels } from '../model3d'
 
 export function detachProject() {
   playback.pause()
@@ -76,6 +77,7 @@ export function detachProject() {
   closeSubtitles()
   thumbs.reset()
   waveforms.reset()
+  resetModels()
   filmstrip.reset()
   closeMedia()
   resetSoundLibrary()

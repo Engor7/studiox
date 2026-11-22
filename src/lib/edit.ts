@@ -1,7 +1,8 @@
 /// Действия над проектом, затрагивающие сразу несколько систем (слои, медиа, объекты выреза).
 import { notify, useEditor } from '../store/editor'
 import { probeAudio, probeVideo } from './media'
-import { audible, canCut, clipDefaults, clipEnd, cloneClip, hasSound, hasSource, newCutout, newId, newImageClip, newVideoClip } from './project'
+import { audible, canCut, clipDefaults, clipEnd, cloneClip, hasSound, hasSource, newCutout, newId, newImageClip, newModelClip, newVideoClip } from './project'
+import { dropModel, isModelFile, isOther3dFile, loadModel, OTHER_3D_MESSAGE, packGltf } from './model3d'
 import { commitClip, copySubjects, createSubject, moveSubjects, registerAsset, removeClipSubjects, removeSubject, stopClip, syncClipSubjects } from './engine'
 import { masks } from './masks'
 import { copyMedia } from './persist/autosave'
@@ -22,7 +23,7 @@ import { shiftAfter, splitClip } from './cuts'
 import { batchHistory, checkpoint } from './history'
 import { resetCutSelection } from './cutSelect'
 import { placeSound } from './soundLibrary'
-import type { AudioAsset, Clip, CutClip, ImageAsset, ImageClip, VideoAsset, VideoClip } from './types'
+import type { AudioAsset, Clip, CutClip, ImageAsset, ImageClip, ModelAsset, VideoAsset, VideoClip } from './types'
 
 const st = () => useEditor.getState()
 
@@ -103,20 +104,31 @@ let imports: { session: number; tail: Promise<void> } | null = null
 
 /** Добавить пачку с одной позиции, выделить целиком и отменять одним шагом. */
 export function importFiles(files: File[]) {
-  const usable = files.filter((f) => isVideoFile(f) || isImageFile(f) || isAudioFile(f))
-  if (!usable.length) return Promise.resolve()
+  const usable = files.filter((f) => isVideoFile(f) || isImageFile(f) || isAudioFile(f) || isModelFile(f))
+  const foreign = files.filter(isOther3dFile)
+  if (!usable.length) {
+    if (foreign.length) useEditor.setState({ importError: `${foreign.map((f) => f.name).join(', ')}: ${OTHER_3D_MESSAGE}` })
+    return Promise.resolve()
+  }
   const s = st(), session = s.session, start = s.clips.length ? s.time : 0
   // Повторный drop ждёт предыдущий; новый проект не ждёт чтения файлов старого.
   if (imports?.session !== session) imports = { session, tail: Promise.resolve() }
   const queue = imports
   useEditor.setState({ importing: true, importError: null })
   const task = queue.tail.then(async () => {
-    const assets: (ImageAsset | VideoAsset | AudioAsset)[] = [], errors: string[] = []
+    const assets: (ImageAsset | VideoAsset | AudioAsset | ModelAsset)[] = [], errors: string[] = foreign.map((f) => `${f.name}: ${OTHER_3D_MESSAGE}`)
     try {
+      // Файлы, на которые ссылается .gltf из той же пачки, — его части, а не свои слои
+      const parts = await gltfParts(usable)
       for (const f of usable) {
         if (st().session !== session) return
+        if (parts.has(f)) continue
         try {
-          if (isAudioFile(f)) assets.push(await probeAudio(f, newId('a')))
+          if (isModelFile(f)) {
+            const model: ModelAsset = { kind: 'model', id: newId('a'), file: await packGltf(f, files), name: f.name, width: 1000, height: 1000 }
+            await loadModel(model)
+            assets.push(model)
+          } else if (isAudioFile(f)) assets.push(await probeAudio(f, newId('a')))
           else if (isVideoFile(f)) assets.push(await probeVideo(f, newId('a')))
           else {
             const bitmap = await createImageBitmap(f)
@@ -147,6 +159,8 @@ export function importFiles(files: File[]) {
           }
           const clip = asset.kind === 'video'
             ? newVideoClip(st().project, asset, start)
+            : asset.kind === 'model'
+            ? newModelClip(st().project, asset, start)
             : newImageClip(st().project, asset, start, {}, fullSize ? { scale: [1, 1, 1] } : {})
           // Звуковая строка не меняет папку и место следующего визуального слоя.
           st().select(anchor)
@@ -164,6 +178,7 @@ export function importFiles(files: File[]) {
       // После смены проекта прочитанные bitmap и URL больше никому не принадлежат.
       if (st().session !== session) for (const asset of assets) {
         if (asset.kind === 'image') asset.bitmap.close()
+        else if (asset.kind === 'model') dropModel(asset.id)
         else URL.revokeObjectURL(asset.url)
       }
       if (st().session === session && queue.tail === task) useEditor.setState({ importing: false })
@@ -171,6 +186,21 @@ export function importFiles(files: File[]) {
   })
   queue.tail = task
   return task
+}
+
+/** Имена файлов, которые .gltf пачки берёт себе: буферы и картинки. */
+async function gltfParts(files: File[]) {
+  const names = new Set<string>()
+  for (const f of files) {
+    if (!/\.gltf$/i.test(f.name)) continue
+    try {
+      const json = JSON.parse(await f.text()) as { buffers?: { uri?: string }[]; images?: { uri?: string }[] }
+      for (const x of [...(json.buffers ?? []), ...(json.images ?? [])]) if (x.uri && !x.uri.startsWith('data:')) names.add(decodeURIComponent(x.uri).split(/[\\/]/).pop()!.toLowerCase())
+    } catch {
+      // Битый .gltf скажет о себе при чтении
+    }
+  }
+  return new Set(files.filter((f) => names.has(f.name.toLowerCase())))
 }
 
 /** Выбор частоты: проект пересчитан, вырез следует за новыми границами, плейхед показывает кадр новой сетки. */

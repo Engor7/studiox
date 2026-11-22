@@ -11,6 +11,8 @@ import { ribbonLocal, type Ribbon } from '../lib/carousel/ribbon'
 import { ringPoint, type TextRing } from './textRing'
 import type { DepthField } from '../lib/depth'
 import { SHADE_GLSL } from './depthShade'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { modelData } from '../lib/model3d'
 
 export interface SpaceItem {
   clip: Clip
@@ -40,6 +42,8 @@ export interface SpaceItem {
   /** Яркость карточки карусели («Выделить главную») */
   dim?: number
   shade?: Pick<DepthField, 'near' | 'far' | 'dark' | 'fog' | 'fogColor' | 'bright'> | null
+  /** 3D-модель: вместо плоскости — копия сцены файла. matrix — из нормированной модели в мир, env — сила окружения */
+  model?: { asset: string; matrix: Mat4; env: number }
 }
 
 export interface SpaceContext {
@@ -381,6 +385,41 @@ interface Plane {
   curve: { geo: THREE.BufferGeometry; key: string } | null
 }
 
+/** Копия модели у слоя: геометрия и текстуры общие с файлом, материалы свои — у каждого слоя своё окружение и прозрачность. */
+interface ModelInst {
+  asset: string
+  root: THREE.Group
+  meshes: THREE.Mesh[]
+  mats: { m: THREE.Material; opacity: number; transparent: boolean; depthWrite: boolean }[]
+}
+
+/**
+ * Модель считает свет в линейном цвете, как обычный three.js, а кадр собирается в sRGB: в конце перевод в sRGB.
+ * Цвет света задан в sRGB для плоскостей: модели — его линейный оттенок той же яркости. Яркость — по наибольшему каналу:
+ * белый свет 100% освещает грань так же, как плоскость, а цветной даёт тот же оттенок, что на плоскости.
+ */
+function modelMaterial(src: THREE.Material, bias: { value: number }) {
+  const m = src.clone()
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uModelBias = bias
+    sh.vertexShader = 'uniform float uModelBias;\n' + sh.vertexShader.replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace(/\.shadowNormalBias/g, '.shadowNormalBias + uModelBias'))
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin
+        .replace(/RE_Direct\( directLight,/g, 'directLight.color = studioLin( directLight.color ); RE_Direct( directLight,')
+        .replace('getAmbientLightIrradiance( ambientLightColor )', 'getAmbientLightIrradiance( studioLin( ambientLightColor ) )'))
+      .replace('#include <colorspace_fragment>', 'gl_FragColor = sRGBTransferOETF( gl_FragColor );')
+      .replace('void main() {', `vec3 studioLin( vec3 c ) {
+        float m = max( c.r, max( c.g, c.b ) );
+        return m > 0.0 ? m * sRGBTransferEOTF( vec4( c / m, 1.0 ) ).rgb : c;
+      }
+      void main() {`)
+  }
+  m.customProgramCacheKey = () => `studiox-model-${src.type}`
+  // Прозрачные части смешиваются премультиплированными, как всё в кадре
+  m.premultipliedAlpha = true
+  return m
+}
+
 interface LightRes {
   type: LightClip['lightType']
   light: THREE.AmbientLight | THREE.DirectionalLight | THREE.PointLight | THREE.SpotLight
@@ -394,6 +433,10 @@ export class SpaceRenderer {
   private geoFine: THREE.BufferGeometry
   private geoRing: THREE.BufferGeometry
   private planes = new Map<string, Plane>()
+  private models = new Map<string, ModelInst>()
+  private env: THREE.Texture | null = null
+  /** Отступ точки модели вдоль нормали при чтении тени: широкая мягкая тень иначе затеняет кривую поверхность саму собой */
+  private modelBias = { value: 0 }
   private lights = new Map<string, LightRes>()
   private grid: THREE.LineSegments | null = null
   /** Глубина непрозрачного для смаза: читается в шейдере. По размеру цели: кадр и окно с запасом бывают в одном кадре */
@@ -619,7 +662,7 @@ export class SpaceRenderer {
       this.depthRTs.set(key, depthRT)
     }
     const planes = [...this.planes.values()]
-    const shown = planes.flatMap((p) => [p.soft, p.solid, ...(p.solidBent ? [p.solidBent, p.softBent!] : []), ...(p.blur ? [p.blur] : [])].map((o) => [o, o.visible] as const))
+    const shown = [...planes.flatMap((p) => [p.soft, p.solid, ...(p.solidBent ? [p.solidBent, p.softBent!] : []), ...(p.blur ? [p.blur] : [])]), ...[...this.models.values()].map((m) => m.root)].map((o) => [o, o.visible] as const)
     const gridOn = this.grid?.visible ?? false
     for (const p of this.planes.values()) {
       p.soft.visible = false
@@ -649,6 +692,7 @@ export class SpaceRenderer {
         p.soft.visible = false
         if (p.solidBent) p.solidBent.visible = p.softBent!.visible = false
       }
+      for (const m of this.models.values()) m.root.visible = false
       pl.soft.visible = true
       const expand = pl.u.uExpand.value.clone()
       const opacity = pl.u.uOpacity.value
@@ -690,6 +734,96 @@ export class SpaceRenderer {
     this.planes.delete(id)
   }
 
+  // ---------------- модели ----------------
+
+  /** Нейтральное окружение, как у просмотрщиков glTF: RoomEnvironment через PMREM, тот же вызов, что в примерах three.js. */
+  private envMap() {
+    if (this.env) return this.env
+    const pmrem = new THREE.PMREMGenerator(this.three)
+    const room = new RoomEnvironment()
+    this.env = pmrem.fromScene(room, 0.04).texture
+    room.dispose()
+    pmrem.dispose()
+    return this.env
+  }
+
+  private model(id: string, asset: string): ModelInst | null {
+    const have = this.models.get(id)
+    if (have?.asset === asset) return have
+    if (have) this.removeModel(id, have)
+    const data = modelData(asset)
+    if (!data) return null
+    const root = new THREE.Group()
+    root.matrixAutoUpdate = false
+    const scene = data.scene.clone(true)
+    scene.matrixAutoUpdate = false
+    scene.matrix.copy(data.fit)
+    root.add(scene)
+    const meshes: THREE.Mesh[] = []
+    const mats: ModelInst['mats'] = []
+    const env = this.envMap()
+    // Окружение повёрнуто: у кадра Y смотрит вниз, а Z — от камеры, у glTF наоборот
+    const rotation = new THREE.Euler(Math.PI, 0, 0)
+    scene.traverse((o) => {
+      const mesh = o as THREE.Mesh
+      if (!mesh.isMesh) return
+      mesh.frustumCulled = false
+      meshes.push(mesh)
+      const list = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((src) => {
+        const m = modelMaterial(src, this.modelBias)
+        if ('envMap' in m) {
+          ;(m as THREE.MeshStandardMaterial).envMap = env
+          ;(m as THREE.MeshStandardMaterial).envMapRotation.copy(rotation)
+        }
+        mats.push({ m, opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite })
+        return m
+      })
+      mesh.material = Array.isArray(mesh.material) ? list : list[0]
+    })
+    this.scene.add(root)
+    const inst = { asset, root, meshes, mats }
+    this.models.set(id, inst)
+    return inst
+  }
+
+  private removeModel(id: string, inst: ModelInst) {
+    this.scene.remove(inst.root)
+    for (const { m } of inst.mats) m.dispose()
+    this.models.delete(id)
+  }
+
+  /** Модель в кадре: матрица, тени, прозрачность слоя и сила окружения. Возвращает углы рамки в мире. */
+  private placeModel(it: SpaceItem, rank: number): Vec3[] {
+    const inst = this.model(it.clip.id, it.model!.asset)
+    if (!inst) return []
+    inst.root.matrix.fromArray(it.model!.matrix)
+    inst.root.matrixWorldNeedsUpdate = true
+    inst.root.updateMatrixWorld(true)
+    inst.root.visible = it.opacity > 0.001
+    const casts = it.clip.material.castsShadow && it.opacity > 0.02
+    for (const mesh of inst.meshes) {
+      mesh.castShadow = casts
+      mesh.receiveShadow = it.clip.material.receivesShadow
+      mesh.renderOrder = rank
+    }
+    const fade = it.opacity < 0.999
+    for (const r of inst.mats) {
+      const m = r.m as THREE.MeshStandardMaterial
+      if ('envMapIntensity' in m) m.envMapIntensity = it.model!.env
+      m.opacity = r.opacity * it.opacity
+      // Полупрозрачная модель: без записи глубины видна целиком, как плоскость слоя
+      const transparent = r.transparent || fade
+      if (m.transparent !== transparent) m.needsUpdate = true
+      m.transparent = transparent
+      m.depthWrite = fade ? false : r.depthWrite
+    }
+    const data = modelData(it.model!.asset)!
+    const h = data.size.clone().multiplyScalar(0.5)
+    const out: Vec3[] = []
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) out.push(applyMat4(it.model!.matrix, sx * h.x, sy * h.y, sz * h.z))
+    return out
+  }
+
   // ---------------- свет ----------------
 
   private makeLight(c: LightClip): LightRes {
@@ -717,6 +851,7 @@ export class SpaceRenderer {
   /** Источники заведены заранее на все слои света проекта: неактивный гасится яркостью, иначе его появление даёт перекомпиляцию. */
   private updateLights(ctx: SpaceContext, casters: Vec3[]) {
     const fps = ctx.project.fps || 30
+    this.modelBias.value = 0
     const all = ctx.clips.filter((c): c is LightClip => c.kind === 'light')
     for (const [id, r] of this.lights) {
       const c = all.find((x) => x.id === id)
@@ -822,6 +957,7 @@ export class SpaceRenderer {
     }
     // Мягкость — в пикселях проекта на плоскости: одинаково в любом формате
     s.radius = Math.min(96, Math.max(0.6, soft / Math.max(1e-3, worldPerTexel)))
+    this.modelBias.value = Math.max(this.modelBias.value, soft * 0.5 + worldPerTexel * 2)
     // Плоскость не затеняет саму себя: фильтр считает глубину по плоскости приёмника, остаётся запас на точность карты.
     // Смещение вдоль нормали не годится: плоскости двусторонние, с обратной стороны оно уводит точку под плоскость
     s.normalBias = 0
@@ -891,7 +1027,7 @@ export class SpaceRenderer {
   render(items: SpaceItem[], ctx: SpaceContext): THREE.WebGLRenderTarget {
     const { pose, project: p, size, W, H } = ctx
     const view = ctx.view ?? { w: W, h: H, ox: 0, oy: 0 }
-    const blurred = items.filter((it) => it.blur)
+    const blurred = items.filter((it) => it.blur && !it.model)
     const used = new Set<string>()
     const kx = W / size.width
     const corners: Vec3[] = []
@@ -899,13 +1035,21 @@ export class SpaceRenderer {
     const litNow = ctx.active.length > 0
     // Что сзади чего: мягкие края рисуются сзади вперёд, у совпавших плоскостей порядок — как в стопке
     const order = items.map((it, i) => {
-      const c = applyMat4(it.m4, (it.x0 + it.x1) / 2, (it.y0 + it.y1) / 2, 0)
+      const c = it.model ? applyMat4(it.model.matrix, 0, 0, 0) : applyMat4(it.m4, (it.x0 + it.x1) / 2, (it.y0 + it.y1) / 2, 0)
       return { i, depth: toScreen(pose, c, size).depth }
     })
     order.sort((a, b) => (Math.abs(a.depth - b.depth) > 1e-3 ? b.depth - a.depth : a.i - b.i))
     const softRank = new Map(order.map((o, r) => [o.i, r]))
+    const modelsUsed = new Set<string>()
     items.forEach((it, i) => {
       used.add(it.clip.id)
+      if (it.model) {
+        modelsUsed.add(it.clip.id)
+        const cs = this.placeModel(it, softRank.get(i)!)
+        corners.push(...cs)
+        if (it.clip.material.castsShadow || it.clip.material.receivesShadow) casters.push(...cs)
+        return
+      }
       const pl = this.plane(it.clip.id)
       const bent = !!it.ribbon || !!it.ring || !!it.curve || !!it.bend && !!(it.bend[0] || it.bend[1])
       if (bent) this.bendMeshes(pl)
@@ -1054,6 +1198,11 @@ export class SpaceRenderer {
       ;(pl.solid.material as THREE.MeshLambertMaterial).map = it.tex
       if (casts || it.clip.material.receivesShadow) casters.push(...cs)
     })
+    for (const [id, inst] of this.models) {
+      if (modelsUsed.has(id)) continue
+      inst.root.visible = false
+      if (!ctx.clips.some((c) => c.id === id && c.kind === 'model' && c.assetId === inst.asset) || !modelData(inst.asset)) this.removeModel(id, inst)
+    }
     for (const [id, pl] of this.planes) {
       if (used.has(id)) continue
       pl.solid.visible = false
@@ -1093,7 +1242,7 @@ export class SpaceRenderer {
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()
     for (const it of items) {
       const subject = it.subject
-      if (!subject) continue
+      if (!subject || it.model) continue
       const m = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(new THREE.Matrix4().fromArray(subject.m4))
         .multiply(new THREE.Matrix4().set(subject.x1 - subject.x0, 0, 0, subject.x0, 0, subject.y1 - subject.y0, 0, subject.y0, 0, 0, 1, 0, 0, 0, 0, 1)).elements
       const u = this.plane(it.clip.id).u
@@ -1146,6 +1295,8 @@ export class SpaceRenderer {
   dispose() {
     for (const [id, p] of this.planes) this.removePlane(id, p)
     for (const [id, l] of this.lights) this.removeLight(id, l)
+    for (const [id, m] of this.models) this.removeModel(id, m)
+    this.env?.dispose()
     for (const list of this.targets.values()) for (const t of list) t.dispose()
     for (const rt of this.depthRTs.values()) rt.dispose()
     if (this.grid) {

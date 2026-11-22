@@ -12,13 +12,14 @@ import { dropMedia } from '../stream'
 import { thumbs } from '../thumbs'
 import type { Asset, Clip } from '../types'
 import { waveforms } from '../waveform'
+import { dropModel } from '../model3d'
 import { dropForeign, dropStored } from './autosave'
 import { opfsAvailable, storedSizes } from './opfs'
 
 export interface StoredFile {
   id: string
   name: string
-  kind: 'video' | 'image' | 'audio'
+  kind: 'video' | 'image' | 'audio' | 'model'
   /** 0 — копии нет: файл не найден */
   bytes: number
 }
@@ -122,6 +123,7 @@ function forgetAsset(a: Asset) {
   closeAsset(a.id)
   if (a.kind === 'video' || a.kind === 'audio') URL.revokeObjectURL(a.url)
   else if (a.kind === 'image') a.bitmap.close()
+  else if (a.kind === 'model') dropModel(a.id)
 }
 
 /** Убрать всё ненужное по свежему подсчёту. Возвращает, сколько освобождено. */
