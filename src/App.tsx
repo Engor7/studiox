@@ -329,7 +329,6 @@ function Hotkeys() {
 }
 
 export default function App() {
-  const clips = useEditor((s) => s.clips)
   const importing = useEditor((s) => s.importing)
   const importError = useEditor((s) => s.importError)
   const copying = useEditor((s) => s.mediaCopying > 0)
@@ -361,7 +360,6 @@ export default function App() {
         <div className="h-5 w-px shrink-0 bg-line" />
         <ProjectTitle />
         <CanvasButton />
-        <div className="shrink-0 text-[12px] whitespace-nowrap text-dim tabular-nums">{projectDuration(clips).toFixed(1).replace('.', ',')} с</div>
         <LostFiles />
         {importing && (
           <span className="flex items-center gap-1.5 text-[12px] text-muted">

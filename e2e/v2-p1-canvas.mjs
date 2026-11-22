@@ -138,8 +138,8 @@ const typeInto = async (sel, text) => {
 // ---------------------------------------------------------------------------------------------
 section('Кнопка в шапке, окно, раздела «Проект» больше нет')
 {
-  ok((await btn.innerText()).trim() === '1080×1920 · 30 к/с', `кнопка показывает размер и частоту: ${(await btn.innerText()).trim()}`)
-  ok((await page.locator('header').innerText()).includes('0,0 с'), 'длительность рядом обычным текстом, с запятой')
+  ok((await btn.innerText()).trim() === '' && await btn.getAttribute('aria-label') === 'Настройки холста' && await btn.locator('svg path').count() === 3, 'настройки холста открываются одной иконкой камеры без размера и частоты в шапке')
+  ok(!/\d+,\d с/.test(await page.locator('header').innerText()), 'общая длительность не показывается в шапке')
   ok((await menu.count()) === 0, 'окно закрыто')
   const asideText = await page.locator('aside').innerText()
   ok(!/Проект|Размер холста|Фон холста|Размытие в движении/.test(asideText), 'раздела «Проект» справа нет')
@@ -310,7 +310,7 @@ section('Время сохраняется: ключи, значения, кад
   await fpsBtn(60).click()
   await wait(60)
   ok(await active(fpsBtn(60)), 'новая частота отмечена')
-  ok((await btn.innerText()).includes('60 к/с'), 'кнопка показывает новую частоту')
+  ok((await ev(() => window.__editor.getState().project.fps)) === 60, 'выбор 60 к/с применён к проекту')
   ok(JSON.stringify(framesOf(await clipOf(id), 'opacity')) === '[0,60]', `ключи 0 и 60: ${framesOf(await clipOf(id), 'opacity')}`)
   ok(Math.abs((await valueAt(id, 'opacity', 0.5)) - 0.5) <= 0.001, `значение в 0,5 с то же: ${await valueAt(id, 'opacity', 0.5)}`)
   await closeMenu()
