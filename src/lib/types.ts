@@ -402,7 +402,7 @@ export interface TextClip extends ClipCommon, Painted {
 }
 
 export interface CounterSettings {
-  mode: 'plain' | 'drum' | 'flow' | 'wheel' | 'cube'
+  mode: 'plain' | 'drum' | 'wheel' | 'flow' | 'slide' | 'cube' | 'flip' | 'blur' | 'pop' | 'scramble'
   format: 'number' | 'time' | 'compact'
   hours: boolean
   tenths: boolean

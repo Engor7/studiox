@@ -78,7 +78,6 @@ let sharedCtx: OffscreenCanvasRenderingContext2D | null = null
 
 /** Рисует текст в общий холст. bucket — пикселей растра на пиксель проекта. Пустой текст — null. */
 export function rasterText(l: TextClip, p: TextParams, bucket: number): TextRaster | null {
-  if (p.counter?.moving && p.counter.mode === 'flow' && p.counter.timeProgress === 0 && !p.counter.previous) return rasterText({ ...l, text: p.counter.from.map(t => t.text).join('') }, { ...p, counter: undefined }, bucket)
   if (counterNeedsRaster(p.counter)) return rasterCounter(l, p, bucket)
   if (p.counter) l = { ...l, text: p.counter.text }
   if (!l.text.trim()) return null

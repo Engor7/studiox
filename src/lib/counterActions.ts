@@ -1,7 +1,7 @@
 /// Поля счётчика редактируют обычные ключи числа; вся правка — один шаг отмены.
 import { useEditor } from '../store/editor'
 import { newKeyId } from './anim'
-import { COUNTER_DEFAULTS, COUNTER_EASE, counterRange } from './counter'
+import { COUNTER_DEFAULTS, COUNTER_EASE, counterRange, isTransitionCounter, parseCounterText } from './counter'
 import { batchHistory } from './history'
 import { writeProp, writePropAtFrame } from './keys'
 import { selectedClips } from './selection'
@@ -29,8 +29,6 @@ export function setCounterSettings(id: string, patch: Partial<CounterSettings>) 
   batchHistory(() => {
     for (const c of selectedClips(id)) if (c.kind === 'text' && c.counter && !effectiveLocked(useEditor.getState().clips, c)) {
       const counter = { ...c.counter, ...patch }
-      // У одометра все разряды существуют с самого начала: число ячеек видно и в поле формата.
-      if (patch.mode === 'drum') counter.minDigits = Math.max(counter.minDigits, ...[c.props.count.v, ...c.props.count.keys.map(k => k.v)].map(v => Math.abs(v as number).toFixed(counter.decimals).split('.')[0].length))
       useEditor.getState().updateClip(c.id, { counter })
     }
   })
@@ -45,7 +43,8 @@ export function setCounterTimer(id: string, backwards: boolean) {
       const r = counterRange(c, fps), seconds = Math.max(1, Math.round((backwards ? Math.abs(r.from) || Math.abs(r.to) || 10 : Math.max(10, r.duration)) * fps)) / fps
       const from = backwards ? seconds : 0, to = backwards ? 0 : seconds
       const keys = [c.animIn, c.animIn + Math.round(seconds * fps)].map(f => ({ id: newKeyId(), f, v: 0, ease: { kind: 'linear' as const } }))
-      s.updateClip(c.id, { counter: { ...c.counter, mode: 'plain', format: 'time', tenths: false }, duration: Math.max(c.duration, seconds + 0.5), props: { ...c.props, count: { v: 0, keys } } })
+      // Переход провёл бы 0:00 в 0:10 одним движением: таймеру нужен отсчёт по секундам.
+      s.updateClip(c.id, { counter: { ...c.counter, mode: isTransitionCounter(c.counter) ? 'plain' : c.counter.mode, format: 'time', tenths: false }, duration: Math.max(c.duration, seconds + 0.5), props: { ...c.props, count: { v: 0, keys } } })
       writePropAtFrame(c.id, 'count', c.animIn, from)
       writePropAtFrame(c.id, 'count', c.animIn + Math.round(seconds * fps), to)
       useEditor.setState(x => ({ clips: growParents(x.clips, c.id, fps) }))
@@ -61,7 +60,19 @@ export function applyCounterLook(id: string, look: CounterLookId) {
       if (c.kind !== 'text' || !c.counter || effectiveLocked(s.clips, c)) continue
       for (const [path, v] of Object.entries(values)) writeProp(c.id, path, v)
     }
-    if (look === 'timer') setCounterTimer(id, false)
+  })
+}
+
+/** Текст пишется целиком: «1 000 подписчиков» — «До» 1000 и « подписчиков» после числа. */
+export function setCounterText(id: string, text: string) {
+  batchHistory(() => {
+    const fps = useEditor.getState().project.fps || 30
+    for (const c of selectedClips(id)) {
+      if (c.kind !== 'text' || !c.counter || effectiveLocked(useEditor.getState().clips, c)) continue
+      const { value, ...patch } = parseCounterText(text, c.counter)
+      setCounterSettings(c.id, patch)
+      if (value !== undefined && value !== counterRange(c, fps).to) setCounterRange(c.id, { to: value })
+    }
   })
 }
 
@@ -82,9 +93,7 @@ export function setCounterRange(id: string, patch: Partial<{ from: number; to: n
       })
         : [{ id: newKeyId(), f: first, v: r.from, ease: r.ease }, { id: newKeyId(), f: last, v: r.to, ease: r.ease }]
       const duration = Math.max(c.duration, (keys.at(-1)!.f - c.animIn + fps / 2) / fps)
-      let counter = c.counter
-      if (counter.mode === 'drum') counter = { ...counter, minDigits: Math.max(counter.minDigits, Math.abs(r.from).toFixed(counter.decimals).split('.')[0].length, Math.abs(r.to).toFixed(counter.decimals).split('.')[0].length) }
-      s.updateClip(c.id, { duration, counter, props: { ...c.props, count: { ...c.props.count, keys } } } as Partial<TextClip>)
+      s.updateClip(c.id, { duration, props: { ...c.props, count: { ...c.props.count, keys } } } as Partial<TextClip>)
       if (patch.from !== undefined || old.length < 2) writePropAtFrame(c.id, 'count', keys[0].f, r.from)
       if (patch.to !== undefined || old.length < 2) writePropAtFrame(c.id, 'count', keys.at(-1)!.f, r.to)
       useEditor.setState(x => ({ clips: growParents(x.clips, c.id, fps) }))

@@ -1,4 +1,4 @@
-/// N2: готовые виды мышью, перспектива по пикселям граней, соседи колеса, реальные секунды таймера.
+/// N2: анимации счётчика мышью, перспектива по пикселям граней, соседи колеса, реальные секунды таймера.
 import { smoke, ok, section } from './smoke.mjs'
 
 await smoke(async h => {
@@ -30,7 +30,7 @@ await smoke(async h => {
   section('Замок: вращение всех колонок и остановка слева направо')
   await h.reset([1280, 800])
   let id = await text()
-  await look('lock'); await field('to', 2024); await field('duration', 3)
+  await look('slot'); await field('to', 2024); await field('duration', 3)
   await h.strip('v3-n2-wheel', [0, 6, 12, 21, 30, 42, 54, 60, 66, 72, 84, 90])
   const stops = await h.ev(id => {
     const c = window.__editor.getState().clips.find(c => c.id === id), T = window.N2, ctx = new OffscreenCanvas(2, 2).getContext('2d')
@@ -61,12 +61,12 @@ await smoke(async h => {
 
   section('Кубики: 365 → 366 и настоящая трапеция')
   await h.reset([900, 500]); id = await text(210)
-  await look('cubes'); await field('from', 365); await field('to', 366); await field('duration', 1)
+  await look('cube'); await field('from', 365); await field('to', 366); await field('duration', 1)
   await page.locator('[data-counter-ease]').selectOption({ label: 'Ровно' })
-  await h.strip('v3-n2-cube', [30, 33, 36, 39, 42, 45, 48, 53])
+  await h.strip('v3-n2-cube', [0, 4, 8, 12, 15, 18, 22, 30])
   await prop('countFaceRadius', 0)
   const cube = await h.ev(id => {
-    const c = window.__editor.getState().clips.find(c => c.id === id), T = window.N2, p = T.textParams(c, 1.375, 30), ctx = new OffscreenCanvas(2, 2).getContext('2d')
+    const c = window.__editor.getState().clips.find(c => c.id === id), T = window.N2, p = T.textParams(c, 0.5, 30), ctx = new OffscreenCanvas(2, 2).getContext('2d')
     const u = T.layoutText(ctx, c, p, 1, 'char').units.filter(u => u.counter?.digit).at(-1)
     const cv = new OffscreenCanvas(400, 600), cc = cv.getContext('2d')
     cc.font = ctx.font; cc.textBaseline = 'middle'; cc.fillStyle = '#fff'; cc.translate(200, 300); T.drawCounterUnit(cc, u, p, 1)
@@ -83,7 +83,7 @@ await smoke(async h => {
   }, id)
   ok(cube.ratio < 0.85 && cube.rows > 30, `дальний край уходящей грани уже ближнего на ≥15%: ${JSON.stringify(cube)}`)
   ok(cube.holes === 0, `внутри грани и на стыке полос нет пустых строк: ${cube.holes}`)
-  await page.getByRole('switch', { name: 'Грань', exact: true }).click()
+  await page.getByRole('switch', { name: 'Плашка', exact: true }).click()
   const cubeText = await compare(id, 60)
   ok(cubeText.max <= 1, `куб без плашки в покое равен тексту «${cubeText.string}»: ${cubeText.max}`)
 
@@ -93,6 +93,8 @@ await smoke(async h => {
     return [f(85, { ...d, format: 'time' }), f(3725, { ...d, format: 'time' }), f(12500, { ...d, format: 'compact' }), f(950, { ...d, format: 'compact' }), f(3200000, { ...d, format: 'compact' }), f(1100000000, { ...d, format: 'compact', compactLocale: 'en' }), f(85.4, { ...d, format: 'time', tenths: true })]
   })
   ok(JSON.stringify(formats) === JSON.stringify(['1:25', '1:02:05', '12,5К', '950', '3,2М', '1,1B', '1:25,4']), `формат: ${JSON.stringify(formats)}`)
+  const disclosure = page.locator('[data-counter] [data-disclosure="Формат числа"] > button')
+  if (await disclosure.getAttribute('aria-expanded') !== 'true') await disclosure.click()
   await page.locator('[data-counter-format]').selectOption('time'); await field('from', 10)
   await page.locator('[data-counter-countdown]').click()
   await h.strip('v3-n2-timer', [0, 30, 150, 285])
@@ -108,31 +110,36 @@ await smoke(async h => {
   }, id)
   ok(timer.text === '0:07' && timer.ease, `через 7 с от начала слоя — ${timer.text}, ключи линейные`)
 
-  section('Шесть живых видов, примерка и цвета пользователя')
+  section('Двенадцать живых анимаций, примерка и цвета пользователя')
   await h.reset([1280, 800]); id = await text(120)
   await page.locator('[data-counter-looks-open]').click(); await h.wait(850); await h.shot('v3-n2-looks')
-  ok(await page.locator('[data-counter-look] canvas').count() === 6, 'в окне шесть живых миниатюр')
+  ok(await page.locator('[data-counter-look] canvas').count() === 12, 'в окне двенадцать живых миниатюр')
+  const tileFps = await h.ev(() => new Promise(res => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 1000) requestAnimationFrame(f); else res(n) }; requestAnimationFrame(f) }))
+  ok(tileFps >= 50, `живые миниатюры не тормозят окно: ${tileFps} кадров в секунду`)
   const original = await h.clip(id)
-  await page.locator('[data-counter-look="lock"]').hover(); await h.wait(250)
-  ok(await h.ev(c => window.__editor.getState().counterPreview?.look === 'lock' && JSON.stringify(window.__editor.getState().clips.find(x => x.id === c.id)) === JSON.stringify(c), original), 'наведение примеряет вид без изменения документа')
+  await page.locator('[data-counter-look="slot"]').hover(); await h.wait(250)
+  ok(await h.ev(c => window.__editor.getState().counterPreview?.look === 'slot' && JSON.stringify(window.__editor.getState().clips.find(x => x.id === c.id)) === JSON.stringify(c), original), 'наведение примеряет анимацию без изменения документа')
   await page.keyboard.press('Escape')
   ok(await h.ev(() => window.__editor.getState().counterPreview === null), 'Escape убирает примерку')
-  for (const name of ['odometer', 'flow', 'cash', 'lock', 'cubes', 'timer']) {
+  const NAMES = { plain: 'Просто', drum: 'Барабан', wheel: 'Колесо', slot: 'Слот', flow: 'Поток', slide: 'Сдвиг', wave: 'Волна', cube: 'Куб', flip: 'Табло', blur: 'Проявление', pop: 'Выскок', scramble: 'Перебор' }
+  for (const name of ['plain', 'drum', 'wheel', 'slot', 'flow', 'slide', 'wave', 'cube', 'flip', 'blur', 'pop', 'scramble']) {
     await look(name)
-    const c = await h.clip(id), end = name === 'timer' ? 300 : name === 'flow' || name === 'cubes' ? 85 : 60
-    await h.snap('mid', name === 'flow' || name === 'cubes' ? 65 : 25)
+    const c = await h.clip(id)
+    const shown = await page.locator('[data-counter-look-name]').innerText()
+    ok(shown === NAMES[name], `${name}: кнопка называет выбранную анимацию «${shown}»`)
+    await h.snap('mid', 25)
     const stats = await h.stats('mid')
-    ok(stats.lit > 0.001 && c.fontFamily === original.fontFamily && JSON.stringify(c.props.textColor) === JSON.stringify(original.props.textColor), `${name}: середина непустая, шрифт и цвет сохранены`)
-    // В N2 сравнение покоя задано без соседей колеса и без подложки кубика; их вид проверен отдельно выше.
-    if (name === 'lock') await prop('countNeighbors', 0)
-    if (name === 'cubes') await page.getByRole('switch', { name: 'Грань', exact: true }).click()
-    const diff = await compare(id, end)
+    ok(stats.lit > 0.001 && c.fontFamily === original.fontFamily && JSON.stringify(c.props.textColor) === JSON.stringify(original.props.textColor) && c.counter.prefix === original.counter.prefix, `${name}: середина непустая, шрифт, цвет и текст сохранены`)
+    // Сравнение покоя — без соседей колеса и без плашки; их вид проверен отдельно выше.
+    if (name === 'wheel' || name === 'slot') await prop('countNeighbors', 0)
+    if (name === 'cube' || name === 'flip') await page.getByRole('switch', { name: 'Плашка', exact: true }).click()
+    const diff = await compare(id, 70)
     ok(diff.max <= 1, `${name}: конечные цифры равны тексту «${diff.string}»: ${diff.max}`)
   }
-  await look('cubes'); await field('duration', 0.1)
+  await look('cube'); await field('duration', 0.1)
   const beforeLook = await h.clip(id)
-  await look('lock'); await h.undo()
-  ok(JSON.stringify((await h.clip(id)).counter) === JSON.stringify(beforeLook.counter), 'применение готового вида отменяется одним шагом')
+  await look('slot'); await h.undo()
+  ok(JSON.stringify((await h.clip(id)).counter) === JSON.stringify(beforeLook.counter), 'выбор анимации отменяется одним шагом')
   await h.ev(async id => {
     const { setPaintMode } = await import('/src/lib/paintActions.ts'), { paintPath } = await import('/src/lib/paint.ts')
     setPaintMode(id, 'fill', 'linear')

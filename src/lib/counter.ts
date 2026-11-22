@@ -1,5 +1,5 @@
 /// Счётчик без памяти между кадрами: формат, разряды одометра и события потока на общей шкале ключей.
-import { baseAt, colorAt, keyTime, lfAt, numAt } from './anim'
+import { colorAt, lfAt, numAt } from './anim'
 import { colorToCss } from './props'
 import { hasBehaviors } from './behaviors'
 import { evalEase } from './ease'
@@ -11,12 +11,14 @@ const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v))
 const mod = (v: number, n: number) => ((v % n) + n) % n
 const finite = (v: number) => Number.isFinite(v) ? clamp(v, -1e14, 1e14) : 0
 
+const MODES: CounterSettings['mode'][] = ['plain', 'drum', 'wheel', 'flow', 'slide', 'cube', 'flip', 'blur', 'pop', 'scramble']
+
 export function reviveCounter(raw: unknown): CounterSettings | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
   const integer = (v: unknown, fallback: number, max: number) => typeof v === 'number' && Number.isFinite(v) ? Math.round(clamp(v, 0, max)) : fallback
   return {
-    mode: r.mode === 'drum' || r.mode === 'flow' || r.mode === 'wheel' || r.mode === 'cube' ? r.mode : 'plain',
+    mode: typeof r.mode === 'string' && (MODES as string[]).includes(r.mode) ? r.mode as CounterSettings['mode'] : 'plain',
     format: r.format === 'time' || r.format === 'compact' ? r.format : 'number', hours: r.hours === true, tenths: r.tenths === true,
     compactLocale: r.compactLocale === 'en' ? 'en' : 'ru', wheelAll: r.wheelAll === true, wheelStagger: r.wheelStagger !== false, cubeFace: r.cubeFace !== false,
     decimals: integer(r.decimals, 0, 6), minDigits: Math.max(1, integer(r.minDigits, 1, 15)),
@@ -28,7 +30,9 @@ export function reviveCounter(raw: unknown): CounterSettings | null {
 
 export interface CounterToken { id: string; text: string; place?: number; divisor?: number; radix?: number }
 
-export const isEventCounter = (s: CounterSettings) => s.mode === 'flow' || s.mode === 'cube'
+/** Переходы ведут число из «От» в «До» за отрезок между ключами; остальные виды пробегают все значения. */
+export const TRANSITION_MODES: CounterSettings['mode'][] = ['flow', 'slide', 'cube', 'flip', 'blur', 'pop', 'scramble']
+export const isTransitionCounter = (s: CounterSettings) => TRANSITION_MODES.includes(s.mode)
 
 function compactValue(value: number, s: CounterSettings) {
   const powers = [1e9, 1e6, 1e3], i = powers.findIndex(n => Math.abs(value) >= n)
@@ -85,21 +89,16 @@ export const formatCounter = (value: number, s: CounterSettings = COUNTER_DEFAUL
 
 export function counterSettings(c: TextClip): CounterSettings | null {
   const s = c.counter
-  if (!s || s.format !== 'number' || s.mode !== 'drum' && !(s.mode === 'wheel' && s.wheelAll)) return s
+  // Барабан и колесо держат все разряды с начала: цифры не выскакивают на переносе, ширина не скачет.
+  if (!s || s.format !== 'number' || s.mode !== 'drum' && s.mode !== 'wheel') return s
   const values = [c.props.count?.v ?? 0, ...(c.props.count?.keys ?? []).map(k => k.v)]
   return { ...s, minDigits: Math.max(s.minDigits, ...values.map(v => Math.abs(finite(v as number)).toFixed(s.decimals).split('.')[0].length)) }
 }
 
-function eventIndex(keys: Key[], f: number, through = Infinity) {
-  let i = Math.min(keys.length - 1, through)
+function eventIndex(keys: Key[], f: number) {
+  let i = keys.length - 1
   while (i > 0 && keys[i].f > f) i--
   return i
-}
-
-/** В потоке ключ — событие: поле показывает его цель, а не интерполированное число между событиями. */
-export function counterValueAtFrame(c: TextClip, f: number): number {
-  const keys = c.props.count?.keys ?? []
-  return c.counter && isEventCounter(c.counter) && keys.length ? keys[eventIndex(keys, f)].v as number : baseAt(c, 'count', f) as number
 }
 
 /** Разряд щёлкает в момент переноса, а не ползёт всю сотню/тысячу. Позиция не свёрнута: скорость видна и после многих оборотов. */
@@ -110,17 +109,18 @@ export function drumPosition(value: number, place: number, decimals: number) {
 }
 
 export interface CounterState {
-  previous?: CounterState
   mode: CounterSettings['mode']
   settings: CounterSettings
   text: string
   from: CounterToken[]
   to: CounterToken[]
+  /** Доля отрезка между ключами (переходы) и её значение по кривой — для ширины числа */
   timeProgress: number
   progress: number
-  progressBefore: number
-  progressAfter: number
-  opacity: number
+  ease: Ease
+  /** Полкадра в долях отрезка: скорость цифры для смаза */
+  half: number
+  stagger: number
   direction: number
   value: number
   before: number
@@ -133,37 +133,32 @@ export interface CounterState {
   perspective: number
   faceColor: string
   faceRadius: number
+  /** Целый кадр слоя и зерно: перебор цифр детерминирован */
+  frame: number
+  seed: number
   spin?: { from: number; to: number; elapsed: number; duration: number; ease: Ease; halfFrame: number }
 }
 
-export const counterNeedsRaster = (s?: CounterState) => !!s && (s.moving || s.mode === 'wheel' && s.neighbors > 0 || s.mode === 'cube' && s.settings.cubeFace)
+export const hasCounterFace = (s: CounterSettings) => (s.mode === 'cube' || s.mode === 'flip') && s.cubeFace
+export const counterNeedsRaster = (s?: CounterState) => !!s && (s.moving || s.mode === 'wheel' && s.neighbors > 0 || hasCounterFace(s.settings))
 
-export function counterAt(c: TextClip, t: number, fps: number, through = Infinity): CounterState | null {
+const hash = (text: string) => { let h = 2166136261; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619); return h >>> 0 }
+
+export function counterAt(c: TextClip, t: number, fps: number): CounterState | null {
   const s = counterSettings(c)
   if (!s) return null
   const keys = c.props.count?.keys ?? [], f = lfAt(c, t, fps)
   const value = finite(numAt(c, 'count', t, fps)), before = finite(numAt(c, 'count', t - 0.5 / fps, fps)), after = finite(numAt(c, 'count', t + 0.5 / fps, fps))
-  let from = value, to = value, timeProgress = 1, progress = 1, progressBefore = 1, progressAfter = 1, opacity = 1, direction = Math.sign(after - before)
-  let previous: CounterState | undefined
-  if (isEventCounter(s) && keys.length) {
-    const i = eventIndex(keys, f, through)
-    to = keys[i].v as number
-    from = i > 0 ? keys[i - 1].v as number : to
-    const seconds = Math.max(1 / fps, numAt(c, 'countTime', keyTime(c, keys[i].f, fps), fps, 0.75))
-    const elapsed = (f - keys[i].f) / fps
-    const u = i > 0 ? clamp(elapsed / seconds) : 1
-    timeProgress = u
-    // Первая кривая ключей управляет подходом к следующему значению, как и у обычного свойства.
-    progress = u >= 1 ? 1 : evalEase(keys[Math.max(0, i - 1)].ease, u)
-    const ease = keys[Math.max(0, i - 1)].ease, half = 0.5 / Math.max(1, seconds * fps)
-    progressBefore = evalEase(ease, clamp(u - half)); progressAfter = evalEase(ease, clamp(u + half))
-    opacity = i > 0 ? 1 - (1 - clamp(elapsed / Math.min(seconds, 0.35))) ** 3 : 1
+  let from = value, to = value, timeProgress = 1, progress = 1, half = 0, ease: Ease = COUNTER_EASE, direction = Math.sign(after - before)
+  if (isTransitionCounter(s) && keys.length) {
+    // Переход занимает весь отрезок между соседними ключами: «От — До — Длительность» значат одно и то же во всех видах.
+    const i = eventIndex(keys, f), a = keys[i], z = keys[i + 1]
+    from = to = a.v as number
+    if (z && f > a.f && f < z.f) {
+      to = z.v as number; timeProgress = (f - a.f) / (z.f - a.f); ease = a.ease
+      progress = evalEase(ease, timeProgress); half = 0.5 / Math.max(1, z.f - a.f)
+    } else if (z && f >= z.f) from = to = z.v as number
     direction = s.direction === 'up' ? 1 : s.direction === 'down' ? -1 : Math.sign(to - from)
-    // Частые события подхватывают незаконченный переход в его текущем положении.
-    if (i > 1 && u < 1) {
-      const prior = counterAt(c, keyTime(c, keys[i].f, fps), fps, i - 1)
-      if (prior?.moving) previous = prior
-    }
   }
   const tokens = (n: number) => counterTokens(n, s).map(token => c.uppercase ? { ...token, text: token.text.toUpperCase() } : token)
   const a = tokens(from), b = tokens(to)
@@ -173,14 +168,24 @@ export function counterAt(c: TextClip, t: number, fps: number, through = Infinit
   if (s.mode === 'wheel' && s.wheelAll && keys.length > 1) {
     const i = Math.min(keys.length - 2, eventIndex(keys, f))
     const a = keys[i], z = keys[i + 1]
-    spin = { from: a.v as number, to: z.v as number, elapsed: (f - a.f) / fps, duration: (z.f - a.f) / fps, ease: a.ease, halfFrame: 0.5 / fps }
+    // Пауза между одинаковыми ключами — стоящие колонки, а не лишние обороты.
+    if (a.v !== z.v) spin = { from: a.v as number, to: z.v as number, elapsed: (f - a.f) / fps, duration: (z.f - a.f) / fps, ease: a.ease, halfFrame: 0.5 / fps }
   }
-  const moving = isEventCounter(s) ? timeProgress < 1 && (from !== to || !!previous) : (s.mode === 'drum' || s.mode === 'wheel') && (value !== after || !!spin && spin.elapsed > 0 && spin.elapsed < spin.duration) && (inKeys || hasBehaviors(c.props.count))
-  return { ...(previous ? { previous } : {}), mode: s.mode, settings: s, text: b.map(t => t.text).join(''), from: a, to: b, timeProgress, progress, progressBefore, progressAfter, opacity, direction, value, before, after,
-    blur: clamp(numAt(c, 'countBlur', t, fps, 0.65)), fade: clamp(numAt(c, 'countFade', t, fps, 0.18), 0, 0.5), moving,
+  const moving = isTransitionCounter(s) ? timeProgress < 1 && from !== to : (s.mode === 'drum' || s.mode === 'wheel') && (value !== after || !!spin && spin.elapsed > 0 && spin.elapsed < spin.duration) && (inKeys || hasBehaviors(c.props.count))
+  return { mode: s.mode, settings: s, text: b.map(t => t.text).join(''), from: a, to: b, timeProgress, progress, ease, half, direction, value, before, after,
+    stagger: clamp(numAt(c, 'countStagger', t, fps, 0)), blur: clamp(numAt(c, 'countBlur', t, fps, 0.65)), fade: clamp(numAt(c, 'countFade', t, fps, 0.18), 0, 0.5), moving,
     neighbors: Math.round(clamp(numAt(c, 'countNeighbors', t, fps, 1), 0, 2)), depth: clamp(numAt(c, 'countDepth', t, fps, 0.7)), perspective: clamp(numAt(c, 'countPerspective', t, fps, 0.65)),
-    faceColor: colorToCss(colorAt(c, 'countFaceColor', t, fps)), faceRadius: clamp(numAt(c, 'countFaceRadius', t, fps, 0.12), 0, 0.5), ...(spin ? { spin } : {}) }
+    faceColor: colorToCss(colorAt(c, 'countFaceColor', t, fps)), faceRadius: clamp(numAt(c, 'countFaceRadius', t, fps, 0.12), 0, 0.5), frame: Math.floor(f + 1e-6), seed: hash(c.id), ...(spin ? { spin } : {}) }
 }
+
+/** Доля перехода одной цифры: «Волна» сдвигает начало слева направо, каждая цифра идёт своё окно. */
+export function cellProgress(u: number, rank: number, count: number, stagger: number) {
+  const spread = count > 1 ? stagger * 0.75 : 0
+  return clamp((u - spread * rank / Math.max(1, count - 1)) / (1 - spread))
+}
+
+/** Цифра перебора: меняется 15 раз в секунду при 30 к/с, от кадра, места и слоя — без памяти. */
+export const scrambleDigit = (state: CounterState, id: string, radix = 10) => hash(`${state.seed}|${id}|${Math.floor(state.frame / 2)}`) % radix
 
 /** Для времени перенос идёт по основанию 60; сокращения вращают уже отформатированную мантиссу. */
 export function tokenPosition(value: number, token: CounterToken, s: CounterSettings) {
@@ -216,4 +221,42 @@ export function flowPosition(from: number, to: number, direction: number, progre
 export const counterRange = (c: TextClip, fps: number) => {
   const keys = c.props.count?.keys ?? [], a = keys[0], b = keys.at(-1)
   return { from: (a?.v ?? c.props.count?.v ?? 0) as number, to: (b?.v ?? c.props.count?.v ?? 1000) as number, duration: a && b ? (b.f - a.f) / fps : 2, ease: a?.ease ?? COUNTER_EASE }
+}
+
+/** Текст счётчика пишется целиком: первое число в нём — «До», всё вокруг — текст перед и после. */
+export function parseCounterText(text: string, s: CounterSettings): { prefix: string; suffix: string; value?: number; decimals?: number; separator?: CounterSettings['separator'] } {
+  const time = s.format === 'time' && /\d+(?::\d{1,2}){1,2}(?:[.,]\d)?/.exec(text)
+  if (time) {
+    const [main, tenth] = time[0].split(/[.,]/), parts = main.split(':').map(Number)
+    const value = parts.reduce((a, v) => a * 60 + v, 0) + (tenth ? Number(tenth) / 10 : 0)
+    return { prefix: text.slice(0, time.index), suffix: text.slice(time.index + time[0].length), value }
+  }
+  const m = /[−-]?\d(?:[\d   ,.]*\d)?/.exec(text)
+  if (!m) return { prefix: text, suffix: '' }
+  let raw = m[0], sign = 1
+  if (/^[−-]/.test(raw)) { sign = -1; raw = raw.slice(1) }
+  const spaced = /[   ]/.test(raw), body = raw.replace(/[   ]/g, '')
+  let decimal = '', thousands = ''
+  const last = Math.max(body.lastIndexOf(','), body.lastIndexOf('.'))
+  if (last >= 0) {
+    const mark = body[last], count = body.split(mark).length - 1, other = mark === ',' ? '.' : ','
+    if (body.includes(other)) { decimal = mark; thousands = other }
+    else if (count > 1) thousands = mark
+    else {
+      const after = body.length - last - 1, beforeText = body.slice(0, last)
+      if (after === 3 && beforeText.length <= 3 && beforeText !== '0') thousands = mark
+      else decimal = mark
+    }
+  }
+  const [intPart, frac = ''] = decimal ? body.split(decimal) : [body]
+  const digits = intPart.replace(/[.,]/g, '')
+  const value = sign * Number(`${digits}.${frac || '0'}`)
+  let suffix = text.slice(m.index + m[0].length)
+  let scaled = value
+  if (s.format === 'compact') {
+    const unit = /^(Млрд|М|К|B|M|K)/.exec(suffix)
+    if (unit) { scaled = value * ({ Млрд: 1e9, B: 1e9, М: 1e6, M: 1e6, К: 1e3, K: 1e3 } as Record<string, number>)[unit[1]]; suffix = suffix.slice(unit[1].length) }
+  }
+  const separator = digits.length < 4 ? undefined : spaced ? 'space' : thousands === ',' ? 'comma' : thousands === '.' ? 'dot' : 'none'
+  return { prefix: text.slice(0, m.index), suffix, value: scaled, ...(s.format === 'number' ? { decimals: Math.min(6, frac.length), ...(separator ? { separator } : {}) } : {}) }
 }

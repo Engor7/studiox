@@ -1,4 +1,4 @@
-/// N1: сценарии через карточку, настоящий растр разрядов, события потока и совпадение с обычным текстом.
+/// N1: сценарии через карточку, настоящий растр разрядов, переходы потока по отрезкам ключей и совпадение с обычным текстом.
 import { smoke, ok, section } from './smoke.mjs'
 
 await smoke(async h => {
@@ -16,9 +16,10 @@ await smoke(async h => {
     await input.fill(`${frame}к`); await input.press('Enter')
   }
   const format = async () => {
-    const button = page.locator('[data-counter] [data-disclosure="Формат"] > button')
+    const button = page.locator('[data-counter] [data-disclosure="Формат числа"] > button')
     if (await button.getAttribute('aria-expanded') !== 'true') await button.click()
   }
+  const look = async name => { await page.locator('[data-counter-looks-open]').click(); await page.locator(`[data-counter-look="${name}"]`).click() }
   const enable = async () => page.getByRole('switch', { name: 'Счётчик', exact: true }).click()
   const text = async (size = 86, partial = {}) => {
     const id = await h.text('Текст', { fontSize: size, position: [600, 220, 0] }, { fontFamily: 'Montserrat', fontWeight: 600, uppercase: false, duration: 5, ...partial })
@@ -46,15 +47,16 @@ await smoke(async h => {
   await h.undo()
   ok((await h.clip(id)).props.count.keys.at(-1).f === 60, 'одна отмена длительности возвращает второй ключ, сохраняя число 1 000 000')
   await field('duration', 3)
-  await format(); await page.locator('[data-counter-suffix]').fill(' подписчиков')
-  await page.locator('[data-counter-mode]').selectOption('drum')
+  await page.locator('[data-counter-text]').fill('1 000 000 подписчиков')
+  await look('drum')
   c = await h.clip(id)
-  ok(c.counter.minDigits === 7 && c.props.count.keys.at(-1).f === 90 && c.props.count.keys.at(-1).v === 1000000, 'барабан резервирует семь разрядов, длительность задаёт расстояние между ключами')
+  ok(c.counter.suffix === ' подписчиков' && c.counter.prefix === '', `текст вокруг числа стал подписью после числа: «${c.counter.suffix}»`)
+  ok(await h.ev(id => window.__counter.counterSettings(window.__editor.getState().clips.find(c => c.id === id)).minDigits, id) === 7 && c.props.count.keys.at(-1).f === 90 && c.props.count.keys.at(-1).v === 1000000, 'барабан резервирует семь разрядов, длительность задаёт расстояние между ключами')
   await h.strip('v3-n1-drum', [0, 12, 24, 36, 48, 60, 72, 81, 85, 88, 90, 99])
   const initial = await compareText(id, 0, '0 000 000 подписчиков')
   ok(initial.max <= 1, 'первый кадр барабана резкий и равен обычному тексту')
   for (const mode of ['drum', 'flow']) {
-    await page.locator('[data-counter-mode]').selectOption(mode)
+    await look(mode)
     const diff = await compareText(id, mode === 'flow' ? 120 : 90, '1 000 000 подписчиков')
     ok(diff.max <= 1, `${mode}: конечный кадр равен обычному тексту, максимальная разница ${diff.max}`)
   }
@@ -77,28 +79,26 @@ await smoke(async h => {
   await h.reset([1200, 440])
   id = await text()
   await field('from', 980); await field('to', 12500); await field('duration', 1.5)
-  await page.locator('[data-counter-mode]').selectOption('flow')
+  await look('flow')
   await seek(90); await prop('count', 9990)
   c = await h.clip(id)
   ok(JSON.stringify(c.props.count.keys.map(k => [k.f, k.v])) === JSON.stringify([[0, 980], [45, 12500], [90, 9990]]), 'три события числа созданы полями карточки и обычным вводом ключа')
   await page.locator('[data-counter-ease]').selectOption({ label: 'Пружина' })
   const spring = await h.ev(id => {
     const c = window.__editor.getState().clips.find(c => c.id === id)
-    const state = window.__counter.counterAt(c, 1.5 + 0.225 * 0.75, 30)
-    return { kind: c.props.count.keys[0].ease.fn, progress: state.progress, moving: state.moving, opacity: state.opacity }
+    return { kind: c.props.count.keys[0].ease.fn, moving: Array.from({ length: 44 }, (_, n) => window.__counter.counterAt(c, (46 + n) / 30, 30).moving).every(Boolean) }
   }, id)
-  ok(spring.kind === 'outElastic' && Math.abs(spring.progress - 1) < 1e-8 && spring.moving && spring.opacity < 1, 'пружина продолжает движение при раннем пересечении цели, проявление не вспыхивает')
+  ok(spring.kind === 'outElastic' && spring.moving, 'пружина: движение идёт на всём отрезке, даже где кривая пересекает цель')
   await h.undo()
-  await h.strip('v3-n1-flow', [45, 48, 51, 54, 57, 60, 63, 66, 90, 93, 96, 99, 102, 105, 108, 111])
-  await seek(12)
-  ok((await page.locator('aside [data-prop="count"] [data-numfield]').innerText()).replace(/\D/g, '') === '980', 'поле «Число» показывает событие 980 между ключами')
-  await h.snap('hold-a', 12); await h.snap('hold-b', 44); await h.same('hold-a', 'hold-b', 'до события число стоит')
-  await h.snap('end-a', 68); await h.snap('end-b', 89); await h.same('end-a', 'end-b', 'после 0,75 с число стоит до следующего события')
-  const transition = await h.ev(id => {
-    const c = window.__editor.getState().clips.find(c => c.id === id)
-    return Array.from({ length: 26 }, (_, n) => ({ f: 45 + n, moving: window.__counter.counterAt(c, (45 + n) / 30, 30).moving }))
+  await h.strip('v3-n1-flow', [0, 3, 6, 9, 12, 18, 24, 45, 48, 51, 54, 57, 63, 69, 78, 90])
+  const span = await h.ev(id => {
+    const c = window.__editor.getState().clips.find(c => c.id === id), at = f => window.__counter.counterAt(c, f / 30, 30)
+    const ease = u => 1 - (1 - u) ** 3
+    return { moving: [...Array(91).keys()].filter(f => at(f).moving), progress: Math.max(...[...Array(44).keys()].map(n => Math.abs(at(46 + n).progress - ease((1 + n) / 45)))) }
   }, id)
-  ok(transition.filter(x => x.moving).length === 23 && !transition.find(x => x.f === 68).moving, '0,75 с: движение на 23 кадрах, остановка на следующем кадре')
+  ok(span.moving.length === 88 && span.moving[0] === 1 && span.moving.at(-1) === 89 && !span.moving.includes(45), `переход занимает весь отрезок между ключами, кадры 1–44 и 46–89: ${span.moving.length}`)
+  ok(span.progress < 1e-6, `доля перехода идёт по кривой ключа: ${span.progress}`)
+  await h.snap('hold-a', 90); await h.snap('hold-b', 140); await h.same('hold-a', 'hold-b', 'после последнего ключа число стоит')
 
   await h.ev(id => {
     const s = window.__editor.getState(), c = s.clips.find(c => c.id === id)
@@ -113,13 +113,15 @@ await smoke(async h => {
   section('Цена: неизменившиеся ячейки и точность покоя')
   await h.reset([1200, 440])
   id = await text(110)
-  await format(); await field('decimals', 2); await page.locator('[data-counter-prefix]').fill('$')
-  await field('from', '49,99'); await field('to', '29,99'); await field('duration', 1.5)
-  await page.locator('[data-counter-mode]').selectOption('flow')
-  await seek(51); await h.shot('v3-n1-panel')
+  await page.locator('[data-counter-text]').fill('$29,99')
+  c = await h.clip(id)
+  ok(c.counter.prefix === '$' && c.counter.decimals === 2 && c.props.count.keys.at(-1).v === 29.99, 'текст «$29,99»: знак перед числом, два знака после запятой, «До» 29,99')
+  await field('from', '49,99'); await field('duration', 1.5)
+  await look('flow')
+  await seek(10); await h.shot('v3-n1-panel')
   const unchanged = await h.ev(id => {
     const c = window.__editor.getState().clips.find(c => c.id === id), T = window.N1, rows = []
-    for (let f = 46; f < 68; f++) {
+    for (let f = 1; f < 45; f++) {
       const p = T.textParams(c, f / 30, 30), cv = new OffscreenCanvas(2, 2), ctx = cv.getContext('2d'), layout = T.layoutText(ctx, c, p, 1, 'char')
       rows.push(layout.units.filter(u => u.text === '9').map(u => {
         const cell = new OffscreenCanvas(140, 180), cc = cell.getContext('2d')
@@ -146,18 +148,18 @@ await smoke(async h => {
       const tokens = i => window.__counter.counterTokens(values[i], c.counter).filter(t => t.text.trim())
       const oldMap = new Map(tokens(event - 1).map((t, i) => [t.id, old.units[i]])), newMap = new Map(tokens(event).map((t, i) => [t.id, next.units[i]]))
       let widthError = 0, cellError = 0, fade = [], widths = []
-      for (let n = 0; n <= 23; n++) {
-        const p = T.textParams(c, event * 1.5 + n / 30, 30), layout = T.layoutText(ctx, c, p, 1, 'char')
-        const u = Math.min(1, n / (0.75 * 30)), ease = 1 - (1 - u) ** 3
+      for (let n = 0; n <= 45; n++) {
+        const p = T.textParams(c, (event - 1) * 1.5 + n / 30, 30), layout = T.layoutText(ctx, c, p, 1, 'char')
+        const u = n / 45, ease = 1 - (1 - u) ** 3
         const expectedWidth = old.boxW + (next.boxW - old.boxW) * ease
         widthError = Math.max(widthError, Math.abs(layout.boxW - expectedWidth))
-        const current = p.counter.moving ? new Map(layout.units.map(u => [u.counter.id, u])) : newMap
+        const current = p.counter.moving ? new Map(layout.units.map(u => [u.counter.id, u])) : n ? newMap : oldMap
         for (const [id, a] of oldMap) {
           const b = newMap.get(id), now = current.get(id)
           if (b) cellError = Math.max(cellError, now ? Math.abs(now.x - (a.x + (b.x - a.x) * ease)) : Infinity)
         }
         const leading = current.get('d4')
-        fade.push(leading?.counter?.opacity ?? (newMap.has('d4') ? 1 : 0))
+        fade.push(leading ? leading.counter?.opacity ?? 1 : 0)
         widths.push(layout.boxW)
       }
       result.push({ widthError, cellError, start: fade[0], end: fade.at(-1), fade: fade.every((v, i) => !i || (event === 1 ? v >= fade[i - 1] : v <= fade[i - 1])), width: widths.every((v, i) => !i || (event === 1 ? v >= widths[i - 1] : v <= widths[i - 1])) })
@@ -205,20 +207,15 @@ await smoke(async h => {
   }, id)
   ok(centres.samples === 30 && centres.monotone && centres.distance > 10, `центр массы одного глифа движется вверх на 30 кадрах: ${JSON.stringify(centres)}`)
 
-  const interrupted = await h.ev(id => {
+  const hold = await h.ev(id => {
     const source = window.__editor.getState().clips.find(c => c.id === id), T = window.N1
-    const keys = [980, 12500, 9990].map((v, i) => ({ id: `q${i}`, f: [0, 30, 35][i], v, ease: { kind: 'fn', fn: 'outCubic' } }))
-    const countTime = { v: 0.75, keys: [{ id: 't0', f: 0, v: 0.75, ease: { kind: 'hold' } }, { id: 't1', f: 32, v: 0.1, ease: { kind: 'linear' } }] }
-    const c = { ...source, counter: { ...source.counter, decimals: 0, prefix: '' }, props: { ...source.props, count: { v: 980, keys }, countTime } }
-    const ctx = new OffscreenCanvas(2, 2).getContext('2d'), p = T.textParams(c, 35 / 30, 30)
-    const a = T.layoutText(ctx, c, { ...p, counter: window.__counter.counterAt(c, 35 / 30, 30, 1) }, 1, 'char')
-    const b = T.layoutText(ctx, c, p, 1, 'char')
-    return { timing: Math.abs(window.__counter.counterAt(c, 32 / 30, 30).progress - (1 - (1 - 2 / 22.5) ** 3)), width: Math.abs(a.boxW - b.boxW), positions: a.units.every(u => {
-      const hit = b.units.find(v => v.counter.id === u.counter.id)
-      return hit && Math.abs(hit.x - u.x) < 1e-5 && Math.abs(hit.counter.position - u.counter.position) < 1e-5 && Math.abs(hit.counter.opacity - u.counter.opacity) < 1e-5
-    }) }
+    const keys = [[0, 980], [30, 980], [60, 12500]].map(([f, v], i) => ({ id: `q${i}`, f, v, ease: { kind: 'fn', fn: 'outCubic' } }))
+    const c = { ...source, counter: { ...source.counter, mode: 'flow', decimals: 0, prefix: '' }, props: { ...source.props, count: { v: 980, keys } } }
+    const ctx = new OffscreenCanvas(2, 2).getContext('2d'), at = f => window.__counter.counterAt(c, f / 30, 30)
+    const box = f => T.layoutText(ctx, c, T.textParams(c, f / 30, 30), 1, 'char').boxW
+    return { still: [...Array(31).keys()].every(f => !at(f).moving && at(f).text === '980'), width: Math.abs(box(0) - box(30)), moving: at(31).moving && at(59).moving && !at(60).moving }
   }, id)
-  ok(interrupted.timing < 1e-5 && interrupted.width < 1e-5 && interrupted.positions, 'длительность считывается на событии; короткое следующее событие подхватывает незаконченный переход')
+  ok(hold.still && hold.width < 1e-6 && hold.moving, 'два одинаковых ключа — пауза: число стоит, следующий переход идёт свой отрезок')
 
   section('Совместимость, повтор и сохранение')
   const revive = await h.ev(id => {
@@ -231,7 +228,7 @@ await smoke(async h => {
   await h.reset([640, 360])
   id = await h.ev(async () => {
     const S = window.__editor, P = S.getState().project, { makeAnim } = await import('/src/lib/enterExit.ts')
-    const c = window.__project.newTextClip(P, 0, { duration: 1, fontFamily: 'Montserrat', fontWeight: 600, uppercase: false, counter: { ...window.__counter.COUNTER_DEFAULTS, mode: 'flow' }, enter: makeAnim('text-rise', 6) }, { fontSize: 62, position: [320, 180, 0], rotation: [8, -12, 0], strokeWidth: 2, countTime: 0.5 })
+    const c = window.__project.newTextClip(P, 0, { duration: 1, fontFamily: 'Montserrat', fontWeight: 600, uppercase: false, counter: { ...window.__counter.COUNTER_DEFAULTS, mode: 'flow' }, enter: makeAnim('text-rise', 6) }, { fontSize: 62, position: [320, 180, 0], rotation: [8, -12, 0], strokeWidth: 2 })
     c.props.count.keys = [{ id: 'q0', f: 0, v: 980, ease: { kind: 'fn', fn: 'outCubic' } }, { id: 'q1', f: 1, v: 12500, ease: { kind: 'linear' } }]
     c.strokePaint.on = true
     S.setState({ clips: [c], selection: [c.id] })
