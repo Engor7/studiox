@@ -272,6 +272,20 @@ export function setTrackScaleRotate(nullId: string, on: boolean) {
   })
 }
 
+/**
+ * «Сбросить»: посчитанное убирается, рамка остаётся там, где показана на кадре под плейхедом, — ставь её на другую
+ * деталь и считай заново. Прикреплённые слои на этом кадре не прыгают: Null стоит в той же точке. Один шаг отмены.
+ */
+export function resetTrack(nullId: string) {
+  const nul = trackClip(nullId)
+  const v = nul && videoOf(nul.tracker)
+  const asset = assetOf(v)
+  if (!nul || !v || !asset || useTracking.getState().run) return
+  const cur = currentFrame(v, asset) ?? { t: nul.tracker.samples[0]?.t ?? 0 }
+  const p = boxesAt(nul.tracker, cur.t)?.p ?? nul.tracker.boxes.map((): [number, number] => [0.5, 0.5])
+  batchHistory(() => putTrack(nullId, { ...nul.tracker, samples: [{ t: cur.t, p, q: 2 }] }))
+}
+
 export function setTrackOptions(nullId: string, patch: Partial<Pick<NullTrack, 'pivot' | 'smooth'>>) {
   const nul = trackClip(nullId)
   if (nul) putTrack(nullId, { ...nul.tracker, ...patch })

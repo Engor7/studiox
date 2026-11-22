@@ -1,10 +1,10 @@
 /// «Трекинг» в инспекторе видео, Null «Трек» и «Камера»: отследить точку, считать вперёд, назад или весь слой, ход
-/// расчёта со «Стоп», сглаживание и «Прикрепить слой» — из списка или пипеткой по холсту. Ниже — «Камера за объектом»:
-/// видео едет так, что трек держится в точке кадра. Масштаб и поворот по двум рамкам сняты с панели (путали):
-/// переключатель виден только у трека, где вторая рамка уже есть, — чтобы её можно было убрать.
-import { ChevronLeft, ChevronRight, ChevronsLeftRight, Crosshair, Pipette, Square, Trash2, Video } from 'lucide-react'
+/// расчёта со «Стоп», «Сбросить» посчитанное, сглаживание и «Прикрепить слой» — из списка или пипеткой по холсту. Ниже — «Камера за объектом»:
+/// видео едет так, что трек держится в точке кадра. «Масштаб и поворот» — вторая рамка; выбора опоры нет: прикреплённый
+/// слой едет одинаково при любой опоре, выбор только путал.
+import { ChevronLeft, ChevronRight, ChevronsLeftRight, Crosshair, Pipette, RotateCcw, Square, Trash2, Video } from 'lucide-react'
 import { useEditor } from '../../store/editor'
-import { activeTrack, addTrack, attachCandidates, attachToTrack, attachedTo, runTrack, setTrackOptions, setTrackScaleRotate, stopTrack, tracksOf, useTracking } from '../../lib/tracking'
+import { activeTrack, addTrack, attachCandidates, attachToTrack, attachedTo, resetTrack, runTrack, setTrackOptions, setTrackScaleRotate, stopTrack, tracksOf, useTracking } from '../../lib/tracking'
 import { trackStatus } from '../../lib/trackKeys'
 import { activeCamera, addCamera, defaultTrack, isCamera, setCameraOptions } from '../../lib/followCamera'
 import { removeClip } from '../../lib/edit'
@@ -62,9 +62,11 @@ function PointCard({ nul, locked }: { nul: NullClip & { tracker: NullTrack }; lo
   const busy = !!run
   const two = nul.tracker.boxes.length > 1
   return <>
-    {two && <div data-track-similarity="">
-      <Toggle row checked disabled={locked || busy} onChange={() => setTrackScaleRotate(nul.id, false)} label="Масштаб и поворот" hint="Выключи — останется одна рамка, только позиция" />
-    </div>}
+    <div data-track-similarity="">
+      <Toggle row checked={two} disabled={locked || busy} onChange={(on) => setTrackScaleRotate(nul.id, on)} label="Масштаб и поворот"
+        hint={two ? 'Рамки 1 и 2 — на две детали одного объекта, подальше друг от друга: прикреплённое растёт и поворачивается вместе с ним'
+          : 'Объект приближается или поворачивается? Включи — появится вторая рамка'} />
+    </div>
     <div className="flex gap-1.5">
       <Button data-track-run="back" disabled={locked || busy} className="flex-1 !px-1 !py-1.5 !text-[11.5px]" title="Считать от этого кадра к началу слоя" onClick={() => runTrack(nul.id, 'back')}><ChevronLeft size={13} /> Назад</Button>
       <Button data-track-run="all" variant="primary" disabled={locked || busy} className="flex-[1.3] !px-1 !py-1.5 !text-[11.5px]" title="От этого кадра вперёд до конца и назад до начала" onClick={() => runTrack(nul.id, 'all')}><ChevronsLeftRight size={13} /> Весь слой</Button>
@@ -76,9 +78,13 @@ function PointCard({ nul, locked }: { nul: NullClip & { tracker: NullTrack }; lo
         <Button data-track-stop="" className="ml-auto !px-2.5 !py-1 !text-[11.5px]" onClick={stopTrack}><Square size={11} fill="currentColor" /> Стоп</Button>
       </div>
       <ProgressBar value={run.frame / Math.max(1, run.total)} />
-    </div> : <p data-track-status="" className="text-[11px] text-dim">
-      {good > 1 ? <>Посчитано кадров: {good}{lost > 0 && <span className="text-amber-400/90"> · потеряно: {lost}</span>}</> : 'Поставь рамку на деталь и нажми «Весь слой»'}
-    </p>}
+    </div> : <div className="flex items-center gap-2">
+      <p data-track-status="" className="min-w-0 flex-1 text-[11px] text-dim">
+        {good > 1 ? <>Посчитано кадров: {good}{lost > 0 && <span className="text-amber-400/90"> · потеряно: {lost}</span>}</> : two ? 'Поставь рамки 1 и 2 на детали объекта и нажми «Весь слой»' : 'Поставь рамку на деталь и нажми «Весь слой»'}
+      </p>
+      {nul.tracker.samples.length > 1 && <button type="button" data-track-reset="" disabled={locked} title="Убрать посчитанное: рамка остаётся здесь, ставь её на другую деталь и считай заново" onClick={() => resetTrack(nul.id)}
+        className="flex h-[22px] shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] text-muted ring-1 ring-line hover:text-fg disabled:opacity-40"><RotateCcw size={11} /> Сбросить</button>}
+    </div>}
     <div data-track-smooth="">
       <Slider label="Сгладить трек" value={nul.tracker.smooth} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`} disabled={locked} onChange={(smooth) => setTrackOptions(nul.id, { smooth })} />
     </div>
