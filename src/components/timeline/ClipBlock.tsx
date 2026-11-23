@@ -21,7 +21,7 @@ import { fadeGain, fadeLengths } from '../../lib/audioChain'
 import { selectedClips } from '../../lib/selection'
 import { formatTC } from '../../lib/timecode'
 import { waveLevel, waveforms } from '../../lib/waveform'
-import { setCutEdge, toggleCut, usePauseEditor } from '../../lib/pauseEditor'
+import { beginTextEdge, restoreTextCut, setCutEdge, setTextCutEdge, toggleCut, usePauseEditor } from '../../lib/pauseEditor'
 import { compoundParts } from '../../lib/compound'
 import type { EditCut } from '../../lib/autoEdit'
 import type { Asset, Clip, SourceClip, VideoClip } from '../../lib/types'
@@ -141,6 +141,7 @@ export function ClipBlock({
   const fadeHandles = !!src && !blade && !src.muted && !locked && width >= 44
   // Разметка «Убрать паузы» — только у слоя, открытого в окне
   const pauseCuts = usePauseEditor((s) => (s.clipId === c.id ? s.cuts : null))
+  const wordCuts = usePauseEditor((s) => (s.clipId === c.id ? s.textCuts : null))
   const pauseAt = usePauseEditor((s) => s.at)
   return (
     <div
@@ -224,6 +225,7 @@ export function ClipBlock({
         </>
       )}
       {pauseCuts && <PauseMarks c={c} cuts={pauseCuts} at={pauseAt} pps={pps} fps={fps} filmH={filmH} waveH={waveH || height} x0={x0} x1={x1} onTip={onTip} />}
+      {wordCuts && wordCuts.length > 0 && <PauseMarks words c={c} cuts={wordCuts} at={pauseAt} pps={pps} fps={fps} filmH={filmH} waveH={waveH || height} x0={x0} x1={x1} onTip={onTip} />}
       {!blade && !locked && (
         <>
           <div
@@ -245,7 +247,7 @@ export function ClipBlock({
 }
 
 /** Паузы под удаление — красные полосы на волне слоя (над кадрами — лёгкий тон). Клик снимает или возвращает, края тянутся. */
-function PauseMarks({ c, cuts, at, pps, fps, filmH, waveH, x0, x1, onTip }: { c: Clip; cuts: EditCut[]; at: number; pps: number; fps: number; filmH: number; waveH: number; x0: number; x1: number; onTip: (text: string | null, x: number, y: number) => void }) {
+function PauseMarks({ c, cuts, at, pps, fps, filmH, waveH, x0, x1, onTip, words = false }: { c: Clip; cuts: EditCut[]; at: number; words?: boolean; pps: number; fps: number; filmH: number; waveH: number; x0: number; x1: number; onTip: (text: string | null, x: number, y: number) => void }) {
   const d = c.start - at
   return (
     <>
@@ -253,26 +255,30 @@ function PauseMarks({ c, cuts, at, pps, fps, filmH, waveH, x0, x1, onTip }: { c:
         const left = (k.a + d - c.start) * pps
         const width = Math.max(2, (k.b - k.a) * pps)
         if (left > x1 || left + width < x0) return null
-        return <PauseMark key={i} i={i} cut={k} left={left} width={width} pps={pps} fps={fps} d={d} filmH={filmH} waveH={waveH} onTip={onTip} />
+        return <PauseMark key={i} i={i} cut={k} left={left} width={width} pps={pps} fps={fps} d={d} filmH={filmH} waveH={waveH} onTip={onTip} words={words} />
       })}
     </>
   )
 }
 
-function PauseMark({ i, cut, left, width, pps, fps, d, filmH, waveH, onTip }: { i: number; cut: EditCut; left: number; width: number; pps: number; fps: number; d: number; filmH: number; waveH: number; onTip: (text: string | null, x: number, y: number) => void }) {
+/** words — вырез вычеркнутых слов из «Текста»: клик возвращает слова, края тянутся так же */
+function PauseMark({ i, cut, left, width, pps, fps, d, filmH, waveH, onTip, words }: { words: boolean; i: number; cut: EditCut; left: number; width: number; pps: number; fps: number; d: number; filmH: number; waveH: number; onTip: (text: string | null, x: number, y: number) => void }) {
   const tip = (k: EditCut, x: number, y: number) => onTip(`${((k.b - k.a)).toFixed(2).replace('.', ',')} с · ${Math.round((k.b - k.a) * fps)} кадр.`, x, y)
   const click = usePointerDrag({
     threshold: 3,
     start: () => ({}),
     move: () => {},
-    end: (_p, _i, moved, cancelled) => !moved && !cancelled && toggleCut(i),
+    end: (_p, _i, moved, cancelled) => !moved && !cancelled && (words ? restoreTextCut(i) : toggleCut(i)),
   })
   const edge = (side: 'a' | 'b') => ({
     threshold: 1,
-    start: (p: DragPoint) => ({ x: p.clientX, t: cut[side] + d }),
+    start: (p: DragPoint) => {
+      if (words) beginTextEdge()
+      return { x: p.clientX, t: cut[side] + d }
+    },
     move: (p: DragPoint, s: { x: number; t: number }) => {
-      setCutEdge(i, side, s.t + (p.clientX - s.x) / pps)
-      const k = usePauseEditor.getState().cuts[i]
+      ;(words ? setTextCutEdge : setCutEdge)(i, side, s.t + (p.clientX - s.x) / pps)
+      const k = words ? usePauseEditor.getState().textCuts[i] : usePauseEditor.getState().cuts[i]
       if (k) tip(k, p.clientX, p.clientY)
     },
     end: () => onTip(null, 0, 0),
@@ -281,7 +287,7 @@ function PauseMark({ i, cut, left, width, pps, fps, d, filmH, waveH, onTip }: { 
   const eb = usePointerDrag(edge('b'))
   const on = cut.on
   return (
-    <div data-pause-mark={i} data-on={on ? '' : undefined} className="absolute inset-y-0 z-[5] cursor-pointer" style={{ left, width }} title={on ? 'Пауза будет вырезана. Клик — оставить' : 'Пауза останется. Клик — вырезать'} {...click}>
+    <div data-pause-mark={words ? undefined : i} data-word-mark={words ? i : undefined} data-on={on ? '' : undefined} className="absolute inset-y-0 z-[5] cursor-pointer" style={{ left, width }} title={words ? `Вырежется: «${cut.text ?? ''}». Клик — вернуть` : on ? 'Пауза будет вырезана. Клик — оставить' : 'Пауза останется. Клик — вырезать'} {...click}>
       {filmH > 0 && <div className="pointer-events-none absolute inset-x-0 top-0" style={{ height: filmH, background: on ? '#ff3b5226' : 'transparent' }} />}
       <div
         className="pointer-events-none absolute inset-x-0"

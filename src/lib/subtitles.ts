@@ -7,6 +7,7 @@ import { propDef, defValue, WORD_DEFS } from './props'
 import { measureText, textParams } from '../render/text'
 import { normalize, siblingRows, trackIndex } from './tracks'
 import { pickColor } from './objectColors'
+import { HESITATIONS, HESITATIONS_EN, plainWord } from './fillers'
 import { applyMat4, invMat4, worldMat4 } from './transform'
 import { makeAnim } from './enterExit'
 import { newKeyId } from './anim'
@@ -587,8 +588,8 @@ export function shownWords(doc: SubtitleDoc, from: number, to: number): SubWord[
   const l = layoutOf(doc)
   let leading = true
   return doc.words.slice(from, to).flatMap(w => {
-    const plain = w.text.toLocaleLowerCase('ru').replace(/[^\p{L}]/gu, '')
-    const filler = l.fillers && (['uh', 'um'].includes(plain) || leading && ['э', 'ээ', 'эм', 'мм', 'ну'].includes(plain))
+    const plain = plainWord(w.text)
+    const filler = l.fillers && (HESITATIONS_EN.has(plain) || leading && (HESITATIONS.has(plain) || plain === 'ну'))
     if (filler) return []
     leading = false
     let text = w.text

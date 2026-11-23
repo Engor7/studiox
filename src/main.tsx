@@ -86,9 +86,11 @@ function installDebug() {
     import('./lib/trackData'),
     import('./lib/autoEdit'),
     import('./lib/pauseEditor'),
-  ]).then(([e, m, eng, p, ed, cp, th, cu, hi, au, wf, fs, tv, ke, an, pr, df, ex, gr, pj, tr, tk, te, ea, cv, gh, pa, sp, nv, fxl, mbl, fxr, sv, fo, fm, rl, hd, lk, tc, me, lm, bz, ach, afx, asp, lo, fsel, atr, ach2, alk, cs, txt, ctr, trk, tkk, aed, ped]) => {
+    import('./lib/roughCut'),
+    import('./lib/roughText'),
+  ]).then(([e, m, eng, p, ed, cp, th, cu, hi, au, wf, fs, tv, ke, an, pr, df, ex, gr, pj, tr, tk, te, ea, cv, gh, pa, sp, nv, fxl, mbl, fxr, sv, fo, fm, rl, hd, lk, tc, me, lm, bz, ach, afx, asp, lo, fsel, atr, ach2, alk, cs, txt, ctr, trk, tkk, aed, ped, rcut, rtxt]) => {
     Object.assign(window, {
-      __autoEdit: { ...aed, ...ped },
+      __autoEdit: { ...aed, ...ped, ...rcut, ...rtxt },
       __editor: e.useEditor,
       __counter: ctr,
       __tracking: { ...trk, ...tkk },

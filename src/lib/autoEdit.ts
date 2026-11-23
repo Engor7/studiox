@@ -27,13 +27,20 @@ export const PAUSE_DEFAULTS: PauseOptions = { min: 0.5, keep: 0.15, pad: 0.05, m
 /** Сглаживание звука на каждом стыке, с */
 export const JOIN_FADE = 0.01
 
+/** pause — пауза, filler — «э», «мм» и связки, retake — неудачный дубль, manual — вычеркнуто в тексте */
+export type CutKind = 'pause' | 'filler' | 'retake' | 'manual'
+
 export interface EditCut {
   /** Отрезок таймлайна [a, b), с, по границам кадров */
   a: number
   b: number
-  kind: 'pause'
+  kind: CutKind
   /** Снятая пауза остаётся в плане, но не вырезается */
   on: boolean
+  /** Вырезаемые слова (кроме пауз) */
+  text?: string
+  /** Длина самой паузы, с (у пауз) */
+  pause?: number
 }
 
 export interface EditPlan {
@@ -166,7 +173,7 @@ export function pauseCuts(c: SourceClip, lv: SoundLevels, opts: PauseOptions, fp
     if (lead || tail) {
       const A = lead ? c.start : Math.ceil(T(s + side) * fps - 1e-6) / fps
       const B = tail ? c.start + c.duration : Math.floor(T(e - side) * fps + 1e-6) / fps
-      if (B - A > frame - 1e-6) out.push({ a: A, b: B, kind: 'pause', on: true })
+      if (B - A > frame - 1e-6) out.push({ a: A, b: B, kind: 'pause', on: true, pause: e - s })
       continue
     }
     // Сколько вырезать и где может стоять вырез, с от начала слоя
@@ -190,15 +197,26 @@ export function pauseCuts(c: SourceClip, lv: SoundLevels, opts: PauseOptions, fp
       if (cost(x) < cost(best) - 1 || (Math.abs(cost(x) - cost(best)) <= 1 && Math.abs(x - at) < Math.abs(best - at))) best = x
     }
     const A = Math.round(T(best) * fps) / fps
-    out.push({ a: A, b: A + L, kind: 'pause', on: true })
+    out.push({ a: A, b: A + L, kind: 'pause', on: true, pause: e - s })
   }
   return out
 }
 
-/** Сколько вырежет план, с, и сколько пауз. */
+/** Сколько вырежет план, с, и сколько кусков. Пересёкшиеся куски (пауза рядом с вычеркнутым словом) — без двойного счёта. */
 export function planTotal(cuts: EditCut[]) {
   const on = cuts.filter((k) => k.on)
-  return { count: on.length, seconds: on.reduce((s, k) => s + k.b - k.a, 0) }
+  return { count: on.length, seconds: mergeCuts(on, st().project.fps || 30).reduce((s, k) => s + k.b - k.a, 0) }
+}
+
+/** Куски без наложений: пересёкшиеся и сомкнутые — одним, по возрастанию. Зазор в кадр (fps) тоже смыкается: обрывок звука в кадр — не речь. */
+export function mergeCuts(cuts: { a: number; b: number }[], fps = Infinity): { a: number; b: number }[] {
+  const out: { a: number; b: number }[] = []
+  for (const k of [...cuts].sort((x, y) => x.a - y.a)) {
+    const last = out[out.length - 1]
+    if (last && k.a <= last.b + 1 / fps + 1e-6) last.b = Math.max(last.b, k.b)
+    else out.push({ a: k.a, b: k.b })
+  }
+  return out
 }
 
 // ---------------- анализ ----------------
@@ -248,8 +266,10 @@ export const planTracks = (plan: EditPlan, allTracks: boolean): Set<string> | nu
  * На каждом стыке звука — затухание и появление по join: щелчков нет. Один шаг отмены.
  */
 export function applyEditPlan(plan: EditPlan, options: ApplyOptions): { count: number; seconds: number } {
-  const cuts = plan.cuts.filter((k) => k.on && k.b - k.a > EPS).sort((x, y) => y.a - x.a)
-  if (!cuts.length) return { count: 0, seconds: 0 }
+  const on = plan.cuts.filter((k) => k.on && k.b - k.a > EPS)
+  if (!on.length) return { count: 0, seconds: 0 }
+  const total = planTotal(on)
+  const cuts = mergeCuts(on, st().project.fps || 30).reverse()
   const tracks = planTracks(plan, options.allTracks)
   const join = options.join ?? JOIN_FADE
   const time = st().time
@@ -272,6 +292,6 @@ export function applyEditPlan(plan: EditPlan, options: ApplyOptions): { count: n
     }
     finishCuts(touched)
   })
-  playback.seek(afterCuts(cuts, time) + 1e-4)
-  return planTotal(cuts)
+  playback.seek(afterCuts([...cuts].reverse(), time) + 1e-4)
+  return total
 }

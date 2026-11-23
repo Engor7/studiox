@@ -17,6 +17,7 @@ import {
   Minimize,
   RotateCcw,
   Scissors,
+  TextCursorInput,
   SlidersHorizontal,
   Sparkles,
   GalleryHorizontalEnd,
@@ -46,7 +47,7 @@ import { changeSubtitleDisplay } from '../lib/subtitleEditor'
 import { SUB_MODES } from '../lib/subtitles'
 import { baseSize, canCut, clipEnd, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
 import { openFolder, openSubtitles } from '../lib/subtitleEditor'
-import { openPauses } from '../lib/pauseEditor'
+import { openPauses, openTextEdit } from '../lib/pauseEditor'
 import { compoundParts } from '../lib/compound'
 import { clipDefs, colorToHex, hasImage, hexToColor, isObject, type SectionName } from '../lib/props'
 import { EffectsPanel } from './props/EffectsPanel'
@@ -117,6 +118,9 @@ function SpeechCard({ clip }: { clip: SourceClip }) {
       </Button>
       <Button onClick={() => openPauses(clip.id)} title="Черновой монтаж: найти паузы, послушать без них и вырезать">
         <Scissors size={14} /> <span data-auto-pauses>Убрать паузы</span>
+      </Button>
+      <Button className="col-span-2" onClick={() => openTextEdit(clip.id)} title="Черновой монтаж по тексту: вычеркнуть слова, убрать «э», «мм» и дубли">
+        <TextCursorInput size={14} /> <span data-text-edit>Монтаж по тексту</span>
       </Button>
     </div>
   )

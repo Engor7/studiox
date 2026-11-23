@@ -79,9 +79,14 @@ function job<T>(make: (id: number) => SpeechRequest, progress: (p: SpeechProgres
   })
 }
 
+/** Сколько раз запускалось распознавание: проверки убеждаются, что готовые слова берутся без него */
+export const speechStats = { runs: 0 }
+
 /** Слова со временем во времени папки. null — отменено. */
-export const recognize = (parts: SpeechPart[], lang: SpeechLang, progress: (p: SpeechProgress) => void) =>
-  job<SpeechResult>((id) => ({ type: 'run', id, lang, parts }), progress)
+export function recognize(parts: SpeechPart[], lang: SpeechLang, progress: (p: SpeechProgress) => void) {
+  speechStats.runs++
+  return job<SpeechResult>((id) => ({ type: 'run', id, lang, parts }), progress)
+}
 
 /** Громкость (и вероятность речи, если vad) куска файла. null — отменено. */
 export const soundLevels = (part: SpeechPart, vad: boolean, progress: (p: SpeechProgress) => void) =>
