@@ -1,0 +1,166 @@
+/// M3: команды редактора для MCP. «Как будто нейросеть»: после подготовки сцены — только runCommand по именам
+/// и простыми данными. Черновик по речи (long-ru.mp4), моушн-графика с нуля, плохие вызовы, схемы команд.
+/// Запуск: node e2e/v3-m3.mjs | tail -40
+import fs from 'node:fs'
+import path from 'node:path'
+import { FIX, OUT, ok, section, smoke } from './smoke.mjs'
+
+const FPS = 30
+const F = 1 / FPS
+
+await smoke(async (h) => {
+  const page = h.page
+  /** Вызов команды; ошибка — { error } */
+  const run = (name, args = {}) => h.ev(async ({ name, args }) => {
+    try {
+      const r = await window.__commands.runCommand(name, args)
+      return JSON.parse(JSON.stringify(r))
+    } catch (e) {
+      return { error: e.message, typed: e instanceof window.__commands.CommandError }
+    }
+  }, { name, args })
+  const clipsJson = () => h.ev(() => JSON.stringify(window.__editor.getState().clips))
+  const savePng = (name, b64) => fs.writeFileSync(path.join(OUT, `${name}.png`), Buffer.from(b64, 'base64'))
+  const norm = (w) => w.toLowerCase().replace(/[^\p{L}]/gu, '')
+
+  await h.reset([1080, 1920], FPS)
+  await h.media(path.join(FIX, 'speech/long-ru.mp4'))
+  await h.wait(300)
+  const start = await clipsJson()
+
+  // ---------------- черновик по речи ----------------
+  section('нейросеть делает черновик')
+  const info = await run('project_info')
+  const vid = info.layers.find((l) => l.kind === 'video' && l.sound)
+  ok(info.fps === FPS && vid && info.duration > 30, `project_info: ${info.width}×${info.height}, ${info.fps} к/с, ${info.duration} с, видео со звуком ${vid?.id}`)
+  const tr = await run('transcript_get', { clipId: vid.id, lang: 'ru' })
+  ok(tr.words?.length > 40 && tr.pauses.length > 0, `transcript_get: ${tr.words?.length} слов, пауз ${tr.pauses?.length}, «${tr.text?.slice(0, 60)}…»`)
+  // Фраза «От издателя»: всё до неё — вон
+  const i0 = tr.words.findIndex((w, i) => norm(w.text) === 'от' && norm(tr.words[i + 1]?.text ?? '') === 'издателя')
+  ok(i0 > 0, `нашли «От издателя»: слово ${i0}, ${tr.words[i0]?.start} с`)
+  const phrase = tr.words[i0]
+  const prev = tr.words[i0 - 1]
+  const cutTo = (prev.end + phrase.start) / 2
+  const cut1 = Math.round(cutTo * FPS) / FPS
+  const r1 = await run('cut_ranges', { ranges: [[0, cutTo]] })
+  ok(Math.abs(r1.seconds - cut1) < 1e-3 && Math.abs(info.duration - r1.duration - cut1) <= F + 1e-3, `cut_ranges: вырезано ${r1.seconds} с (до середины тишины перед фразой ${cut1.toFixed(3)}), ролик ${info.duration} → ${r1.duration} с`)
+  const plan = await run('roughcut_plan', { clipId: (await run('project_info')).layers.find((l) => l.kind === 'video').id, fillers: false, retakes: false })
+  ok(plan.cuts?.length >= 2 && plan.cuts.every((k) => k.kind === 'pause'), `roughcut_plan: пауз ${plan.cuts?.length}, ${plan.seconds} с`)
+  // Убрать из плана самую длинную паузу внутри речи — она должна остаться
+  const inner = plan.cuts.filter((k) => k.start > 0.5 && k.end < r1.duration - 0.5)
+  const keep = inner.reduce((a, k) => (k.end - k.start > a.end - a.start ? k : a), inner[0])
+  const edited = { ...plan, cuts: plan.cuts.map((k) => (k === keep ? { ...k, on: false } : k)) }
+  const want = edited.cuts.filter((k) => k.on).reduce((s, k) => s + k.end - k.start, 0)
+  const r2 = await run('roughcut_apply', { plan: edited })
+  ok(Math.abs(r1.duration - r2.duration - want) <= F + 1e-6, `roughcut_apply: короче на ${(r1.duration - r2.duration).toFixed(3)} с, ждали ${want.toFixed(3)} (±1 кадр)`)
+  const title = await run('text_add', { text: 'От издателя', fontSize: 120, position: [540, 300], start: 0, duration: 3 })
+  ok(title.id && title.kind === 'text' && title.text === 'От издателя', `text_add: заголовок ${title.id}`)
+  const shot = await run('frame_png', { time: 1 })
+  ok(shot.png?.length > 2000 && shot.width === 288 && shot.height === 512, `frame_png: ${shot.width}×${shot.height}, ${shot.png?.length} символов`)
+  if (shot.png) savePng('v3-m3-frame', shot.png)
+  const px = await h.ev(async (b64) => {
+    const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob())
+    const cv = new OffscreenCanvas(img.width, img.height)
+    const g = cv.getContext('2d')
+    g.drawImage(img, 0, 0)
+    const d = g.getImageData(0, 0, img.width, img.height).data
+    let lit = 0
+    for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 60) lit++
+    return lit / (d.length / 4)
+  }, shot.png)
+  ok(px > 0.3, `кадр не пуст: светлых точек ${(px * 100).toFixed(0)}%`)
+
+  section('проверка результата')
+  const after = await run('project_info')
+  const pieces = after.layers.filter((l) => l.kind === 'video').sort((a, b) => a.start - b.start)
+  const first = await run('transcript_get', { clipId: pieces[0].id, lang: 'ru' })
+  const head = first.words.filter((w) => !w.sound).slice(0, 2).map((w) => norm(w.text)).join(' ')
+  ok(head === 'от издателя', `первая фраза ролика — «${head}»`)
+  // Снятая пауза на месте: её место после вырезов → в куске видео, щель между словами не короче паузы
+  const at = (t) => t - edited.cuts.filter((k) => k.on && k.end <= t + 1e-6).reduce((s, k) => s + k.end - k.start, 0)
+  const mid = at((keep.start + keep.end) / 2)
+  const host = pieces.find((p) => p.start <= mid && p.end >= mid)
+  const near = host && (await run('transcript_get', { clipId: host.id, lang: 'ru' }))
+  const gap = near?.pauses.find((g) => g.start <= mid + 0.05 && g.end >= mid - 0.05)
+  // Та же пауза в расшифровке до правок (время до вырезов: + вырезанное в начале)
+  const was = tr.pauses.find((g) => g.start - r1.seconds <= (keep.start + keep.end) / 2 && g.end - r1.seconds >= (keep.start + keep.end) / 2)
+  ok(gap && was && Math.abs((gap.end - gap.start) - (was.end - was.start)) <= 0.05, `пауза, убранная из плана, на месте: ${gap ? (gap.end - gap.start).toFixed(2) : '—'} с, до правок ${was ? (was.end - was.start).toFixed(2) : '—'} с`)
+  const undo = await run('history_undo', { steps: 3 })
+  ok((await clipsJson()) === start, `history_undo 3 раза (cut_ranges, roughcut_apply, text_add) — проект как в начале; длина ${undo.duration} с`)
+
+  section('плохие вызовы')
+  const hist0 = await h.ev(() => [window.__editor.getState().canUndo, window.__editor.getState().canRedo].join())
+  const e1 = await run('project.info')
+  ok(e1.typed && /Нет команды «project\.info»/.test(e1.error) && /project_info/.test(e1.error), `неизвестная команда: «${e1.error?.slice(0, 90)}…»`)
+  const e2 = await run('clip_split', { id: vid.id })
+  ok(e2.typed && /нет обязательного параметра «time»/.test(e2.error), `нет параметра: «${e2.error}»`)
+  const e3 = await run('clip_set', { id: 'нет-такого', path: 'opacity', value: 0.5 })
+  ok(e3.typed && /Нет слоя с id «нет-такого»/.test(e3.error) && e3.error.includes(vid.id), `неверный id: «${e3.error?.slice(0, 90)}…»`)
+  const e4 = await run('clip_set', { id: vid.id, path: 'opacity', value: 'половина' })
+  ok(e4.typed && /нужно число/.test(e4.error), `неверный тип: «${e4.error}»`)
+  const e5 = await run('clip_set', { id: vid.id, path: 'opactiy', value: 0.5 })
+  ok(e5.typed && /clip_props/.test(e5.error), `неверное свойство: «${e5.error?.slice(0, 90)}…»`)
+  const e6 = await run('effect_add', { clipId: vid.id, type: 'glow' })
+  ok(e6.typed && /Есть: /.test(e6.error), `неверный эффект: «${e6.error?.slice(0, 80)}…»`)
+  ok((await clipsJson()) === start && (await h.ev(() => [window.__editor.getState().canUndo, window.__editor.getState().canRedo].join())) === hist0, 'проект не изменён, история та же')
+
+  // ---------------- моушн-графика с нуля ----------------
+  section('моушн-графика')
+  await h.reset([1080, 1920], FPS)
+  const bgs = await run('catalog', { what: 'backgrounds' })
+  const anims = await run('catalog', { what: 'animations' })
+  ok(bgs.length >= 3 && anims.some((a) => a.id === 'spring') && anims.some((a) => a.only === 'text'), `catalog: фонов ${bgs.length}, анимаций ${anims.length}`)
+  const bg = await run('background_add', { type: bgs[0].type })
+  const card = await run('shape_add', { shape: 'rect', size: [860, 300], position: [540, 960], color: '#151826', radius: 40, start: 0, duration: 4 })
+  const head2 = await run('text_add', { text: '12 500\nподписчиков', fontSize: 110, position: [540, 960], color: '#ffffff', fontFamily: 'Unbounded', fontWeight: 700, start: 0, duration: 4 })
+  ok(head2.box && head2.box.width > 0, `text_add вернул рамку текста: ${JSON.stringify(head2.box)}${head2.outside ? ', вылез за кадр' : ''}`)
+  ok(head2.outside === true, 'текст 110 px «ПОДПИСЧИКОВ» шире кадра — outside: true')
+  const fit = await run('clip_set', { id: head2.id, path: 'fontSize', value: 76 })
+  const head3 = (await run('project_info')).layers.find((l) => l.id === head2.id)
+  ok(fit.value === 76 && !head3.outside && head3.box.width < 860, `после fontSize 76 влезает в плашку 860: ширина ${head3.box?.width}`)
+  const a1 = await run('clip_animate', { id: card.id, edge: 'enter', preset: 'spring', duration: 0.5 })
+  const a2 = await run('clip_animate', { id: head2.id, edge: 'enter', preset: 'text-rise', duration: 0.8 })
+  ok(a1.enter && a2.enter, 'clip_animate: появление у плашки и текста')
+  const k = await run('clip_keys', { id: card.id, path: 'scale', keys: [{ time: 1.5, value: [1, 1] }, { time: 2, value: [1.08, 1.08], ease: 'outBack' }, { time: 2.6, value: [1, 1] }] })
+  const fx = await run('effect_add', { clipId: card.id, type: 'dropShadow' })
+  ok(k.keys === 3 && fx.effectId && fx.params.length > 0, `clip_keys: 3 ключа масштаба; effect_add: тень, параметров ${fx.params?.length}`)
+  const got = await run('clip_get', { id: card.id })
+  const sk = got.props.scale.keys
+  ok(sk.length === 3 && Math.abs(sk[1].time - 2) < 1e-6 && sk[1].value[0] === 1.08 && sk[1].ease === 'outBack', `clip_get: ключи ${sk.map((x) => `${x.time} с → ${x.value[0]}`).join(', ')}`)
+  const set = await run('clip_set', { id: head2.id, path: 'textColor', value: '#ffd54a', time: 3 })
+  ok(set.keys === 1 && set.value.hex === '#ffd54a', `clip_set с time: ключ цвета ${set.value.hex}`)
+  const arc = await run('clip_set', { id: head2.id, path: 'textPath', value: 'arc' })
+  const tp = await run('clip_props', { id: head2.id })
+  ok(arc.value === 'arc' && tp.props.some((p) => p.path === 'tpBend'), 'textPath: arc — у текста появились свойства дуги (tpBend)')
+  await run('history_undo')
+  const props = await run('clip_props', { id: card.id })
+  ok(props.props.some((p) => p.path === 'fill' && p.type === 'color') && props.props.some((p) => p.path.startsWith('fx:dropShadow:')), `clip_props: ${props.props.length} свойств, с параметрами тени`)
+  for (const [t, name] of [[0.1, 'v3-m3-motion-0'], [2, 'v3-m3-motion-1']]) {
+    const s = await run('frame_png', { time: t, maxSize: 540 })
+    savePng(name, s.png)
+  }
+  console.log('  кадры: e2e/out/v3-m3-motion-0.png, v3-m3-motion-1.png, v3-m3-frame.png')
+  const edits = 9
+  await run('history_undo', { steps: edits })
+  ok((await h.ev(() => window.__editor.getState().clips.length)) === 0, `history_undo ${edits} раз — пусто: каждая правка — один шаг`)
+  void bg
+
+  section('схемы команд')
+  const list = await h.ev(() => window.__commands.describeCommands())
+  const bad = list.filter((c) => !/^[a-z_]+$/.test(c.name) || c.description.length < 40 || c.inputSchema.type !== 'object')
+  ok(list.length >= 20 && !bad.length, `describeCommands: ${list.length} команд, имена a-z_, описания и схемы есть${bad.length ? ` — плохо: ${bad.map((c) => c.name)}` : ''}`)
+  const untyped = list.flatMap((c) => Object.entries(c.inputSchema.properties ?? {}).filter(([, s]) => !s.type && !s.anyOf && !s.enum).map(([k]) => `${c.name}.${k}`))
+  ok(!untyped.length, `у каждого параметра есть тип${untyped.length ? ` — нет: ${untyped}` : ''}`)
+  const typeErrs = await h.ev(async () => {
+    const out = []
+    for (const c of window.__commands.describeCommands()) for (const [k, s] of Object.entries(c.inputSchema.properties ?? {})) {
+      if (s.anyOf) continue
+      const wrong = s.type === 'string' ? 12345 : 'не то'
+      try { await window.__commands.runCommand(c.name, { [k]: wrong }) ; out.push(`${c.name}.${k} принял`) } catch (e) { if (!e.message.includes(k)) out.push(`${c.name}.${k}: ${e.message.slice(0, 60)}`) }
+    }
+    return out
+  })
+  ok(!typeErrs.length, `неверный тип любого параметра — ошибка с его именем${typeErrs.length ? `: ${typeErrs.slice(0, 4).join('; ')}` : ''}`)
+  const guide = await run('editor_guide')
+  ok(typeof guide === 'string' && guide.length > 1500 && list.every((c) => c.name === 'editor_guide' || guide.includes(c.name) || ['clip_get', 'clip_props', 'catalog', 'history_redo', 'effect_remove'].includes(c.name)), `editor_guide: ${guide.length} символов, команды названы`)
+})

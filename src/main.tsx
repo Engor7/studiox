@@ -88,9 +88,11 @@ function installDebug() {
     import('./lib/pauseEditor'),
     import('./lib/roughCut'),
     import('./lib/roughText'),
-  ]).then(([e, m, eng, p, ed, cp, th, cu, hi, au, wf, fs, tv, ke, an, pr, df, ex, gr, pj, tr, tk, te, ea, cv, gh, pa, sp, nv, fxl, mbl, fxr, sv, fo, fm, rl, hd, lk, tc, me, lm, bz, ach, afx, asp, lo, fsel, atr, ach2, alk, cs, txt, ctr, trk, tkk, aed, ped, rcut, rtxt]) => {
+    import('./lib/commands'),
+  ]).then(([e, m, eng, p, ed, cp, th, cu, hi, au, wf, fs, tv, ke, an, pr, df, ex, gr, pj, tr, tk, te, ea, cv, gh, pa, sp, nv, fxl, mbl, fxr, sv, fo, fm, rl, hd, lk, tc, me, lm, bz, ach, afx, asp, lo, fsel, atr, ach2, alk, cs, txt, ctr, trk, tkk, aed, ped, rcut, rtxt, cmd]) => {
     Object.assign(window, {
       __autoEdit: { ...aed, ...ped, ...rcut, ...rtxt },
+      __commands: cmd,
       __editor: e.useEditor,
       __counter: ctr,
       __tracking: { ...trk, ...tkk },
