@@ -8,6 +8,7 @@ import { trackIndex } from './tracks'
 import { carouselSlot } from './carousel/place'
 import { followProgress, motionPoint3, motionShape } from './motionPath'
 import { linePoint } from './linePath'
+import { followMat4, reframeMat4 } from './follow'
 import type { Clip, Vec3 } from './types'
 
 export interface LayerTransform {
@@ -210,17 +211,37 @@ export function slotMat4(clips: Clip[], parent: Clip, child: Clip, t: number, fp
   return carouselSlot(clips, parent, child, t, fps, size)?.m ?? null
 }
 
-/** Матрица всех родителей движения над слоем. */
+/**
+ * Матрица всех родителей движения над слоем. Звено со «Следовать за точкой» сначала уезжает за точкой (поправка
+ * в мире, слева), видео с «Держать в кадре» — сдвигается и приближается между родителями и собой (справа).
+ */
 export function parentMat4(clips: Clip[], c: Clip, t: number, fps: number, size: { width: number; height: number }): Mat4 {
   const chain = transformAncestors(clips, c)
   let m = IDENT4
   for (let i = chain.length - 1; i >= 0; i--) {
+    m = withTracking(clips, chain[i], m, t, fps, size)
     m = mulMat4(m, localMat4(evalTransform(chain[i], t, fps, size, m, clips)))
     const below = i ? chain[i - 1] : c, slot = slotMat4(clips, chain[i], below, t, fps, size)
     if (slot) m = mulMat4(m, slot)
   }
+  return withTracking(clips, c, m, t, fps, size)
+}
+
+/** Поправки трекинга звена над матрицей его родителей. */
+function withTracking(clips: Clip[], c: Clip, m: Mat4, t: number, fps: number, size: { width: number; height: number }): Mat4 {
+  if (c.kind === 'video' && c.reframe) {
+    const r = reframeMat4(clips, c, t, fps, size)
+    if (r) m = mulMat4(m, r)
+  }
+  if (c.follow) {
+    const f = followMat4(clips, c, t, fps, size)
+    if (f) m = mulMat4(f, m)
+  }
   return m
 }
+
+/** Трекинг меняет родительскую матрицу: такой слой считается через `parentMat4`, даже без привязки. */
+export const tracked = (c: Clip) => !!c.follow || (c.kind === 'video' && !!c.reframe)
 
 /** Матрица слоя в мир в момент t. */
 export function worldMat4(clips: Clip[], c: Clip, t: number, fps: number, size: { width: number; height: number }) {

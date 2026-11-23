@@ -227,8 +227,10 @@ export function MotionOverlay({
 
   // Значок — у одного выделенного объекта: при нескольких слой берут за середину, а значки мешали бы
   const single = selection.length === 1 ? boxes.find((x) => x.id === selection[0]) : undefined
-  // У виньетки свой крестик центра: второй значок рядом принимали бы за ещё одну ручку формы
-  const anchors = single && !editingFx ? [single] : []
+  // У виньетки свой крестик центра: второй значок рядом принимали бы за ещё одну ручку формы.
+  // У видео с точками слежения на холсте рамка точки: крестик опорной точки рядом с ней путал бы
+  const tracking = clips.some((c) => c.id === single?.id && c.kind === 'video' && c.tracks.length > 0)
+  const anchors = single && !editingFx && !tracking ? [single] : []
 
   if (!anchors.length && !paths.length) return null
   return (

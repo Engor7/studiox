@@ -79,8 +79,7 @@ import { FieldRow, Select, Button, Section, Segmented, Disclosure, Toggle, cx } 
 import { NumberField, PropLine, usePropValue } from './props/PropControls'
 import { EaseSection } from './props/EaseLibrary'
 import { TrackFields } from './props/TrackFields'
-import { isCamera } from '../lib/followCamera'
-import { isTrack } from '../lib/tracking'
+import { FollowField } from './props/FollowField'
 import { PaintFields } from './props/PaintFields'
 import { AlignPanel } from './props/AlignPanel'
 import { SelectionLayoutPanel } from './props/SelectionLayoutPanel'
@@ -206,7 +205,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
         </Section>
       )}
       {canCut(clip) && <CutoutCard clip={clip} />}
-      {(clip.kind === 'video' || isTrack(clip) || isCamera(clip)) && <Section title="Трекинг" icon={<ScanSearch size={14} />}><TrackFields clip={clip} /></Section>}
+      {clip.kind === 'video' && <Section title="Трекинг" icon={<ScanSearch size={14} />}><TrackFields clip={clip} /></Section>}
       {(clip.kind === 'video' || clip.kind === 'audio') && <SpeechCard clip={clip} />}
       {clip.kind === 'text' && (
         <Section title="Текст" icon={<Type size={14} />}>
@@ -239,8 +238,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
         </Section>
       )}
       {clip.kind === 'mask' && masks}
-      {/* У «Трека» позицию ведёт расчёт, а опорная точка только сдвигала прикреплённые слои с детали: раздела нет */}
-      {isObject(clip) && !isTrack(clip) && (
+      {isObject(clip) && (
         <Section title="Трансформ" icon={<SlidersHorizontal size={14} />}>
           <TransformFields clip={clip} />
         </Section>
@@ -503,6 +501,7 @@ function TransformFields({ clip }: { clip: Clip }) {
       <PropList clip={clip} section="Трансформ" />
       {(clip.tool3d || depthUsed(clip)) && !(clip.kind === 'group' && clip.carousel) && <DepthFields clip={clip} />}
       <ParentField clip={clip} />
+      <FollowField clip={clip} />
       {clip.kind === 'text' ? <Disclosure title="Движение всего слоя" defaultOpen={false}><MotionPathFields clip={clip} /></Disclosure> : <MotionPathFields clip={clip} />}
       {clip.props.cropTop && <CropFields clip={clip} />}
       {clip.props.bend && <div className="min-w-0" data-bend="">

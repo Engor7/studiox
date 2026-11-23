@@ -8,13 +8,13 @@ import { pickColor } from './objectColors'
 import { pathBounds } from './linePath'
 import { linePathAt } from './contour'
 import { baseSize, clipEnd, cloneClip, newGroupClip, newNullClip, newId, projectDuration } from './project'
-import { IDENT4, applyDir, applyMat4, canLink, canTransform, eulerOf, evalTransform, invMat4, localMat4, mulMat4, parentMat4, rotation3, sanitizeLinks, transformAncestors, transformParent, worldMat4, type Mat4 } from './transform'
+import { IDENT4, applyDir, applyMat4, canLink, canTransform, eulerOf, evalTransform, invMat4, localMat4, mulMat4, parentMat4, rotation3, sanitizeLinks, tracked, transformAncestors, transformParent, worldMat4, type Mat4 } from './transform'
 import { normalize, rehome, siblingRows, trackIds, trackIndex } from './tracks'
 import { ancestors, effectiveLocked, growParents, withDescendants } from './tree'
 import { frameStart } from './timecode'
 import { checkpoint } from './history'
 import { axisPath } from './propAxes'
-import type { Clip, NullClip, Vec3 } from './types'
+import type { Clip, Vec3 } from './types'
 
 const st = () => useEditor.getState()
 const fps = () => st().project.fps || 30
@@ -192,16 +192,10 @@ export function setLink(ids: string[], target: string | null, t = frameStart(st(
 
 /** После снятия привязки снова действует папка: это может замкнуть другую, прежде допустимую связь. */
 export function detachRemoved(clips: Clip[], removed: Set<string>, t: number): Clip[] {
-  // Видео камеры привязано без компенсации: без камеры оно возвращается на своё место, к прежнему родителю камеры
-  const cams = new Map<string, string | null>()
-  for (const c of clips) if (c.kind === 'null' && c.camera && removed.has(c.id)) cams.set(c.id, c.link && !removed.has(c.link) ? c.link : null)
-  const free = new Set<string>()
   const next = sanitizeLinks(clips.filter((c) => !removed.has(c.id)).map((c) => {
-    if (c.link && cams.has(c.link) && c.kind === 'video' && (clips.find((x) => x.id === c.link) as NullClip).camera!.videoId === c.id) {
-      free.add(c.id)
-      return { ...c, link: cams.get(c.link)! }
-    }
-    const next = c.link && removed.has(c.link) ? { ...c, link: null, followPath: c.followPath ? { ...c.followPath, onLine: false } : null } : c
+    // Видео удалили — слой, что ехал за его точкой, остаётся там, где сейчас
+    const kept = c.follow && removed.has(c.follow.videoId) ? { ...c, follow: null } : c
+    const next = kept.link && removed.has(kept.link) ? { ...kept, link: null, followPath: kept.followPath ? { ...kept.followPath, onLine: false } : null } : kept
     return next.kind === 'text' && next.pathLine && removed.has(next.pathLine) ? { ...next, pathLine: null, textPath: 'none' as const } : next
   }))
   const old = trackIndex(clips).byId
@@ -212,9 +206,11 @@ export function detachRemoved(clips: Clip[], removed: Set<string>, t: number): C
     const p = transformParent(next, c)
     const pm = p ? resolve(p).world : IDENT4
     const before = old.get(c.id)!
-    const inv = c.link !== before.link && !free.has(c.id) ? invMat4(pm) : null
+    const inv = c.link !== before.link || (before.follow && !c.follow) ? invMat4(pm) : null
     const clip = inv ? compensate(c, mulMat4(inv, parentMat4(clips, before, t, fps(), st().project)), t) : c
-    const result = { clip, world: canTransform(clip) ? mulMat4(pm, localMat4(evalTransform(clip, t, fps(), st().project, pm, next))) : IDENT4 }
+    // Слой, что сам едет за точкой: его мир с этой поправкой (ею же едут его дети)
+    const world = !canTransform(clip) ? IDENT4 : tracked(clip) ? worldMat4(next.map((x) => x.id === clip.id ? clip : x), clip, t, fps(), st().project) : mulMat4(pm, localMat4(evalTransform(clip, t, fps(), st().project, pm, next)))
+    const result = { clip, world }
     solved.set(c.id, result)
     return result
   }

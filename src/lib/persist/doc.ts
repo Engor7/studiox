@@ -1,8 +1,7 @@
 /// Документ проекта: то, что пишется на диск, и обратно. Снимок — только ссылки на неизменяемое состояние, поэтому дешёвый.
 /// Всё, что читается из документа, идёт через revive*: старый проект открывается, даже если полей тогда ещё не было.
 import { reviveCounter } from '../counter'
-import { reviveTrack } from '../trackKeys'
-import { reviveCamera } from '../cameraKeys'
+import { reviveFollow, reviveReframe, reviveTracks, TRACK_R } from '../trackData'
 import { reviveMotion } from '../stabPath'
 import { axisPath } from '../propAxes'
 import { propDef } from '../props'
@@ -325,9 +324,10 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     clip.floor = raw.floor === true
   }
   if (clip.kind === 'null') {
-    clip.tracker = reviveTrack(raw.tracker)
-    clip.camera = reviveCamera(raw.camera)
+    delete (clip as { tracker?: unknown }).tracker
+    delete (clip as { camera?: unknown }).camera
   }
+  clip.follow = reviveFollow(raw.follow)
   if (clip.kind === 'focus') {
     clip.aims = Array.isArray(raw.aims) ? raw.aims.filter((v): v is string => typeof v === 'string') : []
     clip.spot = Array.isArray(raw.spot) && raw.spot.length === 2 && raw.spot.every(v => typeof v === 'number' && Number.isFinite(v)) ? [raw.spot[0], raw.spot[1]] : [0.5, 0.5]
@@ -412,6 +412,8 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     clip.fadeOut = Math.max(0, num(clip.fadeOut, 0))
   }
   if (clip.kind === 'video') {
+    clip.tracks = reviveTracks(raw.tracks)
+    clip.reframe = reviveReframe(raw.reframe)
     clip.motion = reviveMotion(clip.motion)
     // Поле второй версии стабилизации: теперь это эффект «Стабилизация»
     delete (clip as { stab?: unknown }).stab
@@ -557,12 +559,70 @@ function dropStabNull(raw: unknown, all: unknown[]): unknown {
   return host ? { ...raw, link: host.link ?? null } : raw
 }
 
+/**
+ * Трекинг первой версии жил в слоях: Null «Трек» (точка) и Null «Камера» (держать в кадре), слои ехали за «Треком»
+ * привязкой. Теперь точки и «Держать в кадре» — внутри видео, слои едут через `follow`. Две рамки → одна точка
+ * с масштабом и поворотом по вектору между ними. Слой, что был привязан к «Треку», может сдвинуться: пересчёт
+ * по старым ключам Null не делается (проекты той версии жили один день).
+ */
+function migrateTracking(all: unknown[], assets: Record<string, unknown>): unknown[] {
+  const rec = (c: unknown): c is Record<string, unknown> => isObj(c)
+  const isTrackNull = (c: unknown): c is Record<string, unknown> => rec(c) && c.kind === 'null' && isObj(c.tracker) && typeof c.tracker.clipId === 'string'
+  const isCamNull = (c: unknown): c is Record<string, unknown> => rec(c) && c.kind === 'null' && isObj(c.camera) && typeof c.camera.videoId === 'string'
+  if (!all.some((c) => isTrackNull(c) || isCamNull(c))) return all
+  const tracks = new Map<string, unknown[]>(), reframes = new Map<string, { link: unknown; reframe: unknown }>(), firstT = new Map<string, { video: string; t: number; two: boolean }>()
+  for (const c of all) {
+    if (isTrackNull(c)) {
+      const tr = c.tracker as Record<string, unknown>
+      const video = all.find((v) => rec(v) && v.id === tr.clipId) as Record<string, unknown> | undefined
+      const meta = video && isObj(assets[video.assetId as string]) ? assets[video.assetId as string] as Record<string, unknown> : null
+      if (!video || !meta) continue
+      const boxes = Array.isArray(tr.boxes) ? tr.boxes as Record<string, unknown>[] : []
+      const raws = (Array.isArray(tr.samples) ? tr.samples : []) as { t: number; p: [number, number][]; q: number }[]
+      const two = boxes.length > 1
+      const w = num(meta.width, 1), h = num(meta.height, 1)
+      const ref = raws.find((s) => s.q >= 2) ?? raws[0]
+      const vec = (p: [number, number][]) => [(p[1][0] - p[0][0]) * w, (p[1][1] - p[0][1]) * h]
+      const samples = raws.flatMap((s) => {
+        if (!Array.isArray(s.p) || !s.p.length) return []
+        let a = 1, b = 0, x = s.p[0][0], y = s.p[0][1]
+        if (two && s.p.length > 1 && ref?.p?.length > 1) {
+          const v = vec(s.p), r = vec(ref.p), q = r[0] ** 2 + r[1] ** 2 || 1
+          a = (v[0] * r[0] + v[1] * r[1]) / q; b = (v[1] * r[0] - v[0] * r[1]) / q
+          if (tr.pivot !== 'first') { x = (s.p[0][0] + s.p[1][0]) / 2; y = (s.p[0][1] + s.p[1][1]) / 2 }
+        }
+        return [{ t: s.t, x, y, a, b, q: s.q }]
+      })
+      const list = tracks.get(tr.clipId as string) ?? []
+      list.push({ id: c.id, name: `Точка ${list.length + 1}`, r: num(boxes[0]?.r, TRACK_R), w, h, samples, smooth: num(tr.smooth, 0) })
+      tracks.set(tr.clipId as string, list)
+      firstT.set(c.id as string, { video: tr.clipId as string, t: samples[0]?.t ?? 0, two })
+    } else if (isCamNull(c)) {
+      const cam = c.camera as Record<string, unknown>
+      reframes.set(cam.videoId as string, { link: c.link ?? null, reframe: cam })
+    }
+  }
+  return all.flatMap((c) => {
+    if (isTrackNull(c) || isCamNull(c)) return []
+    if (!rec(c)) return [c]
+    let out: Record<string, unknown> = c
+    if (c.kind === 'video') {
+      const rf = reframes.get(c.id as string)
+      out = { ...out, tracks: tracks.get(c.id as string) ?? out.tracks, ...(rf ? { reframe: rf.reframe, link: rf.link } : {}) }
+    }
+    const ft = typeof c.link === 'string' ? firstT.get(c.link) : undefined
+    if (ft) out = { ...out, link: null, follow: { videoId: ft.video, trackId: c.link, at: ft.t, scale: ft.two } }
+    return [out]
+  })
+}
+
 /** Документ из разобранного текста: миграции по версии, затем значения по умолчанию. */
 export function fromDoc(input: Record<string, unknown>, cur: DocUi): Doc {
   let raw = input
   for (let v = num(raw.version, 1); v < DOC_VERSION; v++) raw = MIGRATIONS[v]?.(raw) ?? raw
   const project = reviveProject(raw.project)
-  let clips = (raw.clips as unknown[]).flatMap((c) => reviveClip(dropStabNull(c, raw.clips as unknown[]), project) ?? [])
+  const rawClips = migrateTracking((raw.clips as unknown[]).map((c) => dropStabNull(c, raw.clips as unknown[])), isObj(raw.assets) ? raw.assets : {})
+  let clips = rawClips.flatMap((c) => reviveClip(c, project) ?? [])
   const ids = new Set(clips.map((c) => c.id))
   // Слой без своей группы выходит на верхний уровень, а не пропадает
   for (const c of clips) if (c.parent && !ids.has(c.parent)) c.parent = null

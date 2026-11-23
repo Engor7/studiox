@@ -25,7 +25,8 @@ export type TrackRequest = {
 }
 
 export type TrackResponse =
-  | { type: 'frame'; id: number; t: number; pts: { x: number; y: number }[]; q: number }
+  /** a, b — масштаб и поворот рамки от опорного кадра: s·(cos, sin) */
+  | { type: 'frame'; id: number; t: number; pts: { x: number; y: number; a: number; b: number }[]; q: number }
   | { type: 'done'; id: number; lost: number | null; ms: number }
   | { type: 'error'; id: number; message: string }
 
@@ -77,7 +78,7 @@ async function run(req: TrackRequest) {
       const res = states.map((s) => stepPoint(prev!, pyr, s))
       const q = Math.min(...res.map((r) => r.q))
       if (q <= 0) { lost = times[i]; return false }
-      scope.postMessage({ type: 'frame', id: req.id, t: times[i], pts: res.map((r) => ({ x: (r.x + 0.5) / w, y: (r.y + 0.5) / h })), q })
+      scope.postMessage({ type: 'frame', id: req.id, t: times[i], pts: res.map((r, j) => ({ x: (r.x + 0.5) / w, y: (r.y + 0.5) / h, a: states![j].warp.a, b: states![j].warp.b })), q })
       prev = pyr
       i++
       return true

@@ -1,20 +1,11 @@
-/// T2: «камера за объектом» по точечному треку T1 (трек объекта и автокадр сняты пользователем 2026-11-22).
-/// Камера за фарой машины: спокойствие, запаздывание, деталь в «Где держать», ручка мышью, без пустых краёв,
-/// собственные ключи видео, удаление камеры до байта, перезагрузка. Запуск: node e2e/v3-t2.mjs | tail -30
+/// T2 (переделка 2026-11-23): «Держать в кадре» — переключатель в «Трекинге» видео, без слоя «Камера» и ключей.
+/// Камера за фарой машины: спокойствие, запаздывание, точка в «Где держать», кольцо мышью, без пустых краёв,
+/// собственные значения видео, выключение до байта, перезагрузка. Запуск: node e2e/v3-t2.mjs | tail -30
 import path from 'node:path'
 import { FIX, ok, section, smoke } from './smoke.mjs'
 
-
 await smoke(async (h) => {
   const page = h.page
-  const camOf = (vid) => h.ev((vid) => window.__editor.getState().clips.find((c) => c.kind === 'null' && c.camera?.videoId === vid)?.id ?? null, vid)
-  /** Мировая точка слоя на кадре проекта n, пиксели кадра */
-  const worldAt = (id, n, local = [0, 0, 0]) => h.ev(({ id, n, local }) => {
-    const S = window.__editor.getState(), c = S.clips.find((c) => c.id === id), P = S.project
-    const m = window.__transform.worldMat4(S.clips, c, n / P.fps + 1e-6, P.fps, P)
-    const [x, y, z] = local
-    return [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13]]
-  }, { id, n, local })
   const acc = (a) => Math.max(...a.slice(2).map((v, i) => Math.abs(v - 2 * a[i + 1] + a[i])))
   /** Сдвиг (кадры), при котором путь камеры лучше всего совпадает с путём объекта */
   const lagOf = (cam, obj) => {
@@ -30,7 +21,7 @@ await smoke(async (h) => {
   }
   /** Углы и середины сторон кадра не цвета фона (фон проекта — пурпурный) */
   const edgesFilled = async (frames) => {
-    let bad = []
+    const bad = []
     for (const f of frames) {
       await h.snap('edge', f)
       const hit = await h.ev(() => {
@@ -45,98 +36,91 @@ await smoke(async (h) => {
     }
     return bad
   }
+  /** Путь камеры, точка на экране и её место без поправки — по кадрам слоя */
+  const paths = (car) => h.ev(async (car) => {
+    const { reframeFrames, reframeSolve } = await import('/src/lib/follow.ts')
+    const { trackAt, trackLocal } = await import('/src/lib/trackData.ts')
+    const S = window.__editor.getState(), P = S.project, v = S.clips.find((c) => c.id === car)
+    const d = reframeFrames(v, v.reframe, S.clips, P.fps, P), sol = reframeSolve(v, S.clips, P.fps, P)
+    const tr = v.tracks.find((t) => t.id === v.reframe.trackId)
+    const out = { cx: Array.from(sol.x), zoom: Array.from(sol.zoom), raw: Array.from(d.qx), known: Array.from(d.known), sx: [], sy: [], free: { x: [], y: [] } }
+    for (let k = 0; k < d.qx.length; k++) {
+      const t = v.start + k / P.fps + 1e-6
+      const m = window.__transform.worldMat4(S.clips, v, t, P.fps, P), p = trackAt(tr, v.srcIn + (t - v.start))
+      const [lx, ly] = trackLocal(tr, p.x, p.y, P)
+      out.sx.push(m[0] * lx + m[4] * ly + m[12]); out.sy.push(m[1] * lx + m[5] * ly + m[13])
+      // Кадры, где камера не упирается в край видео: там точка обязана стоять в «Где держать»
+      const z = sol.zoom[k]
+      for (const [ax, q, lo, hi, size, c] of [['x', d.qx, d.L, d.R, P.width, sol.x], ['y', d.qy, d.T, d.B, P.height, sol.y]]) {
+        const want = v.reframe.hold[ax === 'x' ? 0 : 1] * size - z * q[k]
+        if (d.known[k] && want > size - z * hi[k] + 0.5 && want < -z * lo[k] - 0.5) out.free[ax].push(k)
+      }
+    }
+    return out
+  }, car)
 
-  {
-    section('Камера за машиной: точечный трек T1 на фаре → «Камера за объектом», «Приблизить» 130%')
-    await h.reset([1080, 1920])
-    await h.ev(() => window.__editor.getState().setProject({ background: '#ff00ff' }))
-    const car = await h.media(path.join(FIX, 'c2-car.mp4'))
-    await h.select(car)
-    await h.wait(300)
-    await page.locator('[data-track-point]').first().click()
-    await h.wait(300)
-    // Видео 854×480 вписано по ширине кадра 1080×1920: фара — 0,715 / 0,30 кадра видео
-    const vy0 = (1920 - 1080 * 480 / 854) / 2 / 1920, vh = 1080 * 480 / 854 / 1920
-    await h.drag([0.5, 0.5], [0.715, vy0 + 0.30 * vh])
-    await h.wait(200)
-    await page.locator('[data-track-run="all"]').click()
-    await page.waitForFunction(() => !window.__tracking.useTracking.getState().run, null, { timeout: 30000 })
-    const tid = await h.ev(() => window.__editor.getState().clips.find((c) => c.kind === 'null' && c.tracker)?.id)
-    await h.snap('nocam', 15)
-    const own = JSON.stringify((await h.clip(car)).props)
-    await page.locator('[data-follow-camera]').click()
-    await h.wait(200)
-    await page.locator('[data-camera-zoom] input').fill('1.3')
-    await h.wait(200)
-    const cam = await camOf(car)
-    ok(!!cam && (await h.clip(cam)).camera.trackId === tid && (await h.clip(cam)).camera.zoom === 1.3, '«Камера за объектом» идёт за «Треком», приближение 130%')
-    await h.select(car)
-    const n = await h.ev((car) => { const S = window.__editor.getState(); return Math.round(S.clips.find((c) => c.id === car).duration * S.project.fps) }, car)
-    await h.strip('v3-t2-car', Array.from({ length: 8 }, (_, i) => Math.round(i * (n - 1) / 7)), { width: 270, cols: 8 })
-    const bad = await edgesFilled(Array.from({ length: Math.ceil(n / 10) }, (_, i) => Math.min(n - 1, i * 10)))
-    ok(!bad.length, `с «Без пустых краёв» чёрного (фона) по краям нет: ${JSON.stringify(bad)}`)
-    /** Отклонение детали от «Где держать» по осям, где край видео не упирается (желаемое место камеры внутри пределов) */
-    const holdError = () => h.ev(async ({ cam, tid }) => {
-      const { cameraFrames } = await import('/src/lib/cameraKeys.ts')
-      const S = window.__editor.getState(), P = S.project, c = S.clips.find((x) => x.id === cam), tr = S.clips.find((x) => x.id === tid)
-      const d = cameraFrames(c, c.camera, S.clips, P, S.assets)
-      const out = { x: [], y: [] }
-      for (let f = 0; f < d.qx.length; f++) {
-        if (!d.known[f]) continue
-        const m = window.__transform.worldMat4(S.clips, tr, f / P.fps + 1e-6, P.fps, P)
-        const cm = window.__transform.worldMat4(S.clips, c, f / P.fps + 1e-6, P.fps, P), z = Math.hypot(cm[0], cm[1])
-        for (const [ax, q, lo, hi, size] of [['x', d.qx, d.L, d.R, P.width], ['y', d.qy, d.T, d.B, P.height]]) {
-          const want = c.camera.hold[ax === 'x' ? 0 : 1] * size - z * q[f]
-          if (want > size - z * hi[f] + 0.5 && want < -z * lo[f] - 0.5) out[ax].push(Math.abs(m[ax === 'x' ? 12 : 13] - c.camera.hold[ax === 'x' ? 0 : 1] * size))
-        }
-      }
-      return out
-    }, { cam, tid })
-    // Плавность 50%: камера не повторяет тряску трека и не отстаёт от него
-    const pathsOf = () => h.ev(async ({ cam }) => {
-      const { cameraFrames } = await import('/src/lib/cameraKeys.ts')
-      const S = window.__editor.getState(), P = S.project, c = S.clips.find((x) => x.id === cam)
-      const d = cameraFrames(c, c.camera, S.clips, P, S.assets), out = { cx: [], raw: [], zoom: [] }
-      for (let f = 0; f < d.qx.length; f++) {
-        const cm = window.__transform.worldMat4(S.clips, c, f / P.fps + 1e-6, P.fps, P), z = Math.hypot(cm[0], cm[1])
-        out.cx.push(cm[12]); out.zoom.push(z); out.raw.push(d.qx[f])
-      }
-      return out
-    }, { cam })
-    const p = await pathsOf()
-    const aCam = acc(p.cx), aRaw = acc(p.raw.map((q, i) => q * p.zoom[i]))
-    ok(aCam * 4 <= aRaw, `камера спокойная: ускорение ${aCam.toFixed(1)} против ${aRaw.toFixed(1)} px/кадр² у сырого трека (в ${(aRaw / aCam).toFixed(1)} раз)`)
-    const lag = lagOf(p.cx.map((c, i) => (540 - c) / p.zoom[i]), p.raw)
-    ok(Math.abs(lag) <= 6, `запаздывание камеры ${lag} кадров (≤ 6)`)
-    let e = await holdError()
-    const med = (a) => [...a].sort((p, q) => p - q)[a.length >> 1] ?? 0
-    console.log(`  плавность 50%: деталь от точки по X — медиана ${med(e.x).toFixed(1)}, наибольшее ${Math.max(0, ...e.x).toFixed(1)} px (${e.x.length} кадров без упора); по Y без упора ${e.y.length}`)
-    await page.locator('[data-camera-smooth] input').fill('0')
-    await h.wait(200)
-    e = await holdError()
-    const all = [...e.x, ...e.y]
-    ok(all.length >= 30 && Math.max(...all) <= 10.8, `плавность 0: деталь в «Где держать» ±1% ширины на ${all.length} осях-кадрах без упора, наибольшее ${Math.max(...all).toFixed(2)} px`)
-    // Ручка «Где держать» мышью: в треть кадра
-    const hb = await page.locator('[data-camera-hold-handle]').boundingBox(), a = await h.at(0, 0), z = await h.at(1, 1)
-    const from = [(hb.x + hb.width / 2 - a.x) / (z.x - a.x), (hb.y + hb.height / 2 - a.y) / (z.y - a.y)]
-    await h.drag(from, [0.33, from[1]])
-    const hold = (await h.clip(cam)).camera.hold
-    e = await holdError()
-    ok(Math.abs(hold[0] - 0.33) < 0.005 && e.x.length > 0 && Math.max(...e.x) <= 10.8, `ручка перетащена в ${(hold[0] * 100).toFixed(1)}% ширины: деталь теперь там (±${Math.max(...e.x).toFixed(2)} px)`)
-    await h.undo()
-    ok(Math.abs((await h.clip(cam)).camera.hold[0] - 0.5) < 1e-9, 'перенос точки отменяется одним шагом')
-    await page.locator('[data-camera-smooth] input').fill('0.5')
-    await h.select(car); await h.wait(200)
-    await page.locator('[data-camera-card]').scrollIntoViewIfNeeded(); await h.shot('v3-t2-car-panel')
-    ok(JSON.stringify((await h.clip(car)).props) === own, 'собственные ключи и значения видео не изменились')
-    await page.locator('[data-camera-remove]').click()
-    await h.wait(200)
-    await h.snap('removed', 15)
-    ok(!(await camOf(car)) && !(await h.clip(car)).link, 'Null «Камера» удалён, видео отвязано')
-    await h.same('nocam', 'removed', 'без камеры кадр как до неё до байта')
-    await h.undo()
-    ok(!!(await camOf(car)) && (await h.clip(car)).link === cam, 'удаление камеры отменяется одним шагом')
-    await h.select(car)
-    await h.reloadKeeps(20)
-  }
+  section('Держать фару в кадре: точка на фаре → «Держать в кадре», «Приблизить» 130%')
+  await h.reset([1080, 1920])
+  await h.ev(() => window.__editor.getState().setProject({ background: '#ff00ff' }))
+  const car = await h.media(path.join(FIX, 'c2-car.mp4'))
+  await h.select(car)
+  await h.wait(300)
+  await page.locator('[data-track-point]').first().click()
+  await h.wait(300)
+  // Видео 854×480 вписано по ширине кадра 1080×1920: фара — 0,715 / 0,30 кадра видео
+  const vy0 = (1920 - 1080 * 480 / 854) / 2 / 1920, vh = 1080 * 480 / 854 / 1920
+  await h.drag([0.5, 0.5], [0.715, vy0 + 0.30 * vh])
+  await h.wait(200)
+  await page.locator('[data-track-run="all"]').click()
+  await page.waitForFunction(() => !window.__tracking.useTracking.getState().run, null, { timeout: 30000 })
+  await h.snap('warm', 40); await h.snap('noframe', 15)
+  const own = JSON.stringify((await h.clip(car)).props)
+  const n0 = await h.ev(() => window.__editor.getState().clips.length)
+  await page.locator('[data-reframe-toggle] [role=switch]').click()
+  await h.wait(200)
+  await page.locator('[data-reframe-zoom] input').fill('1.3')
+  await h.wait(200)
+  const v = await h.clip(car)
+  ok(!!v.reframe && v.reframe.trackId === v.tracks[0].id && v.reframe.zoom === 1.3 && (await h.ev(() => window.__editor.getState().clips.length)) === n0 && !v.link,
+    '«Держать в кадре» у самого видео: «Точка 1», 130%, новых слоёв и привязок нет')
+  const n = await h.ev((car) => { const S = window.__editor.getState(); return Math.round(S.clips.find((c) => c.id === car).duration * S.project.fps) }, car)
+  await h.strip('v3-t2-car', Array.from({ length: 8 }, (_, i) => Math.round(i * (n - 1) / 7)), { width: 270, cols: 8 })
+  const bad = await edgesFilled(Array.from({ length: Math.ceil(n / 10) }, (_, i) => Math.min(n - 1, i * 10)))
+  ok(!bad.length, `без пустых краёв: пурпурного по краям нет ${JSON.stringify(bad)}`)
+  let p = await paths(car)
+  const aCam = acc(p.cx), aRaw = acc(p.raw.map((q, i) => q * p.zoom[i]))
+  ok(aCam * 4 <= aRaw, `камера спокойная: ускорение ${aCam.toFixed(1)} против ${aRaw.toFixed(1)} px/кадр² у сырого трека`)
+  const lag = lagOf(p.cx.map((c, i) => (540 - c) / p.zoom[i]), p.raw)
+  ok(Math.abs(lag) <= 6, `запаздывание ${lag} кадров (≤ 6)`)
+  await page.locator('[data-reframe-smooth] input').fill('0')
+  await h.wait(200)
+  p = await paths(car)
+  const errOf = (p, hold) => [...p.free.x.map((k) => Math.abs(p.sx[k] - hold[0] * 1080)), ...p.free.y.map((k) => Math.abs(p.sy[k] - hold[1] * 1920))]
+  let e = errOf(p, (await h.clip(car)).reframe.hold)
+  ok(e.length >= 30 && Math.max(...e) <= 10.8, `плавность 0: фара в «Где держать» ±1% ширины на ${e.length} осях-кадрах без упора, наибольшее ${Math.max(...e).toFixed(2)} px`)
+  // Кольцо «Где держать» мышью: в треть кадра
+  const hb = await page.locator('[data-camera-hold-handle]').boundingBox(), a = await h.at(0, 0), z = await h.at(1, 1)
+  const from = [(hb.x + hb.width / 2 - a.x) / (z.x - a.x), (hb.y + hb.height / 2 - a.y) / (z.y - a.y)]
+  await h.drag(from, [0.33, from[1]])
+  const hold = (await h.clip(car)).reframe.hold
+  p = await paths(car)
+  const ex = p.free.x.map((k) => Math.abs(p.sx[k] - hold[0] * 1080))
+  ok(Math.abs(hold[0] - 0.33) < 0.005 && ex.length > 0 && Math.max(...ex) <= 10.8, `кольцо перетащено в ${(hold[0] * 100).toFixed(1)}% ширины: фара там (±${Math.max(...ex).toFixed(2)} px)`)
+  await h.undo()
+  ok(Math.abs((await h.clip(car)).reframe.hold[0] - 0.5) < 1e-9, 'перенос кольца отменяется одним шагом')
+  await page.locator('[data-reframe-smooth] input').fill('0.5')
+  await h.select(car); await h.wait(200)
+  await page.locator('[data-reframe-card]').scrollIntoViewIfNeeded(); await h.shot('v3-t2-car-panel')
+  ok(JSON.stringify((await h.clip(car)).props) === own, 'собственные значения видео не изменились, ключей нет')
+  await page.locator('[data-reframe-toggle] [role=switch]').click()
+  await h.wait(200)
+  await h.snap('off', 15)
+  ok(!(await h.clip(car)).reframe, '«Держать в кадре» выключено')
+  // Прогрев декодера: первый снимок после перемотки может прийти с соседним кадром видео, пока поток не догнал
+  await h.snap('warm', 40); await h.snap('off', 15)
+  await h.same('noframe', 'off', 'без «Держать в кадре» кадр как до него до байта')
+  await h.undo()
+  ok(!!(await h.clip(car)).reframe, 'выключение отменяется одним шагом')
+  await h.select(car)
+  await h.reloadKeeps(20)
 })

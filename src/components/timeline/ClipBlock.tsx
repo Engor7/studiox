@@ -1,6 +1,6 @@
 /// Клип на дорожке: подпись, кадры, волна звука, линия громкости, края для обрезки.
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
-import { AudioLines, Contrast, Focus, FolderOpen, GalleryHorizontalEnd, Lightbulb, Lock, Scissors, Spline, Square, Vibrate, VolumeX } from 'lucide-react'
+import { AudioLines, Contrast, Focus, FolderOpen, GalleryHorizontalEnd, Lightbulb, Lock, Scissors, Spline, Square, Vibrate, VolumeX, Crosshair } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { animFrames, canAnimate, type AnimEdge } from '../../lib/enterExit'
 import { setAnimation } from '../../lib/animationActions'
@@ -11,6 +11,8 @@ import { numAt, clampToWindow, evalProp, visibleKeys } from '../../lib/anim'
 import { filmstrip } from '../../lib/filmstrip'
 import { motionFrame } from '../../lib/stabPath'
 import { stabEffect, stabInfo } from '../../lib/stabilize'
+import { trackColor } from '../../lib/tracking'
+import { fileFrame, trackStatus } from '../../lib/trackData'
 import { frameAt } from '../../lib/frames'
 import { writePropAtFrame } from '../../lib/keys'
 import { VOLUME_MAX, canCut, clipLabel, hasSource, volumeProp } from '../../lib/project'
@@ -113,6 +115,7 @@ export function ClipBlock({
     edgePositions[1] = middle + 6
   }
   const scope = useEditor((s) => c.kind === 'adjust' && c.scope !== 'all' ? adjustLabel(s.clips, c) : null)
+  const followTint = useEditor((s) => c.follow ? followColor(s.clips, c.follow) : undefined)
   const applied = canCut(c) && c.cutout?.applied
   const locked = c.locked
   const handle = Math.max(3, Math.min(8, width / 4))
@@ -151,7 +154,8 @@ export function ClipBlock({
       onContextMenu={onMenu}
     >
       {media && x1 > x0 && <ClipCanvas c={c} asset={asset} x0={x0} x1={x1} pps={pps} filmH={filmH} waveH={waveH} />}
-      {c.kind === 'video' && c.motion && stabEffect(c) && filmH > 24 && x1 > x0 && <StabLine c={c} fps={fps} x0={x0} x1={x1} pps={pps} bottom={filmH} />}
+      {c.kind === 'video' && c.motion && stabEffect(c) && filmH > 24 && x1 > x0 && <StabLine c={c} fps={fps} x0={x0} x1={x1} pps={pps} bottom={filmH - Math.min(3, c.tracks.length) * 3} />}
+      {c.kind === 'video' && c.tracks.length > 0 && filmH > 16 && x1 > x0 && <TrackBars c={c} frameTimes={asset?.kind === 'video' ? asset.frameTimes : null} x0={x0} x1={x1} pps={pps} bottom={filmH} />}
       <div className="pointer-events-none absolute inset-y-0 left-0 z-[1] w-[3px]" style={{ background: color }} />
       <div className="pointer-events-none absolute top-0 z-[3] flex items-center" style={{ left: 7 + pad, height: labelH, maxWidth: Math.max(0, width - 10 - pad - (showDur ? 54 : 0)) }}>
         <span className={cx('flex min-w-0 items-center gap-1 truncate text-[10.5px] font-medium text-fg/90', chip)}>
@@ -164,6 +168,7 @@ export function ClipBlock({
           {!shortSound && <span className="h-[7px] w-[7px] shrink-0 rounded-[2px]" style={{ background: c.color }} />}
           {locked && <Lock size={9} className="shrink-0 text-fg/60" />}
           {applied && <Scissors size={10} className="shrink-0 text-accent" />}
+          {c.follow && <Crosshair size={10} className="shrink-0" aria-label="Едет за точкой" style={{ color: followTint }} />}
           {c.kind === 'video' && stabEffect(c) && <Vibrate size={10} className="shrink-0 text-accent" aria-label="Стабилизация" />}
           {c.kind === 'audio' && !shortSound && <AudioLines size={10} className="shrink-0" style={{ color }} />}
           {c.kind === 'group' && (c.carousel ? <GalleryHorizontalEnd size={10} className="shrink-0" style={{ color }} /> : <FolderOpen size={10} className="shrink-0" style={{ color }} />)}
@@ -228,6 +233,38 @@ export function ClipBlock({
       )}
     </div>
   )
+}
+
+/**
+ * Точки слежения видео: по полоске на точку у самого низа кадров — сплошная там, где точка посчитана, бледная — где
+ * потеряна. Вместо слоёв и ключей: видно, что и где посчитано.
+ */
+function TrackBars({ c, frameTimes, x0, x1, pps, bottom }: { c: VideoClip; frameTimes: ArrayLike<number> | null; x0: number; x1: number; pps: number; bottom: number }) {
+  if (!frameTimes) return null
+  const list = c.tracks.slice(0, 3)
+  return <svg data-track-bars="" className="pointer-events-none absolute z-[1]" style={{ left: x0, top: bottom - list.length * 3, width: x1 - x0, height: list.length * 3 }} width={x1 - x0} height={list.length * 3}>
+    {list.map((t, i) => {
+      const status = trackStatus(t, frameTimes)
+      // Отрезки одинакового состояния вдоль видимой части клипа
+      const spans: { a: number; b: number; s: string }[] = []
+      for (let x = x0; x < x1; x += 2) {
+        const f = fileFrame(frameTimes, c.srcIn + x / pps), st = status[f] ?? 'none'
+        const last = spans[spans.length - 1]
+        if (last && last.s === st) last.b = x + 2
+        else spans.push({ a: x, b: x + 2, s: st })
+      }
+      const color = trackColor(c.tracks.indexOf(t))
+      return <g key={t.id} data-track-bar={t.id}>
+        {spans.filter((s) => s.s !== 'none').map((s, k) => <rect key={k} x={s.a - x0} y={(list.length - 1 - i) * 3} width={s.b - s.a} height={2} fill={color} fillOpacity={s.s === 'good' ? 0.95 : 0.3} />)}
+      </g>
+    })}
+  </svg>
+}
+
+/** Цвет точки, за которой едет слой. */
+function followColor(clips: Clip[], f: NonNullable<Clip['follow']>) {
+  const v = clips.find((x) => x.id === f.videoId)
+  return v?.kind === 'video' ? trackColor(v.tracks.findIndex((t) => t.id === f.trackId)) : undefined
 }
 
 /**

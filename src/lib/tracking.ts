@@ -1,17 +1,17 @@
-/// Трекинг точки (T1): у видео — Null «Трек», привязанный к нему. Рамки ставятся на кадре, проходы «Вперёд», «Назад»,
-/// «Весь слой» считает воркер, каждый кадр сразу ложится в трек, а плейхед едет за расчётом. «Стоп» гасит воркер —
-/// посчитанное остаётся. Весь проход — один шаг отмены. Рамку можно поправить на любом кадре и считать дальше от неё.
+/// Трекинг точки (T1, переделка 2026-11-23): точки слежения — данные видео (`VideoClip.tracks`), не слои. Рамка ставится
+/// на кадре, «Вперёд», «Назад», «Весь слой» считает воркер; каждый кадр сразу ложится в точку, плейхед едет за расчётом,
+/// «Стоп» гасит воркер — посчитанное остаётся. Весь проход — один шаг отмены. Рамку можно поправить на любом кадре.
+/// Слои едут за точкой через `follow` (`follow.ts`); привязать, отвязать, включить масштаб — без прыжка слоя.
 import { create } from 'zustand'
 import { useEditor } from '../store/editor'
-import { checkpoint, holdHistory, batchHistory } from './history'
-import { newNullClip } from './project'
-import { setLink } from './groups'
-import { canLink } from './transform'
-import { renderTime } from './timecode'
-import { fileFrame, sampleAt, withTrackKeys } from './trackKeys'
-import { retimeCameras } from './cameraKeys'
+import { batchHistory, checkpoint, holdHistory } from './history'
+import { compensate } from './groups'
+import { newId } from './project'
+import { canTransform, invMat4, mulMat4, parentMat4, transformAncestors } from './transform'
+import { frameStart, renderTime } from './timecode'
+import { fileFrame, searchOf, sampleAt, TRACK_R, trackAt } from './trackData'
 import { playback } from './playback'
-import type { Clip, NullClip, NullTrack, TrackSample, VideoAsset, VideoClip } from './types'
+import type { Clip, Follow, Reframe, TrackSample, VideoAsset, VideoClip, VideoTrack } from './types'
 import type { TrackRequest, TrackResponse } from '../workers/track.worker'
 
 const st = () => useEditor.getState()
@@ -19,29 +19,25 @@ const fps = () => st().project.fps || 30
 
 export type TrackDir = 'fwd' | 'back' | 'all'
 
-/** Идущий расчёт: какой трек, сколько кадров слоя пройдено. pick — трек ждёт пипетку «Прикрепить слой». */
-export const useTracking = create<{ run: { nullId: string; frame: number; total: number } | null; pick: string | null; active: Record<string, string> }>(() => ({ run: null, pick: null, active: {} }))
+/**
+ * Идущий расчёт: какая точка, сколько кадров слоя пройдено. pick — точка ждёт пипетку «Привязать слой».
+ * active — выбранная точка у каждого видео (её рамка на холсте).
+ */
+export const useTracking = create<{
+  run: { videoId: string; trackId: string; frame: number; total: number } | null
+  pick: { videoId: string; trackId: string } | null
+  active: Record<string, string>
+}>(() => ({ run: null, pick: null, active: {} }))
 
-export const isTrack = (c: Clip | undefined): c is NullClip & { tracker: NullTrack } => !!c && c.kind === 'null' && !!c.tracker
-
-export function tracksOf(clips: Clip[], videoId: string) {
-  return clips.filter((c): c is NullClip & { tracker: NullTrack } => isTrack(c) && c.tracker.clipId === videoId)
-}
-
-/** Трек выделенного: сам Null «Трек» или выбранный трек выделенного видео. */
-export function activeTrack(clips: Clip[], selection: string[], active: Record<string, string>) {
-  const sel = clips.find((c) => c.id === selection[selection.length - 1])
-  if (isTrack(sel)) return sel
-  if (sel?.kind !== 'video') return undefined
-  const list = tracksOf(clips, sel.id)
-  return list.find((c) => c.id === active[sel.id]) ?? list[list.length - 1]
-}
-
-const videoOf = (track: NullTrack) => st().clips.find((c): c is VideoClip => c.id === track.clipId && c.kind === 'video')
+const videoOf = (id: string) => st().clips.find((c): c is VideoClip => c.id === id && c.kind === 'video')
 const assetOf = (v: VideoClip | undefined) => {
   const a = v && st().assets[v.assetId]
-  return a && a.kind === 'video' ? a : undefined
+  return a && a.kind === 'video' ? a as VideoAsset : undefined
 }
+
+/** Выбранная точка видео: из `active`, иначе последняя. */
+export const activeTrackOf = (v: VideoClip, active: Record<string, string>) =>
+  v.tracks.find((t) => t.id === active[v.id]) ?? v.tracks[v.tracks.length - 1]
 
 /** Кадр файла под плейхедом: номер и время. null — видео нет под плейхедом. */
 export function currentFrame(v: VideoClip, asset: VideoAsset, time = st().time) {
@@ -60,57 +56,52 @@ export function layerFrames(v: VideoClip, asset: VideoAsset): [number, number] {
   return [Math.max(0, a), b]
 }
 
-/**
- * Где рамки на кадре файла t: свой отсчёт или, если кадр не посчитан, ближайший хороший раньше (Null держит его место),
- * иначе позже. hold — место взято с другого кадра.
- */
-export function boxesAt(track: NullTrack, t: number): { p: [number, number][]; q: number; hold: boolean } | null {
+/** Где рамка на кадре файла t: свой отсчёт или держит ближайший посчитанный. hold — место взято с другого кадра. */
+export function boxAt(track: VideoTrack, t: number): (TrackSample & { hold: boolean }) | null {
   const own = sampleAt(track, t)
-  if (own && own.q > 0) return { p: own.p, q: own.q, hold: false }
-  const s = track.samples
-  let before: TrackSample | null = null, after: TrackSample | null = null
-  for (const x of s) {
-    if (x.q <= 0) continue
-    if (x.t < t) before = x
-    else if (!after) after = x
-  }
-  const near = before ?? after
-  return near ? { p: near.p, q: near.q, hold: true } : null
+  if (own && own.q > 0) return { ...own, hold: false }
+  const p = trackAt(track, t)
+  return p ? { t, ...p, q: 1, hold: true } : null
 }
 
-const unique = (clips: Clip[]) => {
-  let n = 1
-  while (clips.some((c) => c.name === (n === 1 ? 'Трек' : `Трек ${n}`))) n++
-  return n === 1 ? 'Трек' : `Трек ${n}`
+/** Записать точки видео. */
+function putTracks(videoId: string, tracks: VideoTrack[]) {
+  useEditor.setState((s) => ({ clips: s.clips.map((c) => c.id === videoId && c.kind === 'video' ? { ...c, tracks } : c) }))
 }
 
-/** Записать трек в Null и пересобрать его ключи, а с ними — камеры, которые идут за этим треком. */
-function putTrack(id: string, track: NullTrack) {
-  const s = st()
-  const nul = s.clips.find((c): c is NullClip => c.id === id && c.kind === 'null')
-  if (!nul) return
-  const next = withTrackKeys({ ...nul, tracker: track }, s.clips, s.project, s.assets)
-  useEditor.setState({ clips: retimeCameras(s.clips.map((c) => c.id === id ? next : c), s.project, s.assets, new Set([id])) })
+function putTrack(videoId: string, track: VideoTrack) {
+  const v = videoOf(videoId)
+  if (v) putTracks(videoId, v.tracks.map((t) => t.id === track.id ? track : t))
 }
 
-const trackClip = (id: string) => st().clips.find((c): c is NullClip & { tracker: NullTrack } => c.id === id && isTrack(c))
+const trackOf = (videoId: string, trackId: string) => videoOf(videoId)?.tracks.find((t) => t.id === trackId)
 
-/** «Отследить точку»: Null «Трек» над видео, привязан к нему, рамка посередине кадра. Выделение остаётся на видео. */
+/** «Отследить точку»: рамка посередине кадра (или рядом с прошлой точкой), сразу выбрана. Один шаг отмены. */
 export function addTrack(videoId: string): string | null {
-  const s = st()
-  const v = s.clips.find((c): c is VideoClip => c.id === videoId && c.kind === 'video')
+  const v = videoOf(videoId)
   const asset = assetOf(v)
   if (!v || !asset) return null
   const cur = currentFrame(v, asset) ?? { i: 0, t: asset.frameTimes[layerFrames(v, asset)[0]] ?? 0 }
-  const track: NullTrack = { clipId: v.id, boxes: [{ r: 0.04, R: 0.12 }], samples: [{ t: cur.t, p: [[0.5, 0.5]], q: 2 }], pivot: 'mid', smooth: 0 }
-  const nul = newNullClip(s.project, v.start, { name: unique(s.clips), duration: v.duration, animIn: 0, link: v.id, tracker: track })
+  let n = 1
+  while (v.tracks.some((t) => t.name === `Точка ${n}`)) n++
+  // Новая точка не ложится на прошлую: чуть правее и ниже
+  const x = 0.5 + 0.08 * (v.tracks.length % 4), y = 0.5 + 0.06 * (v.tracks.length % 3)
+  const track: VideoTrack = { id: newId('k'), name: `Точка ${n}`, r: TRACK_R, w: asset.width, h: asset.height, samples: [{ t: cur.t, x, y, a: 1, b: 0, q: 2 }], smooth: 0 }
+  batchHistory(() => putTracks(videoId, [...v.tracks, track]))
+  useTracking.setState((s) => ({ active: { ...s.active, [videoId]: track.id } }))
+  return track.id
+}
+
+/** Убрать точку: слои, что ехали за ней, остаются там, где сейчас; «Держать в кадре» с ней — на середину видео. */
+export function removeTrack(videoId: string, trackId: string) {
   batchHistory(() => {
-    s.addClip(nul)
-    putTrack(nul.id, track)
-    useEditor.setState({ selection: [v.id] })
+    const ids = st().clips.filter((c) => c.follow?.videoId === videoId && c.follow.trackId === trackId).map((c) => c.id)
+    if (ids.length) setFollow(ids, null)
+    const v = videoOf(videoId)
+    if (!v) return
+    useEditor.setState((s) => ({ clips: s.clips.map((c) => c.id === videoId && c.kind === 'video'
+      ? { ...c, tracks: c.tracks.filter((t) => t.id !== trackId), reframe: c.reframe?.trackId === trackId ? { ...c.reframe, trackId: null } : c.reframe } : c) }))
   })
-  useTracking.setState((x) => ({ active: { ...x.active, [v.id]: nul.id } }))
-  return nul.id
 }
 
 // ---------------- расчёт ----------------
@@ -120,23 +111,24 @@ let runId = 0
 let stopRun: (() => void) | null = null
 
 /** «Вперёд», «Назад» или «Весь слой» от кадра под плейхедом. Посчитанное дальше в эту сторону заменяется. */
-export function runTrack(nullId: string, dir: TrackDir): boolean {
-  const nul = trackClip(nullId)
-  const v = nul && videoOf(nul.tracker)
+export function runTrack(videoId: string, trackId: string, dir: TrackDir): boolean {
+  const v = videoOf(videoId)
   const asset = assetOf(v)
   const file = asset?.file
-  if (!nul || !v || !asset || !file || useTracking.getState().run) return false
+  let track = trackOf(videoId, trackId)
+  if (!v || !asset || !file || !track || useTracking.getState().run) return false
   const cur = currentFrame(v, asset)
   if (!cur) return false
-  const start = boxesAt(nul.tracker, cur.t)
+  const start = boxAt(track, cur.t)
   if (!start) return false
   const [a, b] = layerFrames(v, asset)
   const times = asset.frameTimes
   const passes: (1 | -1)[] = dir === 'fwd' ? [1] : dir === 'back' ? [-1] : [1, -1]
   const release = holdHistory()
-  // Опорный кадр — тот, где сейчас рамки
-  let track: NullTrack = { ...nul.tracker, samples: [...nul.tracker.samples.filter((s) => Math.abs(s.t - cur.t) > 1e-3), { t: cur.t, p: start.p, q: Math.max(start.hold ? 2 : start.q, 1) }].sort((x, y) => x.t - y.t) }
-  putTrack(nullId, track)
+  // Опорный кадр — тот, где сейчас рамка
+  const anchor: TrackSample = { t: cur.t, x: start.x, y: start.y, a: start.a, b: start.b, q: start.hold ? 2 : Math.max(start.q, 1) }
+  track = { ...track, samples: merge(track.samples.filter((s) => Math.abs(s.t - cur.t) > 1e-3), [anchor]) }
+  putTrack(videoId, track)
   const total = b - a + 1
   const toTime = (t: number) => v.start + (t - v.srcIn) + 1e-6
   let pending: TrackSample[] = []
@@ -147,11 +139,11 @@ export function runTrack(nullId: string, dir: TrackDir): boolean {
     if (!pending.length) return
     const add = pending
     pending = []
-    track = { ...track, samples: merge(track.samples, add) }
-    putTrack(nullId, track)
+    track = { ...track!, samples: merge(track!.samples, add) }
+    putTrack(videoId, track)
     const end = add[add.length - 1]
     playback.seek(toTime(end.t))
-    useTracking.setState({ run: { nullId, frame: fileFrame(times, end.t) - a + 1, total } })
+    useTracking.setState({ run: { videoId, trackId, frame: fileFrame(times, end.t) - a + 1, total } })
   }
   const finish = () => {
     if (flushTimer) clearTimeout(flushTimer)
@@ -166,8 +158,8 @@ export function runTrack(nullId: string, dir: TrackDir): boolean {
     const list: number[] = []
     for (let i = cur.i; d > 0 ? i <= b : i >= a; i += d) list.push(times[i])
     // Дальше от опорного кадра в эту сторону — пересчёт заново
-    track = { ...track, samples: track.samples.filter((s) => d > 0 ? s.t <= cur.t + 1e-3 : s.t >= cur.t - 1e-3) }
-    putTrack(nullId, track)
+    track = { ...track!, samples: track!.samples.filter((s) => d > 0 ? s.t <= cur.t + 1e-3 : s.t >= cur.t - 1e-3) }
+    putTrack(videoId, track)
     if (list.length < 2) return next(k)
     worker ??= new Worker(new URL('../workers/track.worker.ts', import.meta.url), { type: 'module' })
     const w = worker
@@ -175,15 +167,14 @@ export function runTrack(nullId: string, dir: TrackDir): boolean {
       const m = e.data
       if (m.id !== id) return
       if (m.type === 'frame') {
-        last = { t: m.t, p: m.pts.map((p) => [p.x, p.y] as [number, number]), q: m.q }
+        const p = m.pts[0]
+        // Масштаб и поворот — от опорного кадра: умножаем на опорные
+        last = { t: m.t, x: p.x, y: p.y, a: anchor.a * p.a - anchor.b * p.b, b: anchor.a * p.b + anchor.b * p.a, q: m.q }
         pending.push(last)
         flushTimer ??= setTimeout(flush, 80)
       } else if (m.type === 'done') {
-        if (m.lost !== null) {
-          // Где деталь потеряна: отметка без места, Null держит последнее
-          const hold = last?.p ?? start.p
-          pending.push({ t: m.lost, p: hold, q: 0 })
-        }
+        // Где точка потеряна: отметка без места, слой держит последнее
+        if (m.lost !== null) pending.push({ ...(last ?? anchor), t: m.lost, q: 0 })
         last = null
         next(k)
       } else {
@@ -191,7 +182,7 @@ export function runTrack(nullId: string, dir: TrackDir): boolean {
         finish()
       }
     }
-    const req: TrackRequest = { type: 'run', id, file, width: asset.width, height: asset.height, times: list, points: start.p.map((p, j) => ({ x: p[0], y: p[1], r: track.boxes[j].r, R: track.boxes[j].R })) }
+    const req: TrackRequest = { type: 'run', id, file, width: asset.width, height: asset.height, times: list, points: [{ x: anchor.x, y: anchor.y, r: track!.r, R: searchOf(track!.r) }] }
     w.postMessage(req)
   }
   const next = (k: number) => {
@@ -204,7 +195,7 @@ export function runTrack(nullId: string, dir: TrackDir): boolean {
     worker = null
     finish()
   }
-  useTracking.setState({ run: { nullId, frame: cur.i - a + 1, total } })
+  useTracking.setState({ run: { videoId, trackId, frame: cur.i - a + 1, total } })
   pass(0)
   return true
 }
@@ -223,87 +214,105 @@ function merge(a: TrackSample[], add: TrackSample[]) {
 
 // ---------------- правка ----------------
 
-/**
- * Рамка i на кадре под плейхедом встаёт в точку p (доли кадра файла): отсчёт этого кадра становится поставленным рукой.
- * Остальные рамки — где показаны сейчас. Дальше «Вперёд» или «Назад» считают от него.
- */
-export function moveTrackBox(nullId: string, i: number, p: [number, number]) {
-  const nul = trackClip(nullId)
-  const v = nul && videoOf(nul.tracker)
+/** Рамка на кадре под плейхедом встаёт в точку p (доли кадра файла): этот кадр поставлен рукой, отсюда считают дальше. */
+export function moveTrackBox(videoId: string, trackId: string, p: [number, number]) {
+  const v = videoOf(videoId)
   const asset = assetOf(v)
+  const track = trackOf(videoId, trackId)
   const cur = v && asset && currentFrame(v, asset)
-  if (!nul || !cur) return
-  const shown = boxesAt(nul.tracker, cur.t)
-  const pts = nul.tracker.boxes.map((_, j) => j === i ? p : shown?.p[j] ?? p)
-  putTrack(nullId, { ...nul.tracker, samples: merge(nul.tracker.samples, [{ t: cur.t, p: pts, q: 2 }]) })
+  if (!track || !cur) return
+  const shown = boxAt(track, cur.t)
+  putTrack(videoId, { ...track, samples: merge(track.samples, [{ t: cur.t, x: p[0], y: p[1], a: shown?.a ?? 1, b: shown?.b ?? 0, q: 2 }]) })
 }
 
-/** Размер рамки: r — что отслеживать, R — где искать (доли меньшей стороны файла). */
-export function resizeTrackBox(nullId: string, i: number, size: { r?: number; R?: number }) {
-  const nul = trackClip(nullId)
-  if (!nul) return
-  const boxes = nul.tracker.boxes.map((b, j) => {
-    if (j !== i) return b
-    const r = Math.min(0.25, Math.max(0.006, size.r ?? b.r))
-    return { r, R: Math.min(0.5, Math.max(r * 1.2, size.R ?? b.R)) }
-  })
-  putTrack(nullId, { ...nul.tracker, boxes })
+/** Размер рамки: полуразмер в долях меньшей стороны файла. */
+export function resizeTrackBox(videoId: string, trackId: string, r: number) {
+  const track = trackOf(videoId, trackId)
+  if (track) putTrack(videoId, { ...track, r: Math.min(0.25, Math.max(0.012, r)) })
+}
+
+/** «Сбросить»: посчитанное убирается, рамка остаётся там, где показана на кадре под плейхедом. Один шаг отмены. */
+export function resetTrack(videoId: string, trackId: string) {
+  const v = videoOf(videoId)
+  const asset = assetOf(v)
+  const track = trackOf(videoId, trackId)
+  if (!v || !asset || !track || useTracking.getState().run) return
+  const cur = currentFrame(v, asset) ?? { t: track.samples[0]?.t ?? 0 }
+  const p = boxAt(track, cur.t) ?? { x: 0.5, y: 0.5, a: 1, b: 0 }
+  batchHistory(() => putTrack(videoId, { ...track, samples: [{ t: cur.t, x: p.x, y: p.y, a: 1, b: 0, q: 2 }] }))
+}
+
+export function setTrackSmooth(videoId: string, trackId: string, smooth: number) {
+  const track = trackOf(videoId, trackId)
+  if (track) putTrack(videoId, { ...track, smooth })
+}
+
+// ---------------- слои за точкой ----------------
+
+/** Слои, которые могут ехать за точкой видео: не само видео и не то, за чем видео едет. */
+export function followCandidates(clips: Clip[], videoId: string) {
+  const v = clips.find((c) => c.id === videoId)
+  if (!v) return []
+  const above = new Set(transformAncestors(clips, v).map((c) => c.id))
+  return clips.filter((c) => c.id !== videoId && !above.has(c.id) && canTransform(c) && c.kind !== 'light' && c.kind !== 'focus')
+}
+
+/** Все точки проекта для списка «Следовать за». */
+export function allTracks(clips: Clip[]) {
+  return clips.flatMap((v) => v.kind === 'video' ? v.tracks.map((t) => ({ video: v, track: t })) : [])
 }
 
 /**
- * «Масштаб и поворот»: вторая рамка правее первой на кадре под плейхедом. Посчитанное с одной рамкой не годится —
- * остаётся только этот кадр. Выключение убирает вторую рамку, трек положения сохраняется.
+ * Сменить «Следовать за» у слоёв без прыжка: родительская матрица на кадре под плейхедом до и после, разница — в свои
+ * значения слоя. Новая привязка начинается с этого кадра (`at`). Один шаг отмены.
  */
-export function setTrackScaleRotate(nullId: string, on: boolean) {
-  const nul = trackClip(nullId)
-  const v = nul && videoOf(nul.tracker)
-  const asset = assetOf(v)
-  if (!nul || !v || !asset || on === nul.tracker.boxes.length > 1) return
+export function setFollow(ids: string[], target: { videoId: string; trackId: string; scale?: boolean } | null) {
+  const t = frameStart(st().time, fps()) + 1e-6
+  checkpoint()
   batchHistory(() => {
-    if (!on) {
-      putTrack(nullId, { ...nul.tracker, boxes: nul.tracker.boxes.slice(0, 1), samples: nul.tracker.samples.map((s) => ({ ...s, p: s.p.slice(0, 1) })) })
-      return
+    for (const id of ids) {
+      const s = st()
+      const c = s.clips.find((x) => x.id === id)
+      if (!c || !canTransform(c)) continue
+      let follow: Follow | null = null
+      if (target) {
+        const v = s.clips.find((x): x is VideoClip => x.id === target.videoId && x.kind === 'video')
+        if (!v || v.id === id) continue
+        follow = { videoId: v.id, trackId: target.trackId, at: v.srcIn + (t - v.start), scale: target.scale ?? c.follow?.scale ?? false }
+      }
+      const before = parentMat4(s.clips, c, t, fps(), s.project)
+      const next = { ...c, follow } as Clip
+      const clips = s.clips.map((x) => x.id === id ? next : x)
+      const after = parentMat4(clips, next, t, fps(), s.project)
+      const inv = invMat4(after)
+      const fixed = inv ? compensate(next, mulMat4(inv, before), t) : next
+      useEditor.setState({ clips: s.clips.map((x) => x.id === id ? fixed : x) })
     }
-    const cur = currentFrame(v, asset) ?? { t: nul.tracker.samples[0]?.t ?? 0 }
-    const shown = boxesAt(nul.tracker, cur.t)?.p[0] ?? [0.5, 0.5]
-    const dx = 0.22 * Math.min(asset.width, asset.height) / asset.width
-    const second: [number, number] = [shown[0] + dx <= 0.95 ? shown[0] + dx : shown[0] - dx, shown[1]]
-    putTrack(nullId, { ...nul.tracker, boxes: [nul.tracker.boxes[0], { ...nul.tracker.boxes[0] }], samples: [{ t: cur.t, p: [shown, second], q: 2 }] })
   })
-}
-
-/**
- * «Сбросить»: посчитанное убирается, рамка остаётся там, где показана на кадре под плейхедом, — ставь её на другую
- * деталь и считай заново. Прикреплённые слои на этом кадре не прыгают: Null стоит в той же точке. Один шаг отмены.
- */
-export function resetTrack(nullId: string) {
-  const nul = trackClip(nullId)
-  const v = nul && videoOf(nul.tracker)
-  const asset = assetOf(v)
-  if (!nul || !v || !asset || useTracking.getState().run) return
-  const cur = currentFrame(v, asset) ?? { t: nul.tracker.samples[0]?.t ?? 0 }
-  const p = boxesAt(nul.tracker, cur.t)?.p ?? nul.tracker.boxes.map((): [number, number] => [0.5, 0.5])
-  batchHistory(() => putTrack(nullId, { ...nul.tracker, samples: [{ t: cur.t, p, q: 2 }] }))
-}
-
-export function setTrackOptions(nullId: string, patch: Partial<Pick<NullTrack, 'pivot' | 'smooth'>>) {
-  const nul = trackClip(nullId)
-  if (nul) putTrack(nullId, { ...nul.tracker, ...patch })
-}
-
-/** Слои, которые можно прикрепить к треку: не само видео и не то, к чему трек привязан. */
-export function attachCandidates(clips: Clip[], nullId: string) {
-  const nul = clips.find((c) => c.id === nullId)
-  return nul ? clips.filter((c) => c.id !== nullId && c.kind !== 'null' && c.kind !== 'focus' && c.kind !== 'adjust' && c.kind !== 'light' && c.id !== (nul as NullClip).tracker?.clipId && c.link !== nullId && canLink(clips, c, nul)) : []
-}
-
-/** «Прикрепить слой»: слой привязывается к треку без прыжка и дальше едет за деталью. Один шаг отмены. */
-export function attachToTrack(nullId: string, ids: string[]): boolean {
   checkpoint()
-  const done = setLink(ids, nullId)
-  checkpoint()
-  return done
 }
 
-/** Слои, прикреплённые к треку. */
-export const attachedTo = (clips: Clip[], nullId: string) => clips.filter((c) => c.link === nullId)
+/** «Повторять масштаб и поворот» у слоя, что едет за точкой. */
+export function setFollowScale(ids: string[], scale: boolean) {
+  for (const id of ids) {
+    const f = st().clips.find((c) => c.id === id)?.follow
+    if (f) setFollow([id], { videoId: f.videoId, trackId: f.trackId, scale })
+  }
+}
+
+/** Слои, что едут за точкой. */
+export const followersOf = (clips: Clip[], videoId: string, trackId: string) => clips.filter((c) => c.follow?.videoId === videoId && c.follow.trackId === trackId)
+
+// ---------------- держать в кадре ----------------
+
+/** «Держать в кадре» видео: включить с точкой, выключить (null) или поменять настройки. */
+export function setReframe(videoId: string, patch: Partial<Reframe> | null) {
+  const v = videoOf(videoId)
+  if (!v) return
+  const next: Reframe | null = patch === null ? null : { ...(v.reframe ?? { trackId: activeTrackOf(v, useTracking.getState().active)?.id ?? null, hold: [0.5, 0.5], smooth: 0.5, zoom: 1, cover: true, horizontal: false }), ...patch }
+  st().updateClip(videoId, { reframe: next })
+}
+
+/** Цвет точки по её номеру у видео: рамка, путь, полоска на таймлайне. */
+const TRACK_COLORS = ['#ffd24a', '#5ee0ff', '#ff8ad8', '#8cf59a', '#ffa25e']
+export const trackColor = (i: number) => TRACK_COLORS[Math.max(0, i) % TRACK_COLORS.length]

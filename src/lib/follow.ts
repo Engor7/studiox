@@ -1,0 +1,190 @@
+/// «Следовать за точкой» и «Держать в кадре» (T1/T2, переделка 2026-11-23) — поправки в цепочке трансформа, без слоёв
+/// и ключей. Точка слежения живёт в видео (`VideoClip.tracks`), её место в момент t — `trackAt`.
+///
+/// Следовать: мир слоя = F(t)·(его родители)·(он сам), F(t) = T(P(t))·L(t)·L(at)⁻¹·T(−P(at)): P — точка в мире,
+/// L — её масштаб и поворот в мире (без «Повторять масштаб и поворот» — единица). В момент привязки F = 1: слой не прыгает.
+/// Держать в кадре: мир видео = (родители)·R(t)·(видео), R(t) = сдвиг c(t) и увеличение z(t) — путь камеры T2
+/// (`cameraPath`): точка стоит в «Где держать», плавно, без запаздывания, кадр не выезжает за край видео.
+import { cameraPath } from './cameraPath'
+import { trackAt, trackLocal } from './trackData'
+import { evalTransform, localMat4, worldMat4, type Mat4 } from './transform'
+import type { Clip, Follow, Reframe, VideoClip, VideoTrack } from './types'
+
+type Size = { width: number; height: number }
+
+const videoOf = (clips: Clip[], id: string) => clips.find((c): c is VideoClip => c.id === id && c.kind === 'video')
+
+/** Точка слежения: видео и трек. */
+export function followTarget(clips: Clip[], f: Follow) {
+  const video = videoOf(clips, f.videoId)
+  const track = video?.tracks.find((t) => t.id === f.trackId)
+  return video && track ? { video, track } : null
+}
+
+/** Слой не может следовать за видео, которое само (через цепочку) едет за ним. */
+let depth = 0
+
+/** Точка в мире в момент t: место и линейная часть (столбцами a, b, c, d). */
+function trackWorld(clips: Clip[], video: VideoClip, track: VideoTrack, t: number, fps: number, size: Size) {
+  const s = trackAt(track, video.srcIn + (t - video.start))
+  if (!s) return null
+  const m = worldMat4(clips, video, t, fps, size)
+  const [lx, ly] = trackLocal(track, s.x, s.y, size)
+  // Масштаб и поворот точки (a, b) в осях кадра файла → в мир через линейную часть матрицы видео
+  return {
+    x: m[0] * lx + m[4] * ly + m[12], y: m[1] * lx + m[5] * ly + m[13],
+    L: [m[0] * s.a + m[4] * s.b, m[1] * s.a + m[5] * s.b, -m[0] * s.b + m[4] * s.a, -m[1] * s.b + m[5] * s.a],
+  }
+}
+
+const affine = (a: number, b: number, c: number, d: number, e: number, f: number): Mat4 => [a, b, 0, 0, c, d, 0, 0, 0, 0, 1, 0, e, f, 0, 1]
+
+/** Поправка «Следовать за точкой» в момент t (мировая, слева от родителей слоя). null — не следует или точки нет. */
+export function followMat4(clips: Clip[], c: Clip, t: number, fps: number, size: Size): Mat4 | null {
+  const f = c.follow
+  if (!f || depth > 4) return null
+  const target = followTarget(clips, f)
+  if (!target || target.video.id === c.id) return null
+  depth++
+  try {
+    const { video, track } = target
+    const now = trackWorld(clips, video, track, t, fps, size)
+    const ref = trackWorld(clips, video, track, video.start + (f.at - video.srcIn) + 1e-6, fps, size)
+    if (!now || !ref) return null
+    let [a, b, cc, d] = [1, 0, 0, 1]
+    if (f.scale) {
+      // L(t)·L(at)⁻¹
+      const [p, q, r, s] = ref.L, det = p * s - q * r || 1e-12
+      const ip = s / det, iq = -q / det, ir = -r / det, is = p / det
+      const [A, B, C, D] = now.L
+      a = A * ip + C * iq; b = B * ip + D * iq; cc = A * ir + C * is; d = B * ir + D * is
+    }
+    return affine(a, b, cc, d, now.x - (a * ref.x + cc * ref.y), now.y - (b * ref.x + d * ref.y))
+  } finally {
+    depth--
+  }
+}
+
+// ---------------- «Держать в кадре» ----------------
+
+/** Время реакции в кадрах при плавности s: 100% — около 0,4 с. */
+export const reactionFrames = (smooth: number, fps: number) => smooth * 12 * fps / 30
+
+/** Зона вокруг «Где держать», за которую точка не уходит при плавной камере: доля ширины и высоты кадра. */
+const ZONE = 0.1
+
+/** Сглаженный ряд (Гаусс σ кадров) по известным значениям: опора зоны, чтобы пределы не повторяли дрожь трека. */
+function soften(v: Float64Array, known: Uint8Array, sigma: number) {
+  const n = v.length, out = new Float64Array(v), R = Math.ceil(sigma * 3)
+  for (let i = 0; i < n; i++) {
+    if (!known[i]) continue
+    let s = 0, ws = 0
+    for (let j = Math.max(0, i - R); j <= Math.min(n - 1, i + R); j++) {
+      if (!known[j]) continue
+      const w = Math.exp(-((j - i) ** 2) / (2 * sigma * sigma))
+      s += w * v[j]; ws += w
+    }
+    out[i] = s / ws
+  }
+  return out
+}
+
+/** Что «Держать в кадре» знает о каждом кадре слоя: точка и рамка видео без поправки (пиксели проекта). */
+export interface ReframeFrames {
+  qx: Float64Array; qy: Float64Array; known: Uint8Array
+  L: Float64Array; R: Float64Array; T: Float64Array; B: Float64Array
+}
+
+export function reframeFrames(video: VideoClip, rf: Reframe, clips: Clip[], fps: number, size: Size): ReframeFrames {
+  const n = Math.max(1, Math.round(video.duration * fps))
+  const track = rf.trackId ? video.tracks.find((t) => t.id === rf.trackId) : undefined
+  const out: ReframeFrames = { qx: new Float64Array(n), qy: new Float64Array(n), known: new Uint8Array(n), L: new Float64Array(n), R: new Float64Array(n), T: new Float64Array(n), B: new Float64Array(n) }
+  const good = track ? track.samples.filter((s) => s.q > 0) : []
+  // Шаг кадра файла — самый частый промежуток между отсчётами
+  const gaps = good.slice(1).map((s, i) => s.t - good[i].t).sort((a, b) => a - b)
+  const step = gaps.length ? gaps[gaps.length >> 2] : 1 / fps
+  // Размер кадра файла знает любая точка видео; без точек — кадр проекта (вписанное видео не больше него)
+  const dims = track ?? video.tracks[0]
+  const k0 = dims ? Math.min(size.width / dims.w, size.height / dims.h) : 1
+  const [w2, h2] = dims ? [dims.w * k0 / 2, dims.h * k0 / 2] : [size.width / 2, size.height / 2]
+  for (let k = 0; k < n; k++) {
+    const t = video.start + k / fps + 1e-6
+    const m = localMat4(evalTransform(video, t, fps, size, undefined, clips))
+    const xs: number[] = [], ys: number[] = []
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { xs.push(m[0] * sx * w2 + m[4] * sy * h2 + m[12]); ys.push(m[1] * sx * w2 + m[5] * sy * h2 + m[13]) }
+    out.L[k] = Math.min(...xs); out.R[k] = Math.max(...xs); out.T[k] = Math.min(...ys); out.B[k] = Math.max(...ys)
+    let lx = 0, ly = 0
+    if (track) {
+      const src = video.srcIn + (t - video.start)
+      // Точка «известна», если посчитан кадр файла, который сейчас показан: последний хороший отсчёт не дальше шага
+      // кадра файла (через потерю старое место не держим)
+      const near = good.some((s) => s.t <= src + 0.002 && src - s.t < step - 0.002)
+      const p = near ? trackAt(track, src) : null
+      if (p) { [lx, ly] = trackLocal(track, p.x, p.y, size); out.known[k] = 1 }
+    } else out.known[k] = 1
+    out.qx[k] = m[0] * lx + m[4] * ly + m[12]
+    out.qy[k] = m[1] * lx + m[5] * ly + m[13]
+  }
+  return out
+}
+
+/** Увеличение на кадре: «Приблизить», а с «Без пустых краёв» — от масштаба, при котором видео заполняет кадр. */
+const zoomAt = (rf: Reframe, d: ReframeFrames, k: number, W: number, H: number) =>
+  rf.zoom * (rf.cover ? Math.max(1, W / Math.max(1e-6, d.R[k] - d.L[k]), H / Math.max(1e-6, d.B[k] - d.T[k])) : 1)
+
+function axisPath(rf: Reframe, d: ReframeFrames, zoom: Float64Array, axis: 0 | 1, size: number, fps: number, follow: boolean) {
+  const n = zoom.length
+  const h = rf.hold[axis] * size
+  const q = axis ? d.qy : d.qx, lo0 = axis ? d.T : d.L, hi0 = axis ? d.B : d.R
+  const target = new Float64Array(n), weight = new Float64Array(n), lo = new Float64Array(n), hi = new Float64Array(n)
+  // Без слежения по оси (только по горизонтали) середина видео — в «Где держать»
+  const known = follow ? d.known : new Uint8Array(n).fill(1)
+  const src = follow ? q : Float64Array.from({ length: n }, (_, k) => (lo0[k] + hi0[k]) / 2)
+  const frames = follow ? reactionFrames(rf.smooth, fps) : 0
+  const soft = frames > 0 ? soften(src, known, 1.5) : src
+  for (let k = 0; k < n; k++) {
+    const z = zoom[k]
+    target[k] = h - z * src[k]
+    weight[k] = known[k] ? 1 : 0
+    lo[k] = -Infinity; hi[k] = Infinity
+    if (frames > 0 && known[k]) {
+      const c = h - z * soft[k], band = ZONE * size
+      lo[k] = c - band; hi[k] = c + band
+    }
+    if (rf.cover) {
+      // Край видео не заходит внутрь кадра: c + z·lo0 ≤ 0 и c + z·hi0 ≥ size. Край важнее зоны
+      const a = size - z * hi0[k], b = -z * lo0[k]
+      if (a <= b) {
+        lo[k] = Math.max(lo[k], a); hi[k] = Math.min(hi[k], b)
+        if (lo[k] > hi[k]) { const v = lo[k] > b ? b : a; lo[k] = v; hi[k] = v }
+      } else { lo[k] = hi[k] = (a + b) / 2 }
+    }
+  }
+  return cameraPath({ target, weight, lo, hi, frames })
+}
+
+/** Путь «Держать в кадре» на каждом кадре слоя. Кэш — по объекту видео, проекту и частоте. */
+const solved = new WeakMap<VideoClip, { key: string; x: Float64Array; y: Float64Array; zoom: Float64Array }>()
+export function reframeSolve(video: VideoClip, clips: Clip[], fps: number, size: Size) {
+  const rf = video.reframe
+  if (!rf) return null
+  const key = `${fps}|${size.width}|${size.height}`
+  const hit = solved.get(video)
+  if (hit?.key === key) return hit
+  const d = reframeFrames(video, rf, clips, fps, size)
+  const n = d.qx.length
+  const zoom = Float64Array.from({ length: n }, (_, k) => zoomAt(rf, d, k, size.width, size.height))
+  const out = { key, zoom, x: axisPath(rf, d, zoom, 0, size.width, fps, true), y: axisPath(rf, d, zoom, 1, size.height, fps, !rf.horizontal) }
+  solved.set(video, out)
+  return out
+}
+
+/** Поправка «Держать в кадре» в момент t (между родителями видео и им самим). */
+export function reframeMat4(clips: Clip[], video: VideoClip, t: number, fps: number, size: Size): Mat4 | null {
+  const s = reframeSolve(video, clips, fps, size)
+  if (!s) return null
+  const k = Math.max(0, Math.min(s.x.length - 1, Math.floor((t - video.start) * fps + 1e-6)))
+  const z = s.zoom[k]
+  return affine(z, 0, 0, z, s.x[k], s.y[k])
+}
+

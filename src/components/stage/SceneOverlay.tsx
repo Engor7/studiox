@@ -94,8 +94,6 @@ export function SceneOverlay({ view, k, width, height, toProject, pass }: { view
   for (const c of clips) {
     if (c.kind !== 'null' || !isVisibleAt(clips, c, t)) continue
     const sel = selection.includes(c.id)
-    // Null трека ездит по видео за деталью: видна всегда — мешает смотреть кадр, поэтому только у выделенного
-    if (c.tracker && !sel) continue
     const p = P(worldOf(c, 'position'))
     if (p.behind) continue
     parts.push(<g key={c.id} data-null={c.id} transform={`translate(${p.x} ${p.y})`} pointerEvents="all" style={{ cursor: effectiveLocked(clips, c) ? 'default' : 'grab' }}

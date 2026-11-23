@@ -1,164 +1,145 @@
-/// «Трекинг» в инспекторе видео, Null «Трек» и «Камера»: отследить точку, считать вперёд, назад или весь слой, ход
-/// расчёта со «Стоп», «Сбросить» посчитанное, сглаживание и «Прикрепить слой» — из списка или пипеткой по холсту. Ниже — «Камера за объектом»:
-/// видео едет так, что трек держится в точке кадра. «Масштаб и поворот» — вторая рамка; выбора опоры нет: прикреплённый
-/// слой едет одинаково при любой опоре, выбор только путал.
-import { ChevronLeft, ChevronRight, ChevronsLeftRight, Crosshair, Pipette, RotateCcw, Square, Trash2, Video } from 'lucide-react'
+/// «Трекинг» видео: точки слежения (данные видео, не слои) — фишки с цветом, рамка выбранной на холсте; «Назад»,
+/// «Весь слой», «Вперёд», ход со «Стоп», «Сгладить»; кто едет за точкой и «Привязать слой» списком или пипеткой.
+/// Ниже — «Держать в кадре»: видео едет и приближается так, что точка стоит в кольце «Где держать» на холсте.
+import { ChevronLeft, ChevronRight, Crosshair, Pipette, Plus, RotateCcw, Square, Trash2, X } from 'lucide-react'
 import { useEditor } from '../../store/editor'
-import { activeTrack, addTrack, attachCandidates, attachToTrack, attachedTo, resetTrack, runTrack, setTrackOptions, setTrackScaleRotate, stopTrack, tracksOf, useTracking } from '../../lib/tracking'
-import { trackStatus } from '../../lib/trackKeys'
-import { activeCamera, addCamera, defaultTrack, isCamera, setCameraOptions } from '../../lib/followCamera'
-import { removeClip } from '../../lib/edit'
+import { activeTrackOf, addTrack, followCandidates, followersOf, removeTrack, resetTrack, runTrack, setFollow, setReframe, setTrackSmooth, stopTrack, trackColor, useTracking } from '../../lib/tracking'
+import { trackStatus } from '../../lib/trackData'
 import { checkpoint } from '../../lib/history'
 import { effectiveLocked } from '../../lib/tree'
-import type { Clip, NullClip, NullTrack, VideoClip } from '../../lib/types'
-import { Button, FieldRow, ProgressBar, Select, Slider, Toggle, cx } from '../ui/controls'
+import type { Clip, Reframe, VideoClip, VideoTrack } from '../../lib/types'
+import { Button, Disclosure, FieldRow, ProgressBar, Select, Slider, Toggle, cx } from '../ui/controls'
 
 export function TrackFields({ clip }: { clip: Clip }) {
-  const clips = useEditor((s) => s.clips)
-  const selection = useEditor((s) => s.selection)
-  const active = useTracking((s) => s.active)
-  const nul = activeTrack(clips, selection, active)
-  const videoId = clip.kind === 'video' ? clip.id : isCamera(clip) ? clip.camera.videoId : nul?.tracker.clipId
-  const video = clips.find((c): c is VideoClip => c.id === videoId && c.kind === 'video')
-  if (!video) return null
+  if (clip.kind !== 'video') return null
   return <div className="space-y-3">
-    {!isCamera(clip) && <TrackCard clip={clip} video={video} />}
-    {(clip.kind === 'video' || isCamera(clip)) && <CameraCard video={video} />}
+    <Points video={clip} />
+    {clip.tracks.some((t) => t.samples.length > 1) && <ReframeCard video={clip} />}
   </div>
 }
 
-function TrackCard({ clip, video }: { clip: Clip; video: VideoClip }) {
-  const clips = useEditor((s) => s.clips)
-  const selection = useEditor((s) => s.selection)
+const chip = 'flex h-[24px] items-center gap-1.5 rounded-md px-2 text-[11.5px] ring-1 transition-colors disabled:opacity-40'
+
+function Points({ video }: { video: VideoClip }) {
   const active = useTracking((s) => s.active)
   const run = useTracking((s) => s.run)
-  const locked = useEditor((s) => effectiveLocked(s.clips, clip))
-  const nul = activeTrack(clips, selection, active)
-  const videoId = video.id
-  const list = tracksOf(clips, videoId)
+  const locked = useEditor((s) => effectiveLocked(s.clips, video))
+  const track = activeTrackOf(video, active)
   const busy = !!run
-  if (!nul) return <Button data-track-point="" disabled={locked} className="w-full" onClick={() => addTrack(videoId)}><Crosshair size={14} /> Отследить точку</Button>
-  return <div className="space-y-2.5" data-track-card={nul.id}>
-    <div className="flex items-center gap-1.5">
-      {list.length > 1 ? <Select data-track-select="" aria-label="Трек" className="min-w-0 flex-1" value={nul.id} onChange={(e) => useTracking.setState((s) => ({ active: { ...s.active, [videoId]: e.target.value } }))}>
-        {list.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-      </Select> : <span className="min-w-0 flex-1 truncate text-[12px] font-medium">{nul.name}</span>}
-      <button type="button" data-track-point="" disabled={locked || busy} title="Ещё одна точка: новый Null «Трек»" onClick={() => addTrack(videoId)}
-        className="flex h-[26px] items-center gap-1 rounded-md px-2 text-[11.5px] text-muted ring-1 ring-line hover:text-fg disabled:opacity-40"><Crosshair size={12} /> Ещё точка</button>
+  if (!track) return <div className="space-y-1.5">
+    <Button data-track-point="" disabled={locked} className="w-full" onClick={() => addTrack(video.id)}><Crosshair size={14} /> Отследить точку</Button>
+    <p className="text-[11px] leading-snug text-dim">Рамку — на объект, потом «Весь слой». За точкой смогут ехать текст и картинки.</p>
+  </div>
+  const pick = (t: VideoTrack) => useTracking.setState((s) => ({ active: { ...s.active, [video.id]: t.id } }))
+  return <div className="space-y-2.5" data-track-card={track.id}>
+    <div className="flex flex-wrap items-center gap-1" data-track-list="">
+      {video.tracks.map((t, i) => <button key={t.id} type="button" data-track-chip={t.id} aria-pressed={t === track} onClick={() => pick(t)}
+        className={cx(chip, t === track ? 'bg-hover text-fg ring-line-strong' : 'text-muted ring-line hover:text-fg')}>
+        <span className="h-[7px] w-[7px] rounded-full" style={{ background: trackColor(i) }} />{t.name}
+      </button>)}
+      <button type="button" data-track-point="" disabled={locked || busy} title="Ещё точка" onClick={() => addTrack(video.id)}
+        className={cx(chip, 'px-1.5 text-muted ring-line hover:text-fg')}><Plus size={12} /></button>
     </div>
-    <PointCard nul={nul} locked={locked} />
-    <Attach nul={nul} locked={locked} />
+    <Run video={video} track={track} locked={locked} />
+    <div data-track-smooth="">
+      <Slider label="Сгладить" value={track.smooth} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`} disabled={locked} onChange={(smooth) => setTrackSmooth(video.id, track.id, smooth)} />
+    </div>
+    <Followers video={video} track={track} locked={locked} />
   </div>
 }
 
-function PointCard({ nul, locked }: { nul: NullClip & { tracker: NullTrack }; locked: boolean }) {
-  const assets = useEditor((s) => s.assets)
-  const video = useEditor((s) => s.clips.find((c) => c.id === nul.tracker.clipId))
+function Run({ video, track, locked }: { video: VideoClip; track: VideoTrack; locked: boolean }) {
   const run = useTracking((s) => s.run)
-  const asset = video?.kind === 'video' ? assets[video.assetId] : undefined
-  const status = asset?.kind === 'video' ? trackStatus(nul.tracker, asset.frameTimes) : []
-  const good = status.filter((s) => s === 'good').length, lost = status.filter((s) => s === 'lost').length
-  const running = run?.nullId === nul.id
+  const asset = useEditor((s) => s.assets[video.assetId])
   const busy = !!run
-  const two = nul.tracker.boxes.length > 1
-  return <>
-    <div data-track-similarity="">
-      <Toggle row checked={two} disabled={locked || busy} onChange={(on) => setTrackScaleRotate(nul.id, on)} label="Масштаб и поворот"
-        hint={two ? 'Рамки 1 и 2 — на две детали одного объекта, подальше друг от друга: прикреплённое растёт и поворачивается вместе с ним'
-          : 'Объект приближается или поворачивается? Включи — появится вторая рамка'} />
+  if (run?.trackId === track.id) return <div className="space-y-1.5" data-track-progress="">
+    <div className="flex items-center gap-2 text-[11.5px]">
+      <span className="tabular-nums text-muted" data-track-frame="">Кадр {run.frame} из {run.total}</span>
+      <button type="button" data-track-stop="" onClick={stopTrack} className="ml-auto flex h-[22px] items-center gap-1 rounded-md px-2 text-[11px] text-muted ring-1 ring-line hover:text-fg"><Square size={9} fill="currentColor" /> Стоп</button>
     </div>
+    <ProgressBar value={run.frame / Math.max(1, run.total)} />
+  </div>
+  const status = asset?.kind === 'video' ? trackStatus(track, asset.frameTimes) : []
+  const good = status.filter((s) => s === 'good').length, lost = status.filter((s) => s === 'lost').length
+  const side = 'flex h-[28px] w-[34px] shrink-0 items-center justify-center rounded-md text-muted ring-1 ring-line hover:text-fg disabled:opacity-40'
+  return <div className="space-y-1.5">
     <div className="flex gap-1.5">
-      <Button data-track-run="back" disabled={locked || busy} className="flex-1 !px-1 !py-1.5 !text-[11.5px]" title="Считать от этого кадра к началу слоя" onClick={() => runTrack(nul.id, 'back')}><ChevronLeft size={13} /> Назад</Button>
-      <Button data-track-run="all" variant="primary" disabled={locked || busy} className="flex-[1.3] !px-1 !py-1.5 !text-[11.5px]" title="От этого кадра вперёд до конца и назад до начала" onClick={() => runTrack(nul.id, 'all')}><ChevronsLeftRight size={13} /> Весь слой</Button>
-      <Button data-track-run="fwd" disabled={locked || busy} className="flex-1 !px-1 !py-1.5 !text-[11.5px]" title="Считать от этого кадра к концу слоя" onClick={() => runTrack(nul.id, 'fwd')}>Вперёд <ChevronRight size={13} /></Button>
+      <button type="button" data-track-run="back" disabled={locked || busy} title="Назад: от этого кадра к началу" className={side} onClick={() => runTrack(video.id, track.id, 'back')}><ChevronLeft size={15} /></button>
+      <Button data-track-run="all" variant="primary" disabled={locked || busy} className="flex-1 !py-1.5 !text-[12px]" title="От этого кадра вперёд до конца и назад до начала" onClick={() => runTrack(video.id, track.id, 'all')}>Весь слой</Button>
+      <button type="button" data-track-run="fwd" disabled={locked || busy} title="Вперёд: от этого кадра к концу" className={side} onClick={() => runTrack(video.id, track.id, 'fwd')}><ChevronRight size={15} /></button>
     </div>
-    {running ? <div className="space-y-1.5" data-track-progress="">
-      <div className="flex items-center gap-2 text-[11.5px]">
-        <span className="tabular-nums" data-track-frame="">Кадр {run.frame} из {run.total}</span>
-        <Button data-track-stop="" className="ml-auto !px-2.5 !py-1 !text-[11.5px]" onClick={stopTrack}><Square size={11} fill="currentColor" /> Стоп</Button>
-      </div>
-      <ProgressBar value={run.frame / Math.max(1, run.total)} />
-    </div> : <div className="flex items-center gap-2">
+    <div className="flex items-center gap-1">
       <p data-track-status="" className="min-w-0 flex-1 text-[11px] text-dim">
-        {good > 1 ? <>Посчитано кадров: {good}{lost > 0 && <span className="text-amber-400/90"> · потеряно: {lost}</span>}</> : two ? 'Поставь рамки 1 и 2 на детали объекта и нажми «Весь слой»' : 'Поставь рамку на деталь и нажми «Весь слой»'}
+        {good > 1 ? <>Посчитано кадров: {good}{lost > 0 && <span className="text-amber-400/90"> · потеряно {lost}</span>}</> : 'Рамку — на объект и «Весь слой»'}
       </p>
-      {nul.tracker.samples.length > 1 && <button type="button" data-track-reset="" disabled={locked} title="Убрать посчитанное: рамка остаётся здесь, ставь её на другую деталь и считай заново" onClick={() => resetTrack(nul.id)}
-        className="flex h-[22px] shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] text-muted ring-1 ring-line hover:text-fg disabled:opacity-40"><RotateCcw size={11} /> Сбросить</button>}
-    </div>}
-    <div data-track-smooth="">
-      <Slider label="Сгладить трек" value={nul.tracker.smooth} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`} disabled={locked} onChange={(smooth) => setTrackOptions(nul.id, { smooth })} />
+      {track.samples.length > 1 && <button type="button" data-track-reset="" disabled={locked || busy} title="Сбросить посчитанное: рамка останется здесь" onClick={() => resetTrack(video.id, track.id)}
+        className="flex h-[22px] w-[22px] items-center justify-center rounded-md text-dim hover:bg-raised hover:text-fg disabled:opacity-40"><RotateCcw size={12} /></button>}
+      <button type="button" data-track-remove="" disabled={locked || busy} title={`Удалить «${track.name}»: слои за ней останутся на месте`} onClick={() => removeTrack(video.id, track.id)}
+        className="flex h-[22px] w-[22px] items-center justify-center rounded-md text-dim hover:bg-raised hover:text-accent disabled:opacity-40"><Trash2 size={12} /></button>
     </div>
-  </>
+  </div>
 }
 
-/** «Прикрепить слой» к треку: списком или пипеткой по холсту. */
-function Attach({ nul, locked }: { nul: NullClip & { tracker: NullTrack }; locked: boolean }) {
+/** Кто едет за точкой и «Привязать слой» — списком или пипеткой по холсту. */
+function Followers({ video, track, locked }: { video: VideoClip; track: VideoTrack; locked: boolean }) {
   const clips = useEditor((s) => s.clips)
   const pick = useTracking((s) => s.pick)
-  const candidates = attachCandidates(clips, nul.id)
-  const attached = attachedTo(clips, nul.id)
-  return <>
-    <FieldRow label="Прикрепить">
-      <span className="flex items-center gap-1">
-        <Select data-track-attach="" aria-label="Прикрепить слой" disabled={locked || !candidates.length} className="w-[150px]" value="" onChange={(e) => e.target.value && attachToTrack(nul.id, [e.target.value])}>
-          <option value="">{candidates.length ? 'Слой…' : 'Нет слоёв'}</option>
-          {candidates.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </Select>
-        <button type="button" data-track-pick="" aria-pressed={pick === nul.id} disabled={locked} title="Выбрать на холсте: кликни по слою (Esc — отмена)"
-          className={cx('flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-md ring-1', pick === nul.id ? 'bg-accent/20 text-accent ring-accent/70' : 'bg-bg text-muted ring-line hover:text-fg')}
-          onClick={() => useTracking.setState({ pick: pick === nul.id ? null : nul.id })}><Pipette size={13} /></button>
-      </span>
-    </FieldRow>
-    {attached.length > 0 && <p data-track-attached="" className="text-[11px] text-muted">Едут за треком: {attached.map((c) => c.name).join(', ')}</p>}
-  </>
+  const followers = followersOf(clips, video.id, track.id)
+  const candidates = followCandidates(clips, video.id).filter((c) => !followers.includes(c))
+  const picking = pick?.videoId === video.id && pick.trackId === track.id
+  return <div className="space-y-1.5" data-track-followers="">
+    {followers.length > 0 && <div className="flex flex-wrap items-center gap-1" data-track-attached="">
+      <span className="mr-0.5 text-[11px] text-dim">Едут за точкой</span>
+      {followers.map((c) => <span key={c.id} data-track-follower={c.id} className="flex h-[22px] items-center gap-1 rounded-md bg-bg pr-0.5 pl-1.5 text-[11px] ring-1 ring-line">
+        <span className="h-[7px] w-[7px] rounded-[2px]" style={{ background: c.color }} />
+        <span className="max-w-[110px] truncate">{c.name}</span>
+        <button type="button" data-track-unfollow={c.id} disabled={locked} title="Отвязать: слой останется, где сейчас" onClick={() => setFollow([c.id], null)}
+          className="flex h-[18px] w-[18px] items-center justify-center rounded text-dim hover:text-fg"><X size={11} /></button>
+      </span>)}
+    </div>}
+    <div className="flex items-center gap-1">
+      <Select data-track-attach="" aria-label="Привязать слой к точке" disabled={locked || !candidates.length} className="min-w-0 flex-1" value=""
+        onChange={(e) => e.target.value && setFollow([e.target.value], { videoId: video.id, trackId: track.id })}>
+        <option value="">{candidates.length ? (followers.length ? 'Привязать ещё слой…' : 'Привязать слой…') : 'Нет слоёв для привязки'}</option>
+        {candidates.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </Select>
+      <button type="button" data-track-pick="" aria-pressed={picking} disabled={locked} title="Выбрать слой на холсте (Esc — отмена)"
+        className={cx('flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md ring-1', picking ? 'bg-accent/20 text-accent ring-accent/70' : 'bg-bg text-muted ring-line hover:text-fg')}
+        onClick={() => useTracking.setState({ pick: picking ? null : { videoId: video.id, trackId: track.id } })}><Pipette size={13} /></button>
+    </div>
+  </div>
 }
 
-/** «Камера за объектом»; когда камера есть — её настройки. */
-function CameraCard({ video }: { video: VideoClip }) {
-  const clips = useEditor((s) => s.clips)
-  const selection = useEditor((s) => s.selection)
-  const active = useTracking((s) => s.active)
+/** «Держать в кадре»: видео едет и приближается так, что точка стоит в кольце на холсте. */
+function ReframeCard({ video }: { video: VideoClip }) {
   const locked = useEditor((s) => effectiveLocked(s.clips, video))
-  const cam = activeCamera(clips, selection) ?? activeCamera(clips, [video.id])
-  const tracks = tracksOf(clips, video.id)
-  const busy = !!useTracking((s) => s.run)
-  if (!cam) return tracks.length ? <div className="border-t border-line pt-3">
-    <Button data-follow-camera="" disabled={locked || busy} className="w-full" title="Видео двигается так, что трек держится в точке кадра"
-      onClick={() => addCamera(video.id, defaultTrack(video.id, active[video.id]))}><Video size={14} /> Камера за объектом</Button>
-  </div> : null
-  const c = cam.camera
-  const set = (patch: Partial<typeof c>) => setCameraOptions(cam.id, patch)
-  return <div className="space-y-2.5 border-t border-line pt-3" data-camera-card={cam.id}>
-    <div className="flex items-center gap-1.5">
-      <Video size={13} className="text-muted" />
-      <span className="min-w-0 flex-1 truncate text-[12px] font-medium">{cam.name}</span>
-      <button type="button" data-camera-remove="" disabled={locked} title="Убрать камеру: видео вернётся на прежнее место" onClick={() => { checkpoint(); removeClip(cam.id); checkpoint() }}
-        className="flex h-[24px] w-[24px] items-center justify-center rounded-md text-muted ring-1 ring-line hover:text-accent disabled:opacity-40"><Trash2 size={12} /></button>
+  const rf = video.reframe
+  const step = (patch: Partial<Reframe> | null) => { checkpoint(); setReframe(video.id, patch); checkpoint() }
+  const pct = (v: number) => `${Math.round(v * 100)}%`
+  return <div className="space-y-2.5 border-t border-line pt-3" data-reframe-card="">
+    <div data-reframe-toggle="">
+      <Toggle row checked={!!rf} disabled={locked} onChange={(on) => step(on ? {} : null)} label="Держать в кадре" hint={rf ? 'Где держать — кольцо на холсте' : 'Видео едет и приближается за точкой'} />
     </div>
-    <FieldRow label="Трек">
-      <Select data-camera-track="" aria-label="Трек камеры" disabled={locked} className="w-[160px]" value={c.trackId ?? ''} onChange={(e) => set({ trackId: e.target.value || null })}>
-        {tracks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-        <option value="">Середина видео</option>
-      </Select>
-    </FieldRow>
-    <FieldRow label="Где держать">
-      <span className="flex items-center gap-1.5">
-        <span data-camera-hold="" className="tabular-nums text-[11.5px] text-muted">{Math.round(c.hold[0] * 100)}% · {Math.round(c.hold[1] * 100)}%</span>
-        <button type="button" disabled={locked} title="В середину кадра" onClick={() => { checkpoint(); set({ hold: [0.5, 0.5] }); checkpoint() }}
-          className="rounded-md px-1.5 text-[11px] text-muted ring-1 ring-line hover:text-fg disabled:opacity-40">Центр</button>
-      </span>
-    </FieldRow>
-    <div data-camera-smooth="">
-      <Slider label="Плавность" value={c.smooth} min={0} max={1} step={0.01} defaultValue={0.5} format={(v) => `${Math.round(v * 100)}%`} disabled={locked} onChange={(smooth) => set({ smooth })} />
-    </div>
-    <div data-camera-zoom="">
-      <Slider label="Приблизить" value={c.zoom} min={1} max={3} step={0.01} defaultValue={1} format={(v) => `${Math.round(v * 100)}%`} disabled={locked} onChange={(zoom) => set({ zoom })} />
-    </div>
-    <div data-camera-cover="">
-      <Toggle row checked={c.cover} disabled={locked} onChange={(cover) => { checkpoint(); set({ cover }); checkpoint() }} label="Без пустых краёв" hint="Кадр не выезжает за край видео: камера упирается в край" />
-    </div>
-    <div data-camera-horizontal="">
-      <Toggle row checked={c.horizontal} disabled={locked} onChange={(horizontal) => { checkpoint(); set({ horizontal }); checkpoint() }} label="Только по горизонтали" />
-    </div>
+    {rf && <>
+      {video.tracks.length > 1 && <FieldRow label="Точка">
+        <Select data-reframe-track="" aria-label="Точка" disabled={locked} className="w-[140px]" value={rf.trackId ?? ''} onChange={(e) => step({ trackId: e.target.value || null })}>
+          {video.tracks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </Select>
+      </FieldRow>}
+      <div data-reframe-zoom=""><Slider label="Приблизить" value={rf.zoom} min={1} max={3} step={0.01} defaultValue={1} format={pct} disabled={locked} onChange={(zoom) => setReframe(video.id, { zoom })} /></div>
+      <div data-reframe-smooth=""><Slider label="Плавность" value={rf.smooth} min={0} max={1} step={0.01} defaultValue={0.5} format={pct} disabled={locked} onChange={(smooth) => setReframe(video.id, { smooth })} /></div>
+      <Disclosure title="Подробно" defaultOpen={false}>
+        <div className="space-y-2">
+          <div data-reframe-horizontal=""><Toggle row checked={rf.horizontal} disabled={locked} onChange={(horizontal) => step({ horizontal })} label="Только по горизонтали" /></div>
+          <div data-reframe-cover=""><Toggle row checked={rf.cover} disabled={locked} onChange={(cover) => step({ cover })} label="Без пустых краёв" /></div>
+          <FieldRow label="Где держать">
+            <span className="flex items-center gap-1.5">
+              <span data-reframe-hold="" className="tabular-nums text-[11.5px] text-muted">{pct(rf.hold[0])} · {pct(rf.hold[1])}</span>
+              <button type="button" disabled={locked} onClick={() => step({ hold: [0.5, 0.5] })} className="rounded-md px-1.5 text-[11px] text-muted ring-1 ring-line hover:text-fg disabled:opacity-40">Центр</button>
+            </span>
+          </FieldRow>
+        </div>
+      </Disclosure>
+    </>}
   </div>
 }

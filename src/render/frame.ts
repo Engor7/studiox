@@ -5,7 +5,7 @@ import { isDynamic } from '../lib/behaviors'
 import { numAt } from '../lib/anim'
 import { isActive } from '../lib/project'
 import { isAudioFx } from '../lib/audioFx'
-import { evalTransform, localMat4, mulMat4, parentMat4, slotMat4, IDENT4, type LayerTransform, type Mat4 } from '../lib/transform'
+import { evalTransform, localMat4, mulMat4, parentMat4, slotMat4, tracked, IDENT4, type LayerTransform, type Mat4 } from '../lib/transform'
 import type { Ribbon } from '../lib/carousel/ribbon'
 import { carouselSlot } from '../lib/carousel/place'
 import { trackIndex, type TrackRow } from '../lib/tracks'
@@ -66,7 +66,8 @@ export function evalFrame(clips: Clip[], project: Project, t: number): FrameEval
       }
       const slot = parent ? carouselSlot(clips, parent, c, t, fps, project) : null
       const s = parent && !c.link ? slot?.m ?? slotMat4(clips, parent, c, t, fps, project) : null
-      const parentMatrix = c.link ? parentMat4(clips, c, t, fps, project) : s ? mulMat4(pm, s) : pm
+      // Привязка или трекинг: родительская матрица — та же, что у всех инструментов
+      const parentMatrix = c.link || tracked(c) ? parentMat4(clips, c, t, fps, project) : s ? mulMat4(pm, s) : pm
       const tf = evalTransform(c, t, fps, project, parentMatrix, clips)
       if (slot) tf.opacity *= slot.opacity
       const m4 = mulMat4(parentMatrix, localMat4(tf))
