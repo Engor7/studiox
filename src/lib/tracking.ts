@@ -266,7 +266,7 @@ export function allTracks(clips: Clip[]) {
  * Сменить «Следовать за» у слоёв без прыжка: родительская матрица на кадре под плейхедом до и после, разница — в свои
  * значения слоя. Новая привязка начинается с этого кадра (`at`). Один шаг отмены.
  */
-export function setFollow(ids: string[], target: { videoId: string; trackId: string; scale?: boolean } | null) {
+export function setFollow(ids: string[], target: { videoId: string; trackId: string; scale?: boolean; rotate?: boolean } | null) {
   const t = frameStart(st().time, fps()) + 1e-6
   checkpoint()
   batchHistory(() => {
@@ -278,7 +278,7 @@ export function setFollow(ids: string[], target: { videoId: string; trackId: str
       if (target) {
         const v = s.clips.find((x): x is VideoClip => x.id === target.videoId && x.kind === 'video')
         if (!v || v.id === id) continue
-        follow = { videoId: v.id, trackId: target.trackId, at: v.srcIn + (t - v.start), scale: target.scale ?? c.follow?.scale ?? false }
+        follow = { videoId: v.id, trackId: target.trackId, at: v.srcIn + (t - v.start), scale: target.scale ?? c.follow?.scale ?? false, rotate: target.rotate ?? c.follow?.rotate ?? false }
       }
       const before = parentMat4(s.clips, c, t, fps(), s.project)
       const next = { ...c, follow } as Clip
@@ -292,11 +292,11 @@ export function setFollow(ids: string[], target: { videoId: string; trackId: str
   checkpoint()
 }
 
-/** «Повторять масштаб и поворот» у слоя, что едет за точкой. */
-export function setFollowScale(ids: string[], scale: boolean) {
+/** «Повторять масштаб» и «Повторять поворот» у слоя, что едет за точкой: по отдельности, без прыжка. */
+export function setFollowRepeat(ids: string[], patch: { scale?: boolean; rotate?: boolean }) {
   for (const id of ids) {
     const f = st().clips.find((c) => c.id === id)?.follow
-    if (f) setFollow([id], { videoId: f.videoId, trackId: f.trackId, scale })
+    if (f) setFollow([id], { videoId: f.videoId, trackId: f.trackId, scale: patch.scale ?? f.scale, rotate: patch.rotate ?? f.rotate })
   }
 }
 

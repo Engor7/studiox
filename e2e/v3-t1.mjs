@@ -157,18 +157,45 @@ await smoke(async (h) => {
   await h.ev(() => window.__playback.seek(0))
   await h.wait(150)
   await followFromLayer(sq, 'Точка 1')
-  ok(await page.locator('[data-follow-scale]').count() === 1, 'у привязанного слоя — «Повторять масштаб и поворот»')
-  await page.locator('[data-follow-scale] [role=switch]').click()
-  await h.wait(200)
-  ok((await h.clip(sq)).follow?.scale === true, '«Повторять масштаб и поворот» включено мышью')
-  const fs1 = [], fr1 = [], fp1 = []
-  for (const k of [0, 30, 60, 90, 119]) {
-    const w = await worldAt(sq, k), w0 = await worldAt(sq, 0)
-    fs1.push(Math.abs(w.s / w0.s / (law.frames[k].s / law.frames[0].s) - 1) * 100)
-    fr1.push(Math.abs(w.r - w0.r - (law.frames[k].r - law.frames[0].r)))
-    fp1.push(Math.hypot(w.x - truth(k)[0], w.y - truth(k)[1]))
+  ok(await page.locator('[data-follow-toggle]').count() === 2, 'у привязанного слоя — «Повторять: Масштаб · Поворот»')
+  /** Масштаб, поворот и место квадрата против закона на кадрах 0..119 */
+  const measure = async () => {
+    const out = { s: [], r: [], p: [], keep: [] }
+    const w0 = await worldAt(sq, 0)
+    for (const k of [0, 30, 60, 90, 119]) {
+      const w = await worldAt(sq, k)
+      out.s.push(Math.abs(w.s / w0.s / (law.frames[k].s / law.frames[0].s) - 1) * 100)
+      out.r.push(Math.abs(w.r - w0.r - (law.frames[k].r - law.frames[0].r)))
+      out.p.push(Math.hypot(w.x - truth(k)[0], w.y - truth(k)[1]))
+      out.keep.push(Math.abs(w.r - w0.r))
+    }
+    return out
   }
-  ok(Math.max(...fs1) <= 1 && Math.max(...fr1) <= 0.5 && Math.max(...fp1) <= 0.005 * W, `квадрат растёт и поворачивается с камнем: масштаб ±${Math.max(...fs1).toFixed(2)}%, поворот ±${Math.max(...fr1).toFixed(2)}°, место ±${Math.max(...fp1).toFixed(2)} px`)
+  const mx = (a) => Math.max(...a)
+  await page.locator('[data-follow-toggle="scale"]').click()
+  await h.wait(200)
+  let f1 = (await h.clip(sq)).follow
+  let m1 = await measure()
+  ok(f1.scale && !f1.rotate && mx(m1.s) <= 1 && mx(m1.keep) < 1e-6 && mx(m1.p) <= 0.005 * W,
+    `только «Масштаб»: квадрат растёт с камнем (±${mx(m1.s).toFixed(2)}%), но не поворачивается (${mx(m1.keep).toExponential(1)}°), место ±${mx(m1.p).toFixed(2)} px`)
+  await page.locator('[data-follow-toggle="rotate"]').click()
+  await h.wait(200)
+  f1 = (await h.clip(sq)).follow
+  m1 = await measure()
+  ok(f1.scale && f1.rotate && mx(m1.s) <= 1 && mx(m1.r) <= 0.5 && mx(m1.p) <= 0.005 * W,
+    `«Масштаб» и «Поворот»: масштаб ±${mx(m1.s).toFixed(2)}%, поворот ±${mx(m1.r).toFixed(2)}°, место ±${mx(m1.p).toFixed(2)} px`)
+  await page.locator('[data-follow-toggle="scale"]').click()
+  await h.wait(200)
+  f1 = (await h.clip(sq)).follow
+  m1 = await measure()
+  const ws = [await worldAt(sq, 0), await worldAt(sq, 119)]
+  ok(!f1.scale && f1.rotate && mx(m1.r) <= 0.5 && Math.abs(ws[1].s / ws[0].s - 1) < 1e-6,
+    `только «Поворот»: поворачивается с камнем (±${mx(m1.r).toFixed(2)}°), размер не меняется`)
+  await page.locator('[data-follow-toggle="scale"]').click()
+  await h.wait(200)
+  await h.select(sq); await h.wait(150)
+  await page.locator('[data-follow-field]').scrollIntoViewIfNeeded()
+  await h.shot('v3-t1-follow-field')
   await h.select(vid)
   await h.ev(() => window.__playback.seek(3))
   await h.wait(250)

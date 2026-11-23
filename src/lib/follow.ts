@@ -1,8 +1,8 @@
 /// «Следовать за точкой» и «Держать в кадре» (T1/T2, переделка 2026-11-23) — поправки в цепочке трансформа, без слоёв
 /// и ключей. Точка слежения живёт в видео (`VideoClip.tracks`), её место в момент t — `trackAt`.
 ///
-/// Следовать: мир слоя = F(t)·(его родители)·(он сам), F(t) = T(P(t))·L(t)·L(at)⁻¹·T(−P(at)): P — точка в мире,
-/// L — её масштаб и поворот в мире (без «Повторять масштаб и поворот» — единица). В момент привязки F = 1: слой не прыгает.
+/// Следовать: мир слоя = F(t)·(его родители)·(он сам), F(t) = T(P(t))·M·T(−P(at)): P — точка в мире, M — её масштаб
+/// и поворот от момента привязки (L(t)·L(at)⁻¹), из них берётся то, что слой повторяет. В момент привязки F = 1.
 /// Держать в кадре: мир видео = (родители)·R(t)·(видео), R(t) = сдвиг c(t) и увеличение z(t) — путь камеры T2
 /// (`cameraPath`): точка стоит в «Где держать», плавно, без запаздывания, кадр не выезжает за край видео.
 import { cameraPath } from './cameraPath'
@@ -52,12 +52,15 @@ export function followMat4(clips: Clip[], c: Clip, t: number, fps: number, size:
     const ref = trackWorld(clips, video, track, video.start + (f.at - video.srcIn) + 1e-6, fps, size)
     if (!now || !ref) return null
     let [a, b, cc, d] = [1, 0, 0, 1]
-    if (f.scale) {
-      // L(t)·L(at)⁻¹
+    if (f.scale || f.rotate) {
+      // L(t)·L(at)⁻¹ — подобие: масштаб k и поворот θ; берём только то, что слой повторяет
       const [p, q, r, s] = ref.L, det = p * s - q * r || 1e-12
       const ip = s / det, iq = -q / det, ir = -r / det, is = p / det
       const [A, B, C, D] = now.L
-      a = A * ip + C * iq; b = B * ip + D * iq; cc = A * ir + C * is; d = B * ir + D * is
+      const m0 = A * ip + C * iq, m1 = B * ip + D * iq, m2 = A * ir + C * is, m3 = B * ir + D * is
+      const k = f.scale ? Math.sqrt(Math.max(1e-12, Math.abs(m0 * m3 - m1 * m2))) : 1
+      const th = f.rotate ? Math.atan2(m1 - m2, m0 + m3) : 0
+      a = k * Math.cos(th); b = k * Math.sin(th); cc = -b; d = a
     }
     return affine(a, b, cc, d, now.x - (a * ref.x + cc * ref.y), now.y - (b * ref.x + d * ref.y))
   } finally {

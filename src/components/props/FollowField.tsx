@@ -1,13 +1,13 @@
 /// «Следовать за» в «Трансформе» любого слоя: выбрать точку слежения из видео проекта — слой едет за ней с этого
-/// кадра без прыжка. «Повторять масштаб и поворот» — слой ещё растёт и поворачивается вместе с объектом.
+/// кадра без прыжка. «Повторять»: масштаб и поворот — по отдельности, место повторяется всегда.
 /// Строки нет, пока в проекте нет ни одной точки.
 import { Crosshair } from 'lucide-react'
 import { useEditor } from '../../store/editor'
-import { allTracks, followCandidates, setFollow, setFollowScale, trackColor } from '../../lib/tracking'
+import { allTracks, followCandidates, setFollow, setFollowRepeat, trackColor } from '../../lib/tracking'
 import { selectedClips } from '../../lib/selection'
 import { effectiveLocked } from '../../lib/tree'
 import type { Clip } from '../../lib/types'
-import { FieldRow, Select, Toggle } from '../ui/controls'
+import { FieldRow, Select, cx } from '../ui/controls'
 
 export function FollowField({ clip }: { clip: Clip }) {
   const clips = useEditor((s) => s.clips)
@@ -31,8 +31,12 @@ export function FollowField({ clip }: { clip: Clip }) {
         </Select>
       </span>
     </FieldRow>
-    {f && <div data-follow-scale="">
-      <Toggle row checked={f.scale} disabled={locked} onChange={(on) => setFollowScale(ids(), on)} label="Повторять масштаб и поворот" />
-    </div>}
+    {f && <FieldRow label="Повторять">
+      <span className="flex gap-1" data-follow-repeat="">
+        {([['scale', 'Масштаб', 'Слой растёт и уменьшается вместе с объектом'], ['rotate', 'Поворот', 'Слой поворачивается вместе с объектом']] as const).map(([key, label, title]) =>
+          <button key={key} type="button" data-follow-toggle={key} aria-pressed={f[key]} disabled={locked} title={title} onClick={() => setFollowRepeat(ids(), { [key]: !f[key] })}
+            className={cx('h-[24px] rounded-md px-2.5 text-[11.5px] ring-1 transition-colors disabled:opacity-40', f[key] ? 'bg-accent/15 text-fg ring-accent/60' : 'text-muted ring-line hover:text-fg')}>{label}</button>)}
+      </span>
+    </FieldRow>}
   </div>
 }
