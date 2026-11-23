@@ -13,6 +13,7 @@ import { Button, Segmented } from '../ui/controls'
 import { CutPreview } from './CutPreview'
 import { CutScrubber } from './CutScrubber'
 import { CutPanel } from './CutPanel'
+import { ownsKey } from '../../lib/focus'
 
 const VIEWS: { value: ViewMode; label: string; title: string }[] = [
   { value: 'overlay', label: 'Подсветка', title: 'Выбранные объекты подсвечены своим цветом (1)' },
@@ -21,8 +22,7 @@ const VIEWS: { value: ViewMode; label: string; title: string }[] = [
   { value: 'original', label: 'Оригинал', title: 'Исходник (4)' },
 ]
 
-const isTyping = (el: EventTarget | null) =>
-  el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
+const isTyping = (el: EventTarget | null, code = '') => ownsKey(el, code)
 
 /** Окно «Вырезать объект»: выделить объекты в видео или фото, проверить и применить. */
 export function CutModal() {
@@ -42,7 +42,7 @@ export function CutModal() {
   useEffect(() => {
     if (!clipId) return
     const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e.target)) return
+      if (isTyping(e.target, e.code)) return
       const s = useEditor.getState()
       const sid = s.cut.subjectId
       if (!window.dispatchEvent(new CustomEvent('cut-pen-key', { detail: e, cancelable: true }))) { e.preventDefault(); e.stopPropagation(); return }

@@ -84,6 +84,11 @@ input[type='range'].range:disabled {
   cursor: default;
 }
 
+/* Обводка фокуса — только с клавиатуры (Tab): после клика мышью её нет, у полей текста — своя рамка */
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
 input[data-sound-volume] {
   border: 0;
   outline: none;

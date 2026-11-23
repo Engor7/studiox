@@ -7,8 +7,9 @@ import { playback } from '../../lib/playback'
 import { refreshModels } from '../../lib/modelStore'
 import { Button, ProgressBar, Segmented, Slider, Toggle } from '../ui/controls'
 import { ModelInstall } from '../ui/ModelInstall'
+import { isTextField } from '../../lib/focus'
 
-const isTyping = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
+const isTyping = isTextField
 
 /** 1 пауза, 3 паузы, 14 пауз */
 const pauses = (n: number) => {

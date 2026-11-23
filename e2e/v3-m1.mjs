@@ -91,6 +91,9 @@ await smoke(async (h) => {
   const missed = gaps.filter((g) => !s.cuts.some((k) => k.a >= g.a - 0.01 && k.b <= g.b + 0.01))
   ok(gaps.length > 5 && !missed.length, `все паузы длиннее 0,25 с размечены: ${gaps.length - missed.length} из ${gaps.length}${missed.length ? ` — нет ${missed.map((g) => g.a.toFixed(2)).join(', ')}` : ''}`)
   const extra = s.cuts.filter((k) => k.a > 0.01 && k.b < truth.at(-1).t1 && !gaps.some((g) => k.a >= g.a - 0.01 && k.b <= g.b + 0.01))
+  const clipEndT = (await h.clip(vid)).duration
+  const tailCut = s.cuts.find((k) => k.a > truth.at(-1).t1)
+  ok(tailCut && Math.abs(tailCut.b - clipEndT) < 1e-6 && tailCut.a - truth.at(-1).t1 >= 0.075 - 1e-6 && tailCut.a - truth.at(-1).t1 <= 0.075 + F, `тишина в конце размечена до конца слоя: ${tailCut ? `${tailCut.a.toFixed(3)}–${tailCut.b.toFixed(3)}, после слова ${(tailCut.a - truth.at(-1).t1).toFixed(3)} с` : 'нет'}`)
   ok(!extra.length, `лишних вырезов нет${extra.length ? `: ${extra.map((k) => k.a.toFixed(2)).join(', ')}` : ''}`)
   const onFrames = s.cuts.every((k) => Math.abs(k.a * FPS - Math.round(k.a * FPS)) < 1e-6 && Math.abs(k.b * FPS - Math.round(k.b * FPS)) < 1e-6)
   ok(onFrames, 'края вырезов — по кадрам')

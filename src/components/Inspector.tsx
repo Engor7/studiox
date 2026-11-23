@@ -8,6 +8,7 @@ import {
   AlignRight,
   Blend,
   Captions,
+  Combine,
   ChevronDown,
   Crosshair,
   Image as ImageIcon,
@@ -46,6 +47,7 @@ import { SUB_MODES } from '../lib/subtitles'
 import { baseSize, canCut, clipEnd, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
 import { openFolder, openSubtitles } from '../lib/subtitleEditor'
 import { openPauses } from '../lib/pauseEditor'
+import { compoundParts } from '../lib/compound'
 import { clipDefs, colorToHex, hasImage, hexToColor, isObject, type SectionName } from '../lib/props'
 import { EffectsPanel } from './props/EffectsPanel'
 import { LineFields } from './props/LineFields'
@@ -124,6 +126,7 @@ function GroupCard({ clip }: { clip: GroupClip }) {
   const count = useEditor((s) => descendants(s.clips, clip.id).length)
   const fps = useEditor((s) => s.project.fps) || 30
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
+  if (clip.compound) return <CompoundCard clip={clip} count={count} />
   if (clip.subtitles) return (
     <div className="space-y-2 border-b border-line p-4">
       <div className="flex items-center gap-2 text-[12.5px]">
@@ -162,6 +165,38 @@ function GroupCard({ clip }: { clip: GroupClip }) {
         : count > 0 && <Button data-carousel-make="" disabled={locked} className="w-full !py-1.5 !text-[11.5px]" title="Карточки встанут на путь: ряд, дуга, кольцо, спираль…" onClick={() => makeCarousel(clip.id)}>
           <GalleryHorizontalEnd size={13} /> Сделать каруселью
         </Button>}
+    </div>
+  )
+}
+
+/** Составной клип: сколько частей, «Разъединить», субтитры по звуку частей. */
+function CompoundCard({ clip, count }: { clip: GroupClip; count: number }) {
+  const fps = useEditor((s) => s.project.fps) || 30
+  const sound = useEditor((s) => compoundParts(s.clips, clip).filter((c) => hasSound(c, s.assets)).length)
+  return (
+    <div data-compound-card="" className="space-y-2 border-b border-line p-4">
+      <div className="flex items-center gap-2 text-[12.5px]">
+        <Combine size={14} className="text-muted" />
+        <span className="font-semibold">Составной клип · {count} {plural(count, 'часть', 'части', 'частей')}</span>
+        <span className="ml-auto font-mono text-[10.5px] text-dim">{toFrames(clip.duration, fps)} к</span>
+      </div>
+      <div className={cx('grid gap-2', sound ? 'grid-cols-2' : 'grid-cols-1')}>
+        <Button
+          className="!py-1.5 !text-[11.5px]"
+          title="Части снова станут отдельными клипами на своих местах (⇧⌘G)"
+          onClick={() => {
+            useEditor.getState().setSelection([clip.id])
+            ungroupSelection()
+          }}
+        >
+          <FolderMinus size={13} /> <span data-compound-split="">Разъединить</span>
+        </Button>
+        {sound > 0 && (
+          <Button className="!py-1.5 !text-[11.5px]" onClick={() => openSubtitles(compoundParts(useEditor.getState().clips, clip).map((c) => c.id))}>
+            <Captions size={13} /> Субтитры
+          </Button>
+        )}
+      </div>
     </div>
   )
 }
@@ -455,7 +490,7 @@ function ParentField({ clip }: { clip: Clip }) {
   const parent = useEditor((s) => s.clips.find((c) => c.id === clip.link))
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   return <div data-parent-field=""><FieldRow label="Родитель">
-    <button type="button" data-parent-picker="" className="relative flex h-[24px] min-w-0 max-w-[190px] items-center gap-1.5 rounded-md bg-bg pr-6 pl-1.5 text-[11.5px] text-fg ring-1 ring-line outline-none hover:ring-line-strong focus:ring-accent/60" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4 }) }}>
+    <button type="button" data-parent-picker="" className="relative flex h-[24px] min-w-0 max-w-[190px] items-center gap-1.5 rounded-md bg-bg pr-6 pl-1.5 text-[11.5px] text-fg ring-1 ring-line outline-none hover:ring-line-strong focus-visible:ring-accent/60" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4 }) }}>
       <Link2 size={12} style={{ color: parent?.color }} /><span className="truncate">{parent?.name ?? 'Нет'}</span><ChevronDown size={12} className="pointer-events-none absolute top-1/2 right-[6px] -translate-y-1/2 text-dim" />
     </button>
     </FieldRow>{menu && <ContextMenu x={menu.x} y={menu.y} items={parentMenu(selectedClips(clip.id).map(c => c.id))} onClose={() => setMenu(null)} />}

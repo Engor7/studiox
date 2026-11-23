@@ -1,6 +1,6 @@
 /// Левая колонка таймлайна: строка объекта, раздел свойств, строка свойства.
 import { useLayoutEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
-import { AudioLines, Box, ChevronRight, Contrast, Crosshair, Eye, EyeOff, Film, Focus, FolderOpen, GalleryHorizontalEnd, Image as ImageIcon, Lightbulb, Link2, Lock, LockOpen, Scissors, Sparkles, Spline, Square, Type, Volume2, VolumeX } from 'lucide-react'
+import { AudioLines, Box, ChevronRight, Combine, Contrast, Crosshair, Eye, EyeOff, Film, Focus, FolderOpen, GalleryHorizontalEnd, Image as ImageIcon, Lightbulb, Link2, Lock, LockOpen, Scissors, Sparkles, Spline, Square, Type, Volume2, VolumeX } from 'lucide-react'
 import { canTransform } from '../../lib/transform'
 import { useEditor } from '../../store/editor'
 import { graphData, graphPropColor } from '../../lib/graph'
@@ -115,7 +115,7 @@ export function TrackLabel({
   const hasAudio = sounding.length > 0 || inner.some((c) => hasSource(c) && hasSound(c, assets))
   const switching = [...sounding, ...groups] as (SourceClip | GroupClip)[]
   const allMuted = hasAudio && switching.every((c) => effectiveMuted(clips, c))
-  const Icon = show.kind === 'group' && show.carousel ? GalleryHorizontalEnd : KIND_ICON[isPathShape(show) ? 'shape' : show.kind]
+  const Icon = show.kind === 'group' && show.carousel ? GalleryHorizontalEnd : show.kind === 'group' && show.compound ? Combine : KIND_ICON[isPathShape(show) ? 'shape' : show.kind]
   // Источник маски по слою и слой «Маска» в кадре не видны: имя приглушено, в подсказке — кого они ограничивают
   const matteUsers = clips.filter((c) => c.matteFrom?.track === row.id)
   const matteSource = show.matteFrom ? clips.find((c) => c.track === show.matteFrom!.track) : undefined

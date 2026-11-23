@@ -1,6 +1,6 @@
 /// Клип на дорожке: подпись, кадры, волна звука, линия громкости, края для обрезки.
-import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
-import { AudioLines, Contrast, Focus, FolderOpen, GalleryHorizontalEnd, Lightbulb, Lock, Scissors, Spline, Square, Vibrate, VolumeX, Crosshair } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
+import { AudioLines, Combine, Contrast, Focus, FolderOpen, GalleryHorizontalEnd, Lightbulb, Lock, Scissors, Spline, Square, Vibrate, VolumeX, Crosshair } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { animFrames, canAnimate, type AnimEdge } from '../../lib/enterExit'
 import { setAnimation } from '../../lib/animationActions'
@@ -22,6 +22,7 @@ import { selectedClips } from '../../lib/selection'
 import { formatTC } from '../../lib/timecode'
 import { waveLevel, waveforms } from '../../lib/waveform'
 import { setCutEdge, toggleCut, usePauseEditor } from '../../lib/pauseEditor'
+import { compoundParts } from '../../lib/compound'
 import type { EditCut } from '../../lib/autoEdit'
 import type { Asset, Clip, SourceClip, VideoClip } from '../../lib/types'
 import { cx } from '../ui/controls'
@@ -124,8 +125,10 @@ export function ClipBlock({
   const showDur = width > 120
   const pad = Math.max(0, Math.min(viewLeft - left, width - 60))
   // Внутри: кадры сверху, волна звука снизу
-  const waveH = c.kind === 'audio' ? height : c.kind === 'video' && sound ? Math.min(WAVE_H, Math.round(height / 2)) : 0
-  const filmH = c.kind === 'video' || c.kind === 'image' ? height - waveH : 0
+  // Составной клип рисуется как то, из чего он: кадры и волна частей
+  const compound = c.kind === 'group' ? c.compound : null
+  const waveH = c.kind === 'audio' || compound === 'audio' ? height : (c.kind === 'video' && sound) || compound === 'video' ? Math.min(WAVE_H, Math.round(height / 2)) : 0
+  const filmH = c.kind === 'video' || c.kind === 'image' || compound === 'video' ? height - waveH : 0
   // Холст — только на видимую часть клипа: на крупном масштабе клип шире любого холста
   const x0 = Math.max(0, Math.floor(viewLeft - left - 160))
   const x1 = Math.min(width, Math.ceil(viewLeft + viewW - left + 160))
@@ -158,7 +161,7 @@ export function ClipBlock({
       onPointerDown={onDown}
       onContextMenu={onMenu}
     >
-      {media && x1 > x0 && <ClipCanvas c={c} asset={asset} x0={x0} x1={x1} pps={pps} filmH={filmH} waveH={waveH} />}
+      {media && x1 > x0 && (compound ? <CompoundMedia g={c} x0={x0} x1={x1} pps={pps} filmH={filmH} waveH={waveH} /> : <ClipCanvas c={c} asset={asset} x0={x0} x1={x1} pps={pps} filmH={filmH} waveH={waveH} />)}
       {c.kind === 'video' && c.motion && stabEffect(c) && filmH > 24 && x1 > x0 && <StabLine c={c} fps={fps} x0={x0} x1={x1} pps={pps} bottom={filmH - Math.min(3, c.tracks.length) * 3} />}
       {c.kind === 'video' && c.tracks.length > 0 && filmH > 16 && x1 > x0 && <TrackBars c={c} frameTimes={asset?.kind === 'video' ? asset.frameTimes : null} x0={x0} x1={x1} pps={pps} bottom={filmH} />}
       <div className="pointer-events-none absolute inset-y-0 left-0 z-[1] w-[3px]" style={{ background: color }} />
@@ -176,7 +179,7 @@ export function ClipBlock({
           {c.follow && <Crosshair size={10} className="shrink-0" aria-label="Едет за точкой" style={{ color: followTint }} />}
           {c.kind === 'video' && stabEffect(c) && <Vibrate size={10} className="shrink-0 text-accent" aria-label="Стабилизация" />}
           {c.kind === 'audio' && !shortSound && <AudioLines size={10} className="shrink-0" style={{ color }} />}
-          {c.kind === 'group' && (c.carousel ? <GalleryHorizontalEnd size={10} className="shrink-0" style={{ color }} /> : <FolderOpen size={10} className="shrink-0" style={{ color }} />)}
+          {c.kind === 'group' && (compound ? <Combine size={10} className="shrink-0" style={{ color }} /> : c.carousel ? <GalleryHorizontalEnd size={10} className="shrink-0" style={{ color }} /> : <FolderOpen size={10} className="shrink-0" style={{ color }} />)}
           {c.kind === 'light' && <Lightbulb size={10} className="shrink-0" style={{ color }} />}
           {c.kind === 'focus' && <Focus size={10} className="shrink-0" style={{ color }} />}
           {c.kind === 'shape' && <Square size={10} className="shrink-0" style={{ color }} />}
@@ -386,6 +389,30 @@ function AnimationHandle({ c, edge, frames, pps, fps, offset, onTip }: { c: Clip
     {...handlers} onDoubleClick={e => e.stopPropagation()}>
     <svg width="10" height="9" viewBox="0 0 10 9" className="drop-shadow"><path d="M1 0H9V4L5 8L1 4Z" fill="currentColor" /></svg>
   </div>
+}
+
+/** Блок составного клипа: кадры и волна каждой части на её месте, стыки — тонкой чертой. */
+function CompoundMedia({ g, x0, x1, pps, filmH, waveH }: { g: Clip; x0: number; x1: number; pps: number; filmH: number; waveH: number }) {
+  const clips = useEditor((s) => s.clips)
+  const assets = useEditor((s) => s.assets)
+  const parts = useMemo(() => (g.kind === 'group' ? compoundParts(clips, g) : []), [clips, g])
+  return (
+    <>
+      {parts.map((p, i) => {
+        const left = (p.start - g.start) * pps
+        const w = p.duration * pps
+        const a = Math.max(0, x0 - left)
+        const b = Math.min(w, x1 - left)
+        if (b <= a) return null
+        return (
+          <div key={p.id} className="pointer-events-none absolute top-0 overflow-hidden" style={{ left, width: w, height: filmH + waveH }}>
+            <ClipCanvas c={p} asset={assets[p.assetId]} x0={a} x1={b} pps={pps} filmH={filmH} waveH={waveH} />
+            {i > 0 && <div className="absolute inset-y-0 left-0 w-px bg-black/70" />}
+          </div>
+        )
+      })}
+    </>
+  )
 }
 
 /** Кадры и волна звука внутри клипа — на холсте, только видимая часть [x0, x1) (px от начала клипа). */

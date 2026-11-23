@@ -12,6 +12,7 @@ import { SubText } from './SubText'
 import { SubtitleSettings } from './SubtitleSettings'
 import { SubtitleFiles } from './SubtitleFiles'
 import { SubPreviewText } from './SubPreviewText'
+import { ownsKey } from '../../lib/focus'
 
 const LANGS: { value: SpeechLang; label: string; title: string }[] = [
   { value: 'auto', label: 'Авто', title: 'Язык определится сам: русский или английский' },
@@ -19,7 +20,7 @@ const LANGS: { value: SpeechLang; label: string; title: string }[] = [
   { value: 'en', label: 'English', title: 'Parakeet TDT v3' },
 ]
 
-const isTyping = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
+const isTyping = (el: EventTarget | null, code = '') => ownsKey(el, code)
 
 export const clock = (t: number) => {
   const m = Math.floor(t / 60)
@@ -61,7 +62,7 @@ export function SubtitlesModal() {
         else closeSubtitles()
         return
       }
-      if (isTyping(e.target)) return
+      if (isTyping(e.target, e.code)) return
       if (e.metaKey || e.ctrlKey) {
         // Отмена и прочие команды редактора внутри окна не работают: правки в окне — черновик
         if (e.code === 'KeyZ') e.preventDefault()

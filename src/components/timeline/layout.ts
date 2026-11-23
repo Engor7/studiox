@@ -38,6 +38,8 @@ export const DEPTH_STEP = 14
 export function clipHeight(c: Clip, assets: Record<string, Asset>) {
   if (c.kind === 'video') return FILM_H + (hasSound(c, assets) ? WAVE_H : 0)
   if (c.kind === 'audio') return AUDIO_H
+  // Составной клип выглядит как то, из чего он: кадры и волна частей
+  if (c.kind === 'group' && c.compound) return c.compound === 'video' ? FILM_H + WAVE_H : AUDIO_H
   return ROW_H - CLIP_PAD * 2
 }
 

@@ -12,6 +12,7 @@ import { hasImage, isObject } from '../../lib/props'
 import { EFFECTS } from '../../render/effects'
 import { EFFECT_CATEGORIES } from '../../render/effects/types'
 import { carouselFromSelection, carouselToFolder, makeCarousel } from '../../lib/carousel/actions'
+import { combineClips, isCompound } from '../../lib/compound'
 import { attachToNewNull, groupSelection, linkTargets, setLink, takeOutOfGroup, ungroupSelection } from '../../lib/groups'
 import { canTransform } from '../../lib/transform'
 import { copySelectedKeys, deleteSelectedKeys, findKeys, selectedShape, setKeyType, straightenPaths } from '../../lib/keys'
@@ -121,7 +122,9 @@ export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Re
     { label: 'Разрезать по плейхеду', hint: '⌘B', icon: <SquareSplitHorizontal size={13} />, disabled: c.kind === 'null' || !(ph > c.start + EPS && ph < end - EPS), onClick: () => cuts.splitAt(ph, c.id) },
     { label: 'Разрезать здесь', hint: formatTC(t, fps), icon: <Scissors size={13} />, disabled: c.kind === 'null' || !(t > c.start + EPS && t < end - EPS), onClick: () => cuts.splitAt(t, c.id) },
     ...(c.kind === 'video' ? [{ label: 'Стоп-кадр', disabled: !canFreezeFrame(c, ph, clips, assets), items: freezeMenu(c.id) }] : []),
-    { label: 'Склеить с соседним', hint: '⌘J', icon: <Link2 size={13} />, disabled: !partner, onClick: () => partner && cuts.joinPair(partner[0].id, partner[1].id) },
+    ...(many.length > 1
+      ? [{ label: 'Соединить в один клип', hint: '⌘J', icon: <Link2 size={13} />, onClick: () => combineClips(many) }]
+      : [{ label: 'Склеить с соседним', hint: '⌘J', icon: <Link2 size={13} />, disabled: !partner, onClick: () => partner && cuts.joinPair(partner[0].id, partner[1].id) }]),
     ...soundMenu(c, assets),
     ...(hasSound(c, assets) ? [{ label: 'Создать субтитры', icon: <Captions size={13} />, onClick: () => openSubtitles(many) }] : []),
     ...(c.kind === 'group' && c.subtitles ? [{ sep: true } as MenuItem, { label: 'Изменить текст субтитров', icon: <Captions size={13} />, onClick: () => openFolder(c.id) }, { label: 'Скачать субтитры', items: [{ label: 'SRT', onClick: () => downloadSubtitles(c.subtitles!, c.start, fps) }, { label: 'VTT', onClick: () => downloadSubtitles(c.subtitles!, c.start, fps, true) }] }] : []),
@@ -146,12 +149,12 @@ export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Re
       groupSelection()
     } },
     ...(c.kind === 'group' && c.carousel ? [{ label: 'Сделать папкой', icon: <FolderOpen size={13} />, disabled: effectiveLocked(clips, c), onClick: () => carouselToFolder(c.id) }]
-      : c.kind === 'group' && !c.subtitles && many.length === 1 ? [{ label: 'Сделать каруселью', icon: <GalleryHorizontalEnd size={13} />, disabled: effectiveLocked(clips, c), onClick: () => makeCarousel(c.id) }]
+      : c.kind === 'group' && !c.subtitles && !c.compound && many.length === 1 ? [{ label: 'Сделать каруселью', icon: <GalleryHorizontalEnd size={13} />, disabled: effectiveLocked(clips, c), onClick: () => makeCarousel(c.id) }]
         : [{ label: 'В карусель', icon: <GalleryHorizontalEnd size={13} />, onClick: () => {
           useEditor.getState().setSelection(many)
           carouselFromSelection()
         } }]),
-    { label: 'Разгруппировать', hint: '⇧⌘G', icon: <FolderMinus size={13} />, disabled: c.kind !== 'group', onClick: () => {
+    { label: isCompound(c) ? 'Разъединить' : 'Разгруппировать', hint: '⇧⌘G', icon: <FolderMinus size={13} />, disabled: c.kind !== 'group', onClick: () => {
       useEditor.getState().setSelection(many)
       ungroupSelection()
     } },

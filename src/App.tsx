@@ -24,6 +24,7 @@ import { CutModal } from './components/cut/CutModal'
 import { SubtitlesModal } from './components/subs/SubtitlesModal'
 import { PausesPanel } from './components/timeline/PausesPanel'
 import { initPauseSync } from './lib/pauseEditor'
+import { initFocusRelease, ownsKey } from './lib/focus'
 import { initSubtitleSync, useSubEditor } from './lib/subtitleEditor'
 import { CanvasButton } from './components/CanvasMenu'
 import { ExportDialog } from './components/ExportDialog'
@@ -31,14 +32,15 @@ import { FileMenu, LostFiles, ProjectTitle } from './components/ProjectHeader'
 import { OpeningOverlay, RelinkDialog, SaveAskDialog, StorageDialog } from './components/ProjectDialogs'
 import { cx } from './components/ui/controls'
 
-const isTyping = (el: EventTarget | null) =>
-  el instanceof HTMLElement && el.dataset.hotkeys === undefined && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
+// Клавиши забирает только поле текста; ползунок и список с Tab — ещё стрелки. Кнопка в фокусе — ничего
+const isTyping = (el: EventTarget | null, code = '') => el instanceof HTMLElement && el.dataset.hotkeys === undefined && ownsKey(el, code)
 
 function useHotkeys() {
   useEffect(() => {
     initHistory()
     initSubtitleSync()
     initPauseSync()
+    const stopRelease = initFocusRelease()
     const onKey = (e: KeyboardEvent) => {
       const s = useEditor.getState()
       const blocked = s.exportOpen || s.cut.clipId || s.askSave || s.relinkOpen || s.storageOpen || s.opening || useSubEditor.getState().open
@@ -52,7 +54,7 @@ function useHotkeys() {
         void (e.shiftKey ? saveProjectAs() : saveProject())
         return
       }
-      if (isTyping(e.target) || blocked) return
+      if (isTyping(e.target, e.code) || blocked) return
       // Буквы — по физической клавише (e.code): работает и на русской раскладке
       const code = e.code
       const act = (fn: () => unknown) => {
@@ -88,7 +90,7 @@ function useHotkeys() {
         }
         if (code === 'KeyG') return act(() => (e.shiftKey ? ungroupSelection() || notify('Выдели папку') : groupSelection() || notify('Выдели объекты, которые объединить')))
         if (code === 'KeyB') return act(() => cuts.splitAtPlayhead(e.shiftKey) || notify('Плейхед не на клипе — нечего резать'))
-        if (code === 'KeyJ') return act(() => cuts.joinSelected() || notify('Нечего склеивать: выдели часть, рядом с которой стык'))
+        if (code === 'KeyJ') return act(() => cuts.joinSelected() || (s.selection.length < 2 && notify('Нечего склеивать: выдели части одной дорожки или часть, рядом с которой стык')))
         // Сначала выделенные ключи, потом как раньше
         if (code === 'KeyC' && s.keySelection.size) return act(() => copySelectedKeys() && notify('Ключи скопированы — ⌘V вставит их с плейхеда на выделенный объект'))
         if (code === 'KeyC' && (s.range || s.selection.length)) {
@@ -221,6 +223,7 @@ function useHotkeys() {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', cancelHand)
+      stopRelease()
     }
   }, [])
 }

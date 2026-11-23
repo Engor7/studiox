@@ -64,7 +64,7 @@ function LookBody({ clip, effect }: BodyProps) {
             const r = e.currentTarget.getBoundingClientRect()
             setMenu({ x: r.left, y: r.bottom + 4 })
           }}
-          className="relative flex h-[24px] w-[150px] shrink-0 items-center rounded-md bg-bg pr-6 pl-1.5 text-left text-[11.5px] ring-1 ring-line outline-none hover:ring-line-strong focus:ring-accent/60 disabled:opacity-40"
+          className="relative flex h-[24px] w-[150px] shrink-0 items-center rounded-md bg-bg pr-6 pl-1.5 text-left text-[11.5px] ring-1 ring-line outline-none hover:ring-line-strong focus-visible:ring-accent/60 disabled:opacity-40"
         >
           <span className="truncate">{LOOKS[current]?.label}</span>
           <ChevronDown size={12} className="pointer-events-none absolute top-1/2 right-[6px] -translate-y-1/2 text-dim" />

@@ -1,0 +1,105 @@
+/// Составной клип (2026-11-23, просьба пользователя): ⌘J по выделенным частям одной дорожки. Части после
+/// «Убрать паузы» становятся одним блоком с кадрами и волной; кадры и звук ролика не меняются; блок двигается целиком;
+/// «Разъединить» и отмена — обратно; разрезанное лезвием склеивается обратно в обычный клип. Запуск: node e2e/compound.mjs
+import path from 'node:path'
+import { FIX, ok, section, smoke } from './smoke.mjs'
+
+await smoke(async (h) => {
+  const page = h.page
+  const clips = () => h.ev(() => JSON.parse(JSON.stringify(window.__editor.getState().clips)))
+  const parts = (list) => list.filter((c) => c.kind === 'video').map((c) => [c.start, c.duration, c.srcIn]).sort((a, b) => a[0] - b[0])
+  const mixed = () => h.ev(async () => {
+    const s = window.__editor.getState()
+    const b = await window.__exporter.mixAudio(s.clips, s.assets, window.__project.projectDuration(s.clips), s.project.fps, 0, () => false)
+    return Array.from(b.getChannelData(0).filter((_, i) => i % 7 === 0))
+  })
+  await h.reset([1080, 1920], 30)
+  const vid = await h.media(path.join(FIX, 'speech/words-ru.mp4'))
+  // Подготовка: паузы убраны
+  await h.ev(async (id) => {
+    const plan = await window.__autoEdit.planPauses(id, { min: 0.3 })
+    window.__autoEdit.applyEditPlan(plan, { allTracks: true })
+    window.__editor.getState().select(null)
+  }, vid)
+  await h.wait(300)
+  const before = await clips()
+  const pieces = parts(before)
+  const frames = [0, 40, 120, 300, 520]
+  for (const n of frames) await h.snap(`b${n}`, n)
+  const soundBefore = await mixed()
+
+  section('выделить рамкой и ⌘J')
+  const row = await page.locator(`[data-clip="${before.find((c) => c.kind === 'video').id}"]`).boundingBox()
+  const lastId = before.filter((c) => c.kind === 'video').sort((a, b) => b.start - a.start)[0].id
+  const last = await page.locator(`[data-clip="${lastId}"]`).boundingBox()
+  await page.mouse.move(row.x + 3, row.y + row.height + 40)
+  await page.mouse.down()
+  await page.mouse.move(row.x + 600, row.y + row.height / 2, { steps: 6 })
+  await page.mouse.move(last.x + last.width - 4, row.y + row.height / 2, { steps: 6 })
+  await page.mouse.up()
+  await h.wait(150)
+  const sel = await h.ev(() => window.__editor.getState().selection.length)
+  ok(sel === pieces.length, `рамка выделила все части: ${sel} из ${pieces.length}`)
+  await page.keyboard.press('Meta+J')
+  await h.wait(300)
+  const after = await clips()
+  const g = after.find((c) => c.kind === 'group')
+  ok(g && g.compound === 'video' && g.name === 'words-ru', `составной клип «${g?.name}» (${g?.compound})`)
+  ok(JSON.stringify(parts(after)) === JSON.stringify(pieces) && after.filter((c) => c.kind === 'video').every((c) => c.parent === g.id), `части внутри без изменений: ${pieces.length}`)
+  ok(await h.ev(() => window.__editor.getState().selection.length === 1), 'выделен один клип')
+  for (const n of frames) { await h.snap(`a${n}`, n); await h.same(`b${n}`, `a${n}`, `кадр ${n} тот же`) }
+  const soundAfter = await mixed()
+  ok(soundAfter.length === soundBefore.length && soundAfter.every((v, i) => Math.abs(v - soundBefore[i]) < 1e-6), 'звук ролика тот же')
+  const block = await page.locator(`[data-clip="${g.id}"]`).boundingBox()
+  ok(block.height >= 50, `блок высотой с видео: ${block.height.toFixed(0)} px`)
+  ok(await page.locator('[data-compound-card]').isVisible(), 'в панели — «Составной клип»')
+  await h.shot('compound-joined')
+
+  section('двигается целиком')
+  await page.mouse.move(block.x + 200, block.y + 30)
+  await page.mouse.down()
+  await page.mouse.move(block.x + 260, block.y + 30, { steps: 8 })
+  await page.mouse.up()
+  await h.wait(300)
+  const moved = await clips()
+  const d = moved.find((c) => c.id === g.id).start - g.start
+  const shifted = parts(moved).every((p, i) => Math.abs(p[0] - pieces[i][0] - d) < 1e-6 && p[2] === pieces[i][2])
+  ok(d > 0.1 && shifted, `части сдвинулись вместе на ${d.toFixed(3)} с`)
+  await h.undo(1)
+  await h.wait(200)
+
+  section('Разъединить и отмена')
+  await page.locator('[data-compound-split]').click()
+  await h.wait(250)
+  const split = await clips()
+  ok(!split.some((c) => c.kind === 'group') && JSON.stringify(parts(split)) === JSON.stringify(pieces) && new Set(split.filter((c) => c.kind === 'video').map((c) => c.track)).size === 1, '«Разъединить» — части снова отдельно на одной дорожке')
+  await h.undo(1)
+  await h.wait(200)
+  ok((await clips()).some((c) => c.kind === 'group' && c.compound), 'отмена возвращает составной клип')
+  await h.undo(1)
+  await h.wait(200)
+  ok(JSON.stringify(await clips()) === JSON.stringify(before), 'ещё одна отмена — до соединения: ⌘J был одним шагом')
+  await h.ev(() => window.__history.redo())
+  await h.wait(200)
+  await h.reloadKeeps(120, 'перезагрузка сохраняет кадр')
+  ok((await clips()).some((c) => c.kind === 'group' && c.compound === 'video'), 'после перезагрузки — составной клип')
+
+  section('разрезанное лезвием — обратно в один клип')
+  await h.reset([1080, 1920], 30)
+  const v2 = await h.media(path.join(FIX, 'speech/words-ru.mp4'))
+  await h.ev((id) => { window.__cuts.splitAt(5, id); const r = window.__editor.getState().clips.find((c) => c.start > 4.9); window.__cuts.splitAt(12, r.id) }, v2)
+  await h.wait(200)
+  const three = (await clips()).filter((c) => c.kind === 'video')
+  await h.select(three.map((c) => c.id))
+  await page.locator('button[title^="Соединить (⌘J)"]').click()
+  await h.wait(250)
+  const one = (await clips()).filter((c) => c.kind === 'video')
+  ok(three.length === 3 && one.length === 1 && !(await clips()).some((c) => c.kind === 'group') && Math.abs(one[0].duration - three.reduce((a, c) => a + c.duration, 0)) < 1e-6, `три части после лезвия — снова один клип (${one[0]?.duration.toFixed(3)} с), без папки`)
+
+  section('разные дорожки')
+  const t1 = await h.text('А')
+  await h.select([one[0].id, t1])
+  await page.keyboard.press('Meta+J')
+  await h.wait(200)
+  ok(!(await clips()).some((c) => c.kind === 'group'), 'части разных дорожек не соединяются')
+})

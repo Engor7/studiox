@@ -336,6 +336,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   if (clip.kind === 'group') {
     clip.subtitles = reviveSubtitles(raw.subtitles)
     clip.carousel = reviveCarousel(raw.carousel) ?? legacyLayout(raw.layout, raw.props)
+    clip.compound = raw.compound === 'video' || raw.compound === 'audio' ? raw.compound : null
     delete (clip as { layout?: unknown }).layout
   }
   if (clip.kind === 'text') {

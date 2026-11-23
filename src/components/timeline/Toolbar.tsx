@@ -102,7 +102,7 @@ export function Toolbar({
       <IconBtn title="Разрезать по плейхеду (⌘B): выбранный слой или все под плейхедом" onClick={() => cuts.splitAtPlayhead() || notify('Плейхед не на клипе — нечего резать')}>
         <SquareSplitHorizontal size={15} />
       </IconBtn>
-      <IconBtn title="Склеить части обратно (⌘J)" onClick={() => cuts.joinSelected() || notify('Нечего склеивать: выдели часть, рядом с которой стык')}>
+      <IconBtn title="Соединить (⌘J): выделенные части одной дорожки — в один клип; одна часть — склеить с соседней после разреза" onClick={() => cuts.joinSelected() || (useEditor.getState().selection.length < 2 && notify('Нечего склеивать: выдели части одной дорожки или часть, рядом с которой стык'))}>
         <Link2 size={15} />
       </IconBtn>
       <IconBtn title="Отменить (⌘Z)" disabled={!canUndo} onClick={undo}>

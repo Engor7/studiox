@@ -26,6 +26,7 @@ import {
   type SubjectsCopy,
 } from './engine'
 import { duplicateClip, muteIfOverlaps, removeClip } from './edit'
+import { combineClips } from './compound'
 import { playback } from './playback'
 import type { Clip, GroupClip } from './types'
 
@@ -237,9 +238,13 @@ export function joinPair(aId: string, bId: string) {
   return true
 }
 
-/** ⌘J: склеить выбранный клип с соседом; без выделения — части, стык которых под плейхедом. */
+/**
+ * ⌘J: несколько выделенных — соединить в один клип (склеить обратно или составной клип); один — склеить с соседом;
+ * без выделения — части, стык которых под плейхедом.
+ */
 export function joinSelected() {
   const s = st()
+  if (s.selection.length > 1) return !!combineClips(s.selection)
   if (s.selection.length) {
     const pair = joinPartner(s.selection[s.selection.length - 1])
     return pair ? joinPair(pair[0].id, pair[1].id) : false

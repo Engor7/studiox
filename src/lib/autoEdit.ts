@@ -147,7 +147,7 @@ function levelAt(e: Float32Array, t: number) {
 
 /**
  * Вырезы по паузам слоя. Пауза длиннее min укорачивается до keep (не ближе pad к речи с каждой стороны);
- * пауза в начале и в конце слоя — до половины. Края — по кадрам таймлайна; окно выреза сдвигается к самому
+ * пауза в начале и в конце слоя — от края слоя, у речи половина. Края — по кадрам таймлайна; окно выреза сдвигается к самому
  * тихому месту, пока края не подходят к речи ближе pad.
  */
 export function pauseCuts(c: SourceClip, lv: SoundLevels, opts: PauseOptions, fps: number): EditCut[] {
@@ -161,31 +161,35 @@ export function pauseCuts(c: SourceClip, lv: SoundLevels, opts: PauseOptions, fp
     const lead = s <= LEVEL_STEP
     const tail = e >= total - LEVEL_STEP
     if (lead && tail) continue
+    const T = (t: number) => c.start + t
+    // Пауза в начале или в конце слоя: вырез от края слоя до речи, у речи остаётся половина «оставлять»
+    if (lead || tail) {
+      const A = lead ? c.start : Math.ceil(T(s + side) * fps - 1e-6) / fps
+      const B = tail ? c.start + c.duration : Math.floor(T(e - side) * fps + 1e-6) / fps
+      if (B - A > frame - 1e-6) out.push({ a: A, b: B, kind: 'pause', on: true })
+      continue
+    }
     // Сколько вырезать и где может стоять вырез, с от начала слоя
-    const lo = lead ? 0 : s + opts.pad
-    const hi = tail ? total : e - opts.pad
-    const len = (e - s) - (lead || tail ? side : 2 * side)
+    const lo = s + opts.pad
+    const hi = e - opts.pad
+    const len = e - s - 2 * side
     const frames = Math.round(len * fps)
     if (frames < 1) continue
     const L = frames * frame
     // Начало выреза — на кадр таймлайна; по умолчанию поровну с двух сторон
-    const T = (t: number) => c.start + t
     const snap = (t: number) => Math.round(T(t) * fps) / fps - c.start
-    let a = lead ? 0 : tail ? snap(s + side) : snap(s + side + (len - L) / 2)
+    let a = snap(s + side + (len - L) / 2)
     if (a < lo - 1e-6) a += frame
     if (a + L > hi + 1e-6) a -= frame
     if (a < lo - 1e-6 || a + L > hi + 1e-6) continue
-    if (!lead && !tail) {
-      // Тихое место: если громче чем на 1 дБ лучше — сдвинуть окно на целые кадры, не подходя к речи ближе pad
-      const at = a
-      const cost = (x: number) => levelAt(lv.energy, x) + levelAt(lv.energy, x + L)
-      let best = at
-      for (let x = Math.ceil((lo - at) / frame - 1e-6) * frame + at; x + L <= hi + 1e-6; x += frame) {
-        if (cost(x) < cost(best) - 1 || (Math.abs(cost(x) - cost(best)) <= 1 && Math.abs(x - at) < Math.abs(best - at))) best = x
-      }
-      a = best
+    // Тихое место: если громче чем на 1 дБ лучше — сдвинуть окно на целые кадры, не подходя к речи ближе pad
+    const at = a
+    const cost = (x: number) => levelAt(lv.energy, x) + levelAt(lv.energy, x + L)
+    let best = at
+    for (let x = Math.ceil((lo - at) / frame - 1e-6) * frame + at; x + L <= hi + 1e-6; x += frame) {
+      if (cost(x) < cost(best) - 1 || (Math.abs(cost(x) - cost(best)) <= 1 && Math.abs(x - at) < Math.abs(best - at))) best = x
     }
-    const A = Math.round(T(a) * fps) / fps
+    const A = Math.round(T(best) * fps) / fps
     out.push({ a: A, b: A + L, kind: 'pause', on: true })
   }
   return out
