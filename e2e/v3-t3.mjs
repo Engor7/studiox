@@ -1,7 +1,7 @@
 /// T3: стабилизация «Плавно» и «Штатив». Видео t3-shaky.mp4 — фото трясётся по известному закону поверх медленной
 /// панорамы (scripts/make-track-fixture.mjs shaky), t3-shaky-car.mp4 — то же с машиной, проезжающей через кадр.
-/// Место деталей фото на экране считается по закону и матрице видео: тряска, панорама, края, скорость, «Стоп»,
-/// «Убрать» до байта, перезагрузка. Запуск: node e2e/v3-t3.mjs | tail -30
+/// Стабилизация — поле видео (поправка внутри слоя, без отдельного слоя и ключей). Место деталей фото на экране
+/// считается по закону и матрице видео: тряска, панорама, края, скорость, «Стоп», «Убрать» до байта, разрез, перезагрузка. Запуск: node e2e/v3-t3.mjs | tail -30
 import fs from 'node:fs'
 import path from 'node:path'
 import { FIX, ok, section, smoke } from './smoke.mjs'
@@ -22,7 +22,8 @@ const gauss = (v, sigma) => v.map((_, i) => {
 
 await smoke(async (h) => {
   const page = h.page
-  const stabOf = (vid) => h.ev((vid) => window.__editor.getState().clips.find((c) => c.kind === 'null' && c.stab?.videoId === vid)?.id ?? null, vid)
+  const stabOf = async (vid) => (await h.clip(vid))?.stab ?? null
+  const stabbed = (vid) => page.waitForFunction((vid) => !!window.__editor.getState().clips.find((c) => c.id === vid)?.stab, vid, { timeout: 30000 })
   const runs = () => h.ev(async () => (await import('/src/lib/stabilize.ts')).useStab.getState().runs)
   const running = () => h.ev(async () => !!(await import('/src/lib/stabilize.ts')).useStab.getState().run)
   /** Где детали фото на экране на кадрах 0..119: закон даёт место в кадре файла, матрица видео — на экране */
@@ -106,15 +107,17 @@ await smoke(async (h) => {
     const raw = await screen(vid)
     await h.strip('v3-t3-before', STRIP, { width: 320, grid: 6 })
     const t0 = Date.now()
+    const layers = await h.ev(() => window.__editor.getState().clips.length)
     await page.locator('[data-stabilize]').click()
-    await page.waitForFunction(() => window.__editor.getState().clips.some((c) => c.kind === 'null' && c.stab), null, { timeout: 30000 })
+    await stabbed(vid)
     const ms = Date.now() - t0
     ok(ms < 4000, `анализ 4 с видео 1280×720: ${ms} мс (< 4000)`)
-    const sid = await stabOf(vid)
-    ok(!!sid && (await h.clip(vid)).link === sid && (await h.clip(sid)).stab.mode === 'smooth', 'после анализа — Null «Стабилизация», видео привязано, режим «Плавно»')
+    ok((await stabOf(vid)).mode === 'smooth' && (await h.ev(() => window.__editor.getState().clips.length)) === layers && !(await h.clip(vid)).link,
+      'после анализа стабилизация — у самого видео, режим «Плавно»; новых слоёв и привязок нет')
+    ok(JSON.stringify((await h.clip(vid)).props) === own, 'позиция, масштаб и поворот видео не тронуты, ключей нет')
     await page.locator('[data-stab-mode] button', { hasText: 'Штатив' }).click()
     await h.wait(200)
-    ok((await h.clip(sid)).stab.mode === 'tripod', 'режим «Штатив» мышью')
+    ok((await stabOf(vid)).mode === 'tripod', 'режим «Штатив» мышью')
     const tri = await screen(vid)
     const j0 = jitter(raw), j1 = jitter(tri)
     ok(j1 <= 0.1 * j0, `«Штатив»: тряска от кадра к кадру ${j1.toFixed(2)} px против ${j0.toFixed(2)} px (${(j1 / j0 * 100).toFixed(1)}% ≤ 10%)`)
@@ -124,14 +127,28 @@ await smoke(async (h) => {
     let bad = await edges(every(5))
     ok(!bad.length, `«Штатив»: краёв нет ни на одном из ${every(5).length} кадров: ${JSON.stringify(bad)}`)
     const status = await page.locator('[data-stab-status]').textContent()
-    ok(/увеличение \d+%/.test(status), `строка итога: «${status}»`)
+    const zt = await page.locator('[data-stab-zoom]').textContent()
+    ok(/Плавно/.test(status) && parseInt(zt) > 125, `«Штатив» на панораме (${zt}) советует «Плавно»: «${status}»`)
+    await h.shot('v3-t3-panel-tripod')
+
+    section('Видео со стабилизацией уменьшили и сдвинули — оно так же ровное')
+    const P = await h.ev(() => window.__editor.getState().project)
+    await h.set(vid, 'scale', [0.6, 0.6, 1])
+    await h.set(vid, 'position', [P.width * 0.4, P.height * 0.55, 0])
+    const moved = await screen(vid)
+    const jm = jitter(moved)
+    ok(jm <= 0.1 * j0 * 0.6, `масштаб 60% и сдвиг: тряска ${jm.toFixed(2)} px против ${(j0 * 0.6).toFixed(2)} px у такого же исходного`)
+    await h.undo(2)
+    await h.wait(100)
 
     section('Плавно: «Плавность» 60% — панорама есть, тряски нет')
     await page.locator('[data-stab-mode] button', { hasText: 'Плавно' }).click()
     await h.wait(100)
     await page.locator('[data-stab-smooth] input').fill('0.6')
     await h.wait(200)
-    ok(Math.abs((await h.clip(sid)).stab.smooth - 0.6) < 1e-9, '«Плавность» 60% мышью')
+    ok(Math.abs((await stabOf(vid)).smooth - 0.6) < 1e-9, '«Плавность» 60% мышью')
+    const zoomText = await page.locator('[data-stab-zoom]').textContent()
+    ok(/^\d+%$/.test(zoomText) && !(await page.locator('[data-stab-strong]').count()), `в шапке тихо увеличение «${zoomText}», предупреждения нет`)
     const sm = await screen(vid), pan = await screen(vid, true)
     const h0 = hf(raw), h1 = hf(sm)
     ok(h1 <= 0.2 * h0, `«Плавно»: тряска поверх панорамы (1–5 Гц) ${h1.toFixed(2)} px против ${h0.toFixed(2)} px (${(h1 / h0 * 100).toFixed(1)}% ≤ 20%)`)
@@ -143,15 +160,17 @@ await smoke(async (h) => {
 
     section('Смена «Плавности» без нового анализа')
     const before = await runs()
-    const t = await h.ev(async (sid) => {
+    const t = await h.ev(async (vid) => {
       const { setStabOptions } = await import('/src/lib/stabilize.ts')
-      const S = window.__editor, old = S.getState().clips.find((c) => c.id === sid).props.position
+      const S = window.__editor, P = S.getState().project
+      const at = () => window.__transform.worldMat4(S.getState().clips, S.getState().clips.find((c) => c.id === vid), 30 / P.fps + 1e-6, P.fps, P)
+      const old = at()
       const t0 = performance.now()
-      setStabOptions(sid, { smooth: 0.2 })
-      const ms = performance.now() - t0
-      return { ms, changed: S.getState().clips.find((c) => c.id === sid).props.position !== old }
-    }, sid)
-    ok(t.changed && t.ms < 200, `60% → 20%: ключи Null пересчитаны за ${t.ms.toFixed(1)} мс (< 200)`)
+      setStabOptions(vid, { smooth: 0.2 })
+      const now = at()
+      return { ms: performance.now() - t0, changed: now.some((v, i) => Math.abs(v - old[i]) > 1e-6) }
+    }, vid)
+    ok(t.changed && t.ms < 200, `60% → 20%: поправка пересчитана за ${t.ms.toFixed(1)} мс (< 200)`)
     await page.locator('[data-stab-smooth] input').fill('0.4')
     await h.wait(200)
     ok((await runs()) === before, `анализ не запускался заново (запусков воркера: ${before})`)
@@ -164,35 +183,27 @@ await smoke(async (h) => {
     ok(JSON.stringify((await h.clip(vid)).props) === own, 'собственные ключи и значения видео не изменились')
     await page.locator('[data-stab-remove]').click()
     await h.wait(200)
-    ok(!(await stabOf(vid)) && !(await h.clip(vid)).link, 'Null удалён, видео отвязано')
+    ok(!(await stabOf(vid)), 'стабилизация убрана')
     await h.snap('removed30', 30)
     await h.same('before30', 'removed30', 'кадр 30 без стабилизации равен кадру до неё до байта')
     ok(!!(await h.clip(vid)).motion, 'анализ остался у видео')
-    await h.undo()
-    ok((await h.clip(vid)).link === (await stabOf(vid)), '«Убрать» отменяется одним шагом')
-
-    section('Удалили видео — стабилизация уходит с ним; после разреза остаётся у другой части')
-    const sid2 = await stabOf(vid)
-    await h.select(vid)
-    await page.keyboard.press('Delete')
+    const r0 = await runs()
+    await page.locator('[data-stabilize]').click()
     await h.wait(200)
-    const left = await h.ev(() => window.__editor.getState().clips.map((c) => c.id))
-    ok(!left.includes(vid) && !left.includes(sid2), `Delete по видео: удалены видео и «Стабилизация» (осталось слоёв: ${left.length})`)
+    ok(!!(await stabOf(vid)) && (await runs()) === r0, 'повторное «Стабилизировать» — сразу, без анализа')
     await h.undo()
-    ok((await h.clip(vid))?.link === sid2 && !!(await h.clip(sid2))?.stab, 'отмена одним шагом возвращает видео вместе со стабилизацией')
+    ok(!(await stabOf(vid)), 'отменяется одним шагом')
+    await h.undo()
+    ok((await stabOf(vid))?.mode === 'smooth', 'отмена «Убрать» возвращает стабилизацию')
+
+    section('Разрез: обе части стабилизированы, кадр не меняется')
     await h.snap('whole90', 90)
     const right = await h.ev((vid) => { window.__history.checkpoint(); const r = window.__cuts.splitClip(vid, 2); window.__history.checkpoint(); return r }, vid)
     await h.wait(100)
-    ok(!!right && (await h.clip(right)).link === sid2, 'после разреза обе части привязаны к стабилизации')
-    await h.select(vid)
-    await page.keyboard.press('Delete')
-    await h.wait(200)
-    const st2 = await h.clip(sid2)
-    ok(!!st2 && st2.stab.videoId === right && !(await h.clip(vid)), 'удалили левую часть — стабилизация перешла к правой')
+    ok(!!right && !!(await stabOf(right)) && !!(await h.clip(right)).motion, 'у правой части та же стабилизация и анализ')
     await h.snap('half90', 90)
-    await h.same('whole90', 'half90', 'кадр 90 правой части со стабилизацией как до удаления')
-    await h.undo(2)
-    ok((await h.clip(vid))?.link === sid2 && !(await h.clip(right)), 'отмена удаления и разреза')
+    await h.same('whole90', 'half90', 'кадр 90 после разреза до байта прежний')
+    await h.undo()
     await h.select(vid)
   }
 
@@ -201,7 +212,7 @@ await smoke(async (h) => {
     const car = await open('t3-shaky-car.mp4')
     const raw = await screen(car)
     await page.locator('[data-stabilize]').click()
-    await page.waitForFunction(() => window.__editor.getState().clips.some((c) => c.kind === 'null' && c.stab), null, { timeout: 30000 })
+    await stabbed(car)
     await page.locator('[data-stab-mode] button', { hasText: 'Штатив' }).click()
     await h.wait(200)
     const tri = await screen(car)
@@ -225,7 +236,7 @@ await smoke(async (h) => {
     await h.wait(500)
     ok(ms <= 200 && !(await running()) && !(await stabOf(car)) && !(await h.clip(car)).motion, `«Стоп» через ${ms} мс (≤ 200): стабилизации и анализа нет`)
     await page.locator('[data-stabilize]').click()
-    await page.waitForFunction(() => window.__editor.getState().clips.some((c) => c.kind === 'null' && c.stab), null, { timeout: 30000 })
+    await stabbed(car)
     await page.locator('[data-stab-mode] button', { hasText: 'Штатив' }).click()
     await h.wait(200)
     await h.select(car)

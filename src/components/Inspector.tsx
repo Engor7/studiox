@@ -80,7 +80,6 @@ import { NumberField, PropLine, usePropValue } from './props/PropControls'
 import { EaseSection } from './props/EaseLibrary'
 import { TrackFields } from './props/TrackFields'
 import { isCamera } from '../lib/followCamera'
-import { isStab } from '../lib/stabilize'
 import { isTrack } from '../lib/tracking'
 import { PaintFields } from './props/PaintFields'
 import { AlignPanel } from './props/AlignPanel'
@@ -207,7 +206,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
         </Section>
       )}
       {canCut(clip) && <CutoutCard clip={clip} />}
-      {(clip.kind === 'video' || isTrack(clip) || isCamera(clip) || isStab(clip)) && <Section title="Трекинг" icon={<ScanSearch size={14} />}><TrackFields clip={clip} /></Section>}
+      {(clip.kind === 'video' || isTrack(clip) || isCamera(clip)) && <Section title="Трекинг" icon={<ScanSearch size={14} />}><TrackFields clip={clip} /></Section>}
       {(clip.kind === 'video' || clip.kind === 'audio') && <SpeechCard clip={clip} />}
       {clip.kind === 'text' && (
         <Section title="Текст" icon={<Type size={14} />}>

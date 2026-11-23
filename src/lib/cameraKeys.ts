@@ -7,7 +7,7 @@ import { cameraPath } from './cameraPath'
 import { LINEAR } from './ease'
 import { baseSize } from './project'
 import { fileFrame, retimeTracks, trackStatus } from './trackKeys'
-import { applyMat4, evalTransform, localMat4, mulMat4 } from './transform'
+import { applyMat4, evalTransform, localMat4 } from './transform'
 import type { Asset, Clip, Key, NullCamera, NullClip, Project, Vec3, VideoClip } from './types'
 
 const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
@@ -71,14 +71,10 @@ export function cameraFrames(nul: NullClip, cam: NullCamera, clips: Clip[], proj
   const track = cam.trackId ? clips.find((c): c is NullClip => c.id === cam.trackId && c.kind === 'null' && !!c.tracker && c.tracker.clipId === video.id) : undefined
   const status = track?.tracker ? trackStatus(track.tracker, asset.frameTimes) : null
   const size = baseSize(asset, project)
-  const below = video.link ? clips.find((c) => c.id === video.link) : undefined
-  const stab = below?.kind === 'null' && below.stab?.videoId === video.id && below.link === nul.id ? below : undefined
   const out: CameraFrames = { f0: nul.animIn, qx: new Float64Array(n), qy: new Float64Array(n), known: new Uint8Array(n), L: new Float64Array(n), R: new Float64Array(n), T: new Float64Array(n), B: new Float64Array(n) }
   for (let k = 0; k < n; k++) {
     const t = nul.start + k / fps + 1e-6
-    const own = localMat4(evalTransform(video, t, fps, project, undefined, clips))
-    // Стабилизация под камерой: камера ведёт уже стабилизированный кадр
-    const m = stab ? mulMat4(localMat4(evalTransform(stab, t, fps, project, undefined, clips)), own) : own
+    const m = localMat4(evalTransform(video, t, fps, project, undefined, clips))
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => applyMat4(m, sx * size.w / 2, sy * size.h / 2, 0))
     out.L[k] = Math.min(...corners.map((p) => p[0])); out.R[k] = Math.max(...corners.map((p) => p[0]))
     out.T[k] = Math.min(...corners.map((p) => p[1])); out.B[k] = Math.max(...corners.map((p) => p[1]))

@@ -3,7 +3,7 @@
 import { reviveCounter } from '../counter'
 import { reviveTrack } from '../trackKeys'
 import { reviveCamera } from '../cameraKeys'
-import { reviveMotion, reviveStab } from '../stabKeys'
+import { reviveMotion, reviveStab } from '../stabPath'
 import { axisPath } from '../propAxes'
 import { propDef } from '../props'
 import { layoutDefs } from '../layout'
@@ -327,7 +327,6 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   if (clip.kind === 'null') {
     clip.tracker = reviveTrack(raw.tracker)
     clip.camera = reviveCamera(raw.camera)
-    clip.stab = reviveStab(raw.stab)
   }
   if (clip.kind === 'focus') {
     clip.aims = Array.isArray(raw.aims) ? raw.aims.filter((v): v is string => typeof v === 'string') : []
@@ -412,7 +411,10 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     clip.fadeIn = Math.max(0, num(clip.fadeIn, 0))
     clip.fadeOut = Math.max(0, num(clip.fadeOut, 0))
   }
-  if (clip.kind === 'video') clip.motion = reviveMotion(clip.motion)
+  if (clip.kind === 'video') {
+    clip.motion = reviveMotion(clip.motion)
+    clip.stab = clip.motion ? reviveStab(clip.stab) : null
+  }
   clip.fxTarget = clip.fxTarget === 'back' ? 'back' : 'self'
   clip.masks = reviveMasks(clip.masks)
   if (clip.kind === 'adjust') {
@@ -542,12 +544,24 @@ export function parseDoc(text: string): { seq: number; raw: Record<string, unkno
   return { seq: raw.seq, raw }
 }
 
+/**
+ * Стабилизация первой версии жила в Null «Стабилизация» с ключами — теперь она внутри видео. Такой Null не читается,
+ * видео возвращается к тому, за кем Null ехал (анализ той версии без размера кадра, стабилизировать заново).
+ */
+function dropStabNull(raw: unknown, all: unknown[]): unknown {
+  const isOld = (c: unknown): c is Record<string, unknown> => isObj(c) && c.kind === 'null' && isObj(c.stab)
+  if (isOld(raw)) return null
+  if (!isObj(raw) || raw.kind !== 'video') return raw
+  const host = all.find((c) => isOld(c) && c.id === raw.link) as Record<string, unknown> | undefined
+  return host ? { ...raw, link: host.link ?? null } : raw
+}
+
 /** Документ из разобранного текста: миграции по версии, затем значения по умолчанию. */
 export function fromDoc(input: Record<string, unknown>, cur: DocUi): Doc {
   let raw = input
   for (let v = num(raw.version, 1); v < DOC_VERSION; v++) raw = MIGRATIONS[v]?.(raw) ?? raw
   const project = reviveProject(raw.project)
-  let clips = (raw.clips as unknown[]).flatMap((c) => reviveClip(c, project) ?? [])
+  let clips = (raw.clips as unknown[]).flatMap((c) => reviveClip(dropStabNull(c, raw.clips as unknown[]), project) ?? [])
   const ids = new Set(clips.map((c) => c.id))
   // Слой без своей группы выходит на верхний уровень, а не пропадает
   for (const c of clips) if (c.parent && !ids.has(c.parent)) c.parent = null

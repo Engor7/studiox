@@ -8,6 +8,7 @@ import { trackIndex } from './tracks'
 import { carouselSlot } from './carousel/place'
 import { followProgress, motionPoint3, motionShape } from './motionPath'
 import { linePoint } from './linePath'
+import { stabMat4 } from './stabPath'
 import type { Clip, Vec3 } from './types'
 
 export interface LayerTransform {
@@ -18,10 +19,13 @@ export interface LayerTransform {
   rotY: number
   rotZ: number
   opacity: number
+  /** Поправка внутри слоя (стабилизация видео): последней матрицей, после своих позиции, масштаба и поворота */
+  pre?: Mat4
 }
 
 export function evalTransform(c: Clip, t: number, fps: number, size: { width: number; height: number }, parent: Mat4 = IDENT4, clips: Clip[] = []): LayerTransform {
   const v = rawTransform(c, t, fps, size, parent)
+  if (c.kind === 'video' && c.stab) v.pre = stabMat4(c, t, size) ?? undefined
   if (c.followPath?.orient) v.rotZ += motionAngle(clips.length ? clips : [c], c, t, fps, size, parent) + numAt(c, 'followNose', t, fps, 0)
   return v
 }
@@ -95,7 +99,7 @@ export function localMat4(v: LayerTransform): Mat4 {
   const c1 = [r[3] * sy, r[4] * sy, r[5] * sy]
   const c2 = [r[6] * sz, r[7] * sz, r[8] * sz]
   const [ax, ay, az] = v.anchor
-  return [
+  const m: Mat4 = [
     c0[0], c0[1], c0[2], 0,
     c1[0], c1[1], c1[2], 0,
     c2[0], c2[1], c2[2], 0,
@@ -104,6 +108,7 @@ export function localMat4(v: LayerTransform): Mat4 {
     v.position[2] - (c0[2] * ax + c1[2] * ay + c2[2] * az),
     1,
   ]
+  return v.pre ? mulMat4(m, v.pre) : m
 }
 
 /** Произведение: сначала b, затем a. */

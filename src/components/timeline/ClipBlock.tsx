@@ -1,6 +1,6 @@
 /// Клип на дорожке: подпись, кадры, волна звука, линия громкости, края для обрезки.
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
-import { AudioLines, Contrast, Focus, FolderOpen, GalleryHorizontalEnd, Lightbulb, Lock, Scissors, Spline, Square, VolumeX } from 'lucide-react'
+import { AudioLines, Contrast, Focus, FolderOpen, GalleryHorizontalEnd, Lightbulb, Lock, Scissors, Spline, Square, Vibrate, VolumeX } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { animFrames, canAnimate, type AnimEdge } from '../../lib/enterExit'
 import { setAnimation } from '../../lib/animationActions'
@@ -9,6 +9,7 @@ import { adjustLabel } from '../../lib/adjustScope'
 import { isDynamic } from '../../lib/behaviors'
 import { numAt, clampToWindow, evalProp, visibleKeys } from '../../lib/anim'
 import { filmstrip } from '../../lib/filmstrip'
+import { motionFrame, stabFit } from '../../lib/stabPath'
 import { frameAt } from '../../lib/frames'
 import { writePropAtFrame } from '../../lib/keys'
 import { VOLUME_MAX, canCut, clipLabel, hasSource, volumeProp } from '../../lib/project'
@@ -17,7 +18,7 @@ import { fadeGain, fadeLengths } from '../../lib/audioChain'
 import { selectedClips } from '../../lib/selection'
 import { formatTC } from '../../lib/timecode'
 import { waveLevel, waveforms } from '../../lib/waveform'
-import type { Asset, Clip, SourceClip } from '../../lib/types'
+import type { Asset, Clip, SourceClip, VideoClip } from '../../lib/types'
 import { cx } from '../ui/controls'
 import { usePointerDrag } from '../ui/usePointerDrag'
 import { CLIP_PAD, WAVE_H } from './layout'
@@ -149,6 +150,7 @@ export function ClipBlock({
       onContextMenu={onMenu}
     >
       {media && x1 > x0 && <ClipCanvas c={c} asset={asset} x0={x0} x1={x1} pps={pps} filmH={filmH} waveH={waveH} />}
+      {c.kind === 'video' && c.stab && c.motion && filmH > 24 && x1 > x0 && <StabLine c={c} x0={x0} x1={x1} pps={pps} bottom={filmH} />}
       <div className="pointer-events-none absolute inset-y-0 left-0 z-[1] w-[3px]" style={{ background: color }} />
       <div className="pointer-events-none absolute top-0 z-[3] flex items-center" style={{ left: 7 + pad, height: labelH, maxWidth: Math.max(0, width - 10 - pad - (showDur ? 54 : 0)) }}>
         <span className={cx('flex min-w-0 items-center gap-1 truncate text-[10.5px] font-medium text-fg/90', chip)}>
@@ -161,6 +163,7 @@ export function ClipBlock({
           {!shortSound && <span className="h-[7px] w-[7px] shrink-0 rounded-[2px]" style={{ background: c.color }} />}
           {locked && <Lock size={9} className="shrink-0 text-fg/60" />}
           {applied && <Scissors size={10} className="shrink-0 text-accent" />}
+          {c.kind === 'video' && c.stab && <Vibrate size={10} className="shrink-0 text-accent" aria-label="Стабилизация" />}
           {c.kind === 'audio' && !shortSound && <AudioLines size={10} className="shrink-0" style={{ color }} />}
           {c.kind === 'group' && (c.carousel ? <GalleryHorizontalEnd size={10} className="shrink-0" style={{ color }} /> : <FolderOpen size={10} className="shrink-0" style={{ color }} />)}
           {c.kind === 'light' && <Lightbulb size={10} className="shrink-0" style={{ color }} />}
@@ -224,6 +227,31 @@ export function ClipBlock({
       )}
     </div>
   )
+}
+
+/**
+ * Влияние стабилизации на слой: тонкая линия по низу кадров — насколько сильно поправлен каждый кадр (выше — сильнее),
+ * под ней мягкая заливка. Вместо ключей: смотреть, где тряска была сильной, а не править.
+ */
+function StabLine({ c, x0, x1, pps, bottom }: { c: VideoClip; x0: number; x1: number; pps: number; bottom: number }) {
+  const fit = stabFit(c.motion!, c.stab!)
+  const H = 14, step = 3
+  const pts: string[] = []
+  for (let x = x0; x <= x1; x += step) {
+    const j = motionFrame(c.motion!.t, c.srcIn + x / pps)
+    pts.push(`${x - x0},${(H - 1 - fit.power[j] * (H - 4)).toFixed(1)}`)
+  }
+  const line = pts.join(' ')
+  const id = `stab-${c.id}`
+  return <svg data-stab-line="" className="pointer-events-none absolute z-[1]" style={{ left: x0, top: bottom - H, width: x1 - x0, height: H }} width={x1 - x0} height={H}>
+    <defs>
+      <linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--color-accent)" stopOpacity="0.4" /><stop offset="1" stopColor="var(--color-accent)" stopOpacity="0.05" /></linearGradient>
+      <linearGradient id={`${id}-bg`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="black" stopOpacity="0" /><stop offset="1" stopColor="black" stopOpacity="0.6" /></linearGradient>
+    </defs>
+    <rect x="0" y="0" width={x1 - x0} height={H} fill={`url(#${id}-bg)`} />
+    <polygon points={`0,${H} ${line} ${x1 - x0},${H}`} fill={`url(#${id})`} />
+    <polyline points={line} fill="none" stroke="var(--color-accent)" strokeWidth="1.25" strokeLinejoin="round" strokeLinecap="round" />
+  </svg>
 }
 
 /** Полоса подписи у видео и звука, px */
