@@ -214,13 +214,27 @@ export function changeFps(fps: number) {
   playback.seek(st().time)
 }
 
+/**
+ * Стабилизация живёт ради своего видео: удалили видео — уходит и она (ids и list пополняются). Если к ней привязана
+ * другая часть того же видео (после разреза), стабилизация переходит к этой части.
+ */
+function withStabs(clips: Clip[], ids: Set<string>, list: Clip[]): Clip[] {
+  for (const c of clips) {
+    if (c.kind !== 'null' || !c.stab || ids.has(c.id) || !ids.has(c.stab.videoId)) continue
+    const heir = clips.find((x) => x.kind === 'video' && x.link === c.id && !ids.has(x.id))
+    if (heir) clips = clips.map((x) => x.id === c.id ? { ...c, stab: { ...c.stab!, videoId: heir.id } } : x)
+    else { ids.add(c.id); list.push(c) }
+  }
+  return clips
+}
+
 /** Удалить слой; группу — со всем содержимым. */
 export function removeClip(id: string) {
   const root = st().clips.find((c) => c.id === id)
   if (!root) return
   const list = withDescendants(st().clips, root)
   const ids = new Set(list.map((c) => c.id))
-  const clips = detachRemoved(st().clips, ids, renderTime(st().time, st().project.fps))
+  const clips = detachRemoved(withStabs(st().clips, ids, list), ids, renderTime(st().time, st().project.fps))
   for (const c of list) {
     if (st().cut.clipId === c.id) closeCutout()
     if (canCut(c)) removeClipSubjects(c.id)
