@@ -278,7 +278,6 @@ await smoke(async (h) => {
   await page.locator('[data-pause-mode] button', { hasText: 'По громкости' }).click()
   await h.wait(100)
   await slider('keep', ['Home'])
-  await page.locator('[data-pause-mode]').locator('xpath=..').getByText('Ещё').click()
   await slider('pad', ['Home'])
   await slider('min', ['Home'])
   s = await pe()

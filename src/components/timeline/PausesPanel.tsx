@@ -5,7 +5,7 @@ import { applyPauses, closePauses, listenPauses, pauseTotal, restartPauses, seco
 import { PAUSE_DEFAULTS } from '../../lib/autoEdit'
 import { playback } from '../../lib/playback'
 import { refreshModels } from '../../lib/modelStore'
-import { Button, Disclosure, ProgressBar, Segmented, Slider, Toggle } from '../ui/controls'
+import { Button, ProgressBar, Segmented, Slider, Toggle } from '../ui/controls'
 import { ModelInstall } from '../ui/ModelInstall'
 
 const isTyping = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
@@ -84,6 +84,7 @@ export function PausesPanel() {
         {error && <p data-pause-error="" className="rounded-lg bg-raised/60 px-2.5 py-2 text-[11.5px] leading-snug text-warn ring-1 ring-line">{error}</p>}
         <div data-pause-min=""><Slider label="Пауза длиннее" value={opts.min} min={0.2} max={3} step={0.05} defaultValue={PAUSE_DEFAULTS.min} format={sec2} onChange={(min) => setPauseOptions({ min })} /></div>
         <div data-pause-keep=""><Slider label="Оставлять от паузы" value={opts.keep} min={0} max={0.5} step={0.01} defaultValue={PAUSE_DEFAULTS.keep} format={sec2} onChange={(keep) => setPauseOptions({ keep })} /></div>
+        <div data-pause-pad=""><Slider label="Запас вокруг речи" value={opts.pad} min={0} max={0.3} step={0.01} defaultValue={PAUSE_DEFAULTS.pad} format={sec2} onChange={(pad) => setPauseOptions({ pad })} /></div>
         <div data-pause-mode="">
           <Segmented size="sm" value={opts.mode} onChange={(mode) => setPauseOptions({ mode })} options={[
             { value: 'speech', label: 'Речь', title: 'Паузы в речи: детектор речи и громкость. Дыхание и шум без голоса — тоже пауза' },
@@ -91,9 +92,6 @@ export function PausesPanel() {
           ]} />
         </div>
         <div data-pause-all=""><Toggle row label="Все дорожки" checked={allTracks} onChange={setAllTracks} /></div>
-        <Disclosure title="Ещё" defaultOpen={false}>
-          <div data-pause-pad=""><Slider label="Запас вокруг речи" value={opts.pad} min={0} max={0.3} step={0.01} defaultValue={PAUSE_DEFAULTS.pad} format={sec2} onChange={(pad) => setPauseOptions({ pad })} /></div>
-        </Disclosure>
       </div>
       <div className="space-y-2.5 border-t border-line p-3">
         <p data-pause-total={`${total.count}|${total.seconds.toFixed(3)}`} className="text-[12px] tabular-nums">
