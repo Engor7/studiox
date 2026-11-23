@@ -52,7 +52,7 @@ export function currentFrame(v: VideoClip, asset: VideoAsset, time = st().time) 
 }
 
 /** Кадры файла, которые видны в слое: [первый, последний]. */
-function layerFrames(v: VideoClip, asset: VideoAsset): [number, number] {
+export function layerFrames(v: VideoClip, asset: VideoAsset): [number, number] {
   const times = asset.frameTimes
   const a = fileFrame(times, v.srcIn)
   let b = fileFrame(times, v.srcIn + v.duration - 0.5 / fps())

@@ -14,7 +14,7 @@ import { ancestors, effectiveLocked, growParents, withDescendants } from './tree
 import { frameStart } from './timecode'
 import { checkpoint } from './history'
 import { axisPath } from './propAxes'
-import type { Clip, NullClip, Vec3 } from './types'
+import type { Clip, Vec3 } from './types'
 
 const st = () => useEditor.getState()
 const fps = () => st().project.fps || 30
@@ -192,14 +192,21 @@ export function setLink(ids: string[], target: string | null, t = frameStart(st(
 
 /** После снятия привязки снова действует папка: это может замкнуть другую, прежде допустимую связь. */
 export function detachRemoved(clips: Clip[], removed: Set<string>, t: number): Clip[] {
-  // Видео камеры привязано без компенсации: без камеры оно возвращается на своё место, к прежнему родителю камеры
-  const cams = new Map<string, string | null>()
-  for (const c of clips) if (c.kind === 'null' && c.camera && removed.has(c.id)) cams.set(c.id, c.link && !removed.has(c.link) ? c.link : null)
+  // Видео камеры и стабилизации привязано без компенсации (и стабилизация под камерой того же видео): без них
+  // оно возвращается на своё место, к прежнему родителю удалённого
+  const byId = new Map(clips.map((c) => [c.id, c]))
+  const driven = (c: Clip | undefined) => c?.kind === 'null' ? c.camera?.videoId ?? c.stab?.videoId : undefined
+  const up = (id: string | null): string | null => {
+    for (let i = 0; i < 8 && id && removed.has(id) && driven(byId.get(id)); i++) id = byId.get(id)!.link
+    return id && !removed.has(id) ? id : null
+  }
   const free = new Set<string>()
   const next = sanitizeLinks(clips.filter((c) => !removed.has(c.id)).map((c) => {
-    if (c.link && cams.has(c.link) && c.kind === 'video' && (clips.find((x) => x.id === c.link) as NullClip).camera!.videoId === c.id) {
+    const host = c.link ? byId.get(c.link) : undefined
+    const vid = removed.has(c.link ?? '') ? driven(host) : undefined
+    if (vid && (c.kind === 'video' ? c.id === vid : driven(c) === vid)) {
       free.add(c.id)
-      return { ...c, link: cams.get(c.link)! }
+      return { ...c, link: up(c.link) }
     }
     const next = c.link && removed.has(c.link) ? { ...c, link: null, followPath: c.followPath ? { ...c.followPath, onLine: false } : null } : c
     return next.kind === 'text' && next.pathLine && removed.has(next.pathLine) ? { ...next, pathLine: null, textPath: 'none' as const } : next

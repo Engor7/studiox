@@ -6,6 +6,7 @@ import { batchHistory } from './history'
 import { newNullClip } from './project'
 import { DEFAULT_CAMERA, withCameraKeys } from './cameraKeys'
 import { tracksOf } from './tracking'
+import { stabOf } from './stabilize'
 import type { Clip, NullCamera, NullClip, VideoClip } from './types'
 
 const st = () => useEditor.getState()
@@ -14,8 +15,11 @@ export const isCamera = (c: Clip | undefined): c is NullClip & { camera: NullCam
 
 /** Камера видео: Null, к которому видео привязано и который его ведёт. */
 export function cameraOf(clips: Clip[], videoId: string) {
-  const v = clips.find((c) => c.id === videoId)
-  const cam = v?.link ? clips.find((c) => c.id === v.link) : undefined
+  let v = clips.find((c) => c.id === videoId)
+  // Между видео и камерой может стоять его стабилизация
+  const above = v?.link ? clips.find((c) => c.id === v!.link) : undefined
+  if (above?.kind === 'null' && above.stab?.videoId === videoId) v = above
+  const cam = v?.link ? clips.find((c) => c.id === v!.link) : undefined
   return isCamera(cam) && cam.camera.videoId === videoId ? cam : undefined
 }
 
@@ -60,10 +64,12 @@ export function addCamera(videoId: string, trackId: string | null, opts: Partial
     useEditor.setState({ selection: [v.id] })
     const camera: NullCamera = { ...DEFAULT_CAMERA, videoId, trackId, ...opts }
     // Камера живёт там же, где видео: в его папке и за тем, за кем видео ехало раньше
-    const nul = newNullClip(s.project, v.start, { name: unique('Камера'), duration: v.duration, animIn: 0, parent: v.parent, link: v.link, camera })
+    // Стабилизация видео остаётся под камерой: камера ведёт уже ровный кадр
+    const low = stabOf(s.clips, videoId) ?? v
+    const nul = newNullClip(s.project, v.start, { name: unique('Камера'), duration: v.duration, animIn: 0, parent: v.parent, link: low.link, camera })
     st().addClip(nul)
     // Привязка без компенсации: собственные значения видео не трогаются, камера стоит своими ключами
-    useEditor.setState((x) => ({ clips: x.clips.map((c) => c.id === v.id ? { ...c, link: nul.id } : c) }))
+    useEditor.setState((x) => ({ clips: x.clips.map((c) => c.id === low.id ? { ...c, link: nul.id } : c) }))
     putCamera(nul.id, camera)
     useEditor.setState({ selection: [v.id] })
     id = nul.id

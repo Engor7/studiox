@@ -3,6 +3,7 @@
 import { reviveCounter } from '../counter'
 import { reviveTrack } from '../trackKeys'
 import { reviveCamera } from '../cameraKeys'
+import { reviveMotion, reviveStab } from '../stabKeys'
 import { axisPath } from '../propAxes'
 import { propDef } from '../props'
 import { layoutDefs } from '../layout'
@@ -326,6 +327,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   if (clip.kind === 'null') {
     clip.tracker = reviveTrack(raw.tracker)
     clip.camera = reviveCamera(raw.camera)
+    clip.stab = reviveStab(raw.stab)
   }
   if (clip.kind === 'focus') {
     clip.aims = Array.isArray(raw.aims) ? raw.aims.filter((v): v is string => typeof v === 'string') : []
@@ -410,6 +412,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     clip.fadeIn = Math.max(0, num(clip.fadeIn, 0))
     clip.fadeOut = Math.max(0, num(clip.fadeOut, 0))
   }
+  if (clip.kind === 'video') clip.motion = reviveMotion(clip.motion)
   clip.fxTarget = clip.fxTarget === 'back' ? 'back' : 'self'
   clip.masks = reviveMasks(clip.masks)
   if (clip.kind === 'adjust') {
