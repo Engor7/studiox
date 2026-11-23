@@ -61,12 +61,12 @@ function Run({ video, track, locked }: { video: VideoClip; track: VideoTrack; lo
   </div>
   const status = asset?.kind === 'video' ? trackStatus(track, asset.frameTimes) : []
   const good = status.filter((s) => s === 'good').length, lost = status.filter((s) => s === 'lost').length
-  const side = 'flex h-[28px] w-[34px] shrink-0 items-center justify-center rounded-md text-muted ring-1 ring-line hover:text-fg disabled:opacity-40'
+  const side = '!px-1 !py-1.5 !text-[11.5px] flex-1'
   return <div className="space-y-1.5">
     <div className="flex gap-1.5">
-      <button type="button" data-track-run="back" disabled={locked || busy} title="Назад: от этого кадра к началу" className={side} onClick={() => runTrack(video.id, track.id, 'back')}><ChevronLeft size={15} /></button>
-      <Button data-track-run="all" variant="primary" disabled={locked || busy} className="flex-1 !py-1.5 !text-[12px]" title="От этого кадра вперёд до конца и назад до начала" onClick={() => runTrack(video.id, track.id, 'all')}>Весь слой</Button>
-      <button type="button" data-track-run="fwd" disabled={locked || busy} title="Вперёд: от этого кадра к концу" className={side} onClick={() => runTrack(video.id, track.id, 'fwd')}><ChevronRight size={15} /></button>
+      <Button data-track-run="back" disabled={locked || busy} className={side} title="От этого кадра к началу слоя" onClick={() => runTrack(video.id, track.id, 'back')}><ChevronLeft size={13} /> Назад</Button>
+      <Button data-track-run="all" variant="primary" disabled={locked || busy} className="flex-[1.3] !px-1 !py-1.5 !text-[11.5px]" title="От этого кадра вперёд до конца и назад до начала" onClick={() => runTrack(video.id, track.id, 'all')}>Весь слой</Button>
+      <Button data-track-run="fwd" disabled={locked || busy} className={side} title="От этого кадра к концу слоя" onClick={() => runTrack(video.id, track.id, 'fwd')}>Вперёд <ChevronRight size={13} /></Button>
     </div>
     <div className="flex items-center gap-1">
       <p data-track-status="" className="min-w-0 flex-1 text-[11px] text-dim">
