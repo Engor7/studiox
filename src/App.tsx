@@ -22,6 +22,8 @@ import { ViewPanel } from './components/stage/ViewPanel'
 import { isObject } from './lib/props'
 import { CutModal } from './components/cut/CutModal'
 import { SubtitlesModal } from './components/subs/SubtitlesModal'
+import { PausesPanel } from './components/timeline/PausesPanel'
+import { initPauseSync } from './lib/pauseEditor'
 import { initSubtitleSync, useSubEditor } from './lib/subtitleEditor'
 import { CanvasButton } from './components/CanvasMenu'
 import { ExportDialog } from './components/ExportDialog'
@@ -36,6 +38,7 @@ function useHotkeys() {
   useEffect(() => {
     initHistory()
     initSubtitleSync()
+    initPauseSync()
     const onKey = (e: KeyboardEvent) => {
       const s = useEditor.getState()
       const blocked = s.exportOpen || s.cut.clipId || s.askSave || s.relinkOpen || s.storageOpen || s.opening || useSubEditor.getState().open
@@ -413,6 +416,7 @@ export default function App() {
       </div>
       <CutModal />
       <SubtitlesModal />
+      <PausesPanel />
       <ExportDialog />
       <SaveAskDialog />
       <RelinkDialog />

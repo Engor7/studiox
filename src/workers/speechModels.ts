@@ -95,7 +95,7 @@ export class Vad {
   }
 
   /** Вероятность речи на каждые 32 мс (512 отсчётов). Silero v5 смотрит ещё 64 отсчёта прошлого окна. */
-  async probs(x: Float32Array): Promise<Float32Array> {
+  async probs(x: Float32Array, step?: (done: number, total: number) => boolean | void): Promise<Float32Array> {
     const n = Math.floor(x.length / 512)
     const out = new Float32Array(n)
     let state: ort.Tensor = f32(new Float32Array(2 * 128), [2, 1, 128])
@@ -107,6 +107,8 @@ export class Vad {
       const r = await this.s.run({ input: f32(buf.slice(), [1, 576]), state, sr })
       out[i] = (r.output.data as Float32Array)[0]
       state = r.stateN as ort.Tensor
+      // Длинная запись — ход и отмена каждые ~16 с звука
+      if (step && i % 500 === 499 && step(i + 1, n) === false) break
     }
     return out
   }

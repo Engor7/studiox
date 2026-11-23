@@ -165,9 +165,9 @@ export function gigaamFeatures(x: Float32Array): { data: Float32Array; frames: n
   return { data, frames }
 }
 
-/** Громкость по 10 мс, дБ. */
-export function energyDb(x: Float32Array): Float32Array {
-  const hop = SR / 100
+/** Громкость по 10 мс (или по ms), дБ. */
+export function energyDb(x: Float32Array, ms = 10): Float32Array {
+  const hop = Math.round((SR * ms) / 1000)
   const n = Math.floor(x.length / hop)
   const e = new Float32Array(n)
   for (let f = 0; f < n; f++) {

@@ -21,7 +21,11 @@ export interface SpeechPart {
   offset: number
 }
 
-export type SpeechRequest = { type: 'run'; id: number; lang: SpeechLang; parts: SpeechPart[] } | { type: 'cancel'; id: number }
+export type SpeechRequest =
+  | { type: 'run'; id: number; lang: SpeechLang; parts: SpeechPart[] }
+  /** Громкость и вероятность речи куска файла — для поиска пауз (vad: false — только громкость, без сети) */
+  | { type: 'levels'; id: number; part: SpeechPart; vad: boolean }
+  | { type: 'cancel'; id: number }
 
 export type SpeechStage = 'audio' | 'load' | 'detect' | 'recognize'
 
@@ -29,6 +33,8 @@ export type SpeechResponse =
   /** done/total: секунды речи (recognize), байты (load) или части (audio) */
   | { type: 'progress'; id: number; stage: SpeechStage; done: number; total: number; lang?: 'ru' | 'en' }
   | { type: 'result'; id: number; lang: 'ru' | 'en'; model: string; words: RawWord[]; speech: number; seconds: number }
+  /** energy — дБ на LEVEL_MS, probs — вероятность речи на 32 мс (null без сети) */
+  | { type: 'levels'; id: number; energy: Float32Array; probs: Float32Array | null }
   | { type: 'error'; id: number; message: string; pack?: ModelPack; state?: 'missing' | 'corrupt' }
   | { type: 'canceled'; id: number }
 
@@ -154,6 +160,31 @@ async function run(req: Extract<SpeechRequest, { type: 'run' }>) {
   post({ type: 'result', id, lang, model: asr.id + (align ? ' + wav2vec2' : ''), words, speech, seconds: (performance.now() - t0) / 1000 })
 }
 
+// Тот же шаг — LEVEL_STEP в lib/speech.ts
+const LEVEL_MS = 5
+
+/** Звук куска → громкость и вероятность речи. Стадии хода: чтение звука, затем детектор (done/total — окна 32 мс). */
+async function levels(req: Extract<SpeechRequest, { type: 'levels' }>) {
+  const { id, part } = req
+  const cancelled = () => current !== id
+  post({ type: 'progress', id, stage: 'audio', done: 0, total: 1 })
+  const x = await decodeSpeech(part.file, part.from, part.to, cancelled)
+  if (cancelled()) return post({ type: 'canceled', id })
+  // Шаг 5 мс: край паузы точнее полукадра
+  const energy = energyDb(x, LEVEL_MS)
+  let probs: Float32Array | null = null
+  if (req.vad) {
+    models.vad ??= Vad.load(() => {})
+    const vad = await models.vad
+    probs = await vad.probs(x, (done, total) => {
+      if (cancelled()) return false
+      post({ type: 'progress', id, stage: 'detect', done, total })
+    })
+    if (cancelled()) return post({ type: 'canceled', id })
+  }
+  ;(scope as unknown as Worker).postMessage({ type: 'levels', id, energy, probs } satisfies SpeechResponse, [energy.buffer, ...(probs ? [probs.buffer] : [])])
+}
+
 scope.onmessage = (e) => {
   const msg = e.data
   if (msg.type === 'cancel') {
@@ -161,7 +192,7 @@ scope.onmessage = (e) => {
     return
   }
   current = msg.id
-  run(msg).catch((err: unknown) => {
+  ;(msg.type === 'levels' ? levels(msg) : run(msg)).catch((err: unknown) => {
     if (err instanceof ModelFileError) post({ type: 'error', id: msg.id, message: err.message, pack: err.pack, state: err.state })
     else post({ type: 'error', id: msg.id, message: err instanceof Error ? err.message : String(err) })
   })

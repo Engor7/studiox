@@ -45,6 +45,7 @@ import { changeSubtitleDisplay } from '../lib/subtitleEditor'
 import { SUB_MODES } from '../lib/subtitles'
 import { baseSize, canCut, clipEnd, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
 import { openFolder, openSubtitles } from '../lib/subtitleEditor'
+import { openPauses } from '../lib/pauseEditor'
 import { clipDefs, colorToHex, hasImage, hexToColor, isObject, type SectionName } from '../lib/props'
 import { EffectsPanel } from './props/EffectsPanel'
 import { LineFields } from './props/LineFields'
@@ -108,9 +109,12 @@ function SpeechCard({ clip }: { clip: SourceClip }) {
   if (!sound) return null
   const ids = selection.includes(clip.id) ? selection : [clip.id]
   return (
-    <div className="border-b border-line p-4">
-      <Button className="w-full" onClick={() => openSubtitles(ids)}>
+    <div className="grid grid-cols-2 gap-2 border-b border-line p-4">
+      <Button onClick={() => openSubtitles(ids)}>
         <Captions size={14} /> <span data-make-subtitles>Субтитры</span>
+      </Button>
+      <Button onClick={() => openPauses(clip.id)} title="Черновой монтаж: найти паузы, послушать без них и вырезать">
+        <Scissors size={14} /> <span data-auto-pauses>Убрать паузы</span>
       </Button>
     </div>
   )

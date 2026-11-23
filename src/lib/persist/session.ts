@@ -8,6 +8,8 @@ import { filmstrip } from '../filmstrip'
 import { resetHistory } from '../history'
 import { resetCutSelection } from '../cutSelect'
 import { closeSubtitles } from '../subtitleEditor'
+import { closePauses } from '../pauseEditor'
+import { clearLevelCache } from '../autoEdit'
 import { clearKeyClipboard } from '../keys'
 import { masks } from '../masks'
 import { playback } from '../playback'
@@ -75,6 +77,8 @@ export function detachProject() {
   resetCutSelection()
   masks.reset()
   closeSubtitles()
+  closePauses()
+  clearLevelCache()
   thumbs.reset()
   waveforms.reset()
   resetModels()

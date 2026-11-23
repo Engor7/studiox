@@ -433,8 +433,26 @@ export function removeRange(ripple: boolean) {
   const a = q(r.a)
   const b = q(r.b)
   if (b - a < frame() / 2) return false
-  const tracks = rangeTracks()
-  const touched = new Set<string>()
+  const { touched } = cutSpan(a, b, rangeTracks(), ripple)
+  useEditor.setState({ range: null })
+  if (ripple) seekTo(a)
+  finish(touched)
+  return true
+}
+
+/** Что осталось у стыка после cutSpan: части, кончающиеся на a, и части, начинавшиеся на b. */
+export interface SpanEdges {
+  left: string[]
+  right: string[]
+  touched: Set<string>
+}
+
+/**
+ * Ядро удаления куска [a, b) (по кадрам) на дорожках tracks (null — все, группы целиком), без отметок, плейхеда и
+ * досчёта выреза: им пользуется и черновой монтаж. Вызывающий сам зовёт finishCuts(touched).
+ */
+export function cutSpan(a: number, b: number, tracks: Set<string> | null, ripple: boolean): SpanEdges {
+  const edges: SpanEdges = { left: [], right: [], touched: new Set() }
   // Группы — целиком: содержимое идёт вместе с ними
   const clips = st().clips
   const ids = clips.filter((c) => c.kind !== 'null' && !effectiveLocked(clips, c) && (tracks ? tracks.has(c.track) : !c.parent) && c.start < b - EPS && clipEnd(c) > a + EPS).map((c) => c.id)
@@ -447,22 +465,28 @@ export function removeRange(ripple: boolean) {
       const mid = splitClip(id, a)
       const rest = mid && splitClip(mid, b)
       if (mid) removeClip(mid)
-      touched.add(id)
-      if (rest) touched.add(rest)
+      edges.touched.add(id)
+      edges.left.push(id)
+      if (rest) {
+        edges.touched.add(rest)
+        edges.right.push(rest)
+      }
     } else if (keepLeft) {
       replaceClip(piece(c, c.start, a))
-      touched.add(id)
+      edges.touched.add(id)
+      edges.left.push(id)
     } else if (keepRight) {
       replaceClip(piece(c, b, clipEnd(c)))
-      touched.add(id)
+      edges.touched.add(id)
+      edges.right.push(id)
     } else removeClip(id)
   }
   if (ripple) shiftAfter(tracks, b, -(b - a))
-  useEditor.setState({ range: null })
-  if (ripple) seekTo(a)
-  finish(touched)
-  return true
+  return edges
 }
+
+/** Досчитать вырез у разрезанных видеослоёв и обновить <video>: после одной или нескольких cutSpan. */
+export const finishCuts = (ids: Iterable<string>) => finish(ids)
 
 // ---------------- буфер обмена ----------------
 

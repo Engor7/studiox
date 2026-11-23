@@ -13,8 +13,9 @@ import { effectiveHidden, effectiveMuted, effectiveWindow, isVisibleAt } from '.
 import { renderTime } from './timecode'
 import { thumbs } from './thumbs'
 import { AudioStream, VideoStream } from './stream'
+import { afterCuts, beforeCuts, cutByTracks, keptPieces, type Skips } from './skips'
 import type { SceneVideo } from '../render/types'
-import type { Clip, SourceClip, VideoAsset, VideoClip } from './types'
+import type { Clip, SoundAsset, SourceClip, VideoAsset, VideoClip } from './types'
 
 interface Entry {
   el: HTMLVideoElement
@@ -47,6 +48,16 @@ interface Engine {
   /** Для проверки, что звуковые часы идут */
   lastAudible: number
   lastAudibleAt: number
+  /** «Прослушать»: куски слоёв после вырезов по id слоя — из них берутся кадры видео */
+  pieces: Map<string, SourceClip[]>
+}
+
+/** Что звучит и показывается при воспроизведении: слой (или его кусок после вырезов) и окно, где он слышен. */
+interface Playable {
+  c: SourceClip
+  /** Слой проекта, из которого кусок */
+  origin: SourceClip
+  win: [number, number]
 }
 
 const st = () => useEditor.getState()
@@ -63,8 +74,8 @@ const LOOKAHEAD = 1.2
 const START_WAIT = 700
 
 /** Что в клипе и его группах влияет на потоки. Окно — с учётом групп: вне него слой не виден и не слышен. */
-const streamKey = (clips: Clip[], c: SourceClip) =>
-  `${c.assetId}|${c.start}|${c.duration}|${c.srcIn}|${effectiveWindow(clips, c).join()}|${effectiveHidden(clips, c)}|${effectiveMuted(clips, c)}|${hasVolume(c)}|${c.kind === 'video' && c.noAudio}`
+const streamKey = (clips: Clip[], p: Playable) =>
+  `${p.c.assetId}|${p.c.start}|${p.c.duration}|${p.c.srcIn}|${p.win.join()}|${effectiveHidden(clips, p.origin)}|${effectiveMuted(clips, p.origin)}|${hasVolume(p.c)}|${p.c.kind === 'video' && p.c.noAudio}`
 
 class Playback {
   private entries = new Map<string, Entry>()
@@ -79,6 +90,8 @@ class Playback {
   private meterData = new Float32Array(2048)
   /** Модуль компрессора и лимитера загружен (или не загрузился): можно строить цепочки */
   private workletsDone = false
+  /** Идёт «Прослушать»: часы идут по времени после вырезов, плейхед перескакивает через них */
+  private skips: Skips | null = null
   /** Для отладки */
   readonly stats = { thumbFrames: 0, lagSum: 0, lagMax: 0, lagN: 0, streamFrames: 0, missed: 0 }
 
@@ -162,7 +175,7 @@ class Playback {
       e.el.remove()
       this.entries.delete(id)
     }
-    if (this.engine) this.updateStreams(st().time, true)
+    if (this.engine) this.updateStreams(this.toPlay(st().time), true)
     else this.align(st().time)
   }
 
@@ -210,24 +223,50 @@ class Playback {
     return this.audio
   }
 
-  /** Завести потоки клипов, которые идут сейчас или скоро начнутся; закрыть ненужные. */
-  private updateStreams(t: number, recheck = false) {
-    const eng = this.engine
-    if (!eng) return
+  /** Слои со звуком или кадрами для потоков. При «Прослушать» — их куски между вырезами, во времени после вырезов. */
+  private playables(eng: Engine): Playable[] {
     const { clips, assets } = st()
-    const ctx = this.audio
-    const needed = new Set<string>()
+    const sk = this.skips
+    const fps = st().project.fps || 30
+    const out: Playable[] = []
+    eng.pieces.clear()
     for (const c of clips) {
       // Видеослои — кадры и звук, звуковые слои — только звук
       if (!hasSource(c) || effectiveHidden(clips, c)) continue
       const asset = assets[c.assetId]
       if (asset?.kind !== 'video' && asset?.kind !== 'audio') continue
       // Окно с учётом групп: вне окна группы слой не виден и не слышен
-      const [wa, wb] = effectiveWindow(clips, c)
+      const win = effectiveWindow(clips, c)
+      if (!sk || !cutByTracks(clips, c, sk.tracks)) {
+        out.push({ c, origin: c, win })
+        continue
+      }
+      const parts = keptPieces(c, win, sk.cuts, sk.join, fps)
+      eng.pieces.set(c.id, parts.map((p) => p.clip))
+      for (const p of parts) out.push({ c: p.clip, origin: c, win: p.win })
+    }
+    return out
+  }
+
+  /** Время таймлайна → время часов воспроизведения (при «Прослушать» — после вырезов) */
+  private toPlay = (t: number) => (this.skips ? afterCuts(this.skips.cuts, t) : t)
+  private fromPlay = (v: number) => (this.skips ? beforeCuts(this.skips.cuts, v) : v)
+
+  /** Завести потоки клипов, которые идут сейчас или скоро начнутся; закрыть ненужные. t — время часов. */
+  private updateStreams(t: number, recheck = false) {
+    const eng = this.engine
+    if (!eng) return
+    const { clips, assets } = st()
+    const ctx = this.audio
+    const needed = new Set<string>()
+    for (const p of this.playables(eng)) {
+      const { c } = p
+      const asset = assets[c.assetId] as VideoAsset | SoundAsset
+      const [wa, wb] = p.win
       // Реверб и эхо звучат и после конца клипа: поток живёт, пока не отзвучит хвост, как в экспорте
       if (wb + chainTail(c) <= t + 1e-4 || wa > t + LOOKAHEAD || wb <= wa) continue
       needed.add(c.id)
-      const key = streamKey(clips, c)
+      const key = streamKey(clips, p)
       if (recheck && eng.keys.get(c.id) !== key) this.dropStreams(c.id)
       eng.keys.set(c.id, key)
       const from = c.srcIn + Math.max(0, Math.max(t, wa) - c.start)
@@ -235,7 +274,7 @@ class Playback {
       // Начинать поток в хвосте нечего: звука после конца клипа нет
       const inside = t < wb - 1e-4
       if (inside && c.kind === 'video' && asset.kind === 'video' && !eng.video.has(c.id)) eng.video.set(c.id, new VideoStream(c, asset, from, to, () => this.emit()))
-      if (inside && ctx && this.master && this.workletsDone && audible(clips, c, assets) && !eng.audio.has(c.id)) {
+      if (inside && ctx && this.master && this.workletsDone && audible(clips, p.origin, assets) && !eng.audio.has(c.id)) {
         if (eng.started && eng.base === null && ctx.state === 'running') {
           const stamp = ctx.getOutputTimestamp()
           const now = performance.now()
@@ -303,8 +342,9 @@ class Playback {
     return eng.t0 + Math.max(0, (now - eng.p0) / 1000)
   }
 
-  /** Запустить воспроизведение с момента t: завести потоки, дождаться первых кадров, пустить часы. */
-  private startEngine(t: number) {
+  /** Запустить воспроизведение с момента таймлайна from: завести потоки, дождаться первых кадров, пустить часы. */
+  private startEngine(from: number) {
+    const t = this.toPlay(from)
     this.stopEngine()
     cancelAnimationFrame(this.raf)
     const eng: Engine = {
@@ -318,6 +358,7 @@ class Playback {
       volumes: new Map(),
       lastAudible: -1,
       lastAudibleAt: performance.now(),
+      pieces: new Map(),
     }
     this.engine = eng
     this.updateStreams(t)
@@ -327,14 +368,14 @@ class Playback {
       if (this.engine !== eng) return
       // Ждём клипы, которые идут сейчас или начнутся в ближайшие полсекунды
       const active = (id: string) => {
-        const c = st().clips.find((x) => x.id === id)
+        const c = st().clips.find((x) => x.id === id) ?? [...eng.pieces.values()].flat().find((x) => x.id === id)
         return !!c && c.start < t + 0.5 && c.start + c.duration > t
       }
       const ctx0 = this.audio
       const { clips, assets } = st()
       // Сцена без звука не ждёт устройство и модули эффектов. Контекст уже создан жестом Play:
       // если звук добавят во время просмотра, потоки по-прежнему смогут начать по общим часам.
-      const needsAudio = clips.some((c) => audible(clips, c, assets) && effectiveWindow(clips, c)[1] + chainTail(c) > t)
+      const needsAudio = clips.some((c) => audible(clips, c, assets) && this.toPlay(effectiveWindow(clips, c)[1]) + chainTail(c) > t)
       // Звуковые потоки заводятся после загрузки модуля эффектов: дозаводим их здесь
       if (ctx0 && this.workletsDone) this.updateStreams(t)
       const ready =
@@ -357,8 +398,12 @@ class Playback {
     const loop = () => {
       if (this.engine !== eng) return
       const now = this.clock(eng)
-      const duration = this.duration
+      const duration = this.playDuration
       if (now >= duration) {
+        if (this.skips) {
+          this.pause()
+          return
+        }
         if (st().loopPlayback && duration > 0) {
           this.seek(0)
           return
@@ -367,7 +412,7 @@ class Playback {
         this.seek(duration)
         return
       }
-      useEditor.setState({ time: now })
+      useEditor.setState({ time: this.fromPlay(now) })
       this.updateStreams(now)
       // Новый кадр проекта — перерисовать; тот же кадр рисовать незачем
       const frame = Math.floor(now * (st().project.fps || 30) + 1e-3)
@@ -390,7 +435,9 @@ class Playback {
     const want = frameAt(a.frameTimes, srcTime(c, time))
     const eng = this.engine
     if (eng) {
-      const f = eng.video.get(c.id)?.frame(srcTime(c, time))
+      const v = this.toPlay(time)
+      const piece = eng.pieces.get(c.id)?.find((p) => v >= p.start - 1e-6 && v < p.start + p.duration)
+      const f = eng.video.get(piece?.id ?? c.id)?.frame(srcTime(c, time))
       if (f) {
         this.stats.streamFrames++
         return { image: f.canvas, key: `s${f.timestamp}`, frame: frameAt(a.frameTimes, f.timestamp + 1e-4), width: f.canvas.width, height: f.canvas.height }
@@ -464,8 +511,37 @@ class Playback {
     return projectDuration(st().clips)
   }
 
+  /** Длина по часам воспроизведения: при «Прослушать» — после вырезов (дорожки без вырезов — как есть) */
+  private get playDuration() {
+    const sk = this.skips
+    if (!sk) return this.duration
+    const { clips } = st()
+    return clips.reduce((m, c) => Math.max(m, cutByTracks(clips, c, sk.tracks) ? afterCuts(sk.cuts, c.start + c.duration) : c.start + c.duration), 0)
+  }
+
+  /** Идёт «Прослушать» */
+  get auditioning() {
+    return !!this.skips && st().playing
+  }
+
+  /**
+   * «Прослушать» черновой монтаж с момента from: вырезаемые куски не звучат и не показываются, плейхед перескакивает
+   * через них. Проект не меняется. Пауза (Пробел) или конец — обычный режим.
+   */
+  audition(skips: Skips, from: number) {
+    this.pause()
+    if (this.duration <= 0) return
+    this.ensureAudio()
+    this.skips = { ...skips, cuts: [...skips.cuts].sort((x, y) => x.a - y.a) }
+    const t = this.fromPlay(this.toPlay(from))
+    for (const e of this.entries.values()) e.el.pause()
+    useEditor.setState({ playing: true, time: t })
+    this.startEngine(t)
+  }
+
   play() {
     const s = st()
+    this.skips = null
     if (s.playing || this.duration <= 0) return
     // Звуковой контекст — по жесту пользователя (нажатие Play)
     this.ensureAudio()
@@ -479,6 +555,7 @@ class Playback {
   pause() {
     cancelAnimationFrame(this.raf)
     this.stopEngine()
+    this.skips = null
     if (!st().playing) return
     useEditor.setState({ playing: false })
     this.align(st().time)

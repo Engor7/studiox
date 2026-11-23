@@ -21,9 +21,11 @@ import { fadeGain, fadeLengths } from '../../lib/audioChain'
 import { selectedClips } from '../../lib/selection'
 import { formatTC } from '../../lib/timecode'
 import { waveLevel, waveforms } from '../../lib/waveform'
+import { setCutEdge, toggleCut, usePauseEditor } from '../../lib/pauseEditor'
+import type { EditCut } from '../../lib/autoEdit'
 import type { Asset, Clip, SourceClip, VideoClip } from '../../lib/types'
 import { cx } from '../ui/controls'
-import { usePointerDrag } from '../ui/usePointerDrag'
+import { usePointerDrag, type DragPoint } from '../ui/usePointerDrag'
 import { CLIP_PAD, WAVE_H } from './layout'
 
 export const KIND_COLOR: Record<Clip['kind'], string> = { video: '#4c8dff', image: '#3ddc97', text: '#a78bfa', audio: '#ff9f43', shape: '#f472b6', line: '#a3e635', group: '#94a3b8', light: '#fde047', adjust: '#22d3ee', null: '#fca5a5', mask: '#ffd23f', focus: '#7cf2a0', model: '#fb923c' }
@@ -134,6 +136,9 @@ export function ClipBlock({
   const chip = media ? 'rounded-[4px] bg-black/75 px-1 leading-[15px]' : ''
   const src = hasSource(c) ? c : null
   const fadeHandles = !!src && !blade && !src.muted && !locked && width >= 44
+  // Разметка «Убрать паузы» — только у слоя, открытого в окне
+  const pauseCuts = usePauseEditor((s) => (s.clipId === c.id ? s.cuts : null))
+  const pauseAt = usePauseEditor((s) => s.at)
   return (
     <div
       data-clip={c.id}
@@ -215,6 +220,7 @@ export function ClipBlock({
           {fadeHandles && (['fadeIn', 'fadeOut'] as const).map((side) => <FadeHandle key={side} c={src} side={side} top={filmH} h={waveH} width={width} pps={pps} fps={fps} selected={selected} onTip={onTip} />)}
         </>
       )}
+      {pauseCuts && <PauseMarks c={c} cuts={pauseCuts} at={pauseAt} pps={pps} fps={fps} filmH={filmH} waveH={waveH || height} x0={x0} x1={x1} onTip={onTip} />}
       {!blade && !locked && (
         <>
           <div
@@ -231,6 +237,56 @@ export function ClipBlock({
           />
         </>
       )}
+    </div>
+  )
+}
+
+/** Паузы под удаление — красные полосы на волне слоя (над кадрами — лёгкий тон). Клик снимает или возвращает, края тянутся. */
+function PauseMarks({ c, cuts, at, pps, fps, filmH, waveH, x0, x1, onTip }: { c: Clip; cuts: EditCut[]; at: number; pps: number; fps: number; filmH: number; waveH: number; x0: number; x1: number; onTip: (text: string | null, x: number, y: number) => void }) {
+  const d = c.start - at
+  return (
+    <>
+      {cuts.map((k, i) => {
+        const left = (k.a + d - c.start) * pps
+        const width = Math.max(2, (k.b - k.a) * pps)
+        if (left > x1 || left + width < x0) return null
+        return <PauseMark key={i} i={i} cut={k} left={left} width={width} pps={pps} fps={fps} d={d} filmH={filmH} waveH={waveH} onTip={onTip} />
+      })}
+    </>
+  )
+}
+
+function PauseMark({ i, cut, left, width, pps, fps, d, filmH, waveH, onTip }: { i: number; cut: EditCut; left: number; width: number; pps: number; fps: number; d: number; filmH: number; waveH: number; onTip: (text: string | null, x: number, y: number) => void }) {
+  const tip = (k: EditCut, x: number, y: number) => onTip(`${((k.b - k.a)).toFixed(2).replace('.', ',')} с · ${Math.round((k.b - k.a) * fps)} кадр.`, x, y)
+  const click = usePointerDrag({
+    threshold: 3,
+    start: () => ({}),
+    move: () => {},
+    end: (_p, _i, moved, cancelled) => !moved && !cancelled && toggleCut(i),
+  })
+  const edge = (side: 'a' | 'b') => ({
+    threshold: 1,
+    start: (p: DragPoint) => ({ x: p.clientX, t: cut[side] + d }),
+    move: (p: DragPoint, s: { x: number; t: number }) => {
+      setCutEdge(i, side, s.t + (p.clientX - s.x) / pps)
+      const k = usePauseEditor.getState().cuts[i]
+      if (k) tip(k, p.clientX, p.clientY)
+    },
+    end: () => onTip(null, 0, 0),
+  })
+  const ea = usePointerDrag(edge('a'))
+  const eb = usePointerDrag(edge('b'))
+  const on = cut.on
+  return (
+    <div data-pause-mark={i} data-on={on ? '' : undefined} className="absolute inset-y-0 z-[5] cursor-pointer" style={{ left, width }} title={on ? 'Пауза будет вырезана. Клик — оставить' : 'Пауза останется. Клик — вырезать'} {...click}>
+      {filmH > 0 && <div className="pointer-events-none absolute inset-x-0 top-0" style={{ height: filmH, background: on ? '#ff3b5226' : 'transparent' }} />}
+      <div
+        className="pointer-events-none absolute inset-x-0"
+        style={{ top: filmH, height: waveH, background: on ? '#ff3b52b3' : 'repeating-linear-gradient(135deg, #ff3b5240 0 2px, transparent 2px 6px)', boxShadow: on ? 'inset 1px 0 #ff8a9a, inset -1px 0 #ff8a9a' : 'inset 0 0 0 1px #ff6b7dcc' }}
+      />
+      {width >= 8 && (['a', 'b'] as const).map((side) => (
+        <div key={side} data-pause-edge={side} className="absolute inset-y-0 w-[5px] cursor-ew-resize hover:bg-white/40" style={{ [side === 'a' ? 'left' : 'right']: -2 }} {...(side === 'a' ? ea : eb)} />
+      ))}
     </div>
   )
 }
