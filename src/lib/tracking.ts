@@ -279,7 +279,7 @@ export function setFollow(ids: string[], target: { videoId: string; trackId: str
         const v = s.clips.find((x): x is VideoClip => x.id === target.videoId && x.kind === 'video')
         if (!v || v.id === id) continue
         follow = { videoId: v.id, trackId: target.trackId, at: v.srcIn + (t - v.start), scale: target.scale ?? c.follow?.scale ?? false, rotate: target.rotate ?? c.follow?.rotate ?? false,
-          scaleAmt: c.follow?.scaleAmt ?? 1, rotateAmt: c.follow?.rotateAmt ?? 1 }
+          scaleAmt: c.follow?.scaleAmt ?? 1, rotateAmt: c.follow?.rotateAmt ?? 1, distAmt: c.follow?.distAmt ?? 1 }
       }
       const before = parentMat4(s.clips, c, t, fps(), s.project)
       const next = { ...c, follow } as Clip
@@ -305,7 +305,7 @@ export function setFollowRepeat(ids: string[], patch: { scale?: boolean; rotate?
  * Сила масштаба и поворота: без перепривязки — в кадре привязки слой какой был, сила меняет то, насколько он
  * меняется дальше. Ползунок пишет без шага: шаг закрывает история по отпусканию мыши.
  */
-export function setFollowAmount(ids: string[], patch: { scaleAmt?: number; rotateAmt?: number }) {
+export function setFollowAmount(ids: string[], patch: { scaleAmt?: number; rotateAmt?: number; distAmt?: number }) {
   useEditor.setState((s) => ({ clips: s.clips.map((c) => ids.includes(c.id) && c.follow ? { ...c, follow: { ...c.follow, ...patch } } : c) }))
 }
 

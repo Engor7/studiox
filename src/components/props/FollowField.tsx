@@ -42,6 +42,9 @@ export function FollowField({ clip }: { clip: Clip }) {
     {f?.scale && <div data-follow-amount="scale">
       <Slider label="Сила масштаба" value={f.scaleAmt} min={0} max={3} step={0.01} defaultValue={1} format={(v) => `${Math.round(v * 100)}%`} disabled={locked} onChange={(scaleAmt) => setFollowAmount(ids(), { scaleAmt })} />
     </div>}
+    {f?.scale && <div data-follow-amount="dist">
+      <Slider label="Отлёт от точки" value={f.distAmt} min={0} max={1} step={0.01} defaultValue={1} format={(v) => `${Math.round(v * 100)}%`} disabled={locked} onChange={(distAmt) => setFollowAmount(ids(), { distAmt })} />
+    </div>}
     {f?.rotate && <div data-follow-amount="rotate">
       <Slider label="Сила поворота" value={f.rotateAmt} min={0} max={3} step={0.01} defaultValue={1} format={(v) => `${Math.round(v * 100)}%`} disabled={locked} onChange={(rotateAmt) => setFollowAmount(ids(), { rotateAmt })} />
     </div>}

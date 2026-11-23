@@ -208,6 +208,26 @@ await smoke(async (h) => {
   }
   ok(f1.scaleAmt === 2 && f1.rotateAmt === 0.5 && mx(amtS) <= 2 && mx(amtR) <= 0.5 && Math.abs(w0a.s / base0.s - 1) < 1e-6 && Math.abs(w0a.r - base0.r) < 1e-6,
     `«Сила масштаба» 200%: рост в квадрате (±${mx(amtS).toFixed(2)}%), «Сила поворота» 50%: половина угла (±${mx(amtR).toFixed(2)}°); в кадре привязки без изменений`)
+  // «Отлёт от точки»: квадрат в 150 px справа от камня. 100% — расстояние растёт с камнем, 0% — остаётся 150 px
+  await h.ev(() => window.__playback.seek(0)); await h.wait(150)
+  const side = await h.add('Shape', {}, { fill: [0.3, 0.8, 1, 1], size: [60, 60, 0], radius: 0, position: [truth(0)[0] + 150, truth(0)[1], 0] })
+  await followFromLayer(side, 'Точка 1')
+  await page.locator('[data-follow-toggle="scale"]').click()
+  await h.wait(200)
+  const pointAt1 = (n) => h.ev(({ vid, n }) => {
+    const S = window.__editor.getState(), v = S.clips.find((c) => c.id === vid), P = S.project, t = n / P.fps + 1e-6
+    const p = window.__tracking.trackAt(v.tracks[0], v.srcIn + (t - v.start)), m = window.__transform.worldMat4(S.clips, v, t, P.fps, P)
+    const [lx, ly] = window.__tracking.trackLocal(v.tracks[0], p.x, p.y, P)
+    return [m[0] * lx + m[4] * ly + m[12], m[1] * lx + m[5] * ly + m[13]]
+  }, { vid, n })
+  const gap = async (k) => { const w = await worldAt(side, k), p = await pointAt1(k); return { d: Math.hypot(w.x - p[0], w.y - p[1]), s: w.s } }
+  const g0 = await gap(0), g1 = await gap(119), grow = law.frames[119].s / law.frames[0].s
+  ok(Math.abs(g1.d / g0.d / grow - 1) < 0.02, `«Отлёт» 100%: расстояние до точки ${g0.d.toFixed(0)} → ${g1.d.toFixed(0)} px — растёт с камнем (×${grow.toFixed(2)})`)
+  await page.locator('[data-follow-amount="dist"] input').fill('0')
+  await h.wait(200)
+  const d0 = await gap(0), d1 = await gap(60), d2 = await gap(119)
+  ok(Math.max(Math.abs(d1.d - d0.d), Math.abs(d2.d - d0.d)) < 1 && Math.abs(d2.s / d0.s / grow - 1) < 0.01,
+    `«Отлёт» 0%: расстояние ${d0.d.toFixed(1)} / ${d1.d.toFixed(1)} / ${d2.d.toFixed(1)} px — на месте, а сам квадрат растёт ×${(d2.s / d0.s).toFixed(3)}`)
   await h.select(sq); await h.wait(150)
   await page.locator('[data-follow-field]').scrollIntoViewIfNeeded()
   await h.shot('v3-t1-follow-field')

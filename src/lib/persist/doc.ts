@@ -611,7 +611,7 @@ function migrateTracking(all: unknown[], assets: Record<string, unknown>): unkno
       out = { ...out, tracks: tracks.get(c.id as string) ?? out.tracks, ...(rf ? { reframe: rf.reframe, link: rf.link } : {}) }
     }
     const ft = typeof c.link === 'string' ? firstT.get(c.link) : undefined
-    if (ft) out = { ...out, link: null, follow: { videoId: ft.video, trackId: c.link, at: ft.t, scale: ft.two, rotate: ft.two, scaleAmt: 1, rotateAmt: 1 } }
+    if (ft) out = { ...out, link: null, follow: { videoId: ft.video, trackId: c.link, at: ft.t, scale: ft.two, rotate: ft.two, scaleAmt: 1, rotateAmt: 1, distAmt: 1 } }
     return [out]
   })
 }

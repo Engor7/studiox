@@ -3,6 +3,8 @@
 ///
 /// Следовать: мир слоя = F(t)·(его родители)·(он сам), F(t) = T(P(t))·M·T(−P(at)): P — точка в мире, M — её масштаб
 /// и поворот от момента привязки (L(t)·L(at)⁻¹), из них берётся то, что слой повторяет. В момент привязки F = 1.
+/// «Отлёт от точки» d < 1: слой растёт вокруг своей опорной точки A, а его отступ от точки — лишь в k^d раз:
+/// F = T(P(t) + R·k^d·(A − P(at)))·(k·R)·T(−A). При d = 1 это та же F.
 /// Держать в кадре: мир видео = (родители)·R(t)·(видео), R(t) = сдвиг c(t) и увеличение z(t) — путь камеры T2
 /// (`cameraPath`): точка стоит в «Где держать», плавно, без запаздывания, кадр не выезжает за край видео.
 import { cameraPath } from './cameraPath'
@@ -40,7 +42,7 @@ function trackWorld(clips: Clip[], video: VideoClip, track: VideoTrack, t: numbe
 const affine = (a: number, b: number, c: number, d: number, e: number, f: number): Mat4 => [a, b, 0, 0, c, d, 0, 0, 0, 0, 1, 0, e, f, 0, 1]
 
 /** Поправка «Следовать за точкой» в момент t (мировая, слева от родителей слоя). null — не следует или точки нет. */
-export function followMat4(clips: Clip[], c: Clip, t: number, fps: number, size: Size): Mat4 | null {
+export function followMat4(clips: Clip[], c: Clip, t: number, fps: number, size: Size, parent?: Mat4): Mat4 | null {
   const f = c.follow
   if (!f || depth > 4) return null
   const target = followTarget(clips, f)
@@ -62,6 +64,15 @@ export function followMat4(clips: Clip[], c: Clip, t: number, fps: number, size:
       const k = f.scale ? Math.max(1e-12, Math.abs(m0 * m3 - m1 * m2)) ** (0.5 * f.scaleAmt) : 1
       const th = f.rotate ? Math.atan2(m1 - m2, m0 + m3) * f.rotateAmt : 0
       a = k * Math.cos(th); b = k * Math.sin(th); cc = -b; d = a
+      if (f.scale && f.distAmt < 1 && parent && k !== 1) {
+        // Опорная точка слоя в мире до поправки: её отступ от точки растёт слабее, сам слой — в полную силу
+        const p = evalTransform(c, t, fps, size, parent, clips).position
+        const ax = parent[0] * p[0] + parent[4] * p[1] + parent[8] * p[2] + parent[12], ay = parent[1] * p[0] + parent[5] * p[1] + parent[9] * p[2] + parent[13]
+        const ko = k ** f.distAmt / k
+        const ox = (a * (ax - ref.x) + cc * (ay - ref.y)) * ko, oy = (b * (ax - ref.x) + d * (ay - ref.y)) * ko
+        const nx = now.x + ox, ny = now.y + oy
+        return affine(a, b, cc, d, nx - (a * ax + cc * ay), ny - (b * ax + d * ay))
+      }
     }
     return affine(a, b, cc, d, now.x - (a * ref.x + cc * ref.y), now.y - (b * ref.x + d * ref.y))
   } finally {

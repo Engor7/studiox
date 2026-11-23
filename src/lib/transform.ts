@@ -234,7 +234,7 @@ function withTracking(clips: Clip[], c: Clip, m: Mat4, t: number, fps: number, s
     if (r) m = mulMat4(m, r)
   }
   if (c.follow) {
-    const f = followMat4(clips, c, t, fps, size)
+    const f = followMat4(clips, c, t, fps, size, m)
     if (f) m = mulMat4(f, m)
   }
   return m

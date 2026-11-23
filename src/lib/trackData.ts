@@ -43,7 +43,7 @@ export function reviveFollow(raw: unknown): Follow | null {
   if (!obj(raw) || typeof raw.videoId !== 'string' || typeof raw.trackId !== 'string' || !fin(raw.at)) return null
   // До раздельных масштаба и поворота был один переключатель на оба
   const amt = (v: unknown) => fin(v) ? Math.min(3, Math.max(0, v)) : 1
-  return { videoId: raw.videoId, trackId: raw.trackId, at: raw.at, scale: raw.scale === true, rotate: typeof raw.rotate === 'boolean' ? raw.rotate : raw.scale === true, scaleAmt: amt(raw.scaleAmt), rotateAmt: amt(raw.rotateAmt) }
+  return { videoId: raw.videoId, trackId: raw.trackId, at: raw.at, scale: raw.scale === true, rotate: typeof raw.rotate === 'boolean' ? raw.rotate : raw.scale === true, scaleAmt: amt(raw.scaleAmt), rotateAmt: amt(raw.rotateAmt), distAmt: fin(raw.distAmt) ? Math.min(1, Math.max(0, raw.distAmt)) : 1 }
 }
 
 /** Номер кадра файла, который показан в момент файла src (как у плеера: последний кадр не позже src). */
