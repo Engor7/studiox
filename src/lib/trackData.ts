@@ -42,7 +42,8 @@ export function reviveReframe(raw: unknown): Reframe | null {
 export function reviveFollow(raw: unknown): Follow | null {
   if (!obj(raw) || typeof raw.videoId !== 'string' || typeof raw.trackId !== 'string' || !fin(raw.at)) return null
   // До раздельных масштаба и поворота был один переключатель на оба
-  return { videoId: raw.videoId, trackId: raw.trackId, at: raw.at, scale: raw.scale === true, rotate: typeof raw.rotate === 'boolean' ? raw.rotate : raw.scale === true }
+  const amt = (v: unknown) => fin(v) ? Math.min(3, Math.max(0, v)) : 1
+  return { videoId: raw.videoId, trackId: raw.trackId, at: raw.at, scale: raw.scale === true, rotate: typeof raw.rotate === 'boolean' ? raw.rotate : raw.scale === true, scaleAmt: amt(raw.scaleAmt), rotateAmt: amt(raw.rotateAmt) }
 }
 
 /** Номер кадра файла, который показан в момент файла src (как у плеера: последний кадр не позже src). */

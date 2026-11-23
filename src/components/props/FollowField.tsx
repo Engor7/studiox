@@ -1,13 +1,14 @@
 /// «Следовать за» в «Трансформе» любого слоя: выбрать точку слежения из видео проекта — слой едет за ней с этого
-/// кадра без прыжка. «Повторять»: масштаб и поворот — по отдельности, место повторяется всегда.
+/// кадра без прыжка. «Повторять»: масштаб и поворот — по отдельности, место повторяется всегда. Под включённым —
+/// «Сила»: трекер намерил не так, как хочется, — слой растёт или поворачивается сильнее или слабее.
 /// Строки нет, пока в проекте нет ни одной точки.
 import { Crosshair } from 'lucide-react'
 import { useEditor } from '../../store/editor'
-import { allTracks, followCandidates, setFollow, setFollowRepeat, trackColor } from '../../lib/tracking'
+import { allTracks, followCandidates, setFollow, setFollowAmount, setFollowRepeat, trackColor } from '../../lib/tracking'
 import { selectedClips } from '../../lib/selection'
 import { effectiveLocked } from '../../lib/tree'
 import type { Clip } from '../../lib/types'
-import { FieldRow, Select, cx } from '../ui/controls'
+import { FieldRow, Select, Slider, cx } from '../ui/controls'
 
 export function FollowField({ clip }: { clip: Clip }) {
   const clips = useEditor((s) => s.clips)
@@ -38,5 +39,11 @@ export function FollowField({ clip }: { clip: Clip }) {
             className={cx('h-[24px] rounded-md px-2.5 text-[11.5px] ring-1 transition-colors disabled:opacity-40', f[key] ? 'bg-accent/15 text-fg ring-accent/60' : 'text-muted ring-line hover:text-fg')}>{label}</button>)}
       </span>
     </FieldRow>}
+    {f?.scale && <div data-follow-amount="scale">
+      <Slider label="Сила масштаба" value={f.scaleAmt} min={0} max={3} step={0.01} defaultValue={1} format={(v) => `${Math.round(v * 100)}%`} disabled={locked} onChange={(scaleAmt) => setFollowAmount(ids(), { scaleAmt })} />
+    </div>}
+    {f?.rotate && <div data-follow-amount="rotate">
+      <Slider label="Сила поворота" value={f.rotateAmt} min={0} max={3} step={0.01} defaultValue={1} format={(v) => `${Math.round(v * 100)}%`} disabled={locked} onChange={(rotateAmt) => setFollowAmount(ids(), { rotateAmt })} />
+    </div>}
   </div>
 }

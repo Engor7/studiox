@@ -193,6 +193,21 @@ await smoke(async (h) => {
     `только «Поворот»: поворачивается с камнем (±${mx(m1.r).toFixed(2)}°), размер не меняется`)
   await page.locator('[data-follow-toggle="scale"]').click()
   await h.wait(200)
+  // Сила: масштаб 200% — рост в квадрате, поворот 50% — половина угла; в кадре привязки квадрат прежний
+  const base0 = await worldAt(sq, 0)
+  await page.locator('[data-follow-amount="scale"] input').fill('2')
+  await page.locator('[data-follow-amount="rotate"] input').fill('0.5')
+  await h.wait(200)
+  f1 = (await h.clip(sq)).follow
+  const amtS = [], amtR = []
+  const w0a = await worldAt(sq, 0)
+  for (const k of [30, 60, 90, 119]) {
+    const w = await worldAt(sq, k)
+    amtS.push(Math.abs(w.s / w0a.s / (law.frames[k].s / law.frames[0].s) ** 2 - 1) * 100)
+    amtR.push(Math.abs(w.r - w0a.r - 0.5 * (law.frames[k].r - law.frames[0].r)))
+  }
+  ok(f1.scaleAmt === 2 && f1.rotateAmt === 0.5 && mx(amtS) <= 2 && mx(amtR) <= 0.5 && Math.abs(w0a.s / base0.s - 1) < 1e-6 && Math.abs(w0a.r - base0.r) < 1e-6,
+    `«Сила масштаба» 200%: рост в квадрате (±${mx(amtS).toFixed(2)}%), «Сила поворота» 50%: половина угла (±${mx(amtR).toFixed(2)}°); в кадре привязки без изменений`)
   await h.select(sq); await h.wait(150)
   await page.locator('[data-follow-field]').scrollIntoViewIfNeeded()
   await h.shot('v3-t1-follow-field')

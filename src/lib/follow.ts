@@ -58,8 +58,9 @@ export function followMat4(clips: Clip[], c: Clip, t: number, fps: number, size:
       const ip = s / det, iq = -q / det, ir = -r / det, is = p / det
       const [A, B, C, D] = now.L
       const m0 = A * ip + C * iq, m1 = B * ip + D * iq, m2 = A * ir + C * is, m3 = B * ir + D * is
-      const k = f.scale ? Math.sqrt(Math.max(1e-12, Math.abs(m0 * m3 - m1 * m2))) : 1
-      const th = f.rotate ? Math.atan2(m1 - m2, m0 + m3) : 0
+      // Сила: масштаб — степень (во сколько раз изменился, столько раз в степени силы), поворот — множитель угла
+      const k = f.scale ? Math.max(1e-12, Math.abs(m0 * m3 - m1 * m2)) ** (0.5 * f.scaleAmt) : 1
+      const th = f.rotate ? Math.atan2(m1 - m2, m0 + m3) * f.rotateAmt : 0
       a = k * Math.cos(th); b = k * Math.sin(th); cc = -b; d = a
     }
     return affine(a, b, cc, d, now.x - (a * ref.x + cc * ref.y), now.y - (b * ref.x + d * ref.y))
