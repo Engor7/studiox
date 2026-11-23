@@ -1,21 +1,17 @@
 /// «Трекинг» в инспекторе видео, Null «Трек» и «Камера»: отследить точку, считать вперёд, назад или весь слой, ход
 /// расчёта со «Стоп», «Сбросить» посчитанное, сглаживание и «Прикрепить слой» — из списка или пипеткой по холсту. Ниже — «Камера за объектом»:
 /// видео едет так, что трек держится в точке кадра. «Масштаб и поворот» — вторая рамка; выбора опоры нет: прикреплённый
-/// слой едет одинаково при любой опоре, выбор только путал. Последней — «Стабилизировать»: анализ с ходом и «Стоп»,
-/// затем режим, плавность и увеличение без нового анализа.
-import { ChevronLeft, ChevronRight, ChevronsLeftRight, Crosshair, Pipette, RotateCcw, Square, Trash2, Vibrate, Video, X } from 'lucide-react'
+/// слой едет одинаково при любой опоре, выбор только путал.
+import { ChevronLeft, ChevronRight, ChevronsLeftRight, Crosshair, Pipette, RotateCcw, Square, Trash2, Video } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { activeTrack, addTrack, attachCandidates, attachToTrack, attachedTo, resetTrack, runTrack, setTrackOptions, setTrackScaleRotate, stopTrack, tracksOf, useTracking } from '../../lib/tracking'
 import { trackStatus } from '../../lib/trackKeys'
 import { activeCamera, addCamera, defaultTrack, isCamera, setCameraOptions } from '../../lib/followCamera'
 import { removeClip } from '../../lib/edit'
-import { removeStab, setStabOptions, stabInfo, stabTripodHere, stabilize, stopStab, useStab } from '../../lib/stabilize'
-import { STRONG_ZOOM } from '../../lib/stabPath'
-import { currentFrame } from '../../lib/tracking'
 import { checkpoint } from '../../lib/history'
 import { effectiveLocked } from '../../lib/tree'
 import type { Clip, NullClip, NullTrack, VideoClip } from '../../lib/types'
-import { Button, FieldRow, ProgressBar, Segmented, Select, Slider, Toggle, cx } from '../ui/controls'
+import { Button, FieldRow, ProgressBar, Select, Slider, Toggle, cx } from '../ui/controls'
 
 export function TrackFields({ clip }: { clip: Clip }) {
   const clips = useEditor((s) => s.clips)
@@ -28,7 +24,6 @@ export function TrackFields({ clip }: { clip: Clip }) {
   return <div className="space-y-3">
     {!isCamera(clip) && <TrackCard clip={clip} video={video} />}
     {(clip.kind === 'video' || isCamera(clip)) && <CameraCard video={video} />}
-    {clip.kind === 'video' && <div className="border-t border-line pt-3"><StabCard video={video} /></div>}
   </div>
 }
 
@@ -165,60 +160,5 @@ function CameraCard({ video }: { video: VideoClip }) {
     <div data-camera-horizontal="">
       <Toggle row checked={c.horizontal} disabled={locked} onChange={(horizontal) => { checkpoint(); set({ horizontal }); checkpoint() }} label="Только по горизонтали" />
     </div>
-  </div>
-}
-
-/**
- * «Стабилизировать»: анализ с ходом и «Стоп»; потом — компактно: режим, плавность, поворот. Увеличение — тихой
- * цифрой в шапке; предупреждение и «Допустить края» — только при сильной тряске.
- */
-function StabCard({ video }: { video: VideoClip }) {
-  const run = useStab((s) => s.run)
-  const time = useEditor((s) => s.time)
-  const asset = useEditor((s) => s.assets[video.assetId])
-  const locked = useEditor((s) => effectiveLocked(s.clips, video))
-  const busy = !!useTracking((s) => s.run)
-  if (run?.videoId === video.id) return <div className="space-y-1.5" data-stab-progress="">
-    <div className="flex items-center gap-2 text-[11.5px]">
-      <span className="tabular-nums text-muted" data-stab-frame="">Анализ движения · {run.frame} из {run.total}</span>
-      <button type="button" data-stab-stop="" onClick={stopStab} className="ml-auto flex h-[22px] items-center gap-1 rounded-md px-2 text-[11px] text-muted ring-1 ring-line hover:text-fg"><Square size={9} fill="currentColor" /> Стоп</button>
-    </div>
-    <ProgressBar value={run.frame / Math.max(1, run.total)} />
-  </div>
-  const st = video.stab
-  if (!st) return <Button data-stabilize="" disabled={locked || busy || !!run} className="w-full" title="Убрать тряску: кадр станет ровным, как с гимбала"
-    onClick={() => stabilize(video.id)}><Vibrate size={14} /> Стабилизировать</Button>
-  const id = video.id
-  const step = (patch: Partial<typeof st>) => { checkpoint(); setStabOptions(id, patch); checkpoint() }
-  const info = stabInfo(video)
-  const strong = !!info && info.need > STRONG_ZOOM
-  const pct = (v: number) => `${Math.round(v * 100)}%`
-  const here = asset?.kind === 'video' ? currentFrame(video, asset, time) : null
-  const offRef = st.mode === 'tripod' && here && Math.abs(here.t - st.ref) > 1e-3
-  return <div className={cx('space-y-2.5', locked && 'pointer-events-none opacity-50')} data-stab-card="">
-    <div className="flex items-center gap-1.5">
-      <Vibrate size={13} className="text-accent" />
-      <span className="text-[12px] font-medium">Стабилизация</span>
-      {info && <span data-stab-zoom="" title="Увеличение, чтобы по краям не было пустоты" className="tabular-nums text-[11px] text-dim">{pct(info.zoom)}</span>}
-      <button type="button" data-stab-remove="" title="Убрать стабилизацию: видео снова как снято" onClick={() => removeStab(id)}
-        className="ml-auto flex h-[22px] w-[22px] items-center justify-center rounded-md text-dim hover:bg-raised hover:text-fg"><X size={13} /></button>
-    </div>
-    <div data-stab-mode={st.mode}>
-      <Segmented size="sm" value={st.mode} onChange={(mode) => mode === 'tripod' ? (checkpoint(), stabTripodHere(id), checkpoint()) : step({ mode })} options={[
-        { value: 'smooth', label: 'Плавно', title: 'Тряска уходит, задуманное движение камеры остаётся' },
-        { value: 'tripod', label: 'Штатив', title: 'Кадр стоит на месте — для съёмки, где камера должна стоять: говорящая голова, предметка' },
-      ]} />
-    </div>
-    {st.mode === 'smooth'
-      ? <div data-stab-smooth=""><Slider label="Плавность" value={st.smooth} min={0} max={1} step={0.01} defaultValue={0.5} format={pct} onChange={(smooth) => setStabOptions(id, { smooth })} /></div>
-      : offRef && <button type="button" data-stab-ref="" onClick={() => { checkpoint(); stabTripodHere(id); checkpoint() }}
-        className="text-[11px] text-dim underline decoration-line underline-offset-2 hover:text-fg">Держать кадр, как на этом</button>}
-    <div data-stab-rotate=""><Toggle row checked={st.rotate} onChange={(rotate) => step({ rotate })} label="Гасить повороты" /></div>
-    {(strong || st.edges) && <div className="space-y-1.5 rounded-md bg-amber-400/[0.06] px-2.5 py-2 ring-1 ring-amber-400/20" data-stab-strong="">
-      <p data-stab-status="" className="text-[11px] text-amber-300/90">
-        {st.mode === 'tripod' ? 'Камера движется — «Штатив» сильно увеличивает кадр. Здесь лучше «Плавно»' : 'Сильная тряска — кадр сильно увеличен'}
-      </p>
-      <div data-stab-edges=""><Toggle row checked={st.edges} onChange={(edges) => step({ edges })} label="Меньше увеличения, допустить края" /></div>
-    </div>}
   </div>
 }

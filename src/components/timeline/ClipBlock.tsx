@@ -9,7 +9,8 @@ import { adjustLabel } from '../../lib/adjustScope'
 import { isDynamic } from '../../lib/behaviors'
 import { numAt, clampToWindow, evalProp, visibleKeys } from '../../lib/anim'
 import { filmstrip } from '../../lib/filmstrip'
-import { motionFrame, stabFit } from '../../lib/stabPath'
+import { motionFrame } from '../../lib/stabPath'
+import { stabEffect, stabInfo } from '../../lib/stabilize'
 import { frameAt } from '../../lib/frames'
 import { writePropAtFrame } from '../../lib/keys'
 import { VOLUME_MAX, canCut, clipLabel, hasSource, volumeProp } from '../../lib/project'
@@ -150,7 +151,7 @@ export function ClipBlock({
       onContextMenu={onMenu}
     >
       {media && x1 > x0 && <ClipCanvas c={c} asset={asset} x0={x0} x1={x1} pps={pps} filmH={filmH} waveH={waveH} />}
-      {c.kind === 'video' && c.stab && c.motion && filmH > 24 && x1 > x0 && <StabLine c={c} x0={x0} x1={x1} pps={pps} bottom={filmH} />}
+      {c.kind === 'video' && c.motion && stabEffect(c) && filmH > 24 && x1 > x0 && <StabLine c={c} fps={fps} x0={x0} x1={x1} pps={pps} bottom={filmH} />}
       <div className="pointer-events-none absolute inset-y-0 left-0 z-[1] w-[3px]" style={{ background: color }} />
       <div className="pointer-events-none absolute top-0 z-[3] flex items-center" style={{ left: 7 + pad, height: labelH, maxWidth: Math.max(0, width - 10 - pad - (showDur ? 54 : 0)) }}>
         <span className={cx('flex min-w-0 items-center gap-1 truncate text-[10.5px] font-medium text-fg/90', chip)}>
@@ -163,7 +164,7 @@ export function ClipBlock({
           {!shortSound && <span className="h-[7px] w-[7px] shrink-0 rounded-[2px]" style={{ background: c.color }} />}
           {locked && <Lock size={9} className="shrink-0 text-fg/60" />}
           {applied && <Scissors size={10} className="shrink-0 text-accent" />}
-          {c.kind === 'video' && c.stab && <Vibrate size={10} className="shrink-0 text-accent" aria-label="Стабилизация" />}
+          {c.kind === 'video' && stabEffect(c) && <Vibrate size={10} className="shrink-0 text-accent" aria-label="Стабилизация" />}
           {c.kind === 'audio' && !shortSound && <AudioLines size={10} className="shrink-0" style={{ color }} />}
           {c.kind === 'group' && (c.carousel ? <GalleryHorizontalEnd size={10} className="shrink-0" style={{ color }} /> : <FolderOpen size={10} className="shrink-0" style={{ color }} />)}
           {c.kind === 'light' && <Lightbulb size={10} className="shrink-0" style={{ color }} />}
@@ -233,8 +234,9 @@ export function ClipBlock({
  * Влияние стабилизации на слой: тонкая линия по низу кадров — насколько сильно поправлен каждый кадр (выше — сильнее),
  * под ней мягкая заливка. Вместо ключей: смотреть, где тряска была сильной, а не править.
  */
-function StabLine({ c, x0, x1, pps, bottom }: { c: VideoClip; x0: number; x1: number; pps: number; bottom: number }) {
-  const fit = stabFit(c.motion!, c.stab!)
+function StabLine({ c, fps, x0, x1, pps, bottom }: { c: VideoClip; fps: number; x0: number; x1: number; pps: number; bottom: number }) {
+  const fit = stabInfo(c, fps)
+  if (!fit) return null
   const H = 14, step = 3
   const pts: string[] = []
   for (let x = x0; x <= x1; x += step) {

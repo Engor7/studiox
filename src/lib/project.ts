@@ -252,7 +252,7 @@ type KindFields = { [K in Clip['kind']]: Omit<Extract<Clip, { kind: K }>, keyof 
 
 /** Поля, которые есть только у этого типа слоя. По этим значениям слой и создаётся, и открывается из старого проекта. */
 const KIND_FIELDS: KindFields = {
-  video: { srcIn: 0, muted: false, noAudio: false, cutout: null, fadeIn: 0, fadeOut: 0, motion: null, stab: null },
+  video: { srcIn: 0, muted: false, noAudio: false, cutout: null, fadeIn: 0, fadeOut: 0, motion: null },
   audio: { srcIn: 0, muted: false, fadeIn: 0, fadeOut: 0 },
   image: { cutout: null },
   text: { counter: null, text: 'ТЕКСТ', fontFamily: 'Montserrat', fontWeight: 900, italic: false, align: 'center', uppercase: true, textPath: 'none', ringBack: 'dim', pathLine: null, pathClosed: false, pathEnds: 'hide', pathFit: false, pathInside: false, pathUpright: false, pathAnchor: 'baseline', pathReverse: false, pathRunEnd: 'stop', words: null, wordIndex: -1, subtitleMode: 'phrase', fillPaint: { on: true, mode: 'solid', stops: [] }, strokePaint: { on: true, mode: 'solid', stops: [] }, strokeDir: 'path' },

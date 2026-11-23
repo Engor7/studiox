@@ -114,7 +114,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
           <ChevronRight size={12} className={cx('shrink-0 text-dim transition-transform duration-100', open && 'rotate-90')} />
           <span className="truncate">{fxInfo(effect.type)?.name ?? effect.type}</span>
         </button>
-        {!audio && <span className="relative" data-effect-masks="">
+        {!audio && effect.type !== 'stabilize' && <span className="relative" data-effect-masks="">
           <Tool title={masked ? 'Маски эффекта: действует только внутри' : 'Маска эффекта: действовать только в части слоя'} onClick={() => setMasksOpen(!masksOpen)}>
             <MaskGlyph size={13} />
           </Tool>

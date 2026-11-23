@@ -11,6 +11,7 @@ import { fxPath } from '../../lib/props'
 import { CURVE_CHANNELS, isDiagonal, MIN_GAP, splineFn, type CurveChannel, type CurvePoint, type CurvesData } from '../../lib/toneCurve'
 import { effectiveLocked } from '../../lib/tree'
 import { AsciiCard } from './AsciiCard'
+import { StabBody } from './StabBody'
 import { HSL_SECTORS, hslKeys } from '../../render/effects/hsl'
 import type { Clip, Effect } from '../../lib/types'
 import { ContextMenu, type MenuItem } from '../timeline/menus'
@@ -273,4 +274,4 @@ function HslBody({ clip, effect }: BodyProps) {
 }
 
 /** Эффекты со своей карточкой: остальные строятся из описания параметров. */
-export const FX_BODY: Record<string, FC<BodyProps>> = { lut: LookBody, curves: CurvesBody, hsl: HslBody, ascii: AsciiCard }
+export const FX_BODY: Record<string, FC<BodyProps>> = { lut: LookBody, curves: CurvesBody, hsl: HslBody, ascii: AsciiCard, stabilize: StabBody }

@@ -21,7 +21,8 @@ function editEffects(id: string, effectId: string, action: (clip: Clip, effect: 
 }
 
 /** Звуковой эффект — только слоям со звуком, визуальный — слоям с картинкой. */
-const fits = (c: Clip, type: string) => (isAudioFx(type) ? hasSound(c, useEditor.getState().assets) : hasImage(c))
+// Стабилизация — только у видео: ей нужен анализ движения файла
+const fits = (c: Clip, type: string) => (isAudioFx(type) ? hasSound(c, useEditor.getState().assets) : type === 'stabilize' ? c.kind === 'video' : hasImage(c))
 
 export function addSelectedEffect(id: string, type: string) {
   batchHistory(() => { for (const c of selectedClips(id)) if (fits(c, type)) addEffect(c.id, type) })

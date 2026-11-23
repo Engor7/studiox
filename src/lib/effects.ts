@@ -122,6 +122,7 @@ export function addEffect(clipId: string, type: string, values: Record<string, n
     return id
   }
   if (type === 'outline' && (!clip || clip.kind === 'shape' || clip.kind === 'text' || clip.kind === 'line')) return null
+  if (type === 'stabilize' && (clip?.kind !== 'video' || clip.effects.some((e) => e.type === 'stabilize'))) return null
   if (type === 'ascii') void ensureAsciiFont()
   const id = newId('x')
   const data = effectDef(type)?.data?.init()

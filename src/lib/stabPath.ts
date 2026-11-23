@@ -1,32 +1,29 @@
-/// Стабилизация видео (T3) — поправка внутри слоя, без ключей. Путь камеры P_j (мир → кадр j) накапливается из
-/// движения кадров анализа. «Плавно» — путь сглажен `cameraPath` (симметрично, без запаздывания, медленное движение
-/// остаётся), «Штатив» — путь стоит на опорном кадре. Поправка S_j = Q_j·P_j⁻¹, затем увеличение Z — одно на слой,
-/// наименьшее, при котором край кадра файла не заходит внутрь прямоугольника слоя. В трансформ слоя Z·S_j входит
-/// последней матрицей (`evalTransform`), поэтому свои позиция, масштаб и поворот видео остаются как есть, а экспорт,
-/// смаз, привязанные треки и «Камера за объектом» видят уже ровный кадр.
+/// Стабилизация видео (T3) — расчёт для эффекта «Стабилизация» (`render/effects/stabilize.ts`), без ключей.
+/// Путь камеры P_j (мир → кадр j) накапливается из движения кадров анализа. «Плавно» — путь сглажен `cameraPath`
+/// (симметрично, без запаздывания, медленное движение остаётся), «Штатив» — путь стоит в среднем положении за клип:
+/// так нужно наименьшее увеличение. Поправка S_j = Q_j·P_j⁻¹, затем увеличение Z — одно на слой, наименьшее, при котором
+/// край кадра файла не заходит внутрь прямоугольника слоя. Эффект берёт Z·S кадра, который сейчас показан.
 import { cameraPath } from './cameraPath'
-import type { VideoClip, VideoMotion, VideoStab } from './types'
+import type { VideoMotion } from './types'
 
 const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
-export const DEFAULT_STAB: Omit<VideoStab, 'ref'> = { mode: 'smooth', smooth: 0.5, rotate: true, edges: false }
+/** Настройки стабилизации — значения эффекта. */
+export interface StabSettings {
+  /** Плавно — тряска уходит, задуманное движение остаётся; штатив — кадр стоит на месте */
+  mode: 'smooth' | 'tripod'
+  /** Плавность 0..1 */
+  smooth: number
+  /** Гасить повороты */
+  rotate: boolean
+  /** Меньше увеличения — допустить края */
+  edges: boolean
+}
 
 /** Тряска «сильная», если для кадра без краёв нужно больше этого увеличения. */
 export const STRONG_ZOOM = 1.25
 /** Увеличение не больше: дальше видео превращается в кашу, лучше края. */
 const MAX_ZOOM = 3
-
-export function reviveStab(raw: unknown): VideoStab | null {
-  if (!raw || typeof raw !== 'object') return null
-  const r = raw as Record<string, unknown>
-  return {
-    mode: r.mode === 'tripod' ? 'tripod' : 'smooth',
-    smooth: fin(r.smooth) ? Math.min(1, Math.max(0, r.smooth)) : DEFAULT_STAB.smooth,
-    rotate: r.rotate !== false,
-    edges: r.edges === true,
-    ref: fin(r.ref) ? r.ref : 0,
-  }
-}
 
 export function reviveMotion(raw: unknown): VideoMotion | null {
   if (!raw || typeof raw !== 'object') return null
@@ -87,14 +84,13 @@ export function cameraTrail(motion: VideoMotion) {
 }
 
 /** Поправка S_j каждого кадра анализа в долях меньшей стороны файла от середины кадра. */
-function corrections(motion: VideoMotion, stab: VideoStab): Aff[] {
+function corrections(motion: VideoMotion, stab: StabSettings): Aff[] {
   const P = cameraTrail(motion)
   const n = motion.t.length
   const fileFps = n > 1 ? (n - 1) / Math.max(1e-6, motion.t[n - 1] - motion.t[0]) : 30
   let Q: { th: ArrayLike<number>; ls: ArrayLike<number>; tx: ArrayLike<number>; ty: ArrayLike<number> }
   if (stab.mode === 'tripod') {
-    const r = motionFrame(motion.t, stab.ref)
-    const fill = (v: Float64Array) => new Float64Array(n).fill(v[r])
+    const fill = (v: Float64Array) => new Float64Array(n).fill(v.reduce((a, b) => a + b, 0) / n)
     Q = { th: fill(P.th), ls: fill(P.ls), tx: fill(P.tx), ty: fill(P.ty) }
   } else {
     const frames = stabFrames(stab.smooth, fileFps), weight = new Float64Array(n).fill(1)
@@ -122,10 +118,10 @@ export interface StabFit {
 
 /** Поправки и увеличение: считаются один раз на анализ и настройки. */
 const cache = new WeakMap<VideoMotion, Map<string, StabFit>>()
-export function stabFit(motion: VideoMotion, stab: VideoStab): StabFit {
+export function stabFit(motion: VideoMotion, stab: StabSettings): StabFit {
   let byStab = cache.get(motion)
   if (!byStab) cache.set(motion, byStab = new Map())
-  const key = `${stab.mode}|${stab.smooth}|${stab.rotate}|${stab.edges}|${stab.mode === 'tripod' ? stab.ref : ''}`
+  const key = `${stab.mode}|${stab.mode === 'smooth' ? stab.smooth : ''}|${stab.rotate}|${stab.edges}`
   const hit = byStab.get(key)
   if (hit) return hit
   const S = corrections(motion, stab)
@@ -168,17 +164,4 @@ export function stabFit(motion: VideoMotion, stab: VideoStab): StabFit {
   }
   byStab.set(key, fit)
   return fit
-}
-
-/**
- * Матрица стабилизации слоя в момент t (столбцами, 4×4) в единицах слоя: видео вписано в кадр проекта size,
- * поэтому доля меньшей стороны файла = меньшая сторона вписанного прямоугольника. null — стабилизации нет.
- */
-export function stabMat4(c: VideoClip, t: number, size: { width: number; height: number }): number[] | null {
-  const m = c.motion, stab = c.stab
-  if (!m || !stab) return null
-  const fit = stabFit(m, stab)
-  const A = fit.A[motionFrame(m.t, c.srcIn + (t - c.start))]
-  const L = Math.min(m.w, m.h) * Math.min(size.width / m.w, size.height / m.h)
-  return [A[0], A[1], 0, 0, A[2], A[3], 0, 0, 0, 0, 1, 0, A[4] * L, A[5] * L, 0, 1]
 }

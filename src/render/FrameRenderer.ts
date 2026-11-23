@@ -29,6 +29,7 @@ import { baseSize, canCut, modelSide, type ClipBox } from '../lib/project'
 import { modelAnimations, modelCorners, modelData, modelMatrix } from '../lib/model3d'
 import { modelAnimTime } from '../lib/modelShow'
 import { facingMat4Of } from '../lib/line3d'
+import { motionFrame, stabFit } from '../lib/stabPath'
 import { effectDefs, fxPath } from '../lib/props'
 import { framePose, rayAt, rayPlane, toScreen, v3, viewPose, type CamPose } from '../lib/space'
 import { applyMat4, invMat4, mulMat4, parentMat4, transformAncestors, type Mat4 } from '../lib/transform'
@@ -1380,6 +1381,7 @@ export class FrameRenderer {
       values[`${p.key}Phase`] = p.when && !p.when(values as FxValues) ? 0 : phaseAt(c, d.path, time, fps, d.def as number, d.min, d.max)
     })
     if (def.layerTime) values.t = lfAt(c, time, fps) / fps
+    if (def.stabilize) Object.assign(values, stabValues(c, values, time))
     if (def.clipProgress || def.clipTime) {
       const n = Math.floor((time - c.start) * fps + 1e-6), frames = Math.max(1, Math.round(c.duration * fps))
       if (def.clipProgress) values.cp = frames > 1 ? Math.min(1, Math.max(0, n / (frames - 1))) : 1
@@ -2426,4 +2428,13 @@ function modelPlace(c: ModelClip, asset: string, base: Mat4, t: number, fps: num
     anim: clip ? { name: clip.name, time: modelAnimTime(c, t, fps, clip.duration) } : null,
     floor: c.floor ? { density: numAt(c, 'floorDensity', t, fps, 0.75), soft: numAt(c, 'floorSoft', t, fps, 0.4), lift } : null,
   }
+}
+
+/** Поправка стабилизации кадра видео, который показан в момент time: Z·S из анализа движения и значений эффекта. */
+function stabValues(c: Clip, v: Record<string, unknown>, time: number): Record<string, number> {
+  const m = c.kind === 'video' ? c.motion : null
+  if (!m || c.kind !== 'video') return { ready: 0 }
+  const fit = stabFit(m, { mode: Number(v.mode) >= 0.5 ? 'tripod' : 'smooth', smooth: Number(v.smooth), rotate: Number(v.rotate) >= 0.5, edges: Number(v.edges) >= 0.5 })
+  const A = fit.A[motionFrame(m.t, c.srcIn + (time - c.start))]
+  return { ready: 1, a0: A[0], a1: A[1], a2: A[2], a3: A[3], a4: A[4], a5: A[5] }
 }

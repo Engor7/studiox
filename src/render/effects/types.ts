@@ -3,7 +3,7 @@
 import type { Color, PathValue } from '../../lib/types'
 
 /** Разделы меню «Добавить эффект», в порядке показа. */
-export const EFFECT_CATEGORIES = ['Размытие', 'Цвет', 'Стилизация', 'Свет', 'Фон', 'Переход', 'Частицы'] as const
+export const EFFECT_CATEGORIES = ['Видео', 'Размытие', 'Цвет', 'Стилизация', 'Свет', 'Фон', 'Переход', 'Частицы'] as const
 export type EffectCategory = (typeof EFFECT_CATEGORIES)[number]
 
 export interface EffectParam {
@@ -184,6 +184,8 @@ export interface EffectDef {
   clipProgress?: true
   /** В значения кадра идут `ct` — секунды от первого кадра клипа и `cd` — время его последнего кадра от первого. */
   clipTime?: true
+  /** Только у видео: в значения кадра идёт поправка стабилизации показанного кадра — `a0`…`a5` (Z·S, доли меньшей стороны кадра файла) и `ready` (анализ есть) */
+  stabilize?: true
   /** В значения кадра идут мировая глубина центра `zc` и перепады глубины вдоль рамки `zx`, `zy`. */
   depth?: true
   /** Эффект папки применяется к каждому вложенному слою, не изолируя саму папку. */

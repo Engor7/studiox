@@ -111,6 +111,24 @@ function apply(x: Snap) {
   publish()
 }
 
+/**
+ * Кэш, а не правка (анализ движения видео): вписать во все шаги истории без нового шага — отмена не стирает
+ * посчитанное. fn возвращает тот же массив, если менять нечего.
+ */
+export function patchHistory(fn: (clips: Clip[]) => Clip[]) {
+  const fix = (x: Snap): Snap => {
+    const clips = fn(x.clips)
+    return clips === x.clips ? x : { ...x, clips, key: undefined }
+  }
+  undoStack = undoStack.map(fix)
+  redoStack = redoStack.map(fix)
+  const clean = st().clips === base.clips
+  base = fix(base)
+  const next = fn(st().clips)
+  if (next !== st().clips) useEditor.setState({ clips: next })
+  if (clean) base = { ...base, clips: st().clips, key: undefined }
+}
+
 export function undo() {
   if (st().cut.clipId) return
   checkpoint()

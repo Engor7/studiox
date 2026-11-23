@@ -3,7 +3,7 @@
 import { reviveCounter } from '../counter'
 import { reviveTrack } from '../trackKeys'
 import { reviveCamera } from '../cameraKeys'
-import { reviveMotion, reviveStab } from '../stabPath'
+import { reviveMotion } from '../stabPath'
 import { axisPath } from '../propAxes'
 import { propDef } from '../props'
 import { layoutDefs } from '../layout'
@@ -413,7 +413,8 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   }
   if (clip.kind === 'video') {
     clip.motion = reviveMotion(clip.motion)
-    clip.stab = clip.motion ? reviveStab(clip.stab) : null
+    // Поле второй версии стабилизации: теперь это эффект «Стабилизация»
+    delete (clip as { stab?: unknown }).stab
   }
   clip.fxTarget = clip.fxTarget === 'back' ? 'back' : 'self'
   clip.masks = reviveMasks(clip.masks)

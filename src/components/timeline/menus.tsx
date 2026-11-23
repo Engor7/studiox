@@ -49,7 +49,7 @@ export const effectMenu = (clipId: string): MenuItem[] => {
   // Счётчик меняет сами цифры текста, но добавляется и живёт как эффект: одна карточка на слой.
   const text: MenuItem[] = clip?.kind === 'text' && !clip.counter ? [{ title: 'Текст' }, { label: 'Счётчик', onClick: () => enableCounter(clipId, true) }] : []
   return [...text, ...EFFECT_CATEGORIES.flatMap((title) => {
-    const list = EFFECTS.filter((d) => d.category === title && !(d.type === 'outline' && (clip?.kind === 'shape' || clip?.kind === 'text' || clip?.kind === 'line')))
+    const list = EFFECTS.filter((d) => d.category === title && !(d.type === 'outline' && (clip?.kind === 'shape' || clip?.kind === 'text' || clip?.kind === 'line')) && !(d.type === 'stabilize' && (clip?.kind !== 'video' || clip.effects.some((e) => e.type === 'stabilize'))))
     return list.length ? [{ title }, ...list.map((d): MenuItem => ({ label: d.name, onClick: () => addSelectedEffect(clipId, d.type) }))] : []
   })]
 }
