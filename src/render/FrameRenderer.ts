@@ -85,7 +85,7 @@ export interface ViewInfo {
 THREE.ColorManagement.enabled = false
 
 /** Память GPU под готовые кадры холста (M1 Max: общая память, сотни кадров по 2–8 МБ) */
-const PREVIEW_BUDGET = 1536 * 1024 ** 2
+const PREVIEW_BUDGET = 3072 * 1024 ** 2
 const PREVIEW_MAX = 3600
 
 const QUAD_VS = /* glsl */ `
@@ -1730,19 +1730,14 @@ export class FrameRenderer {
     return Math.max(1, Math.min(PREVIEW_MAX, Math.floor(PREVIEW_BUDGET / (this.canvas.width * this.canvas.height * 4))))
   }
 
-  /** Окно кэша вокруг плейхеда: вперёд втрое больше, чем назад (смотрят обычно вперёд). Вне окна кадры вытесняются первыми. */
-  private previewWindow(focus: number, total: number) {
-    const cap = this.previewCapacity
-    let back = Math.min(focus, Math.floor(cap / 4)), ahead = Math.min(total - focus, cap - back)
-    back = Math.min(focus, cap - ahead)
-    return { from: focus - back, to: focus + ahead }
-  }
-
-  /** Следующий кадр для фонового просчёта: подряд от плейхеда до края окна, затем кадры перед ним. null — окно готово. */
+  /**
+   * Следующий кадр для фонового просчёта: от плейхеда до конца ролика, затем с начала. null — всё готово или память полна:
+   * фоновый просчёт готовое не вытесняет, полоса не стирается сама.
+   */
   nextPreviewFrame(focus: number, total: number): number | null {
-    const { from, to } = this.previewWindow(focus, total)
-    for (let n = focus; n < to; n++) if (!this.previewFrames.has(n)) return n
-    for (let n = from; n < focus; n++) if (!this.previewFrames.has(n)) return n
+    if (this.previewFrames.size >= this.previewCapacity) return null
+    for (let n = focus; n < total; n++) if (!this.previewFrames.has(n)) return n
+    for (let n = 0; n < focus; n++) if (!this.previewFrames.has(n)) return n
     return null
   }
 
@@ -2295,6 +2290,7 @@ export class FrameRenderer {
       this.previewFrames.get(frameNumber)?.target.dispose()
       this.previewFrames.set(frameNumber, { target, boxes, view: this.view, videos: this.previewVideos })
       if (show) this.showPreview(target)
+      // Память полна: место освобождают кадры дальше всего от плейхеда (позади — в первую очередь)
       this.evictPreview(sc.cacheFocus ?? frameNumber)
     } else if (show) {
       this.showFrame(frame)

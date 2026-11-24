@@ -41,7 +41,10 @@ export function changedPreviewFrames(before: Clip[], after: Clip[], project: Pro
   const next = new Map(after.map((c) => [c.id, c]))
   const changed = [...before.filter((c) => next.get(c.id) !== c), ...after.filter((c) => old.get(c.id) !== c)]
   if (assetsBefore && assetsAfter && assetsBefore !== assetsAfter) {
-    for (const c of after) if ('assetId' in c && assetsBefore[c.assetId] !== assetsAfter[c.assetId]) changed.push(c)
+    // Файл в библиотеке обновляется часто (миниатюры, волна): гасить кадры, только если сменилось то, что рисуется
+    const drawn = (a?: Asset) => a && [a.kind, 'file' in a ? a.file : 0, 'bitmap' in a ? a.bitmap : 0, 'width' in a ? a.width : 0, 'height' in a ? a.height : 0, 'frameTimes' in a ? a.frameTimes : 0]
+    const same = (x?: Asset, y?: Asset) => x === y || (!!x && !!y && drawn(x)!.every((v, i) => v === drawn(y)![i]))
+    for (const c of after) if ('assetId' in c && !same(assetsBefore[c.assetId], assetsAfter[c.assetId])) changed.push(c)
   }
   const ranges: [number, number][] = []
   const ids = new Set<string>()

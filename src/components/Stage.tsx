@@ -279,7 +279,9 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       clearTimeout(later)
       later = window.setTimeout(() => {
         later = 0
-        if (!idle) idle = requestIdleCallback(step, { timeout: 200 })
+        // Кадру на экране не хватает памяти ауры: догон сразу, кусками по 40 мс, как в кадре экрана. Фон — в простое
+        if (waiting) step({ timeRemaining: () => 40, didTimeout: false })
+        else if (!idle) idle = requestIdleCallback(step, { timeout: 200 })
       }, delay)
     }
     let blocked = false
@@ -310,7 +312,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       const s = useEditor.getState()
       const sc = shown
       if (raf || s.playing || !sc || document.hidden || blocked) return
-      const until = performance.now() + Math.max(6, Math.min(30, deadline.timeRemaining()))
+      const until = performance.now() + Math.max(6, Math.min(waiting ? 40 : 30, deadline.timeRemaining()))
       const fps = sc.project.fps || 30, focus = sc.cacheFocus ?? 0
       const total = Math.ceil(projectDuration(sc.clips) * fps - 1e-6)
       const next = () => (sc.cachePreview && focus < total ? comp.nextPreviewFrame(focus, total) : null)

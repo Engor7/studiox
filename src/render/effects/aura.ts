@@ -34,21 +34,31 @@ vec2 curl(vec2 p, float z) {
   return vec2(potential(p + vec2(0.0, e), z) - potential(p - vec2(0.0, e), z), potential(p - vec2(e, 0.0), z) - potential(p + vec2(e, 0.0), z)) / (2.0 * e);
 }`
 
-// Когда клетка уходит из слоя. Одна функция у частиц, дыр в слое и кадров кольца: клетка не бывает и там, и там
+// Когда точка уходит из слоя: фронт по порядку, рваный плавным шумом (как край сгорающей бумаги), а не клетки вразнобой.
+// Одна функция у частиц, дыр в слое и кадров кольца: точка не бывает и там, и там
 const ORDER = /* glsl */ `
 uniform vec2 uBox, uStep;
 uniform int uOrder, uTake, uReverse;
-uniform float uCt, uWs, uWd;
-float departs(ivec2 cell) {
-  vec2 f = (vec2(cell) + 0.5) * uStep / uBox;
-  float d = uOrder == 1 ? f.x : uOrder == 2 ? 1.0 - f.x : uOrder == 3 ? f.y : uOrder == 4 ? 1.0 - f.y : length(f - 0.5) * 1.4142136;
-  float r = hash01(pcg(uvec3(uvec2(cell), uSeed ^ 0x51ed27u)).x);
-  return uWs + (uOrder == 0 ? r : clamp(mix(d, r, 0.3), 0.0, 1.0)) * uWd;
+uniform float uCt, uWs, uWd, uGrain;
+float dcell(ivec2 c) { return hash01(pcg(uvec3(uvec2(c), uSeed ^ 0x51ed27u)).x); }
+float dnoise(vec2 x) {
+  ivec2 i = ivec2(floor(x));
+  vec2 f = fract(x), u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(dcell(i), dcell(i + ivec2(1, 0)), u.x), mix(dcell(i + ivec2(0, 1)), dcell(i + ivec2(1, 1)), u.x), u.y);
 }
+// f — доля рамки слоя
+float departsAt(vec2 f) {
+  vec2 q = f * uBox / uGrain;
+  float n = 0.55 * dnoise(q) + 0.3 * dnoise(q * 2.13 + 7.3) + 0.15 * dnoise(q * 4.37 + 3.1);
+  float d = uOrder == 1 ? f.x : uOrder == 2 ? 1.0 - f.x : uOrder == 3 ? f.y : uOrder == 4 ? 1.0 - f.y : length(f - 0.5) * 1.4142136;
+  float v = uOrder == 0 ? clamp((n - 0.5) * 2.4 + 0.5, 0.0, 1.0) : (d + (n - 0.5) * 0.6 + 0.3) / 1.6;
+  return uWs + v * uWd;
+}
+float departs(ivec2 cell) { return departsAt((vec2(cell) + 0.5) * uStep / uBox); }
 // Пиксель ещё в слое: в точке слоя p (доли рамки)
 bool kept(vec2 p) {
   if (uTake == 0) return true;
-  float t = departs(ivec2(floor(p * uBox / uStep)));
+  float t = departsAt(p);
   return uReverse == 1 ? uCt > t : uCt < t;
 }`
 
@@ -64,7 +74,7 @@ uniform float uFrameDt;
 vec4 at(vec2 world) {
   vec2 local = mat2(uIA.xy, uIA.zw) * world + uIB, uv = uOrigin + local * uUnit;
   if (uTake == 0) return texture(uInput, uv);
-  float t = departs(ivec2(floor((uv - uRect.xy) / uRect.zw * uBox / uStep)));
+  float t = departsAt((uv - uRect.xy) / uRect.zw);
   return t > uCt - uFrameDt && t <= uCt ? texture(uInput, uv) : vec4(0.0);
 }
 void main() {
@@ -304,8 +314,9 @@ ${ORDER}
 uniform sampler2D uInput, uCloud, uHalo, uParts, uPartHalo;
 uniform vec4 uRect, uFA;
 uniform vec2 uFB, uWorld, uOrigin, uUnit;
-uniform float uDensity, uGlow, uLayer;
-uniform int uBehind;
+uniform float uDensity, uGlow, uLayer, uEdge;
+uniform int uBehind, uColorMode;
+uniform vec3 uColorA;
 vec4 tone(vec4 s, float density) {
   // Плотность копится экспонентой и не выбеливает. Свет складывается
   float A = 1.0 - exp(-s.a * density);
@@ -314,14 +325,23 @@ vec4 tone(vec4 s, float density) {
 }
 void main() {
   vec4 base = texelFetch(uInput, ivec2(gl_FragCoord.xy), 0) * uLayer;
-  if (!kept((vUv - uRect.xy) / uRect.zw)) base = vec4(0.0);
+  vec2 lp = (vUv - uRect.xy) / uRect.zw;
+  if (!kept(lp)) base = vec4(0.0);
+  else if (uTake == 1 && uEdge > 0.0) {
+    // Край, который вот-вот уйдёт (или только что собрался), горит цветом эффекта
+    float heat = 1.0 - clamp(abs(departsAt(lp) - uCt) / uEdge, 0.0, 1.0);
+    heat *= heat;
+    vec3 hot = uColorMode == 0 ? min(base.rgb * 1.6 + 0.25 * base.a, vec3(base.a)) : uColorA * base.a;
+    base.rgb = mix(base.rgb, hot, heat * 0.9);
+  }
   vec2 world = mat2(uFA.xy, uFA.zw) * ((vUv - uOrigin) / uUnit) + uFB, cu = world / uWorld;
   vec4 cloud = vec4(0.0);
   if (all(greaterThanEqual(cu, vec2(0.0))) && all(lessThanEqual(cu, vec2(1.0))))
     cloud = tone(texture(uCloud, cu) + texture(uHalo, cu) * (uGlow * 0.7), uDensity);
   vec4 parts = tone(texture(uParts, vUv) + texture(uPartHalo, vUv) * (uGlow * 0.8), 4.0);
-  vec4 under = uBehind == 1 ? base + cloud * (1.0 - base.a) : cloud + base * (1.0 - cloud.a);
-  o = parts + under * (1.0 - parts.a);
+  vec4 fx = parts + cloud * (1.0 - parts.a);
+  // За слоем — и облако, и частицы: рождённые на силуэте не сыплются точками по самим буквам
+  o = uBehind == 1 ? base + fx * (1.0 - base.a) : fx + base * (1.0 - fx.a);
 }`
 
 const flight = { group: 'Полёт', closed: true }
@@ -424,7 +444,8 @@ export const aura: EffectDef = {
     }
     const [ws, wd, reverse] = windowOf(v)
     const seed = Math.floor(v.seed) >>> 0
-    const order = { uBox: box, uStep: [box[0] / cols, box[1] / rows], uOrder: Math.round(v.order), uCt: v.ct ?? 0, uWs: ws, uWd: wd, uTake: take ? 1 : 0, uReverse: reverse ? 1 : 0, uSeed: seed }
+    // Пятна рваного края: восьмая часть длинной стороны слоя
+    const order = { uBox: box, uStep: [box[0] / cols, box[1] / rows], uOrder: Math.round(v.order), uCt: v.ct ?? 0, uWs: ws, uWd: wd, uTake: take ? 1 : 0, uReverse: reverse ? 1 : 0, uSeed: seed, uGrain: Math.max(box[0], box[1]) / 8 }
     // Кадр в кольцо
     const steps = Math.min(MAX_AURA_STEPS, Math.ceil(life * fps))
     const k = Math.min(1, TILE_SIDE / Math.max(pw, ph)), tw = Math.max(8, Math.round(pw * k)), th = Math.max(8, Math.round(ph * k))
@@ -485,6 +506,7 @@ export const aura: EffectDef = {
       ...order, uInput: input, uCloud: smooth, uHalo: halo, uParts: parts, uPartHalo: partHalo, uRect: R,
       uFA: fa, uFB: fb, uWorld: world, uOrigin: origin, uUnit: unit,
       uDensity: 1.6, uGlow: v.glow, uLayer: v.layer, uBehind: v.behind >= 0.5 ? 1 : 0,
+      uEdge: wd * 0.1, uColorMode: colors.uColorMode, uColorA: colors.uColorA,
     })
   },
 }

@@ -46,6 +46,9 @@ await smoke(async h => {
   await solid(0, n)
   ok((await ranges()).length === 1, `полоса сплошная: ${JSON.stringify(await ranges())}, кадров ${n}`)
   const original = await screenshot()
+  for (const f of [100, 3, 70, 115, 40]) { await seek(f); await h.wait(250) }
+  ok(JSON.stringify(await ranges()) === JSON.stringify([[0, n]]), `перемотка туда-сюда полосу не стирает: ${JSON.stringify(await ranges())}`)
+  await seek(12)
   await seek(65)
   const untouched = await screenshot()
   const before = await h.ev(() => ({ ...window.__comp.stats }))
