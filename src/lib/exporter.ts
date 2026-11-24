@@ -215,7 +215,13 @@ export function startExport(opts: ExportOptions): ExportJob {
           return { image: r.cur.toCanvasImageSource(), key: r.key,
             frame: frameAt(asset.frameTimes, r.cur.timestamp + 1e-4), width: r.cur.displayWidth, height: r.cur.displayHeight }
         }
-        comp.render({ project, clips, assets, subjects, time: t, W, H, video: source, supersample: opts.supersample })
+        const scene = { project, clips, assets, subjects, time: t, W, H, video: source, supersample: opts.supersample }
+        comp.render(scene)
+        // Экспорт с середины: эффектам со следом нужны кадры до начала. Видео в них — первый кадр экспорта, его декодер назад не ходит
+        if (n === 0 && comp.missing.length) {
+          comp.warmUp(scene)
+          comp.render(scene)
+        }
         // Копирование начинается до кодирования и не задерживает цикл кадров.
         if (opts.onThumbnail && !thumbnail && performance.now() >= nextThumbnail) {
           nextThumbnail = performance.now() + 1000

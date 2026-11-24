@@ -57,6 +57,19 @@ export interface FxAnchor {
   rotation: number
 }
 
+/** Кольцо прошлых кадров эффекта со следом (аура): клетки атласа cols×rows размером width×height, кадр проекта — в клетке slot(frame). Живёт между кадрами */
+export interface FxRing {
+  readonly atlas: FxImage
+  readonly cols: number
+  readonly rows: number
+  readonly size: number
+  slot(frame: number): number
+  /** Кадр есть в кольце (может быть со старой печатью — служит, пока догон не перепишет). Нет или печать старая — рендер запомнит, какой кадр догнать (FrameRenderer.warmUp) */
+  has(frame: number): boolean
+  /** Записать кадр шейдером: vUv — доли клетки */
+  write(frame: number, fragment: string, uniforms: Record<string, FxUniform>): void
+}
+
 /** Своя область корректирующего (06b) в пикселях цели: центр, размер, скругление, поворот по часовой в градусах, растушёвка */
 export interface FxRegion {
   x: number
@@ -91,6 +104,8 @@ export interface FxContext {
   time: number
   /** Номер кадра проекта */
   frame: number
+  /** Кадр считается только ради памяти прошлых кадров (догон после прыжка): эффекту со следом достаточно записать кольцо */
+  warming: boolean
   /** Слой — сплошной прямоугольник без прозрачности: видео, непрозрачная картинка, кадр под корректирующим и папкой */
   solid: boolean
   /** Силуэт подложки в координатах input, сверху вниз. Есть только при обработке фона */
@@ -144,6 +159,10 @@ export interface FxContext {
   lut3d(key: string, size: number, make: () => Float32Array): FxLut
   /** Таблица в строку size×1, RGBA: sampler2D с плавной выборкой. Отсчёт `(c·(N−1)+0,5)/N`, y = 0,5. */
   lut1d(key: string, make: () => Float32Array): FxLut
+  /** Кольцо прошлых кадров этого эффекта; stamp — печать содержимого слоя: кадры с другой печатью догоняются заново */
+  ring(size: number, width: number, height: number, stamp: string): FxRing
+  /** Промежуточная картинка больше не нужна: длинная цепочка шагов (облако ауры) не держит их все до конца */
+  release(img: FxImage): void
   /** Атлас символов из Canvas: 8 бит, мипмапы, линейная выборка. Кэш по содержимому, живёт как таблицы цвета. */
   atlas(key: string, make: () => OffscreenCanvas): FxLut
 }
@@ -190,6 +209,8 @@ export interface EffectDef {
   motionRow?: { hide?: string[]; when?: (v: FxValues) => boolean }
   /** В значения кадра идёт отставание тела от движения слоя: `mx`, `my` (единицы слоя), `ms`, `mr` — по `freq` и `damp`, пока `inertia` > 0 (lib/jelly.ts) */
   motion?: true
+  /** В значения кадра идёт, где был слой за последние секунды (сколько — вернёт функция): `ha`, `hb`, `ia`, `ib`, `scale`, `born`, `reach`, `ref`, `slot` (lib/trail.ts) */
+  trail?: (v: FxValues) => number
   /** В значения кадра идут мировая глубина центра `zc` и перепады глубины вдоль рамки `zx`, `zy`. */
   depth?: true
   /** Эффект папки применяется к каждому вложенному слою, не изолируя саму папку. */

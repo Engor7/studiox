@@ -13,6 +13,8 @@ import { rasterAnimatedText } from './textAnimation'
 import { gaussBlur } from './effects/gaussBlur'
 import { jelly, jellyActive, jellyAnimValues } from './effects/jelly'
 import { jellyMotion } from '../lib/jelly'
+import { trailValues } from '../lib/trail'
+import { renderTime } from '../lib/timecode'
 import { hasBehaviors } from '../lib/behaviors'
 import * as THREE from 'three'
 import { Renderer } from '../gl/Renderer'
@@ -469,6 +471,11 @@ export class FrameRenderer {
   private W = 0
   private H = 0
   private projectSize = { width: 1, height: 1 }
+  /** Слои кадра: следу ауры нужны родители и точки слежения слоя */
+  private clips: Clip[] = []
+  private warmed = new Set<number>()
+  private warmClips: Clip[] | null = null
+  private warmNow = -1
   private space: SpaceRenderer
   private fx: FxRunner
   /** Что показывает холст */
@@ -1392,6 +1399,7 @@ export class FrameRenderer {
       const m = jellyMotion(c, time, fps, this.projectSize, values.freq as number, values.damp as number)
       Object.assign(values, { mx: m.x, my: m.y, ms: m.s, mr: m.r })
     }
+    if (def.trail) Object.assign(values, trailValues(this.clips, c, time, fps, this.projectSize, def.trail(values as FxValues)))
     if (def.clipProgress || def.clipTime) {
       const n = Math.floor((time - c.start) * fps + 1e-6), frames = Math.max(1, Math.round(c.duration * fps))
       if (def.clipProgress) values.cp = frames > 1 ? Math.min(1, Math.max(0, n / (frames - 1))) : 1
@@ -1407,7 +1415,28 @@ export class FrameRenderer {
   }
 
   private fxTime(sc: Scene) {
-    return { time: sc.time, frame: Math.round(sc.time * (sc.project.fps || 30)), pixelRatio: sc.W / sc.project.width }
+    return { time: sc.time, frame: Math.round(sc.time * (sc.project.fps || 30)), pixelRatio: sc.W / sc.project.width, warm: sc.warm }
+  }
+
+  /** Кадры, которых не хватило памяти эффектов со следом в последнем кадре (после прыжка по таймлайну), по возрастанию. */
+  get missing() {
+    return [...this.fx.wants].filter((f) => !this.warmed.has(f)).sort((a, b) => a - b)
+  }
+
+  /**
+   * Догон памяти: недостающие прошлые кадры рисуются только ради колец эффектов, видео — своим кадром того момента.
+   * limit — сколько кадров за раз (превью догоняет частями и не замирает). Вернёт, сколько ещё осталось.
+   */
+  warmUp(sc: Scene, limit = Infinity): number {
+    const now = Math.round(sc.time * (sc.project.fps || 30)), fps = sc.project.fps || 30
+    const list = this.missing.filter((f) => f < now), todo = list.slice(0, limit)
+    for (const f of todo) {
+      // Кадр, который не пишет кольцо (слой пуст), второй раз не пробуем
+      this.warmed.add(f)
+      const t = renderTime(f / fps, fps)
+      this.render({ ...sc, time: t, warm: true, video: (c) => sc.video(c, t) })
+    }
+    return list.length - todo.length
   }
 
   /** Координаты масок корректирующего слоя и группы: пиксели проекта от центра кадра. В окне с запасом рамка шире кадра. */
@@ -1673,6 +1702,16 @@ export class FrameRenderer {
     const { W, H, project: p } = sc
     if (W !== this.W || H !== this.H || this.canvas.width !== outputW || this.canvas.height !== outputH) this.resize(W, H, outputW, outputH)
     this.stats.frames++
+    if (!sc.warm) {
+      this.fx.wants.clear()
+      // Кольцо могло перезаписать кадры, догнанные для другого момента: «уже пробовали» — только для этого кадра и этих слоёв
+      const now = Math.round(sc.time * (sc.project.fps || 30))
+      if (this.warmClips !== sc.clips || this.warmNow !== now) {
+        this.warmed.clear()
+        this.warmClips = sc.clips
+        this.warmNow = now
+      }
+    }
     // Окна с запасом за кадром этого кадра: w×h+ox+oy
     this.stats.views = []
     const editing = !!sc.view && sc.view.mode !== 'frame'
@@ -1685,6 +1724,7 @@ export class FrameRenderer {
     const shot = framePose(p)
     const pose = sc.view ? viewPose(sc.view, shot) : shot
     this.projectSize = size
+    this.clips = sc.clips
     this.view = { pose, framePose: shot, free: editing, size }
 
     // Текстуры слоёв: сырой GL (кадры, текст, вырез) — отдельным блоком, потом Three.js забывает своё состояние
@@ -2149,9 +2189,11 @@ export class FrameRenderer {
     frame = drawNodes(tree, frame)
     for (const rt of covers.values()) if (rt) this.freeTargets.push(rt)
 
-    // На холст
-    this.outMat.uniforms.uTex.value = frame.texture
-    this.pass(this.outMat, null, this.camFull)
+    // На холст. Кадр догона памяти не показывается: иначе на экране мелькают прошлые кадры видео
+    if (!sc.warm) {
+      this.outMat.uniforms.uTex.value = frame.texture
+      this.pass(this.outMat, null, this.camFull)
+    }
     this.freeTargets.push(frame)
 
     this.cleanup(sc)

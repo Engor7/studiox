@@ -22,7 +22,10 @@ export interface Scene {
   /** Размер вывода в пикселях (превью может быть меньше проекта) */
   W: number
   H: number
-  video: (clip: VideoClip) => SceneVideo | null
+  /** time — другой момент (догон памяти эффектов со следом); не задан — время сцены */
+  video: (clip: VideoClip, time?: number) => SceneVideo | null
+  /** Кадр рисуется только ради памяти прошлых кадров (FrameRenderer.warmUp) */
+  warm?: boolean
   /** Экспорт до 2K: собрать вдвое крупнее, усреднить до вывода */
   supersample?: boolean
   /** Вид редактора. Не задан — кадр, как в экспорте */

@@ -87,6 +87,7 @@ const SUITE = [
   'v2-carousel-main',
   'v2-empty-view',
   'v3-jelly',
+  'v3-aura',
 ]
 
 const args = process.argv.slice(2)

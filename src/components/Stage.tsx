@@ -6,6 +6,7 @@ import { addLibraryShape, SHAPE_DRAG } from '../lib/shapeLibrary'
 import { useEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
 import { Film, Upload } from 'lucide-react'
 import { FrameRenderer, type ViewInfo } from '../render/FrameRenderer'
+import type { Scene } from '../render/types'
 import { MAX_SAMPLES } from '../render/motionBlur'
 import { useEditor } from '../store/editor'
 import { valueAt } from '../lib/anim'
@@ -197,6 +198,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     canvas.addEventListener('webglcontextlost', onLost)
     canvas.addEventListener('webglcontextrestored', onRestored)
     let raf = 0
+    let warm = 0
     // Смаз при воспроизведении: сэмплов меньше, только если иначе не держится 60 fps. Пауза и экспорт — всегда полное качество
     let blurMax = MAX_SAMPLES
     let lastAt = 0
@@ -218,7 +220,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       const own = selectedMask(s)
       const previewMask = s.showMaskCoverage && !s.playing && !s.animPreview && own && !(s.space.mode === 'free' && (own.clip.kind === 'group' || own.clip.kind === 'adjust' || own.effectId && own.clip.fxTarget === 'back')) ? own : null
       comp.selectMaskPreview(previewMask?.mask.id ?? null)
-      const b = comp.render({
+      const scene: Scene = {
         project: s.project,
         clips: previewCounter(previewAnimation(previewClips(previewSubtitles(previewCarousel(s.clips, s.carouselPreview), s.subtitlePreview, s.project), s.fxPreview), s.animPreview, renderTime(s.time, s.project.fps || 30), s.project), s.counterPreview, renderTime(s.time, s.project.fps || 30), s.project),
         assets: s.assets,
@@ -227,13 +229,22 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         time: renderTime(s.subtitlePreview?.time ?? s.carouselPreview?.time ?? s.time, s.project.fps || 30),
         W,
         H,
-        video: (c) => playback.source(c, s.subtitlePreview?.time),
+        video: (c, at) => playback.source(c, at ?? s.subtitlePreview?.time),
         view: s.space,
         viewSize: sizeRef.current.view,
         grid: s.showGuides,
         peaking: (s.focusUi.peak || s.focusUi.show) && !s.playing,
         blurMax: s.playing ? blurMax : undefined,
-      })
+      }
+      let b = comp.render(scene)
+      // Эффекту со следом после прыжка или правки не хватает прошлых кадров: догон в этом же кадре экрана, пока хватает времени,
+      // и кадр заново — на экран попадает только готовый. Не успели (большой прыжок) — доделываем в следующих
+      if (!s.playing && comp.missing.length) {
+        const until = performance.now() + 40
+        while (comp.missing.length && performance.now() < until) comp.warmUp(scene, 3)
+        b = comp.render(scene)
+        if (comp.missing.length && !warm) warm = requestAnimationFrame(() => { warm = 0; request() })
+      }
       const coverageFrame = previewMask ? layerFrame(previewMask.clip, b, s.project, !!previewMask.effectId) : null
       const coverageStep = previewMask ? maskSteps(previewMask.clip, [{ ...previewMask.mask, enabled: true }], renderTime(s.time, s.project.fps || 30), s.project.fps || 30)[0] : undefined
       setMaskCoverageVisible(!!coverageFrame && !!coverageStep && comp.drawMaskPreview(coverageFrame, coverageStep))
@@ -293,6 +304,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     })
     return () => {
       cancelAnimationFrame(raf)
+      cancelAnimationFrame(warm)
       offFrame()
       unsub()
       canvas.removeEventListener('webglcontextlost', onLost)

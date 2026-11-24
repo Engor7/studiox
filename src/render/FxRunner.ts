@@ -7,7 +7,7 @@ import type { PathValue } from '../lib/types'
 import { maskSignature, type MaskStep } from '../lib/layerMasks'
 import { revealMix, revealOn } from './effects/reveal'
 import { EDGE_GLSL } from './effects/edgeGlsl'
-import type { EffectDef, FxAnchor, FxContext, FxImage, FxLut, FxRegion, FxUniform, FxValues } from './effects/types'
+import type { EffectDef, FxAnchor, FxContext, FxImage, FxLut, FxRegion, FxRing, FxUniform, FxValues } from './effects/types'
 
 const VS = /* glsl */ `
 in vec3 position;
@@ -316,6 +316,38 @@ class Img implements FxImage {
   ) {}
 }
 
+const NONE = -2147483648
+
+/** Кольцо прошлых кадров эффекта: атлас в 8 бит (картинки премультиплированы и мелкие), номер кадра в каждой клетке */
+class Ring {
+  frames: Int32Array
+  /** Печать слоя, с которой записан кадр клетки: после правки слоя старые кадры служат, пока их не перепишет догон */
+  stamps: string[]
+  last = NONE
+  used = 0
+  constructor(
+    readonly img: Img,
+    readonly size: number,
+    readonly cols: number,
+    readonly rows: number,
+    readonly w: number,
+    readonly h: number,
+    public stamp: string,
+  ) {
+    this.frames = new Int32Array(size).fill(NONE)
+    this.stamps = new Array(size).fill('')
+  }
+}
+
+const TILE_READ = /* glsl */ `
+uniform sampler2D uAtlas;
+uniform vec4 uTile;
+void main() { o = texture(uAtlas, uTile.xy + vUv * uTile.zw); }`
+
+const TILE_COPY = /* glsl */ `
+uniform sampler2D uInput;
+void main() { o = texture(uInput, vUv); }`
+
 class Lut implements FxLut {
   frame = 0
   constructor(
@@ -425,6 +457,10 @@ export class FxRunner {
   private cache = new Map<string, Cached>()
   private live: Img[] = []
   private luts = new Map<string, Lut>()
+  /** Кольца прошлых кадров эффектов со следом: `${id}:${место эффекта}` */
+  private rings = new Map<string, Ring>()
+  /** Кадры, которых не хватило кольцам в этом кадре: их догоняет FrameRenderer.warmUp */
+  readonly wants = new Set<number>()
   /** Один растр на место эффекта: при правке точек старый сразу освобождается */
   private pathFields = new Map<string, { sig: string; image: Lut; box: [number, number, number, number] }>()
   /** Растры контуров по маске: заново, только если контур или цель изменились */
@@ -474,6 +510,74 @@ export class FxRunner {
     const list = this.pool.get(key)
     if (list) list.push(img)
     else this.pool.set(key, [img])
+  }
+
+  /** Кольцо места эффекта. Другой размер — новое пустое; другая печать содержимого — все кадры забыты. */
+  private ring(key: string, size: number, w: number, h: number, stamp: string, warm: boolean): FxRing {
+    const cols = Math.ceil(Math.sqrt(size)), rows = Math.ceil(size / cols)
+    let r = this.rings.get(key)
+    if (r && (r.size !== size || r.w !== w || r.h !== h)) {
+      r.img.rt.dispose()
+      r = undefined
+    }
+    if (!r) {
+      const rt = new THREE.WebGLRenderTarget(cols * w, rows * h, { format: THREE.RGBAFormat, type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false, stencilBuffer: false, colorSpace: THREE.NoColorSpace })
+      r = new Ring(new Img(rt, cols * w, rows * h), size, cols, rows, w, h, stamp)
+      this.rings.set(key, r)
+    }
+    const ring = r
+    ring.stamp = stamp
+    ring.used = this.frame
+    const slot = (f: number) => ((f % size) + size) % size
+    const tile = (s: number) => [(s % cols) / cols, Math.floor(s / cols) / rows, 1 / cols, 1 / rows]
+    return {
+      atlas: ring.img, cols, rows, size, slot,
+      has: (f) => {
+        const s = slot(f), here = ring.frames[s] === f
+        if (!(here && ring.stamps[s] === stamp) && !warm) this.wants.add(f)
+        return here
+      },
+      write: (f, fragment, uniforms) => {
+        // Воспроизведение пропускает кадры (4K, несколько аур): пропуск — копия последнего, иначе память рвётся и облако мигает
+        const gap = f - ring.last
+        if (ring.last !== NONE && gap > 1 && gap <= size && ring.frames[slot(ring.last)] === ring.last) {
+          const copy = this.acquire(w, h)
+          this.draw(TILE_READ, { uAtlas: ring.img, uTile: tile(slot(ring.last)) }, copy)
+          for (let g = ring.last + 1; g < f; g++) {
+            // Кадр, уже записанный раньше, верен: не затирать его копией
+            if (ring.frames[slot(g)] === g && ring.stamps[slot(g)] === stamp) continue
+            this.drawTile(ring, slot(g), TILE_COPY, { uInput: copy })
+            ring.frames[slot(g)] = g
+            ring.stamps[slot(g)] = stamp
+          }
+          this.release(copy)
+        }
+        this.drawTile(ring, slot(f), fragment, uniforms)
+        ring.frames[slot(f)] = f
+        ring.stamps[slot(f)] = stamp
+        ring.last = f
+      },
+    }
+  }
+
+  private drawTile(r: Ring, s: number, fragment: string, uniforms: Record<string, FxUniform>) {
+    const m = this.material(fragment, uniforms)
+    for (const k in uniforms) {
+      const v = uniforms[k]
+      m.uniforms[k].value = v instanceof Img ? v.rt.texture : v instanceof Lut ? v.tex : v
+    }
+    m.uniformsNeedUpdate = true
+    this.mesh.material = m
+    const rt = r.img.rt, x = (s % r.cols) * r.w, y = Math.floor(s / r.cols) * r.h
+    rt.viewport.set(x, y, r.w, r.h)
+    rt.scissor.set(x, y, r.w, r.h)
+    rt.scissorTest = true
+    this.three.setRenderTarget(rt)
+    this.three.render(this.scene, this.cam)
+    rt.viewport.set(0, 0, rt.width, rt.height)
+    rt.scissor.set(0, 0, rt.width, rt.height)
+    rt.scissorTest = false
+    this.three.setRenderTarget(null)
   }
 
   private material(fragment: string, uniforms: Record<string, FxUniform>) {
@@ -857,7 +961,7 @@ export class FxRunner {
    * b — пикселей цели на единицу слоя, pxPerUnit — то же для параметров: у группы-картинки они разные.
    * at — время кадра для эффектов, которые меняются сами.
    */
-  run(id: string, sig: string, steps: FxStep[], src: FxSource, b: number, pxPerUnit: number, rotation: number, at: { time: number; frame: number; pixelRatio?: number }, frame?: FxFrame): FxResult {
+  run(id: string, sig: string, steps: FxStep[], src: FxSource, b: number, pxPerUnit: number, rotation: number, at: { time: number; frame: number; pixelRatio?: number; warm?: boolean }, frame?: FxFrame): FxResult {
     const hit = this.cache.get(id)
     const needsPreview = !this.preview && (src.masks?.some(m => m.id === this.previewId) || steps.some(s => s.masks?.some(m => m.id === this.previewId)))
     if (hit && hit.sig === sig && !needsPreview) {
@@ -947,6 +1051,7 @@ export class FxRunner {
       rotation,
       time: at.time,
       frame: at.frame,
+      warming: !!at.warm,
       solid: !!src.solid || !!frame,
       cover,
       objects,
@@ -1005,6 +1110,8 @@ export class FxRunner {
           return new THREE.DataTexture(halves(data), data.length / 4, 1)
         }),
       atlas: (key, make) => this.lut(`atlas:${key}`, 64, () => new THREE.CanvasTexture(make()), true),
+      ring: (size, width, height, stamp) => this.ring(`${id}:${fieldIndex}`, size, width, height, stamp, !!at.warm),
+      release: (img) => this.release(img as Img),
     }
     let img: FxImage = first
     for (const s of steps) {
@@ -1054,6 +1161,11 @@ export class FxRunner {
       this.free(c)
       this.cache.delete(id)
     }
+    for (const [key, r] of this.rings) {
+      if (alive(key.slice(0, key.lastIndexOf(':'))) && this.frame - r.used < IDLE_FRAMES) continue
+      r.img.rt.dispose()
+      this.rings.delete(key)
+    }
     for (const [key, l] of this.luts) {
       if (this.frame - l.frame < IDLE_FRAMES) continue
       l.tex.dispose()
@@ -1098,6 +1210,7 @@ export class FxRunner {
     for (const m of this.pointMats.values()) m.dispose()
     this.pointMesh?.geometry.dispose()
     for (const l of this.luts.values()) l.tex.dispose()
+    for (const r of this.rings.values()) r.img.rt.dispose()
     for (const f of this.pathFields.values()) f.image.tex.dispose()
     this.mesh.geometry.dispose()
   }
