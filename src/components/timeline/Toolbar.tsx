@@ -217,7 +217,7 @@ export function Toolbar({
 function ZoomSlider({ pps, fitPps, maxPps, zoomed }: { pps: number; fitPps: number; maxPps: number; zoomed: boolean }) {
   const span = Math.log(Math.max(1.0001, maxPps / fitPps))
   const value = Math.min(1, Math.max(0, Math.log(pps / fitPps) / span))
-  const set = (v: number) => (v <= 0.001 ? zoomFit() : zoomTo(fitPps * Math.exp(v * span)))
+  const set = (v: number) => (v <= 0.001 ? zoomFit() : zoomTo(v === 1 ? maxPps : fitPps * Math.exp(v * span)))
   return (
     <div className="flex min-w-0 shrink items-center gap-0.5" title="Масштаб таймлайна: = / − · ⌘ + колесо или щипок — вокруг курсора · \ — весь ролик">
       <IconBtn title="Мельче (−)" onClick={() => zoomStep(-1)} disabled={!zoomed}>

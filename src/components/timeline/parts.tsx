@@ -52,14 +52,14 @@ export function HScrollbar({ scrollRef, scrollX, viewW, contentW, labelW }: { sc
   )
 }
 
-export function PlayheadHead({ pps, frameW }: { pps: number; frameW: number }) {
+export function PlayheadHead({ pps, frameW, showFrame }: { pps: number; frameW: number; showFrame: boolean }) {
   const time = useEditor((s) => s.time)
   const fps = useEditor((s) => s.project.fps) || 30
   const x = T_PAD + time * pps
   return (
     <>
-      {frameW >= 6 && (
-        <div className="pointer-events-none absolute inset-y-0 z-[5] bg-fg/20" style={{ left: T_PAD + frameStart(time, fps) * pps, width: frameW }} />
+      {showFrame && (
+        <div data-playhead-frame="ruler" className="pointer-events-none absolute inset-y-0 z-[5] bg-fg/20" style={{ left: T_PAD + frameStart(time, fps) * pps, width: frameW }} />
       )}
       <div className="pointer-events-none absolute top-0 bottom-0 z-[15] -ml-px w-0.5 bg-fg" style={{ left: x }}>
         <div className="absolute -bottom-1 -left-[4px] h-2.5 w-2.5 rotate-45 rounded-[2px] bg-fg" />
@@ -68,7 +68,7 @@ export function PlayheadHead({ pps, frameW }: { pps: number; frameW: number }) {
   )
 }
 
-export function PlayheadLine({ pps, frameW, scrollRef, viewW }: { pps: number; frameW: number; scrollRef: RefObject<HTMLDivElement | null>; viewW: number }) {
+export function PlayheadLine({ pps, frameW, showFrame, scrollRef, viewW }: { pps: number; frameW: number; showFrame: boolean; scrollRef: RefObject<HTMLDivElement | null>; viewW: number }) {
   const time = useEditor((s) => s.time)
   const playing = useEditor((s) => s.playing)
   const fps = useEditor((s) => s.project.fps) || 30
@@ -86,7 +86,7 @@ export function PlayheadLine({ pps, frameW, scrollRef, viewW }: { pps: number; f
   }, [time, playing, viewW, scrollRef])
   return (
     <>
-      {frameW >= 6 && <div className="pointer-events-none absolute top-0 bottom-0 z-[4] bg-fg/[0.06]" style={{ left: T_PAD + frameStart(time, fps) * pps, width: frameW }} />}
+      {showFrame && <div data-playhead-frame="tracks" className="pointer-events-none absolute top-0 bottom-0 z-[4] bg-fg/[0.06]" style={{ left: T_PAD + frameStart(time, fps) * pps, width: frameW }} />}
       <div data-playhead="" className="pointer-events-none absolute top-0 bottom-0 z-10 -ml-px w-0.5 bg-fg" style={{ left: T_PAD + time * pps }} />
     </>
   )

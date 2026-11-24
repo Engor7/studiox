@@ -309,6 +309,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   /** Точка времени в дорожках, px */
   const xOf = (t: number) => T_PAD + t * pps
   const frameW = pps * fr
+  const showFrame = pps === maxPps
 
   useEffect(() => {
     const el = scrollRef.current!
@@ -1497,7 +1498,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                       />
                     </>
                   )}
-                  <PlayheadHead pps={pps} frameW={frameW} />
+                  <PlayheadHead pps={pps} frameW={frameW} showFrame={showFrame} />
                   {tool === 'blade' && hover && (
                     <span className="pointer-events-none absolute top-0.5 z-20 -translate-x-1/2 rounded bg-fg px-1 font-mono text-[9.5px] font-semibold text-bg" style={{ left: xOf(hover.t) }}>
                       {formatTC(hover.t, fps)}
@@ -1657,7 +1658,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                 </div>}
                 {soundDrop && <div data-sound-drop="" data-sound-drop-time={soundDrop.start} data-sound-drop-track={soundDrop.track ?? ''} className="pointer-events-none absolute z-40 overflow-hidden rounded-md border border-dashed border-orange-300 bg-orange-400/20 px-2 py-1 text-[10px] text-orange-100" style={{ left: xOf(soundDrop.start), top: RULER_H + soundDrop.top + CLIP_PAD, width: Math.max(4, soundDrop.duration * pps), height: 30 }} title={soundDrop.name}>{soundDrop.name}</div>}
                 {n === 0 && !graphOpen && <div className="flex h-[68px] items-center px-4 text-[11.5px] text-dim">Добавь видео, картинку, звук или текст — каждый станет слоем.</div>}
-                <PlayheadLine pps={pps} frameW={frameW} scrollRef={scrollRef} viewW={viewW} />
+                <PlayheadLine pps={pps} frameW={frameW} showFrame={showFrame} scrollRef={scrollRef} viewW={viewW} />
               </div>
             </div>
           </div>
