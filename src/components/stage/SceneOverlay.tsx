@@ -183,7 +183,7 @@ export function SceneOverlay({ view, k, width, height, toProject, pass }: { view
       <g key="axes" data-axes="" pointerEvents="none" style={{ userSelect: 'none' }}>
         <circle cx={cx} cy={cy} r={35} fill="rgba(14,14,19,0.6)" stroke="rgba(255,255,255,0.06)" />
         {items.map((a) => a.s > 0 && <line key={`l${a.key}`} x1={cx} y1={cy} x2={cx + a.sx * L} y2={cy + a.sy * L} stroke={mixHex(a.color, AXIS_BG, fade(a))} strokeWidth={1.5} strokeLinecap="round" />)}
-        <circle cx={cx} cy={cy} r={2.5} fill="#d4d4d8" />
+        <circle cx={cx} cy={cy} r={2} fill="#8a8a94" />
         {items.map((a) => {
           const x = cx + a.sx * L
           const y = cy + a.sy * L
