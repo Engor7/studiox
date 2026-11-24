@@ -1,6 +1,6 @@
 import { parentPath } from '../../lib/propAxes'
 /// Поведения числа: готовый вариант одним кликом, редкие параметры внутри всплывающего окна.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Eye, EyeOff, RefreshCw, Trash2, X } from 'lucide-react'
 import { addSelectedBehavior, changeSelectedBehavior, removeSelectedBehavior, reseedSelectedBehavior } from '../../lib/effectSelection'
@@ -56,19 +56,34 @@ export function BehaviorButton({ clip, path, disabled }: { clip: Clip; path: str
     window.addEventListener('keydown', key, true)
     return () => { clearInterval(timer); window.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key, true) }
   }, [open])
+  // Настоящая высота содержимого, а не прикидка: прикидка 235 + 190 на поведение у нижнего края закрывала кнопку,
+  // а с поведениями уводила окно вверх, отрывая от кнопки
+  const [height, setHeight] = useState(0)
+  useLayoutEffect(() => {
+    const el = panel.current
+    if (!open || !el) return
+    // scrollHeight без рамки: добавляем её, иначе окно сверху заходит на зазор
+    const measure = () => setHeight(el.scrollHeight + el.offsetHeight - el.clientHeight)
+    measure()
+    const ro = new ResizeObserver(measure)
+    for (const child of Array.from(el.children)) ro.observe(child)
+    return () => ro.disconnect()
+  }, [open, clip.props[path]?.behaviors?.length])
   const d = propDef(path, clip.kind)
   if (clip.props[path]?.split || !d || d.fixed || path.startsWith('bh:') || ['select', 'toggle', 'color', 'path'].includes(d.type)) return null
   const behaviors = clip.props[path]?.behaviors ?? []
   const box = button.current?.getBoundingClientRect()
-  const estimated = 235 + behaviors.length * 190
-  const below = (box?.bottom ?? 100) + 6
-  const top = below + estimated > window.innerHeight - 12 ? Math.max(8, Math.min((box?.top ?? 100) - estimated - 6, window.innerHeight - estimated - 12)) : below
+  // Вплотную к кнопке: снизу, если помещается, иначе сверху; не помещается нигде — туда, где больше места, с прокруткой внутри
+  const room = { below: window.innerHeight - 12 - ((box?.bottom ?? 100) + 6), above: (box?.top ?? 100) - 6 - 12 }
+  const down = height <= room.below || room.below >= room.above
+  const maxHeight = Math.max(120, down ? room.below : room.above)
+  const top = down ? (box?.bottom ?? 100) + 6 : (box?.top ?? 100) - 6 - Math.min(height, maxHeight)
   return <>
     <button ref={button} type="button" data-behavior-button={path} aria-label={`Поведения: ${d.label}`} title="Поведения" disabled={disabled} aria-expanded={open}
       onPointerDown={(e) => e.stopPropagation()} onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen(!open)}
       className={cx('flex h-[18px] w-[15px] shrink-0 items-center justify-center rounded-[3px] text-[16px] leading-none disabled:opacity-25', behaviors.length ? 'text-accent' : 'text-dim hover:text-fg')}><svg width="11" height="9" viewBox="0 0 13 13" preserveAspectRatio="none" aria-hidden="true"><path d="M.5 6.5C2.5 -1 4 -1 6.5 6.5S10.5 14 12.5 6.5" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg></button>
     {open && createPortal(<div ref={panel} data-behavior-panel={path} role="dialog" aria-label={`Поведения: ${d.label}`} onPointerDown={(e) => e.stopPropagation()}
-      className="fixed z-[95] w-[326px] overflow-y-auto rounded-xl border border-line-strong bg-panel p-3 shadow-2xl" style={{ top, left: Math.min(window.innerWidth - 334, Math.max(8, (box?.left ?? 0) - 12)), maxHeight: window.innerHeight - top - 12 }}>
+      className="fixed z-[95] w-[326px] overflow-y-auto rounded-xl border border-line-strong bg-panel p-3 shadow-2xl" style={{ top, left: Math.min(window.innerWidth - 334, Math.max(8, (box?.left ?? 0) - 12)), maxHeight, visibility: height ? undefined : 'hidden' }}>
       <div className="mb-2 flex items-center justify-between text-[12px] font-medium"><span>{d.label} · Поведения</span><button aria-label="Закрыть поведения" onClick={() => setOpen(false)} className="text-dim hover:text-fg"><X size={14} /></button></div>
       <div className="grid grid-cols-2 gap-1.5">
         {choices(clip, path).map((item) => <button key={item.label} data-behavior-add={item.label} onClick={() => addSelectedBehavior(clip.id, path, item.type, item.random)} className="flex min-h-[48px] flex-col items-start justify-between rounded-md bg-bg px-2 py-1.5 text-left text-[11px] text-muted ring-1 ring-line hover:text-fg hover:ring-accent/50"><span>{item.label}</span><PresetMini type={item.type} time={time} clip={clip} path={path} random={item.random} /></button>)}

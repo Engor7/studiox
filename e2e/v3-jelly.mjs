@@ -284,6 +284,38 @@ for (const [type, expect] of [['jelly', 0], ['bgTopo', 4], ['noise', 0], ['bgDot
   ok(d.count > 1000, `рифлёное стекло: «Плывёт» вниз двигает рёбра — за 4 кадра меняется ${d.count} байт`)
 }
 
+section('Окно поведений у кнопки ∿: у нижнего края и после добавления поведения')
+{
+  await reset()
+  const id = await shape()
+  const fx = await addFx(id)
+  const path = `fx:jelly:${fx}.squash`
+  await ev(({ id, path }) => {
+    const S = window.__editor, c = S.getState().clips.find((c) => c.id === id)
+    S.getState().updateClip(id, { props: { ...c.props, [path]: { v: 0, keys: [{ id: 'k1', f: 0, v: -0.4, ease: { kind: 'fn', fn: 'inOutSine' } }, { id: 'k2', f: 20, v: 0.4, ease: { kind: 'fn', fn: 'inOutSine' } }] } } })
+  }, { id, path })
+  await wait(400)
+  const form = page.locator(`[data-effect="${fx}"] [data-subgroup="Форма"]`)
+  if (!(await form.locator('[data-behavior-button]').count())) { await form.scrollIntoViewIfNeeded(); await form.locator('button').first().click(); await wait(250) }
+  const btn = page.locator(`[data-effect="${fx}"] [data-behavior-button="${path}"]`)
+  // Кнопка у нижнего края окна: раньше окно по прикидке высоты закрывало её, а с поведением отрывалось вверх
+  await btn.evaluate((el) => { const sc = el.closest('.overflow-y-auto'); if (sc) sc.scrollTop -= (innerHeight - 160) - el.getBoundingClientRect().top })
+  await wait(200)
+  const gap = () => ev((path) => {
+    const p = document.querySelector(`[data-behavior-panel="${path}"]`).getBoundingClientRect(), b = document.querySelector(`[data-behavior-button="${path}"][aria-expanded="true"]`).getBoundingClientRect()
+    return p.top >= b.bottom ? p.top - b.bottom : b.top - p.bottom
+  }, path)
+  await btn.click()
+  await wait(300)
+  const g1 = await gap()
+  await page.locator(`[data-behavior-panel="${path}"] [data-behavior-add="Повтор ключей"]`).click()
+  await wait(400)
+  const g2 = await gap()
+  // 6 px — заданный зазор; ±1,5 — округление рамки и дробных координат
+  ok(Math.abs(g1 - 6) <= 1.5 && Math.abs(g2 - 6) <= 1.5, `окно вплотную к кнопке: зазор ${g1.toFixed(1)} px, с повтором ключей ${g2.toFixed(1)} px`)
+  await page.keyboard.press('Escape')
+}
+
 section('Раскадровки пресетов на фото и тексте')
 {
   await reset([1080, 1350])
