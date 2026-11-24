@@ -1389,7 +1389,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
         title="Потяни — изменить высоту таймлайна · двойной клик — по умолчанию"
         {...panel.handlers}
       />
-      <div className="flex h-full flex-col overflow-hidden rounded-b-xl border border-line bg-panel">
+      <div className="flex h-full flex-col overflow-hidden border-t border-line bg-panel">
         <Toolbar onPickMedia={onPickMedia} duration={duration} zoomed={zoomed} frameW={frameW} pps={pps} fitPps={fitPps} maxPps={maxPps} />
         <RangeBar />
 

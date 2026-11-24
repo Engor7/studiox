@@ -417,7 +417,7 @@ export default function App() {
         <AgentChat />
         <main
           // Рамка большого слоя выходит за холст, но не на соседние панели: иначе перехватывала бы их клики
-          className="flex min-w-0 flex-1 flex-col overflow-hidden bg-stage p-4"
+          className="flex min-w-0 flex-1 flex-col overflow-hidden bg-stage"
           onPointerDown={(e) => e.target === e.currentTarget && useEditor.getState().select(null)}
         >
           <Stage onPickMedia={pick} />
