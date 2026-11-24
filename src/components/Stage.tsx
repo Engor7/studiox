@@ -254,7 +254,6 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       // Кадру на экране не хватает памяти ауры — догон в простое; затем фоновый просчёт кадров вперёд
       waiting = !s.playing && comp.missing.length > 0
       pending = null
-      blocked = false
       if (s.playing) ahead.close()
       else wake(waiting ? 0 : 150)
       const coverageFrame = previewMask ? layerFrame(previewMask.clip, b, s.project, !!previewMask.effectId) : null
@@ -272,9 +271,10 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     // Фоновый просчёт, как зелёная полоса в AE: в простое кадры от плейхеда вперёд считаются по порядку в кэш.
     // По порядку — аура берёт память у предыдущего кадра, догон нужен только первому
     const ahead = new AheadVideo(() => wake(0))
+    if (import.meta.env.DEV) Object.assign(window, { __prerender: { get state() { return { waiting, skipped: skipped.size, stalled, pending: pending && { frame: pending.frame, tries: pending.tries, warm: pending.warm }, cap: comp.previewCapacity, size: [...comp.cachedFrames].length, failed: ahead.failed } } } })
     let shown: Scene | null = null
     let waiting = false
-    let pending: { frame: number; tries: number; warm: boolean; scene: Scene } | null = null
+    let pending: { frame: number; tries: number; warm: boolean; scene: Scene; since?: number } | null = null
     const wake = (delay: number) => {
       clearTimeout(later)
       later = window.setTimeout(() => {
@@ -284,7 +284,8 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         else if (!idle) idle = requestIdleCallback(step, { timeout: 200 })
       }, delay)
     }
-    let blocked = false
+    /** Кадры, что не встают в кэш и после догона: просчёт идёт мимо них до следующей правки */
+    const skipped = new Set<number>()
     /** Кадр видео ещё декодируется: шаг ждёт его, а не рисует чужой */
     let stalled = false
     const ready = (sc: Scene, t: number) => {
@@ -311,11 +312,11 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       idle = 0
       const s = useEditor.getState()
       const sc = shown
-      if (raf || s.playing || !sc || document.hidden || blocked) return
+      if (raf || s.playing || !sc || document.hidden) return
       const until = performance.now() + Math.max(6, Math.min(waiting ? 40 : 30, deadline.timeRemaining()))
       const fps = sc.project.fps || 30, focus = sc.cacheFocus ?? 0
       const total = Math.ceil(projectDuration(sc.clips) * fps - 1e-6)
-      const next = () => (sc.cachePreview && focus < total ? comp.nextPreviewFrame(focus, total) : null)
+      const next = () => (sc.cachePreview && focus < total ? comp.nextPreviewFrame(focus, total, skipped) : null)
       stalled = false
       while (performance.now() < until && !stalled) {
         if (waiting) {
@@ -334,17 +335,23 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
           continue
         }
         if (pending?.frame !== n) pending = { frame: n, tries: 0, warm: false, scene: sceneAt(sc, n) }
-        if (!ready(pending.scene, pending.scene.time)) break
+        if (!ready(pending.scene, pending.scene.time)) {
+          // Кадр файла не декодируется дольше 3 с (битый кусок) — мимо него, полоса не встаёт
+          pending.since ??= performance.now()
+          if (performance.now() - pending.since < 3000) break
+          skipped.add(n)
+          stalled = false
+          continue
+        }
         // Кадр не встаёт в кэш и после догона (модель грузится, нет кадра файла) — дальше не считаем до правки
         if (++pending.tries > 3) {
-          blocked = true
-          break
+          skipped.add(n)
+          continue
         }
         comp.render(pending.scene)
         pending.warm = comp.missing.length > 0
       }
       previewFrames.publish(comp.cachedFrames)
-      if (blocked) return
       if (stalled) wake(ahead.failed ? 2000 : 30)
       else if (waiting || next() !== null) wake(0)
     }
@@ -354,8 +361,10 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       if (s.project !== prev.project || s.subjects !== prev.subjects ||
           s.space !== prev.space || s.showGuides !== prev.showGuides || s.maskVersion !== prev.maskVersion) {
         comp.clearPreviewFrames()
+        skipped.clear()
       } else if (s.clips !== prev.clips || s.assets !== prev.assets) {
         comp.clearPreviewFrames(changedPreviewFrames(prev.clips, s.clips, s.project, prev.assets, s.assets))
+        skipped.clear()
       }
       if (s.clips !== prev.clips || s.assets !== prev.assets) playback.syncClips()
       if (s.clips !== prev.clips) {

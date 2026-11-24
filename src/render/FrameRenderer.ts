@@ -1730,14 +1730,23 @@ export class FrameRenderer {
     return Math.max(1, Math.min(PREVIEW_MAX, Math.floor(PREVIEW_BUDGET / (this.canvas.width * this.canvas.height * 4))))
   }
 
+  /** Окно памяти вокруг плейхеда: вперёд втрое больше, чем назад. Кадры вне окна уступают место первыми */
+  previewWindow(focus: number, total: number) {
+    const cap = this.previewCapacity
+    let back = Math.min(focus, Math.floor(cap / 4))
+    const ahead = Math.min(total - focus, cap - back)
+    back = Math.min(focus, cap - ahead)
+    return { from: focus - back, to: focus + ahead }
+  }
+
   /**
-   * Следующий кадр для фонового просчёта: от плейхеда до конца ролика, затем с начала. null — всё готово или память полна:
-   * фоновый просчёт готовое не вытесняет, полоса не стирается сама.
+   * Следующий кадр для фонового просчёта: от плейхеда до края окна (обычно до конца ролика), затем перед плейхедом.
+   * skip — кадры, которые в кэш не встают (модель грузится): их пропускаем, а не стоим.
    */
-  nextPreviewFrame(focus: number, total: number): number | null {
-    if (this.previewFrames.size >= this.previewCapacity) return null
-    for (let n = focus; n < total; n++) if (!this.previewFrames.has(n)) return n
-    for (let n = 0; n < focus; n++) if (!this.previewFrames.has(n)) return n
+  nextPreviewFrame(focus: number, total: number, skip?: ReadonlySet<number>): number | null {
+    const { from, to } = this.previewWindow(focus, total)
+    for (let n = focus; n < to; n++) if (!this.previewFrames.has(n) && !skip?.has(n)) return n
+    for (let n = from; n < focus; n++) if (!this.previewFrames.has(n) && !skip?.has(n)) return n
     return null
   }
 

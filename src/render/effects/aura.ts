@@ -248,7 +248,8 @@ void main() {
   vec2 uv = uOrigin + (back * world + uIB) * uUnit;
   float x = age / life;
   // Уходящая клетка сначала ровно закрывает свою дыру в слое
-  float diameter = (uTake == 1 ? max(uStep.x, uStep.y) : uSize * mix(1.0, 0.35 + 1.3 * q2.x, uVariety)) * uPx * (1.0 + uGrow * x);
+  // Кусок слоя в полёте мельчает: пыль, а не блёстки
+  float diameter = (uTake == 1 ? max(uStep.x, uStep.y) * (1.0 - 0.65 * x) : uSize * mix(1.0, 0.35 + 1.3 * q2.x, uVariety)) * uPx * (1.0 + uGrow * x);
   vec2 moving = back * (kick * exp(-uDrag * 4.0 * age) + flow + sv) * uPx;
   vStretch = uShape == 3 ? clamp(1.0 + length(moving) * 0.03 / max(diameter, 1e-3), 1.0, 8.0) : 1.0;
   vDir = length(moving) > 1e-4 ? normalize(moving) : vec2(1.0, 0.0);
@@ -268,7 +269,7 @@ void main() {
   Y *= 1.0 + (q.w - 0.5) * uJitter;
   c = max(vec3(Y + 0.956 * iq.x + 0.621 * iq.y, Y - 0.272 * iq.x - 0.647 * iq.y, Y - 1.106 * iq.x + 1.703 * iq.y), 0.0) * uGain;
   float appear = uTake == 1 ? 1.0 : smoothstep(0.0, 0.06, x);
-  float alpha = uAlpha * min(1.0, px.a * 1.5) * appear * pow(1.0 - x, 0.6 + uFade * 2.4);
+  float alpha = uAlpha * min(1.0, px.a * 1.5) * appear * pow(1.0 - x, (uTake == 1 ? 1.8 : 0.6) + uFade * 2.4);
   vColor = vec4(c * alpha, alpha);
 }`
 
@@ -314,7 +315,7 @@ ${ORDER}
 uniform sampler2D uInput, uCloud, uHalo, uParts, uPartHalo;
 uniform vec4 uRect, uFA;
 uniform vec2 uFB, uWorld, uOrigin, uUnit;
-uniform float uDensity, uGlow, uLayer, uEdge;
+uniform float uDensity, uGlow, uLayer, uEdge, uPartGlow;
 uniform int uBehind, uColorMode;
 uniform vec3 uColorA;
 vec4 tone(vec4 s, float density) {
@@ -338,7 +339,7 @@ void main() {
   vec4 cloud = vec4(0.0);
   if (all(greaterThanEqual(cu, vec2(0.0))) && all(lessThanEqual(cu, vec2(1.0))))
     cloud = tone(texture(uCloud, cu) + texture(uHalo, cu) * (uGlow * 0.7), uDensity);
-  vec4 parts = tone(texture(uParts, vUv) + texture(uPartHalo, vUv) * (uGlow * 0.8), 4.0);
+  vec4 parts = tone(texture(uParts, vUv) + texture(uPartHalo, vUv) * uPartGlow, 4.0);
   vec4 fx = parts + cloud * (1.0 - parts.a);
   // За слоем — и облако, и частицы: рождённые на силуэте не сыплются точками по самим буквам
   o = uBehind == 1 ? base + fx * (1.0 - base.a) : fx + base * (1.0 - fx.a);
@@ -375,7 +376,7 @@ export const aura: EffectDef = {
     { key: 'duration', label: 'Длительность', type: 'number', min: 0.05, max: 20, step: 0.05, digits: 2, unit: 'с', def: 1.5, when: (v) => takes(v) && v.when !== 2 },
     { key: 'order', label: 'Порядок', type: 'select', def: 1, options: opts(['Случайно', 'Слева', 'Справа', 'Сверху', 'Снизу', 'Из центра']), when: takes },
     { key: 'amount', label: 'Облако', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.8 },
-    { key: 'count', label: 'Частицы', type: 'number', min: 0, max: 60000, step: 10, digits: 0, def: 6000, when: (v) => !takes(v) },
+    { key: 'count', label: 'Частицы', type: 'number', min: 0, max: 60000, step: 10, digits: 0, def: 0, when: (v) => !takes(v) },
     { key: 'size', label: 'Размер частиц', type: 'number', min: 0.5, max: 100, step: 0.5, digits: 1, def: 3 },
     { key: 'shape', label: 'Вид частиц', type: 'select', def: 1, options: opts(['Пиксели', 'Точки', 'Сгустки', 'Искры']) },
     { key: 'life', label: 'Жизнь', type: 'number', min: 0.1, max: 4, step: 0.05, digits: 2, unit: 'с', def: 1.5 },
@@ -410,9 +411,9 @@ export const aura: EffectDef = {
   presets: [
     { label: 'Аура', values: {} },
     { label: 'Дым', values: { amount: 1, count: 0, colorMode: 1, color: [0.86, 0.88, 0.92, 1], glow: 0, flow: 90, turb: 0.7, swirl: 120, soft: 0.5, still: 0.3 } },
-    { label: 'Энергия', values: { amount: 0.9, count: 8000, shape: 2, size: 5, colorMode: 2, color: [0.3, 0.85, 1, 1], color2: [0.6, 0.2, 1, 1], glow: 1, flow: 30, turb: 0.9, swirl: 60, gain: 1.4, spread: 160, outward: 0.9 } },
+    { label: 'Энергия', values: { amount: 0.9, count: 1500, shape: 2, size: 4, colorMode: 2, color: [0.3, 0.85, 1, 1], color2: [0.6, 0.2, 1, 1], glow: 1, flow: 30, turb: 0.9, swirl: 60, gain: 1.4, spread: 160, outward: 0.9 } },
     { label: 'Пыль', values: { amount: 0.25, count: 20000, shape: 1, size: 2.5, glow: 0.2, flow: 30, spread: 140, drag: 0.7, turb: 0.4, life: 2 } },
-    { label: 'Пламя', values: { amount: 1, count: 3000, shape: 2, size: 6, colorMode: 2, color: [1, 0.85, 0.35, 1], color2: [1, 0.15, 0.05, 1], glow: 1, flow: 260, turb: 0.8, swirl: 50, life: 0.8, still: 0.6, source: 1, gain: 1.3 } },
+    { label: 'Пламя', values: { amount: 1, count: 250, shape: 3, size: 2.5, colorMode: 2, color: [1, 0.85, 0.35, 1], color2: [1, 0.15, 0.05, 1], glow: 1, flow: 260, turb: 0.8, swirl: 50, life: 0.8, still: 0.6, source: 1, gain: 1.3 } },
     { label: 'Призрак', values: { amount: 0.7, count: 0, colorMode: 4, color: [0.7, 0.9, 1, 1], glow: 0.5, flow: 15, turb: 0.4, swirl: 220, life: 2.5, still: 0.15, soft: 0.6 } },
     { label: 'Искры', values: { amount: 0.15, count: 4000, shape: 3, size: 2.5, colorMode: 3, color: [1, 0.8, 0.3, 1], color2: [1, 1, 1, 1], glow: 1, flow: 0, spread: 420, outward: 0.8, drag: 0.6, turb: 0.25, life: 0.8, gain: 1.6 } },
     { label: 'Распад в пыль', values: { mode: 1, when: 0, duration: 1.5, order: 1, shape: 0, size: 4, amount: 0.5, life: 1.6, flow: 60, spread: 120, outward: 0.3, turb: 0.6, glow: 0.2 } },
@@ -500,13 +501,13 @@ export const aura: EffectDef = {
       uTurb: v.turb, uSwirl: Math.max(1, v.swirl), uEvolve: v.evolve, uField: (ctx.time * v.evolve) % FIELD_PERIOD, uJitter: v.jitter, uGain: v.gain,
       uAlpha: ALPHA[shape] ?? 1, uShape: shape,
     }, count, input) : empty(W, H)
-    const partHalo = v.glow > 0 && count > 0 ? ctx.blur(parts, Math.max(1.5, Math.max(v.size, 3) * px * 1.5), true) : parts
+    const partHalo = v.glow > 0 && count > 0 && !take ? ctx.blur(parts, Math.max(1.5, Math.max(v.size, 3) * px * 1.5), true) : parts
     const { fa, fb } = forward(ia, ib)
     return ctx.pass(COMPOSE, {
       ...order, uInput: input, uCloud: smooth, uHalo: halo, uParts: parts, uPartHalo: partHalo, uRect: R,
       uFA: fa, uFB: fb, uWorld: world, uOrigin: origin, uUnit: unit,
       uDensity: 1.6, uGlow: v.glow, uLayer: v.layer, uBehind: v.behind >= 0.5 ? 1 : 0,
-      uEdge: wd * 0.1, uColorMode: colors.uColorMode, uColorA: colors.uColorA,
+      uEdge: wd * 0.1, uPartGlow: take ? 0 : v.glow * 0.8, uColorMode: colors.uColorMode, uColorA: colors.uColorA,
     })
   },
 }
