@@ -1,4 +1,4 @@
-/// Клип на дорожке: подпись, кадры, волна звука, линия громкости, края для обрезки.
+/// Клип на дорожке: статусы, кадры, волна звука, линия громкости, края для обрезки.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
 import { AudioLines, Combine, Contrast, Focus, FolderOpen, GalleryHorizontalEnd, Lightbulb, Lock, Scissors, Spline, Square, Vibrate, VolumeX, Crosshair } from 'lucide-react'
 import { useEditor } from '../../store/editor'
@@ -15,7 +15,7 @@ import { trackColor } from '../../lib/tracking'
 import { fileFrame, trackStatus } from '../../lib/trackData'
 import { frameAt } from '../../lib/frames'
 import { writePropAtFrame } from '../../lib/keys'
-import { VOLUME_MAX, canCut, clipLabel, hasSource, volumeProp } from '../../lib/project'
+import { VOLUME_MAX, canCut, hasSource, volumeProp } from '../../lib/project'
 import { isPathShape } from '../../lib/vectorShape'
 import { fadeGain, fadeLengths } from '../../lib/audioChain'
 import { selectedClips } from '../../lib/selection'
@@ -85,7 +85,7 @@ export function ClipBlock({
   left: number
   width: number
   height: number
-  /** Видимая часть дорожек: подпись клипа прилипает к левому краю, кадры рисуются только в ней */
+  /** Видимая часть дорожек: значки клипа прилипают к левому краю, кадры рисуются только в ней */
   viewLeft: number
   viewW: number
   pps: number
@@ -133,7 +133,7 @@ export function ClipBlock({
   const x0 = Math.max(0, Math.floor(viewLeft - left - 160))
   const x1 = Math.min(width, Math.ceil(viewLeft + viewW - left + 160))
   const media = filmH > 0 || waveH > 0
-  // Над кадрами и волной подпись — на тёмной плашке, у текста — по центру клипа
+  // Над кадрами и волной значки — на тёмной плашке, у текста — по центру клипа
   const shortSound = c.kind === 'audio' && width < 90
   const labelH = c.kind === 'video' || c.kind === 'audio' ? LABEL_H : height
   const chip = media ? 'rounded-[4px] bg-black/75 px-1 leading-[15px]' : ''
@@ -186,7 +186,6 @@ export function ClipBlock({
           {c.kind === 'shape' && <Square size={10} className="shrink-0" style={{ color }} />}
           {c.kind === 'line' && (isPathShape(c) ? <Square size={10} className="shrink-0" style={{ color }} /> : <Spline size={10} className="shrink-0" style={{ color }} />)}
           {c.kind === 'adjust' && <Contrast size={10} className="shrink-0" style={{ color }} />}
-          <span className="truncate">{clipLabel(c)}</span>
           {scope && <span data-adjust-target="" className="max-w-[65%] shrink-0 truncate text-[9.5px] text-fg/55">→ {scope}</span>}
           {asset?.kind === 'missing' && <span className="shrink-0 text-warn" title={`Файл «${asset.name}» не найден`}>· файл не найден</span>}
         </span>
