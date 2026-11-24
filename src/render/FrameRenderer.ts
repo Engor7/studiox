@@ -30,7 +30,7 @@ import { adjustTrack, canAdjust } from '../lib/adjustScope'
 import { maskSignature, maskSteps, type MaskStep } from '../lib/layerMasks'
 import { stageScale, type LayerFrame } from '../lib/layerOverlay'
 import { masks } from '../lib/masks'
-import { baseSize, canCut, isActive, modelSide, srcTime, type ClipBox } from '../lib/project'
+import { baseSize, canCut, modelSide, srcTime, type ClipBox } from '../lib/project'
 import { modelAnimations, modelCorners, modelData, modelMatrix } from '../lib/model3d'
 import { modelAnimTime } from '../lib/modelShow'
 import { facingMat4Of } from '../lib/line3d'
@@ -83,6 +83,10 @@ export interface ViewInfo {
 
 // Цвета — как в исходниках, без управления цветом: картинка совпадает с 2D-холстом
 THREE.ColorManagement.enabled = false
+
+/** Память GPU под готовые кадры холста (M1 Max: общая память, сотни кадров по 2–8 МБ) */
+const PREVIEW_BUDGET = 1536 * 1024 ** 2
+const PREVIEW_MAX = 3600
 
 const QUAD_VS = /* glsl */ `
 in vec3 position;
@@ -484,6 +488,7 @@ export class FrameRenderer {
   /** Для отладки: сколько раз видеослой не удалось показать (нет ни нового, ни прошлого кадра). */
   private previewFrames = new Map<number, { target: THREE.WebGLRenderTarget; boxes: ClipBox[]; view: ViewInfo; videos: VideoClip[] }>()
   private previewVideos: VideoClip[] | null = null
+  private previewMat: THREE.RawShaderMaterial | null = null
   readonly stats = { cacheHits: 0, frames: 0, missing: 0, held: 0, uploads: 0, textRasters: 0, shapeRasters: 0, lineRasters: 0, lineShapes: 0, cutoutRasters: 0, fxRuns: 0, brushStrokes: 0, views: [] as string[] }
 
   constructor(
@@ -846,7 +851,7 @@ export class FrameRenderer {
     // Тогда показываем последний готовый кадр слоя — без этого слой на миг пропадает и мигает.
     const v = sc.video(c)
     if (this.previewVideos) {
-      const fullSize = v && (typeof v.key === 'number' || (v.key.startsWith('s') && v.width === asset.width && v.height === asset.height))
+      const fullSize = v && !(typeof v.key === 'string' && v.key.startsWith('t'))
       if (fullSize && v.frame === frameAt(asset.frameTimes, srcTime(c, sc.time))) this.previewVideos.push(c)
       else this.previewVideos = null
     }
@@ -885,7 +890,11 @@ export class FrameRenderer {
   private prepareModel(n: FrameNode, c: ModelClip, sc: Scene, kx: number, ky: number): LayerDraw | null {
     const asset = sc.assets[c.assetId]
     if (asset?.kind === 'missing') return this.prepareImage(n, c.assetId, sc, kx, ky)
-    if (asset?.kind !== 'model' || !modelData(asset.id)) return null
+    if (asset?.kind !== 'model' || !modelData(asset.id)) {
+      // Модель ещё грузится: такой кадр не годится в кэш
+      this.previewVideos = null
+      return null
+    }
     const h = modelSide(sc.project) / 2
     const box = { x0: -h, y0: -h, x1: h, y1: h }
     return { tex: this.white, ...box, opaque: true, box, key: `o${asset.id}`, model: modelPlace(c, asset.id, modelMatrix(n.m4, h * 2), sc.time, sc.project.fps || 30) }
@@ -1436,33 +1445,20 @@ export class FrameRenderer {
    * Догон памяти: недостающие прошлые кадры рисуются только ради колец эффектов, видео — своим кадром того момента.
    * limit — сколько кадров за раз (превью догоняет частями и не замирает). Вернёт, сколько ещё осталось.
    */
-  warmUp(sc: Scene, limit = Infinity): number {
+  warmUp(sc: Scene, limit = Infinity, ready?: (time: number) => boolean): number {
     const now = Math.round(sc.time * (sc.project.fps || 30)), fps = sc.project.fps || 30
-    const list = this.missing.filter((f) => f < now), todo = list.slice(0, limit)
-    const trails = sc.clips.filter(c => c.fxOn && c.effects.some(e => e.enabled && e.type === 'aura'))
-    // Для ауры задника, папки и модели вход собирается при композиции стопки.
-    const local = trails.length > 0 && trails.every(c => !c.parent && c.kind !== 'group' && c.kind !== 'adjust' && c.kind !== 'model' && c.fxTarget === 'self')
-    const warmLayers = local ? new Set(trails.map(c => c.id)) : undefined
-    let rendered = 0
-    for (const f of todo) {
+    const list = this.missing.filter((f) => f < now)
+    let done = 0
+    for (const f of list.slice(0, limit)) {
       const t = renderTime(f / fps, fps)
-      const videoFrames = new Map<string, SceneVideo>()
-      if (warmLayers && sc.preview) {
-        for (const c of trails) {
-          if (c.kind !== 'video' || !isActive(c, t)) continue
-          const asset = sc.assets[c.assetId]
-          if (asset?.kind !== 'video') continue
-          const source = sc.video(c, t)
-          if (source?.frame === frameAt(asset.frameTimes, srcTime(c, t))) videoFrames.set(c.id, source)
-          else return list.length - rendered
-        }
-      }
-      // Кадр, который не пишет кольцо (слой пуст), второй раз не пробуем.
+      // Точный кадр видео того момента ещё декодируется: кольцо не должно запомнить чужой кадр
+      if (ready && !ready(t)) break
+      // Кадр, который не пишет кольцо (слой пуст), второй раз не пробуем
       this.warmed.add(f)
-      this.render({ ...sc, time: t, warm: true, cachePreview: false, warmLayers, video: (c) => videoFrames.get(c.id) ?? sc.video(c, t) })
-      rendered++
+      this.render({ ...sc, time: t, warm: true, cachePreview: false, video: (c) => sc.video(c, t) })
+      done++
     }
-    return list.length - rendered
+    return list.length - done
   }
 
   /** Координаты масок корректирующего слоя и группы: пиксели проекта от центра кадра. В окне с запасом рамка шире кадра. */
@@ -1729,6 +1725,47 @@ export class FrameRenderer {
     }
   }
 
+  /** Сколько кадров холста помещается в бюджет кэша */
+  get previewCapacity() {
+    return Math.max(1, Math.min(PREVIEW_MAX, Math.floor(PREVIEW_BUDGET / (this.canvas.width * this.canvas.height * 4))))
+  }
+
+  /** Окно кэша вокруг плейхеда: вперёд втрое больше, чем назад (смотрят обычно вперёд). Вне окна кадры вытесняются первыми. */
+  private previewWindow(focus: number, total: number) {
+    const cap = this.previewCapacity
+    let back = Math.min(focus, Math.floor(cap / 4)), ahead = Math.min(total - focus, cap - back)
+    back = Math.min(focus, cap - ahead)
+    return { from: focus - back, to: focus + ahead }
+  }
+
+  /** Следующий кадр для фонового просчёта: подряд от плейхеда до края окна, затем кадры перед ним. null — окно готово. */
+  nextPreviewFrame(focus: number, total: number): number | null {
+    const { from, to } = this.previewWindow(focus, total)
+    for (let n = focus; n < to; n++) if (!this.previewFrames.has(n)) return n
+    for (let n = from; n < focus; n++) if (!this.previewFrames.has(n)) return n
+    return null
+  }
+
+  private evictPreview(focus: number) {
+    const cost = (f: number) => (f >= focus ? f - focus : (focus - f) * 3)
+    while (this.previewFrames.size > this.previewCapacity) {
+      let worst = focus
+      for (const f of this.previewFrames.keys()) if (cost(f) > cost(worst)) worst = f
+      this.clearPreviewFrames((f) => f === worst)
+    }
+  }
+
+  private showPreview(target: THREE.WebGLRenderTarget) {
+    this.previewMat ??= new THREE.RawShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      vertexShader: OUTPUT_VS.replace('vec2(position.x, 1.0 - position.y)', 'position.xy'),
+      fragmentShader: 'precision highp float; in vec2 vUv; uniform sampler2D uTex; out vec4 o; void main() { o = texture(uTex, vUv); }',
+      uniforms: { uTex: { value: null } }, depthTest: false, depthWrite: false,
+    })
+    this.previewMat.uniforms.uTex.value = target.texture
+    this.pass(this.previewMat, null, this.camFull)
+  }
+
   private showFrame(target: THREE.WebGLRenderTarget) {
     this.outMat.uniforms.uTex.value = target.texture
     this.pass(this.outMat, null, this.camFull)
@@ -1751,7 +1788,7 @@ export class FrameRenderer {
         // Декодер должен идти за плейхедом и при показе готовых кадров, иначе на выходе из кэша поток отстанет.
         if (sc.playing) for (const c of cached.videos) sc.video(c)
         this.view = cached.view
-        this.showFrame(cached.target)
+        if (!sc.background) this.showPreview(cached.target)
         return cached.boxes
       }
     }
@@ -1774,7 +1811,7 @@ export class FrameRenderer {
     const kx = W / size.width
     const ky = H / size.height
     const ev = evalFrame(sc.clips, p, sc.time)
-    const tree = sc.warmLayers ? ev.tree.filter(n => sc.warmLayers!.has(n.clip.id)) : ev.tree
+    const tree = ev.tree
     const fps = p.fps || 30
     const shot = framePose(p)
     const pose = sc.view ? viewPose(sc.view, shot) : shot
@@ -1829,7 +1866,6 @@ export class FrameRenderer {
     }
     this.depthOf = this.prepareDepth(tree, draws, sc)
     walkFx(tree)
-    if (sc.warmLayers) return []
 
     // Сборка стопки
     let frame = this.acquire()
@@ -2245,22 +2281,25 @@ export class FrameRenderer {
     frame = drawNodes(tree, frame)
     for (const rt of covers.values()) if (rt) this.freeTargets.push(rt)
 
-    // На холст. Кадр догона памяти не показывается: иначе на экране мелькают прошлые кадры видео
-    if (!sc.warm) this.showFrame(frame)
     const boxes = collectBoxes(tree, draws, pose, size, batches)
-    if (this.previewVideos && !this.fx.wants.size) {
-      this.previewFrames.set(frameNumber, { target: frame, boxes, view: this.view, videos: this.previewVideos })
-      const capacity = Math.max(1, Math.min(360, Math.floor((96 * 1024 ** 2) / (W * H * 8))))
-      if (this.previewFrames.size > capacity) {
-        let farthest = frameNumber
-        for (const f of this.previewFrames.keys()) {
-          if (Math.abs(f - frameNumber) > Math.abs(farthest - frameNumber)) farthest = f
-        }
-        this.clearPreviewFrames(f => f === farthest)
-      }
-    } else {
-      this.freeTargets.push(frame)
+    // Кадр догона памяти не показывается: иначе на экране мелькают прошлые кадры видео
+    const show = !sc.warm && !sc.background
+    // В кэш — только точный кадр: видео своим кадром, у ауры вся память без копий-заглушек
+    if (this.previewVideos && !sc.warm && !this.fx.wants.size) {
+      const target = new THREE.WebGLRenderTarget(outputW, outputH, {
+        type: THREE.UnsignedByteType, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false,
+        minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, colorSpace: THREE.NoColorSpace,
+      })
+      this.outMat.uniforms.uTex.value = frame.texture
+      this.pass(this.outMat, target, this.camFull)
+      this.previewFrames.get(frameNumber)?.target.dispose()
+      this.previewFrames.set(frameNumber, { target, boxes, view: this.view, videos: this.previewVideos })
+      if (show) this.showPreview(target)
+      this.evictPreview(sc.cacheFocus ?? frameNumber)
+    } else if (show) {
+      this.showFrame(frame)
     }
+    this.freeTargets.push(frame)
 
     this.cleanup(sc)
     this.trimTargets()
@@ -2424,6 +2463,7 @@ export class FrameRenderer {
     this.fx.dispose()
     this.quadMat.dispose()
     this.outMat.dispose()
+    this.previewMat?.dispose()
     this.maskPreviewMat?.dispose()
     this.shapeMat.dispose()
     this.pathMat.dispose()

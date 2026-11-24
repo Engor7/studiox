@@ -16,9 +16,9 @@ import { buildPath, nearestPathFrame, type PathGeometry } from '../lib/path'
 import { spatialHit } from '../lib/stageHit'
 import { LineOverlay } from './stage/LineOverlay'
 import { playback } from '../lib/playback'
-import { changedPreviewFrames, previewFrames } from '../lib/previewFrames'
+import { AheadVideo, changedPreviewFrames, previewFrames } from '../lib/previewFrames'
 import { ensureFonts } from '../lib/text'
-import { baseSize, boxQuad, outputSize, type ClipBox } from '../lib/project'
+import { baseSize, boxQuad, isActive, outputSize, projectDuration, type ClipBox } from '../lib/project'
 import { renderTime } from '../lib/timecode'
 import { navOrbit, navPan, navZoom, setViewport } from '../lib/nav'
 import { isObject } from '../lib/props'
@@ -199,15 +199,14 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     canvas.addEventListener('webglcontextlost', onLost)
     canvas.addEventListener('webglcontextrestored', onRestored)
     let raf = 0
-    let warm = 0
+    let idle = 0
+    let later = 0
     // Смаз при воспроизведении: сэмплов меньше, только если иначе не держится 60 fps. Пауза и экспорт — всегда полное качество
     let blurMax = MAX_SAMPLES
     let lastAt = 0
     let pace = 0
     const render = () => {
       raf = 0
-      cancelIdleCallback(warm)
-      warm = 0
       const s = useEditor.getState()
       const { W, H } = sizeRef.current
       const at = performance.now()
@@ -232,7 +231,11 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         time: renderTime(s.subtitlePreview?.time ?? s.carouselPreview?.time ?? s.time, s.project.fps || 30),
         W,
         H,
-        video: (c, at) => playback.source(c, at ?? s.subtitlePreview?.time),
+        // Прошлый момент (догон памяти ауры) — точный кадр из своего потока, как у фонового просчёта
+        video: (c, t) => {
+          const a = t === undefined ? undefined : s.assets[c.assetId]
+          return a?.kind === 'video' ? ahead.source(c, a, t!) : playback.source(c, s.subtitlePreview?.time)
+        },
         view: s.space,
         viewSize: sizeRef.current.view,
         grid: s.showGuides,
@@ -240,23 +243,20 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         blurMax: s.playing ? blurMax : undefined,
         preview: true,
         playing: s.playing,
+        cacheFocus: frameOf(s.time, s.project.fps),
         cachePreview: s.space.mode === 'frame' && !s.fxPreview && !s.subtitlePreview && !s.animPreview &&
           !s.carouselPreview && !s.counterPreview && !previewMask && !s.focusUi.peak && !s.focusUi.show &&
           !(s.playing && s.project.motionBlur && blurMax < MAX_SAMPLES),
       }
       const b = comp.render(scene)
       previewFrames.publish(comp.cachedFrames)
-      if (!s.playing && comp.missing.length) {
-        const catchUp = (deadline: IdleDeadline) => {
-          warm = 0
-          if (raf) return
-          comp.warmUp(scene, 1)
-          if (comp.missing.length && deadline.timeRemaining() > 3) comp.warmUp(scene, 1)
-          if (comp.missing.length) warm = requestIdleCallback(catchUp, { timeout: 80 })
-          else request()
-        }
-        warm = requestIdleCallback(catchUp, { timeout: 80 })
-      }
+      shown = scene
+      // Кадру на экране не хватает памяти ауры — догон в простое; затем фоновый просчёт кадров вперёд
+      waiting = !s.playing && comp.missing.length > 0
+      pending = null
+      blocked = false
+      if (s.playing) ahead.close()
+      else wake(waiting ? 0 : 150)
       const coverageFrame = previewMask ? layerFrame(previewMask.clip, b, s.project, !!previewMask.effectId) : null
       const coverageStep = previewMask ? maskSteps(previewMask.clip, [{ ...previewMask.mask, enabled: true }], renderTime(s.time, s.project.fps || 30), s.project.fps || 30)[0] : undefined
       setMaskCoverageVisible(!!coverageFrame && !!coverageStep && comp.drawMaskPreview(coverageFrame, coverageStep))
@@ -268,14 +268,92 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     const request = () => {
       if (!raf) raf = requestAnimationFrame(render)
     }
+
+    // Фоновый просчёт, как зелёная полоса в AE: в простое кадры от плейхеда вперёд считаются по порядку в кэш.
+    // По порядку — аура берёт память у предыдущего кадра, догон нужен только первому
+    const ahead = new AheadVideo(() => wake(0))
+    let shown: Scene | null = null
+    let waiting = false
+    let pending: { frame: number; tries: number; warm: boolean; scene: Scene } | null = null
+    const wake = (delay: number) => {
+      clearTimeout(later)
+      later = window.setTimeout(() => {
+        later = 0
+        if (!idle) idle = requestIdleCallback(step, { timeout: 200 })
+      }, delay)
+    }
+    let blocked = false
+    /** Кадр видео ещё декодируется: шаг ждёт его, а не рисует чужой */
+    let stalled = false
+    const ready = (sc: Scene, t: number) => {
+      const ok = sc.clips.every((c) => {
+        if (c.kind !== 'video' || !isActive(c, t)) return true
+        const a = sc.assets[c.assetId]
+        return a?.kind !== 'video' || !!ahead.source(c, a, t)
+      })
+      if (!ok) stalled = true
+      return ok
+    }
+    /** Кадр n для кэша: не на экран, видео — точным кадром из своего потока */
+    const sceneAt = (sc: Scene, n: number): Scene => {
+      const fps = sc.project.fps || 30, time = renderTime(n / fps, fps)
+      return {
+        ...sc, time, background: true, playing: false, peaking: false, blurMax: undefined,
+        video: (c, t) => {
+          const a = sc.assets[c.assetId]
+          return a?.kind === 'video' ? ahead.source(c, a, t ?? time) : null
+        },
+      }
+    }
+    const step = (deadline: IdleDeadline) => {
+      idle = 0
+      const s = useEditor.getState()
+      const sc = shown
+      if (raf || s.playing || !sc || document.hidden || blocked) return
+      const until = performance.now() + Math.max(6, Math.min(30, deadline.timeRemaining()))
+      const fps = sc.project.fps || 30, focus = sc.cacheFocus ?? 0
+      const total = Math.ceil(projectDuration(sc.clips) * fps - 1e-6)
+      const next = () => (sc.cachePreview && focus < total ? comp.nextPreviewFrame(focus, total) : null)
+      stalled = false
+      while (performance.now() < until && !stalled) {
+        if (waiting) {
+          if (!comp.warmUp(sc, 1, (t) => ready(sc, t))) {
+            waiting = false
+            request()
+            return
+          }
+          continue
+        }
+        const n = next()
+        if (n === null) break
+        if (pending?.frame === n && pending.warm) {
+          // Первому кадру подряд не хватает памяти ауры: догон, потом кадр заново
+          if (!comp.warmUp(pending.scene, 1, (t) => ready(pending!.scene, t))) pending.warm = false
+          continue
+        }
+        if (pending?.frame !== n) pending = { frame: n, tries: 0, warm: false, scene: sceneAt(sc, n) }
+        if (!ready(pending.scene, pending.scene.time)) break
+        // Кадр не встаёт в кэш и после догона (модель грузится, нет кадра файла) — дальше не считаем до правки
+        if (++pending.tries > 3) {
+          blocked = true
+          break
+        }
+        comp.render(pending.scene)
+        pending.warm = comp.missing.length > 0
+      }
+      previewFrames.publish(comp.cachedFrames)
+      if (blocked) return
+      if (stalled) wake(ahead.failed ? 2000 : 30)
+      else if (waiting || next() !== null) wake(0)
+    }
     requestRef.current = request
     const offFrame = playback.onFrame(request)
     const unsub = useEditor.subscribe((s, prev) => {
-      if (s.project !== prev.project || s.assets !== prev.assets || s.subjects !== prev.subjects ||
+      if (s.project !== prev.project || s.subjects !== prev.subjects ||
           s.space !== prev.space || s.showGuides !== prev.showGuides || s.maskVersion !== prev.maskVersion) {
         comp.clearPreviewFrames()
-      } else if (s.clips !== prev.clips) {
-        comp.clearPreviewFrames(changedPreviewFrames(prev.clips, s.clips, s.project))
+      } else if (s.clips !== prev.clips || s.assets !== prev.assets) {
+        comp.clearPreviewFrames(changedPreviewFrames(prev.clips, s.clips, s.project, prev.assets, s.assets))
       }
       if (s.clips !== prev.clips || s.assets !== prev.assets) playback.syncClips()
       if (s.clips !== prev.clips) {
@@ -313,7 +391,12 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       comp.invalidate()
       request()
     }
-    document.fonts.addEventListener('loadingdone', onFonts)
+    // Шрифты грузит и панель (список шрифтов): сброс растров и кэша кадров — только если шрифт есть у слоёв
+    const onFontsLoaded = (e: Event) => {
+      const families = new Set((e as FontFaceSetLoadEvent).fontfaces.map((f) => f.family.replace(/["']/g, '')))
+      if (useEditor.getState().clips.some((c) => 'fontFamily' in c && families.has(c.fontFamily))) onFonts()
+    }
+    document.fonts.addEventListener('loadingdone', onFontsLoaded)
     playback.syncClips()
     request()
     // Проект мог восстановиться до появления холста: шрифты его слоёв никто ещё не просил
@@ -322,13 +405,15 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     })
     return () => {
       cancelAnimationFrame(raf)
-      cancelIdleCallback(warm)
+      cancelIdleCallback(idle)
+      clearTimeout(later)
+      ahead.close()
       previewFrames.publish([])
       offFrame()
       unsub()
       canvas.removeEventListener('webglcontextlost', onLost)
       canvas.removeEventListener('webglcontextrestored', onRestored)
-      document.fonts.removeEventListener('loadingdone', onFonts)
+      document.fonts.removeEventListener('loadingdone', onFontsLoaded)
       comp.dispose()
       compRef.current = null
     }

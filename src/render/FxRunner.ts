@@ -5,7 +5,6 @@ import { toPath2D } from '../lib/bezier'
 import { makePathField, pathFieldLayout } from '../lib/pathField'
 import type { PathValue } from '../lib/types'
 import { maskSignature, type MaskStep } from '../lib/layerMasks'
-import { MAX_AURA_STEPS } from './effects/aura'
 import { revealMix, revealOn } from './effects/reveal'
 import { EDGE_GLSL } from './effects/edgeGlsl'
 import type { EffectDef, FxAnchor, FxContext, FxImage, FxLut, FxRegion, FxRing, FxUniform, FxValues } from './effects/types'
@@ -324,6 +323,8 @@ class Ring {
   frames: Int32Array
   /** Печать слоя, с которой записан кадр клетки: после правки слоя старые кадры служат, пока их не перепишет догон */
   stamps: string[]
+  /** Клетка — копия соседнего кадра (пропуск при воспроизведении): для показа годится, для кэша кадров и догона — нет */
+  approx: Uint8Array
   last = NONE
   used = 0
   constructor(
@@ -337,6 +338,7 @@ class Ring {
   ) {
     this.frames = new Int32Array(size).fill(NONE)
     this.stamps = new Array(size).fill('')
+    this.approx = new Uint8Array(size)
   }
 }
 
@@ -535,13 +537,13 @@ export class FxRunner {
       atlas: ring.img, cols, rows, size, slot,
       has: (f) => {
         const s = slot(f), here = ring.frames[s] === f
-        if (!(here && ring.stamps[s] === stamp) && !warm) this.wants.add(f)
+        if (!(here && ring.stamps[s] === stamp && !ring.approx[s]) && !warm) this.wants.add(f)
         return here
       },
       write: (f, fragment, uniforms) => {
         // Воспроизведение пропускает кадры (4K, несколько аур): пропуск — копия последнего, иначе память рвётся и облако мигает
         const gap = f - ring.last
-        if (!warm && ring.last !== NONE && gap > 1 && gap <= size && ring.frames[slot(ring.last)] === ring.last) {
+        if (ring.last !== NONE && gap > 1 && gap <= size && ring.frames[slot(ring.last)] === ring.last) {
           const copy = this.acquire(w, h)
           this.draw(TILE_READ, { uAtlas: ring.img, uTile: tile(slot(ring.last)) }, copy)
           for (let g = ring.last + 1; g < f; g++) {
@@ -549,13 +551,15 @@ export class FxRunner {
             if (ring.frames[slot(g)] === g && ring.stamps[slot(g)] === stamp) continue
             this.drawTile(ring, slot(g), TILE_COPY, { uInput: copy })
             ring.frames[slot(g)] = g
-            ring.stamps[slot(g)] = ''
+            ring.stamps[slot(g)] = stamp
+            ring.approx[slot(g)] = 1
           }
           this.release(copy)
         }
         this.drawTile(ring, slot(f), fragment, uniforms)
         ring.frames[slot(f)] = f
         ring.stamps[slot(f)] = stamp
+        ring.approx[slot(f)] = 0
         ring.last = f
       },
     }
@@ -963,10 +967,9 @@ export class FxRunner {
    * at — время кадра для эффектов, которые меняются сами.
    */
   run(id: string, sig: string, steps: FxStep[], src: FxSource, b: number, pxPerUnit: number, rotation: number, at: { time: number; frame: number; pixelRatio?: number; warm?: boolean }, frame?: FxFrame): FxResult {
-    if (at.warm) sig = `warm|${sig}`
     const hit = this.cache.get(id)
     const needsPreview = !this.preview && (src.masks?.some(m => m.id === this.previewId) || steps.some(s => s.masks?.some(m => m.id === this.previewId)))
-    if (hit && hit.sig === sig && !needsPreview && !steps.some(s => s.def.trail)) {
+    if (hit && hit.sig === sig && !needsPreview) {
       hit.img.frame = this.frame
       return hit
     }
@@ -1035,23 +1038,6 @@ export class FxRunner {
 
     const box = src.box ?? src
     const px = pxPerUnit * (scale / b)
-    // Соседние ауры в режиме следа берут историю общего входа. Распад и эффекты между ними меняют источник.
-    const sharedAura = new Map<number, { first: number; size: number }>()
-    let ordinary: { first: number; size: number } | undefined
-    for (const [i, step] of steps.entries()) {
-      if (step.def.type !== 'aura' || step.values.mode >= 0.5) {
-        ordinary = undefined
-        continue
-      }
-      const size = Math.min(MAX_AURA_STEPS, Math.ceil(Math.max(0.1, step.values.life) * (Number(step.values.fps) || 30))) + 2
-      if (!ordinary) {
-        ordinary = { first: i + 1, size }
-        continue
-      }
-      ordinary.size = Math.max(ordinary.size, size)
-      sharedAura.set(ordinary.first, ordinary)
-      sharedAura.set(i + 1, ordinary)
-    }
     let fieldIndex = 0
     const cover = src.cover ? this.acquire(w, h) : undefined
     if (cover) this.draw(FRAME_SOURCE, { uTex: src.cover! }, cover)
@@ -1129,14 +1115,7 @@ export class FxRunner {
           return new THREE.DataTexture(halves(data), data.length / 4, 1)
         }),
       atlas: (key, make) => this.lut(`atlas:${key}`, 64, () => new THREE.CanvasTexture(make()), true),
-      ring: (size, width, height, stamp) => {
-        const shared = sharedAura.get(fieldIndex)
-        if (!shared) return this.ring(`${id}:${fieldIndex}`, size, width, height, stamp, !!at.warm)
-        const key = `${id}:${shared.first}`
-        const capacity = Math.max(shared.size, this.rings.get(key)?.size ?? 0)
-        const ring = this.ring(key, capacity, width, height, `${stamp}|shared`, !!at.warm)
-        return shared.first === fieldIndex ? ring : { ...ring, write: () => {} }
-      },
+      ring: (size, width, height, stamp) => this.ring(`${id}:${fieldIndex}`, size, width, height, stamp, !!at.warm),
       release: (img) => this.release(img as Img),
     }
     let img: FxImage = first

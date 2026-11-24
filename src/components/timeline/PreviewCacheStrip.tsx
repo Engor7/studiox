@@ -9,7 +9,7 @@ export function PreviewCacheStrip({ fps, xOf }: { fps: number; xOf: (time: numbe
     if (last && last[1] === frame) last[1]++
     else ranges.push([frame, frame + 1])
   }
-  return <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px]" data-preview-cache>
+  return <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[4px]" data-preview-cache>
     {ranges.map(([a, b]) => <div key={a} className="absolute h-full bg-emerald-400" data-cached-start={a} data-cached-end={b}
       style={{ left: xOf(a / fps), width: xOf(b / fps) - xOf(a / fps) }} />)}
   </div>
