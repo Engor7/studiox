@@ -2,7 +2,7 @@
 //   pnpm e2e                   весь список SUITE (контрольный прогон)
 //   pnpm e2e v2-11b-paint …    только названные файлы, в названном порядке («Прогнать» этапа)
 //   pnpm e2e --from stage4     продолжить весь список с этого файла
-//   pnpm e2e --v3              быстрые проверки плана v3 (e2e/v3-*.mjs), то же самое: pnpm smoke
+//   pnpm e2e --v3              проверки возможностей v3 (e2e/v3-*.mjs), то же самое: pnpm smoke
 // Полный вывод каждого файла: e2e/out/run/<файл>.log. Перед каждым файлом ждёт dev-сервер на :5174.
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -96,7 +96,7 @@ const v3 = args.includes('--v3')
 const unknown = args.filter((a) => a.startsWith('--') && a !== '--from' && a !== '--v3')
 if (unknown.length || (fromAt >= 0 && !args[fromAt + 1])) quit(`Не понял: ${unknown.join(' ') || '--from без файла'}`)
 const named = args.filter((a, i) => !a.startsWith('--') && !(fromAt >= 0 && i === fromAt + 1))
-// Быстрые проверки плана v3 в SUITE не входят: они короткие и идут своим списком, по имени файла
+// Проверки v3 идут отдельным набором по имени файла; некоторые также входят в общий SUITE
 const smokes = () => fs.readdirSync(HERE).filter((f) => /^v3-.*\.mjs$/.test(f)).sort().map((f) => f.slice(0, -4))
 const tests = (named.length ? named : v3 ? smokes() : SUITE).map(resolve)
 const start = fromAt >= 0 ? tests.findIndex((t) => t.label === resolve(args[fromAt + 1]).label) : 0
