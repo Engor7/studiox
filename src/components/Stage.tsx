@@ -904,8 +904,9 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         const p = rayPlane(rayAt(viewInfo.pose, x, y, size), [0, 0, 0], [0, 0, 1])
         if (p) void addLibraryShape(id, p)
       }}
-      // Окно — до краёв основной области: увеличенный кадр занимает всё и обрезается здесь, панели не перекрывает
-      className="relative isolate -mx-4 -mt-4 -mb-3 min-h-0 flex-1 overflow-hidden"
+      // Окно — карточка с теми же краями и скруглением, что у таймлайна: увеличенный кадр обрезается здесь,
+      // панели не перекрывает и не упирается квадратным краем в скруглённый угол таймлайна
+      className="relative isolate min-h-0 flex-1 overflow-hidden rounded-xl"
       // Клик мимо холста — снять выделение
       onPointerDown={(e) => e.target === e.currentTarget && useEditor.getState().select(null)}
       onPointerDownCapture={onNavDown}
