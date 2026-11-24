@@ -131,7 +131,8 @@ for(const [kind,id] of Object.entries(ids)) {
 }
 
 section('Все карточки эффектов, включая свои карточки цвета и ASCII')
-const types=await ev(()=>window.__fx.EFFECTS.map(d=>d.type)), effectResults=[]
+// Стабилизация бывает только у видео: на картинку она не добавляется, её карточку проверяет e2e/v3-t3.mjs
+const types=await ev(()=>window.__fx.EFFECTS.map(d=>d.type).filter(t=>t!=='stabilize')), effectResults=[]
 for(const type of types) {
   await select(ids.image)
   const fx=await ev(({id,type})=>{const S=window.__editor;S.getState().updateClip(id,{effects:[]});return window.__effects.addEffect(id,type)}, {id:ids.image,type})

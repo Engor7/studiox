@@ -14,7 +14,7 @@ import { reviveAscii, STYLES } from '../../render/effects/ascii/styles'
 import { useEditor } from '../../store/editor'
 import { Disclosure, cx } from '../ui/controls'
 import { ParamRows, RevealSweep, VignetteLink } from './EffectParams'
-import { MotionPresets } from './MotionPresets'
+import { hasMotionPresets, MotionPresets } from './MotionPresets'
 import { usePropValue } from './PropControls'
 
 const STYLE_ORDER = [0, 1, 5, 10, 2, 3, 6, 7, 8, 9, 11, 4]
@@ -115,7 +115,7 @@ export function AsciiCard({ clip, effect }: { clip: Clip; effect: Effect; childr
           <ParamRows clip={clip} defs={group.filter(d => d.path.endsWith('.bgColor'))} />
         </> : <>
           {title === 'Форма виньетки' && <VignetteLink clip={clip} effect={effect} />}
-          {title === 'Движение' && <MotionPresets clip={clip} effect={effect} />}
+          {title === 'Движение' && hasMotionPresets(effect.type) && <MotionPresets clip={clip} effect={effect} />}
           {title === 'Переход' && <RevealSweep clip={clip} effect={effect} />}
           <ParamRows clip={clip} defs={group} />
         </>}

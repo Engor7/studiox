@@ -1,4 +1,4 @@
-// «Желе» и пластичные появления: нейтральность до байта, сжатие и изгиб по формуле до пикселя, инерция от ключей
+// «Желе» и пластичные появления, ряд вариантов движения рисунка: нейтральность до байта, сжатие и изгиб по формуле до пикселя, инерция от ключей
 // затухает до байта, повтор кадра и перезагрузка, превью против экспорта, библиотека мышью, раскадровки глазами.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -243,6 +243,29 @@ section('Библиотека мышью: вкладка «Пластичные�
   await page.keyboard.press('Escape')
   await wait(200)
   await shot('v3-jelly-card')
+}
+
+section('Ряд «Нет / Дышит / Мерцает» только там, где он работает, и выбор подсвечивается')
+for (const [type, expect] of [['jelly', 0], ['bgTopo', 4], ['noise', 5]]) {
+  await reset()
+  await shape()
+  const fx = await ev((type) => window.__effects.addEffect(window.__editor.getState().clips[0].id, type), type)
+  await wait(400)
+  const group = page.locator(`[data-effect="${fx}"] [data-subgroup="Движение"]`)
+  await group.scrollIntoViewIfNeeded()
+  if (!(await group.locator('[data-motion-preset]').count()) && !(await group.locator('[data-param]').count())) await group.locator('button').first().click()
+  await wait(200)
+  const labels = await group.locator('[data-motion-preset]').evaluateAll((els) => els.map((e) => e.dataset.motionPreset))
+  ok(labels.length === expect, `${type}: вариантов в ряду ${expect}: ${labels.join(', ') || 'нет'}`)
+  const wrong = []
+  for (const label of [...labels.slice(1), labels[0]].filter(Boolean)) {
+    const b = await group.locator(`[data-motion-preset="${label}"]`).boundingBox()
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2)
+    await wait(200)
+    const on = await group.locator('[data-motion-preset][aria-pressed="true"]').evaluateAll((els) => els.map((e) => e.dataset.motionPreset).join())
+    if (on !== label) wrong.push(`${label}→${on || '—'}`)
+  }
+  if (expect) ok(wrong.length === 0, `${type}: клик подсвечивает нажатый вариант${wrong.length ? ': ' + wrong.join(', ') : ''}`)
 }
 
 section('Раскадровки пресетов на фото и тексте')

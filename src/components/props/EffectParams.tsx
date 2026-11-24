@@ -10,7 +10,7 @@ import { effectiveLocked } from '../../lib/tree'
 import { effectDef } from '../../render/effects'
 import type { Clip, Effect } from '../../lib/types'
 import { FieldRow, Select, Disclosure, cx } from '../ui/controls'
-import { MotionPresets } from './MotionPresets'
+import { hasMotionPresets, MotionPresets } from './MotionPresets'
 import { PropLine, usePropValue } from './PropControls'
 
 export function ParamRows({ clip, defs }: { clip: Clip; defs: PropDef[] }) {
@@ -44,7 +44,7 @@ export function EffectParams({ clip, effect, only }: { clip: Clip; effect: Effec
     part.group ? (
       <Disclosure key={part.group} title={part.group} defaultOpen={!part.defs[0].closed || part.defs.some((d) => isChanged(clip, d))}>
         {part.group === 'Форма виньетки' && <VignetteLink clip={clip} effect={effect} />}
-        {part.group === 'Движение' && <MotionPresets clip={clip} effect={effect} />}
+        {part.group === 'Движение' && hasMotionPresets(effect.type) && <MotionPresets clip={clip} effect={effect} />}
         {part.group === 'Переход' && <RevealSweep clip={clip} effect={effect} />}
         <ParamRows clip={clip} defs={part.defs} />
       </Disclosure>
