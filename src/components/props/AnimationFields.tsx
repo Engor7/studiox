@@ -1,6 +1,6 @@
 /// Шесть быстрых кнопок, полная библиотека и независимые настройки подхода и завершения.
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, Grid2X2 } from 'lucide-react'
+import { ChevronDown, Grid2X2, Minus, Plus } from 'lucide-react'
 import { ANIM_NEUTRAL, TEXT_ANIM_PRESETS, animFrames, drawsLine, findAnimPreset, layerPresets, type AnimEdge, type ClipAnim } from '../../lib/enterExit'
 import { applySelectedAnimation, changeSelectedAnimation, type AnimationPatch } from '../../lib/animationActions'
 import { useEditor } from '../../store/editor'
@@ -10,6 +10,33 @@ import { FieldRow, Select, Segmented, Disclosure, cx } from '../ui/controls'
 import { AnimationThumb } from './AnimationThumb'
 import { AnimationLibrary, type AnimationScope } from './AnimationLibrary'
 import { AnimationTiming } from './AnimationTiming'
+import { ColorValue } from '../ui/ColorPopover'
+import { colorToHex, hexToColor } from '../../lib/props'
+
+const DEFAULT_COLORS = ['#ff3cf2', '#7b5cff', '#00e5ff']
+const COLOR_MODES = [{ value: 'none', label: 'Нет' }, { value: 'solid', label: 'Один' }, { value: 'units', label: 'По очереди' }, { value: 'gradient', label: 'Градиент' }, { value: 'flow', label: 'Перелив' }] as const
+
+/** Цвет анимации текста: палитра смешивается с цветом букв по каналу «Цвет», в конце буквы своего цвета. */
+function TextColors({ a, change }: { a: ClipAnim; change: (patch: AnimationPatch) => void }) {
+  const tx = a.text!, colors = tx.colors ?? [], mode = colors.length ? tx.colorMode ?? 'solid' : 'none'
+  const shown = mode === 'solid' ? colors.slice(0, 1) : colors
+  const set = (next: string[]) => change({ text: { colors: next } })
+  const pick = (value: string) => {
+    if (value === 'none') return change({ text: { colors: undefined, colorMode: undefined } })
+    // Палитра без канала «Цвет» ничего не покажет: при включении буквы начинают целиком в цвете.
+    const tinted = [a.from, ...(a.via ?? []).map(v => v.pose)].some(p => (p.tint ?? 0) > 0)
+    const next = colors.length ? colors : DEFAULT_COLORS.slice(0, value === 'solid' ? 1 : 3)
+    change({ text: { colors: value !== 'solid' && next.length < 2 ? [...next, DEFAULT_COLORS[1]] : next, colorMode: value as NonNullable<typeof tx.colorMode> }, ...(tinted ? {} : { from: { tint: 1 } }) })
+  }
+  return <div data-text-colors={mode}>
+    <FieldRow label="Цвет"><Select data-text-color-mode aria-label="Цвет анимации" value={mode} onChange={e=>pick(e.target.value)} className="w-[150px]">{COLOR_MODES.map(m=><option key={m.value} value={m.value}>{m.label}</option>)}</Select></FieldRow>
+    {mode !== 'none' && <div data-text-palette className="mt-1 flex flex-wrap items-center justify-end gap-0.5">
+      {shown.map((hex,i)=><span key={i} data-text-palette-color={i}><ColorValue value={hexToColor(hex)} showHex={false} onChange={c=>set(colors.map((v,k)=>k===i?colorToHex(c):v))} /></span>)}
+      {mode !== 'solid' && colors.length > 2 && <button type="button" data-text-palette-remove title="Убрать последний цвет" onClick={()=>set(colors.slice(0,-1))} className="rounded p-1 text-muted hover:bg-hover hover:text-fg"><Minus size={12} /></button>}
+      {mode !== 'solid' && colors.length < 5 && <button type="button" data-text-palette-add title="Добавить цвет" onClick={()=>set([...colors, DEFAULT_COLORS[colors.length % 3]])} className="rounded p-1 text-muted hover:bg-hover hover:text-fg"><Plus size={12} /></button>}
+    </div>}
+  </div>
+}
 
 function AnimationCard({ clip, edge }: { clip: Clip; edge: AnimEdge }) {
   const fps = useEditor(s => s.project.fps) || 30
@@ -45,17 +72,19 @@ function AnimationCard({ clip, edge }: { clip: Clip; edge: AnimEdge }) {
           <FieldRow label="Время слов"><Select data-text-timing value={a.text.timing ?? 'even'} onChange={e=>change({text:{timing:e.target.value === 'speech' ? 'speech' : undefined}})} className="w-[150px]"><option value="even">Ровно</option><option value="speech">По речи</option></Select></FieldRow>
           {a.text.timing === 'speech' && <FieldRow label="На слово"><NumberField value={a.text.wordDuration ?? 0.15} min={0.01} max={1} step={0.01} digits={2} unit=" с" onChange={wordDuration=>change({text:{wordDuration}})} /></FieldRow>}
         </>}
-        <FieldRow label="Порядок"><Select data-text-order aria-label="Порядок текста" value={a.text.order} onChange={e=>change({text:{order:e.target.value as NonNullable<ClipAnim['text']>['order']}})} className="w-[150px]"><option value="start">С начала</option><option value="end">С конца</option><option value="center">Из центра</option><option value="random">Случайно</option></Select></FieldRow>
+        <FieldRow label="Порядок"><Select data-text-order aria-label="Порядок текста" value={a.text.order} onChange={e=>change({text:{order:e.target.value as NonNullable<ClipAnim['text']>['order']}})} className="w-[150px]"><option value="start">С начала</option><option value="end">С конца</option><option value="center">Из центра</option><option value="edges">С краёв</option><option value="random">Случайно</option></Select></FieldRow>
         <div data-text-overlap><FieldRow label="Нахлёст"><NumberField value={a.text.overlap} mul={100} min={0} max={1} step={0.01} digits={0} unit="%" onChange={overlap=>change({text:{overlap}})} /></FieldRow></div>
         <FieldRow label="Рисунок"><Select data-text-pattern aria-label="Рисунок движения" value={a.text.pattern??'uniform'} onChange={e=>change({text:{pattern:e.target.value==='uniform'?undefined:e.target.value as 'alternate'|'fan'|'scatter'}})} className="w-[150px]"><option value="uniform">Ровно</option><option value="alternate">Чередование</option><option value="fan">Веер</option><option value="scatter">Россыпь</option></Select></FieldRow>
         <FieldRow label="Шторка строки"><input data-text-clip type="checkbox" checked={a.text.clip} onChange={e=>change({text:{clip:e.target.checked}})} className="accent-accent" /></FieldRow>
+        <TextColors a={a} change={change} />
       </div>}
       <AnimationTiming a={a} onChange={change} />
       <Disclosure title="Параметры" defaultOpen={false}>
         {a.preset==='slide' && <div className="my-1"><Segmented value={Math.abs(a.from.x)>=Math.abs(a.from.y)?(a.from.x<0?'left':'right'):(a.from.y<0?'up':'down')} options={[{value:'left',label:'←'},{value:'right',label:'→'},{value:'up',label:'↑'},{value:'down',label:'↓'}]} onChange={v=>{const d=Math.max(0.01,Math.abs(a.from.x),Math.abs(a.from.y));change({from:{x:v==='left'?-d:v==='right'?d:0,y:v==='up'?-d:v==='down'?d:0}})}} /></div>}
         {clip.kind === 'line' && drawsLine(a) && fields([['drawStart','Начало',100,'%',0,1,0.01],['drawEnd','Конец',100,'%',0,1,0.01]])}
         {fields([['opacity','Непрозрачность',100,'%',0,1,0.01],['x','Сдвиг X',100,'%',-4,4,0.01],['y','Сдвиг Y',100,'%',-4,4,0.01],['scale','Масштаб',100,'%',0.001,10,0.01],['rotate','Поворот Z',1,'°',-3600,3600,1],['blur','Размытие',1,'',0,500,0.5]])}
-        {a.text && <Disclosure title="Форма" defaultOpen={false}>{fields([['scaleX','Ширина',100,'%',0.001,10,0.01],['scaleY','Высота',100,'%',0.001,10,0.01]])}</Disclosure>}
+        {a.text && <Disclosure title="Объём и форма" defaultOpen={!!a.from.rotateX || !!a.from.rotateY || !!a.from.skew}>{fields([['rotateX','Переворот X',1,'°',-3600,3600,1],['rotateY','Переворот Y',1,'°',-3600,3600,1],['skew','Наклон',1,'°',-80,80,1],['scaleX','Ширина',100,'%',0.001,10,0.01],['scaleY','Высота',100,'%',0.001,10,0.01]])}</Disclosure>}
+        {a.text && <Disclosure title="Цвет и глитч" defaultOpen={!!a.from.tint || !!a.from.glow || !!a.from.split || !!a.from.scramble || !!a.from.jitter}>{fields([['tint','Доля цвета',100,'%',0,1,0.01],['glow','Свечение',100,'%',0,4,0.01],['split','Расслоение',100,'%',0,2,0.01],['scramble','Перебор знаков',100,'%',0,1,0.01],['jitter','Рывки',100,'%',0,4,0.01]])}</Disclosure>}
         {!a.text && <Disclosure title="Объём и форма" defaultOpen={preset?.group==='3d' || !!a.from.z || !!a.from.rotateX || !!a.from.rotateY || (a.from.scaleX??1)!==1 || (a.from.scaleY??1)!==1}>
           {fields([['z','Глубина Z',100,'%',-4,4,0.01],['rotateX','Поворот X',1,'°',-3600,3600,1],['rotateY','Поворот Y',1,'°',-3600,3600,1],['scaleX','Ширина',100,'%',0.001,10,0.01],['scaleY','Высота',100,'%',0.001,10,0.01]])}
         </Disclosure>}

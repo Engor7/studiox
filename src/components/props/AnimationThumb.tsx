@@ -2,12 +2,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { useEditor } from '../../store/editor'
 import { animAt, makeAnim, type AnimEdge, type AnimPreset } from '../../lib/enterExit'
-import { textRanks, textUnitPose, textUnitProgress } from '../../lib/textAnimation'
+import { SPLIT_COLORS, jitterAt, scrambleText, textPaletteAt, textRanks, textUnitPose, textUnitProgress } from '../../lib/textAnimation'
 import { TEXT_UNITS } from '../../lib/textAnimationPresets'
 import type { Clip } from '../../lib/types'
 import { cx } from '../ui/controls'
 
 const LINE_THUMB = 'M3 15 C 9 1, 17 2, 19 10 S 26 19, 29 5'
+const rad = (deg: number) => deg * Math.PI / 180
+const rgb = (c: number[]) => `rgb(${c.map(Math.round).join(',')})`
 
 export function AnimationThumb({ clip, edge, preset, active, large, onClick }: { clip: Clip; edge: AnimEdge; preset: AnimPreset; active: boolean; large?: boolean; onClick: () => void }) {
   const ref = useRef<HTMLDivElement>(null), stroke = useRef<SVGPathElement>(null)
@@ -28,11 +30,22 @@ export function AnimationThumb({ clip, edge, preset, active, large, onClick }: {
       }
       if (a.text) {
         const count = ref.current.children.length, ranks = textRanks(count, a.text.order, clip.id), p = edge === 'enter' ? phase : 1 - phase
+        const tx = a.text, em = parseFloat(ref.current.style.fontSize) || 12, step = Math.floor(p * a.frames / 2 + 1e-6)
         Array.from(ref.current.children).forEach((child, i) => {
-          const el = child as HTMLElement, v = textUnitPose(a, textUnitProgress(p, ranks[i], count, a.text!.overlap), i, count, clip.id)
-          el.style.transform = `translate(${v.x * 100}px, ${v.y * 100}px) rotate(${v.rotate}deg) scale(${v.scale * v.scaleX}, ${v.scale * v.scaleY})`
+          const el = child as HTMLElement, v = textUnitPose(a, textUnitProgress(p, ranks[i], count, tx.overlap), i, count, clip.id)
+          // Те же каналы, что у холста: переворот — проекция и затенение, а не перспектива CSS.
+          const jitter = v.jitter ? v.jitter * em * jitterAt(`${clip.id}:${i}`, step) : 0
+          el.style.transform = `translate(${v.x * 100 + jitter}px, ${v.y * 100}px) rotate(${v.rotate}deg) skewX(${-v.skew}deg) scale(${v.scale * v.scaleX * Math.cos(rad(v.rotateY))}, ${v.scale * v.scaleY * Math.cos(rad(v.rotateX))})`
           el.style.opacity = String(v.opacity)
-          el.style.filter = `blur(${v.blur / 8}px)`
+          const shade = 1 - 0.45 * Math.max(Math.abs(Math.sin(rad(v.rotateX))), Math.abs(Math.sin(rad(v.rotateY))))
+          el.style.filter = `blur(${v.blur / 8}px)${shade < 0.9995 ? ` brightness(${shade})` : ''}`
+          const at = tx.colors?.length ? rgb(textPaletteAt(tx, i, count > 1 ? i / (count - 1) : 0.5, p)) : ''
+          el.style.color = at && v.tint > 0 ? `color-mix(in srgb, ${at} ${v.tint * 100}%, currentColor)` : ''
+          const split = (tx.colors && tx.colors.length >= 2 ? tx.colors : SPLIT_COLORS)
+          el.style.textShadow = [v.glow > 0 ? `0 0 ${v.glow * em}px ${at || 'currentColor'}` : '', v.split > 0 ? `${-v.split * em}px 0 ${split[0]}, ${v.split * em}px 0 ${split[1]}` : ''].filter(Boolean).join(', ')
+          const text = el.dataset.text ?? el.textContent ?? ''
+          el.dataset.text = text
+          el.textContent = scrambleText(text, v.scramble, `${clip.id}:${i}`, step)
         })
         return
       }
@@ -66,7 +79,7 @@ export function AnimationThumb({ clip, edge, preset, active, large, onClick }: {
       {preset.group === 'line' ? <div ref={ref}><svg viewBox="0 0 32 20" className={large ? 'h-[36px] w-[58px]' : 'h-[24px] w-[40px]'} fill="none" stroke="currentColor" strokeLinecap="round">
         <path d={LINE_THUMB} strokeWidth={1.4} opacity={0.22} /><path ref={stroke} d={LINE_THUMB} pathLength={1} strokeWidth={2.4} />
       </svg></div>
-      : preset.text ? <div ref={ref} className={cx('flex items-center font-bold', preset.text.unit === 'line' ? 'flex-col' : preset.text.unit === 'word' && 'gap-1')} style={{ fontSize: large ? preset.text.unit === 'char' ? 18 : 13 : preset.text.unit === 'char' ? 12 : 9, overflow: preset.text.clip ? 'hidden' : undefined }}>{(preset.text.unit === 'char' ? Array.from('ТЕКСТ') : ['РАЗ', 'ДВА']).map((v,i)=><span key={i} className="inline-block">{v}</span>)}</div> : <div ref={ref} className={cx('relative overflow-hidden rounded-[4px] bg-current shadow-[0_4px_12px_-4px_currentColor]', large ? 'h-[26px] w-[34px]' : 'h-[18px] w-[24px]')}>
+      : preset.text ? <div ref={ref} className={cx('flex items-center font-bold', preset.text.unit === 'line' ? 'flex-col' : preset.text.unit === 'word' && 'gap-1')} style={{ fontSize: `${large ? preset.text.unit === 'char' ? 18 : 13 : preset.text.unit === 'char' ? 12 : 9}px`, overflow: preset.text.clip ? 'hidden' : undefined }}>{(preset.text.unit === 'char' ? Array.from('ТЕКСТ') : ['РАЗ', 'ДВА']).map((v,i)=><span key={i} className="inline-block">{v}</span>)}</div> : <div ref={ref} className={cx('relative overflow-hidden rounded-[4px] bg-current shadow-[0_4px_12px_-4px_currentColor]', large ? 'h-[26px] w-[34px]' : 'h-[18px] w-[24px]')}>
         <div className="absolute inset-x-1 top-1 h-[3px] rounded bg-black/20" /><div className="absolute top-2.5 bottom-1 left-1 w-1.5 rounded-sm bg-black/15" />
       </div>}
     </div>

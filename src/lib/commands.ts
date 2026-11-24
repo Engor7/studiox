@@ -19,7 +19,7 @@ import { AUDIO_FX, fxInfo } from './audioFx'
 import { LOOKS } from './audioFx/looks'
 import { decodePeaks, loadSfx, loadSfxCategories, type SfxEntry } from './library'
 import { loadLibraryAsset, placeSound } from './soundLibrary'
-import { canAnimate, makeAnim } from './enterExit'
+import { TEXT_COLOR_MODES, canAnimate, makeAnim, type TextColorMode } from './enterExit'
 import { batchHistory, redo, undo } from './history'
 import { changeSelectionLayout } from './layoutActions'
 import { playback } from './playback'
@@ -644,10 +644,11 @@ export const COMMANDS: Command[] = [
   {
     name: 'clip_animate',
     title: 'Появление и исчезновение',
-    description: 'Готовая анимация появления (edge: enter) или исчезновения (exit) слоя: preset из catalog animations (fade, rise, slide, spring, blur, zoom-in…; text-* — по буквам и словам, только у текста), duration — секунды. preset: null — убрать. Вернёт сводку слоя.',
-    params: obj({ id: S.id, edge: { type: 'string', enum: ['enter', 'exit'] }, preset: { anyOf: [{ type: 'string' }, { type: 'boolean' }], description: 'id из catalog animations или false — убрать' }, duration: { type: 'number', minimum: 0.04, maximum: 10, description: 'секунды, по умолчанию 0.4' } }, ['id', 'edge', 'preset']),
+    description: 'Готовая анимация появления (edge: enter) или исчезновения (exit) слоя: preset из catalog animations (fade, rise, slide, spring, blur, zoom-in…; text-* — по буквам и словам, только у текста), duration — секунды. preset: null — убрать. У текстовой анимации colors — свои цвета вместо цветов пресета (1–5 «#rrggbb»), colorMode — как их класть: solid — один цвет, units — по очереди у букв или слов, gradient — градиент через весь текст, flow — переливающийся градиент. Буквы проходят через эти цвета и заканчивают своим цветом. Вернёт сводку слоя.',
+    params: obj({ id: S.id, edge: { type: 'string', enum: ['enter', 'exit'] }, preset: { anyOf: [{ type: 'string' }, { type: 'boolean' }], description: 'id из catalog animations или false — убрать' }, duration: { type: 'number', minimum: 0.04, maximum: 10, description: 'секунды, по умолчанию 0.4' },
+      colors: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 5, description: 'только text-*: «#rrggbb»' }, colorMode: { type: 'string', enum: [...TEXT_COLOR_MODES], description: 'только text-*' } }, ['id', 'edge', 'preset']),
     edits: true,
-    run: ({ id, edge, preset, duration }) => {
+    run: ({ id, edge, preset, duration, colors, colorMode }) => {
       const c = editable(clipOr(id))
       if (!canAnimate(c)) fail(`У слоя вида ${c.kind} появления нет: только видео, картинка, текст, фигура, линия, папка`)
       const all = [...ANIM_PRESETS, ...TEXT_ANIM_PRESETS, ...LINE_ANIM_PRESETS]
@@ -657,7 +658,18 @@ export const COMMANDS: Command[] = [
         if (LINE_ANIM_PRESETS.includes(p) && c.kind !== 'line') fail(`«${p.id}» — только для линии`)
       }
       const frames = Math.max(1, Math.round(((duration as number) ?? 0.4) * fps()))
-      batchHistory(() => setAnimation(c.id, edge as 'enter' | 'exit', typeof preset === 'string' ? makeAnim(preset, frames) : null))
+      const a = typeof preset === 'string' ? makeAnim(preset, frames) : null
+      if ((colors !== undefined || colorMode !== undefined) && !a?.text) fail('colors и colorMode — только у текстовых анимаций text-*')
+      if (a?.text && colors !== undefined) {
+        const list = colors as string[]
+        if (!list.every((v) => /^#[0-9a-f]{6}$/i.test(v))) fail('colors: «#rrggbb», 1–5 цветов')
+        a.text.colors = list.slice(0, 5)
+        // Пресет без своего цвета: буквы начинают целиком в цвете палитры.
+        if (![a.from, ...(a.via ?? []).map((v) => v.pose)].some((p) => (p.tint ?? 0) > 0)) a.from.tint = 1
+      }
+      if (a?.text && colorMode !== undefined) a.text.colorMode = colorMode as TextColorMode
+      if (a?.text?.colors && !a.text.colorMode) a.text.colorMode = 'solid'
+      batchHistory(() => setAnimation(c.id, edge as 'enter' | 'exit', a))
       return summary(clipOr(c.id))
     },
   },
@@ -909,6 +921,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 МОУШН-ГРАФИКА
 - text_add, shape_add (плашки, подложки, круги), background_add (фоны во весь кадр), effect_add (свечение, размытие, стекло, тень, глитч, цвет… список — catalog effects). Списки catalog и sound_list всегда полные и свежие — не угадывай имена, смотри их.
 - clip_animate — готовые появления и исчезновения (fade, rise, slide, spring, blur, zoom-in; у текста — по буквам и словам: text-type, text-rise…), длительность в секундах.
+- Цветные и трендовые анимации текста: неон, радуга, градиент, перелив, золото (text-neon, text-rainbow, text-gradient, text-flow, text-gold…), расшифровка знаков и глитч с RGB-сдвигом (text-decode, text-glitch, text-rgb…), перевороты и наклон букв (text-flip, text-cards, text-slant…). Цвет — только на время анимации, в конце буквы своего цвета; свои цвета — colors и colorMode в clip_animate. Им нужно 0,6–1,2 с.
 - Пластичные появления (jelly, drop, zero-g, blob, taffy, wobble…) и 3D (jelly-flip, soft-door, portal…) мнут саму форму, как желе или вода в невесомости; им нужно 0,6–1,2 с. То же вручную — эффект «Желе» (jelly): само тянется и колышется, когда слой движется по ключам (Инерция, Упругость, Вязкость, Опора), плюс Сжатие, Изгиб, Закрутка и Волны с ключами.
 - Эффект «Аура» (aura, раздел «Частицы»): от слоя идёт облако (дым, туман, энергия) и чёткие частицы. Источник — сдвинувшиеся пиксели: буквы в анимации текста, предметы в видео, полёт слоя ("От движения"), слабее — весь силуэт ("В покое"). mode 0 «Излучает», 1 «Уносит слой»: пиксели улетают и в слое остаются дыры (when: 0 распад в конце, 1 собирается в начале, 2 весь клип; order — откуда начинается). Цвет: как у объекта, свой, градиент, два вперемешку, от объекта к цвету. Готовые виды: Аура, Дым, Энергия, Пыль, Пламя, Призрак, Искры, Распад в пыль, Собирается, Пепел. Эффект помнит прошлые кадры: после прыжка по таймлайну превью дорисовывает облако за секунду.
 - clip_keys — своя анимация любого свойства по ключам: позиция, масштаб, поворот, непрозрачность, цвет, параметры эффектов (пути «fx:…» из effect_add). Плавности: ease, easeOut, outBack (с перелётом), outElastic, outBounce, linear, hold.

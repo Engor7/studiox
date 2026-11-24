@@ -9,7 +9,7 @@ import { layoutDefs } from '../layout'
 import { allCarDefs } from '../carousel/defs'
 import { migrateCarouselMotion } from '../carousel/legacy'
 import { migrateDof } from '../depth'
-import { ANIM_NEUTRAL, canAnimate, makeAnim, type AnimFinish, type AnimVia } from '../enterExit'
+import { ANIM_NEUTRAL, TEXT_COLOR_MODES, canAnimate, makeAnim, type AnimFinish, type AnimVia } from '../enterExit'
 import { EASE_FNS } from '../ease'
 import { canCut, clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId } from '../project'
 import { isPathValue } from '../bezier'
@@ -397,11 +397,14 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     const tx = a.text
     const text = clip.kind === 'text' && isObj(tx) ? {
       unit: (['char', 'word', 'line'] as const).find(v => v === tx.unit) ?? 'char',
-      order: (['start', 'end', 'center', 'random'] as const).find(v => v === tx.order) ?? 'start',
+      order: (['start', 'end', 'center', 'edges', 'random'] as const).find(v => v === tx.order) ?? 'start',
       overlap: Math.min(1, Math.max(0, num(tx.overlap, 0))), clip: tx.clip === true,
       ...(typeof tx.pattern === 'string' && ['alternate', 'fan', 'scatter'].includes(tx.pattern) ? { pattern: tx.pattern as 'alternate' | 'fan' | 'scatter' } : {}),
       ...(tx.timing === 'speech' ? { timing: 'speech' as const, wordDuration: Math.min(1, Math.max(0.01, num(tx.wordDuration, 0.15))) } : {}),
     } : undefined
+      ...(Array.isArray(tx.colors) && tx.colors.some(v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) ? {
+        colors: tx.colors.filter((v): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)).slice(0, 5),
+        colorMode: TEXT_COLOR_MODES.find(v => v === tx.colorMode) ?? 'solid' } : {}),
     clip[edge] = { preset: typeof a.preset === 'string' ? a.preset : base.preset, frames: Math.max(0, Math.round(num(a.frames, 12))), ease: validEase(e) ? e : base.ease,
       from, ...(via.length ? { via } : {}), ...(finish ? { finish } : {}), ...(text ? { text } : {}),
       ...(isObj(a.origin) && Number.isFinite(a.origin.x) && Number.isFinite(a.origin.y) ? { origin: { x: a.origin.x, y: a.origin.y } } : {}),

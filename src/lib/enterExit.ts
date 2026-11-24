@@ -6,25 +6,35 @@ import type { TextAnimGroup } from './textAnimationPresets'
 export { ANIM_PRESETS, LINE_ANIM_PRESETS, TEXT_ANIM_PRESETS } from './animationPresets'
 
 /** drawStart, drawEnd — видимая часть линии в долях её длины: прорисовка без ключей, у других слоёв не действует.
- * squash, sway, twist, liquid — пластичность (эффект «Желе» скрытым шагом): сжатие по высоте и изгиб в долях, закрутка в градусах, волны контура. */
+ * squash, sway, twist, liquid — пластичность (эффект «Желе» скрытым шагом): сжатие по высоте и изгиб в долях, закрутка в градусах, волны контура.
+ * Только у единиц текста: tint — доля цвета палитры (0…1); glow — свечение, split — расслоение на два цвета, jitter — рывки вбок,
+ * все три в долях размера шрифта, чтобы пресет выглядел одинаково у мелкого и крупного текста; scramble — доля знаков,
+ * показанных случайными (0…1); skew — наклон, градусы (плюс — вправо). rotateX/rotateY у букв — переворот с затенением. */
 export interface AnimFrom {
   opacity: number; x: number; y: number; scale: number; rotate: number; blur: number
   z?: number; rotateX?: number; rotateY?: number; scaleX?: number; scaleY?: number
   drawStart?: number; drawEnd?: number
   squash?: number; sway?: number; twist?: number; liquid?: number
+  tint?: number; glow?: number; split?: number; scramble?: number; jitter?: number; skew?: number
 }
 export interface AnimVia { at: number; pose: Partial<AnimFrom> }
 export interface AnimFinish { kind: 'none' | 'overshoot' | 'spring' | 'bounce'; amount: number; count: number }
 export interface TextAnim {
   unit: 'char' | 'word' | 'line'
-  order: 'start' | 'end' | 'center' | 'random'
+  order: 'start' | 'end' | 'center' | 'edges' | 'random'
   overlap: number
   clip: boolean
   pattern?: 'alternate' | 'fan' | 'scatter'
+  /** Палитра для tint, glow и split: «#rrggbb», 1–5 цветов. Без неё буквы остаются своего цвета. */
+  colors?: string[]
+  /** solid — первый цвет; units — цвета по очереди у единиц; gradient — градиент через весь текст; flow — градиент переливается. */
+  colorMode?: TextColorMode
   timing?: 'speech'
   /** Длина появления слова, секунды. */
   wordDuration?: number
 }
+export type TextColorMode = 'solid' | 'units' | 'gradient' | 'flow'
+export const TEXT_COLOR_MODES: readonly TextColorMode[] = ['solid', 'units', 'gradient', 'flow']
 export interface ClipAnim {
   preset: string
   frames: number
@@ -44,7 +54,7 @@ export interface AnimPreset {
 }
 export type AnimEdge = 'enter' | 'exit'
 export const canAnimate = (c: Pick<Clip, 'kind'>) => ['video', 'image', 'text', 'shape', 'line', 'group'].includes(c.kind)
-export const ANIM_NEUTRAL: Required<AnimFrom> = { opacity: 1, x: 0, y: 0, z: 0, scale: 1, scaleX: 1, scaleY: 1, rotate: 0, rotateX: 0, rotateY: 0, blur: 0, drawStart: 0, drawEnd: 1, squash: 0, sway: 0, twist: 0, liquid: 0 }
+export const ANIM_NEUTRAL: Required<AnimFrom> = { opacity: 1, x: 0, y: 0, z: 0, scale: 1, scaleX: 1, scaleY: 1, rotate: 0, rotateX: 0, rotateY: 0, blur: 0, drawStart: 0, drawEnd: 1, squash: 0, sway: 0, twist: 0, liquid: 0, tint: 0, glow: 0, split: 0, scramble: 0, jitter: 0, skew: 0 }
 const channels = Object.keys(ANIM_NEUTRAL) as (keyof AnimFrom)[]
 
 export const findAnimPreset = (id: string | undefined) => TEXT_ANIM_PRESETS.find(p => p.id === id) ?? LINE_ANIM_PRESETS.find(p => p.id === id) ?? ANIM_PRESETS.find(p => p.id === id)
@@ -57,7 +67,7 @@ export const drawsLine = (a: Pick<ClipAnim, 'from' | 'via'>) => [a.from, ...(a.v
 export function makeAnim(preset: string, frames = 12): ClipAnim {
   const p = findAnimPreset(preset) ?? ANIM_PRESETS[0]
   return { preset: p.id, frames: Math.max(1, Math.round(frames)), ease: { ...(p.ease ?? { kind: 'fn', fn: 'outCubic' }) }, from: { ...ANIM_NEUTRAL, ...p.from },
-    ...(p.via ? { via: p.via.map(v => ({ at: v.at, pose: { ...v.pose } })) } : {}), ...(p.finish ? { finish: { ...p.finish } } : {}), ...(p.text ? { text: { ...p.text } } : {}) }
+    ...(p.via ? { via: p.via.map(v => ({ at: v.at, pose: { ...v.pose } })) } : {}), ...(p.finish ? { finish: { ...p.finish } } : {}), ...(p.text ? { text: { ...p.text, ...(p.text.colors ? { colors: [...p.text.colors] } : {}) } } : {}) }
 }
 
 export const FINISH_DEFAULTS: Record<AnimFinish['kind'], AnimFinish> = {
