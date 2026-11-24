@@ -296,19 +296,24 @@ export function effectDefs(type: string, id: string): PropDef[] {
   return (fxInfo(type)?.params ?? []).map((p) => fxDef(fxPath(type, id, p.key))!)
 }
 
-/**
- * Параметры эффекта, которые сейчас показываются. Условия смотрят не на кадр, а на всё сразу: у анимированного берётся
- * наибольшее из ключей, поэтому строки не прыгают при перемотке. Параметр с ключами виден всегда: иначе ключи не убрать.
- */
-export function shownFxDefs(c: Clip, e: Effect): PropDef[] {
-  const defs = effectDefs(e.type, e.id)
+/** Значения для условий показа: не по кадру, у анимированного — наибольшее из ключей. */
+export function shownFxValues(c: Clip, e: Effect): FxValues {
   const values: Record<string, unknown> = {}
-  for (const d of defs) {
+  for (const d of effectDefs(e.type, e.id)) {
     const p = c.props[d.path]
     if (!p) continue
     const key = d.path.slice(d.path.lastIndexOf('.') + 1)
     values[key] = typeof p.v === 'number' && p.keys.length ? Math.max(...p.keys.map((k) => k.v as number)) : p.v
   }
+  return values as FxValues
+}
+
+/**
+ * Параметры эффекта, которые сейчас показываются. Условия смотрят не на кадр, а на всё сразу: у анимированного берётся
+ * наибольшее из ключей, поэтому строки не прыгают при перемотке. Параметр с ключами виден всегда: иначе ключи не убрать.
+ */
+export function shownFxDefs(c: Clip, e: Effect): PropDef[] {
+  const defs = effectDefs(e.type, e.id), values = shownFxValues(c, e)
   return defs.filter((d) => !linkedFxShape(c, d.path) && (!d.when || d.when(values as FxValues) || isDynamic(c.props[d.path])))
 }
 

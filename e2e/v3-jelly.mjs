@@ -246,7 +246,7 @@ section('Библиотека мышью: вкладка «Пластичные�
 }
 
 section('Ряд «Нет / Дышит / Мерцает» только там, где он работает, и выбор подсвечивается')
-for (const [type, expect] of [['jelly', 0], ['bgTopo', 4], ['noise', 5]]) {
+for (const [type, expect] of [['jelly', 0], ['bgTopo', 4], ['noise', 0], ['bgDots', 5]]) {
   await reset()
   await shape()
   const fx = await ev((type) => window.__effects.addEffect(window.__editor.getState().clips[0].id, type), type)
@@ -266,6 +266,22 @@ for (const [type, expect] of [['jelly', 0], ['bgTopo', 4], ['noise', 5]]) {
     if (on !== label) wrong.push(`${label}→${on || '—'}`)
   }
   if (expect) ok(wrong.length === 0, `${type}: клик подсвечивает нажатый вариант${wrong.length ? ': ' + wrong.join(', ') : ''}`)
+}
+
+{
+  // Рёбра стекла меняются только поперёк: «Плывёт» вниз у вертикальных рёбер раньше давал тот же кадр до байта
+  await reset()
+  const id = await shape({ size: [600, 400, 0], fill: [0.2, 0.5, 0.9, 1] })
+  const fx = await ev((id) => window.__effects.addEffect(id, 'glass'), id)
+  await ev(({ id, fx }) => {
+    const S = window.__editor, c = S.getState().clips.find((c) => c.id === id), props = { ...c.props }
+    for (const [k, v] of Object.entries({ pattern: 1, patAmount: 1, mDriftY: -40 })) props[`fx:glass:${fx}.${k}`] = { v, keys: [] }
+    S.getState().updateClip(id, { props })
+  }, { id, fx })
+  await snap('ribs-30', 30)
+  await snap('ribs-34', 34)
+  const d = await diff('ribs-30', 'ribs-34')
+  ok(d.count > 1000, `рифлёное стекло: «Плывёт» вниз двигает рёбра — за 4 кадра меняется ${d.count} байт`)
 }
 
 section('Раскадровки пресетов на фото и тексте')

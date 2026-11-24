@@ -147,6 +147,9 @@ export const noise: EffectDef = {
   canvas: { vignette: true },
   params: PARAMS,
   presets: PRESETS,
+  // Замер 2026-11-24: «Дышит» (сдвиг меньше двух единиц) не перескакивает клетку зерна — кадр как при «Нет» до байта.
+  // Зерно, сменяющееся чаще 4 раз в секунду, само новое почти каждый кадр: дрожание, сдвиг и мерцание поверх него не видны
+  motionRow: { hide: ['Дышит'], when: (v) => v.speed <= 4 },
   animated: (v) => v.amount > 0 && v.still < 0.5 && (v.speed > 0 || motionAnimated(v)),
   render(ctx, input, values) {
     if (values.amount <= 0) return input

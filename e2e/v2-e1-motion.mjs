@@ -564,8 +564,14 @@ section('Карточка: группа «Движение» и готовые �
   ok(!(await card.textContent()).includes('Плывёт X'), 'группа свёрнута, пока движение по умолчанию')
   await group.locator('button').first().click()
   await wait(150)
+  // Зерно, сменяющееся 24 раза в секунду, само новое каждый кадр: ряд вариантов над ним не виден и не показывается
+  ok((await group.locator('[data-motion-preset]').count()) === 0, 'при смене зерна 24/с ряда вариантов нет')
+  await setFx(page, id, fx, { speed: 2 })
+  await wait(250)
   const text = await group.textContent()
-  ok(['Нет', 'Дышит', 'Мерцает', 'Дрожит', 'Плывёт', 'Сдвиг X', 'Сдвиг Y', 'Плывёт X', 'Плывёт Y', 'Дрожание', 'Мерцание'].every((t) => text.includes(t)), `строки и кнопки группы: ${text.slice(0, 160)}`)
+  ok(['Нет', 'Мерцает', 'Дрожит', 'Плывёт', 'Сдвиг X', 'Сдвиг Y', 'Плывёт X', 'Плывёт Y', 'Дрожание', 'Мерцание'].every((t) => text.includes(t)), `строки и кнопки группы: ${text.slice(0, 160)}`)
+  // «Дышит» сдвигает меньше клетки зерна — у шума кадр как при «Нет», варианта нет
+  ok((await group.locator('[data-motion-preset="Дышит"]').count()) === 0, 'у шума нет «Дышит»')
   ok(!text.includes('Частота дрожания') && !text.includes('Частота мерцания') && !text.includes('Плавность'), 'частоты и плавность скрыты, пока нет дрожания и мерцания')
   const pressed = async () => ev(() => [...document.querySelectorAll('[data-motion-preset]')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.motionPreset))
   ok((await pressed()).join() === 'Нет', `подсвечено «Нет»: ${await pressed()}`)

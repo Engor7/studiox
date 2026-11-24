@@ -364,7 +364,9 @@ export const glass: EffectDef = {
     const grid = turn(anchor.rotation + v.patAngle)
     // Смещение рисунка — в ячейки его сетки: в осях узора
     const [ox, oy] = pattern ? motionOffset(v) : [0, 0]
-    const cells: [number, number] = [(ox * grid[0] + oy * grid[1]) / v.patSize, (-ox * grid[1] + oy * grid[0]) / v.patSize]
+    const along: [number, number] = [(ox * grid[0] + oy * grid[1]) / v.patSize, (-ox * grid[1] + oy * grid[0]) / v.patSize]
+    // Рёбра меняются только поперёк: сдвиг вдоль них не виден, и «Плывёт» вниз у вертикальных рёбер стоял на месте. Всё движение — поперёк
+    const cells: [number, number] = pattern === 1 ? [along[0] + along[1], 0] : along
     return ctx.pass(GLASS, {
       uInput: input,
       uBg: bg,

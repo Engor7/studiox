@@ -1,7 +1,7 @@
 /// Готовые варианты движения рисунка: ряд кнопок над числами группы «Движение». Запись через writeProp: со включённым секундомером
 /// встаёт ключ, все значения — один шаг отмены. Подсвечен вариант, с чьими значениями совпадает кадр под плейхедом.
 import { writeSelectedProp } from '../../lib/selectionActions'
-import { fxPath } from '../../lib/props'
+import { fxPath, shownFxValues } from '../../lib/props'
 import { effectiveLocked } from '../../lib/tree'
 import type { Clip, Effect } from '../../lib/types'
 import { effectDef } from '../../render/effects'
@@ -26,8 +26,9 @@ const target = (preset: (typeof MOTION_PRESETS)[number], keys: string[], own: st
 export function MotionPresets({ clip, effect }: { clip: Clip; effect: Effect }) {
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
   const own = ownRates(effect.type), keys = sharedKeys(effect.type)
-  // Вариант, чьё движение у эффекта не выразить (Мерцает без мерцания), не показывается
-  const presets = MOTION_PRESETS.filter((p) => Object.keys(p.values).every((k) => keys.includes(k)))
+  // Вариант, чьё движение у эффекта не выразить (Мерцает без мерцания) или не видно (motionRow.hide), не показывается
+  const row = effectDef(effect.type)?.motionRow
+  const presets = MOTION_PRESETS.filter((p) => Object.keys(p.values).every((k) => keys.includes(k)) && !row?.hide?.includes(p.label))
   const values: Record<string, number> = {}
   // Число ключей постоянно: хуки в цикле по неизменному для типа эффекта списку
   for (const k of [...keys, ...own]) values[k] = usePropValue(clip, fxPath(effect.type, effect.id, k)) as number
@@ -35,6 +36,7 @@ export function MotionPresets({ clip, effect }: { clip: Clip; effect: Effect }) 
   const pick = (i: number) => {
     for (const [k, v] of Object.entries(target(presets[i], keys, own))) writeSelectedProp(clip.id, fxPath(effect.type, effect.id, k), v)
   }
+  if (row?.when && !row.when(shownFxValues(clip, effect))) return null
   return (
     <div className="mb-1 flex h-[26px] min-w-0 items-center">
       <div className="flex min-w-0 flex-1 rounded-md bg-bg/60 p-0.5 ring-1 ring-line">
