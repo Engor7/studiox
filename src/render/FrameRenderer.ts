@@ -1739,16 +1739,7 @@ export class FrameRenderer {
     return { from: focus - back, to: focus + ahead }
   }
 
-  /**
-   * Следующий кадр для фонового просчёта: от плейхеда до края окна (обычно до конца ролика), затем перед плейхедом.
-   * skip — кадры, которые в кэш не встают (модель грузится): их пропускаем, а не стоим.
-   */
-  nextPreviewFrame(focus: number, total: number, skip?: ReadonlySet<number>): number | null {
-    const { from, to } = this.previewWindow(focus, total)
-    for (let n = focus; n < to; n++) if (!this.previewFrames.has(n) && !skip?.has(n)) return n
-    for (let n = from; n < focus; n++) if (!this.previewFrames.has(n) && !skip?.has(n)) return n
-    return null
-  }
+  hasPreview(frame: number) { return this.previewFrames.has(frame) }
 
   private evictPreview(focus: number) {
     const cost = (f: number) => (f >= focus ? f - focus : (focus - f) * 3)
@@ -1796,7 +1787,7 @@ export class FrameRenderer {
         return cached.boxes
       }
     }
-    this.previewVideos = sc.cachePreview ? [] : null
+    this.previewVideos = sc.cachePreview && sc.cacheKeep !== false ? [] : null
     this.stats.frames++
     if (!sc.warm) {
       this.fx.wants.clear()

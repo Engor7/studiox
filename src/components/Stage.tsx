@@ -245,13 +245,21 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         playing: s.playing,
         cacheFocus: frameOf(s.time, s.project.fps),
         cachePreview: s.space.mode === 'frame' && !s.fxPreview && !s.subtitlePreview && !s.animPreview &&
-          !s.carouselPreview && !s.counterPreview && !previewMask && !s.focusUi.peak && !s.focusUi.show &&
-          !(s.playing && s.project.motionBlur && blurMax < MAX_SAMPLES),
+          !s.carouselPreview && !s.counterPreview && !previewMask && !s.focusUi.peak && !s.focusUi.show,
+        // Упрощённый смаз при воспроизведении в кэш не идёт, но готовый полный кадр показывается всегда
+        cacheKeep: !(s.playing && s.project.motionBlur && blurMax < MAX_SAMPLES),
       }
       const b = comp.render(scene)
       previewFrames.publish(comp.cachedFrames)
       shown = scene
-      // Кадру на экране не хватает памяти ауры — догон в простое; затем фоновый просчёт кадров вперёд
+      // Просмотренное — как в AE: проигранный кусок целиком (пропуски воспроизведения догоняются после остановки), на паузе — кадр
+      if (scene.cachePreview) {
+        const f = frameOf(s.time, s.project.fps)
+        if (s.playing && lastSeen !== null && f > lastSeen && f - lastSeen <= 8) for (let k = lastSeen + 1; k <= f; k++) watched.add(k)
+        else watched.add(f)
+        lastSeen = f
+      }
+      // Кадру на экране не хватает памяти ауры — догон сразу; затем пропуски в просмотренном
       waiting = !s.playing && comp.missing.length > 0
       pending = null
       if (s.playing) ahead.close()
@@ -271,7 +279,6 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     // Фоновый просчёт, как зелёная полоса в AE: в простое кадры от плейхеда вперёд считаются по порядку в кэш.
     // По порядку — аура берёт память у предыдущего кадра, догон нужен только первому
     const ahead = new AheadVideo(() => wake(0))
-    if (import.meta.env.DEV) Object.assign(window, { __prerender: { get state() { return { waiting, skipped: skipped.size, stalled, pending: pending && { frame: pending.frame, tries: pending.tries, warm: pending.warm }, cap: comp.previewCapacity, size: [...comp.cachedFrames].length, failed: ahead.failed } } } })
     let shown: Scene | null = null
     let waiting = false
     let pending: { frame: number; tries: number; warm: boolean; scene: Scene; since?: number } | null = null
@@ -286,6 +293,9 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     }
     /** Кадры, что не встают в кэш и после догона: просчёт идёт мимо них до следующей правки */
     const skipped = new Set<number>()
+    /** Просмотренные кадры: только их кэш досчитывает сам. Правка слоя их забывает — снова зелёными они станут, когда их посмотрят */
+    const watched = new Set<number>()
+    let lastSeen: number | null = null
     /** Кадр видео ещё декодируется: шаг ждёт его, а не рисует чужой */
     let stalled = false
     const ready = (sc: Scene, t: number) => {
@@ -316,7 +326,13 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       const until = performance.now() + Math.max(6, Math.min(waiting ? 40 : 30, deadline.timeRemaining()))
       const fps = sc.project.fps || 30, focus = sc.cacheFocus ?? 0
       const total = Math.ceil(projectDuration(sc.clips) * fps - 1e-6)
-      const next = () => (sc.cachePreview && focus < total ? comp.nextPreviewFrame(focus, total, skipped) : null)
+      const next = () => {
+        if (!sc.cachePreview) return null
+        const { from, to } = comp.previewWindow(focus, total)
+        let best: number | null = null
+        for (const f of watched) if (f >= from && f < to && (best === null || f < best) && !comp.hasPreview(f) && !skipped.has(f)) best = f
+        return best
+      }
       stalled = false
       while (performance.now() < until && !stalled) {
         if (waiting) {
@@ -362,8 +378,11 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
           s.space !== prev.space || s.showGuides !== prev.showGuides || s.maskVersion !== prev.maskVersion) {
         comp.clearPreviewFrames()
         skipped.clear()
+        watched.clear()
       } else if (s.clips !== prev.clips || s.assets !== prev.assets) {
-        comp.clearPreviewFrames(changedPreviewFrames(prev.clips, s.clips, s.project, prev.assets, s.assets))
+        const affected = changedPreviewFrames(prev.clips, s.clips, s.project, prev.assets, s.assets)
+        comp.clearPreviewFrames(affected)
+        for (const f of watched) if (affected(f)) watched.delete(f)
         skipped.clear()
       }
       if (s.clips !== prev.clips || s.assets !== prev.assets) playback.syncClips()
