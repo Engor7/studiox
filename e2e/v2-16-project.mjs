@@ -249,6 +249,12 @@ try {
     await new Promise(resolve => setTimeout(resolve, 3000))
     window.__playback.pause()
     const elapsed = (performance.now() - started) / 1000, rendered = new Set(calls.map(c => c.frame)).size
+    // R1 догоняет пропущенные при воспроизведении кадры после паузы. Дожидаемся полной зелёной полосы.
+    const end = Math.floor(window.__editor.getState().time * 60), deadline = performance.now() + 30000
+    while (Array.from({ length: Math.max(0, end - 30) }, (_, i) => i + 30).some(f => !comp.hasPreview(f))) {
+      if (performance.now() > deadline) throw new Error('Просмотренный отрезок не встал в кэш за 30 с')
+      await new Promise(resolve => setTimeout(resolve, 50))
+    }
     await new Promise(resolve => setTimeout(resolve, 600))
     const idle = calls.length
     await new Promise(resolve => setTimeout(resolve, 500))

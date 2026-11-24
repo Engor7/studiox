@@ -4,12 +4,14 @@ import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
 import { createHash } from 'node:crypto'
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
+import { createServer, loadConfigFromFile } from 'vite'
 import { exportTo, finish, ok, open, OUT, section } from './lib.mjs'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'studiox-library-'))
-const lib = path.join(root, 'public/library'), trash = path.join(root, 'library-trash'), url = 'http://localhost:5176'
+const lib = path.join(root, 'public/library'), trash = path.join(root, 'library-trash')
 const catalogFile = path.join(lib, 'sfx.json'), sourceCatalog = fs.readFileSync('public/library/sfx.json')
+const sourceCategories = fs.readFileSync('public/library/sfx-categories.json')
 const seed = JSON.parse(sourceCatalog).slice(0, 24)
 fs.mkdirSync(path.join(lib, 'shapes/svg'), { recursive: true })
 fs.mkdirSync(path.join(lib, 'shapes/paths'), { recursive: true })
@@ -23,9 +25,18 @@ bytes.writeUInt32LE(48000, 24); bytes.writeUInt32LE(96000, 28); bytes.writeUInt1
 for (let i = 0; i < samples; i++) bytes.writeInt16LE(Math.round(0.6 * 32767 * Math.sin(2 * Math.PI * 440 * i / 48000)), 44 + i * 2)
 fs.writeFileSync(wav, bytes)
 execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=660:sample_rate=44100:duration=2.4', '-c:a', 'libmp3lame', mp3])
-const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', '5176', '--strictPort'], { env: { ...process.env, STUDIOX_LIBRARY_ROOT: root }, stdio: ['ignore', 'pipe', 'pipe'] })
-let serverLog = ''
-server.stdout.on('data', (b) => { serverLog += b }); server.stderr.on('data', (b) => { serverLog += b })
+const config = (await loadConfigFromFile({ command: 'serve', mode: 'development' }, path.resolve('vite.config.ts'), process.cwd(), 'warn', undefined, 'runner')).config
+const previousRoot = process.env.STUDIOX_LIBRARY_ROOT
+process.env.STUDIOX_LIBRARY_ROOT = root
+let server
+try {
+  server = await createServer({ ...config, configFile: false, cacheDir: path.join(root, 'vite-cache'), server: { ...config.server, port: 0, strictPort: true } })
+} finally {
+  if (previousRoot === undefined) delete process.env.STUDIOX_LIBRARY_ROOT
+  else process.env.STUDIOX_LIBRARY_ROOT = previousRoot
+}
+await server.listen()
+const url = `http://localhost:${server.httpServer.address().port}`
 const api = async (route = 'state', input) => {
   const res = await fetch(`${url}/api/library/sfx/${route}`, input === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) })
   return { status: res.status, value: await res.json() }
@@ -35,7 +46,8 @@ const post = async (input) => { const r = await api('action', input); if (r.stat
 const wait = async (fn) => { for (let i = 0; i < 100; i++) { if (await fn()) return; await new Promise((r) => setTimeout(r, 100)) } throw new Error('Таймаут ожидания') }
 let app
 try {
-await wait(async () => { try { return (await fetch(url)).ok } catch { if (server.exitCode !== null) throw new Error(serverLog); return false } })
+const isolated = await state()
+if (JSON.stringify(isolated.entries) !== JSON.stringify(seed)) throw new Error('Сервер не использует временную библиотеку: запись запрещена')
 app = await open({ url, viewport: { width: 1512, height: 1000 } })
 const { page, shot, errors } = app, ev = (fn, arg) => page.evaluate(fn, arg)
 const row = (id) => page.locator(`[data-sound-row="${id}"]`)
@@ -217,9 +229,9 @@ ok(await page.locator('[data-sound-management]').count() === 0 && await page.loc
 await shot('v2-12b-readonly')
 ok(errors.length === 0, 'нет ошибок в консоли Chrome')
 ok(fs.readFileSync('public/library/sfx.json').equals(sourceCatalog), 'настоящий каталог пользователя не изменён')
+ok(fs.readFileSync('public/library/sfx-categories.json').equals(sourceCategories), 'настоящие категории пользователя не изменены')
 } finally {
-  await app?.close(); server.kill('SIGTERM')
-  await new Promise((r) => server.exitCode !== null ? r() : server.once('exit', r))
+  await app?.close(); await server.close()
   fs.rmSync(root, { recursive: true, force: true })
 }
 finish()

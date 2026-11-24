@@ -387,9 +387,14 @@ await ev(() => {
   S.setState({ clips: [...S.getState().clips.map((c) => c.id === 'c4' ? { ...c, locked: true } : c), window.__project.newGroupClip(p, 0, { id: 'dest', track: 'td', name: 'Получатель', duration: 4 })], rowView: { tg: { mode: 'all' } }, selection: ['c0', 'c2', 'c4'] })
 })
 await settle()
+// У раскрытой папки появились свойства глубины: нижняя строка теперь за краем панели. Пользователь сначала расширяет таймлайн.
+const multiLevelGrip = page.locator('[data-timeline-resize]')
+const multiLevelBox = await multiLevelGrip.boundingBox()
+await drag({ x: multiLevelBox.x + 100, y: multiLevelBox.y + 2 }, { x: multiLevelBox.x + 100, y: multiLevelBox.y - 150 })
 await drag(await point('c2', true), await point('dest', true))
 r = await state()
 ok(r.find((c) => c.id === 'c0').parent === 'dest' && r.find((c) => c.id === 'c2').parent === 'dest' && r.find((c) => c.id === 'c4').parent === null && r.find((c) => c.id === 'c4').track === 't4', 'разные уровни входят в папку вместе, заблокированная строка остаётся на месте')
+await multiLevelGrip.dblclick()
 await scene()
 await ev(() => {
   window.__groups.moveIntoGroup(['c0'], 'g')

@@ -3,6 +3,7 @@
 /// у видеослоёв переезжает в части без пересчёта (маски привязаны к кадрам исходника).
 import { useEditor } from '../store/editor'
 import { joinProps, withFreshKeys } from './anim'
+import { behaviorSeed } from './behaviors'
 import { cloneTree, shiftTrees } from './groups'
 import { isSubtitleFolder, splitFolder } from './subtitles'
 import { clearKeyClipboard } from './keys'
@@ -87,6 +88,8 @@ export function piece<T extends Clip>(c: T, a: number, b: number, id: string = c
   const s = Math.max(c.start, a)
   const e = Math.min(clipEnd(c), b)
   const p: Clip = { ...c, id, start: s, duration: Math.max(0, e - s), animIn: c.animIn + Math.round((s - c.start) * fps()) }
+  if (p.kind === 'text' && p.counter) p.counter = { ...p.counter, seed: p.counter.seed ?? behaviorSeed(c.id) }
+  if (p.kind === 'video' && p.reframe) p.reframe = { ...p.reframe, sourceRange: p.reframe.sourceRange ?? [p.srcIn, p.srcIn + c.duration] }
   if (p.kind === 'group' && p.carousel && c.kind === 'group') p.carousel = { ...p.carousel, motionSpan: p.carousel.motionSpan ?? c.animIn / fps() + c.duration }
   if (hasSource(p) && hasSource(c)) p.srcIn = c.srcIn + (s - c.start)
   return p as T

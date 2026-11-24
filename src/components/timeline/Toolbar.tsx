@@ -64,7 +64,7 @@ export function Toolbar({
     return () => clearTimeout(id)
   }, [notice])
   return (
-    <div className="relative flex shrink-0 items-center gap-2 border-b border-line px-3 py-2 max-[1280px]:flex-wrap max-[1280px]:gap-y-1">
+    <div className="relative flex shrink-0 flex-wrap items-center gap-2 gap-y-1 border-b border-line px-3 py-2">
       <div className="flex items-center gap-1">
         <IconBtn title="Кадр назад (←)" onClick={() => playback.step(-1)}>
           <StepBack size={15} />
@@ -118,7 +118,7 @@ export function Toolbar({
         </div>
       )}
 
-      <div className="ml-auto flex min-w-0 items-center gap-1 max-[1280px]:max-w-full max-[1280px]:flex-wrap">
+      <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center gap-1">
         <IconBtn title={motionBlur ? 'Размытие в движении включено во всём проекте: выключить' : 'Размытие в движении выключено во всём проекте: включить'} active={motionBlur} onClick={() => useEditor.getState().setProject({ motionBlur: !motionBlur })}>
           <MotionBlurIcon size={15} />
         </IconBtn>

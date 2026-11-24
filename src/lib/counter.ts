@@ -18,6 +18,7 @@ export function reviveCounter(raw: unknown): CounterSettings | null {
   const r = raw as Record<string, unknown>
   const integer = (v: unknown, fallback: number, max: number) => typeof v === 'number' && Number.isFinite(v) ? Math.round(clamp(v, 0, max)) : fallback
   return {
+    ...(typeof r.seed === 'number' && Number.isFinite(r.seed) ? { seed: r.seed >>> 0 } : {}),
     mode: typeof r.mode === 'string' && (MODES as string[]).includes(r.mode) ? r.mode as CounterSettings['mode'] : 'plain',
     format: r.format === 'time' || r.format === 'compact' ? r.format : 'number', hours: r.hours === true, tenths: r.tenths === true,
     compactLocale: r.compactLocale === 'en' ? 'en' : 'ru', wheelAll: r.wheelAll === true, wheelStagger: r.wheelStagger !== false, cubeFace: r.cubeFace !== false,
@@ -238,7 +239,7 @@ export function counterAt(c: TextClip, t: number, fps: number): CounterState | n
   return { mode: s.mode, settings: s, text: b.map(t => t.text).join(''), from: a, to: b, timeProgress, progress, ease, half, direction, value, before, after,
     stagger: clamp(numAt(c, 'countStagger', t, fps, 0)), blur: clamp(numAt(c, 'countBlur', t, fps, 0.65)), fade: clamp(numAt(c, 'countFade', t, fps, 0.18), 0, 0.5), moving,
     neighbors: Math.round(clamp(numAt(c, 'countNeighbors', t, fps, 1), 0, 2)), depth: clamp(numAt(c, 'countDepth', t, fps, 0.7)), perspective: clamp(numAt(c, 'countPerspective', t, fps, 0.65)),
-    faceColor: colorToCss(colorAt(c, 'countFaceColor', t, fps)), faceRadius: clamp(numAt(c, 'countFaceRadius', t, fps, 0.12), 0, 0.5), frame: Math.floor(f + 1e-6), seed: hash(c.id), ...(spin ? { spin } : {}), ...(ticks ? { ticks } : {}) }
+    faceColor: colorToCss(colorAt(c, 'countFaceColor', t, fps)), faceRadius: clamp(numAt(c, 'countFaceRadius', t, fps, 0.12), 0, 0.5), frame: Math.floor(f + 1e-6), seed: s.seed ?? hash(c.id), ...(spin ? { spin } : {}), ...(ticks ? { ticks } : {}) }
 }
 
 /** Доля перехода одной цифры: «Волна» сдвигает начало слева направо, каждая цифра идёт своё окно. */

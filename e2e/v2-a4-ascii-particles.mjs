@@ -158,7 +158,7 @@ try{
  id=await ev(()=>window.__editor.getState().clips[0].id);fx=await addFx(id);await setFx(id,fx,live)
  for(const n of[0,10,20,30])await hookPng(page,n,path.join(OUT,`v2-a4-rocket-${n}.png`))
  // Drawing buffer очищается браузером после композитинга: читаем его внутри настоящего render.
- await ev(()=>{const c=window.__comp,orig=c.render;window.__previewOriginal=orig;c.render=function(sc){const r=orig.call(this,sc),gl=this.gl,W=gl.drawingBufferWidth,H=gl.drawingBufferHeight;gl.bindFramebuffer(gl.FRAMEBUFFER,null);const d=new Uint8Array(W*H*4);gl.readPixels(0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,d);this.three.resetState();let sum=0;for(let i=0;i<d.length;i+=4)sum+=d[i];window.__previewStats={W,H,mean:sum/(W*H)};return r};window.__playback.seek(20/30)})
+ await ev(()=>{const c=window.__comp,orig=c.render;window.__previewOriginal=orig;c.render=function(sc){const r=orig.call(this,sc);if(sc.background)return r;const gl=this.gl,W=gl.drawingBufferWidth,H=gl.drawingBufferHeight;gl.bindFramebuffer(gl.FRAMEBUFFER,null);const d=new Uint8Array(W*H*4);gl.readPixels(0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,d);this.three.resetState();let sum=0;for(let i=0;i<d.length;i+=4)sum+=d[i];window.__previewStats={W,H,mean:sum/(W*H)};return r};window.__playback.seek(20/30)})
  const canvasStats=()=>ev(()=>window.__previewStats)
  await wait(600);const preview1=await canvasStats()
  await ev(()=>window.__editor.setState({previewQuality:.25}));await wait(800);const previewQuarter=await canvasStats()

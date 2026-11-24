@@ -9,7 +9,7 @@
 /// (`cameraPath`): точка стоит в «Где держать», плавно, без запаздывания, кадр не выезжает за край видео.
 import { cameraPath } from './cameraPath'
 import { trackAt, trackLocal } from './trackData'
-import { evalTransform, localMat4, worldMat4, type Mat4 } from './transform'
+import { evalTransform, invMat4, mulMat4, parentMat4, worldMat4, type Mat4 } from './transform'
 import type { Clip, Follow, Reframe, VideoClip, VideoTrack } from './types'
 
 type Size = { width: number; height: number }
@@ -120,11 +120,12 @@ export function reframeFrames(video: VideoClip, rf: Reframe, clips: Clip[], fps:
   const step = gaps.length ? gaps[gaps.length >> 2] : 1 / fps
   // Размер кадра файла знает любая точка видео; без точек — кадр проекта (вписанное видео не больше него)
   const dims = track ?? video.tracks[0]
+  const bare = { ...video, reframe: null }
   const k0 = dims ? Math.min(size.width / dims.w, size.height / dims.h) : 1
   const [w2, h2] = dims ? [dims.w * k0 / 2, dims.h * k0 / 2] : [size.width / 2, size.height / 2]
   for (let k = 0; k < n; k++) {
     const t = video.start + k / fps + 1e-6
-    const m = localMat4(evalTransform(video, t, fps, size, undefined, clips))
+    const m = worldMat4(clips, bare, t, fps, size)
     const xs: number[] = [], ys: number[] = []
     for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { xs.push(m[0] * sx * w2 + m[4] * sy * h2 + m[12]); ys.push(m[1] * sx * w2 + m[5] * sy * h2 + m[13]) }
     out.L[k] = Math.min(...xs); out.R[k] = Math.max(...xs); out.T[k] = Math.min(...ys); out.B[k] = Math.max(...ys)
@@ -179,17 +180,21 @@ function axisPath(rf: Reframe, d: ReframeFrames, zoom: Float64Array, axis: 0 | 1
 }
 
 /** Путь «Держать в кадре» на каждом кадре слоя. Кэш — по объекту видео, проекту и частоте. */
-const solved = new WeakMap<VideoClip, { key: string; x: Float64Array; y: Float64Array; zoom: Float64Array }>()
+const solved = new WeakMap<VideoClip, { key: string; clips: Clip[]; sourceStart: number; x: Float64Array; y: Float64Array; zoom: Float64Array }>()
 export function reframeSolve(video: VideoClip, clips: Clip[], fps: number, size: Size) {
   const rf = video.reframe
   if (!rf) return null
   const key = `${fps}|${size.width}|${size.height}`
   const hit = solved.get(video)
-  if (hit?.key === key) return hit
-  const d = reframeFrames(video, rf, clips, fps, size)
+  if (hit?.key === key && hit.clips === clips) return hit
+  const sourceStart = Math.min(video.srcIn, rf.sourceRange?.[0] ?? video.srcIn)
+  const sourceEnd = Math.max(video.srcIn + video.duration, rf.sourceRange?.[1] ?? video.srcIn + video.duration)
+  const offset = video.srcIn - sourceStart
+  const whole: VideoClip = { ...video, start: video.start - offset, srcIn: sourceStart, duration: sourceEnd - sourceStart, animIn: video.animIn - Math.round(offset * fps) }
+  const d = reframeFrames(whole, rf, clips, fps, size)
   const n = d.qx.length
   const zoom = Float64Array.from({ length: n }, (_, k) => zoomAt(rf, d, k, size.width, size.height))
-  const out = { key, zoom, x: axisPath(rf, d, zoom, 0, size.width, fps, true), y: axisPath(rf, d, zoom, 1, size.height, fps, !rf.horizontal) }
+  const out = { key, clips, sourceStart, zoom, x: axisPath(rf, d, zoom, 0, size.width, fps, true), y: axisPath(rf, d, zoom, 1, size.height, fps, !rf.horizontal) }
   solved.set(video, out)
   return out
 }
@@ -198,8 +203,10 @@ export function reframeSolve(video: VideoClip, clips: Clip[], fps: number, size:
 export function reframeMat4(clips: Clip[], video: VideoClip, t: number, fps: number, size: Size): Mat4 | null {
   const s = reframeSolve(video, clips, fps, size)
   if (!s) return null
-  const k = Math.max(0, Math.min(s.x.length - 1, Math.floor((t - video.start) * fps + 1e-6)))
+  const k = Math.max(0, Math.min(s.x.length - 1, Math.floor((video.srcIn - s.sourceStart + t - video.start) * fps + 1e-6)))
   const z = s.zoom[k]
-  return affine(z, 0, 0, z, s.x[k], s.y[k])
+  const parent = parentMat4(clips, { ...video, reframe: null }, t, fps, size)
+  const inv = invMat4(parent)
+  return inv ? mulMat4(inv, mulMat4(affine(z, 0, 0, z, s.x[k], s.y[k]), parent)) : null
 }
 

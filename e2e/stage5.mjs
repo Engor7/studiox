@@ -1098,13 +1098,13 @@ section('Виды: только редактор')
   ok((await ev(() => window.__editor.getState().clips.length)) === n0, 'двойной клик в свободном виде не создаёт текст')
   await page.keyboard.press('Backquote')
   await page.waitForTimeout(80)
-  // Пустой проект: панели и навигации нет
+  // Решение 2026-11-22: переключение вида доступно и в пустом проекте; Alt в «Камере» вид не меняет.
   await reset()
   await page.waitForTimeout(100)
-  ok((await page.locator('[data-view-panel]').count()) === 0, 'нет слоёв — нет панели вида')
+  ok(await page.locator('[data-view-btn="frame"]').isVisible() && await page.locator('[data-view-btn="free"]').isVisible() && !(await page.locator('[data-view-btn="free"]').isDisabled()), 'без слоёв доступны кнопки «Камера» и «Свободный»')
   const r4 = await page.locator('[data-stage-input]').boundingBox()
   await drag(r4.x + 40, r4.y + 40, r4.x + 120, r4.y + 80, { mods: ['Alt'] })
-  ok((await mode()) === 'frame', 'и навигации нет')
+  ok((await mode()) === 'frame', 'тяга с Alt в «Камере» не меняет вид')
 }
 
 // ---------------------------------------------------------------------------------------------

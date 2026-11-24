@@ -1,5 +1,5 @@
 /// Модель проекта: время слоёв, геометрия на холсте, фабрики слоёв.
-import { hasBehaviors } from './behaviors'
+import { behaviorSeed, hasBehaviors } from './behaviors'
 import { withFreshKeys } from './anim'
 import { effectiveHidden, effectiveMuted } from './tree'
 import { frameAt } from './frames'
@@ -480,7 +480,8 @@ export function newTextClip(project: Project, start: number, partial: Partial<Te
  * Части разреза копиями не считаются — они остаются тем же объектом с тем же цветом.
  */
 export function cloneClip<C extends Clip>(c: C, partial: Partial<C> = {}): C {
-  return withFreshKeys<C>({ ...c, id: newId(c.kind[0]), color: '', ...partial }, true)
+  const counter = c.kind === 'text' && c.counter ? { counter: { ...c.counter, seed: c.counter.seed ?? behaviorSeed(c.id) } } : {}
+  return withFreshKeys<C>({ ...c, ...counter, id: newId(c.kind[0]), color: '', ...partial }, true)
 }
 
 export const newCutout = () => ({ applied: false, matte: { ...DEFAULT_MATTE } })

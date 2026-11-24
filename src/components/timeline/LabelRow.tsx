@@ -325,7 +325,7 @@ function EffectShortcuts({ clipId, depth }: { clipId: string; depth: number }) {
             title={`${label}${inactive ? ' · выключен' : ''} — открыть настройки справа${locked ? ' · слой заблокирован' : ''}`}
             onPointerDown={(event) => event.stopPropagation()}
             onMouseDown={(event) => event.preventDefault()}
-            onKeyDown={(event) => { if (event.code === 'Enter' || event.code === 'Space') event.stopPropagation() }}
+            onKeyDown={(event) => { if (event.code === 'Enter') event.stopPropagation() }}
             onClick={() => revealEffect(clipId, effect.id)}
             className={cx('group flex h-[22px] max-w-full min-w-0 items-center gap-1 rounded-[5px] bg-raised/80 px-1.5 text-left text-[11px] ring-1 ring-line ring-inset transition-colors hover:bg-accent/10 hover:text-accent hover:ring-accent/40 focus-visible:outline-none focus-visible:ring-line-strong disabled:cursor-not-allowed disabled:opacity-40', inactive ? 'text-dim' : 'text-muted')}
           >

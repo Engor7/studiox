@@ -139,6 +139,7 @@ await smoke(async h => {
   ok(Math.abs(Math.atan2(closest(await places()).axes[0][1], closest(await places()).axes[0][0]) * 180 / Math.PI + 15) < 1e-8, 'главной на волне можно задать свой поворот −15°')
   await page.locator('[data-carousel-fit]').click(); await h.png('v2-carousel-main-wave')
   await page.locator('[data-carousel-forms] select').selectOption('ring'); await h.wait()
+  await h.set(group, 'car.mainStraight', 1)
   await h.set(group, 'car.mainRotation', [0, 0, 0]); await h.set(group, 'car.pos', 0.35)
   await number('car.tilt', 0)
   const ring = await places(), main = closest(ring)
@@ -147,6 +148,7 @@ await smoke(async h => {
 
   section('Разрез, копия, папка, сохранение и экспорт')
   await page.locator('[data-carousel-forms] select').selectOption('stack'); await h.wait()
+  await h.set(group, 'car.fanCurve', 1); await h.set(group, 'car.fanPivot', [0, 1, 0])
   await h.set(group, 'car.pos', 0); await h.set(group, 'car.mainRotation', [0, 0, 10])
   await page.locator('[data-carousel-fit]').click(); await h.wait()
   await h.select(group); await h.wait(350); await page.keyboard.press('Meta+d'); await h.wait(350)

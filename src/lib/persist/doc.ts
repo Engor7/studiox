@@ -401,10 +401,10 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
       overlap: Math.min(1, Math.max(0, num(tx.overlap, 0))), clip: tx.clip === true,
       ...(typeof tx.pattern === 'string' && ['alternate', 'fan', 'scatter'].includes(tx.pattern) ? { pattern: tx.pattern as 'alternate' | 'fan' | 'scatter' } : {}),
       ...(tx.timing === 'speech' ? { timing: 'speech' as const, wordDuration: Math.min(1, Math.max(0.01, num(tx.wordDuration, 0.15))) } : {}),
-    } : undefined
       ...(Array.isArray(tx.colors) && tx.colors.some(v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) ? {
         colors: tx.colors.filter((v): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)).slice(0, 5),
         colorMode: TEXT_COLOR_MODES.find(v => v === tx.colorMode) ?? 'solid' } : {}),
+    } : undefined
     clip[edge] = { preset: typeof a.preset === 'string' ? a.preset : base.preset, frames: Math.max(0, Math.round(num(a.frames, 12))), ease: validEase(e) ? e : base.ease,
       from, ...(via.length ? { via } : {}), ...(finish ? { finish } : {}), ...(text ? { text } : {}),
       ...(isObj(a.origin) && Number.isFinite(a.origin.x) && Number.isFinite(a.origin.y) ? { origin: { x: a.origin.x, y: a.origin.y } } : {}),

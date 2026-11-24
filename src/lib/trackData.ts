@@ -31,6 +31,8 @@ export function reviveReframe(raw: unknown): Reframe | null {
   const hold = Array.isArray(raw.hold) && raw.hold.length === 2 && fin(raw.hold[0]) && fin(raw.hold[1]) ? [raw.hold[0], raw.hold[1]] as [number, number] : DEFAULT_REFRAME.hold
   return {
     trackId: typeof raw.trackId === 'string' ? raw.trackId : null,
+    ...(Array.isArray(raw.sourceRange) && raw.sourceRange.length === 2 && raw.sourceRange.every(fin) && raw.sourceRange[0] >= 0 && raw.sourceRange[1] > raw.sourceRange[0]
+      ? { sourceRange: [raw.sourceRange[0], raw.sourceRange[1]] as [number, number] } : {}),
     hold,
     smooth: fin(raw.smooth) ? Math.min(1, Math.max(0, raw.smooth)) : DEFAULT_REFRAME.smooth,
     zoom: fin(raw.zoom) ? Math.min(8, Math.max(0.1, raw.zoom)) : 1,

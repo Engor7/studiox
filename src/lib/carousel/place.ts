@@ -246,14 +246,14 @@ function place2(form: Carousel['form'], cards: { w: number; h: number; shown: bo
       const straight = Math.max(0, Math.min(1, num('car.mainStraight'))), curve = Math.max(-1, Math.min(1, num('car.fanCurve')))
       const pivot: Vec3 = [ctx.pivot[0] * cw / 2, ctx.pivot[1] * ch / 2, 0], mid = (n - 1) / 2
       const slots = cards.map((_, i) => mod(i - position(i), Math.max(n, 1)))
-      const depthAt = (place: number) => place > n - 1 ? (n - 1) * (n - place) : place
+      const depthAt = (place: number) => place > n - 1 ? (n - 1) * smooth(n - place) : place
       const spreadAt = (depth: number) => curve && n > 1 ? depth - curve * depth * (1 - depth / (n - 1)) : depth
       const visible = slots.filter((_, i) => cards[i].shown)
       const front = straight && visible.length ? Math.min(...visible.map(place => spreadAt(depthAt(place)))) : 0
       return cards.map((_, i) => {
         const place = slots[i]
         // Верхняя уходит назад, как карта в колоде: выезжает вбок на 0,6 ширины, оставаясь у стопки, и плавно ложится вниз
-        const leaving = place > n - 1, u = leaving ? n - place : 0, depth = leaving ? (n - 1) * smooth(u) : place
+        const leaving = place > n - 1, u = leaving ? n - place : 0, depth = depthAt(place)
         const spread = spreadAt(depth)
         const angle = fan * (spread - mid) + (straight ? fan * (mid - front) * straight : 0), scale = (1 - shrink * 0.2) ** depth
         const rotated = pivot[0] || pivot[1] ? mv(rotZ(fan * spread), pivot) : pivot

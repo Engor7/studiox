@@ -58,7 +58,8 @@ export function frameBox(win: Size, p: Size, v: StageView) {
   const scale = v.scale ?? fit
   const round = v.scale === null ? Math.floor : Math.round
   const w = round(p.width * scale)
-  const h = round(p.height * scale)
+  // Холст и ручки используют один масштаб: отдельное округление высоты сдвигало их почти на пиксель.
+  const h = p.height * w / p.width
   const d = dpr()
   const snap = (x: number) => Math.round(x * d) / d
   return {
@@ -91,7 +92,7 @@ function zoomTo(next: number, ax?: number, ay?: number) {
   const wx = ax === undefined ? r.width / 2 : ax - r.left
   const wy = ay === undefined ? r.height / 2 : ay - r.top
   const w = Math.round(p.width * k)
-  const h = Math.round(p.height * k)
+  const h = p.height * w / p.width
   const ox = wx - ((wx - cx) * w) / box.w - r.width / 2
   const oy = wy - ((wy - cy) * h) / box.h - r.height / 2
   set({ scale: k, ox: clampPan(ox, r.width, w), oy: clampPan(oy, r.height, h) })

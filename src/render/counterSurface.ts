@@ -20,12 +20,23 @@ export function flapSurface(y: number, height: number, angle: number, focal: num
   return { y: (top ? -1 : 1) * d * Math.cos(angle) * scale, scale, shade: (top ? 0.42 : 0.6) + (top ? 0.58 : 0.4) * Math.cos(angle) }
 }
 
-const pool: OffscreenCanvas[] = []
-/** Холст пула не меньше w×h, очищенный и со сброшенным состоянием: размер не меняется каждый кадр. */
+const pool = new Map<string, OffscreenCanvas>()
+let pixels = 0
+/** Размер источника влияет на округление drawImage: после 4K нельзя брать тот же увеличенный холст для Full HD. */
 export function scratch(i: number, w: number, h: number) {
-  let canvas = pool[i]
-  if (!canvas || canvas.width < w + 2 || canvas.height < h + 2) {
-    canvas = pool[i] = new OffscreenCanvas(Math.max(w + 2, canvas?.width ?? 0), Math.max(h + 2, canvas?.height ?? 0))
+  const width = 2 ** Math.ceil(Math.log2(w + 2)), height = 2 ** Math.ceil(Math.log2(h + 2))
+  const key = `${i}|${width}|${height}`
+  let canvas = pool.get(key)
+  if (!canvas) {
+    canvas = new OffscreenCanvas(width, height)
+    pixels += width * height
+  }
+  pool.delete(key)
+  pool.set(key, canvas)
+  while (pool.size > 1 && (pixels > 16 * 1024 * 1024 || pool.size > 32)) {
+    const first = pool.keys().next().value!, old = pool.get(first)!
+    pool.delete(first)
+    pixels -= old.width * old.height
   }
   const ctx = canvas.getContext('2d')!
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.filter = 'none'

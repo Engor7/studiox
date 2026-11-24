@@ -61,6 +61,8 @@ for (const base of [PROFILES, os.tmpdir()]) for (const name of fs.readdirSync(ba
   const dir = path.join(base, name)
   try { if (Date.now() - fs.statSync(dir).mtimeMs > 86400e3) fs.rmSync(dir, { recursive: true, force: true }) } catch {}
 }
+// Старые проверки тоже используют os.tmpdir(): все их копии и пробы должны оставаться рядом с проектом.
+process.env.TMPDIR = TMP
 
 /** Настоящий Chrome в отдельном временном профиле: редактор и публичные образцы используют один путь. */
 export async function openBrowser({ viewport = { width: 1512, height: 945 }, dsf = 2 } = {}) {

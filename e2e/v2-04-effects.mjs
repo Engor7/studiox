@@ -177,8 +177,8 @@ section('Меню «Добавить эффект»')
   ok(at('Размытие') >= 0 && at('Цвет') > at('Размытие') && at('Стилизация') > at('Цвет'), `разделы по порядку: ${text}`)
   ok(at('Размытие по Гауссу') < at('Цвет') && at('Затемнить') > at('Цвет') && at('Затемнить') < at('Стилизация') && at('Тень') > at('Стилизация'), 'эффекты в своих разделах')
   const buttons = await menu.locator('button').count()
-  // У фигуры своя обводка, поэтому альфа-эффект «Обводка» доступен медиа и папкам.
-  const defs = await ev(() => window.__fx.EFFECTS.filter(d => d.type !== 'outline').length)
+  // У фигуры своя обводка; стабилизация с T3 доступна только видео.
+  const defs = await ev(() => window.__fx.EFFECTS.filter(d => d.type !== 'outline' && !d.stabilize).length)
   ok(buttons === defs, `нажимаются только эффекты, подписи разделов нет: ${buttons} из ${defs}`)
   await shot('v2-04-menu')
   await menu.getByRole('button', { name: 'Размытие по Гауссу' }).click()

@@ -97,7 +97,7 @@ export async function smoke(run, { viewport = { width: 1512, height: 1100 } } = 
       const count = await ev(() => window.__editor.getState().clips.length)
       await importFile(page, file, count + 1)
       return ev(() => {
-        const S = window.__editor, c = S.getState().clips.at(-1), P = S.getState().project
+        const S = window.__editor, c = S.getState().clips.find(c => c.id === S.getState().selection.at(-1)), P = S.getState().project
         window.__keys.writeProp(c.id, 'position', [P.width / 2, P.height / 2, 0])
         S.getState().updateClip(c.id, { duration: 4 })
         return c.id
@@ -108,7 +108,7 @@ export async function smoke(run, { viewport = { width: 1512, height: 1100 } } = 
     media: async (file) => {
       const count = await ev(() => window.__editor.getState().clips.length)
       await importFile(page, file, count + 1)
-      return ev(() => window.__editor.getState().clips.at(-1).id)
+      return ev(() => window.__editor.getState().selection.at(-1))
     },
 
     clip: (id) => ev((id) => {

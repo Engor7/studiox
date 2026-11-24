@@ -5,6 +5,15 @@
 /// ПРАВИЛО: добавил или изменил возможность редактора — допиши или поправь команду здесь и строку в EDITOR_GUIDE
 /// (docs/GUIDE.md, раздел «Команды для нейросетей»). Проверка — e2e/v3-m3.mjs.
 import { useEditor } from '../store/editor'
+import { enableCounter, setCounterEnabled, setCounterSettings, setCounterRange, setCounterText, applyCounterLook } from './counterActions'
+import { COUNTER_LOOKS, type CounterLookId } from './counterLooks'
+import { carouselFromSelection, FORM_SEAT, patchCarousel, setCarouselForm, setCarouselMotion, fitToFrame } from './carousel/actions'
+import { CAROUSEL_PRESETS, applyCarouselPreset } from './carousel/presets'
+import { MODEL_ENVS, MODEL_LOOPS, MODEL_SHOWS, applyModelShow, modelSpin, toggleModelSpin, type ModelShow } from './modelShow'
+import { modelAnimations } from './model3d'
+import { addTrack, moveTrackBox, resizeTrackBox, setTrackSmooth, removeTrack, runTrack, useTracking, setFollow, setFollowRepeat, setFollowAmount, setReframe, followCandidates } from './tracking'
+import { bindMotionLine, patchFollow, motionTargets } from './motionPathActions'
+import { bindTextLine, runTextPath, stopTextPath } from './textPathActions'
 import { EFFECTS } from '../render/effects'
 import { applyEditPlan, PAUSE_DEFAULTS, pauseSource, planTotal, type CutKind, type EditCut, type PauseMode } from './autoEdit'
 import { ANIM_PRESETS, LINE_ANIM_PRESETS, TEXT_ANIM_PRESETS } from './animationPresets'
@@ -34,7 +43,7 @@ import { stageBoxes } from './layerOverlay'
 import { boxBounds } from './align'
 import { effectiveLocked } from './tree'
 import type { SpeechLang } from './speech'
-import type { Clip, Color, Ease, EaseFn, Key, Value, Vec3 } from './types'
+import type { Clip, Color, Ease, EaseFn, Key, Value, Vec3, Carousel, CarouselForm, CounterSettings, ModelClip, VideoClip } from './types'
 
 // ---------------- типы ----------------
 
@@ -142,6 +151,22 @@ function editable(c: Clip): Clip {
   return effectiveLocked(st().clips, c) ? fail(`Слой «${c.name}» (${c.id}) заблокирован замком: сначала clip_set {path: "locked", value: false}.`) : c
 }
 
+function kindOr<K extends Clip['kind']>(id: unknown, kind: K): Extract<Clip, { kind: K }> {
+  const c = editable(clipOr(id))
+  return c.kind === kind ? c as Extract<Clip, { kind: K }> : fail(`Нужен слой «${KIND_NAMES[kind]}», получен «${KIND_NAMES[c.kind]}»`)
+}
+
+/** Действия панели применяются к выделению: команда с явными id не должна задевать соседнее выделение пользователя. */
+function only<T>(ids: string[], run: () => T): T {
+  const selection = st().selection
+  st().setSelection(ids)
+  try { return run() } finally { st().setSelection(selection.filter(id => st().clips.some(c => c.id === id))) }
+}
+
+function trackOr(video: VideoClip, id: unknown) {
+  return video.tracks.find(t => t.id === id) ?? fail(`Нет точки «${String(id)}» у видео «${video.name}»: ${video.tracks.map(t => `${t.id} (${t.name})`).join(', ') || 'создай track_point'}`)
+}
+
 /** Время таймлайна в пределах ролика (с запасом в 10 мин для новых слоёв) */
 function timeArg(v: unknown, name: string, max = Infinity): number {
   const t = v as number
@@ -165,6 +190,13 @@ function summary(c: Clip): { [k: string]: Json } {
   if (c.hidden) out.hidden = true
   if (c.locked) out.locked = true
   if (c.kind === 'text') out.text = c.text
+  if (c.kind === 'text' && c.counter) out.counter = { mode: c.counter.mode, format: c.counter.format, enabled: c.counter.enabled }
+  if (c.kind === 'group' && c.carousel) out.carousel = { form: c.carousel.form, seat: c.carousel.seat, motion: c.carousel.motion, loop: c.carousel.loop }
+  if (c.kind === 'model') out.model = { anim: c.anim, loop: c.animLoop, environment: c.modelEnv, floor: c.floor }
+  if (c.kind === 'video') {
+    out.tracks = c.tracks.map(t => ({ id: t.id, name: t.name, samples: t.samples.length, good: t.samples.filter(s => s.q > 0).length, lost: t.samples.filter(s => s.q === 0).length }))
+    if (c.reframe) out.reframe = { trackId: c.reframe.trackId, hold: c.reframe.hold, smooth: c.reframe.smooth, zoom: c.reframe.zoom, cover: c.reframe.cover }
+  }
   if (c.kind === 'group' && c.subtitles) out.subtitles = true
   if (c.kind === 'video' || c.kind === 'audio') {
     out.sound = hasSound(c, assets)
@@ -422,7 +454,7 @@ export const COMMANDS: Command[] = [
     name: 'catalog',
     title: 'Что есть в редакторе',
     description: 'Списки для других команд — всегда те же, что в интерфейсе. what: effects — эффекты картинки для effect_add (type, name, category, params: key, label, type, min, max, def); sound_effects — звуковые эффекты для effect_add; sound_looks — «Готовые звуки» для sound_look (обработка голоса и музыки одним набором); backgrounds — фоны для background_add; animations — появления и исчезновения для clip_animate (id, name, desc; text — только у текста, line — только у линии); fonts — шрифты с кириллицей; eases — плавности ключей. Звуки из библиотеки — sound_list.',
-    params: obj({ what: { type: 'string', enum: ['effects', 'sound_effects', 'sound_looks', 'backgrounds', 'animations', 'fonts', 'eases'], description: 'какой список' } }, ['what']),
+    params: obj({ what: { type: 'string', enum: ['effects', 'sound_effects', 'sound_looks', 'backgrounds', 'animations', 'fonts', 'eases', 'counter_looks', 'carousel_presets', 'carousel_forms', 'model_shows', 'model_assets'], description: 'какой список; counter_looks, carousel_presets/forms, model_shows/assets — инструменты плана v3' } }, ['what']),
     edits: false,
     run: ({ what }) => {
       const fx = (d: (typeof EFFECTS)[number]): Json => ({
@@ -433,10 +465,179 @@ export const COMMANDS: Command[] = [
       if (what === 'backgrounds') return backgroundTypes().map(fx)
       if (what === 'sound_effects') return AUDIO_FX.map((d) => ({ type: d.type, name: d.name, category: d.category, params: d.params.map((p) => ({ key: p.key, label: p.label, type: p.type, ...(p.min !== undefined ? { min: p.min } : {}), ...(p.max !== undefined ? { max: p.max } : {}), ...(typeof p.def === 'number' ? { def: p.def } : {}) })) }))
       if (what === 'sound_looks') return LOOKS.map((l) => ({ id: l.id, name: l.name, group: l.group, hint: l.hint }))
+      if (what === 'counter_looks') return COUNTER_LOOKS.map(l => ({ id: l.id, name: l.name, group: l.group }))
+      if (what === 'carousel_presets') return CAROUSEL_PRESETS.map(p => ({ id: p.id, name: p.name, form: p.form, motion: p.motion }))
+      if (what === 'carousel_forms') return Object.entries(FORM_SEAT).map(([id, seat]) => ({ id, seat }))
+      if (what === 'model_shows') return MODEL_SHOWS.map(p => ({ ...p }))
+      if (what === 'model_assets') return Object.values(st().assets).filter(a => a.kind === 'model').map(a => ({ id: a.id, name: a.name, animations: modelAnimations(a.id) }))
       if (what === 'fonts') return FONTS.map((f) => ({ family: f.family, weights: f.weights, style: f.style }))
       if (what === 'eases') return [...Object.keys(EASES), ...EASE_FNS]
       const pick = (list: readonly { id: string; name: string; desc: string }[], only?: string) => list.map((p) => ({ id: p.id, name: p.name, desc: p.desc, ...(only ? { only } : {}) }))
       return [...pick(ANIM_PRESETS), ...pick(TEXT_ANIM_PRESETS, 'text'), ...pick(LINE_ANIM_PRESETS, 'line')]
+    },
+  },
+
+  // ---------------- инструменты v3 ----------------
+  {
+    name: 'counter_set', title: 'Счётчик',
+    description: 'Включить счётчик у текста и задать «От — До — Длительность» (секунды), текст вокруг числа, анимацию из catalog counter_looks и формат. Переход занимает весь отрезок ключей. enabled false выключает счётчик, сохраняя настройки. Один шаг отмены.',
+    params: obj({ id: S.id, enabled: { type: 'boolean' }, look: { type: 'string', enum: COUNTER_LOOKS.map(l => l.id) }, from: { type: 'number' }, to: { type: 'number' }, duration: { type: 'number', minimum: 0.01 }, text: { type: 'string' }, format: { type: 'string', enum: ['number', 'time', 'compact'] }, decimals: { type: 'integer', minimum: 0, maximum: 6 }, prefix: { type: 'string' }, suffix: { type: 'string' }, minDigits: { type: 'integer', minimum: 1, maximum: 15 } }, ['id']), edits: true,
+    run: ({ id, enabled, look, from, to, duration, text, ...settings }) => {
+      const c = kindOr(id, 'text')
+      batchHistory(() => only([c.id], () => {
+        if (!c.counter) enableCounter(c.id, true)
+        if (look !== undefined) applyCounterLook(c.id, look as CounterLookId)
+        if (text !== undefined) setCounterText(c.id, text as string)
+        if (Object.keys(settings).length) setCounterSettings(c.id, settings as Partial<CounterSettings>)
+        const range = { ...(from !== undefined ? { from: from as number } : {}), ...(to !== undefined ? { to: to as number } : {}), ...(duration !== undefined ? { duration: duration as number } : {}) }
+        if (Object.keys(range).length) setCounterRange(c.id, range)
+        if (enabled !== undefined) setCounterEnabled(c.id, enabled as boolean)
+      }))
+      return summary(clipOr(c.id))
+    },
+  },
+  {
+    name: 'carousel_create', title: 'Создать карусель',
+    description: 'Собрать выбранные ids в папку-карусель, применить форму из catalog carousel_forms или готовый вид из carousel_presets. Числа car.* дальше меняются clip_set/clip_keys. Возвращает сводку новой папки. Один шаг отмены.',
+    params: obj({ ids: { type: 'array', items: S.id, minItems: 2 }, form: { type: 'string', enum: Object.keys(FORM_SEAT) }, preset: { type: 'string', enum: CAROUSEL_PRESETS.map(p => p.id) } }, ['ids']), edits: true,
+    run: ({ ids, form, preset }) => {
+      const clips = (ids as string[]).map(id => editable(clipOr(id)))
+      if (new Set(clips.map(c => c.id)).size < 2 || clips.some(c => !['video', 'image', 'model', 'text', 'shape', 'line', 'group'].includes(c.kind))) fail('Для карусели нужны хотя бы два разных визуальных слоя')
+      let id: string | null = null
+      batchHistory(() => only(clips.map(c => c.id), () => {
+        id = carouselFromSelection((form as CarouselForm) ?? 'line')
+        if (id && preset) applyCarouselPreset(id, preset as string)
+      }))
+      return summary(clipOr(id ?? fail('Эти слои не удалось собрать в карусель')))
+    },
+  },
+  {
+    name: 'carousel_set', title: 'Настроить карусель',
+    description: 'Сменить форму, готовый вид, движение (still/drive/steps/keys), посадку карточек (face/path/ribbon), зацикливание, изгиб ленты и края. fit вписывает в кадр. Радиус, скорость, позиция, глубина — car.* и depth.* через clip_set/clip_keys.',
+    params: obj({ id: S.id, form: { type: 'string', enum: Object.keys(FORM_SEAT) }, preset: { type: 'string', enum: CAROUSEL_PRESETS.map(p => p.id) }, motion: { type: 'string', enum: ['still', 'drive', 'steps', 'keys'] }, seat: { type: 'string', enum: ['face', 'path', 'ribbon'] }, loop: { type: 'boolean' }, close: { type: 'boolean' }, flex: { type: 'boolean' }, edges: { type: 'boolean' }, fit: { type: 'boolean' } }, ['id']), edits: true,
+    run: ({ id, form, preset, motion, fit, ...patch }) => {
+      const g = kindOr(id, 'group')
+      if (!g.carousel) fail('Это обычная папка: сначала carousel_create')
+      batchHistory(() => {
+        if (preset) applyCarouselPreset(g.id, preset as string)
+        if (form) setCarouselForm(g.id, form as CarouselForm)
+        if (motion) setCarouselMotion(g.id, motion as Carousel['motion'])
+        if (Object.keys(patch).length) patchCarousel(g.id, patch as Partial<Carousel>)
+        if (fit) fitToFrame(g.id)
+      })
+      return summary(clipOr(g.id))
+    },
+  },
+  {
+    name: 'model_set', title: 'Настроить 3D-модель',
+    description: 'Подача модели из catalog model_shows, анимация файла (catalog model_assets), повтор, окружение, пол и вращение на месте. Свои размеры, повороты, скорость анимации и свет — свойства через clip_set/clip_keys. Файл модели пользователь импортирует мышью.',
+    params: obj({ id: S.id, show: { type: 'string', enum: MODEL_SHOWS.map(p => p.id) }, anim: { type: 'string', description: 'имя анимации файла; пустая строка — выключить' }, animLoop: { type: 'string', enum: MODEL_LOOPS.map(p => p.id) }, modelEnv: { type: 'string', enum: MODEL_ENVS.map(p => p.id) }, floor: { type: 'boolean' }, spin: { type: 'boolean' } }, ['id']), edits: true,
+    run: ({ id, show, spin, anim, ...fields }) => {
+      const c = kindOr(id, 'model')
+      if (anim && !modelAnimations(c.assetId).some(a => a.name === anim)) fail(`Нет анимации «${String(anim)}»: ${modelAnimations(c.assetId).map(a => a.name).join(', ') || 'в файле анимаций нет'}`)
+      batchHistory(() => only([c.id], () => {
+        if (show) applyModelShow(c.id, show as ModelShow, fps())
+        st().updateClip(c.id, { ...fields, ...(anim !== undefined ? { anim: anim || null } : {}) } as Partial<ModelClip>)
+        if (spin !== undefined && !!modelSpin(clipOr(c.id) as ModelClip) !== spin) toggleModelSpin(c.id)
+      }))
+      return summary(clipOr(c.id))
+    },
+  },
+  {
+    name: 'track_point', title: 'Точка слежения',
+    description: 'Создать или поправить точку видео. x/y — доли кадра исходного файла (0–1), radius — полуразмер рамки в долях меньшей стороны, smooth — сглаживание 0–1. Поправка ставится на кадре под плейхедом. trackId не передан — новая точка; remove true удаляет существующую без скачка прикреплённых слоёв. Возвращает trackId и данные точки.',
+    params: obj({ id: S.id, trackId: { type: 'string' }, x: { type: 'number', minimum: 0, maximum: 1 }, y: { type: 'number', minimum: 0, maximum: 1 }, radius: { type: 'number', minimum: 0.012, maximum: 0.25 }, smooth: { type: 'number', minimum: 0, maximum: 1 }, remove: { type: 'boolean' } }, ['id']), edits: true,
+    run: ({ id, trackId, x, y, radius, smooth, remove }) => {
+      const v = kindOr(id, 'video')
+      if (trackId !== undefined) trackOr(v, trackId)
+      if ((x === undefined) !== (y === undefined)) fail('Передай x и y вместе')
+      if (remove && !trackId) fail('Для удаления нужен trackId')
+      if (useTracking.getState().run) fail('Уже идёт трекинг: дождись окончания или нажми «Стоп»')
+      let target = trackId as string | undefined
+      batchHistory(() => {
+        if (remove) { removeTrack(v.id, target!); return }
+        target ??= addTrack(v.id) ?? fail('Точка не создалась: исходник видео недоступен')
+        if (x !== undefined) moveTrackBox(v.id, target, [x as number, y as number])
+        if (radius !== undefined) resizeTrackBox(v.id, target, radius as number)
+        if (smooth !== undefined) setTrackSmooth(v.id, target, smooth as number)
+      })
+      return { videoId: v.id, trackId: target ?? null, track: remove ? null : JSON.parse(JSON.stringify(trackOr(kindOr(v.id, 'video'), target))) as Json }
+    },
+  },
+  {
+    name: 'track_run', title: 'Отследить точку',
+    description: 'Настоящий анализ точки видео: all — весь слой от плейхеда, fwd — вперёд, back — назад. Дождётся конца (можно остановить кнопкой в редакторе). Возвращает число хороших/потерянных отсчётов. Точка создаётся track_point.',
+    params: obj({ id: S.id, trackId: { type: 'string' }, direction: { type: 'string', enum: ['all', 'fwd', 'back'] } }, ['id', 'trackId']), edits: true,
+    run: async ({ id, trackId, direction }) => {
+      const v = kindOr(id, 'video')
+      trackOr(v, trackId)
+      if (!runTrack(v.id, trackId as string, (direction as 'all' | 'fwd' | 'back') ?? 'all')) fail('Трекинг не запустился: проверь исходник и не идёт ли другой анализ')
+      await new Promise<void>(resolve => {
+        const unsubscribe = useTracking.subscribe(s => { if (!s.run) { unsubscribe(); resolve() } })
+        if (!useTracking.getState().run) { unsubscribe(); resolve() }
+      })
+      const t = trackOr(kindOr(v.id, 'video'), trackId)
+      return { videoId: v.id, trackId: t.id, good: t.samples.filter(s => s.q > 0).length, lost: t.samples.filter(s => s.q === 0).length }
+    },
+  },
+  {
+    name: 'track_follow', title: 'Следовать за точкой',
+    description: 'Прикрепить ids к точке видео (videoId, trackId) без скачка на кадре под плейхедом. scale/rotate — повторять масштаб/поворот, scaleAmt/rotateAmt/distAmt — силы 0–1. Без videoId — отвязать без скачка. Положение следует всегда.',
+    params: obj({ ids: { type: 'array', items: S.id, minItems: 1 }, videoId: { type: 'string' }, trackId: { type: 'string' }, scale: { type: 'boolean' }, rotate: { type: 'boolean' }, scaleAmt: { type: 'number', minimum: 0, maximum: 1 }, rotateAmt: { type: 'number', minimum: 0, maximum: 1 }, distAmt: { type: 'number', minimum: 0, maximum: 1 } }, ['ids']), edits: true,
+    run: ({ ids, videoId, trackId, scale, rotate, ...amount }) => {
+      const list = (ids as string[]).map(id => editable(clipOr(id)))
+      if (videoId) {
+        trackOr(kindOr(videoId, 'video'), trackId)
+        const candidates = followCandidates(st().clips, videoId as string)
+        if (list.some(c => !candidates.some(v => v.id === c.id))) fail('Эти слои не могут следовать за данным видео: проверь вид слоя и циклические привязки')
+      }
+      batchHistory(() => {
+        setFollow(list.map(c => c.id), videoId ? { videoId: videoId as string, trackId: trackId as string } : null)
+        if (scale !== undefined || rotate !== undefined) setFollowRepeat(list.map(c => c.id), { ...(scale !== undefined ? { scale: scale as boolean } : {}), ...(rotate !== undefined ? { rotate: rotate as boolean } : {}) })
+        if (Object.keys(amount).length) setFollowAmount(list.map(c => c.id), amount as { scaleAmt?: number; rotateAmt?: number; distAmt?: number })
+      })
+      return list.map(c => summary(clipOr(c.id)))
+    },
+  },
+  {
+    name: 'video_reframe', title: 'Держать объект в кадре',
+    description: 'Камера за точкой у самого видео. enabled false выключает; trackId — точка видео (пустая строка — центр), hold — [x,y] доли кадра проекта, smooth 0–1, zoom 1 = 100%, cover — без пустых краёв, horizontal — только по горизонтали. Разрез сохраняет контекст сглаживания.',
+    params: obj({ id: S.id, enabled: { type: 'boolean' }, trackId: { type: 'string' }, hold: { type: 'array', items: { type: 'number', minimum: 0, maximum: 1 }, minItems: 2, maxItems: 2 }, smooth: { type: 'number', minimum: 0, maximum: 1 }, zoom: { type: 'number', minimum: 0.1, maximum: 8 }, cover: { type: 'boolean' }, horizontal: { type: 'boolean' } }, ['id']), edits: true,
+    run: ({ id, enabled, trackId, ...patch }) => {
+      const v = kindOr(id, 'video')
+      if (trackId) trackOr(v, trackId)
+      batchHistory(() => setReframe(v.id, enabled === false ? null : { ...patch, ...(trackId !== undefined ? { trackId: (trackId as string) || null } : {}) }))
+      return summary(clipOr(v.id))
+    },
+  },
+  {
+    name: 'motion_line', title: 'Движение по линии',
+    description: 'Привязать слой к линии: lineId — её id, пустая строка — снять привязку. Доля пути pathProgress — обычные ключи, создаются от начала до конца слоя. orient — поворачивать по касательной, end — за концом прорисовки.',
+    params: obj({ id: S.id, lineId: { type: 'string' }, orient: { type: 'boolean' }, end: { type: 'boolean' } }, ['id', 'lineId']), edits: true,
+    run: ({ id, lineId, ...patch }) => {
+      const c = editable(clipOr(id))
+      if (!c.props.position) fail('У этого слоя нет движения')
+      if (lineId) {
+        kindOr(lineId, 'line')
+        if (!motionTargets(st().clips, [c.id]).some(line => line.id === lineId)) fail('Эта линия недоступна для привязки: проверь циклические привязки')
+      }
+      batchHistory(() => only([c.id], () => { bindMotionLine(c.id, lineId as string || null); if (Object.keys(patch).length) patchFollow(c.id, patch) }))
+      return summary(clipOr(c.id))
+    },
+  },
+  {
+    name: 'text_line', title: 'Текст по линии и проезд',
+    description: 'Пустить текст по существующей линии (lineId), запустить проезд за duration секунд (run true) или остановить (run false). Свой путь рисуется вручную; созданный путь и его проезд доступны этой команде. Радиус, изгиб, скорость — свойства tp*.',
+    params: obj({ id: S.id, lineId: { type: 'string' }, run: { type: 'boolean' }, duration: { type: 'number', minimum: 0.01 } }, ['id']), edits: true,
+    run: ({ id, lineId, run, duration }) => {
+      const c = kindOr(id, 'text')
+      if (lineId) kindOr(lineId, 'line')
+      batchHistory(() => only([c.id], () => {
+        if (lineId !== undefined) bindTextLine(c.id, lineId as string || null)
+        if (run === false) stopTextPath(c.id)
+        else if (run === true) runTextPath(c.id, duration as number | undefined)
+      }))
+      return summary(clipOr(c.id))
     },
   },
 
@@ -927,6 +1128,13 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - clip_keys — своя анимация любого свойства по ключам: позиция, масштаб, поворот, непрозрачность, цвет, параметры эффектов (пути «fx:…» из effect_add). Плавности: ease, easeOut, outBack (с перелётом), outElastic, outBounce, linear, hold.
 - clip_set — значение или один ключ; поля текста: text, fontFamily (catalog fonts), fontWeight, uppercase, align, textPath (arc — дуга, circle — по кругу, wave — волна, ring — кольцо в 3D; изгиб, радиус, вращение — свойства tp*).
 - layout_arrange — разложить несколько слоёв рядом, столбцом или сеткой.
+- counter_set — включить счётчик у текста: from/to/duration, look из catalog counter_looks, текст и формат; обычные ключи count остаются доступны. Копия и разрез «Перебора» сохраняют рисунок цифр; смена качества не меняет растр при возврате.
+- carousel_create — ids слоёв в папку-карусель; carousel_set — форма, готовый вид из catalog carousel_presets, движение, лента, края, вписать. Радиус, скорость и позиция — car.* через clip_set/clip_keys; глубина — depth.*.
+- model_set — «Витрина», «Герой», «Парит» (catalog model_shows), анимация файла, повтор, окружение, пол, вращение. Импортированные модели и имена анимаций — catalog model_assets. Модель — настоящий объект сцены, свет и глубина общие.
+- track_point — создать/поправить точку видео в долях исходного кадра; track_run — посчитать её по всему слою. track_follow — прикрепить слой без скачка, отдельно повторять масштаб/поворот и задавать силы; без videoId — отвязать. project_info показывает id точек и ход результата.
+- video_reframe — «Держать в кадре»: trackId, hold [x,y] в долях проекта, smooth 0–1, zoom, cover. Разрез сохраняет сглаживание камеры; трек и камера не видят эффект «Стабилизация».
+- motion_line — движение слоя по видимой линии, pathProgress задаёт обычные ключи, orient поворачивает по ходу.
+- text_line — текст по слою «Линия» и запуск/остановка проезда (run, duration). Папка сохраняет положение текста относительно внешней линии. Рисование своего контура — мышью.
 - Сводка слоя после правки содержит box (рамку на кадре под плейхедом) и outside: true, если слой вылез за кадр: уменьши fontSize или перенеси строку (\n).
 - Хороший вкус: сдержанно, 1–2 шрифта, крупный читаемый текст (на 1080×1920 — 80–160 px), отступ от краёв ≥ 6% кадра, появления 0,3–0,6 с, плавность easeOut/outBack. Текст не закрывает лицо — смотри кадр.
 
@@ -937,7 +1145,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 
 ТОЛЬКО В ИНТЕРФЕЙСЕ (скажи пользователю, где нажать)
 - Импорт своих файлов (пользователь перетаскивает видео и музыку; звуки библиотеки — sound_add), экспорт ролика.
-- Вырезание объекта из видео, трекинг точки и «Следовать за», стабилизация (эффект stabilize можно добавить, анализ идёт сам), субтитры со стилями (окно «Субтитры»), карусели, счётчик, 3D-модели, кривые пером, маски, текст по своей линии.`)
+- Вырезание объекта из видео, субтитры со стилями (окно «Субтитры»), ручные кривые пером и кисть масок, прицел фокуса камеры. Файлы 3D-моделей импортирует пользователь; настройки доступны model_set. Стабилизация — effect_add с типом stabilize, анализ идёт сам; настройки — параметры эффекта.`)
 
 /** Список команд в формате инструментов MCP: имя, описание, схема входа */
 export function describeCommands(): { name: string; title: string; description: string; inputSchema: Schema }[] {

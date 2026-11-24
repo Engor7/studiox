@@ -5,22 +5,40 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { FIX, finish, importFile, ok, open, OUT, section } from './lib.mjs'
+import { FIX, finish, importFile, ok, open, OUT, section, TMP } from './lib.mjs'
+import { createServer, loadConfigFromFile } from 'vite'
+import { modelsPlugin } from '../scripts/models-plugin.ts'
 import { MODEL_PACKS, MODEL_PACK_ORDER, packBytes } from '../src/lib/modelFiles.ts'
 import { installFile, safePath, sha256 } from '../scripts/models-core.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
-const DIR = path.join(ROOT, 'public', 'models')
+// Пропажу, обрезку и испорченный байт проверяем только на копии: настоящие модели пользователя неприкосновенны.
+const scratch = fs.mkdtempSync(path.join(TMP, 'c0-models-'))
+process.once('exit', () => fs.rmSync(scratch, { recursive: true, force: true }))
+const DIR = path.join(scratch, 'public', 'models')
+const copies = [...new Set(Object.values(MODEL_PACKS).flatMap(p => p.files.map(f => `public/models/${f.path}`))), 'scripts/models.mjs', 'scripts/models-core.ts', 'src/lib/modelFiles.ts']
+for (const relative of copies) {
+  const target = path.join(scratch, relative)
+  fs.mkdirSync(path.dirname(target), { recursive: true })
+  fs.copyFileSync(path.join(ROOT, relative), target, fs.constants.COPYFILE_FICLONE)
+}
+const config = (await loadConfigFromFile({ command: 'serve', mode: 'development' }, path.join(ROOT, 'vite.config.ts'), ROOT, 'warn', undefined, 'runner')).config
+const server = await createServer({ ...config, configFile: false, root: ROOT, cacheDir: path.join(scratch, 'vite-cache'),
+  plugins: [modelsPlugin({ root: scratch }), ...config.plugins.flat(Infinity).filter(p => p?.name !== 'studiox-models')],
+  server: { ...config.server, port: 5178, strictPort: false },
+})
+await server.listen()
 // STUDIOX_BEFORE_URL=http://localhost:5175/ — прошлый коммит (модели из Hugging Face, шрифты из Google Fonts)
 // на git worktree: кадры текста и маски сравниваются с ним до байта.
 const OLD = process.env.STUDIOX_BEFORE_URL
-const NEW = process.env.STUDIOX_E2E_URL ?? 'http://localhost:5174/'
+const NEW = `http://localhost:${server.httpServer.address().port}/`
 const VIEW = { width: 1512, height: 1100 }
 // S1 добавил 10 файлов распознавания/выравнивания к 20 файлам вырезания.
 const FILE_COUNT = 30
 const MODNET = MODEL_PACKS.modnet.files[0]
 const MODNET_PATH = path.join(DIR, MODNET.path)
-const cli = (...args) => spawnSync('node', ['scripts/models.mjs', ...args], { cwd: ROOT, encoding: 'utf8' })
+const cli = (...args) => spawnSync('node', [path.join(scratch, 'scripts/models.mjs'), ...args], { cwd: ROOT, encoding: 'utf8' })
+const originalHash = await sha256(path.join(ROOT, 'public', 'models', MODNET.path))
 
 /** Все запросы не к localhost отклоняются и считаются; запросы моделей и шрифтов записываются. */
 async function offline(ctx) {
@@ -178,7 +196,7 @@ const rejects = async (fn, re) => {
 
 const hidden = `${MODNET_PATH}.c0-hidden`
 const backup = `${MODNET_PATH}.c0-backup`
-/** Файл MODNet пользователя возвращается на место, что бы ни случилось с проверкой. */
+/** После пробы возвращаем рабочую копию MODNet. */
 const restoreModnet = async () => {
   for (const spare of [hidden, backup]) {
     if (!fs.existsSync(spare)) continue
@@ -404,9 +422,11 @@ try {
   }
 
   ok(log.external.length === 0, 'за всю проверку страница не обратилась к чужим адресам')
+  ok((await sha256(path.join(ROOT, 'public', 'models', MODNET.path))) === originalHash, 'настоящий MODNet пользователя не изменён: все повреждения и установка были на временной копии')
   ok(errors.length === 0, `нет ошибок в консоли: ${errors.slice(0, 3).join(' | ')}`)
 } finally {
   await restoreModnet()
   await app.close()
+  await server.close()
 }
 finish()

@@ -33,14 +33,15 @@ await smoke(async h => {
   }, { id, i, W, H })
   await h.select(ids)
   const group = await h.ev(() => window.__groups.groupSelection())
-  // С K1 ряд — карусель «Прямая»; края старых раскладок (lay.edge*) карусель читает до K5
+  // С K5 края принадлежат карусели: прежние lay.edge* переводятся только при открытии старого проекта.
   await h.ev(group => window.__carousel.makeCarousel(group, 'line'), group)
+  await h.patch(group, { carousel: { ...(await h.clip(group)).carousel, edges: true } })
   await h.set(group, 'car.cell', [240, 240, 0])
   await h.set(group, 'car.gap', 20)
   await h.set(group, 'scale', [1, 1, 1])
   await h.set(group, 'position', [W / 2, H / 2, 0])
   const initialEffects = await Promise.all(ids.map(async id => (await h.clip(id)).effects.length))
-  const set = async values => { for (const [key, value] of Object.entries(values)) await h.set(group, `lay.${key}`, value) }
+  const set = async values => { for (const [key, value] of Object.entries(values)) await h.set(group, `car.${key}`, value) }
   const region = (name, before, rect) => h.ev(({ name, before, rect }) => {
     const { data: A, W, H } = window.__snaps[name], B = window.__snaps[before].data
     let diff = 0, sharp = 0, base = 0, fringe = 0
@@ -59,11 +60,11 @@ await smoke(async h => {
   section('Нейтральность и размытие')
   await h.ev(group => {
     const S = window.__editor.getState(), c = S.clips.find(c => c.id === group), props = { ...c.props }
-    for (const key of ['edgeZone', 'edgeBlur', 'edgeSmear', 'edgeFringe', 'edgeFlare', 'edgeAngle']) delete props[`lay.${key}`]
+    for (const key of ['edgeBlur', 'edgeSmear', 'edgeFringe', 'edgeFlare']) props[`car.${key}`] = { v: 0, keys: [] }
     S.updateClip(group, { props })
   }, group)
   await h.snap('a4')
-  await set({ edgeZone: 0.5, edgeBlur: 0, edgeSmear: 0, edgeFringe: 0, edgeFlare: 0, edgeAngle: 0 })
+  await set({ edgeZone: 0.5, edgeBlur: 0, edgeSmear: 0, edgeFringe: 0, edgeFlare: 0 })
   await h.snap('zero')
   await h.same('a4', 'zero', 'нулевые силы краёв сохраняют кадр A4')
   await set({ edgeBlur: 40 })

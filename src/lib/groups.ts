@@ -72,7 +72,7 @@ export function compensate(c: Clip, D: Mat4, t: number): Clip {
 function withParent(clips: Clip[], c: Clip, parent: string | null, track: string, t: number): Clip {
   if (c.link) return { ...c, parent, track }
   const f = fps()
-  const oldP = parentMat4(clips, c, t, f, st().project)
+  const oldP = parentMat4(clips, c.kind === 'video' && c.reframe ? { ...c, reframe: null } : c, t, f, st().project)
   const np = parent ? clips.find((x) => x.id === parent) : undefined
   const newP = np ? worldMat4(clips, np, t, f, st().project) : IDENT4
   const inv = invMat4(newP)

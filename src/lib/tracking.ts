@@ -318,7 +318,7 @@ export const followersOf = (clips: Clip[], videoId: string, trackId: string) => 
 export function setReframe(videoId: string, patch: Partial<Reframe> | null) {
   const v = videoOf(videoId)
   if (!v) return
-  const next: Reframe | null = patch === null ? null : { ...(v.reframe ?? { trackId: activeTrackOf(v, useTracking.getState().active)?.id ?? null, hold: [0.5, 0.5], smooth: 0.5, zoom: 1, cover: true, horizontal: false }), ...patch }
+  const next: Reframe | null = patch === null ? null : { ...(v.reframe ?? { sourceRange: [v.srcIn, v.srcIn + v.duration], trackId: activeTrackOf(v, useTracking.getState().active)?.id ?? null, hold: [0.5, 0.5], smooth: 0.5, zoom: 1, cover: true, horizontal: false }), ...patch }
   st().updateClip(videoId, { reframe: next })
 }
 
