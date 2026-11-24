@@ -128,7 +128,8 @@ section('«Уносит слой»: до окна слой как был, к к�
   const id = await text()
   await snap('plainT', 60)
   await snap('plainEnd', 119)
-  await addFx(id, { mode: 1, when: 0, duration: 1.5 })
+  // «Уносит слой» излучает, как «Излучает»: в покое без дыма — значит, до распада кадр стоит
+  await addFx(id, { mode: 1, when: 0, duration: 1.5, still: 0 })
   await snap('before', 60)
   const d = await diff('plainT', 'before')
   ok(d.count === 0, `до начала распада (с 75-го кадра) кадр не меняется: ${d.count} байт`)

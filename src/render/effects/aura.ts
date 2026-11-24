@@ -2,7 +2,8 @@
 /// (буквы в анимации, предметы в видео, слой целиком), и, слабее, весь силуэт в покое. Картинка слоя каждого кадра в координатах кадра
 /// лежит в кольце (ctx.ring), облако заново проходит последние кадры жизни: сносится потоком и вихрями, тает, доливается из кадров.
 /// Поэтому кадр после прыжка совпадает с кадром при проигрывании (недостающие кадры догоняет FrameRenderer.warmUp), а правка на паузе
-/// сразу видна на всём облаке. «Уносит слой»: пиксель-клетка уходит в свой момент окна распада, на её месте в слое дыра.
+/// сразу видна на всём облаке. «Уносит слой»: то же излучение, плюс слой уходит (или собирается) рваным фронтом с горящим краем;
+/// исчезающие точки вспыхивают облаком, доля кусков («Частицы») улетает частицами.
 import { TRAIL_SLOTS } from '../../lib/trail'
 import { HASH_GLSL } from './noiseGlsl'
 import type { EffectDef, FxImage, FxValues } from './types'
@@ -73,9 +74,7 @@ uniform vec2 uIB, uWorld, uOrigin, uUnit, uTap;
 uniform float uFrameDt;
 vec4 at(vec2 world) {
   vec2 local = mat2(uIA.xy, uIA.zw) * world + uIB, uv = uOrigin + local * uUnit;
-  if (uTake == 0) return texture(uInput, uv);
-  float t = departsAt((uv - uRect.xy) / uRect.zw);
-  return t > uCt - uFrameDt && t <= uCt ? texture(uInput, uv) : vec4(0.0);
+  return kept((uv - uRect.xy) / uRect.zw) ? texture(uInput, uv) : vec4(0.0);
 }
 void main() {
   vec2 w = vUv * uWorld;
@@ -173,7 +172,7 @@ uniform sampler2D uInput;
 uniform vec4 uRect, uHA[${TRAIL_SLOTS}], uHB[${TRAIL_SLOTS}], uIA;
 uniform vec2 uOrigin, uUnit, uIB, uFlowDir, uPointRange, uWorld;
 uniform float uFrac[${GROUPS}], uCycle[${GROUPS}], uLife[${GROUPS}];
-uniform float uSlot, uScale, uPx, uSize, uGrow, uVariety, uFade, uSpread, uOutward, uInherit, uDrag, uFlow, uFps;
+uniform float uShare, uSlot, uScale, uPx, uSize, uGrow, uVariety, uFade, uSpread, uOutward, uInherit, uDrag, uFlow, uFps;
 uniform float uTurb, uSwirl, uEvolve, uField, uJitter, uGain, uAlpha;
 uniform vec3 uColorA, uColorB;
 uniform int uColorMode, uShape, uCellCols;
@@ -196,6 +195,8 @@ void main() {
     ivec2 c = ivec2(int(id) % uCellCols, int(id) / uCellCols);
     vec2 r = (vec2(c) + 0.5) * uStep / uBox;
     float t = departs(c);
+    // Частицами летит доля кусков («Частицы»), остальное уходит огнём и дымом облака
+    if (hash01(pcg(uvec3(uvec2(c), uSeed ^ 0x2545f491u)).x) >= uShare) { hidden(); return; }
     age = uReverse == 1 ? t - uCt : uCt - t;
     if (age < 0.0 || age > life) { hidden(); return; }
     px = texture(uInput, uRect.xy + r * uRect.zw);
@@ -376,7 +377,7 @@ export const aura: EffectDef = {
     { key: 'duration', label: 'Длительность', type: 'number', min: 0.05, max: 20, step: 0.05, digits: 2, unit: 'с', def: 1.5, when: (v) => takes(v) && v.when !== 2 },
     { key: 'order', label: 'Порядок', type: 'select', def: 1, options: opts(['Случайно', 'Слева', 'Справа', 'Сверху', 'Снизу', 'Из центра']), when: takes },
     { key: 'amount', label: 'Облако', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.8 },
-    { key: 'count', label: 'Частицы', type: 'number', min: 0, max: 60000, step: 10, digits: 0, def: 0, when: (v) => !takes(v) },
+    { key: 'count', label: 'Частицы', type: 'number', min: 0, max: 60000, step: 10, digits: 0, def: 0 },
     { key: 'size', label: 'Размер частиц', type: 'number', min: 0.5, max: 100, step: 0.5, digits: 1, def: 3 },
     { key: 'shape', label: 'Вид частиц', type: 'select', def: 1, options: opts(['Пиксели', 'Точки', 'Сгустки', 'Искры']) },
     { key: 'life', label: 'Жизнь', type: 'number', min: 0.1, max: 4, step: 0.05, digits: 2, unit: 'с', def: 1.5 },
@@ -384,9 +385,9 @@ export const aura: EffectDef = {
     { key: 'color', label: 'Первый цвет', type: 'color', def: [0.35, 0.8, 1, 1], when: (v) => v.colorMode >= 1 },
     { key: 'color2', label: 'Второй цвет', type: 'color', def: [0.7, 0.3, 1, 1], when: (v) => v.colorMode === 2 || v.colorMode === 3 },
     { key: 'glow', label: 'Свечение', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.4 },
-    { key: 'motion', label: 'От движения', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1, ...from, when: (v) => !takes(v) },
-    { key: 'still', label: 'В покое', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.25, ...from, when: (v) => !takes(v) },
-    { key: 'source', label: 'В покое — откуда', type: 'select', def: 0, options: opts(['Весь слой', 'Края', 'Светлое', 'Контуры']), ...from, when: (v) => !takes(v) },
+    { key: 'motion', label: 'От движения', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1, ...from },
+    { key: 'still', label: 'В покое', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.25, ...from },
+    { key: 'source', label: 'В покое — откуда', type: 'select', def: 0, options: opts(['Весь слой', 'Края', 'Светлое', 'Контуры']), ...from },
     { key: 'behind', label: 'Облако за слоем', type: 'toggle', def: 1, ...from },
     { key: 'layer', label: 'Слой', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1, ...from },
     { key: 'flow', label: 'Поток', type: 'number', min: 0, max: 1500, step: 1, digits: 0, def: 60, ...flight },
@@ -416,9 +417,9 @@ export const aura: EffectDef = {
     { label: 'Пламя', values: { amount: 1, count: 250, shape: 3, size: 2.5, colorMode: 2, color: [1, 0.85, 0.35, 1], color2: [1, 0.15, 0.05, 1], glow: 1, flow: 260, turb: 0.8, swirl: 50, life: 0.8, still: 0.6, source: 1, gain: 1.3 } },
     { label: 'Призрак', values: { amount: 0.7, count: 0, colorMode: 4, color: [0.7, 0.9, 1, 1], glow: 0.5, flow: 15, turb: 0.4, swirl: 220, life: 2.5, still: 0.15, soft: 0.6 } },
     { label: 'Искры', values: { amount: 0.15, count: 4000, shape: 3, size: 2.5, colorMode: 3, color: [1, 0.8, 0.3, 1], color2: [1, 1, 1, 1], glow: 1, flow: 0, spread: 420, outward: 0.8, drag: 0.6, turb: 0.25, life: 0.8, gain: 1.6 } },
-    { label: 'Распад в пыль', values: { mode: 1, when: 0, duration: 1.5, order: 1, shape: 0, size: 4, amount: 0.5, life: 1.6, flow: 60, spread: 120, outward: 0.3, turb: 0.6, glow: 0.2 } },
-    { label: 'Собирается', values: { mode: 1, when: 1, duration: 1.2, order: 0, shape: 0, size: 4, amount: 0.3, life: 1.2, flow: 0, spread: 260, outward: 0, turb: 0.5, glow: 0.3 } },
-    { label: 'Пепел', values: { mode: 1, when: 0, duration: 2, order: 2, shape: 0, size: 5, amount: 0.6, colorMode: 4, color: [0.45, 0.43, 0.42, 1], life: 2.2, flow: 90, angle: -100, spread: 60, turb: 0.7, glow: 0, jitter: 0.25, fade: 0.2 } },
+    { label: 'Распад в пыль', values: { mode: 1, count: 60000, still: 0, when: 0, duration: 1.5, order: 1, shape: 0, size: 4, amount: 0.5, life: 1.6, flow: 60, spread: 120, outward: 0.3, turb: 0.6, glow: 0.2 } },
+    { label: 'Собирается', values: { mode: 1, count: 60000, still: 0, when: 1, duration: 1.2, order: 0, shape: 0, size: 4, amount: 0.3, life: 1.2, flow: 0, spread: 260, outward: 0, turb: 0.5, glow: 0.3 } },
+    { label: 'Пепел', values: { mode: 1, count: 60000, still: 0, when: 0, duration: 2, order: 2, shape: 0, size: 5, amount: 0.6, colorMode: 4, color: [0.45, 0.43, 0.42, 1], life: 2.2, flow: 90, angle: -100, spread: 60, turb: 0.7, glow: 0, jitter: 0.25, fade: 0.2 } },
   ],
   neutral: idle,
   animated: (v) => !idle(v),
@@ -465,7 +466,7 @@ export const aura: EffectDef = {
     }
     const emit = {
       uAtlas: ring.atlas, uCols: ring.cols, uRows: ring.rows, uRingSize: ring.size, uNowSlot: ring.slot(ctx.frame), uAvail: avail, uSince: since,
-      uTexel: [1 / tw, 1 / th], uMotion: take ? 0 : v.motion, uStill: take ? 4 : v.still, uSource: take ? 0 : Math.round(v.source),
+      uTexel: [1 / tw, 1 / th], uMotion: v.motion, uStill: v.still, uSource: Math.round(v.source),
     }
     const a = v.angle * Math.PI / 180, flowDir = [Math.cos(a), Math.sin(a)]
     const colors = { uColorA: v.color.slice(0, 3), uColorB: v.color2.slice(0, 3), uColorMode: Math.round(v.colorMode) }
@@ -488,12 +489,13 @@ export const aura: EffectDef = {
     const smooth = sigma > 0.3 ? ctx.blur(cloud, sigma, true) : cloud
     const halo = v.glow > 0 ? ctx.blur(cloud, Math.max(1, 14 * cw / pw), true) : smooth
     // Частицы
-    const count = take ? cols * rows : Math.min(60000, Math.max(0, Math.round(v.count)))
+    const wanted = Math.min(60000, Math.max(0, Math.round(v.count)))
+    const count = take ? (wanted > 0 ? cols * rows : 0) : wanted
     const groups = Array.from({ length: GROUPS }, (_, g) => life * (1 - 0.45 * g / (GROUPS - 1)))
     const phase = groups.map((L) => ctx.time / L)
     const shape = Math.round(v.shape)
     const parts = count > 0 ? ctx.points(VERTEX, FRAGMENT, {
-      ...order, ...emit, ...colors, uInput: input, uRect: R, uOrigin: origin, uUnit: unit, uCellCols: cols, uWorld: world,
+      ...order, ...emit, ...colors, uShare: take ? (wanted >= 60000 ? 1 : wanted / (cols * rows)) : 1, uInput: input, uRect: R, uOrigin: origin, uUnit: unit, uCellCols: cols, uWorld: world,
       uHA: motion.ha as number[], uHB: motion.hb as number[], uIA: ia, uIB: ib, uSlot: motion.slot as number, uScale: scale, uFps: fps,
       uFrac: phase.map((p) => p - Math.floor(p)), uCycle: phase.map((p) => Math.floor(p) % 16777216), uLife: groups,
       uPx: px, uSize: v.size, uGrow: v.grow, uVariety: v.variety, uFade: v.fade,
