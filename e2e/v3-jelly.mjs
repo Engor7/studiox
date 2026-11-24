@@ -228,8 +228,8 @@ section('Библиотека мышью: вкладка «Пластичные�
   await wait(250)
   await page.locator('[data-anim-category="jelly"]').click()
   await wait(250)
-  const ids = await page.locator('[data-anim-preset]').evaluateAll((els) => els.map((e) => e.dataset.animPreset))
-  ok(['jelly', 'drop', 'zero-g', 'blob', 'taffy', 'wobble'].every((p) => ids.includes(p)) && ids.length >= 12, `вкладка показывает пластичные: ${ids.length}`)
+  const ids = await page.locator('[data-anim-library] [data-anim-preset]').evaluateAll((els) => els.map((e) => e.dataset.animPreset))
+  ok(['jelly', 'drop', 'zero-g', 'blob', 'taffy', 'wobble'].every((p) => ids.includes(p)) && ids.length === 27, `вкладка показывает пластичные: ${ids.length}`)
   const thumb = page.locator('[data-anim-preset="zero-g"]').first()
   const box = await thumb.boundingBox()
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
@@ -258,7 +258,7 @@ section('Раскадровки пресетов на фото и тексте')
     const c = window.__project.newTextClip(P, 0, { duration: 3, text: 'ЖЕЛЕ' }, { fontSize: 200, position: [540, 1080, 0] })
     S.getState().addClip(c)
   })
-  for (const preset of ['jelly', 'zero-g', 'taffy', 'whirlpool', 'drop', 'portal', 'jelly-flip', 'flag-3d']) {
+  for (const preset of ['jelly', 'zero-g', 'taffy', 'whirlpool', 'drop', 'portal', 'jelly-flip', 'flag-3d', 'boing', 'slime', 'wring', 'shiver', 'ball-3d', 'liquid-tunnel']) {
     await ev(async (preset) => {
       const m = await import('/src/lib/enterExit.ts'), S = window.__editor
       for (const c of S.getState().clips) S.getState().updateClip(c.id, { enter: m.makeAnim(preset, 30) })

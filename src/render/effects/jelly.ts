@@ -75,7 +75,7 @@ export const jelly: EffectDef = {
     { key: 'squash', label: 'Сжатие', type: 'percent', min: -1, max: 1, step: 0.005, digits: 0, def: 0, ...form },
     { key: 'sway', label: 'Изгиб', type: 'percent', min: -1, max: 1, step: 0.005, digits: 0, def: 0, ...form },
     { key: 'twist', label: 'Закрутка', type: 'angle', min: -720, max: 720, step: 1, digits: 0, def: 0, ...form },
-    { key: 'liquid', label: 'Волны', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0, ...liquid },
+    { key: 'liquid', label: 'Волны', type: 'percent', min: 0, max: 1.5, step: 0.005, digits: 0, def: 0, ...liquid },
     { key: 'waves', label: 'Число волн', type: 'number', min: 2, max: 9, step: 1, digits: 0, def: 3, ...liquid },
     { key: 'flow', label: 'Течение', type: 'number', min: 0, max: 5, step: 0.05, digits: 2, unit: ' Гц', def: 0.5, rate: true, ...liquid },
   ],

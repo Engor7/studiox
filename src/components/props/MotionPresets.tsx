@@ -43,7 +43,8 @@ export function MotionPresets({ clip, effect }: { clip: Clip; effect: Effect }) 
             onClick={() => pick(i)}
             className={cx(
               'h-[20px] min-w-0 flex-auto truncate rounded-[5px] px-0.5 text-[10px] transition-colors disabled:opacity-40',
-              current === i ? 'bg-hover text-fg ring-1 ring-line-strong' : 'text-muted hover:text-fg',
+              // Акцентом, как выбранная вкладка библиотеки: серый выбранный вариант терялся на фоне ряда
+              current === i ? 'bg-accent/15 text-accent ring-1 ring-accent/40' : 'text-muted hover:text-fg',
             )}
           >
             {p.label}
