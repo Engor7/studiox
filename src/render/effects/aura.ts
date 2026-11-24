@@ -401,11 +401,8 @@ export const aura: EffectDef = {
   ],
   neutral: idle,
   animated: (v) => !idle(v),
-  pad: (v) => {
-    const k = v.drag * 4, life = v.life
-    const kick = (v.spread + Math.abs(v.inherit) * (v.reach ?? 0) / Math.max(0.05, life)) * (k > 1e-4 ? Math.min(life, 1 / k) : life)
-    return Math.min(6000, (v.reach ?? 0) + kick + v.flow * life * 1.4 + v.turb * v.swirl * 2.5 * life + v.size * (1 + v.grow))
-  },
+  // Весь кадр: облако идёт от букв в анимации и предметов в видео, которые улетают дальше любой прикидки по полёту слоя
+  pad: (v) => Math.min(8000, Math.max(0, (v.cover as number) ?? 0)),
   render(ctx, input, v) {
     if (idle(v)) return input
     const W = input.width, H = input.height, R = ctx.rect, fps = (v.fps as number) || 30

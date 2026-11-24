@@ -11,9 +11,10 @@ export const TRAIL_SLOTS = 32
  * ha, hb — по TRAIL_SLOTS вершин vec4: (m0, m1, m4, m5) — линейная часть «слой → мир» в возрасте k·slot, (m12, m13, скорость, 0) — сдвиг
  * и скорость слоя, px проекта в секунду. ia, ib — «мир → слой» сейчас. scale — px мира на единицу слоя сейчас.
  * born — сколько секунд слой уже есть (частица не старше), reach — как далеко в прошлом был центр слоя, единицы слоя; ref — скорость полного выброса.
+ * cover — сколько единиц слоя от его центра до дальнего угла кадра: облако живёт во всём кадре и не должно упираться в запас.
  * first — первый кадр проекта, где слой есть; pw, ph — размер кадра проекта; fps — частота проекта; stamp — печать содержимого слоя для памяти прошлых кадров.
  */
-export interface TrailValues { ha: number[]; hb: number[]; ia: number[]; ib: number[]; scale: number; born: number; reach: number; ref: number; slot: number; first: number; pw: number; ph: number; fps: number; stamp: string }
+export interface TrailValues { ha: number[]; hb: number[]; ia: number[]; ib: number[]; scale: number; born: number; reach: number; ref: number; slot: number; first: number; pw: number; ph: number; fps: number; stamp: string; cover: number }
 
 const stamps = new WeakMap<Clip, string>()
 
@@ -35,7 +36,7 @@ const memo = new WeakMap<Clip, { key: string; clips: Clip[]; v: TrailValues }>()
 function still(base: Pick<TrailValues, 'born' | 'ref' | 'slot' | 'first' | 'pw' | 'ph' | 'fps' | 'stamp'>): TrailValues {
   const ha: number[] = [], hb: number[] = []
   for (let k = 0; k < TRAIL_SLOTS; k++) { ha.push(1, 0, 0, 1); hb.push(0, 0, base.ref * 2, 0) }
-  return { ...base, ha, hb, ia: [1, 0, 0, 1], ib: [0, 0], scale: 1, reach: 0 }
+  return { ...base, ha, hb, ia: [1, 0, 0, 1], ib: [0, 0], scale: 1, reach: 0, cover: 0 }
 }
 
 export function trailValues(clips: Clip[], c: Clip, time: number, fps: number, size: { width: number; height: number }, life: number): TrailValues {
@@ -67,7 +68,8 @@ export function trailValues(clips: Clip[], c: Clip, time: number, fps: number, s
       reach = Math.max(reach, Math.hypot(inv[0] * a[12] + inv[4] * a[13] + inv[12], inv[1] * a[12] + inv[5] * a[13] + inv[13]))
     }
     const scale = Math.sqrt(Math.abs(now[0] * now[5] - now[1] * now[4]))
-    v = { ...base, ha, hb, ia: [inv[0], inv[1], inv[4], inv[5]], ib: [inv[12], inv[13]], scale, reach }
+    const cover = Math.max(...[[0, 0], [size.width, 0], [0, size.height], [size.width, size.height]].map(([x, y]) => Math.hypot(inv[0] * x + inv[4] * y + inv[12], inv[1] * x + inv[5] * y + inv[13])))
+    v = { ...base, ha, hb, ia: [inv[0], inv[1], inv[4], inv[5]], ib: [inv[12], inv[13]], scale, reach, cover }
   }
   memo.set(c, { key, clips, v })
   return v
