@@ -14,7 +14,11 @@ import { addBackground, backgroundTypes } from './background'
 import { deleteClips, moveClipTime, splitClip } from './cuts'
 import { framePixels } from './debugFrame'
 import { EASY_EASE, HOLD, LINEAR } from './ease'
-import { addEffect, removeEffect } from './effects'
+import { addEffect, applySoundLook, removeEffect } from './effects'
+import { AUDIO_FX, fxInfo } from './audioFx'
+import { LOOKS } from './audioFx/looks'
+import { decodePeaks, loadSfx, loadSfxCategories, type SfxEntry } from './library'
+import { loadLibraryAsset, placeSound } from './soundLibrary'
 import { canAnimate, makeAnim } from './enterExit'
 import { batchHistory, redo, undo } from './history'
 import { changeSelectionLayout } from './layoutActions'
@@ -255,6 +259,30 @@ const EASE_FNS: EaseFn[] = ['inSine', 'outSine', 'inOutSine', 'inQuad', 'outQuad
 const easeOf = (name: string): Ease => EASES[name] ?? (EASE_FNS.includes(name as EaseFn) ? { kind: 'fn', fn: name as EaseFn } : fail(`плавность «${name}» не знаю. Есть: ${[...Object.keys(EASES), ...EASE_FNS].join(', ')}`))
 const easeName = (e: Ease) => (e.kind === 'fn' ? e.fn : e.kind === 'bezier' ? 'ease' : e.kind === 'finish' ? 'finish' : e.kind)
 
+/** Характер звука по 64 пикам волны: удар, нарастание, ровный, несколько ударов, затухание */
+function soundShape(e: SfxEntry): 'hit' | 'rise' | 'swell' | 'steady' | 'pulses' | 'fade' {
+  const p = decodePeaks(e.peaks)
+  const n = p.length || 1
+  let top = 0
+  let at = 0
+  for (let i = 0; i < p.length; i++) if (p[i] > top) [top, at] = [p[i], i]
+  if (top <= 0) return 'steady'
+  const mean = (a: number, b: number) => {
+    let s = 0
+    for (let i = Math.floor(a * n); i < Math.max(Math.floor(a * n) + 1, Math.floor(b * n)); i++) s += p[i] ?? 0
+    return s / Math.max(1, Math.floor(b * n) - Math.floor(a * n)) / top
+  }
+  let bumps = 0
+  for (let i = 1; i + 1 < p.length; i++) if (p[i] > 0.6 * top && p[i] >= p[i - 1] && p[i] > p[i + 1] && (i < 3 || p.slice(i - 3, i).some((v) => v < 0.35 * top))) bumps++
+  if (bumps >= 3) return 'pulses'
+  if (at / n > 0.55 && mean(0, 0.3) < 0.45) return 'rise'
+  if (at / n < 0.2 && mean(0.5, 1) < 0.3) return 'hit'
+  if (mean(0.6, 1) < 0.45 && mean(0, 0.3) > 0.6) return 'fade'
+  // Ровный — громкость почти везде близка к пику; иначе звук нарастает и спадает (свист, пролёт)
+  if (mean(0, 1) > 0.55 && mean(0, 0.15) > 0.35 && mean(0.85, 1) > 0.35) return 'steady'
+  return 'swell'
+}
+
 /** Ключ на кадре слоя: время таймлайна → кадр шкалы слоя */
 const frameAt = (c: Clip, t: number) => Math.round((t - c.start) * fps()) + c.animIn
 
@@ -393,8 +421,8 @@ export const COMMANDS: Command[] = [
   {
     name: 'catalog',
     title: 'Что есть в редакторе',
-    description: 'Списки для других команд. what: effects — эффекты для effect_add (type, name, category, params: key, label, type, min, max, def); backgrounds — фоны для background_add; animations — появления и исчезновения для clip_animate (id, name, desc; text — только у текста, line — только у линии); fonts — шрифты с кириллицей; eases — плавности ключей.',
-    params: obj({ what: { type: 'string', enum: ['effects', 'backgrounds', 'animations', 'fonts', 'eases'], description: 'какой список' } }, ['what']),
+    description: 'Списки для других команд — всегда те же, что в интерфейсе. what: effects — эффекты картинки для effect_add (type, name, category, params: key, label, type, min, max, def); sound_effects — звуковые эффекты для effect_add; sound_looks — «Готовые звуки» для sound_look (обработка голоса и музыки одним набором); backgrounds — фоны для background_add; animations — появления и исчезновения для clip_animate (id, name, desc; text — только у текста, line — только у линии); fonts — шрифты с кириллицей; eases — плавности ключей. Звуки из библиотеки — sound_list.',
+    params: obj({ what: { type: 'string', enum: ['effects', 'sound_effects', 'sound_looks', 'backgrounds', 'animations', 'fonts', 'eases'], description: 'какой список' } }, ['what']),
     edits: false,
     run: ({ what }) => {
       const fx = (d: (typeof EFFECTS)[number]): Json => ({
@@ -403,6 +431,8 @@ export const COMMANDS: Command[] = [
       })
       if (what === 'effects') return EFFECTS.filter((d) => d.category !== 'Фон').map(fx)
       if (what === 'backgrounds') return backgroundTypes().map(fx)
+      if (what === 'sound_effects') return AUDIO_FX.map((d) => ({ type: d.type, name: d.name, category: d.category, params: d.params.map((p) => ({ key: p.key, label: p.label, type: p.type, ...(p.min !== undefined ? { min: p.min } : {}), ...(p.max !== undefined ? { max: p.max } : {}), ...(typeof p.def === 'number' ? { def: p.def } : {}) })) }))
+      if (what === 'sound_looks') return LOOKS.map((l) => ({ id: l.id, name: l.name, group: l.group, hint: l.hint }))
       if (what === 'fonts') return FONTS.map((f) => ({ family: f.family, weights: f.weights, style: f.style }))
       if (what === 'eases') return [...Object.keys(EASES), ...EASE_FNS]
       const pick = (list: readonly { id: string; name: string; desc: string }[], only?: string) => list.map((p) => ({ id: p.id, name: p.name, desc: p.desc, ...(only ? { only } : {}) }))
@@ -699,16 +729,18 @@ export const COMMANDS: Command[] = [
   {
     name: 'effect_add',
     title: 'Добавить эффект',
-    description: 'Эффект на слой (type из catalog effects: размытие, свечение, стекло, глитч, тень, цветокоррекция…). values — свои значения параметров { key: число }. Эффект на весь кадр — на корректирующий слой. Вернёт { effectId, params: [path…] } — пути параметров для clip_set и clip_keys.',
-    params: obj({ clipId: S.id, type: { type: 'string', description: 'тип эффекта из catalog effects' }, values: { type: 'object', additionalProperties: { type: 'number' }, description: '{ ключ параметра: число }' } }, ['clipId', 'type']),
+    description: 'Эффект на слой: картинки (catalog effects: размытие, свечение, стекло, глитч, тень, цветокоррекция…) или звука — у видео и звука (catalog sound_effects: реверберация, эхо, эквалайзер, робот, телефон…; типы a-*). values — свои значения параметров { key: число }. Эффект на весь кадр — на корректирующий слой. Вернёт { effectId, params: [path…] } — пути параметров для clip_set и clip_keys.',
+    params: obj({ clipId: S.id, type: { type: 'string', description: 'тип эффекта из catalog effects или sound_effects' }, values: { type: 'object', additionalProperties: { type: 'number' }, description: '{ ключ параметра: число }' } }, ['clipId', 'type']),
     edits: true,
     run: ({ clipId, type, values }) => {
       const c = editable(clipOr(clipId))
-      const d = EFFECTS.find((x) => x.type === type) ?? fail(`Нет эффекта «${String(type)}». Есть: ${EFFECTS.filter((x) => x.category !== 'Фон').map((x) => x.type).join(', ')}`)
+      const d = fxInfo(type as string) ?? fail(`Нет эффекта «${String(type)}». Картинка: ${EFFECTS.filter((x) => x.category !== 'Фон').map((x) => x.type).join(', ')}. Звук: ${AUDIO_FX.map((x) => x.type).join(', ')}`)
+      if (d.audio && c.kind !== 'video' && c.kind !== 'audio') fail(`«${d.name}» — звуковой эффект: только у видео и звука`)
+      if (!d.audio && c.kind === 'audio') fail(`«${d.name}» — эффект картинки, а у звука её нет. Звуковые эффекты — catalog sound_effects`)
       const vals = (values ?? {}) as Record<string, number>
       for (const k of Object.keys(vals)) if (!d.params.some((p) => p.key === k)) fail(`У «${d.name}» нет параметра «${k}». Есть: ${d.params.map((p) => p.key).join(', ')}`)
       let fx: string | null = null
-      batchHistory(() => (fx = addEffect(c.id, d.type, vals)))
+      batchHistory(() => (fx = addEffect(c.id, type as string, vals)))
       if (!fx) return fail(`«${d.name}» нельзя на слой вида ${c.kind}`)
       return { clipId: c.id, effectId: fx, params: Object.keys(clipOr(c.id).props).filter((p) => p.includes(`:${fx}.`)) }
     },
@@ -755,6 +787,73 @@ export const COMMANDS: Command[] = [
         st().setSelection(was.filter((x) => st().clips.some((c) => c.id === x)))
       })
       return list.map((x) => summary(clipOr(x)))
+    },
+  },
+  // ---------------- звук ----------------
+  {
+    name: 'sound_list',
+    title: 'Звуки библиотеки',
+    description: 'Библиотека звуков редактора (свисты-переходы, удары, клики, уведомления, интро, музыка, атмосфера, мемы…). Без category — категории с числом звуков. С category — звуки: { id, name, duration (с), shape } — shape по волне: hit (резкий удар и спад — склейка, акцент), rise (нарастание к концу — перед переходом, раскрытием), swell (нарастает и спадает — пролёт, свист через склейку: середину ставь на склейку), steady (ровный — фон, музыка), pulses (несколько ударов), fade (затухает от начала). Названия служебные («Удар 12»): выбирай по категории, длине и shape. Фильтры: shape, minDuration, maxDuration; limit (40), offset. Добавить — sound_add.',
+    params: obj({
+      category: { type: 'string', description: 'id категории из списка категорий' },
+      shape: { type: 'string', enum: ['hit', 'rise', 'swell', 'steady', 'pulses', 'fade'] },
+      minDuration: { type: 'number', minimum: 0 }, maxDuration: { type: 'number', minimum: 0 },
+      limit: { type: 'integer', minimum: 1, maximum: 200 }, offset: { type: 'integer', minimum: 0 },
+    }),
+    edits: false,
+    run: async ({ category, shape, minDuration, maxDuration, limit, offset }): Promise<Json> => {
+      const all = await loadSfx().catch(() => fail('Библиотека звуков не загрузилась: её нет в этой копии редактора (public/library)'))
+      const names = await loadSfxCategories()
+      if (category === undefined) {
+        const count = new Map<string, number>()
+        for (const e of all) count.set(e.cat, (count.get(e.cat) ?? 0) + 1)
+        return { categories: [...count].map(([id, n]) => ({ id, name: names[id] ?? id, count: n })) }
+      }
+      if (!all.some((e) => e.cat === category)) fail(`Нет категории «${String(category)}». Есть: ${[...new Set(all.map((e) => e.cat))].join(', ')}`)
+      const list = all.filter((e) => e.cat === category && (minDuration === undefined || e.dur >= (minDuration as number)) && (maxDuration === undefined || e.dur <= (maxDuration as number)))
+        .map((e) => ({ id: e.id, name: e.name, duration: r3(e.dur), shape: soundShape(e) }))
+        .filter((e) => !shape || e.shape === shape)
+      const from = (offset as number) ?? 0
+      return { category: category as string, total: list.length, sounds: list.slice(from, from + ((limit as number) ?? 40)) }
+    },
+  },
+  {
+    name: 'sound_add',
+    title: 'Добавить звук',
+    description: 'Поставить звук из библиотеки (id из sound_list) на свободную звуковую дорожку с момента start (с таймлайна; удар лучше ставить чуть раньше склейки или появления, на 1–2 кадра). volume — громкость (1 = 100%, музыке под речь — 0.15–0.3), duration — обрезать до N с (музыка на длину ролика), fadeIn/fadeOut — плавное появление и затухание, с. Вернёт сводку слоя.',
+    params: obj({
+      id: { type: 'string', description: 'id звука из sound_list' }, start: S.time,
+      volume: { type: 'number', minimum: 0, maximum: 2 }, duration: { type: 'number', minimum: 0.04 },
+      fadeIn: { type: 'number', minimum: 0, maximum: 10 }, fadeOut: { type: 'number', minimum: 0, maximum: 10 },
+    }, ['id', 'start']),
+    edits: true,
+    run: async ({ id, start, volume, duration, fadeIn, fadeOut }) => {
+      const got = await loadLibraryAsset(id as string) ?? fail(`Нет звука «${String(id)}» в библиотеке: возьми id из sound_list`)
+      let clip: string | null = null
+      batchHistory(() => {
+        clip = placeSound(got.asset, snap(start as number), undefined, got.entry.name)
+        const patch: Record<string, number> = {}
+        if (duration !== undefined) patch.duration = Math.max(1 / fps(), Math.min(got.asset.duration, snap(duration as number)))
+        if (fadeIn !== undefined) patch.fadeIn = fadeIn as number
+        if (fadeOut !== undefined) patch.fadeOut = fadeOut as number
+        if (Object.keys(patch).length) st().updateClip(clip, patch as Partial<Clip>)
+        if (volume !== undefined) useEditor.setState((s) => ({ clips: s.clips.map((x) => (x.id === clip ? setPropValue(x, 'volume', volume as number, s.time, fps()) : x)) }))
+      })
+      return summary(clipOr(clip))
+    },
+  },
+  {
+    name: 'sound_look',
+    title: 'Готовый звук',
+    description: 'Обработать звук видео или звукового слоя набором из «Готовых звуков» (catalog sound_looks): голос по телефону, в зале, робот, радио, плавное вступление и концовка музыки и т. п. В группе один выбор: новый набор заменяет прежний той же группы, повторный — снимает. Вернёт сводку слоя с эффектами.',
+    params: obj({ clipId: S.id, look: { type: 'string', description: 'id из catalog sound_looks' } }, ['clipId', 'look']),
+    edits: true,
+    run: ({ clipId, look }) => {
+      const c = editable(clipOr(clipId))
+      if (c.kind !== 'video' && c.kind !== 'audio') fail('Готовые звуки — только у видео и звука')
+      if (!LOOKS.some((l) => l.id === look)) fail(`Нет готового звука «${String(look)}». Есть: ${LOOKS.map((l) => l.id).join(', ')}`)
+      batchHistory(() => applySoundLook(c.id, look as string))
+      return summary(clipOr(c.id))
     },
   },
   {
@@ -808,7 +907,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - clip_split, clip_trim, clip_delete (ripple — сомкнуть), clip_move — обычный монтаж.
 
 МОУШН-ГРАФИКА
-- text_add, shape_add (плашки, подложки, круги), background_add (фоны во весь кадр), effect_add (свечение, размытие, стекло, тень, глитч, цвет… список — catalog effects).
+- text_add, shape_add (плашки, подложки, круги), background_add (фоны во весь кадр), effect_add (свечение, размытие, стекло, тень, глитч, цвет… список — catalog effects). Списки catalog и sound_list всегда полные и свежие — не угадывай имена, смотри их.
 - clip_animate — готовые появления и исчезновения (fade, rise, slide, spring, blur, zoom-in; у текста — по буквам и словам: text-type, text-rise…), длительность в секундах.
 - clip_keys — своя анимация любого свойства по ключам: позиция, масштаб, поворот, непрозрачность, цвет, параметры эффектов (пути «fx:…» из effect_add). Плавности: ease, easeOut, outBack (с перелётом), outElastic, outBounce, linear, hold.
 - clip_set — значение или один ключ; поля текста: text, fontFamily (catalog fonts), fontWeight, uppercase, align, textPath (arc — дуга, circle — по кругу, wave — волна, ring — кольцо в 3D; изгиб, радиус, вращение — свойства tp*).
@@ -816,8 +915,13 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - Сводка слоя после правки содержит box (рамку на кадре под плейхедом) и outside: true, если слой вылез за кадр: уменьши fontSize или перенеси строку (\n).
 - Хороший вкус: сдержанно, 1–2 шрифта, крупный читаемый текст (на 1080×1920 — 80–160 px), отступ от краёв ≥ 6% кадра, появления 0,3–0,6 с, плавность easeOut/outBack. Текст не закрывает лицо — смотри кадр.
 
+ЗВУК
+- sound_list — библиотека звуков по категориям (whooshes — свисты на переходах, impacts — удары, pops, clicks, notifications, success, intros, music, ambience, memes…), у каждого длина и shape (hit, rise, swell, steady, pulses, fade). sound_add — поставить в момент, с громкостью, обрезкой и затуханием.
+- Звук под монтаж: свист (swell — серединой на склейку, rise — концом на событие) — на склейку или появление текста, удар (hit) — на смену кадра или акцент, щелчок/pop — на появление плашки; ставь на 1–2 кадра раньше события. Музыка под речь — громкость 0.15–0.3, обрезать по длине ролика, fadeOut 1–2 с. Не перегружай: 1 звук на событие.
+- sound_look — «Готовые звуки» (catalog sound_looks): голос по телефону, в зале, робот, вступление и концовка музыки. effect_add с типами a-* — отдельные звуковые эффекты. clip_set volume / clip_keys volume — громкость и её изменение во времени (приглушить музыку под фразой).
+
 ТОЛЬКО В ИНТЕРФЕЙСЕ (скажи пользователю, где нажать)
-- Импорт файлов (пользователь перетаскивает видео и музыку), экспорт ролика.
+- Импорт своих файлов (пользователь перетаскивает видео и музыку; звуки библиотеки — sound_add), экспорт ролика.
 - Вырезание объекта из видео, трекинг точки и «Следовать за», стабилизация (эффект stabilize можно добавить, анализ идёт сам), субтитры со стилями (окно «Субтитры»), карусели, счётчик, 3D-модели, кривые пером, маски, текст по своей линии.`)
 
 /** Список команд в формате инструментов MCP: имя, описание, схема входа */

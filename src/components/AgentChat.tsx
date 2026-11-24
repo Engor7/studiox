@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, Check, Loader2, RotateCcw, Sparkles, Square, X } from 'lucide-react'
-import { resetAgent, sendToAgent, stopAgent, toggleAgent, toolTitle, useAgentChat, type ChatMsg, type ChatPart } from '../lib/agentChat'
+import { pickAgent, resetAgent, sendToAgent, stopAgent, toggleAgent, toolTitle, useAgentChat, type ChatMsg, type ChatPart } from '../lib/agentChat'
 import { playback } from '../lib/playback'
 import { cx } from './ui/controls'
 
@@ -8,6 +8,7 @@ const IDEAS = [
   'Убери паузы и «эээ» в речи',
   'Сделай заголовок в начале ролика',
   'Добавь снизу плашку с именем и должностью',
+  'Поставь звуки на склейки и появления текста',
   'Посмотри ролик и предложи оформление',
 ]
 
@@ -20,6 +21,9 @@ export function AgentChat() {
   const available = useAgentChat((s) => s.available)
   const messages = useAgentChat((s) => s.messages)
   const busy = useAgentChat((s) => s.busy)
+  const agents = useAgentChat((s) => s.agents)
+  const agent = useAgentChat((s) => s.agent)
+  const current = agents.find((a) => a.id === agent)
   const [text, setText] = useState('')
   const list = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -47,7 +51,16 @@ export function AgentChat() {
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line px-3">
         <Sparkles size={14} className="text-accent" />
         <span className="text-[12.5px] font-semibold">Ассистент</span>
-        <span className="text-[11px] text-dim">Claude</span>
+        {agents.length > 1 && (
+          <div data-agent-pick="" className="flex rounded-md bg-bg p-[2px] ring-1 ring-line">
+            {agents.map((a) => (
+              <button key={a.id} type="button" data-agent-id={a.id} onClick={() => pickAgent(a.id)} title={a.installed ? `${a.name}: свой разговор, прежний не пропадёт` : `${a.name} не установлен. ${a.install}`}
+                className={cx('rounded-[4px] px-1.5 text-[11px] leading-[18px] font-medium', a.id === agent ? 'bg-hover text-fg ring-1 ring-line-strong' : a.installed ? 'text-muted hover:text-fg' : 'text-dim/60 line-through decoration-dim/40')}>
+                {a.name}
+              </button>
+            ))}
+          </div>
+        )}
         <button type="button" data-agent-reset="" onClick={resetAgent} disabled={!messages.length} className="ml-auto flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-muted hover:bg-hover hover:text-fg disabled:opacity-0" title="Новый разговор: прежний забудется, правки в проекте останутся">
           <RotateCcw size={12} /> Новый
         </button>
@@ -61,9 +74,10 @@ export function AgentChat() {
         stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
       }} className="scroll-thin min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3">
         {!available && <p className="text-[12px] leading-relaxed text-dim">Ассистент работает, когда редактор запущен через <code className="text-fg/80">pnpm dev</code>: ему нужен Claude Code на этом компьютере.</p>}
-        {available && !messages.length && (
+        {available && current && !current.installed && <p className="rounded-lg bg-raised/60 px-2.5 py-2 text-[12px] leading-relaxed text-warn ring-1 ring-line">{current.name} не установлен на этом компьютере. {current.install} Потом перезапусти pnpm dev.</p>}
+        {available && !messages.length && current?.installed !== false && (
           <div className="space-y-3 pt-2">
-            <p className="text-[12.5px] leading-relaxed text-muted">Напиши, что сделать с роликом. Ассистент видит проект, расшифровку речи и кадры, монтирует сам — всё отменяется ⌘Z.</p>
+            <p className="text-[12.5px] leading-relaxed text-muted">Напиши, что сделать с роликом. {current?.name ?? 'Ассистент'} видит проект, расшифровку речи и кадры, монтирует, ставит звуки и анимацию сам — всё отменяется ⌘Z.</p>
             <div className="flex flex-col items-start gap-1.5">
               {IDEAS.map((t) => (
                 <button key={t} type="button" onClick={() => send(t)} className="rounded-lg bg-raised px-2.5 py-1.5 text-left text-[12px] text-fg/90 ring-1 ring-line hover:bg-hover">{t}</button>

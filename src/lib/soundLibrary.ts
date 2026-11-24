@@ -35,26 +35,32 @@ const loading = new Map<string, Promise<AudioAsset>>()
 export const resetSoundLibrary = () => { loading.clear(); soundDrag.entry = null }
 export const soundPath = (e: SfxEntry) => `sfx/${e.cat}/${e.id}.${e.ext}`
 
+/** Файл звука библиотеки: уже в проекте — тот же, иначе скачивается один раз. null — нет такого звука. */
+export async function loadLibraryAsset(id: string): Promise<{ entry: SfxEntry; asset: AudioAsset } | null> {
+  const entry = (await loadSfx()).find((e) => e.id === id)
+  if (!entry) return null
+  const path = soundPath(entry)
+  const have = Object.values(useEditor.getState().assets).find((a): a is AudioAsset => a.kind === 'audio' && a.lib === path)
+  if (have) return { entry, asset: have }
+  let pending = loading.get(path)
+  if (!pending) {
+    pending = (async () => {
+      const res = await fetch(sfxUrl(entry))
+      if (!res.ok) throw new Error('Не удалось загрузить звук')
+      const blob = await res.blob(), file = new File([blob], `${entry.name}.${entry.ext}`, { type: blob.type })
+      return { ...await probeAudio(file, newId('a')), lib: path }
+    })()
+    loading.set(path, pending)
+  }
+  try { return { entry, asset: await pending } } finally { if (loading.get(path) === pending) loading.delete(path) }
+}
+
 export async function addLibrarySound(id: string, time = useEditor.getState().time, track?: string) {
   const session = useEditor.getState().session
   try {
-    const entry = (await loadSfx()).find((e) => e.id === id)
-    if (!entry || useEditor.getState().session !== session) return
-    const path = soundPath(entry)
-    let asset = Object.values(useEditor.getState().assets).find((a): a is AudioAsset => a.kind === 'audio' && a.lib === path)
-    if (!asset) {
-      let pending = loading.get(path)
-      if (!pending) {
-        pending = (async () => {
-          const res = await fetch(sfxUrl(entry))
-          if (!res.ok) throw new Error('Не удалось загрузить звук')
-          const blob = await res.blob(), file = new File([blob], `${entry.name}.${entry.ext}`, { type: blob.type })
-          return { ...await probeAudio(file, newId('a')), lib: path }
-        })()
-        loading.set(path, pending)
-      }
-      try { asset = await pending } finally { if (loading.get(path) === pending) loading.delete(path) }
-    }
+    const got = await loadLibraryAsset(id)
+    if (!got || useEditor.getState().session !== session) return
+    const { entry, asset } = got
     if (useEditor.getState().session !== session) { URL.revokeObjectURL(asset.url); return }
     const clip = placeSound(asset, time, track, entry.name)
     useEditor.setState((s) => ({ sfxRecent: [id, ...s.sfxRecent.filter((v) => v !== id)].slice(0, 30) }))

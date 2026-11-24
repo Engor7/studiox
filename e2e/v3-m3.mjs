@@ -101,7 +101,7 @@ await smoke(async (h) => {
   const e5 = await run('clip_set', { id: vid.id, path: 'opactiy', value: 0.5 })
   ok(e5.typed && /clip_props/.test(e5.error), `неверное свойство: «${e5.error?.slice(0, 90)}…»`)
   const e6 = await run('effect_add', { clipId: vid.id, type: 'glow' })
-  ok(e6.typed && /Есть: /.test(e6.error), `неверный эффект: «${e6.error?.slice(0, 80)}…»`)
+  ok(e6.typed && /Картинка: .*Звук: /.test(e6.error), `неверный эффект: «${e6.error?.slice(0, 80)}…»`)
   ok((await clipsJson()) === start && (await h.ev(() => [window.__editor.getState().canUndo, window.__editor.getState().canRedo].join())) === hist0, 'проект не изменён, история та же')
 
   // ---------------- моушн-графика с нуля ----------------
@@ -145,6 +145,58 @@ await smoke(async (h) => {
   ok((await h.ev(() => window.__editor.getState().clips.length)) === 0, `history_undo ${edits} раз — пусто: каждая правка — один шаг`)
   void bg
 
+  section('звук')
+  await h.reset([1080, 1920], FPS)
+  await h.media(path.join(FIX, 'speech/long-ru.mp4'))
+  await h.wait(300)
+  const sv = (await run('project_info')).layers[0]
+  const cats = await run('sound_list')
+  ok(cats.categories?.length >= 10 && cats.categories.some((c) => c.id === 'whooshes' && c.name), `sound_list: категорий ${cats.categories?.length}: ${cats.categories?.slice(0, 5).map((c) => `${c.name} ${c.count}`).join(', ')}…`)
+  const hits = await run('sound_list', { category: 'impacts', shape: 'hit', maxDuration: 2, limit: 5 })
+  const shapes = await h.ev(async () => {
+    const out = {}
+    for (const c of ['impacts', 'whooshes', 'music']) {
+      const r = await window.__commands.runCommand('sound_list', { category: c, limit: 200 })
+      out[c] = r.sounds.reduce((m, x) => ({ ...m, [x.shape]: (m[x.shape] ?? 0) + 1 }), {})
+    }
+    return out
+  })
+  ok(hits.sounds?.length > 0 && hits.sounds.every((x) => x.shape === 'hit' && x.duration <= 2), `удары «hit» до 2 с: ${hits.total}; характер по категориям ${JSON.stringify(shapes)}`)
+  const whoosh = (await run('sound_list', { category: 'whooshes', limit: 1 })).sounds[0]
+  const music = (await run('sound_list', { category: 'music', minDuration: 10, limit: 1 })).sounds[0]
+  const s1 = await run('sound_add', { id: whoosh.id, start: 1.5 })
+  const s2 = music ? await run('sound_add', { id: music.id, start: 0, volume: 0.2, duration: 8, fadeOut: 1.5 }) : null
+  ok(s1.kind === 'audio' && Math.abs(s1.start - 1.5) < 1e-6 && Math.abs(s1.duration - whoosh.duration) < 0.05, `sound_add: «${s1.name}» с 1,5 с, ${s1.duration} с`)
+  const mg = s2 && (await run('clip_get', { id: s2.id }))
+  ok(!music || (Math.abs(s2.duration - 8) < 1e-6 && mg.props.volume.value === 0.2 && mg.fields !== undefined), `музыка: обрезана до ${s2?.duration} с, громкость ${mg?.props.volume.value}`)
+  const look = await run('catalog', { what: 'sound_looks' })
+  const lk = await run('sound_look', { clipId: sv.id, look: look[0].id })
+  const rv = await run('effect_add', { clipId: sv.id, type: 'a-reverb', values: { mix: 0.3 } })
+  ok(lk.effects?.length > 0 && rv.effectId && rv.params.some((x) => x.endsWith('.mix')), `sound_look «${look[0].name}» и effect_add a-reverb: эффектов ${(await run('clip_get', { id: sv.id })).effects.length}`)
+  const wrong = await run('effect_add', { clipId: s1.id, type: 'gaussBlur' })
+  ok(/эффект картинки/.test(wrong.error ?? ''), `эффект картинки на звук — отказ: «${wrong.error ?? 'принят'}»`)
+  await run('history_undo', { steps: s2 ? 4 : 3 })
+  ok((await run('project_info')).layers.length === 1 && !(await run('project_info')).layers[0].effects, 'отмены по одной: снова только видео без эффектов')
+
+  section('каталоги = реестры редактора')
+  const reg = await h.ev(async () => {
+    const C = window.__commands
+    const [fx, sfx, looks, anims, bgs, fonts, sl] = await Promise.all(['effects', 'sound_effects', 'sound_looks', 'animations', 'backgrounds', 'fonts'].map((w) => C.runCommand('catalog', { what: w })).concat([C.runCommand('sound_list')]))
+    const lib = await (await fetch('/library/sfx.json')).json()
+    const fxMod = await import('/src/render/effects/index.ts')
+    const au = await import('/src/lib/audioFx/index.ts')
+    const lk = await import('/src/lib/audioFx/looks.ts')
+    const an = await import('/src/lib/animationPresets.ts')
+    const tx = await import('/src/lib/text.ts')
+    return {
+      fx: [fx.length + bgs.length, fxMod.EFFECTS.length], sfx: [sfx.length, au.AUDIO_FX.length], looks: [looks.length, lk.LOOKS.length],
+      anims: [anims.length, an.ANIM_PRESETS.length + an.TEXT_ANIM_PRESETS.length + an.LINE_ANIM_PRESETS.length], fonts: [fonts.length, tx.FONTS.length],
+      sounds: [sl.categories.reduce((s, c) => s + c.count, 0), lib.length],
+    }
+  })
+  const off = Object.entries(reg).filter(([, [a, b]]) => a !== b)
+  ok(!off.length, `каталоги агента совпадают с интерфейсом: ${Object.entries(reg).map(([k, [a]]) => `${k} ${a}`).join(', ')}${off.length ? ` — расходятся ${JSON.stringify(off)}` : ''}`)
+
   section('схемы команд')
   const list = await h.ev(() => window.__commands.describeCommands())
   const bad = list.filter((c) => !/^[a-z_]+$/.test(c.name) || c.description.length < 40 || c.inputSchema.type !== 'object')
@@ -162,5 +214,5 @@ await smoke(async (h) => {
   })
   ok(!typeErrs.length, `неверный тип любого параметра — ошибка с его именем${typeErrs.length ? `: ${typeErrs.slice(0, 4).join('; ')}` : ''}`)
   const guide = await run('editor_guide')
-  ok(typeof guide === 'string' && guide.length > 1500 && list.every((c) => c.name === 'editor_guide' || guide.includes(c.name) || ['clip_get', 'clip_props', 'catalog', 'history_redo', 'effect_remove'].includes(c.name)), `editor_guide: ${guide.length} символов, команды названы`)
+  ok(typeof guide === 'string' && guide.length > 1500 && list.every((c) => c.name === 'editor_guide' || guide.includes(c.name) || ['clip_get', 'clip_props', 'catalog', 'history_redo', 'effect_remove'].includes(c.name)) && /ЗВУК/.test(guide), `editor_guide: ${guide.length} символов, команды названы`)
 })
