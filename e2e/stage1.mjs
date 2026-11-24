@@ -128,6 +128,7 @@ await page.waitForTimeout(100)
 const tlProp = (path) => page.locator(`[data-tl-row="p:${text.track}:${path}"]`).first()
 {
   const num = tlProp('opacity').locator('[data-numfield]').first()
+  await num.scrollIntoViewIfNeeded()
   const b = await num.boundingBox()
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
   await page.mouse.down()
@@ -926,7 +927,7 @@ section('Много ключей и строк: снимки для осмотр
     window.__editor.getState().select(null)
   }, { videoId, textId, imageId })
   await page.waitForTimeout(250)
-  await ev(() => (document.querySelector('.mt-3.shrink-0').style.height = '640px'))
+  await ev(() => (document.querySelector('[data-timeline-panel]').style.height = '640px'))
   await page.waitForTimeout(300)
   await shot('41-many-keys', true)
   await ev(() => {

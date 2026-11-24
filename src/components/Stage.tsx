@@ -1051,8 +1051,8 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         if (p) void addLibraryShape(id, p)
       }}
       // Окно — до краёв основной области сверху и по бокам: увеличенный кадр занимает всё и обрезается здесь,
-      // панели не перекрывает. Снизу — ровный край во всю ширину с зазором до таймлайна: таймлайн не заходит на кадр
-      className="relative isolate -mx-4 -mt-4 -mb-1.5 min-h-0 flex-1 overflow-hidden"
+      // панели не перекрывает. Снизу — ровный стык с таймлайном без зазора и наложения на кадр
+      className="relative isolate -mx-4 -mt-4 min-h-0 flex-1 overflow-hidden"
       // Клик мимо холста — снять выделение
       onPointerDown={(e) => e.target === e.currentTarget && useEditor.getState().select(null)}
       onPointerDownCapture={onNavDown}

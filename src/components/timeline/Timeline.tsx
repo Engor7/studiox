@@ -1382,14 +1382,14 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   const keyWidth = Math.min(contentW - keyLeft, viewW + 240)
 
   return (
-    <div ref={panel.boxRef} className="relative mt-3 shrink-0" style={{ height: panel.height, maxHeight: `calc(100% - ${STAGE_MIN}px)` }}>
+    <div ref={panel.boxRef} data-timeline-panel="" className="relative shrink-0" style={{ height: panel.height, maxHeight: `calc(100% - ${STAGE_MIN}px)` }}>
       <div
         data-timeline-resize=""
-        className="absolute inset-x-0 -top-3 z-30 h-3 cursor-row-resize touch-none"
+        className="absolute inset-x-0 -top-1.5 z-30 h-3 cursor-row-resize touch-none"
         title="Потяни — изменить высоту таймлайна · двойной клик — по умолчанию"
         {...panel.handlers}
       />
-      <div className="flex h-full flex-col overflow-hidden rounded-xl bg-panel ring-1 ring-line">
+      <div className="flex h-full flex-col overflow-hidden rounded-b-xl bg-panel ring-1 ring-line">
         <Toolbar onPickMedia={onPickMedia} duration={duration} zoomed={zoomed} frameW={frameW} pps={pps} fitPps={fitPps} maxPps={maxPps} />
         <RangeBar />
 
