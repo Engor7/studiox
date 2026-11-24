@@ -29,6 +29,7 @@ import type { Asset, Clip, Subject, SubjectRuntime } from '../../lib/types'
 import { cx } from '../ui/controls'
 import { ClipBlock, type ClipViz } from './ClipBlock'
 import { KeyCanvas, KEY_HIT_PX, clipBands, hitMark, rowMarks, type KeyMark, type KeyPart } from './KeyLayer'
+import { PreviewCacheStrip } from './PreviewCacheStrip'
 import { GraphEditor } from './GraphEditor'
 import { KeyPopover } from './KeyPopover'
 import { AppliedLabel, PropLabel, SectionLabel, TrackLabel } from './LabelRow'
@@ -1454,6 +1455,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
               >
                 {/* Линейка — прилипает сверху */}
                 <div
+                  data-timeline-ruler={pps}
                   className="sticky top-0 z-20 cursor-pointer border-b border-line bg-panel"
                   style={{ height: RULER_H, cursor: tool === 'blade' ? BLADE_CURSOR : undefined }}
                   onPointerDown={(e) => {
@@ -1469,6 +1471,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                     </div>
                   ))}
                   <div className="pointer-events-none absolute inset-y-0 bg-black/30" style={{ left: xOf(duration), right: 0 }} />
+                  <PreviewCacheStrip fps={fps} xOf={xOf} />
                   {range && (
                     <>
                       <div className="pointer-events-none absolute inset-y-0 bg-accent/30" style={{ left: xOf(range.a), width: Math.max(2, (range.b - range.a) * pps) }} />

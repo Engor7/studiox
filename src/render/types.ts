@@ -26,6 +26,13 @@ export interface Scene {
   video: (clip: VideoClip, time?: number) => SceneVideo | null
   /** Кадр рисуется только ради памяти прошлых кадров (FrameRenderer.warmUp) */
   warm?: boolean
+  /** Обычный кадр холста, который можно сохранить для повторного показа */
+  cachePreview?: boolean
+  /** Холст редактора использует номера кадров исходников как ключи текстур */
+  preview?: boolean
+  playing?: boolean
+  /** Слои, чьего локального входа достаточно для догона */
+  warmLayers?: ReadonlySet<string>
   /** Экспорт до 2K: собрать вдвое крупнее, усреднить до вывода */
   supersample?: boolean
   /** Вид редактора. Не задан — кадр, как в экспорте */

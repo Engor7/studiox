@@ -12,7 +12,7 @@ const TILE_SIDE = 384
 /** Длинная сторона облака */
 const CLOUD_SIDE = 640
 /** Шагов облака не больше: на 60 fps жизнь облака до 2 с */
-const MAX_STEPS = 120
+export const MAX_AURA_STEPS = 120
 const GROUPS = 16
 /** Период поля вихрей по времени: целые ячейки шума по модулю 256 */
 const FIELD_PERIOD = 256
@@ -426,7 +426,7 @@ export const aura: EffectDef = {
     const seed = Math.floor(v.seed) >>> 0
     const order = { uBox: box, uStep: [box[0] / cols, box[1] / rows], uOrder: Math.round(v.order), uCt: v.ct ?? 0, uWs: ws, uWd: wd, uTake: take ? 1 : 0, uReverse: reverse ? 1 : 0, uSeed: seed }
     // Кадр в кольцо
-    const steps = Math.min(MAX_STEPS, Math.ceil(life * fps))
+    const steps = Math.min(MAX_AURA_STEPS, Math.ceil(life * fps))
     const k = Math.min(1, TILE_SIDE / Math.max(pw, ph)), tw = Math.max(8, Math.round(pw * k)), th = Math.max(8, Math.round(ph * k))
     const ring = ctx.ring(steps + 2, tw, th, `${v.stamp}|${take ? `${Math.round(v.order)}|${ws}|${wd}|${reverse}|${cols}x${rows}|${seed}` : ''}`)
     const tap = Math.hypot(ia[0], ia[1]) > 0 ? 0.25 * pw / tw : 0

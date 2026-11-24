@@ -16,6 +16,7 @@ import { buildPath, nearestPathFrame, type PathGeometry } from '../lib/path'
 import { spatialHit } from '../lib/stageHit'
 import { LineOverlay } from './stage/LineOverlay'
 import { playback } from '../lib/playback'
+import { changedPreviewFrames, previewFrames } from '../lib/previewFrames'
 import { ensureFonts } from '../lib/text'
 import { baseSize, boxQuad, outputSize, type ClipBox } from '../lib/project'
 import { renderTime } from '../lib/timecode'
@@ -205,6 +206,8 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     let pace = 0
     const render = () => {
       raf = 0
+      cancelIdleCallback(warm)
+      warm = 0
       const s = useEditor.getState()
       const { W, H } = sizeRef.current
       const at = performance.now()
@@ -235,15 +238,24 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         grid: s.showGuides,
         peaking: (s.focusUi.peak || s.focusUi.show) && !s.playing,
         blurMax: s.playing ? blurMax : undefined,
+        preview: true,
+        playing: s.playing,
+        cachePreview: s.space.mode === 'frame' && !s.fxPreview && !s.subtitlePreview && !s.animPreview &&
+          !s.carouselPreview && !s.counterPreview && !previewMask && !s.focusUi.peak && !s.focusUi.show &&
+          !(s.playing && s.project.motionBlur && blurMax < MAX_SAMPLES),
       }
-      let b = comp.render(scene)
-      // Эффекту со следом после прыжка или правки не хватает прошлых кадров: догон в этом же кадре экрана, пока хватает времени,
-      // и кадр заново — на экран попадает только готовый. Не успели (большой прыжок) — доделываем в следующих
+      const b = comp.render(scene)
+      previewFrames.publish(comp.cachedFrames)
       if (!s.playing && comp.missing.length) {
-        const until = performance.now() + 40
-        while (comp.missing.length && performance.now() < until) comp.warmUp(scene, 3)
-        b = comp.render(scene)
-        if (comp.missing.length && !warm) warm = requestAnimationFrame(() => { warm = 0; request() })
+        const catchUp = (deadline: IdleDeadline) => {
+          warm = 0
+          if (raf) return
+          comp.warmUp(scene, 1)
+          if (comp.missing.length && deadline.timeRemaining() > 3) comp.warmUp(scene, 1)
+          if (comp.missing.length) warm = requestIdleCallback(catchUp, { timeout: 80 })
+          else request()
+        }
+        warm = requestIdleCallback(catchUp, { timeout: 80 })
       }
       const coverageFrame = previewMask ? layerFrame(previewMask.clip, b, s.project, !!previewMask.effectId) : null
       const coverageStep = previewMask ? maskSteps(previewMask.clip, [{ ...previewMask.mask, enabled: true }], renderTime(s.time, s.project.fps || 30), s.project.fps || 30)[0] : undefined
@@ -259,6 +271,12 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     requestRef.current = request
     const offFrame = playback.onFrame(request)
     const unsub = useEditor.subscribe((s, prev) => {
+      if (s.project !== prev.project || s.assets !== prev.assets || s.subjects !== prev.subjects ||
+          s.space !== prev.space || s.showGuides !== prev.showGuides || s.maskVersion !== prev.maskVersion) {
+        comp.clearPreviewFrames()
+      } else if (s.clips !== prev.clips) {
+        comp.clearPreviewFrames(changedPreviewFrames(prev.clips, s.clips, s.project))
+      }
       if (s.clips !== prev.clips || s.assets !== prev.assets) playback.syncClips()
       if (s.clips !== prev.clips) {
         void ensureFonts(s.clips).then((loaded) => {
@@ -304,7 +322,8 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     })
     return () => {
       cancelAnimationFrame(raf)
-      cancelAnimationFrame(warm)
+      cancelIdleCallback(warm)
+      previewFrames.publish([])
       offFrame()
       unsub()
       canvas.removeEventListener('webglcontextlost', onLost)

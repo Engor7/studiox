@@ -15,6 +15,7 @@ import { jelly, jellyActive, jellyAnimValues } from './effects/jelly'
 import { jellyMotion } from '../lib/jelly'
 import { trailValues } from '../lib/trail'
 import { renderTime } from '../lib/timecode'
+import { frameAt } from '../lib/frames'
 import { hasBehaviors } from '../lib/behaviors'
 import * as THREE from 'three'
 import { Renderer } from '../gl/Renderer'
@@ -29,7 +30,7 @@ import { adjustTrack, canAdjust } from '../lib/adjustScope'
 import { maskSignature, maskSteps, type MaskStep } from '../lib/layerMasks'
 import { stageScale, type LayerFrame } from '../lib/layerOverlay'
 import { masks } from '../lib/masks'
-import { baseSize, canCut, modelSide, type ClipBox } from '../lib/project'
+import { baseSize, canCut, isActive, modelSide, srcTime, type ClipBox } from '../lib/project'
 import { modelAnimations, modelCorners, modelData, modelMatrix } from '../lib/model3d'
 import { modelAnimTime } from '../lib/modelShow'
 import { facingMat4Of } from '../lib/line3d'
@@ -481,7 +482,9 @@ export class FrameRenderer {
   /** Что показывает холст */
   view: ViewInfo | null = null
   /** Для отладки: сколько раз видеослой не удалось показать (нет ни нового, ни прошлого кадра). */
-  readonly stats = { frames: 0, missing: 0, held: 0, uploads: 0, textRasters: 0, shapeRasters: 0, lineRasters: 0, lineShapes: 0, cutoutRasters: 0, fxRuns: 0, brushStrokes: 0, views: [] as string[] }
+  private previewFrames = new Map<number, { target: THREE.WebGLRenderTarget; boxes: ClipBox[]; view: ViewInfo; videos: VideoClip[] }>()
+  private previewVideos: VideoClip[] | null = null
+  readonly stats = { cacheHits: 0, frames: 0, missing: 0, held: 0, uploads: 0, textRasters: 0, shapeRasters: 0, lineRasters: 0, lineShapes: 0, cutoutRasters: 0, fxRuns: 0, brushStrokes: 0, views: [] as string[] }
 
   constructor(
     readonly canvas: HTMLCanvasElement | OffscreenCanvas,
@@ -842,6 +845,11 @@ export class FrameRenderer {
     // Кадра может временно не быть (видео ищет кадр при перемотке или раскачивается при старте).
     // Тогда показываем последний готовый кадр слоя — без этого слой на миг пропадает и мигает.
     const v = sc.video(c)
+    if (this.previewVideos) {
+      const fullSize = v && (typeof v.key === 'number' || (v.key.startsWith('s') && v.width === asset.width && v.height === asset.height))
+      if (fullSize && v.frame === frameAt(asset.frameTimes, srcTime(c, sc.time))) this.previewVideos.push(c)
+      else this.previewVideos = null
+    }
     if (!v) this.stats.held++
     if (c.cutout?.applied) {
       const raw = v ? this.renderCutout(c, v, sc, base.w * this.maxScale(c, sc) * kx) : (this.cutouts.get(c.id)?.raw ?? null)
@@ -857,9 +865,10 @@ export class FrameRenderer {
         vt = { ...this.newRaw(), key: undefined }
         this.videos.set(c.id, vt)
       }
-      if (vt.key !== v.key) {
+      const key = typeof v.key === 'number' && sc.preview ? `${asset.id}:frame:${v.frame}` : v.key
+      if (vt.key !== key) {
         this.upload(vt, v.image, v.width, v.height, false)
-        vt.key = v.key
+        vt.key = key
         this.stats.uploads++
       }
     }
@@ -1430,13 +1439,30 @@ export class FrameRenderer {
   warmUp(sc: Scene, limit = Infinity): number {
     const now = Math.round(sc.time * (sc.project.fps || 30)), fps = sc.project.fps || 30
     const list = this.missing.filter((f) => f < now), todo = list.slice(0, limit)
+    const trails = sc.clips.filter(c => c.fxOn && c.effects.some(e => e.enabled && e.type === 'aura'))
+    // Для ауры задника, папки и модели вход собирается при композиции стопки.
+    const local = trails.length > 0 && trails.every(c => !c.parent && c.kind !== 'group' && c.kind !== 'adjust' && c.kind !== 'model' && c.fxTarget === 'self')
+    const warmLayers = local ? new Set(trails.map(c => c.id)) : undefined
+    let rendered = 0
     for (const f of todo) {
-      // Кадр, который не пишет кольцо (слой пуст), второй раз не пробуем
-      this.warmed.add(f)
       const t = renderTime(f / fps, fps)
-      this.render({ ...sc, time: t, warm: true, video: (c) => sc.video(c, t) })
+      const videoFrames = new Map<string, SceneVideo>()
+      if (warmLayers && sc.preview) {
+        for (const c of trails) {
+          if (c.kind !== 'video' || !isActive(c, t)) continue
+          const asset = sc.assets[c.assetId]
+          if (asset?.kind !== 'video') continue
+          const source = sc.video(c, t)
+          if (source?.frame === frameAt(asset.frameTimes, srcTime(c, t))) videoFrames.set(c.id, source)
+          else return list.length - rendered
+        }
+      }
+      // Кадр, который не пишет кольцо (слой пуст), второй раз не пробуем.
+      this.warmed.add(f)
+      this.render({ ...sc, time: t, warm: true, cachePreview: false, warmLayers, video: (c) => videoFrames.get(c.id) ?? sc.video(c, t) })
+      rendered++
     }
-    return list.length - todo.length
+    return list.length - rendered
   }
 
   /** Координаты масок корректирующего слоя и группы: пиксели проекта от центра кадра. В окне с запасом рамка шире кадра. */
@@ -1693,6 +1719,21 @@ export class FrameRenderer {
 
   // ---------------- кадр ----------------
 
+  get cachedFrames() { return this.previewFrames.keys() }
+
+  clearPreviewFrames(affected: (frame: number) => boolean = () => true) {
+    for (const [frame, entry] of this.previewFrames) {
+      if (!affected(frame)) continue
+      entry.target.dispose()
+      this.previewFrames.delete(frame)
+    }
+  }
+
+  private showFrame(target: THREE.WebGLRenderTarget) {
+    this.outMat.uniforms.uTex.value = target.texture
+    this.pass(this.outMat, null, this.camFull)
+  }
+
   /** Рисует сцену. Возвращает рамки видимых слоёв снизу вверх (для выделения мышью). */
   render(sc: Scene): ClipBox[] {
     const gl = this.gl
@@ -1701,6 +1742,20 @@ export class FrameRenderer {
     if (sc.supersample) sc = { ...sc, W: outputW * 2, H: outputH * 2 }
     const { W, H, project: p } = sc
     if (W !== this.W || H !== this.H || this.canvas.width !== outputW || this.canvas.height !== outputH) this.resize(W, H, outputW, outputH)
+    const frameNumber = Math.round(sc.time * (p.fps || 30))
+    if (sc.cachePreview) {
+      const cached = this.previewFrames.get(frameNumber)
+      if (cached && !gl.isContextLost()) {
+        this.stats.cacheHits++
+        this.fx.wants.clear()
+        // Декодер должен идти за плейхедом и при показе готовых кадров, иначе на выходе из кэша поток отстанет.
+        if (sc.playing) for (const c of cached.videos) sc.video(c)
+        this.view = cached.view
+        this.showFrame(cached.target)
+        return cached.boxes
+      }
+    }
+    this.previewVideos = sc.cachePreview ? [] : null
     this.stats.frames++
     if (!sc.warm) {
       this.fx.wants.clear()
@@ -1719,7 +1774,7 @@ export class FrameRenderer {
     const kx = W / size.width
     const ky = H / size.height
     const ev = evalFrame(sc.clips, p, sc.time)
-    const tree = ev.tree
+    const tree = sc.warmLayers ? ev.tree.filter(n => sc.warmLayers!.has(n.clip.id)) : ev.tree
     const fps = p.fps || 30
     const shot = framePose(p)
     const pose = sc.view ? viewPose(sc.view, shot) : shot
@@ -1774,6 +1829,7 @@ export class FrameRenderer {
     }
     this.depthOf = this.prepareDepth(tree, draws, sc)
     walkFx(tree)
+    if (sc.warmLayers) return []
 
     // Сборка стопки
     let frame = this.acquire()
@@ -2190,18 +2246,28 @@ export class FrameRenderer {
     for (const rt of covers.values()) if (rt) this.freeTargets.push(rt)
 
     // На холст. Кадр догона памяти не показывается: иначе на экране мелькают прошлые кадры видео
-    if (!sc.warm) {
-      this.outMat.uniforms.uTex.value = frame.texture
-      this.pass(this.outMat, null, this.camFull)
+    if (!sc.warm) this.showFrame(frame)
+    const boxes = collectBoxes(tree, draws, pose, size, batches)
+    if (this.previewVideos && !this.fx.wants.size) {
+      this.previewFrames.set(frameNumber, { target: frame, boxes, view: this.view, videos: this.previewVideos })
+      const capacity = Math.max(1, Math.min(360, Math.floor((96 * 1024 ** 2) / (W * H * 8))))
+      if (this.previewFrames.size > capacity) {
+        let farthest = frameNumber
+        for (const f of this.previewFrames.keys()) {
+          if (Math.abs(f - frameNumber) > Math.abs(farthest - frameNumber)) farthest = f
+        }
+        this.clearPreviewFrames(f => f === farthest)
+      }
+    } else {
+      this.freeTargets.push(frame)
     }
-    this.freeTargets.push(frame)
 
     this.cleanup(sc)
     this.trimTargets()
     this.stats.fxRuns = this.fx.runs
     this.stats.brushStrokes = this.fx.brushStrokesRendered
     this.fx.endFrame((id) => sc.clips.some((c) => id === c.id || id === `${c.id}:group`))
-    return collectBoxes(tree, draws, pose, size, batches)
+    return boxes
   }
 
   selectMaskPreview(id: string | null) { this.fx.selectMaskPreview(id) }
@@ -2242,6 +2308,7 @@ export class FrameRenderer {
   }
 
   private resize(W: number, H: number, outputW: number, outputH: number) {
+    this.clearPreviewFrames()
     this.W = W
     this.H = H
     this.three.setSize(outputW, outputH, false)
@@ -2318,6 +2385,7 @@ export class FrameRenderer {
 
   /** Сбросить растры текста (например, догрузился шрифт). */
   invalidate() {
+    this.clearPreviewFrames()
     for (const t of this.texts.values()) {
       t.sig = ''
       if (t.cover) t.cover.sig = ''
@@ -2325,6 +2393,7 @@ export class FrameRenderer {
   }
 
   dispose() {
+    this.clearPreviewFrames()
     const gl = this.gl
     for (const v of this.videos.values()) gl.deleteTexture(v.raw)
     for (const t of this.texts.values()) {
