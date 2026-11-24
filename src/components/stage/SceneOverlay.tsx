@@ -174,14 +174,16 @@ export function SceneOverlay({ view, k, width, height, toProject, pass }: { view
     const items = AXIS.flatMap((a) =>
       [1, -1].map((s) => ({ ...a, s, sx: s * v3.dot(a.dir, pose.right), sy: s * v3.dot(a.dir, pose.down), depth: s * v3.dot(a.dir, pose.forward) })),
     ).sort((p, q) => p.s - q.s || q.depth - p.depth)
-    // Линии под всеми шариками: стык в центре чистый, шарик оси, смотрящей на нас или от нас, ложится поверх стыка.
+    // Линии под всеми шариками и сходятся под нейтральной точкой: срезы трёх цветов в центре дают зубчатый угол.
+    // Шарик оси, смотрящей на нас или от нас, ложится поверх точки.
     // Минусы под плюсами: ось вдоль взгляда показывает свою букву, а не пустой кружок.
     // Приглушение — непрозрачным смешением с фоном, чтобы линии не просвечивали сквозь шарик.
     const fade = (a: (typeof items)[number]) => 0.3 * Math.max(0, a.depth)
     parts.push(
       <g key="axes" data-axes="" pointerEvents="none" style={{ userSelect: 'none' }}>
         <circle cx={cx} cy={cy} r={35} fill="rgba(14,14,19,0.6)" stroke="rgba(255,255,255,0.06)" />
-        {items.map((a) => a.s > 0 && <line key={`l${a.key}`} x1={cx} y1={cy} x2={cx + a.sx * L} y2={cy + a.sy * L} stroke={mixHex(a.color, AXIS_BG, fade(a))} strokeWidth={1.5} />)}
+        {items.map((a) => a.s > 0 && <line key={`l${a.key}`} x1={cx} y1={cy} x2={cx + a.sx * L} y2={cy + a.sy * L} stroke={mixHex(a.color, AXIS_BG, fade(a))} strokeWidth={1.5} strokeLinecap="round" />)}
+        <circle cx={cx} cy={cy} r={2.5} fill="#d4d4d8" />
         {items.map((a) => {
           const x = cx + a.sx * L
           const y = cy + a.sy * L
