@@ -36,7 +36,10 @@ export function AnimationThumb({ clip, edge, preset, active, large, onClick }: {
         })
         return
       }
-      ref.current.style.transform = `translate3d(${v.x * 110}px, ${v.y * 100}px, ${v.z * -70}px) rotateZ(${v.rotate}deg) rotateY(${v.rotateY}deg) rotateX(${v.rotateX}deg) scale(${v.scale * v.scaleX}, ${v.scale * v.scaleY})`
+      // Пластичность на миниатюре — приближение CSS: сжатие с сохранением площади, изгиб скосом, волны скруглением
+      const k = Math.max(0.3, 1 + 0.6 * v.squash), wave = (i: number) => 4 + 46 * Math.min(1, v.liquid) * (0.5 + 0.5 * Math.sin(phase * 9 + i * 1.9))
+      ref.current.style.transform = `translate3d(${v.x * 110}px, ${v.y * 100}px, ${v.z * -70}px) rotateZ(${v.rotate + v.twist * 0.3}deg) rotateY(${v.rotateY}deg) rotateX(${v.rotateX}deg) skewX(${-v.sway * 22}deg) scale(${v.scale * v.scaleX / k}, ${v.scale * v.scaleY * k})`
+      ref.current.style.borderRadius = v.liquid > 0 ? `${wave(0)}% ${wave(1)}% ${wave(2)}% ${wave(3)}% / ${wave(4)}% ${wave(5)}% ${wave(6)}% ${wave(7)}%` : ''
       ref.current.style.opacity = String(v.opacity)
       ref.current.style.filter = `blur(${v.blur / 8}px)`
     }

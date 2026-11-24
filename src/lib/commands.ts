@@ -909,6 +909,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 МОУШН-ГРАФИКА
 - text_add, shape_add (плашки, подложки, круги), background_add (фоны во весь кадр), effect_add (свечение, размытие, стекло, тень, глитч, цвет… список — catalog effects). Списки catalog и sound_list всегда полные и свежие — не угадывай имена, смотри их.
 - clip_animate — готовые появления и исчезновения (fade, rise, slide, spring, blur, zoom-in; у текста — по буквам и словам: text-type, text-rise…), длительность в секундах.
+- Пластичные появления (jelly, drop, zero-g, blob, taffy, wobble…) и 3D (jelly-flip, soft-door, portal…) мнут саму форму, как желе или вода в невесомости; им нужно 0,6–1,2 с. То же вручную — эффект «Желе» (jelly): само тянется и колышется, когда слой движется по ключам (Инерция, Упругость, Вязкость, Опора), плюс Сжатие, Изгиб, Закрутка и Волны с ключами.
 - clip_keys — своя анимация любого свойства по ключам: позиция, масштаб, поворот, непрозрачность, цвет, параметры эффектов (пути «fx:…» из effect_add). Плавности: ease, easeOut, outBack (с перелётом), outElastic, outBounce, linear, hold.
 - clip_set — значение или один ключ; поля текста: text, fontFamily (catalog fonts), fontWeight, uppercase, align, textPath (arc — дуга, circle — по кругу, wave — волна, ring — кольцо в 3D; изгиб, радиус, вращение — свойства tp*).
 - layout_arrange — разложить несколько слоёв рядом, столбцом или сеткой.

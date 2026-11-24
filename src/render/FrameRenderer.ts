@@ -11,6 +11,8 @@ import { textAnimationAt } from '../lib/textAnimation'
 import { wordVisualAt } from '../lib/subtitleHighlight'
 import { rasterAnimatedText } from './textAnimation'
 import { gaussBlur } from './effects/gaussBlur'
+import { jelly, jellyActive, jellyAnimValues } from './effects/jelly'
+import { jellyMotion } from '../lib/jelly'
 import { hasBehaviors } from '../lib/behaviors'
 import * as THREE from 'three'
 import { Renderer } from '../gl/Renderer'
@@ -1356,8 +1358,12 @@ export class FrameRenderer {
 
   /** Значения параметров работающих эффектов слоя в момент кадра. */
   private fxSteps(c: FrameNode['clip'], time: number, fps: number): FxStep[] {
-    const blur = animAt(c, time, fps).blur
-    const first: FxStep[] = blur > 0 ? [{ def: gaussBlur, values: { amount: blur, repeat: 0 } as unknown as FxValues }] : []
+    const a = animAt(c, time, fps)
+    // Пластичность появления — скрытый шаг «Желе» до размытия: размывается уже изогнутая форма
+    const first: FxStep[] = [
+      ...(jellyActive(a) ? [{ def: jelly, values: jellyAnimValues(a, time - c.start) }] : []),
+      ...(a.blur > 0 ? [{ def: gaussBlur, values: { amount: a.blur, repeat: 0 } as unknown as FxValues }] : []),
+    ]
     return [...first, ...activeEffects(c).flatMap((e) => this.fxStep(c, e, time, fps))]
   }
 
@@ -1382,6 +1388,10 @@ export class FrameRenderer {
     })
     if (def.layerTime) values.t = lfAt(c, time, fps) / fps
     if (def.stabilize) Object.assign(values, stabValues(c, values, time))
+    if (def.motion && (values.inertia as number) > 0 && (values.amount as number) > 0) {
+      const m = jellyMotion(c, time, fps, this.projectSize, values.freq as number, values.damp as number)
+      Object.assign(values, { mx: m.x, my: m.y, ms: m.s, mr: m.r })
+    }
     if (def.clipProgress || def.clipTime) {
       const n = Math.floor((time - c.start) * fps + 1e-6), frames = Math.max(1, Math.round(c.duration * fps))
       if (def.clipProgress) values.cp = frames > 1 ? Math.min(1, Math.max(0, n / (frames - 1))) : 1

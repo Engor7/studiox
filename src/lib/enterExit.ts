@@ -5,11 +5,13 @@ import type { Clip, Ease } from './types'
 import type { TextAnimGroup } from './textAnimationPresets'
 export { ANIM_PRESETS, LINE_ANIM_PRESETS, TEXT_ANIM_PRESETS } from './animationPresets'
 
-/** drawStart, drawEnd — видимая часть линии в долях её длины: прорисовка без ключей, у других слоёв не действует */
+/** drawStart, drawEnd — видимая часть линии в долях её длины: прорисовка без ключей, у других слоёв не действует.
+ * squash, sway, twist, liquid — пластичность (эффект «Желе» скрытым шагом): сжатие по высоте и изгиб в долях, закрутка в градусах, волны контура. */
 export interface AnimFrom {
   opacity: number; x: number; y: number; scale: number; rotate: number; blur: number
   z?: number; rotateX?: number; rotateY?: number; scaleX?: number; scaleY?: number
   drawStart?: number; drawEnd?: number
+  squash?: number; sway?: number; twist?: number; liquid?: number
 }
 export interface AnimVia { at: number; pose: Partial<AnimFrom> }
 export interface AnimFinish { kind: 'none' | 'overshoot' | 'spring' | 'bounce'; amount: number; count: number }
@@ -35,14 +37,14 @@ export interface ClipAnim {
   bend?: number
 }
 export interface AnimPreset {
-  id: string; name: string; desc: string; group: 'basic' | 'soft' | 'accent' | '3d' | 'line'
+  id: string; name: string; desc: string; group: 'basic' | 'soft' | 'accent' | 'jelly' | '3d' | 'line'
   from: Partial<AnimFrom>; ease?: Ease; via?: AnimVia[]; finish?: AnimFinish
   text?: TextAnim
   textGroup?: TextAnimGroup
 }
 export type AnimEdge = 'enter' | 'exit'
 export const canAnimate = (c: Pick<Clip, 'kind'>) => ['video', 'image', 'text', 'shape', 'line', 'group'].includes(c.kind)
-export const ANIM_NEUTRAL: Required<AnimFrom> = { opacity: 1, x: 0, y: 0, z: 0, scale: 1, scaleX: 1, scaleY: 1, rotate: 0, rotateX: 0, rotateY: 0, blur: 0, drawStart: 0, drawEnd: 1 }
+export const ANIM_NEUTRAL: Required<AnimFrom> = { opacity: 1, x: 0, y: 0, z: 0, scale: 1, scaleX: 1, scaleY: 1, rotate: 0, rotateX: 0, rotateY: 0, blur: 0, drawStart: 0, drawEnd: 1, squash: 0, sway: 0, twist: 0, liquid: 0 }
 const channels = Object.keys(ANIM_NEUTRAL) as (keyof AnimFrom)[]
 
 export const findAnimPreset = (id: string | undefined) => TEXT_ANIM_PRESETS.find(p => p.id === id) ?? LINE_ANIM_PRESETS.find(p => p.id === id) ?? ANIM_PRESETS.find(p => p.id === id)
@@ -174,8 +176,9 @@ export function animAt(c: Clip, t: number, fps: number, path?: (a: ClipAnim, pro
     out.scale *= Math.max(0.001, v.scale)
     out.scaleX *= Math.max(0.001, v.scaleX)
     out.scaleY *= Math.max(0.001, v.scaleY)
-    for (const k of ['x', 'y', 'z', 'rotate', 'rotateX', 'rotateY'] as const) out[k] += v[k]
+    for (const k of ['x', 'y', 'z', 'rotate', 'rotateX', 'rotateY', 'squash', 'sway', 'twist'] as const) out[k] += v[k]
     out.blur += Math.max(0, v.blur)
+    out.liquid += Math.max(0, v.liquid)
   }
   return out
 }

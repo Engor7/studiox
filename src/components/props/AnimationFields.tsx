@@ -59,6 +59,9 @@ function AnimationCard({ clip, edge }: { clip: Clip; edge: AnimEdge }) {
         {!a.text && <Disclosure title="Объём и форма" defaultOpen={preset?.group==='3d' || !!a.from.z || !!a.from.rotateX || !!a.from.rotateY || (a.from.scaleX??1)!==1 || (a.from.scaleY??1)!==1}>
           {fields([['z','Глубина Z',100,'%',-4,4,0.01],['rotateX','Поворот X',1,'°',-3600,3600,1],['rotateY','Поворот Y',1,'°',-3600,3600,1],['scaleX','Ширина',100,'%',0.001,10,0.01],['scaleY','Высота',100,'%',0.001,10,0.01]])}
         </Disclosure>}
+        {!a.text && <Disclosure title="Пластичность" defaultOpen={preset?.group==='jelly' || !!a.from.squash || !!a.from.sway || !!a.from.twist || !!a.from.liquid}>
+          {fields([['squash','Сжатие',100,'%',-1,1,0.01],['sway','Изгиб',100,'%',-1.5,1.5,0.01],['twist','Закрутка',1,'°',-720,720,1],['liquid','Волны',100,'%',0,1.5,0.01]])}
+        </Disclosure>}
       </Disclosure>
     </div>}
     {library && <AnimationLibrary key={scope} scope={scope} clip={clip} edge={edge} anchor={anchor} onClose={()=>setLibrary(false)} />}

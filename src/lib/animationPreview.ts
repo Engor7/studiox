@@ -42,7 +42,12 @@ export function previewAnimation(clips: Clip[], p: AnimationPreview | null, time
       put('fx:gaussBlur:anim-preview.amount', v.blur)
       put('fx:gaussBlur:anim-preview.repeat', 0)
     }
-    const copy = { ...c, props, followPath: c.followPath ? { ...c.followPath, orient: false } : null, enter: null, exit: null, fxOn: true, effects: v.blur > 0 ? [{ id: 'anim-preview', type: 'gaussBlur', enabled: true, masks: [] }, ...effects] : effects }
+    // Пластичность — тот же «Желе», что скрытым шагом в кадре: опора снизу, без инерции
+    const jelly = !!v.squash || !!v.sway || !!v.twist || v.liquid > 0
+    if (jelly) for (const [k, value] of Object.entries({ squash: v.squash, sway: v.sway, twist: v.twist, liquid: v.liquid, inertia: 0, wobble: 0, anchor: 1, flow: 0.6 })) put(`fx:jelly:anim-preview-jelly.${k}`, value)
+    const copy = { ...c, props, followPath: c.followPath ? { ...c.followPath, orient: false } : null, enter: null, exit: null, fxOn: true, effects: [
+      ...(jelly ? [{ id: 'anim-preview-jelly', type: 'jelly', enabled: true, masks: [] }] : []),
+      ...(v.blur > 0 ? [{ id: 'anim-preview', type: 'gaussBlur', enabled: true, masks: [] }] : []), ...effects] }
     // Наконечники «в конце прорисовки» должны знать, сколько осталось дорисовать: в копии прорисовка уже в «Начале» и «Конце»
     if (c.kind === 'line') {
       headPreview.set(copy, (v.drawStart + 1 - v.drawEnd) * Math.abs(valueAt<number>(c, 'strokeEnd', time, fps, 1) - valueAt<number>(c, 'strokeStart', time, fps, 0)))

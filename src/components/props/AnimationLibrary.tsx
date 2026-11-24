@@ -10,7 +10,7 @@ import type { Clip } from '../../lib/types'
 import { AnimationThumb } from './AnimationThumb'
 import { cx } from '../ui/controls'
 
-const GROUPS = [{ id: 'all', name: 'Все' }, { id: 'basic', name: 'Базовые' }, { id: 'soft', name: 'Мягкие' }, { id: 'accent', name: 'Акцентные' }, { id: '3d', name: '3D' }]
+const GROUPS = [{ id: 'all', name: 'Все' }, { id: 'basic', name: 'Базовые' }, { id: 'soft', name: 'Мягкие' }, { id: 'accent', name: 'Акцентные' }, { id: 'jelly', name: 'Пластичные' }, { id: '3d', name: '3D' }]
 export type AnimationScope = 'text' | 'layer'
 
 export function AnimationLibrary({ clip, edge, anchor, onClose, scope = 'layer' }: { clip: Clip; edge: AnimEdge; anchor: RefObject<HTMLButtonElement | null>; onClose: () => void; scope?: AnimationScope }) {
