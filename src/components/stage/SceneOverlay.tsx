@@ -17,6 +17,14 @@ const AXIS = [
   { key: 'y', dir: [0, 1, 0] as Vec3, color: '#52d66e' },
   { key: 'z', dir: [0, 0, 1] as Vec3, color: '#4f9bff' },
 ] as const
+/** Фон значка осей с сеткой под ним: к нему приглушаются дальние оси. */
+const AXIS_BG = '#141419'
+
+/** Цвет «#rrggbb», сдвинутый к другому на долю k. */
+function mixHex(a: string, b: string, k: number) {
+  const ch = (s: string, i: number) => parseInt(s.slice(1 + i * 2, 3 + i * 2), 16)
+  return `rgb(${[0, 1, 2].map((i) => Math.round(ch(a, i) + (ch(b, i) - ch(a, i)) * k)).join(',')})`
+}
 
 interface Drag {
   id: string
@@ -157,22 +165,31 @@ export function SceneOverlay({ view, k, width, height, toProject, pass }: { view
       </g>,
     )
   }
-  // Значок осей: где что в пространстве
+  // Значок осей: где что в пространстве. Плюс — шарик с буквой на тонкой линии, минус — бледный кружок без линии,
+  // так значок уравновешен в своём круге при любом повороте. Дальнее рисуется раньше и чуть приглушено.
   if (free && guides) {
-    const cx = 40
-    const cy = height - 40
-    const items = AXIS.map((a) => ({ ...a, sx: v3.dot(a.dir, pose.right), sy: v3.dot(a.dir, pose.down), depth: v3.dot(a.dir, pose.forward) })).sort((p, q) => q.depth - p.depth)
+    const cx = 44
+    const cy = height - 48
+    const L = 23
+    const items = AXIS.flatMap((a) =>
+      [1, -1].map((s) => ({ ...a, s, sx: s * v3.dot(a.dir, pose.right), sy: s * v3.dot(a.dir, pose.down), depth: s * v3.dot(a.dir, pose.forward) })),
+    ).sort((p, q) => p.s - q.s || q.depth - p.depth)
+    // Линии под всеми шариками: стык в центре чистый, шарик оси, смотрящей на нас или от нас, ложится поверх стыка.
+    // Минусы под плюсами: ось вдоль взгляда показывает свою букву, а не пустой кружок.
+    // Приглушение — непрозрачным смешением с фоном, чтобы линии не просвечивали сквозь шарик.
+    const fade = (a: (typeof items)[number]) => 0.3 * Math.max(0, a.depth)
     parts.push(
-      <g key="axes" data-axes="" pointerEvents="none">
-        <circle cx={cx} cy={cy} r={32} fill="rgba(10,10,14,0.55)" />
+      <g key="axes" data-axes="" pointerEvents="none" style={{ userSelect: 'none' }}>
+        <circle cx={cx} cy={cy} r={35} fill="rgba(14,14,19,0.6)" stroke="rgba(255,255,255,0.06)" />
+        {items.map((a) => a.s > 0 && <line key={`l${a.key}`} x1={cx} y1={cy} x2={cx + a.sx * L} y2={cy + a.sy * L} stroke={mixHex(a.color, AXIS_BG, fade(a))} strokeWidth={1.5} />)}
         {items.map((a) => {
-          const x = cx + a.sx * 22
-          const y = cy + a.sy * 22
+          const x = cx + a.sx * L
+          const y = cy + a.sy * L
+          if (a.s < 0) return <circle key={`-${a.key}`} cx={x} cy={y} r={5} fill={mixHex(a.color, AXIS_BG, 0.75 + fade(a) / 2)} stroke={mixHex(a.color, AXIS_BG, 0.35 + fade(a))} strokeWidth={1} />
           return (
             <g key={a.key}>
-              <line x1={cx} y1={cy} x2={x} y2={y} stroke={a.color} strokeWidth={2} strokeLinecap="round" />
-              <circle cx={x} cy={y} r={8} fill={a.color} />
-              <text x={x} y={y + 3} textAnchor="middle" fontSize={9} fontWeight={700} fill="#0b0b10" style={{ userSelect: 'none' }}>
+              <circle cx={x} cy={y} r={7.5} fill={mixHex(a.color, AXIS_BG, fade(a))} />
+              <text x={x} y={y} textAnchor="middle" dominantBaseline="central" fontSize={9} fontWeight={600} fill="#101015">
                 {a.key.toUpperCase()}
               </text>
             </g>
