@@ -50,7 +50,7 @@ await smoke(async (h) => {
   await h.wait(300)
   if (!(await page.locator('[data-agent-term]').count())) await page.locator('[data-agent-toggle]').click()
   await page.locator('[data-term-restart]').click()
-  await until(/Терминал StudioX[\s\S]*→/, 'шелл')
+  await until(/→/, 'шелл')
 
   section('Claude в терминале: черновой монтаж')
   await type('claude')

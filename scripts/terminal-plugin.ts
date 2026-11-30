@@ -1,6 +1,6 @@
 /// Терминал в редакторе: настоящий шелл пользователя у dev-сервера (node-pty), вкладка показывает его в xterm.js.
 /// В нём запускают любого агента. Команды редактора — сервер MCP studiox (scripts/studiox-mcp.mjs): у claude и codex
-/// он подключён обёртками шелла, другому агенту — строкой из приветствия. Только dev-сервер: у сборки бэкенда нет.
+/// он подключён обёртками шелла, другому агенту — строкой `node …/scripts/studiox-mcp.mjs`. Только dev-сервер: у сборки бэкенда нет.
 /// Вкладка с открытым терминалом — «хозяйка»: команды агентов выполняются в ней (src/lib/agentTerminal.ts).
 import { accessSync, chmodSync, constants, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -44,14 +44,6 @@ function fixSpawnHelper() {
   }
 }
 
-/** Приветствие нового шелла: как запустить агента и подключить команды редактора */
-const banner = (zsh: boolean, node: string, script: string) => [
-  'Терминал StudioX: агент монтирует открытый проект.',
-  zsh ? 'У claude и codex команды редактора подключены.' : 'Команды редактора — сервер MCP «studiox»:',
-  ...(zsh ? ['Другому агенту — сервер MCP «studiox»:'] : []),
-  `${node} ${script}`,
-]
-
 /** Шелл zsh с обёртками claude и codex: свои .zshenv/.zprofile/.zshrc подключают файлы пользователя и добавляют сервер MCP */
 function writeZsh(dir: string, node: string, script: string) {
   mkdirSync(dir, { recursive: true })
@@ -70,9 +62,6 @@ function writeZsh(dir: string, node: string, script: string) {
     `claude() { command claude --mcp-config ${q(claudeConf)} --allowedTools mcp__studiox "$@" }`,
     // Codex не передаёт серверу MCP окружение шелла: адрес и ключ своего dev-сервера — явно, в момент запуска
     `codex() { command codex -c ${q(`mcp_servers.studiox.command=${JSON.stringify(node)}`)} -c ${q(`mcp_servers.studiox.args=[${JSON.stringify(script)}]`)} -c "mcp_servers.studiox.env={STUDIOX_URL=\\"$STUDIOX_URL\\",STUDIOX_TOKEN=\\"$STUDIOX_TOKEN\\"}" "$@" }`,
-    // Приветствие печатает сам шелл после .zshrc пользователя: тот может начинаться с clear
-    `printf '\\033[2m%s\\033[0m\\n' ${banner(true, node, script).map(q).join(' ')}`,
-    'echo',
     '',
   ].join('\n'))
 }
@@ -133,7 +122,6 @@ export function terminalPlugin(): Plugin {
         // разговоров); NODE_ENV задаёт Vite. Свои CLAUDE_CODE_* пользователь задаст снова в .zshrc
         for (const k of Object.keys(env)) if (k === 'CLAUDECODE' || k === 'NODE_ENV' || k.startsWith('CLAUDE_CODE_')) delete env[k]
         if (zsh) Object.assign(env, { STUDIOX_USER_ZDOTDIR: process.env.ZDOTDIR || homedir(), ZDOTDIR: zdot })
-        if (!zsh) out(banner(false, node, script).map(dim).join('') + '\r\n')
         const p = start(shell, ['-l'], { name: 'xterm-256color', cols: size.cols, rows: size.rows, cwd: WORK, env })
         pty = p
         dead = false
