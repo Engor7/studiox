@@ -26,7 +26,6 @@ export function AgentTerminal() {
   const width = useAgentTerm((s) => s.width)
   const away = useAgentTerm((s) => s.away)
   const box = useRef<HTMLDivElement>(null)
-  const term = useRef<Terminal | null>(null)
   const attach = useRef<() => void>(() => {})
 
   useEffect(() => {
@@ -45,7 +44,6 @@ export function AgentTerminal() {
     t.loadAddon(new WebLinksAddon((_e, url) => window.open(url, '_blank', 'noopener')))
     t.open(el)
     fit.fit()
-    term.current = t
     // Shift+Enter — новая строка в запросе агента (как Option+Enter), а не отправка
     t.attachCustomKeyEventHandler((e) => {
       if (e.type === 'keydown' && e.code === 'Enter' && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -65,7 +63,7 @@ export function AgentTerminal() {
       detach = attachTerm({ sync, out: (d) => t.write(d) }, { cols: t.cols, rows: t.rows })
     }
     attach.current()
-    t.focus()
+    // Фокус сам не берём (просьба 2026-11-30): только клик в терминал, иначе клавиши редактора уходят в шелл
     // Картинка из буфера: агенты (Claude Code, Codex) сами берут её из буфера по Ctrl+V — шелл на этом же компьютере
     const paste = (e: ClipboardEvent) => {
       const d = e.clipboardData
@@ -92,7 +90,6 @@ export function AgentTerminal() {
       input.dispose()
       detach()
       t.dispose()
-      term.current = null
     }
   }, [open, available])
 
@@ -116,10 +113,7 @@ export function AgentTerminal() {
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line px-3">
         <SquareTerminal size={14} className="text-accent" />
         <span className="text-[12.5px] font-semibold">Терминал</span>
-        <button type="button" data-term-restart="" onClick={() => {
-          termRestart()
-          term.current?.focus()
-        }} disabled={!available}
+        <button type="button" data-term-restart="" onClick={termRestart} disabled={!available}
           className="ml-auto flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-muted hover:bg-hover hover:text-fg disabled:opacity-0" title="Закрыть шелл и открыть новый: запущенный в нём агент остановится, правки в проекте останутся">
           <RotateCcw size={12} /> Заново
         </button>
