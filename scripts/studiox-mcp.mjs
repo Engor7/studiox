@@ -1,18 +1,30 @@
 #!/usr/bin/env node
-/// Сервер MCP StudioX (stdio): Claude Code или Codex зовут команды редактора, сервер передаёт их через dev-сервер Vite
-/// в открытую вкладку (src/lib/agentBridge.ts) и возвращает ответ. Кадры (frame_png) — картинками: модель их видит.
-/// Запускает его сам агент: STUDIOX_URL — адрес dev-сервера, STUDIOX_TOKEN — ключ этого запуска dev-сервера.
+/// Сервер MCP StudioX (stdio): агент зовёт команды редактора, сервер передаёт их через dev-сервер Vite
+/// в открытую вкладку (src/lib/agentTerminal.ts) и возвращает ответ. Кадры (frame_png) — картинками: модель их видит.
+/// Адрес и ключ dev-сервера — STUDIOX_URL и STUDIOX_TOKEN, а без них — ~/.studiox/agent/server.json, который пишет
+/// dev-сервер при запуске: так сервер подключается к любому агенту одной строкой «node studiox-mcp.mjs».
+import { readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import readline from 'node:readline'
 
-const URL_ = process.env.STUDIOX_URL || 'http://localhost:5174'
-const TOKEN = process.env.STUDIOX_TOKEN || ''
+/** Читается при каждом вызове: dev-сервер мог перезапуститься с новым ключом */
+function server() {
+  if (process.env.STUDIOX_URL && process.env.STUDIOX_TOKEN) return { url: process.env.STUDIOX_URL, token: process.env.STUDIOX_TOKEN }
+  try {
+    return JSON.parse(readFileSync(join(homedir(), '.studiox', 'agent', 'server.json'), 'utf8'))
+  } catch {
+    return { url: 'http://localhost:5174', token: '' }
+  }
+}
 
 async function call(name, args = {}) {
+  const { url, token } = server()
   let r
   try {
-    r = await fetch(`${URL_}/__studiox/cmd`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-studiox-token': TOKEN }, body: JSON.stringify({ name, args }) })
+    r = await fetch(`${url}/__studiox/cmd`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-studiox-token': token }, body: JSON.stringify({ name, args }) })
   } catch {
-    throw new Error(`Редактор StudioX недоступен: запущен ли pnpm dev (${URL_})?`)
+    throw new Error(`Редактор StudioX недоступен: запущен ли pnpm dev (${url})?`)
   }
   const out = await r.json()
   if (!out.ok) throw new Error(out.error || 'Ошибка редактора')

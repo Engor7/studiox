@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, Sparkles } from 'lucide-react'
+import { Loader2, SquareTerminal } from 'lucide-react'
 import { notify, primaryId, useEditor } from './store/editor'
 import { playback } from './lib/playback'
 import { duplicateClips, importFiles, toggleTool3d } from './lib/edit'
@@ -23,8 +23,8 @@ import { isObject } from './lib/props'
 import { CutModal } from './components/cut/CutModal'
 import { SubtitlesModal } from './components/subs/SubtitlesModal'
 import { PausesPanel } from './components/timeline/PausesPanel'
-import { AgentChat } from './components/AgentChat'
-import { toggleAgent, useAgentChat } from './lib/agentChat'
+import { AgentTerminal } from './components/AgentTerminal'
+import { toggleTerminal, useAgentTerm } from './lib/agentTerminal'
 import { initPauseSync } from './lib/pauseEditor'
 import { initFocusRelease, ownsKey } from './lib/focus'
 import { initSubtitleSync, useSubEditor } from './lib/subtitleEditor'
@@ -318,15 +318,15 @@ const HOTKEYS: [string, string][] = [
   ['⌘] ⌘[', 'слой выше / ниже (Shift — наверх / вниз)'],
 ]
 
-/** Кнопка чата «Ассистент» в шапке */
-function AgentButton() {
-  const open = useAgentChat((s) => s.open)
-  const available = useAgentChat((s) => s.available)
+/** Кнопка «Терминал» в шапке */
+function TerminalButton() {
+  const open = useAgentTerm((s) => s.open)
+  const available = useAgentTerm((s) => s.available)
   if (!available) return null
   return (
-    <button type="button" data-agent-toggle="" onClick={() => toggleAgent()} title="Ассистент: монтаж и оформление по просьбе в чате (Claude)"
+    <button type="button" data-agent-toggle="" onClick={() => toggleTerminal()} title="Терминал: запусти в нём агента (claude, codex…) — он монтирует проект командами редактора"
       className={cx('flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold ring-1 transition-colors', open ? 'bg-accent-soft text-accent ring-accent/40' : 'text-muted ring-line hover:bg-hover hover:text-fg')}>
-      <Sparkles size={13} /> Ассистент
+      <SquareTerminal size={13} /> Терминал
     </button>
   )
 }
@@ -399,7 +399,7 @@ export default function App() {
         )}
         {importError && <span className="truncate text-[12px] text-accent">{importError}</span>}
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          <AgentButton />
+          <TerminalButton />
           <ViewPanel />
         </div>
       </header>
@@ -414,7 +414,7 @@ export default function App() {
         // После выбора возвращаем клавиатуру редактору, чтобы Пробел управлял воспроизведением.
         if (e.target instanceof HTMLSelectElement) e.target.blur()
       }}>
-        <AgentChat />
+        <AgentTerminal />
         <main
           // Рамка большого слоя выходит за холст, но не на соседние панели: иначе перехватывала бы их клики
           className="flex min-w-0 flex-1 flex-col overflow-hidden bg-stage"

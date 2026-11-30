@@ -4,7 +4,7 @@ import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
 import { libraryPlugin } from './scripts/library-plugin'
 import { modelsPlugin } from './scripts/models-plugin'
-import { agentPlugin } from './scripts/agent-plugin'
+import { terminalPlugin } from './scripts/terminal-plugin'
 
 // Cross-origin isolation включает SharedArrayBuffer → многопоточный WASM у onnxruntime.
 const isolationHeaders = {
@@ -13,7 +13,7 @@ const isolationHeaders = {
 }
 
 export default defineConfig({
-  plugins: [libraryPlugin(), modelsPlugin(), agentPlugin(), react(), babel({ presets: [reactCompilerPreset()] }), tailwindcss()],
+  plugins: [libraryPlugin(), modelsPlugin(), terminalPlugin(), react(), babel({ presets: [reactCompilerPreset()] }), tailwindcss()],
   worker: { format: 'es' },
   // Загрузчики FBX/OBJ/STL берутся лениво при первом импорте: без include Vite находит их только тогда и перезагружает страницу посреди импорта
   optimizeDeps: {
