@@ -35,6 +35,11 @@ let slot: DocSlot = 'a'
 /** Все записи на диск идут по очереди */
 let chain: Promise<unknown> = Promise.resolve()
 let failed = false
+/** Чем занят запуск: заставка показывает, если он затянулся */
+let stage = ''
+/** Файлы проекта, что ещё открываются при запуске */
+const opening = new Set<string>()
+export const bootStage = () => (opening.size ? `${stage}: ${[...opening].join(', ')}` : stage)
 
 const enqueue = <T>(task: () => Promise<T>) => {
   const p = chain.then(task)
@@ -282,6 +287,7 @@ const missing = (m: AssetMeta): MissingAsset => ({ kind: 'missing', id: m.id, na
 
 /** Вернуть файл с тем же id: копия браузера, а если её ещё нет — файл из папки проекта. Что не вышло, становится заглушкой: остальной проект работает. */
 async function reviveAsset(m: AssetMeta, folder: FileSystemDirectoryHandle | null, toCopy: Set<string>): Promise<Asset> {
+  opening.add(m.name)
   try {
     let onDisk = await disk.readMedia(m.id)
     // Копия не доехала: страницу закрыли раньше или проект только что открыт из папки
@@ -316,6 +322,8 @@ async function reviveAsset(m: AssetMeta, folder: FileSystemDirectoryHandle | nul
   } catch (err) {
     console.warn(`Файл ${m.name} не открылся`, err)
     return missing(m)
+  } finally {
+    opening.delete(m.name)
   }
 }
 
@@ -355,8 +363,11 @@ async function restore(raw: Record<string, unknown>, folder: FileSystemDirectory
   // Чего в браузере ещё нет: читается из папки, копируется в фоне
   const fromFolder = new Set<string>()
   const assets: Record<string, Asset> = {}
+  stage = 'открываю файлы проекта'
   for (const a of await Promise.all(metas.map((m) => reviveAsset(m, folder, fromFolder)))) assets[a.id] = a
+  stage = 'читаю маски объектов'
   await reviveMasks(doc.subjects, assets)
+  stage = 'восстанавливаю проект'
   const { ui } = doc
   const selection = ui.selection
   // Папку забыли, а проект непустой: кроме браузера, он нигде не лежит
@@ -448,13 +459,16 @@ export async function boot(onWaiting: () => void) {
     console.warn('Автосохранение недоступно: браузер не даёт доступа к диску')
     return
   }
+  stage = 'жду другую вкладку StudioX'
   await takeLock(onWaiting)
   disk.requestPersist()
   enabled = true
   saved = contentRefs()
+  stage = 'ищу папку проекта'
   link.dir = await recallFolder()
   const readable = link.dir ? await hasAccess(link.dir).catch(() => false) : false
   try {
+    stage = 'читаю сохранённый проект'
     const best = await readBest()
     if (best === 'broken') {
       notify('Автосохранение повреждено: начат новый проект')
@@ -469,6 +483,7 @@ export async function boot(onWaiting: () => void) {
     console.error('Автосохранение: проект не восстановился', err)
     notify('Сохранённый проект не открылся: начат новый')
   }
+  stage = 'запускаю редактор'
   watch()
   if (dirty) schedule()
 }

@@ -18,9 +18,23 @@
       </style>
       <div id="boot">
         <div id="boot-mark">X</div>
-        <div id="boot-note"></div>
+        <div id="boot-note" style="max-width: 560px; padding: 0 24px; text-align: center; overflow-wrap: anywhere"></div>
       </div>
     </div>
+    <script>
+      // Ошибка до показа редактора (модуль не загрузился, запуск упал) пишется на заставке, а не висит молча
+      ;(() => {
+        const show = (msg) => {
+          const note = document.getElementById('boot-note')
+          if (note && !note.dataset.error) { note.dataset.error = '1'; note.textContent = 'Ошибка при запуске: ' + msg }
+        }
+        addEventListener('error', (e) => {
+          if (e instanceof ErrorEvent) show(e.message)
+          else if (e.target && e.target.tagName === 'SCRIPT') show('не загрузился ' + e.target.src)
+        }, true)
+        addEventListener('unhandledrejection', (e) => show(e.reason && e.reason.message ? e.reason.message : String(e.reason)))
+      })()
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

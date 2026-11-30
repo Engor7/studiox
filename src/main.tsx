@@ -2,16 +2,31 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App'
-import { boot, persistDebug } from './lib/persist/autosave'
+import { boot, bootStage, persistDebug } from './lib/persist/autosave'
 import { dropOldModelCache } from './lib/modelStore'
+
+/** Через сколько заставка говорит, чем занят запуск */
+const SLOW_BOOT_MS = 4000
+
+const bootNote = (text: string) => {
+  const note = document.getElementById('boot-note')
+  // Ошибку на заставке не затирать: она и есть причина
+  if (note && !note.dataset.error) note.textContent = text
+}
 
 /** Проект восстанавливается до первого показа: пока идёт запуск, на экране заставка из index.html. */
 async function start() {
   dropOldModelCache()
-  await boot(() => {
-    const note = document.getElementById('boot-note')
-    if (note) note.textContent = 'StudioX уже открыт в другой вкладке. Закрой её, и проект откроется здесь.'
-  })
+  let waiting = false
+  const slow = setInterval(() => { if (!waiting) bootNote(`Запуск затянулся — ${bootStage()}…`) }, SLOW_BOOT_MS)
+  try {
+    await boot(() => {
+      waiting = true
+      bootNote('StudioX уже открыт в другой вкладке. Закрой её, и проект откроется здесь.')
+    })
+  } finally {
+    clearInterval(slow)
+  }
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App />
@@ -20,7 +35,12 @@ async function start() {
   if (import.meta.env.DEV) installDebug()
 }
 
-void start()
+start().catch((err) => {
+  console.error('Запуск не удался', err)
+  bootNote(`Ошибка при запуске: ${err instanceof Error ? err.message : String(err)}`)
+  const note = document.getElementById('boot-note')
+  if (note) note.dataset.error = '1'
+})
 
 function installDebug() {
   void Promise.all([import('./lib/layoutActions'), import('./lib/arrange')]).then(([a, b]) => Object.assign(window, { __layout: { ...a, ...b } }))
