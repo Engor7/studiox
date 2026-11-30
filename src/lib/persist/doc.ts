@@ -467,6 +467,9 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   const range = Array.isArray(raw.depthRange) && raw.depthRange.length === 2 && raw.depthRange.every(v => typeof v === 'number' && Number.isFinite(v)) && raw.depthRange[1] > raw.depthRange[0] ? raw.depthRange as [number, number] : null
   clip.depthRange = migrateDof(clip.effects, clip.fxOn !== false, props) ?? range
   clip.effects = clip.effects.filter(e => e.type !== 'dof')
+  // «Аура» удалена по просьбе пользователя (2026-11-30): из старых проектов уходит вместе со своими параметрами
+  for (const e of clip.effects) if (e.type === 'aura') for (const k of Object.keys(props)) if (k.startsWith(`fx:aura:${e.id}.`)) delete props[k]
+  clip.effects = clip.effects.filter(e => e.type !== 'aura')
   clip.depthFocus = raw.depthFocus === 'own' ? 'own' : 'camera'
   // Отделка ASCII отменена пользователем. Её старые ключи не должны возвращаться в график и документ.
   for (const e of clip.effects) if (e.type === 'ascii') for (const key of REMOVED_FINISH) delete props[`fx:ascii:${e.id}.${key}`]

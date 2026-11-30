@@ -1,12 +1,9 @@
 /// R1: кэш кадров холста как зелёная полоса в AE. Зелёным становится просмотренное: проигранный кусок сплошной (пропуски
 /// догоняются после остановки), сама вперёд полоса не считает. Повтор и проигрывание по готовому — без рендера, и со смазом тоже;
-/// кадр из кэша равен рендеру; правка гасит только окно слоя и сама не досчитывается; видео — точными кадрами;
-/// «Пламя» на появлении текста после прыжка равно кадру подряд.
+/// кадр из кэша равен рендеру; правка гасит только окно слоя и сама не досчитывается; видео — точными кадрами.
 import path from 'node:path'
 import { FIX, importFile } from './lib.mjs'
 import { ok, section, smoke } from './smoke.mjs'
-
-const FLAME = { amount: 1, count: 250, shape: 3, size: 2.5, colorMode: 2, color: [1, 0.85, 0.35, 1], color2: [1, 0.15, 0.05, 1], glow: 1, flow: 260, turb: 0.8, swirl: 50, life: 0.8, still: 0.6, source: 1, gain: 1.3 }
 
 await smoke(async h => {
   const { page } = h
@@ -123,21 +120,4 @@ await smoke(async h => {
   const s1 = await h.ev(() => ({ ...window.__comp.stats }))
   ok(s1.cacheHits - s0.cacheHits >= 40 && s1.frames - s0.frames <= 3, `проигрывание по готовому: из кэша ${s1.cacheHits - s0.cacheHits}, рендеров ${s1.frames - s0.frames}`)
 
-  section('«Пламя» на появлении текста: прыжок с догоном равен кадрам подряд')
-  await h.reset([1080, 1350])
-  await h.photo()
-  const flame = await h.text('ПЛАМЯ', { position: [540, 700, 0], fontSize: 220 }, { duration: 3 })
-  await h.ev(id => window.__commands.runCommand('clip_animate', { id, edge: 'enter', preset: 'text-rise', duration: 1 }), flame)
-  await h.fx(flame, 'aura', FLAME)
-  await seek(24)
-  await page.waitForFunction(() => [...window.__comp.cachedFrames].includes(24), null, { timeout: 30000 })
-  const jumped = await screenshot()
-  await h.ev(() => { window.__comp.clearPreviewFrames(); for (const r of window.__comp.fx.rings.values()) r.img.rt.dispose(); window.__comp.fx.rings.clear() })
-  await seek(0)
-  await playUntil(30)
-  await solid(0, 25)
-  await seek(24)
-  ok(jumped.equals(await screenshot()), 'кадр 24 после прыжка и догона равен кадру, посчитанному подряд, до байта')
-  await seek(30)
-  await h.shot('v3-r1-flame')
 })

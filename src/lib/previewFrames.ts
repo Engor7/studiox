@@ -22,9 +22,6 @@ export const previewFrames = {
   },
 }
 
-/** Память ауры дольше слоя не живёт: 120 шагов на 30 fps */
-const AURA_TAIL = 4
-
 const json = new WeakMap<Clip, string>()
 const text = (c: Clip) => {
   let s = json.get(c)
@@ -34,7 +31,7 @@ const text = (c: Clip) => {
 
 /**
  * Какие кадры кэша устарели после правки слоёв: окно каждого изменённого слоя и слоёв, которые на него ссылаются
- * (родитель, привязка, трек, путь). Аура задника и папки помнит прошлые кадры — её окно тянется дальше на хвост памяти.
+ * (родитель, привязка, трек, путь).
  */
 export function changedPreviewFrames(before: Clip[], after: Clip[], project: Project, assetsBefore?: Record<string, Asset>, assetsAfter?: Record<string, Asset>) {
   const old = new Map(before.map((c) => [c.id, c]))
@@ -61,11 +58,9 @@ export function changedPreviewFrames(before: Clip[], after: Clip[], project: Pro
   }
   const fps = project.fps || 30
   const blur = project.motionBlur ? (project.trailFrames + project.shutterAngle / 360) / fps : 0
-  const tail = after.some((c) => c.fxOn && c.effects.some((e) => e.enabled && e.type === 'aura') &&
-    (c.fxTarget === 'back' || c.kind === 'group' || c.kind === 'adjust')) ? AURA_TAIL : 0
   return (frame: number) => {
     const t = frame / fps
-    return ranges.some(([a, b]) => t >= a - blur - 1 / fps && t <= b + blur + tail + 1 / fps)
+    return ranges.some(([a, b]) => t >= a - blur - 1 / fps && t <= b + blur + 1 / fps)
   }
 }
 

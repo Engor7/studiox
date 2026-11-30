@@ -231,11 +231,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         time: renderTime(s.subtitlePreview?.time ?? s.carouselPreview?.time ?? s.time, s.project.fps || 30),
         W,
         H,
-        // Прошлый момент (догон памяти ауры) — точный кадр из своего потока, как у фонового просчёта
-        video: (c, t) => {
-          const a = t === undefined ? undefined : s.assets[c.assetId]
-          return a?.kind === 'video' ? ahead.source(c, a, t!) : playback.source(c, s.subtitlePreview?.time)
-        },
+        video: (c) => playback.source(c, s.subtitlePreview?.time),
         view: s.space,
         viewSize: sizeRef.current.view,
         grid: s.showGuides,
@@ -259,11 +255,9 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         else watched.add(f)
         lastSeen = f
       }
-      // Кадру на экране не хватает памяти ауры — догон сразу; затем пропуски в просмотренном
-      waiting = !s.playing && comp.missing.length > 0
       pending = null
       if (s.playing) ahead.close()
-      else wake(waiting ? 0 : 150)
+      else wake(150)
       const coverageFrame = previewMask ? layerFrame(previewMask.clip, b, s.project, !!previewMask.effectId) : null
       const coverageStep = previewMask ? maskSteps(previewMask.clip, [{ ...previewMask.mask, enabled: true }], renderTime(s.time, s.project.fps || 30), s.project.fps || 30)[0] : undefined
       setMaskCoverageVisible(!!coverageFrame && !!coverageStep && comp.drawMaskPreview(coverageFrame, coverageStep))
@@ -277,21 +271,17 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     }
 
     // Фоновый просчёт, как зелёная полоса в AE: в простое кадры от плейхеда вперёд считаются по порядку в кэш.
-    // По порядку — аура берёт память у предыдущего кадра, догон нужен только первому
     const ahead = new AheadVideo(() => wake(0))
     let shown: Scene | null = null
-    let waiting = false
-    let pending: { frame: number; tries: number; warm: boolean; scene: Scene; since?: number } | null = null
+    let pending: { frame: number; tries: number; scene: Scene; since?: number } | null = null
     const wake = (delay: number) => {
       clearTimeout(later)
       later = window.setTimeout(() => {
         later = 0
-        // Кадру на экране не хватает памяти ауры: догон сразу, кусками по 40 мс, как в кадре экрана. Фон — в простое
-        if (waiting) step({ timeRemaining: () => 40, didTimeout: false })
-        else if (!idle) idle = requestIdleCallback(step, { timeout: 200 })
+        if (!idle) idle = requestIdleCallback(step, { timeout: 200 })
       }, delay)
     }
-    /** Кадры, что не встают в кэш и после догона: просчёт идёт мимо них до следующей правки */
+    /** Кадры, что не встают в кэш и с нескольких попыток: просчёт идёт мимо них до следующей правки */
     const skipped = new Set<number>()
     /** Просмотренные кадры: только их кэш досчитывает сам. Правка слоя их забывает — снова зелёными они станут, когда их посмотрят */
     const watched = new Set<number>()
@@ -312,9 +302,9 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       const fps = sc.project.fps || 30, time = renderTime(n / fps, fps)
       return {
         ...sc, time, background: true, playing: false, peaking: false, blurMax: undefined,
-        video: (c, t) => {
+        video: (c) => {
           const a = sc.assets[c.assetId]
-          return a?.kind === 'video' ? ahead.source(c, a, t ?? time) : null
+          return a?.kind === 'video' ? ahead.source(c, a, time) : null
         },
       }
     }
@@ -323,7 +313,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       const s = useEditor.getState()
       const sc = shown
       if (raf || s.playing || !sc || document.hidden) return
-      const until = performance.now() + Math.max(6, Math.min(waiting ? 40 : 30, deadline.timeRemaining()))
+      const until = performance.now() + Math.max(6, Math.min(30, deadline.timeRemaining()))
       const fps = sc.project.fps || 30, focus = sc.cacheFocus ?? 0
       const total = Math.ceil(projectDuration(sc.clips) * fps - 1e-6)
       const next = () => {
@@ -335,22 +325,9 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       }
       stalled = false
       while (performance.now() < until && !stalled) {
-        if (waiting) {
-          if (!comp.warmUp(sc, 1, (t) => ready(sc, t))) {
-            waiting = false
-            request()
-            return
-          }
-          continue
-        }
         const n = next()
         if (n === null) break
-        if (pending?.frame === n && pending.warm) {
-          // Первому кадру подряд не хватает памяти ауры: догон, потом кадр заново
-          if (!comp.warmUp(pending.scene, 1, (t) => ready(pending!.scene, t))) pending.warm = false
-          continue
-        }
-        if (pending?.frame !== n) pending = { frame: n, tries: 0, warm: false, scene: sceneAt(sc, n) }
+        if (pending?.frame !== n) pending = { frame: n, tries: 0, scene: sceneAt(sc, n) }
         if (!ready(pending.scene, pending.scene.time)) {
           // Кадр файла не декодируется дольше 3 с (битый кусок) — мимо него, полоса не встаёт
           pending.since ??= performance.now()
@@ -359,17 +336,16 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
           stalled = false
           continue
         }
-        // Кадр не встаёт в кэш и после догона (модель грузится, нет кадра файла) — дальше не считаем до правки
+        // Кадр не встаёт в кэш и с нескольких попыток (модель грузится, нет кадра файла) — дальше не считаем до правки
         if (++pending.tries > 3) {
           skipped.add(n)
           continue
         }
         comp.render(pending.scene)
-        pending.warm = comp.missing.length > 0
       }
       previewFrames.publish(comp.cachedFrames)
       if (stalled) wake(ahead.failed ? 2000 : 30)
-      else if (waiting || next() !== null) wake(0)
+      else if (next() !== null) wake(0)
     }
     requestRef.current = request
     const offFrame = playback.onFrame(request)

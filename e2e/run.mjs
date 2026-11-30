@@ -87,7 +87,6 @@ const SUITE = [
   'v2-carousel-main',
   'v2-empty-view',
   'v3-jelly',
-  'v3-aura',
   'v3-agent-terminal',
 ]
 

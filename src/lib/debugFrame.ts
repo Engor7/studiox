@@ -2,7 +2,6 @@
 /// Для проверок: попиксельная сверка до и после монтажа, сверка превью и экспорта.
 import { FrameRenderer } from '../render/FrameRenderer'
 import { useEditor } from '../store/editor'
-import type { VideoClip } from './types'
 import { frameAt } from './frames'
 import { outputSize, srcTime } from './project'
 import { isVisibleAt } from './tree'
@@ -56,13 +55,7 @@ export async function framePixels(n: number) {
   const loaded = await ensureFonts(s.clips)
   const comp = renderer(W, H)
   if (loaded) comp.invalidate()
-  const scene = { project: s.project, clips: s.clips, assets: s.assets, subjects: s.subjects, time: t, W, H, video: (c: VideoClip, at?: number) => playback.source(c, at) }
-  comp.render(scene)
-  // После прыжка эффектам со следом не хватает прошлых кадров: догнать и нарисовать заново, как при проигрывании подряд
-  if (comp.missing.length) {
-    comp.warmUp(scene)
-    comp.render(scene)
-  }
+  comp.render({ project: s.project, clips: s.clips, assets: s.assets, subjects: s.subjects, time: t, W, H, video: (c) => playback.source(c) })
   const gl = comp.gl
   gl.bindFramebuffer(gl.FRAMEBUFFER, null)
   const data = new Uint8Array(W * H * 4)
