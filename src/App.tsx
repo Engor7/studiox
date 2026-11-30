@@ -376,7 +376,7 @@ export default function App() {
       />
 
       <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-panel px-4">
-        <div role="img" aria-label="StudioX" title="StudioX" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent text-[13px] font-black text-white">X</div>
+        <img src="/logo.png" alt="StudioX" title="StudioX" draggable={false} className="h-6 w-6 shrink-0 rounded-md ring-1 ring-white/15" />
         <FileMenu />
         <div className="h-5 w-px shrink-0 bg-line" />
         <ProjectTitle />
