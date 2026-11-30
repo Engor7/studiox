@@ -9,16 +9,25 @@ export const MASKS_DIR = 'masks'
 const DB = 'studiox'
 const STORE = 'handles'
 const KEY = 'folder'
+/** IndexedDB в Chrome бывает зависает намертво: столько ждём, потом работаем без запомненной папки */
+const DB_WAIT_MS = 2500
 
 /** Папка текущего проекта и имена файлов в её media/ по id файла. */
 export const link: { dir: FileSystemDirectoryHandle | null; media: Record<string, string> } = { dir: null, media: {} }
 
 function openDb() {
   return new Promise<IDBDatabase>((resolve, reject) => {
+    let late = false
+    const quiet = setTimeout(() => { late = true; reject(new Error('IndexedDB не ответила')) }, DB_WAIT_MS)
     const req = indexedDB.open(DB, 1)
     req.onupgradeneeded = () => req.result.createObjectStore(STORE)
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error)
+    req.onsuccess = () => {
+      clearTimeout(quiet)
+      // Открылась, когда уже не ждали: соединение не нужно
+      if (late) req.result.close()
+      else resolve(req.result)
+    }
+    req.onerror = () => { clearTimeout(quiet); reject(req.error) }
   })
 }
 
@@ -54,7 +63,8 @@ export async function forgetFolder() {
   await request('readwrite', (s) => s.delete(KEY)).catch((err) => console.warn('Папка проекта не забылась', err))
 }
 
-export const hasAccess = async (dir: FileSystemDirectoryHandle, mode: 'read' | 'readwrite' = 'read') => (await dir.queryPermission({ mode })) === 'granted'
+export const hasAccess = async (dir: FileSystemDirectoryHandle, mode: 'read' | 'readwrite' = 'read') =>
+  (await Promise.race([dir.queryPermission({ mode }), new Promise<'timeout'>((r) => setTimeout(() => r('timeout'), DB_WAIT_MS))])) === 'granted'
 
 /** Запросить доступ. Нужен жест пользователя: клавиша или клик. */
 export async function askAccess(dir: FileSystemDirectoryHandle) {

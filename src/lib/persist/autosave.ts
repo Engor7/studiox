@@ -23,6 +23,10 @@ const WRITE_DELAY = 800
 /** Как часто сбрасывать маски, пока идёт долгий расчёт */
 const MASK_FLUSH_EVERY = 20_000
 const TAIL_KEY = 'studiox-doc-tail'
+/** Заставка просит начать с чистого листа: флаг переживает перезагрузку */
+const FRESH_KEY = 'studiox-fresh-start'
+/** Сколько ждать стирания старого проекта при запуске с чистого листа */
+const WIPE_WAIT_MS = 5000
 /** Сколько ждать другую вкладку молча: при перезагрузке старая страница отпускает замок не сразу */
 const LOCK_QUIET_MS = 1500
 const LAYERS: MaskLayer[] = ['coarse', 'fine']
@@ -40,6 +44,20 @@ let stage = ''
 /** Файлы проекта, что ещё открываются при запуске */
 const opening = new Set<string>()
 export const bootStage = () => (opening.size ? `${stage}: ${[...opening].join(', ')}` : stage)
+
+/** Кнопка заставки: сохранённый проект не открывается — перезапуск без него. Папка проекта на диске не трогается. */
+export function freshStart() {
+  localStorage.setItem(FRESH_KEY, '1')
+  location.reload()
+}
+
+/** Стереть копию проекта в браузере и забыть папку, но не ждать вечно: зависшее хранилище не должно держать запуск. */
+async function dropSaved() {
+  localStorage.removeItem(FRESH_KEY)
+  localStorage.removeItem(TAIL_KEY)
+  const wait = new Promise((r) => setTimeout(r, WIPE_WAIT_MS))
+  await Promise.race([Promise.all([disk.wipe().catch((err) => console.warn('Автосохранение: очистка', err)), forgetFolder()]), wait])
+}
 
 const enqueue = <T>(task: () => Promise<T>) => {
   const p = chain.then(task)
@@ -464,6 +482,17 @@ export async function boot(onWaiting: () => void) {
   disk.requestPersist()
   enabled = true
   saved = contentRefs()
+  if (localStorage.getItem(FRESH_KEY)) {
+    stage = 'убираю старый проект'
+    await dropSaved()
+    link.dir = null
+    dirty = true
+    notify('Начат новый проект. Папка проекта на диске не тронута: её можно открыть через «Файл»')
+    stage = 'запускаю редактор'
+    watch()
+    schedule()
+    return
+  }
   stage = 'ищу папку проекта'
   link.dir = await recallFolder()
   const readable = link.dir ? await hasAccess(link.dir).catch(() => false) : false

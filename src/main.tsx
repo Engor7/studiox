@@ -2,7 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App'
-import { boot, bootStage, persistDebug } from './lib/persist/autosave'
+import { boot, bootStage, freshStart, persistDebug } from './lib/persist/autosave'
 import { dropOldModelCache } from './lib/modelStore'
 
 /** Через сколько заставка говорит, чем занят запуск */
@@ -14,11 +14,28 @@ const bootNote = (text: string) => {
   if (note && !note.dataset.error) note.textContent = text
 }
 
+/** Выход, если сохранённый проект не открывается: программа запускается и без него. */
+function offerFresh() {
+  const box = document.getElementById('boot')
+  if (!box || document.getElementById('boot-fresh')) return
+  const btn = document.createElement('button')
+  btn.id = 'boot-fresh'
+  btn.textContent = 'Начать с чистого листа'
+  btn.title = 'Копия проекта в браузере сотрётся. Папка проекта на диске останется, её можно открыть через «Файл»'
+  btn.style.cssText = 'margin-top:6px;padding:7px 14px;border-radius:8px;border:1px solid #2c2c36;background:#17171d;color:#e6e6ee;font:500 13px Inter,system-ui,sans-serif;cursor:pointer'
+  btn.onclick = () => { btn.disabled = true; freshStart() }
+  box.append(btn)
+}
+
 /** Проект восстанавливается до первого показа: пока идёт запуск, на экране заставка из index.html. */
 async function start() {
   dropOldModelCache()
   let waiting = false
-  const slow = setInterval(() => { if (!waiting) bootNote(`Запуск затянулся — ${bootStage()}…`) }, SLOW_BOOT_MS)
+  const slow = setInterval(() => {
+    if (waiting) return
+    bootNote(`Запуск затянулся — ${bootStage()}…`)
+    offerFresh()
+  }, SLOW_BOOT_MS)
   try {
     await boot(() => {
       waiting = true
@@ -40,6 +57,7 @@ start().catch((err) => {
   bootNote(`Ошибка при запуске: ${err instanceof Error ? err.message : String(err)}`)
   const note = document.getElementById('boot-note')
   if (note) note.dataset.error = '1'
+  offerFresh()
 })
 
 function installDebug() {

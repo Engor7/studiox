@@ -26,7 +26,17 @@
       ;(() => {
         const show = (msg) => {
           const note = document.getElementById('boot-note')
-          if (note && !note.dataset.error) { note.dataset.error = '1'; note.textContent = 'Ошибка при запуске: ' + msg }
+          if (!note || note.dataset.error) return
+          note.dataset.error = '1'
+          note.textContent = 'Ошибка при запуске: ' + msg
+          // Выход без кода программы: флаг читает запуск (autosave.ts, FRESH_KEY) и начинает без сохранённого проекта
+          if (document.getElementById('boot-fresh')) return
+          const btn = document.createElement('button')
+          btn.id = 'boot-fresh'
+          btn.textContent = 'Начать с чистого листа'
+          btn.style.cssText = 'margin-top:6px;padding:7px 14px;border-radius:8px;border:1px solid #2c2c36;background:#17171d;color:#e6e6ee;font:500 13px Inter,system-ui,sans-serif;cursor:pointer'
+          btn.onclick = () => { localStorage.setItem('studiox-fresh-start', '1'); location.reload() }
+          document.getElementById('boot').append(btn)
         }
         addEventListener('error', (e) => {
           if (e instanceof ErrorEvent) show(e.message)
