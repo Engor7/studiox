@@ -111,7 +111,7 @@ export function ProjectTitle() {
   )
 }
 
-/** Панель инструментов шапки (2026-12-05) — слева после названия проекта. «Фигура» и последней — «Вырезать объект»
+/** Панель инструментов шапки (2026-12-05) — слева после названия проекта. «Фигура», «Текст» и последней — «Вырезать объект»
  *  у выделенного видео или фото (ничего не выделено или вырезать не из чего — неактивна, причина в подсказке). */
 export function HeaderTools() {
   const clip = useEditor(selectedClip)
@@ -124,6 +124,16 @@ export function HeaderTools() {
   return (
     <div data-header-tools="" role="toolbar" aria-label="Инструменты" className="flex shrink-0 items-center gap-1">
       <ShapeTool />
+      <button
+        type="button"
+        data-text-tool=""
+        aria-label="Текст"
+        title="Текст — новым слоем над выбранным"
+        onClick={() => useEditor.getState().addText()}
+        className="flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-raised"
+      >
+        <GlassIcon shape={GLASS.text} size={20} tone="amber" />
+      </button>
       <button
         type="button"
         data-cut-tool=""

@@ -1,8 +1,8 @@
 /// Панель инструментов в шапке (просьба 2026-12-05): слева после названия проекта, последняя кнопка — «Вырезать объект»:
 /// активна у выделенного видео или фото, без выделения и у слоя без картинки-исходника — нет. Настройки холста — справа
 /// шапки. Раздела «Вырезать объект» во вкладке «Слой» нет: «Вырезать объект…», «Изменить вырез…», «Вернуть фон» — в меню клипа.
-/// Перед ней «Фигура»: нажатие добавляет прямоугольник, зажатие (и правый клик) открывает окно фигур под кнопкой;
-/// на таймлайне ни кнопки фигуры, ни стрелки нет.
+/// Перед ней «Текст» (нажатие — текстовый слой) и «Фигура»: нажатие добавляет прямоугольник, зажатие (и правый клик) открывает окно фигур под кнопкой;
+/// на таймлайне ни кнопок текста и фигуры, ни стрелки нет.
 import { ok, section, smoke } from './smoke.mjs'
 
 await smoke(async (h) => {
@@ -97,4 +97,19 @@ await smoke(async (h) => {
   await shapeTool.click({ button: 'right' })
   ok((await menu.count()) === 1 && (await shapes()).length === n, 'правый клик тоже открывает окно, без прямоугольника')
   await page.keyboard.press('Escape')
+
+  section('кнопка «Текст»')
+  const textTool = page.locator('[data-header-tools] [data-text-tool]')
+  ok((await textTool.count()) === 1 && (await textTool.locator('[data-glass-icon]').count()) === 1, 'в шапке стеклянная кнопка «Текст»')
+  const textBox = await textTool.boundingBox()
+  ok(textBox.x > shapeBox.x && textBox.x < cutBox.x && Math.abs(textBox.height - cutBox.height) < 1, 'между «Фигурой» и ножницами, той же высоты')
+  ok((await page.locator('[data-timeline-panel]').getByRole('button', { name: 'Текст', exact: true }).count()) === 0 && (await page.getByTitle('Текст — новым слоем над выбранным', { exact: true }).count()) === 1, 'над таймлайном кнопки «Текст» нет, в окне она одна')
+  const texts = () => h.ev(() => window.__editor.getState().clips.filter((c) => c.kind === 'text').map((c) => c.id))
+  const t0 = await texts()
+  await textTool.click()
+  const newText = (await texts()).filter((id) => !t0.includes(id))
+  ok(newText.length === 1 && JSON.stringify(await h.ev(() => window.__editor.getState().selection)) === JSON.stringify(newText), 'нажатие добавляет один текстовый слой, он выделен')
+  await textTool.hover()
+  await page.waitForTimeout(200)
+  await h.shot('v3-header-tools-text')
 }, { viewport: { width: 1512, height: 945 } })

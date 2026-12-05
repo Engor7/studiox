@@ -1,6 +1,6 @@
 /// Панель инструментов таймлайна, полоса отрезка I/O, масштаб, время.
 import { useEffect, useState, type CSSProperties } from 'react'
-import { Brackets, ChartSpline, ChevronsLeftRight, Contrast, Copy, FolderPlus, FoldHorizontal, Grid3x3, Lightbulb, Link2, Magnet, MousePointer2, Pause, Play, Plus, Redo2, Repeat2, Scissors, Spline, SquareSplitHorizontal, StepBack, StepForward, Trash2, Type, Undo2, X, ZoomIn, ZoomOut, Focus } from 'lucide-react'
+import { Brackets, ChartSpline, ChevronsLeftRight, Contrast, Copy, FolderPlus, FoldHorizontal, Grid3x3, Lightbulb, Link2, Magnet, MousePointer2, Pause, Play, Plus, Redo2, Repeat2, Scissors, Spline, SquareSplitHorizontal, StepBack, StepForward, Trash2, Undo2, X, ZoomIn, ZoomOut, Focus } from 'lucide-react'
 import { addBackground, backgroundTypes } from '../../lib/background'
 import { SoundsButton } from '../library/SoundsButton'
 import { LineMenuButton } from './LineMenu'
@@ -136,9 +136,6 @@ export function Toolbar({
           <Plus size={13} /> Медиа
         </AddBtn>
         <SoundsButton />
-        <AddBtn onClick={() => useEditor.getState().addText()} title="Текст — новым слоем над выбранным">
-          <Type size={13} /> Текст
-        </AddBtn>
         <div data-line-tools="" className="flex shrink-0 items-center gap-0.5">
           <AddBtn onClick={() => { const s = useEditor.getState(); s.addClip(newLineClip(s.project, frameStart(s.time, s.project.fps || 30))) }} title="Линия — плавная кривая с прорисовкой: толщина, сужение, волна и градиент вдоль неё. Стрелка рядом — перо, от руки и готовые формы">
             <Spline size={13} /> Линия
