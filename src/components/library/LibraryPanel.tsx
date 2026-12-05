@@ -6,7 +6,7 @@ import { useEditor } from '../../store/editor'
 import { loadShapes, SHAPE_CATEGORIES, shapeSvgUrl, type ShapeEntry } from '../../lib/library'
 import { addLibraryShape, QUICK_NAMES, QUICK_SHAPES, shapeColor, shapeNames, SHAPE_COLORS, SHAPE_DRAG, type QuickShape } from '../../lib/shapeLibrary'
 import { Toggle, cx } from '../ui/controls'
-import { GLASS, GlassIcon } from '../ui/GlassIcon'
+import { ShapesIcon } from '../ui/ToolIcons'
 
 const GLYPHS = { rect: Square, ellipse: Circle, star: Star }
 const PAGE_SIZE = 30
@@ -45,8 +45,8 @@ export function ShapeTool() {
         if (e.code === 'Enter' || e.code === 'Space') e.stopPropagation()
         if (e.code === 'ArrowDown') { e.preventDefault(); show() }
       }}
-      className={cx('flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-raised', open && 'bg-raised')}>
-      <GlassIcon shape={GLASS.shape} size={22} tone="blue" />
+      className={cx('flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}>
+      <ShapesIcon size={19} />
     </button>
     {open && <ShapeMenu anchor={anchor} />}
   </>

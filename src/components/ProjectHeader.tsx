@@ -1,7 +1,7 @@
 /// Шапка: «Меню» (проект, экспорт, место на диске, горячие клавиши), название проекта с точкой несохранённых изменений, напоминание о потерянных файлах.
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Download, FilePlus2, FolderOpen, HardDrive, Keyboard, Save, SaveAll } from 'lucide-react'
-import { GLASS, GlassIcon } from './ui/GlassIcon'
+import { ScissorsIcon, TextIcon } from './ui/ToolIcons'
 import { hasUnsaved, selectedClip, useEditor } from '../store/editor'
 import { openCutout } from '../lib/edit'
 import { openProject, saveProject, saveProjectAs, startNewProject } from '../lib/persist/fileMenu'
@@ -130,9 +130,9 @@ export function HeaderTools() {
         aria-label="Текст"
         title="Текст — новым слоем над выбранным"
         onClick={() => useEditor.getState().addText()}
-        className="flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-raised"
+        className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-raised hover:text-fg"
       >
-        <GlassIcon shape={GLASS.text} size={22} tone="amber" />
+        <TextIcon />
       </button>
       <button
         type="button"
@@ -141,9 +141,9 @@ export function HeaderTools() {
         title={title}
         disabled={!ready}
         onClick={() => clip && openCutout(clip.id)}
-        className="flex h-8 w-8 items-center justify-center rounded-md transition-colors enabled:hover:bg-raised"
+        className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors enabled:hover:bg-raised enabled:hover:text-fg disabled:opacity-40"
       >
-        <GlassIcon shape={GLASS.cutout} size={22} />
+        <ScissorsIcon />
       </button>
     </div>
   )

@@ -186,25 +186,3 @@ input[data-sound-volume]:focus-visible {
 .roughtext .rtake { user-select: none; margin: 0 3px 0 0; padding: 0 5px; border-radius: 4px; font-size: 10px; line-height: 16px; vertical-align: 1px; font-weight: 600; cursor: pointer; letter-spacing: .02em; }
 .roughtext .rtake { background: #ff8a3d2e; color: #ffb37d; }
 .roughtext .rtake[data-on] { background: #ff3b5233; color: #ff8a9a; text-decoration: line-through; }
-
-/* Стеклянные иконки (components/ui/GlassIcon.tsx). Под тёмную тему и размер 20–22 px: задняя деталь почти белая
-   и сплошная, стекло — белое на просвет и плотное: прозрачнее — теряется на тёмном фоне. Наведение на кнопку или нажатая
-   кнопка — цвет иконки. */
-.glass-icon {
-  --gi-b0: #ffffff; --gi-b1: #b4b4c2;
-  --gi-f0: rgb(255 255 255 / .62); --gi-f1: rgb(255 255 255 / .38);
-  --gi-e: rgb(255 255 255 / .95);
-  flex-shrink: 0;
-}
-/* Стекло у тонов такое же плотное, как в покое: прозрачнее — на тёмном фоне оно мутнеет до бурого */
-.glass-rose   { --gc-b0: #ffc2cf; --gc-b1: #e8204a; --gc-f0: rgb(255 232 238 / .62); --gc-f1: rgb(255 185 200 / .38); }
-.glass-violet { --gc-b0: #dccfff; --gc-b1: #6d3df0; --gc-f0: rgb(238 232 255 / .62); --gc-f1: rgb(200 180 255 / .38); }
-.glass-blue   { --gc-b0: #cfe4ff; --gc-b1: #3d7bff; --gc-f0: rgb(230 240 255 / .62); --gc-f1: rgb(175 205 255 / .38); }
-.glass-green  { --gc-b0: #c8f5d6; --gc-b1: #1f9d5a; --gc-f0: rgb(230 250 238 / .62); --gc-f1: rgb(175 238 205 / .38); }
-.glass-amber  { --gc-b0: #ffe7b0; --gc-b1: #f0900f; --gc-f0: rgb(255 246 228 / .62); --gc-f1: rgb(255 220 160 / .38); }
-/* «Волшебный» — для действий нейросетей: лавандовый сверху в фиолетовый снизу, без розового (просьба 2026-12-05) */
-.glass-magic  { --gc-b0: #d6c9ff; --gc-b1: #6a45ff; --gc-f0: rgb(236 230 255 / .62); --gc-f1: rgb(190 170 255 / .38); }
-:is(button:enabled:hover, button[aria-pressed='true'], [data-glass-on]) > .glass-icon {
-  --gi-b0: var(--gc-b0); --gi-b1: var(--gc-b1); --gi-f0: var(--gc-f0); --gi-f1: var(--gc-f1);
-}
-button:disabled > .glass-icon { opacity: .38; }
