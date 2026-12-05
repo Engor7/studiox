@@ -1,6 +1,7 @@
 /// Шапка: «Меню» (проект, экспорт, место на диске, горячие клавиши), название проекта с точкой несохранённых изменений, напоминание о потерянных файлах.
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Download, FilePlus2, FolderOpen, HardDrive, Keyboard, Save, SaveAll, Scissors } from 'lucide-react'
+import { AlertTriangle, Download, FilePlus2, FolderOpen, HardDrive, Keyboard, Save, SaveAll } from 'lucide-react'
+import { GLASS, GlassIcon } from './ui/GlassIcon'
 import { hasUnsaved, selectedClip, useEditor } from '../store/editor'
 import { openCutout } from '../lib/edit'
 import { openProject, saveProject, saveProjectAs, startNewProject } from '../lib/persist/fileMenu'
@@ -128,9 +129,9 @@ export function HeaderTools() {
         title={title}
         disabled={!ready}
         onClick={() => clip && openCutout(clip.id)}
-        className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors enabled:hover:bg-raised enabled:hover:text-fg disabled:opacity-35"
+        className="flex h-8 w-8 items-center justify-center rounded-md transition-colors enabled:hover:bg-raised"
       >
-        <Scissors size={16} />
+        <GlassIcon shape={GLASS.cutout} size={20} />
       </button>
     </div>
   )
