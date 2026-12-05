@@ -29,7 +29,9 @@ const select = async ids => { await ev(ids => window.__editor.setState({ selecti
 const state = () => ev(() => window.__editor.getState().clips)
 const clip = async id => (await state()).find(c => c.id === id)
 const click = async command => { await page.locator(`[data-align="${command}"]`).click(); await settle() }
-const ref = async value => { await page.locator('[data-align-reference]').selectOption(value); await settle() }
+// «Относительно» — вкладки во всю ширину (2026-12-05): выбранная — aria-pressed
+const ref = async value => { await page.locator(`[data-align-reference] [data-value="${value}"]`).click(); await settle() }
+const refValue = () => page.locator('[data-align-reference] [aria-pressed="true"]').getAttribute('data-value')
 const write = async (id, key, value) => { await ev(({ id, key, value }) => window.__keys.writeProp(id, key, value), { id, key, value }); await settle() }
 const boxes = () => ev(() => {
   const s = window.__editor.getState(), c = window.__comp
@@ -60,7 +62,7 @@ await reset()
 await shot('v2-l4-empty')
 await make('Один слой')
 await settle()
-ok(await page.locator('[data-align-reference]').inputValue() === 'frame' && await page.locator('[data-align="distributeX"]').isDisabled(), 'один слой: по кадру, распределение недоступно')
+ok(await refValue() === 'frame' && await page.locator('[data-align="distributeX"]').isDisabled(), 'один слой: по кадру, распределение недоступно')
 await shot('v2-l4-single')
 await page.locator('[data-align-panel]').screenshot({ path: path.join(OUT, 'v2-l4-panel-close.png') })
 const expected = {
@@ -105,7 +107,7 @@ const shapes = async () => {
   await select(['c0', 'c1', 'c2', 'c3'])
 }
 await shapes()
-ok(await page.locator('[data-align-reference]').inputValue() === 'selection', 'несколько слоёв: по умолчанию относительно выделения')
+ok(await refValue() === 'selection', 'несколько слоёв: по умолчанию относительно выделения')
 await shot('v2-l4-multiple')
 await page.locator('[data-align-panel]').screenshot({ path: path.join(OUT, 'v2-l4-multiple-close.png') })
 await select(['c0', 'c1', 'c2'])
@@ -137,9 +139,8 @@ await make('z', { position: [210, 110, 0], size: [310, 130, 0] }, { parent: 'g' 
 await select(['a'])
 await ref('folder')
 let before = await boxes()
-await page.locator('[data-align-reference]').click()
+await page.locator('[data-align-reference] [data-value="folder"]').hover()
 await shot('v2-l4-relative-list')
-await page.keyboard.press('Tab')
 await click('centerX')
 bs = await boxes()
 const folderX = near(center(bs.a, 'x'), center(before.g, 'x'), 0.5)
@@ -202,7 +203,7 @@ await make('g', { position: [500, 330, 0], rotation: [0, 0, 20] }, {}, 'Group')
 await make('a', { position: [-150, 0, 0] }, { parent: 'g' })
 await make('z', { position: [150, 0, 0] }, { parent: 'g' })
 await select(['g', 'a'])
-const parentDefault = await page.locator('[data-align-reference]').inputValue() === 'selection'
+const parentDefault = await refValue() === 'selection'
 await ref('frame')
 const child = await clip('a')
 await click('left')
@@ -255,7 +256,7 @@ for (const kind of ['Null', 'Adjust', 'Light', 'Sound']) {
     })
   } else await make(kind, {}, {}, kind)
   await settle()
-  const disabled = await page.locator('[data-align-panel] button').evaluateAll(bs => bs.every(b => b.disabled))
+  const disabled = await page.locator('[data-align-panel] [data-align]').evaluateAll(bs => bs.every(b => b.disabled))
   noFramesDisabled &&= disabled
 }
 ok(noFramesDisabled, 'Null, корректирующий слой, свет и звук: у слоёв без рамки все кнопки неактивны')
@@ -267,7 +268,7 @@ await click('left')
 ok(same((await state()).filter(c => c.id !== 'a'), withoutFrame) && near((await boxes()).a.x0, 0, 0.5), 'смешанное выделение: слои без рамки пропущены')
 await page.locator('[data-view-btn="free"]').click()
 await settle()
-ok(await page.locator('[data-align-panel] button').evaluateAll(bs => bs.every(b => b.disabled && b.title.includes('В виде «Камера»'))), 'свободный вид: все кнопки неактивны, причина в русской подсказке')
+ok(await page.locator('[data-align-panel] [data-align]').evaluateAll(bs => bs.every(b => b.disabled && b.title.includes('В виде «Камера»'))), 'свободный вид: все кнопки неактивны, причина в русской подсказке')
 await shot('v2-l4-free-disabled')
 await page.locator('[data-view-btn="frame"]').click()
 await shapes()
@@ -277,9 +278,9 @@ await click('top')
 await page.keyboard.press('Meta+KeyZ')
 await select(['c0'])
 await select(['c0', 'c1', 'c2'])
-ok(await page.locator('[data-align-reference]').inputValue() === 'frame' && await page.locator('[data-align-panel] button').evaluateAll(bs => bs.length === 8 && bs.every(b => /[А-Яа-я]/.test(b.title))), 'выбор «Относительно» пережил смену выделения и отмену; восемь русских подсказок')
+ok(await refValue() === 'frame' && await page.locator('[data-align-panel] [data-align]').evaluateAll(bs => bs.length === 8 && bs.every(b => /[А-Яа-я]/.test(b.title))), 'выбор «Относительно» пережил смену выделения и отмену; восемь русских подсказок')
 await select(['c0', 'c1'])
-ok(await page.locator('[data-align="distributeX"]').isDisabled() && await page.locator('[data-align-reference] option[value="folder"]').isDisabled(), 'два слоя: распределение неактивно; без общего родителя «Папка» недоступна')
+ok(await page.locator('[data-align="distributeX"]').isDisabled() && await page.locator('[data-align-reference] [data-value="folder"]').isDisabled(), 'два слоя: распределение неактивно; без общего родителя «Папка» недоступна')
 await page.setViewportSize({ width: 1024, height: 700 })
 await ev(() => window.__editor.setState({ stageView: { scale: 1, ox: 0, oy: 0 } }))
 await settle()

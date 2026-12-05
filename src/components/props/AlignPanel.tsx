@@ -5,7 +5,7 @@ import { alignSelected } from '../../lib/alignActions'
 import { arrangeSelected } from '../../lib/layoutActions'
 import { groupSelection } from '../../lib/groups'
 import { carouselFromSelection, makeCarousel } from '../../lib/carousel/actions'
-import { Select } from '../ui/controls'
+import { Segmented } from '../ui/controls'
 
 const BUTTONS = [
   ['left', 'По левому краю', AlignStartVertical], ['centerX', 'По центру по горизонтали', AlignCenterVertical], ['right', 'По правому краю', AlignEndVertical],
@@ -47,12 +47,14 @@ export function AlignPanel() {
           </span>
         })}
       </div>
-      <Select data-align-reference="" aria-label="Относительно" title="Относительно" className="col-span-2 row-start-2 ml-auto w-[106px]" value={reference}
-        onChange={e => useEditor.setState({ alignReference: e.target.value as AlignReference })}>
-        <option value="frame">Кадр</option>
-        <option value="selection" disabled={selection.length < 2}>Выделение</option>
-        <option value="folder" disabled={!folder}>Папка</option>
-      </Select>
+      {/* Относительно чего выравнивать — вкладки во всю ширину панели (просьба 2026-12-05), а не список */}
+      <div data-align-reference="" role="group" aria-label="Относительно" className="col-span-2 row-start-2 mt-1">
+        <Segmented<AlignReference> size="sm" value={reference} onChange={v => useEditor.setState({ alignReference: v })} options={[
+          { value: 'frame', label: 'Кадр', title: 'Относительно кадра' },
+          { value: 'selection', label: 'Выделение', title: selection.length < 2 ? 'Выдели не менее двух слоёв' : 'Относительно рамки выделения', disabled: selection.length < 2 },
+          { value: 'folder', label: 'Папка', title: folder ? 'Относительно папки' : 'Нет общей папки у выделенных', disabled: !folder },
+        ]} />
+      </div>
     </div>
     <div role="group" aria-label="Раскладка" className="col-start-2 row-start-1 flex items-center self-start border-l border-line pl-1">
       {ARRANGE.map(([kind, label, Icon]) => <button key={kind} type="button" data-arrange={kind} title={label} aria-label={label} disabled={!canArrange || carouselSelected && kind === 'grid'}

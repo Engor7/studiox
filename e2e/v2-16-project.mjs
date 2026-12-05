@@ -193,7 +193,7 @@ try {
   await ev(() => window.__playback.seek(1))
   await page.waitForTimeout(700)
   await ev(ids => window.__editor.getState().setSelection(ids), ids.badges)
-  await page.locator('[data-align-reference]').selectOption('frame')
+  await page.locator('[data-align-reference] [data-value="frame"]').click()
   await page.locator('[data-align="centerY"]').click()
   await page.locator('[data-align="distributeX"]').click()
   await shot('v2-16-align')

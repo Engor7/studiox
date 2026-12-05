@@ -199,7 +199,7 @@ export function Segmented<T extends string>({
   size = 'md',
 }: {
   value: T
-  options: { value: T; label: ReactNode; title?: string }[]
+  options: { value: T; label: ReactNode; title?: string; disabled?: boolean }[]
   onChange: (v: T) => void
   /** xs — внутри строки свойства (28 px): по высоте как список, соседние строки не слипаются */
   size?: 'xs' | 'sm' | 'md'
@@ -211,11 +211,14 @@ export function Segmented<T extends string>({
           key={o.value}
           type="button"
           title={o.title}
+          data-value={o.value}
+          aria-pressed={value === o.value}
+          disabled={o.disabled}
           onClick={() => onChange(o.value)}
           className={cx(
-            'flex flex-1 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors',
+            'flex flex-1 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors disabled:opacity-35',
             size === 'xs' ? 'rounded-[4px] px-1.5 py-[1px] text-[11px] leading-[18px]' : size === 'sm' ? 'px-2 py-1 text-[11.5px]' : 'px-2.5 py-1.5 text-[12px]',
-            value === o.value ? 'bg-hover text-fg shadow-sm ring-1 ring-line-strong' : 'text-muted hover:text-fg',
+            value === o.value ? 'bg-hover text-fg shadow-sm ring-1 ring-line-strong' : 'text-muted enabled:hover:text-fg',
           )}
         >
           {o.label}
