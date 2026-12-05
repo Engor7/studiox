@@ -250,10 +250,12 @@ export function duplicateClip(id: string, say = true, copies?: Map<string, strin
   if (!src) return null
   const name = src.name.endsWith(' копия') ? src.name : `${src.name} копия`
   if (src.kind !== 'group') {
-    const copy = cloneClip<Clip>(src, { name })
+    // Копия фокуса поверх оригинала ничего бы не дала: она встаёт на ту же строку, в первое свободное место после него
+    const start = src.kind === 'focus' ? st().clips.filter((c) => c.track === src.track).sort((a, b) => a.start - b.start).reduce((t, c) => (c.start < t + src.duration - 1e-4 && clipEnd(c) > t + 1e-4 ? clipEnd(c) : t), clipEnd(src)) : src.start
+    const copy = cloneClip<Clip>(src, { name, start })
     copies?.set(id, copy.id)
     st().select(id)
-    st().addClip(copy)
+    st().addClip(copy, src.kind === 'focus' ? { track: src.track } : undefined)
     if (canCut(src) && src.cutout) copySubjects(id, copy.id)
     muteIfOverlaps(copy.id, say)
     playback.syncClips()

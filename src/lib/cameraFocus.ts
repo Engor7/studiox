@@ -13,9 +13,10 @@ import { cameraZoom } from './props'
 import { framePose, rayAt, rayPlane, toScreen, type CamPose } from './space'
 import { applyMat4, worldMat4, type Mat4 } from './transform'
 import { carouselPlaces } from './carousel/place'
-import { newFocusClip, projectDuration, type ClipBox } from './project'
+import { clipEnd, newFocusClip, projectDuration, type ClipBox } from './project'
 import { spatialHit } from './stageHit'
 import { frameStart } from './timecode'
+import { EPS, focusRows } from './tracks'
 import { isVisibleAt } from './tree'
 import type { DepthField } from './depth'
 import type { BokehShape, Clip, Ease, FocusClip, Project, Prop, Vec3 } from './types'
@@ -228,20 +229,23 @@ const st = () => useEditor.getState()
 const focusClip = (id: string) => st().clips.find((c): c is FocusClip => c.id === id && c.kind === 'focus')
 
 /**
- * «Фокус камеры» на панели: слой поверх всего на весь ролик, фокус — на выделенном или самом крупном 3D.
- * Слой уже есть — он выделяется.
+ * «Фокус камеры» на панели: новый слой на строке фокуса верхнего уровня — с плейхеда до следующего фокуса строки
+ * (первый — на весь ролик), фокус на выделенном или самом крупном 3D. Под плейхедом фокус уже есть — он выделяется.
  */
 export function addFocusLayer(boxes: ClipBox[]): string {
-  const s = st(), have = s.clips.find(c => c.kind === 'focus')
-  if (have) { s.select(have.id); return have.id }
+  const s = st(), fps = s.project.fps || 30
+  const row = focusRows(s.clips, null).at(-1)
+  const t = row ? frameStart(s.time, fps) : 0
+  const here = row?.clips.find(c => c.start <= t + EPS && clipEnd(c) > t + EPS)
+  if (here) { s.select(here.id); return here.id }
+  const next = row?.clips.find(c => c.start > t + EPS)
+  const end = next?.start ?? Math.max(frameStart(projectDuration(s.clips), fps), t + 1)
   const target = mainObject(s.clips, s.selection, boxes)
-  const fps = s.project.fps || 30, dur = Math.max(frameStart(projectDuration(s.clips), fps), 1)
-  const c = newFocusClip(s.project, 0, { duration: dur, aims: target ? [target] : [] }, { [TARGET]: target ? 1 : 0 })
+  const c = newFocusClip(s.project, t, { duration: end - t, aims: target ? [target] : [] }, { [TARGET]: target ? 1 : 0 })
   batchHistory(() => {
-    // Без выделения новый слой ложится на свою дорожку поверх всех, а не внутрь папки выделенного
+    // Без выделения новый слой ложится на верхний уровень, а не внутрь папки выделенного
     s.select(null)
-    st().addClip(c)
-    st().moveClipTo(c.id, Infinity)
+    st().addClip(c, row ? { track: row.id } : undefined)
   })
   return c.id
 }

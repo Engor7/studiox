@@ -776,8 +776,17 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     return list.find((g) => g.kind === 'group' && t >= g.start - EPS && t < clipEnd(g) - EPS && !effectiveLocked(all, g) && !ids.includes(g.id) && !ancestors(all, g).some((x) => ids.includes(x.id)))
   }
 
-  /** Куда ляжет клип по вертикали (null — остаётся на своей дорожке). */
+  /** Куда ляжет клип по вертикали (null — остаётся на своей дорожке). Фокусы камеры на своём уровне двигаются только по времени: их строка всегда сверху. */
   const dropTarget = (clientX: number, clientY: number, c: Clip, ids: string[]): DropTarget | null => {
+    const t = anyDropTarget(clientX, clientY, c, ids)
+    if (!t || t.kind === 'into') return t
+    const all = useEditor.getState().clips, idx = trackIndex(all)
+    if (!ids.every((id) => idx.byId.get(id)?.kind === 'focus')) return t
+    const level = t.kind === 'row' ? t.track : t.level
+    return (level ? idx.rows.get(level)?.parent ?? null : null) === (idx.rows.get(c.track)?.parent ?? null) ? null : t
+  }
+
+  const anyDropTarget = (clientX: number, clientY: number, c: Clip, ids: string[]): DropTarget | null => {
     const r = tracksRef.current!.getBoundingClientRect()
     const s = useEditor.getState()
     const { L: lay } = layoutOf(s)
@@ -858,7 +867,10 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
       return { ...none, apply: () => void moveIntoGroup(ids, target.group), into: target.group, overlap }
     }
     if (target.kind === 'row') {
-      const free = moving.every((c, i) => fits(all, target.track, c.start, clipEnd(c), set) && moving.slice(0, i).every((x) => x.start >= clipEnd(c) - EPS || clipEnd(x) <= c.start + EPS))
+      // Фокус камеры и другие слои строку не делят: такой перенос — на новую строку над целью
+      const others = trackIndex(all).rows.get(target.track)?.clips.filter((c) => !set.has(c.id)) ?? []
+      const sameKind = (c: Clip) => !others.length || others.every((x) => x.kind === 'focus') === (c.kind === 'focus')
+      const free = moving.every((c, i) => sameKind(c) && fits(all, target.track, c.start, clipEnd(c), set) && moving.slice(0, i).every((x) => x.start >= clipEnd(c) - EPS || clipEnd(x) <= c.start + EPS))
       if (free) {
         if (moving.some((c) => invalid(parentOfLevel(target.track, c)))) return none
         return { ...none, apply: () => void reparentClips(ids, (c) => parentOfLevel(target.track, c), { track: target.track }), row: target.track, overlap }

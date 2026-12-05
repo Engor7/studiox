@@ -87,11 +87,69 @@ export function trackIndexOf(clips: Clip[], clipId: string) {
   return c ? siblingRows(clips, c.track).findIndex((r) => r.id === c.track) : -1
 }
 
-/** Собрать массив из дерева. rank задаёт порядок соседних строк; строки без ранга идут как встречаются. */
-function flatten(clips: Clip[], rank?: Map<string, number>): Clip[] {
+/** Строка фокуса камеры: на ней только слои фокуса. */
+export const isFocusRow = (r: TrackRow) => r.clips.length > 0 && r.clips.every((c) => c.kind === 'focus')
+
+/** Строки фокуса среди соседей уровня строки level (null — верхний уровень), снизу вверх. */
+export function focusRows(clips: Clip[], level: string | null): TrackRow[] {
+  return (level ? siblingRows(clips, level) : trackIndex(clips).roots).filter(isFocusRow)
+}
+
+/**
+ * Фокус камеры не делит строку с другими слоями и держится одной строкой на уровне: фокус с чужой строки (вставка,
+ * перенос) и с лишней строки фокуса уходит на верхнюю строку фокуса, где свободно. Вторая строка остаётся, только
+ * пока фокусы на ней наезжают по времени на верхние. Id новой строки выводится из старой: во время жеста он тот же.
+ */
+function separateFocus(clips: Clip[]): Clip[] {
+  if (!clips.some((c) => c.kind === 'focus')) return clips
+  const idx = trackIndex(clips)
+  const rowClips = new Map<string, Clip[]>()
+  const onRow = (id: string) => rowClips.get(id) ?? idx.rows.get(id)?.clips ?? []
+  const free = (id: string, c: Clip) => !onRow(id).some((x) => x.id !== c.id && x.start < clipEnd(c) - EPS && clipEnd(x) > c.start + EPS)
+  const moves = new Map<string, string>()
+  const move = (c: Clip, from: string, to: string) => {
+    rowClips.set(from, onRow(from).filter((x) => x.id !== c.id))
+    rowClips.set(to, [...onRow(to), c])
+    moves.set(c.id, to)
+  }
+  for (const sibs of [idx.roots, ...[...idx.rows.values()].map((r) => r.children)]) {
+    if (!sibs.some((r) => r.clips.some((c) => c.kind === 'focus'))) continue
+    const own = new Set(sibs.map((s) => s.id))
+    // Сверху вниз: верхняя строка фокуса собирает всё, что на неё помещается
+    const focus = [...sibs].reverse().filter(isFocusRow).map((s) => s.id)
+    for (const [i, id] of focus.entries()) {
+      const rest = onRow(id)
+      if (rest.every((c) => focus.slice(0, i).some((to) => free(to, c)))) for (const c of rest) move(c, id, focus.slice(0, i).find((to) => free(to, c))!)
+    }
+    for (const r of sibs) {
+      if (isFocusRow(r)) continue
+      for (const c of r.clips) {
+        if (c.kind !== 'focus') continue
+        let to = focus.find((id) => free(id, c))
+        if (!to) {
+          to = `${r.id}f`
+          while ((idx.rows.has(to) && !own.has(to)) || !free(to, c)) to += 'f'
+          focus.push(to)
+        }
+        move(c, r.id, to)
+      }
+    }
+  }
+  return moves.size ? clips.map((c) => (moves.has(c.id) ? { ...c, track: moves.get(c.id)! } : c)) : clips
+}
+
+/**
+ * Собрать массив из дерева. rank задаёт порядок соседних строк; строки без ранга идут как встречаются.
+ * Строки фокуса камеры всегда сверху своего уровня: в корне — над всеми, в папке — над её содержимым.
+ */
+function flatten(input: Clip[], rank?: Map<string, number>): Clip[] {
+  const clips = separateFocus(input)
   const idx = trackIndex(clips)
   const out: Clip[] = []
-  const ranked = (rows: TrackRow[]) => (rank ? rows.map((r, i) => ({ r, k: rank.get(r.id) ?? 1e9 + i })).sort((a, b) => a.k - b.k).map((x) => x.r) : rows)
+  const ranked = (rows: TrackRow[]) => {
+    const list = rank ? rows.map((r, i) => ({ r, k: rank.get(r.id) ?? 1e9 + i })).sort((a, b) => a.k - b.k).map((x) => x.r) : rows
+    return list.some(isFocusRow) ? [...list.filter((r) => !isFocusRow(r)), ...list.filter(isFocusRow)] : list
+  }
   const walk = (rows: TrackRow[]) => {
     for (const r of rows) {
       walk(ranked(r.children))
@@ -99,7 +157,7 @@ function flatten(clips: Clip[], rank?: Map<string, number>): Clip[] {
     }
   }
   walk(ranked(idx.roots))
-  return out.length === clips.length && out.every((c, i) => c === clips[i]) ? clips : out
+  return out.length === input.length && out.every((c, i) => c === input[i]) ? input : out
 }
 
 /**
