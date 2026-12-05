@@ -89,6 +89,7 @@ const SUITE = [
   'v3-jelly',
   'v3-agent-terminal',
   'v3-layout',
+  'v3-hotkeys-dialog',
 ]
 
 const args = process.argv.slice(2)
