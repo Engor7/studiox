@@ -34,7 +34,7 @@ await smoke(async (h) => {
   const photo = await h.photo()
   await h.select(photo)
   ok(await tool.isEnabled(), 'у фото — активна')
-  ok((await tool.locator('[data-glass-icon]').count()) === 1, 'на кнопке стеклянная иконка «человек и объект»')
+  ok((await tool.locator('[data-glass-icon]').count()) === 1, 'на кнопке стеклянная иконка «ножницы»')
   await h.shot('v3-header-tools')
   await tool.click()
   await page.waitForFunction(() => !!window.__editor.getState().cut.clipId)
