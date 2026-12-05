@@ -7,10 +7,12 @@
 import { useId } from 'react'
 import { cx } from './controls'
 
-/** Рисунок в сетке 24×24: задние детали и передние стёкла — пути SVG; дырки (кольца) — правилом evenodd. */
+/** Рисунок в сетке 24×24: задние детали и передние стёкла — пути SVG; дырки (кольца) — правилом evenodd.
+ *  top — чёткие детали поверх стекла (обойма карандаша), окрашены как задняя деталь. */
 export interface GlassShape {
   back: string[]
   front: string[]
+  top?: string[]
 }
 
 export const GLASS: Record<string, GlassShape> = {
@@ -33,23 +35,26 @@ export const GLASS: Record<string, GlassShape> = {
       'M6.1 7.8H12.9A3.3 3.3 0 0 1 16.2 11.1V17.9A3.3 3.3 0 0 1 12.9 21.2H6.1A3.3 3.3 0 0 1 2.8 17.9V11.1A3.3 3.3 0 0 1 6.1 7.8Z',
     ],
   },
-  /** Текст — сзади сплошная буква «А» (ножки и перекладина — толстые линии со скруглёнными концами), спереди
-   *  стеклянный карандаш под 45°, остриём к низу правой ножки */
+  /** Текст — по образцу draw-text: сзади тонкая буква «А», спереди толстый короткий стеклянный карандаш под 45°,
+   *  остриём вниз влево, правая ножка буквы уходит под него; поверх стекла — обойма у острия */
   text: {
     back: [
-      'M4.55 20.16L10.25 4.26A1.65 1.65 0 0 0 7.15 3.14L1.45 19.04A1.65 1.65 0 0 0 4.55 20.16Z',
-      'M7.15 4.26L12.85 20.16A1.65 1.65 0 0 0 15.95 19.04L10.25 3.14A1.65 1.65 0 0 0 7.15 4.26Z',
-      'M4.94 15.6L12.46 15.6A1.4024999999999999 1.4024999999999999 0 0 0 12.46 12.8L4.94 12.8A1.4024999999999999 1.4024999999999999 0 0 0 4.94 15.6Z',
+      'M3.43 16.8L8.63 3.4A1.1 1.1 0 0 0 6.57 2.6L1.37 16A1.1 1.1 0 0 0 3.43 16.8Z',
+      'M6.57 3.4L11.77 16.8A1.1 1.1 0 0 0 13.83 16L8.63 2.6A1.1 1.1 0 0 0 6.57 3.4Z',
+      'M4.11 13.1L11.09 13.1A1.1 1.1 0 0 0 11.09 10.9L4.11 10.9A1.1 1.1 0 0 0 4.11 13.1Z',
     ],
     front: [
-      'M19.11 7.99L12.91 14.52Q12.67 14.77 12.56 15.1L10.83 20.14Q10.6 20.8 11.25 20.54L16.19 18.55Q16.52 18.42 16.76 18.17L22.96 11.64Q23.92 10.63 22.91 9.66L21.09 7.94Q20.08 6.97 19.11 7.99Z',
+      'M17.71 8.11L10.12 15.7Q9.84 15.98 9.79 16.38L9.34 19.91Q9.2 21 10.29 20.86L13.82 20.41Q14.22 20.36 14.5 20.08L22.09 12.49Q23.79 10.79 22.09 9.09L21.11 8.11Q19.41 6.41 17.71 8.11Z',
+    ],
+    top: [
+      'M10.72 15.17L11.14 14.74Q11.36 14.53 11.57 14.74L15.46 18.63Q15.67 18.84 15.46 19.06L15.03 19.48Q14.82 19.69 14.61 19.48L10.72 15.59Q10.51 15.38 10.72 15.17Z',
     ],
   },
 }
 
 export type GlassTone = 'rose' | 'violet' | 'blue' | 'green' | 'amber' | 'magic'
 
-export function GlassIcon({ shape, size = 20, tone = 'magic', className }: { shape: GlassShape; size?: number; tone?: GlassTone; className?: string }) {
+export function GlassIcon({ shape, size = 22, tone = 'magic', className }: { shape: GlassShape; size?: number; tone?: GlassTone; className?: string }) {
   // Свои id у каждой копии: на странице может быть несколько одинаковых иконок
   const id = useId().replace(/:/g, '')
   const backFill = `url(#${id}b)`
@@ -65,10 +70,11 @@ export function GlassIcon({ shape, size = 20, tone = 'magic', className }: { sha
           <stop offset="0" style={stop('--gi-f0')} />
           <stop offset="1" style={stop('--gi-f1')} />
         </linearGradient>
-        {/* Свет на краю стекла: сверху, к середине гаснет */}
-        <linearGradient id={`${id}e`} x1="0" y1="0" x2="0" y2="0.75">
+        {/* Свет на краю стекла: ярко сверху, ниже — слабый, но не гаснет: на 20 px по нему читается контур стекла */}
+        <linearGradient id={`${id}e`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" style={stop('--gi-e')} />
-          <stop offset="1" style={{ ...stop('--gi-e'), stopOpacity: 0 }} />
+          <stop offset="0.7" style={{ ...stop('--gi-e'), stopOpacity: 0.3 }} />
+          <stop offset="1" style={{ ...stop('--gi-e'), stopOpacity: 0.3 }} />
         </linearGradient>
         {/* Задняя деталь видна вокруг стекла — под стеклом её место занимает размытая копия */}
         <mask id={`${id}o`} maskUnits="userSpaceOnUse" x="-12" y="-12" width="48" height="48">
@@ -91,9 +97,10 @@ export function GlassIcon({ shape, size = 20, tone = 'magic', className }: { sha
         </g>
         {shape.front.map((d, i) => (
           // Обводка по контуру, обрезанная стеклом: внутренний край толщиной в половину обводки
-          <path key={i} d={d} fillRule="evenodd" fill={`url(#${id}f)`} stroke={`url(#${id}e)`} strokeWidth="1" />
+          <path key={i} d={d} fillRule="evenodd" fill={`url(#${id}f)`} stroke={`url(#${id}e)`} strokeWidth="1.1" />
         ))}
       </g>
+      {shape.top?.map((d, i) => <path key={i} d={d} fill={backFill} fillRule="evenodd" />)}
     </svg>
   )
 }

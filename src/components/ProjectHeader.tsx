@@ -132,7 +132,7 @@ export function HeaderTools() {
         onClick={() => useEditor.getState().addText()}
         className="flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-raised"
       >
-        <GlassIcon shape={GLASS.text} size={20} tone="amber" />
+        <GlassIcon shape={GLASS.text} size={22} tone="amber" />
       </button>
       <button
         type="button"
@@ -143,7 +143,7 @@ export function HeaderTools() {
         onClick={() => clip && openCutout(clip.id)}
         className="flex h-8 w-8 items-center justify-center rounded-md transition-colors enabled:hover:bg-raised"
       >
-        <GlassIcon shape={GLASS.cutout} size={20} />
+        <GlassIcon shape={GLASS.cutout} size={22} />
       </button>
     </div>
   )

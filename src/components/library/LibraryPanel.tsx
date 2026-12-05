@@ -46,7 +46,7 @@ export function ShapeTool() {
         if (e.code === 'ArrowDown') { e.preventDefault(); show() }
       }}
       className={cx('flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-raised', open && 'bg-raised')}>
-      <GlassIcon shape={GLASS.shape} size={20} tone="blue" />
+      <GlassIcon shape={GLASS.shape} size={22} tone="blue" />
     </button>
     {open && <ShapeMenu anchor={anchor} />}
   </>
