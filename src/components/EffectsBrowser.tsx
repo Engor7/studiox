@@ -2,7 +2,7 @@
 /// подсвечивается в колонке «Эффекты» слева от холста (звуковой — в разделе «Звук» вкладки «Слой»).
 import { useState } from 'react'
 import { Plus, Search } from 'lucide-react'
-import { selectedClip, useEditor } from '../store/editor'
+import { selectedClip, useEditor, type EditorState } from '../store/editor'
 import { EFFECTS } from '../render/effects'
 import { EFFECT_CATEGORIES } from '../render/effects/types'
 import { effectiveLocked } from '../lib/tree'
@@ -36,13 +36,22 @@ const preview = (): MenuItem[] =>
     return list.length ? [{ title }, ...list.map((d) => ({ label: d.name, disabled: true }))] : []
   })
 
-export function EffectsBrowser() {
-  const clip = useEditor(selectedClip)
-  const locked = useEditor((s) => !!clip && effectiveLocked(s.clips, clip))
-  const sound = useEditor((s) => !!clip && hasSound(clip, s.assets))
-  const [query, setQuery] = useState('')
+/** Почему эффект не добавить выделенному слою; null — можно */
+export function fxHint(s: EditorState): string | null {
+  const clip = selectedClip(s)
+  if (!clip) return 'Выдели слой — эффект добавится на него'
+  if (effectiveLocked(s.clips, clip)) return 'Слой заблокирован'
+  return hasImage(clip) || hasSound(clip, s.assets) ? null : 'У этого слоя нет ни картинки, ни звука'
+}
 
-  const usable = !!clip && !locked && (hasImage(clip) || sound)
+/** Список эффектов для выделенного слоя: разделы по запросу, подсказка, если добавлять нельзя, и само добавление.
+ *  Общий для вкладки «Эффекты» и окна ⌘E. */
+export function useFxList(query: string) {
+  const clip = useEditor(selectedClip)
+  const sound = useEditor((s) => !!clip && hasSound(clip, s.assets))
+  const hint = useEditor(fxHint)
+
+  const usable = !!clip && !hint
   const items = usable
     ? [...(hasImage(clip) ? effectMenu(clip.id) : []), ...(sound ? audioMenu(clip.id).map((it) => (it.title ? { title: `Звук · ${it.title}` } : it)) : [])]
     : preview()
@@ -62,7 +71,12 @@ export function EffectsBrowser() {
     useEditor.setState({ inspectorEffect: { clipId: clip.id, effectId: added.id } })
   }
 
-  const hint = !clip ? 'Выдели слой — эффект добавится на него' : locked ? 'Слой заблокирован' : !usable ? 'У этого слоя нет ни картинки, ни звука' : null
+  return { shown, apply, hint }
+}
+
+export function EffectsBrowser() {
+  const [query, setQuery] = useState('')
+  const { shown, apply, hint } = useFxList(query)
 
   return (
     <div data-fx-browser="" className="flex min-h-0 flex-1 flex-col">

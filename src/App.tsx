@@ -33,6 +33,8 @@ import { FileMenu, HeaderTools, LostFiles, ProjectTitle } from './components/Pro
 import { OpeningOverlay, RelinkDialog, SaveAskDialog, StorageDialog } from './components/ProjectDialogs'
 import { cx } from './components/ui/controls'
 import { HotkeysDialog, useHotkeysDialog } from './components/HotkeysDialog'
+import { EffectPicker, openEffectPicker, useEffectPicker } from './components/EffectPicker'
+import { fxHint } from './components/EffectsBrowser'
 
 // Клавиши забирает только поле текста; ползунок и список с Tab — ещё стрелки. Кнопка в фокусе — ничего
 const isTyping = (el: EventTarget | null, code = '') => el instanceof HTMLElement && el.dataset.hotkeys === undefined && ownsKey(el, code)
@@ -45,7 +47,7 @@ function useHotkeys() {
     const stopRelease = initFocusRelease()
     const onKey = (e: KeyboardEvent) => {
       const s = useEditor.getState()
-      const blocked = s.exportOpen || s.cut.clipId || s.askSave || s.relinkOpen || s.storageOpen || s.opening || useHotkeysDialog.getState().open || useSubEditor.getState().open
+      const blocked = s.exportOpen || s.cut.clipId || s.askSave || s.relinkOpen || s.storageOpen || s.opening || useHotkeysDialog.getState().open || useEffectPicker.getState().open || useSubEditor.getState().open
       const mod = e.metaKey || e.ctrlKey
       // ⌘S работает и из поля ввода, и браузеру никогда не достаётся: иначе он предложит сохранить страницу
       if (mod && e.code === 'KeyS') {
@@ -83,6 +85,11 @@ function useHotkeys() {
         if (code === 'KeyZ') return act(() => (e.shiftKey ? redo() : undo()))
         if (code === 'KeyY') return act(redo)
         if (code === 'KeyD' && s.selection.length) return act(() => duplicateClips(s.selection))
+        // ⌘E — окно выбора эффекта для выделенных слоёв
+        if (code === 'KeyE') {
+          const why = fxHint(s)
+          return act(() => (why ? notify(why) : openEffectPicker()))
+        }
         // ⌘A — все слои верхнего уровня сверху вниз по стопке: в этом порядке пойдёт и лесенка
         if (code === 'KeyA') {
           return act(() => {
@@ -357,6 +364,7 @@ export default function App() {
       <RelinkDialog />
       <StorageDialog />
       <HotkeysDialog />
+      <EffectPicker />
       <OpeningOverlay />
     </div>
   )
