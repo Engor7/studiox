@@ -1,11 +1,12 @@
-/// Шапка: меню «Файл», название проекта с точкой несохранённых изменений, напоминание о потерянных файлах.
+/// Шапка: «Меню» (проект, экспорт, место на диске, горячие клавиши), название проекта с точкой несохранённых изменений, напоминание о потерянных файлах.
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Download, FilePlus2, FolderOpen, HardDrive, Save, SaveAll } from 'lucide-react'
+import { AlertTriangle, Download, FilePlus2, FolderOpen, HardDrive, Keyboard, Save, SaveAll } from 'lucide-react'
 import { hasUnsaved, useEditor } from '../store/editor'
 import { openProject, saveProject, saveProjectAs, startNewProject } from '../lib/persist/fileMenu'
 import { lostAssets } from '../lib/project'
 import { ContextMenu, type MenuItem } from './timeline/menus'
 import { cx } from './ui/controls'
+import { openHotkeys } from './HotkeysDialog'
 
 export function FileMenu() {
   const canNew = useEditor((s) => s.clips.length > 0 || !!s.projectFolder)
@@ -22,6 +23,7 @@ export function FileMenu() {
     { label: 'Экспорт…', icon: <Download size={13} />, disabled: !canExport, onClick: () => useEditor.getState().setExportOpen(true) },
     { sep: true },
     { label: 'Место на диске…', icon: <HardDrive size={13} />, onClick: () => useEditor.setState({ storageOpen: true }) },
+    { label: 'Горячие клавиши', icon: <Keyboard size={13} />, onClick: openHotkeys },
   ]
   return (
     <>
@@ -37,7 +39,7 @@ export function FileMenu() {
         }}
         className={cx('rounded-md px-2 py-0.5 text-[13px] font-medium transition-colors hover:bg-raised hover:text-fg', at ? 'bg-raised text-fg' : 'text-muted')}
       >
-        Файл
+        Меню
       </button>
       {at && <ContextMenu x={at.x} y={at.y} items={items} onClose={() => setAt(null)} />}
     </>

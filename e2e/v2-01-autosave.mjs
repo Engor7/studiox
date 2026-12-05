@@ -764,7 +764,7 @@ section('Вторая вкладка ждёт первую, проект не з
 section('Новый проект: с вопросом, стирает проект, настройки приложения остаются')
 {
   const fileMenu = async (label) => {
-    await page.locator('header button:has-text("Файл")').click()
+    await page.locator('header button:has-text("Меню")').click()
     await page.locator(`body > div button:has-text("${label}")`).click()
   }
   await page.waitForTimeout(150)
@@ -798,7 +798,7 @@ section('Новый проект: с вопросом, стирает проек
   ok((await listDir('media') ?? []).length === 0 && (await listDir('masks') ?? []).length === 0, 'файлы и маски стёрты с диска')
   await page.screenshot({ path: path.join(OUT, 'v2-01-new-empty.png') })
   // Пункт у пустого проекта не нужен
-  await page.locator('header button:has-text("Файл")').click()
+  await page.locator('header button:has-text("Меню")').click()
   ok(await page.locator('body > div button:has-text("Новый")').isDisabled(), 'у пустого проекта пункт неактивен')
   await page.keyboard.press('Escape')
   await importFile(page, image, 1)

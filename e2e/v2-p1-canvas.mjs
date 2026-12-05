@@ -145,7 +145,7 @@ section('Кнопка в шапке, окно, раздела «Проект» �
   ok(!/Проект|Размер холста|Фон холста|Размытие в движении/.test(asideText), 'раздела «Проект» справа нет')
   const inspector = page.locator('aside .scroll-thin')
   ok((await inspector.innerText()).trim() === '', 'без выделения панель пустая')
-  ok(asideText.includes('Горячие клавиши'), '«Горячие клавиши» на месте')
+  ok(!asideText.includes('Горячие клавиши'), 'списка горячих клавиш в правой панели нет: он в окне из «Меню»')
   await shot('v2-p1-empty-panel')
 
   await btn.click()

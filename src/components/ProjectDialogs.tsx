@@ -13,7 +13,7 @@ import { lostAssets } from '../lib/project'
 import type { MissingAsset } from '../lib/types'
 import { Button } from './ui/controls'
 
-function Dialog({ label, width, onCancel, children }: { label: string; width: number; onCancel: () => void; children: ReactNode }) {
+export function Dialog({ label, width, onCancel, children }: { label: string; width: number; onCancel: () => void; children: ReactNode }) {
   useEffect(() => {
     // Клавиши редактора не срабатывают сквозь окно: это проверяется в useHotkeys
     const onKey = (e: KeyboardEvent) => {

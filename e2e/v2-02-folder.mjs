@@ -92,7 +92,7 @@ const opens = async (action) => {
 }
 const setPick = (p) => ev((p) => localStorage.setItem('e2e-pick', JSON.stringify(p)), p)
 const menu = async (label) => {
-  await page.locator('header button:has-text("Файл")').click()
+  await page.locator('header button:has-text("Меню")').click()
   await page.locator(`body > div button:has-text("${label}")`).click()
 }
 const dot = () => page.locator('[data-unsaved-dot]').count()
@@ -201,7 +201,7 @@ section('Шапка пустого проекта')
   ok((await nameOf()) === 'Без названия', 'название по умолчанию')
   ok((await dot()) === 0, 'точки нет: терять нечего')
   ok((await page.title()).startsWith('Без названия'), `заголовок вкладки: ${await page.title()}`)
-  await page.locator('header button:has-text("Файл")').click()
+  await page.locator('header button:has-text("Меню")').click()
   await wait(80)
   ok(await page.locator('body > div button:has-text("Новый")').isDisabled(), 'у пустого проекта «Новый» неактивен')
   ok((await page.locator('body > div button:has-text("Сохранить как")').count()) === 1, 'в меню «Сохранить как»')

@@ -26,7 +26,7 @@ await smoke(async h => {
   }
   const prop = (name, value, axis = 0) => number(`aside [data-prop="${name}"]`, value, axis)
   const menu = async name => {
-    await page.getByRole('button', { name: 'Файл', exact: true }).click()
+    await page.getByRole('button', { name: 'Меню', exact: true }).click()
     await page.getByText(name, { exact: true }).click()
   }
   const tool = async name => {

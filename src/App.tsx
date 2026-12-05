@@ -33,6 +33,7 @@ import { ExportDialog } from './components/ExportDialog'
 import { FileMenu, LostFiles, ProjectTitle } from './components/ProjectHeader'
 import { OpeningOverlay, RelinkDialog, SaveAskDialog, StorageDialog } from './components/ProjectDialogs'
 import { cx } from './components/ui/controls'
+import { HotkeysDialog, useHotkeysDialog } from './components/HotkeysDialog'
 
 // Клавиши забирает только поле текста; ползунок и список с Tab — ещё стрелки. Кнопка в фокусе — ничего
 const isTyping = (el: EventTarget | null, code = '') => el instanceof HTMLElement && el.dataset.hotkeys === undefined && ownsKey(el, code)
@@ -45,7 +46,7 @@ function useHotkeys() {
     const stopRelease = initFocusRelease()
     const onKey = (e: KeyboardEvent) => {
       const s = useEditor.getState()
-      const blocked = s.exportOpen || s.cut.clipId || s.askSave || s.relinkOpen || s.storageOpen || s.opening || useSubEditor.getState().open
+      const blocked = s.exportOpen || s.cut.clipId || s.askSave || s.relinkOpen || s.storageOpen || s.opening || useHotkeysDialog.getState().open || useSubEditor.getState().open
       const mod = e.metaKey || e.ctrlKey
       // ⌘S работает и из поля ввода, и браузеру никогда не достаётся: иначе он предложит сохранить страницу
       if (mod && e.code === 'KeyS') {
@@ -265,59 +266,6 @@ function useFileDrop() {
   return over
 }
 
-const HOTKEYS: [string, string][] = [
-  ['⌘S · ⇧⌘S', 'сохранить проект в папку · в другую папку'],
-  ['⌘O', 'открыть проект из папки'],
-  ['Пробел', 'play / pause'],
-  ['F', 'вернуть плейхед в начало, сохранив воспроизведение или паузу'],
-  ['← →', 'по кадру (Shift — по 10)'],
-  ['↑ ↓', 'к прошлой / следующей склейке'],
-  ['⌘B', 'разрезать по плейхеду'],
-  ['V · B', 'выделение · лезвие: клик по клипу — разрез'],
-  ['⌘J', 'склеить части обратно'],
-  ['Q / W', 'обрезать начало / конец до плейхеда'],
-  ['[ · ]', 'начало · конец выделенных слоёв на плейхед'],
-  ['I / O', 'начало / конец отрезка (кадр входит)'],
-  ['X · ⌥X', 'отрезок по клипу · убрать отрезок'],
-  ['Del', 'удалить (клип или отрезок)'],
-  ['⇧Del', 'удалить и сомкнуть'],
-  ['⌘C ⌘X ⌘V', 'копировать · вырезать · вставить'],
-  ['⇧⌘V', 'вставить, раздвинув ролик'],
-  ['⌥ + тянуть', 'копия клипа'],
-  ['⌘/Ctrl + тянуть слой', 'на таймлайне: привязать к родителю'],
-  ['⌥⌘ + тянуть', 'лесенка из выделенных: за тело — клипы, за край — начала или концы'],
-  ['⌘A', 'выделить все слои (сверху вниз)'],
-  ['⌥← →', 'сдвинуть выделенные ключи или клип на кадр'],
-  ['⌘Z · ⇧⌘Z', 'отменить · повторить'],
-  ['= − \\', 'таймлайн крупнее · мельче · весь ролик'],
-  ['⌘= ⌘−', 'холст крупнее · мельче'],
-  ['⌘0 · ⇧1', 'вписать холст · 100%: пиксель в пиксель'],
-  ['щипок, ⌘ + колесо', 'масштаб холста к точке под курсором'],
-  ['Пробел + тянуть', 'двигать холст; то же — средняя кнопка, два пальца — когда кадр больше окна'],
-  ['N', 'прилипание вкл / выкл'],
-  ['A P S R T', 'опорная точка · позиция · масштаб · поворот · непрозрачность (Shift — добавить)'],
-  ['U', 'только анимированные свойства, ещё раз — свернуть'],
-  ['Del ⌘C ⌘V', 'с выделенными ключами — действуют на них'],
-  ['⌥ + ключ', 'растянуть группу ключей за крайний'],
-  ['F9 · ⇧F9 · ⌘⇧F9', 'Easy Ease · только вход · только выход'],
-  ['⇧F3', 'редактор кривых'],
-  ['⌘ + клик', 'в редакторе: новый ключ на кривой'],
-  ['⌥ + ручка', 'в редакторе: связать или разорвать ручки ключа'],
-  ['⌥ + колесо', 'в редакторе: масштаб значений'],
-  ['⌥ + опорная точка', 'на холсте: двигать без компенсации'],
-  ['⌥ + ручка пути', 'на холсте: только эта ручка'],
-  ['⌘ + клик по пути', 'на холсте: новый ключ позиции'],
-  ['⌥ + тянуть по холсту', 'свободный вид: вращать; ⌥⇧ или средняя кнопка — двигать; ⌥ + правая или щипок — приблизить'],
-  ['` (ё)', 'Камера ↔ Свободный'],
-  ['3', 'стрелки и кольца 3D у выделенных слоёв'],
-  ['D', 'свободный вид: показать выделенное; без выделения — всю сцену'],
-  ['L', 'оси манипулятора: слоя / мира (Shift — шагами)'],
-  ['⌘D', 'дублировать слой'],
-  ['Shift + клик', 'добавить к выделению; рамка с пустого места — на холсте и таймлайне'],
-  ['⌘G · ⇧⌘G', 'сгруппировать · разгруппировать'],
-  ['⌘] ⌘[', 'слой выше / ниже (Shift — наверх / вниз)'],
-]
-
 /** Кнопка «Терминал» в шапке */
 function TerminalButton() {
   const open = useAgentTerm((s) => s.open)
@@ -328,24 +276,6 @@ function TerminalButton() {
       className={cx('flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold ring-1 transition-colors', open ? 'bg-accent-soft text-accent ring-accent/40' : 'text-muted ring-line hover:bg-hover hover:text-fg')}>
       <SquareTerminal size={13} /> Терминал
     </button>
-  )
-}
-
-function Hotkeys() {
-  return (
-    <details className="group px-4 py-3 text-[11px] text-dim">
-      <summary className="cursor-pointer list-none font-semibold text-muted select-none hover:text-fg">
-        <span className="inline-block transition-transform group-open:rotate-90">›</span> Горячие клавиши
-      </summary>
-      <div className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 leading-snug">
-        {HOTKEYS.map(([k, v]) => (
-          <div key={k} className="contents">
-            <span className="font-mono whitespace-nowrap text-fg/80">{k}</span>
-            <span>{v}</span>
-          </div>
-        ))}
-      </div>
-    </details>
   )
 }
 
@@ -428,7 +358,6 @@ export default function App() {
             <div className="scroll-thin min-h-0 flex-1 overflow-y-auto">
             <Inspector />
             </div>
-            <Hotkeys />
           </aside>
         </div>
         <Timeline onPickMedia={pick} />
@@ -444,6 +373,7 @@ export default function App() {
       <SaveAskDialog />
       <RelinkDialog />
       <StorageDialog />
+      <HotkeysDialog />
       <OpeningOverlay />
     </div>
   )

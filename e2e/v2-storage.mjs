@@ -1,4 +1,4 @@
-// Место на диске: окно из меню «Файл» показывает, сколько занято, и убирает то, что больше не понадобится.
+// Место на диске: окно из «Меню» в шапке показывает, сколько занято, и убирает то, что больше не понадобится.
 // Размеры сверяются до байта с настоящими файлами и с тем, что лежит в хранилище браузера.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -38,7 +38,7 @@ const disk = () =>
 
 const DIALOG = '[role=dialog][aria-label="Место на диске"]'
 const openDialog = async () => {
-  await page.locator('header button:has-text("Файл")').click()
+  await page.locator('header button:has-text("Меню")').click()
   await page.locator('body > div button:has-text("Место на диске")').click()
   await page.waitForSelector(`${DIALOG} [data-storage-total]`)
 }
