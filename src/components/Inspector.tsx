@@ -195,7 +195,7 @@ function CompoundCard({ clip, count }: { clip: GroupClip; count: number }) {
 
 function ClipInspector({ clip }: { clip: Clip }) {
   const inspectorEffect = useEditor((state) => state.inspectorEffect?.clipId === clip.id ? state.inspectorEffect : null)
-  // Переход к звуковому эффекту раскрывает «Звук»; визуальные — в колонке «Эффекты» слева от холста
+  // Переход к звуковому эффекту раскрывает «Звук»; визуальные — во вкладке «Эффекты» левой панели
   const revealed = inspectorEffect && clip.effects.find((e) => e.id === inspectorEffect.effectId)
   const soundReveal = revealed && isAudioFx(revealed.type) ? inspectorEffect : null
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))

@@ -7,7 +7,6 @@ import { colorAt, numAt, setPropValue, withFreshKeys } from './anim'
 import { isOpaque } from './opaque'
 import { effectDef } from '../render/effects'
 import { audioFxDef, fxInfo, isAudioFx, VOICE_CHAIN } from './audioFx'
-import { setSideTab } from './sidePanel'
 import { soundLook } from './audioFx/looks'
 import type { FxTarget } from '../render/effects/types'
 import { VIGNETTE_SHAPE } from '../render/effects/vignette'
@@ -299,8 +298,6 @@ export function revealEffect(clipId: string, effectId: string) {
   const clip = state.clips.find((clip) => clip.id === clipId)
   if (!clip?.effects.some((effect) => effect.id === effectId) || effectiveLocked(state.clips, clip)) return
   state.select(clipId)
-  // Звуковой эффект — в разделе «Звук» вкладки «Слой»; визуальные всегда видны в колонке «Эффекты»
-  if (clip.effects.some((effect) => effect.id === effectId && isAudioFx(effect.type))) setSideTab('layer')
   useEditor.setState({ inspectorEffect: { clipId, effectId } })
 }
 

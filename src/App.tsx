@@ -23,11 +23,10 @@ import { CutModal } from './components/cut/CutModal'
 import { SubtitlesModal } from './components/subs/SubtitlesModal'
 import { PausesPanel } from './components/timeline/PausesPanel'
 import { SidePanel } from './components/SidePanel'
-import { EffectsColumn } from './components/EffectsColumn'
+import { LeftPanel } from './components/LeftPanel'
 import { initPauseSync } from './lib/pauseEditor'
 import { initFocusRelease, ownsKey } from './lib/focus'
 import { initSubtitleSync, useSubEditor } from './lib/subtitleEditor'
-import { CanvasButton } from './components/CanvasMenu'
 import { ExportDialog } from './components/ExportDialog'
 import { FileMenu, HeaderTools, LostFiles, ProjectTitle } from './components/ProjectHeader'
 import { OpeningOverlay, RelinkDialog, SaveAskDialog, StorageDialog } from './components/ProjectDialogs'
@@ -323,7 +322,6 @@ export default function App() {
         )}
         {importError && <span className="truncate text-[12px] text-accent">{importError}</span>}
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          <CanvasButton />
           <ViewPanel />
         </div>
       </header>
@@ -338,9 +336,9 @@ export default function App() {
         // После выбора возвращаем клавиатуру редактору, чтобы Пробел управлял воспроизведением.
         if (e.target instanceof HTMLSelectElement) e.target.blur()
       }}>
-        {/* Слева колонка эффектов слоя, справа панель (чат, слой, эффекты) — только по бокам холста; таймлайн под ними на всю ширину окна (просьба 2026-12-05) */}
+        {/* Слева панель «Эффекты» и «Чат», справа слой или холст — только по бокам холста; таймлайн под ними на всю ширину окна (просьбы 2026-12-05, 2026-12-06) */}
         <div className="flex min-h-0 flex-1">
-          <EffectsColumn />
+          <LeftPanel />
           <main
             // Рамка большого слоя выходит за холст, но не на соседние панели: иначе перехватывала бы их клики
             className="flex min-w-0 flex-1 flex-col overflow-hidden"

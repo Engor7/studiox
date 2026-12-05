@@ -414,7 +414,7 @@ try {
   await snap('customUndo')
   ok(changed.cnt>1000 && (await diff('custom','customUndo')).cnt===0,'свой набор через настоящее поле: другая картинка, одна отмена возвращает до байта')
   // В закрытой группе шрифт меняется настоящим select.
-  await page.getByRole('button',{name:'Сетка',exact:true}).click()
+  await page.getByRole('button',{name:'Сетка',exact:true}).and(page.locator(':not([data-fx-add])')).click()
   const fontSelect=page.locator(`[data-prop="${fxp(fx,'font')}"] select`)
   await wait()
   await fontSelect.selectOption({label:'Системный'})

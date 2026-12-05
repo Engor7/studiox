@@ -29,7 +29,7 @@ await smoke(async (h) => {
   await h.patch(id, { duration: 3610 })
   await h.snap('base')
   await h.select(id)
-  await h.page.locator('[data-side-tab="effects"]').click()
+  await h.page.locator('[data-side-tab="effects"]').click(); await h.page.locator('[data-fx-list-toggle][aria-expanded="false"]').evaluateAll((els) => els.forEach((e) => e.click()))
   ok(await h.page.getByRole('button', { name: 'Пылинки', exact: true }).count() === 1
     && await h.page.getByRole('button', { name: 'Блёстки', exact: true }).count() === 1, 'в меню есть отдельные «Пылинки» и «Блёстки»')
   await h.page.getByRole('button', { name: 'Блёстки', exact: true }).click()

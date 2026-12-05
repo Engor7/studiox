@@ -20,7 +20,7 @@ await smoke(async h => {
   const text = async (size = 130) => {
     const pos = await h.ev(() => { const p = window.__editor.getState().project; return [p.width / 2, p.height / 2, 0] })
     const id = await h.text('Текст', { fontSize: size, position: pos }, { uppercase: false, fontFamily: 'Montserrat', fontWeight: 600, duration: 5 })
-    await h.select(id); await (async () => { await page.locator('[data-side-tab="effects"]').click(); await page.getByText('Счётчик', { exact: true }).last().click() })()
+    await h.select(id); await (async () => { await page.locator('[data-side-tab="effects"]').click(); await page.locator('[data-fx-list-toggle][aria-expanded="false"]').evaluateAll((els) => els.forEach((e) => e.click())); await page.getByText('Счётчик', { exact: true }).last().click() })()
     return id
   }
   const compare = async (id, f) => {

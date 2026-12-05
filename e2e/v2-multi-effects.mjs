@@ -14,9 +14,8 @@ const undo = () => ev(() => window.__history.undo())
 const redo = () => ev(() => window.__history.redo())
 const resetHistory = () => ev(() => window.__history.resetHistory())
 const addFx = async name => {
-  await page.locator('[data-side-tab="effects"]').click()
+  await page.locator('[data-side-tab="effects"]').click(); await page.locator('[data-fx-list-toggle][aria-expanded="false"]').evaluateAll((els) => els.forEach((e) => e.click()))
   await page.locator('[data-fx-browser]').getByRole('button', { name, exact: true }).click()
-  await page.locator('[data-side-tab="layer"]').click()
 }
 
 await ev(() => {

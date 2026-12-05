@@ -24,12 +24,10 @@ await smoke(async (h) => {
   const header = page.locator('header')
   const title = await page.locator('[data-project-name]').boundingBox()
   const tools = await page.locator('[data-header-tools]').boundingBox()
-  const canvas = await page.locator('[data-canvas-btn]').boundingBox()
   const width = page.viewportSize().width
   ok(tools.x > title.x + title.width, `инструменты правее названия проекта: ${tools.x.toFixed(0)} > ${(title.x + title.width).toFixed(0)}`)
   ok(tools.x < width / 2, 'инструменты в левой половине шапки')
-  ok(canvas.x > width / 2, `настройки холста справа шапки: x ${canvas.x.toFixed(0)} из ${width}`)
-  ok((await header.locator('[data-header-tools] [data-canvas-btn]').count()) === 0, 'кнопка холста не среди инструментов')
+  ok((await header.locator('[data-canvas-btn]').count()) === 0, 'кнопки холста в шапке нет: настройки холста — в правой панели без выделения')
 
   section('кнопка «Вырезать объект»')
   ok(await tool.isDisabled(), 'ничего не выделено — неактивна')
@@ -240,7 +238,8 @@ await smoke(async (h) => {
   const bgBox = await bgTool.boundingBox()
   ok(bgBox.x > textBox.x && bgBox.x < cutBox.x && Math.abs(bgBox.height - cutBox.height) < 1, 'между «Текстом» и ножницами, той же высоты')
   await bgTool.click()
-  const grid = page.getByRole('button', { name: 'Сетка', exact: true })
+  // Пункты списка эффектов левой панели называются так же — они не меню узоров
+  const grid = page.getByRole('button', { name: 'Сетка', exact: true }).and(page.locator(':not([data-effects-panel] *)'))
   const gridBox = await grid.boundingBox()
   ok(!!gridBox && gridBox.y >= bgBox.y + bgBox.height && Math.abs(gridBox.x - bgBox.x) < 12, 'нажатие открывает меню узоров под кнопкой')
   await h.shot('v3-header-tools-bg')
@@ -249,5 +248,5 @@ await smoke(async (h) => {
   const bottom = await h.ev(() => { const s = window.__editor.getState(); const c = s.clips[0]; return { n: s.clips.length, grid: c.effects.some((e) => e.type === 'bgGrid'), w: c.props.size.v[0] === s.project.width } })
   ok(bottom.n === bg0 + 1 && bottom.grid && bottom.w, 'пункт «Сетка» добавляет фон во весь кадр внизу стопки')
   // «Сетка» теперь есть и в карточке эффекта нового слоя — закрытие меню видно по другому узору
-  ok((await page.getByRole('button', { name: 'Точки', exact: true }).count()) === 0, 'меню закрылось')
+  ok((await page.getByRole('button', { name: 'Точки', exact: true }).and(page.locator(':not([data-effects-panel] *)')).count()) === 0, 'меню закрылось')
 }, { viewport: { width: 1512, height: 945 } })

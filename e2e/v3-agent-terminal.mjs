@@ -1,7 +1,7 @@
 /// «Терминал» вместо чата: настоящий шелл пользователя в колонке слева. Агенты (claude, codex — обёртками, любой другой —
 /// строкой MCP) монтируют открытый проект командами редактора. Здесь без настоящих агентов: шелл, клавиши, снимок экрана
 /// после перезагрузки, ширина, выход и «Заново», и вся цепочка команды MCP → dev-сервер → вкладка → правка проекта.
-/// С 2026-12-05 терминал — вкладка «Чат» правой панели (раньше колонка слева с кнопкой в шапке).
+/// С 2026-12-06 терминал — вкладка «Чат» левой панели рядом с «Эффектами» (2026-12-05 был во вкладке правой панели).
 /// Настоящие claude и codex в терминале — e2e/agent-terminal.mjs (минуты, не в smoke).
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -32,7 +32,7 @@ await smoke(async (h) => {
 
   section('открыть вкладкой «Чат»')
   await page.locator('[data-side-tab="chat"]').click()
-  ok(await page.locator('[data-agent-term]').isVisible(), 'терминал во вкладке «Чат» правой панели')
+  ok(await page.locator('[data-agent-term]').isVisible(), 'терминал во вкладке «Чат» левой панели')
   await page.locator('[data-term-restart]').click()
   await until(/→|[$%#❯>]\s*$/m, 'приглашение шелла')
   await h.wait(500)
@@ -67,7 +67,7 @@ await smoke(async (h) => {
   await page.locator('[data-term-screen]').click()
   await h.shot('agent-term-1')
 
-  section('ширина панели перетаскиванием левого края')
+  section('ширина панели перетаскиванием правого края')
   const colsOf = async (tag) => {
     await run(`echo ${tag}-$(tput cols)`)
     await until(new RegExp(`^${tag}-\\d+`, 'm'), `число колонок (${tag})`)
@@ -75,12 +75,12 @@ await smoke(async (h) => {
   }
   const c0 = await colsOf('cols0')
   const w0 = (await page.locator('[data-agent-term]').boundingBox()).width
-  const bar = await page.locator('[data-side-resize]').boundingBox()
+  const bar = await page.locator('[data-fx-column-resize]').boundingBox()
   await page.mouse.move(bar.x + bar.width / 2, bar.y + 300)
   await page.mouse.down()
-  // Панель справа: шире — тянуть край влево
-  await page.mouse.move(bar.x + bar.width / 2 - 120, bar.y + 300, { steps: 8 })
-  await page.mouse.move(bar.x + bar.width / 2 - 240, bar.y + 300, { steps: 8 })
+  // Панель слева: шире — тянуть край вправо
+  await page.mouse.move(bar.x + bar.width / 2 + 120, bar.y + 300, { steps: 8 })
+  await page.mouse.move(bar.x + bar.width / 2 + 240, bar.y + 300, { steps: 8 })
   await page.mouse.up()
   await h.wait(400)
   const w1 = (await page.locator('[data-agent-term]').boundingBox()).width
@@ -125,8 +125,8 @@ await smoke(async (h) => {
   section('другая вкладка и обратно')
   await run('echo keep-$((6*7))')
   await until(/^keep-42/m, 'вывод до скрытия')
-  await page.locator('[data-side-tab="layer"]').click()
-  ok(!(await page.locator('[data-agent-term]').count()), 'вкладка «Слой» прячет терминал')
+  await page.locator('[data-side-tab="effects"]').click()
+  ok(!(await page.locator('[data-agent-term]').count()), 'вкладка «Эффекты» прячет терминал')
   await page.locator('[data-side-tab="chat"]').click()
   ok(await until(/^keep-42/m, 'тот же экран после возврата'), 'вернулся в «Чат» — шелл и экран прежние')
   ok(!(await inTerm()), 'переход во вкладку «Чат» фокус в терминал не переводит')

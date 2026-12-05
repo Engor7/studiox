@@ -1,15 +1,14 @@
-/// Вкладка «Эффекты»: список всех эффектов по разделам с поиском. Нажатие добавляет эффект выделенным слоям; он
-/// подсвечивается в колонке «Эффекты» слева от холста (звуковой — в разделе «Звук» вкладки «Слой»).
+/// Список всех эффектов по разделам с поиском — во вкладке «Эффекты» левой панели под применёнными. Нажатие добавляет
+/// эффект выделенным слоям; он раскрывается выше, в применённых (звуковой — в разделе «Звук» правой панели).
 import { useState } from 'react'
-import { Plus, Search } from 'lucide-react'
+import { ChevronDown, Plus, Search } from 'lucide-react'
 import { selectedClip, useEditor, type EditorState } from '../store/editor'
 import { EFFECTS } from '../render/effects'
 import { EFFECT_CATEGORIES } from '../render/effects/types'
 import { effectiveLocked } from '../lib/tree'
 import { hasSound } from '../lib/project'
 import { hasImage } from '../lib/props'
-import { isAudioFx } from '../lib/audioFx/types'
-import { setSideTab } from '../lib/sidePanel'
+import { setFxListOpen, useSidePanel } from '../lib/sidePanel'
 import { effectMenu, type MenuItem } from './timeline/menus'
 import { audioMenu } from './props/EffectsPanel'
 import { cx } from './ui/controls'
@@ -45,7 +44,7 @@ export function fxHint(s: EditorState): string | null {
 }
 
 /** Список эффектов для выделенного слоя: разделы по запросу, подсказка, если добавлять нельзя, и само добавление.
- *  Общий для вкладки «Эффекты» и окна ⌘E. */
+ *  Общий для левой панели и окна ⌘E. */
 export function useFxList(query: string) {
   const clip = useEditor(selectedClip)
   const sound = useEditor((s) => !!clip && hasSound(clip, s.assets))
@@ -66,7 +65,6 @@ export function useFxList(query: string) {
     it.onClick?.()
     const added = useEditor.getState().clips.find((c) => c.id === clip.id)?.effects.find((e) => !before.has(e.id))
     if (!added) return
-    if (isAudioFx(added.type)) setSideTab('layer')
     // Без смены выделения: эффект мог добавиться сразу нескольким слоям
     useEditor.setState({ inspectorEffect: { clipId: clip.id, effectId: added.id } })
   }
@@ -74,48 +72,68 @@ export function useFxList(query: string) {
   return { shown, apply, hint }
 }
 
+/** Раздел «Все эффекты» под применёнными: кнопка раскрывает поиск и список. Нельзя добавить — названия полупрозрачные,
+ *  без поясняющих надписей (просьба 2026-12-06). */
 export function EffectsBrowser() {
+  const open = useSidePanel((s) => s.listOpen)
   const [query, setQuery] = useState('')
-  const { shown, apply, hint } = useFxList(query)
+  const { shown, apply } = useFxList(query)
 
   return (
-    <div data-fx-browser="" className="flex min-h-0 flex-1 flex-col">
-      <div className="shrink-0 border-b border-line p-3">
-        <label className="flex h-[30px] items-center gap-2 rounded-lg bg-bg px-2.5 ring-1 ring-line focus-within:ring-accent/60">
-          <Search size={13} className="shrink-0 text-dim" />
-          <input
-            data-fx-search=""
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.key === 'Escape' && (query ? setQuery('') : e.currentTarget.blur())}
-            placeholder="Поиск эффекта"
-            className="min-w-0 flex-1 bg-transparent text-[12px] outline-none placeholder:text-dim"
-          />
-        </label>
-        {hint && <p data-fx-hint="" className="mt-2 text-[11.5px] text-dim">{hint}</p>}
+    <div data-fx-browser="">
+      {/* Кнопка и поиск прилипают к верху, когда список прокручен */}
+      <div className="sticky top-0 z-10 bg-panel">
+        <button
+          type="button"
+          data-fx-list-toggle=""
+          aria-expanded={open}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => setFxListOpen(!open)}
+          className="flex w-full items-center gap-2 px-4 py-3 text-left text-[12px] font-semibold tracking-[0.08em] text-muted uppercase transition-colors hover:text-fg"
+        >
+          Все эффекты
+          <ChevronDown size={14} className={cx('ml-auto transition-transform', !open && '-rotate-90')} />
+        </button>
+        {open && (
+          <div className="px-3 pb-1">
+            <label className="flex h-[30px] items-center gap-2 rounded-lg bg-bg px-2.5 ring-1 ring-line focus-within:ring-accent/60">
+              <Search size={13} className="shrink-0 text-dim" />
+              <input
+                data-fx-search=""
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => e.key === 'Escape' && (query ? setQuery('') : e.currentTarget.blur())}
+                placeholder="Поиск"
+                className="min-w-0 flex-1 bg-transparent text-[12px] outline-none placeholder:text-dim"
+              />
+            </label>
+          </div>
+        )}
       </div>
-      <div className="scroll-thin min-h-0 flex-1 overflow-y-auto py-2">
-        {shown.map((g) => (
-          <section key={g.title} className="px-2 pb-2">
-            <h3 className="px-2 py-1.5 text-[10.5px] font-semibold tracking-[0.08em] text-dim uppercase">{g.title}</h3>
-            {g.items.map((it) => (
-              <button
-                key={it.label}
-                type="button"
-                data-fx-add={it.label}
-                disabled={it.disabled}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => apply(it)}
-                className={cx('group flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[12.5px] transition-colors', it.disabled ? 'text-muted' : 'text-fg hover:bg-hover')}
-              >
-                <span className="min-w-0 flex-1 truncate">{it.label}</span>
-                {!it.disabled && <Plus size={13} className="shrink-0 text-dim opacity-0 group-hover:opacity-100" />}
-              </button>
-            ))}
-          </section>
-        ))}
-        {!shown.length && <p className="px-4 py-6 text-center text-[12px] text-dim">Ничего не нашлось</p>}
-      </div>
+      {open && (
+        <div className="pb-3">
+          {shown.map((g) => (
+            <section key={g.title} className="px-2 pt-2">
+              <h3 className="px-2 py-1 text-[10.5px] font-semibold tracking-[0.08em] text-dim uppercase">{g.title}</h3>
+              {g.items.map((it) => (
+                <button
+                  key={it.label}
+                  type="button"
+                  data-fx-add={it.label}
+                  disabled={it.disabled}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => apply(it)}
+                  className={cx('group flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[12.5px] text-fg transition-colors', it.disabled ? 'opacity-40' : 'hover:bg-hover')}
+                >
+                  <span className="min-w-0 flex-1 truncate">{it.label}</span>
+                  {!it.disabled && <Plus size={13} className="shrink-0 text-dim opacity-0 group-hover:opacity-100" />}
+                </button>
+              ))}
+            </section>
+          ))}
+          {!shown.length && <p className="px-4 py-6 text-center text-[12px] text-dim">Ничего не нашлось</p>}
+        </div>
+      )}
     </div>
   )
 }

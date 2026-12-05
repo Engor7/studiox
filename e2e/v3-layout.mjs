@@ -1,5 +1,5 @@
-/// Раскладка окна (просьбы 2026-12-05): таймлайн внизу на всю ширину окна; над ним слева колонка «Эффекты», холст и
-/// правая панель со вкладками «Чат · Слой · Эффекты» (терминал — во вкладке «Чат»). Ширины колонок и высота таймлайна
+/// Раскладка окна (просьбы 2026-12-05, 2026-12-06): таймлайн внизу на всю ширину окна; над ним слева панель со вкладками
+/// «Эффекты · Чат» (терминал — во вкладке «Чат»), холст и правая панель без вкладок. Ширины колонок и высота таймлайна
 /// меняются мышью и не меняют ширину таймлайна; стыки без зазоров.
 import { ok, section, smoke } from './smoke.mjs'
 
@@ -14,26 +14,27 @@ await smoke(async (h) => {
 
   section('раскладка')
   ok((await page.locator('[data-agent-toggle]').count()) === 0, 'кнопки «Терминал» в шапке нет')
-  const tabs = await page.locator('[data-side-tab]').evaluateAll((els) => els.map((e) => e.textContent))
-  ok(tabs.join(' ') === 'Чат Слой Эффекты', `вкладки правой панели по порядку: ${tabs.join(' · ')}`)
+  const tabs = await page.locator('[data-effects-panel] [data-side-tab]').evaluateAll((els) => els.map((e) => e.textContent))
+  ok(tabs.join(' ') === 'Эффекты Чат', `вкладки левой панели по порядку: ${tabs.join(' · ')}`)
+  ok((await page.locator('[data-inspector-panel] [data-side-tab]').count()) === 0, 'у правой панели вкладок нет')
   let tl = await box('[data-timeline-panel]')
   ok(near(tl.x, 0) && near(tl.width, W), `таймлайн от левого края на всю ширину: x ${tl.x}, ширина ${tl.width} из ${W}`)
   ok(near(tl.y + tl.height, page.viewportSize().height), `таймлайн до низа окна: ${tl.y + tl.height}`)
   const side = await box('[data-inspector-panel]')
   const left = await box('[data-effects-panel]')
   const main = await box('main')
-  ok(near(left.x, 0) && near(left.y + left.height, tl.y), `колонка «Эффекты» у левого края, до таймлайна: x ${left.x}, низ ${left.y + left.height}`)
-  ok(near(main.x, left.x + left.width) && near(main.x + main.width, side.x), `холст между колонкой эффектов и правой панелью: ${main.x}…${main.x + main.width}`)
+  ok(near(left.x, 0) && near(left.y + left.height, tl.y), `левая панель у левого края, до таймлайна: x ${left.x}, низ ${left.y + left.height}`)
+  ok(near(main.x, left.x + left.width) && near(main.x + main.width, side.x), `холст между левой и правой панелями: ${main.x}…${main.x + main.width}`)
   ok(near(side.x + side.width, W), `правая панель до правого края окна: ${side.x + side.width}`)
   ok(near(side.y + side.height, tl.y) && near(main.y + main.height, tl.y), `холст и правая панель кончаются на верхней границе таймлайна: ${side.y + side.height} / ${tl.y}`)
   await h.shot('v3-layout-layer')
 
-  section('чат во вкладке — таймлайн тот же')
+  section('чат во вкладке левой панели — таймлайн тот же')
   await page.locator('[data-side-tab="chat"]').click()
   await page.locator('[data-agent-term]').waitFor()
   await h.wait(300)
   const term = await box('[data-agent-term]')
-  ok(term.x >= side.x && near(term.x + term.width, W), `терминал внутри правой панели: ${term.x}…${term.x + term.width}`)
+  ok(near(term.x, left.x) && term.x + term.width <= left.x + left.width + 0.5, `терминал внутри левой панели: ${term.x}…${term.x + term.width}`)
   ok(near(term.y + term.height, tl.y), `терминал кончается на верхней границе таймлайна: ${term.y + term.height}`)
   tl = await box('[data-timeline-panel]')
   ok(near(tl.x, 0) && near(tl.width, W), `открытый чат не сужает таймлайн: ${tl.width}`)
@@ -52,15 +53,15 @@ await smoke(async (h) => {
   tl = await box('[data-timeline-panel]')
   ok(near(tl.width, W), `ширина таймлайна та же: ${tl.width}`)
 
-  section('ширина колонки эффектов мышью')
+  section('ширина левой панели мышью')
   const lgrip = await box('[data-fx-column-resize]')
   await page.mouse.move(lgrip.x + lgrip.width / 2, lgrip.y + 200)
   await page.mouse.down()
   await page.mouse.move(lgrip.x + lgrip.width / 2 + 80, lgrip.y + 200, { steps: 8 })
   await page.mouse.up()
   const left1 = await box('[data-effects-panel]')
-  ok(near(left1.width - left.width, 80), `потянул правый край на 80 px: колонка ${left.width} → ${left1.width}`)
-  ok(near((await box('main')).x, left1.x + left1.width), 'холст начинается сразу за колонкой')
+  ok(near(left1.width - left.width, 80), `потянул правый край на 80 px: панель ${left.width} → ${left1.width}`)
+  ok(near((await box('main')).x, left1.x + left1.width), 'холст начинается сразу за левой панелью')
   ok(near((await box('[data-timeline-panel]')).width, W), 'ширина таймлайна та же')
 
   section('высота таймлайна мышью')
@@ -74,8 +75,7 @@ await smoke(async (h) => {
   ok(near(y0 - tl.y, 120), `потянул край вверх на 120 px: таймлайн выше на ${(y0 - tl.y).toFixed(1)} px`)
   ok(near(tl.width, W), `ширина таймлайна та же: ${tl.width}`)
   const side2 = await box('[data-inspector-panel]')
-  ok(near(side2.y + side2.height, tl.y) && near((await box('[data-effects-panel]')).y + (await box('[data-effects-panel]')).height, tl.y), 'правая панель и колонка эффектов стали ниже вместе с холстом')
+  ok(near(side2.y + side2.height, tl.y) && near((await box('[data-effects-panel]')).y + (await box('[data-effects-panel]')).height, tl.y), 'обе панели стали ниже вместе с холстом')
   await h.shot('v3-layout-tall')
   await page.locator('[data-timeline-resize]').dblclick()
-  await page.locator('[data-side-tab="layer"]').click()
 })

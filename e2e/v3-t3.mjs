@@ -30,7 +30,7 @@ await smoke(async (h) => {
   const analysedOf = (vid) => page.waitForFunction((vid) => !!window.__editor.getState().clips.find((c) => c.id === vid)?.motion, vid, { timeout: 30000 })
   /** «Добавить эффект» → «Стабилизация» мышью */
   const addStab = async () => {
-    await page.locator('[data-side-tab="effects"]').click()
+    await page.locator('[data-side-tab="effects"]').click(); await page.locator('[data-fx-list-toggle][aria-expanded="false"]').evaluateAll((els) => els.forEach((e) => e.click()))
     await h.wait(100)
     await page.getByRole('button', { name: 'Стабилизация', exact: true }).click()
     await h.wait(100)
@@ -240,7 +240,7 @@ await smoke(async (h) => {
     const photo = await h.photo()
     await h.select(photo)
     await h.wait(200)
-    await page.locator('[data-side-tab="effects"]').click()
+    await page.locator('[data-side-tab="effects"]').click(); await page.locator('[data-fx-list-toggle][aria-expanded="false"]').evaluateAll((els) => els.forEach((e) => e.click()))
     await h.wait(100)
     ok((await page.getByRole('button', { name: 'Стабилизация', exact: true }).count()) === 0, 'у фотографии в списке эффектов «Стабилизации» нет')
     await page.keyboard.press('Escape')

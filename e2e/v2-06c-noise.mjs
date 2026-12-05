@@ -780,7 +780,7 @@ section('Карточка в инспекторе и правка виньетк
   await wait(320)
   await select(id)
   await wait(150)
-  await page.locator('[data-side-tab="effects"]').click()
+  await page.locator('[data-side-tab="effects"]').click(); await page.locator('[data-fx-list-toggle][aria-expanded="false"]').evaluateAll((els) => els.forEach((e) => e.click()))
   await wait(150)
   const menu = page.locator('[data-fx-browser]')
   const text = await menu.textContent()

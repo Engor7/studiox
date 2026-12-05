@@ -125,8 +125,7 @@ section('Переключатели: у слоя, у группы, на весь
   await page.waitForTimeout(80)
   // Настройки проекта: в окне холста, размытие там свёрнуто
   await ev(() => window.__editor.getState().select(null))
-  await page.locator('[data-canvas-btn]').click()
-  await page.locator('[data-subgroup="Размытие в движении"] button').first().click()
+  await page.locator('[data-section="Размытие в движении"] button').first().click()
   await page.waitForTimeout(100)
   ok((await page.locator('[data-motion="blur"] [data-numfield]').innerText()) === '50%', 'размытие в процентах: 180° это 50%')
   ok((await page.locator('[data-motion="trail"] [data-numfield]').innerText()) === '0 к', 'след в кадрах')

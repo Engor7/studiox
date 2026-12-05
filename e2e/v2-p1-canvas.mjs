@@ -114,16 +114,13 @@ const redo = async () => {
   await wait(120)
 }
 
-const btn = page.locator('[data-canvas-btn]')
-const menu = page.locator('[data-canvas-menu]')
+// Настройки холста — правая панель без выделенного слоя (просьба 2026-12-06), кнопки и окна в шапке нет
+const menu = page.locator('[data-canvas-settings]')
 const openMenu = async () => {
-  if (!(await menu.count())) await btn.click()
+  await ev(() => window.__editor.getState().select(null))
   await menu.waitFor()
 }
-const closeMenu = async () => {
-  if (await menu.count()) await page.keyboard.press('Escape')
-  await wait(60)
-}
+const closeMenu = () => wait(60)
 const fpsBtn = (f) => page.locator('[data-canvas-fps]').getByRole('button', { name: String(f), exact: true })
 const formatBtn = (l) => page.locator('[data-canvas-format]').getByRole('button', { name: l, exact: true })
 const active = async (loc) => (await loc.getAttribute('class')).includes('bg-hover')
@@ -136,50 +133,28 @@ const typeInto = async (sel, text) => {
 }
 
 // ---------------------------------------------------------------------------------------------
-section('Кнопка в шапке, окно, раздела «Проект» больше нет')
+section('Холст в правой панели без выделения, кнопки в шапке нет')
 {
-  ok((await btn.innerText()).trim() === '' && await btn.getAttribute('aria-label') === 'Настройки холста' && await btn.locator('svg path').count() === 1, 'настройки холста открываются одной иконкой рамки без размера и частоты в шапке')
+  ok((await page.locator('[data-canvas-btn]').count()) === 0, 'кнопки «Настройки холста» в шапке нет')
   ok(!/\d+,\d с/.test(await page.locator('header').innerText()), 'общая длительность не показывается в шапке')
-  ok((await menu.count()) === 0, 'окно закрыто')
-  const asideText = await page.locator('aside').innerText()
-  ok(!/Проект|Размер холста|Фон холста|Размытие в движении/.test(asideText), 'раздела «Проект» справа нет')
-  const inspector = page.locator('aside .scroll-thin')
-  ok((await inspector.innerText()).trim() === '', 'без выделения панель пустая')
-  ok(!asideText.includes('Горячие клавиши'), 'списка горячих клавиш в правой панели нет: он в окне из «Меню»')
+  await ev(() => window.__editor.getState().select(null))
+  await menu.waitFor()
+  ok((await page.locator('aside [data-canvas-settings]').count()) === 1, 'без выделения в правой панели — настройки холста')
+  ok(!(await page.locator('aside').innerText()).includes('Горячие клавиши'), 'списка горячих клавиш в правой панели нет: он в окне из «Меню»')
   await shot('v2-p1-empty-panel')
 
-  await btn.click()
-  await menu.waitFor()
-  const b = await btn.boundingBox()
-  const m = await menu.boundingBox()
-  ok(Math.abs(m.y - (b.y + b.height + 4)) <= 1 && Math.abs(m.x - b.x) <= 1, `окно под кнопкой: ${m.x},${m.y} при кнопке ${b.x},${b.y + b.height}`)
-  await page.locator('[data-canvas-fps]').locator('..').locator('span').first().click()
-  ok((await menu.count()) === 1, 'клик внутри окна его не закрывает')
-  await page.keyboard.press('Escape')
-  await wait(60)
-  ok((await menu.count()) === 0, 'Esc закрывает')
-  await btn.click()
-  await menu.waitFor()
-  await page.mouse.click(300, 400)
-  await wait(60)
-  ok((await menu.count()) === 0, 'клик мимо закрывает')
-  await btn.click()
-  await menu.waitFor()
-  await btn.click()
-  await wait(60)
-  ok((await menu.count()) === 0, 'повторный клик по кнопке закрывает, а не открывает снова')
-
-  // Esc закрывает окно, но не снимает выделение: клавиша достаётся окну
   await reset()
   const id = await rect('слой', [255, 0, 0])
   await wait(120)
   ok((await page.locator('header [data-view-btn="free"]').count()) === 1, 'панель вида — в верхней шапке')
   await ev((id) => window.__editor.getState().select(id), id)
-  await btn.click()
-  await menu.waitFor()
-  await page.keyboard.press('Escape')
   await wait(60)
-  ok((await ev(() => window.__editor.getState().selection.length)) === 1, 'Esc в окне не снимает выделение со слоя')
+  ok((await menu.count()) === 0, 'с выделенным слоем настроек холста нет')
+  // Клик по пустому месту окна холста снимает выделение — и панель показывает холст
+  const win = await page.locator('[data-stage-window]').boundingBox()
+  await page.mouse.click(win.x + 12, win.y + 12)
+  await wait(60)
+  ok((await ev(() => window.__editor.getState().selection.length)) === 0 && (await menu.count()) === 1, 'клик в пустое место — снова настройки холста')
   await reset()
 }
 
@@ -231,7 +206,7 @@ section('Формат: готовые, новые 4:3 и 21:9, свой разм
   await page.keyboard.type('999')
   await page.keyboard.press('Escape')
   await wait(60)
-  ok((await menu.count()) === 1 && (await proj()).width === 640, 'Esc в поле отменяет ввод и окно не закрывает')
+  ok((await menu.count()) === 1 && (await proj()).width === 640, 'Esc в поле отменяет ввод')
   await wait(320)
   const dragBox = await page.locator('[data-canvas-w] [data-numfield]').boundingBox()
   await page.mouse.move(dragBox.x + 6, dragBox.y + 6)
@@ -282,7 +257,7 @@ section('Фон и размытие в движении в окне')
   ok((await proj()).background !== '#123456', '⌘Z работает вне текстового поля окна цвета')
 
   await page.keyboard.press('Escape')
-  const sub = page.locator('[data-subgroup="Размытие в движении"]')
+  const sub = page.locator('[data-section="Размытие в движении"]')
   ok((await sub.locator('button').first().getAttribute('aria-expanded')) === 'false', 'размытие свёрнуто')
   ok((await page.locator('[data-motion]').count()) === 0, 'в свёрнутом полей нет')
   await sub.locator('button').first().click()
@@ -920,7 +895,7 @@ section('Экспорт на 60 и 120 к/с')
 }
 
 // ---------------------------------------------------------------------------------------------
-section('Снимки окна')
+section('Снимки панели')
 {
   await reset([1080, 1920])
   await ev(() => window.__editor.setState({ projectName: 'Рилс про осень, финальная версия' }))
@@ -928,35 +903,40 @@ section('Снимки окна')
   await wait(350)
   await openMenu()
   await shot('v2-p1-menu')
-  const m = await menu.boundingBox()
-  const b = await btn.boundingBox()
-  await page.screenshot({ path: path.join(OUT, 'v2-p1-menu-zoom.png'), clip: { x: Math.max(0, b.x - 340), y: 0, width: m.width + 380, height: m.y + m.height + 12 } })
+  const m = await page.locator('aside').boundingBox()
+  const clip = { x: m.x, y: 0, width: m.width, height: m.y + m.height }
+  await page.screenshot({ path: path.join(OUT, 'v2-p1-menu-zoom.png'), clip })
   await formatBtn('Свой').click()
   await wait(80)
-  await page.locator('[data-subgroup="Размытие в движении"] button').first().click()
+  await page.locator('[data-section="Размытие в движении"] button').first().click()
   await wait(80)
-  await page.screenshot({ path: path.join(OUT, 'v2-p1-menu-full.png'), clip: { x: Math.max(0, b.x - 340), y: 0, width: m.width + 380, height: m.y + m.height + 120 } })
+  await page.screenshot({ path: path.join(OUT, 'v2-p1-menu-full.png'), clip })
 
   await page.locator('[data-canvas-bg]').getByRole('button', { name: 'Прозрачный фон' }).click()
   await fpsBtn(120).click()
   await wait(80)
-  await page.screenshot({ path: path.join(OUT, 'v2-p1-menu-transparent.png'), clip: { x: Math.max(0, b.x - 340), y: 0, width: m.width + 380, height: m.y + m.height + 120 } })
+  await page.screenshot({ path: path.join(OUT, 'v2-p1-menu-transparent.png'), clip })
   await page.locator('[data-canvas-bg]').getByRole('button', { name: 'Фон #000000' }).click()
   await fpsBtn(30).click()
   await wait(80)
 
-  // Узкое и низкое окно браузера: всё в экране
-  await page.setViewportSize({ width: 560, height: 420 })
+  // Самая узкая панель (300 px): всё помещается, вбок не прокручивается
+  await page.setViewportSize({ width: 1024, height: 700 })
   await wait(200)
+  const grip = await page.locator('[data-side-resize]').boundingBox()
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + 100)
+  await page.mouse.down()
+  await page.mouse.move(grip.x + grip.width / 2 + 200, grip.y + 100, { steps: 6 })
+  await page.mouse.up()
+  ok(Math.abs((await page.locator('aside').boundingBox()).width - 300) <= 0.5, 'панель сужена до наименьших 300 px')
   const small = await menu.boundingBox()
-  ok(small.x >= 0 && small.x + small.width <= 560, `по ширине в экране: ${small.x}..${small.x + small.width}`)
-  ok(small.y + small.height <= 420, `по высоте в экране: ${small.y}..${small.y + small.height}`)
-  const over = await menu.evaluate((el) => el.scrollWidth - el.clientWidth)
+  const side = await page.locator('aside').boundingBox()
+  ok(small.x >= side.x && small.x + small.width <= side.x + side.width + 0.5, `по ширине в панели: ${small.x}..${small.x + small.width}`)
+  const over = await page.locator('[data-inspector-scroll]').evaluate((el) => el.scrollWidth - el.clientWidth)
   ok(over <= 0, `внутри нет прокрутки вбок: ${over}`)
   await shot('v2-p1-menu-narrow')
   await page.setViewportSize({ width: 1512, height: 1100 })
   await wait(100)
-  await closeMenu()
 
   // Таймлайн на 120 к/с: номера кадров трёхзначные
   await reset([1080, 1920])

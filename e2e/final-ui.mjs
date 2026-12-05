@@ -17,9 +17,8 @@ export async function inspectFinalPanels({ page, shot }) {
     await shot(`v2-16-panel-${name}-bottom`)
   }
   await select('flower')
-  await page.locator('[data-side-tab="effects"]').click()
+  await page.locator('[data-side-tab="effects"]').click(); await page.locator('[data-fx-list-toggle][aria-expanded="false"]').evaluateAll((els) => els.forEach((e) => e.click()))
   await shot('v2-16-effect-menu')
-  await page.locator('[data-side-tab="layer"]').click()
   await select('title')
   await page.locator('aside [data-color-trigger]').first().click()
   await shot('v2-16-color')

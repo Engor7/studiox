@@ -102,7 +102,7 @@ section('Эффект в меню и карточка, плитки пресет
   const id = await place(path.join(FIX, 'photo.jpg'))
   await ev((id) => window.__editor.getState().setSelection([id]), id)
   await wait()
-  await page.locator('[data-side-tab="effects"]').click()
+  await page.locator('[data-side-tab="effects"]').click(); await page.locator('[data-fx-list-toggle][aria-expanded="false"]').evaluateAll((els) => els.forEach((e) => e.click()))
   await wait()
   const menu = page.locator('[data-fx-browser]')
   const text = await menu.textContent()

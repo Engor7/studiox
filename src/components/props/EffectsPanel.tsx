@@ -11,6 +11,7 @@ import { canBackdrop, fxPresetIndex, presetValues, setFxEdit, setFxPreview } fro
 import { applySelectedFxPreset, moveSelectedEffect, removeSelectedEffect, resetSelectedEffect, setSelectedEffectEnabled, setSelectedFxTarget } from '../../lib/effectSelection'
 import { fxPath } from '../../lib/props'
 import { useEditor } from '../../store/editor'
+import { setFxCollapsed, useFxCollapsed } from '../../lib/fxCollapsed'
 import { effectiveLocked } from '../../lib/tree'
 import { effectDef } from '../../render/effects'
 import type { Clip, Effect } from '../../lib/types'
@@ -71,7 +72,9 @@ function FxPresetGallery({ clip, effect, current, locked }: { clip: Clip; effect
 }
 
 function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Effect; onGrip: (e: RPointerEvent<HTMLElement>) => void; dragging: boolean }) {
-  const [open, setOpen] = useState(true)
+  // Свёрнутость запоминается по id эффекта: только вид панели, не правка проекта
+  const open = !useFxCollapsed((s) => !!s.ids[effect.id])
+  const setOpen = (v: boolean) => setFxCollapsed([effect.id], !v)
   const cardRef = useRef<HTMLDivElement>(null)
   const [highlighted, setHighlighted] = useState(false)
   const reveal = useEditor((state) => state.inspectorEffect?.clipId === clip.id && state.inspectorEffect.effectId === effect.id ? state.inspectorEffect : null)

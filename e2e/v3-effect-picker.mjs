@@ -55,7 +55,7 @@ await smoke(async (h) => {
   await h.wait(150)
   ok((await picker.count()) === 0, 'Enter закрыл окно')
   ok(JSON.stringify(await fxOf(a)) === JSON.stringify([await typeOf(found[1])]), `добавлен выбранный «${found[1]}»: ${await fxOf(a)}`)
-  ok((await page.locator('[data-effects-panel]').innerText()).includes(found[1]), 'эффект виден в колонке «Эффекты»')
+  ok((await page.locator('[data-effects-panel] [data-section="Эффекты"]').innerText()).includes(found[1]), 'эффект виден среди применённых в левой панели')
   await h.undo()
   ok((await fxOf(a)).length === 0, 'одна отмена убирает эффект')
 

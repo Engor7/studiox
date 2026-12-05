@@ -92,13 +92,12 @@ try {
   ok(await visibleHeader(ids.duplicate), 'повторный клик разворачивает ту же карточку и снова показывает её')
 
   // С 2026-12-05 эффекты — в колонке слева от холста, она всегда открыта: переход работает при любой вкладке справа
-  await page.locator('[data-side-tab="effects"]').click()
+  await page.locator('[data-side-tab="effects"]').click(); await page.locator('[data-fx-list-toggle][aria-expanded="false"]').evaluateAll((els) => els.forEach((e) => e.click()))
   await shortcut(ids.noise).click()
   await card(ids.noise).locator('[data-prop]').first().waitFor({ state: 'visible' })
   await revealed(ids.noise)
   ok(await effectsSection().isVisible(), 'колонка эффектов видна при вкладке «Эффекты» справа')
   ok(await focused(ids.noise) === '' && await visibleHeader(ids.noise), 'нужная карточка раскрыта, подсвечена и видна в колонке')
-  await page.locator('[data-side-tab="layer"]').click()
 
   await ev(ids => window.__editor.getState().setSelection([ids.first, ids.second]), ids)
   await shortcut(ids.blur).click()

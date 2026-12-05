@@ -1,5 +1,5 @@
 /// «Терминал»: шелл пользователя у dev-сервера (scripts/terminal-plugin.ts), в нём любой агент монтирует командами
-/// редактора (lib/commands.ts) через сервер MCP. Терминал — вкладка «Чат» правой панели; эта вкладка браузера выполняет команды агентов.
+/// редактора (lib/commands.ts) через сервер MCP. Терминал — вкладка «Чат» левой панели; эта вкладка браузера выполняет команды агентов.
 import { create } from 'zustand'
 import { describeCommands, EDITOR_GUIDE, runCommand } from './commands'
 

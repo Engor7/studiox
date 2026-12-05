@@ -40,7 +40,7 @@ await smoke(async (h) => {
   const button = h.page.locator('[data-add-background]')
   const visible = await button.isVisible()
   if (visible) await button.click()
-  ok(visible && await h.page.getByText('Сетка', { exact: true }).first().isVisible(), 'кнопка «Фон» видна, в меню есть «Сетка»')
+  ok(visible && await h.page.getByRole('button', { name: 'Сетка', exact: true }).and(h.page.locator(':not([data-effects-panel] *)')).isVisible(), 'кнопка «Фон» видна, в меню есть «Сетка»')
   await h.page.keyboard.press('Escape')
 
   section('Виды, движение и сохранение')

@@ -755,7 +755,8 @@ section('Интерфейс: строка «Наложение», кнопка �
   await block.click({ button: 'right' })
   await wait()
   await page.getByRole('button', { name: 'Добавить эффект' }).last().hover()
-  const item = page.getByRole('button', { name: 'Затемнить', exact: true })
+  // Не пункт списка эффектов левой панели: он с тем же названием
+  const item = page.getByRole('button', { name: 'Затемнить', exact: true }).and(page.locator(':not([data-effects-panel] *)'))
   ok((await item.count()) === 1, 'в меню клипа есть эффекты')
   await item.click()
   await wait(200)
