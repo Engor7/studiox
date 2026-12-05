@@ -4,19 +4,22 @@ const app = await open({ viewport: { width: 1512, height: 1100 } })
 const { page, shot, errors } = app
 const ev = (action, arg) => page.evaluate(action, arg)
 const shortcut = effectId => page.locator(`[data-effect-shortcut="${effectId}"]`)
-const card = effectId => page.locator(`aside [data-effect="${effectId}"]`)
-const effectsSection = () => page.locator('aside [data-section="Эффекты"]')
+const card = effectId => page.locator(`[data-effects-panel] [data-effect="${effectId}"]`)
+const effectsSection = () => page.locator('[data-effects-panel] [data-section="Эффекты"]')
 const scene = () => ev(() => JSON.stringify(window.__editor.getState().clips))
 const focused = effectId => ev(effectId => window.__editor.getState().inspectorEffect?.effectId === effectId ? '' : null, effectId)
 const revealed = effectId => page.waitForFunction(effectId => {
-  const element = document.querySelector(`aside [data-effect="${effectId}"]`)
+  const element = document.querySelector(`[data-effects-panel] [data-effect="${effectId}"]`)
   if (!element) return false
-  const offset = element.getBoundingClientRect().top - element.closest('aside').getBoundingClientRect().top
-  return offset >= 80 && offset <= 150
+  const scroller = element.closest('[data-effects-scroll]')
+  const offset = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+  // Колонка эффектов бывает короче экрана: тогда прокручивать некуда, карточка стоит на своём месте
+  const atTop = scroller.scrollTop <= 0, atEnd = scroller.scrollTop >= scroller.scrollHeight - scroller.clientHeight - 1
+  return offset >= 0 && (offset >= 80 || atTop) && (offset <= 150 || atEnd)
 }, effectId)
 const visibleHeader = effectId => card(effectId).evaluate(element => {
   const header = element.firstElementChild.getBoundingClientRect()
-  const panel = element.closest('aside').getBoundingClientRect()
+  const panel = element.closest('[data-effects-scroll]').getBoundingClientRect()
   return header.top >= panel.top && header.bottom <= panel.bottom
 })
 
@@ -75,7 +78,7 @@ try {
   await page.waitForFunction(({ effectId, background }) => getComputedStyle(document.querySelector(`[data-effect-shortcut="${effectId}"]`)).backgroundColor === background, { effectId: ids.duplicate, background: idleBackground })
   ok(await shortcut(ids.duplicate).evaluate(element => getComputedStyle(element).backgroundColor) === idleBackground, 'после перехода кнопка не остаётся красной')
   ok(await visibleHeader(ids.duplicate), 'эффект находится в поле зрения с отступом от верха панели')
-  await page.waitForFunction(effectId => !document.querySelector(`aside [data-effect="${effectId}"]`).hasAttribute('data-effect-focused'), ids.duplicate)
+  await page.waitForFunction(effectId => !document.querySelector(`[data-effects-panel] [data-effect="${effectId}"]`).hasAttribute('data-effect-focused'), ids.duplicate)
   ok(await card(ids.duplicate).evaluate(element => element.getAnimations().length === 0), 'краткая подсветка справа заканчивается сама и не остаётся на карточке')
   ok(await scene() === before, 'переход не включает выключенный эффект, не меняет числа и другие слои')
   ok(await ev(() => window.__editor.getState().fxEdit === null && window.__editor.getState().maskSel === null), 'переход не включает редактирование эффекта или маски на холсте')
@@ -88,13 +91,14 @@ try {
   await revealed(ids.duplicate)
   ok(await visibleHeader(ids.duplicate), 'повторный клик разворачивает ту же карточку и снова показывает её')
 
-  await effectsSection().getByRole('button', { name: 'Эффекты', exact: true }).click()
-  ok(await page.locator('aside [data-effect]').count() === 0, 'весь раздел эффектов свёрнут')
+  // С 2026-12-05 эффекты — в колонке слева от холста, она всегда открыта: переход работает при любой вкладке справа
+  await page.locator('[data-side-tab="effects"]').click()
   await shortcut(ids.noise).click()
   await card(ids.noise).locator('[data-prop]').first().waitFor({ state: 'visible' })
   await revealed(ids.noise)
-  ok(await effectsSection().getByRole('button', { name: 'Эффекты', exact: true }).getAttribute('aria-expanded') === 'true', 'переход раскрывает закрытый раздел инспектора')
-  ok(await focused(ids.noise) === '' && await visibleHeader(ids.noise), 'нужная карточка раскрыта, подсвечена и видна после открытия раздела')
+  ok(await effectsSection().isVisible(), 'колонка эффектов видна при вкладке «Эффекты» справа')
+  ok(await focused(ids.noise) === '' && await visibleHeader(ids.noise), 'нужная карточка раскрыта, подсвечена и видна в колонке')
+  await page.locator('[data-side-tab="layer"]').click()
 
   await ev(ids => window.__editor.getState().setSelection([ids.first, ids.second]), ids)
   await shortcut(ids.blur).click()
@@ -133,7 +137,7 @@ try {
   ok((await shortcut(ids.duplicate).getAttribute('title')).startsWith('Размытие по Гауссу'), 'полное длинное название остаётся в подсказке')
   ok(await shortcut(ids.duplicate).evaluate(element => element.scrollWidth === element.clientWidth), 'кнопка не растягивает узкую колонку слоёв')
   await page.mouse.move(600, 100)
-  await page.waitForFunction(effectId => !document.querySelector(`aside [data-effect="${effectId}"]`).hasAttribute('data-effect-focused'), ids.duplicate)
+  await page.waitForFunction(effectId => !document.querySelector(`[data-effects-panel] [data-effect="${effectId}"]`).hasAttribute('data-effect-focused'), ids.duplicate)
   await shot('v2-effect-shortcuts-narrow')
   await ev(track => window.__editor.setState({ rowView: { [track]: { mode: 'list', paths: ['opacity'] } } }), ids.track)
   ok(await page.locator(`[data-effect-clip="${ids.first}"]`).count() === 0, 'плоский список свойств не засоряется кнопками эффектов')
@@ -144,7 +148,7 @@ try {
   await card(ids.noise).locator('[data-prop]').first().waitFor({ state: 'visible' })
   await revealed(ids.noise)
   await page.mouse.move(800, 100)
-  await page.waitForFunction(effectId => !document.querySelector(`aside [data-effect="${effectId}"]`).hasAttribute('data-effect-focused'), ids.noise)
+  await page.waitForFunction(effectId => !document.querySelector(`[data-effects-panel] [data-effect="${effectId}"]`).hasAttribute('data-effect-focused'), ids.noise)
   await shot('v2-effect-shortcuts')
 
   section('Настройка выбранного применения')

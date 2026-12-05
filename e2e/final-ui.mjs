@@ -4,7 +4,7 @@ export async function inspectFinalPanels({ page, shot }) {
   const select = async id => {
     await ev(id => { const s = window.__editor.getState(); s.setSelection([id]); const c = s.clips.find(c => c.id === id); window.__playback.seek(c.start + Math.min(.8, c.duration / 2)) }, id)
     await page.waitForTimeout(100)
-    await page.locator('aside').first().evaluate(el => { const scroller = el.firstElementChild; if (scroller) scroller.scrollTop = 0 })
+    await page.locator('[data-inspector-scroll]').first().evaluate(scroller => { if (scroller) scroller.scrollTop = 0 })
   }
   const ids = await ev(() => {
     const s = window.__editor.getState()
@@ -13,7 +13,7 @@ export async function inspectFinalPanels({ page, shot }) {
   for (const [name, id] of [['grade', 'grade'], ['brush', 'glass-plate'], ['ascii', 'particles'], ['line', 'line'], ['axes', 'axes'], ['text', 'title'], ['music', 'music'], ['cut', ids.cut], ['subs-ru', ids.ru], ['subs-en', ids.en]]) {
     await select(id)
     await shot(`v2-16-panel-${name}`)
-    await page.locator('aside').first().evaluate(el => { const scroller = el.firstElementChild; if (scroller) scroller.scrollTop = scroller.scrollHeight })
+    await page.locator('[data-inspector-scroll]').first().evaluate(scroller => { if (scroller) scroller.scrollTop = scroller.scrollHeight })
     await shot(`v2-16-panel-${name}-bottom`)
   }
   await select('flower')

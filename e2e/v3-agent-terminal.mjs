@@ -1,6 +1,7 @@
 /// «Терминал» вместо чата: настоящий шелл пользователя в колонке слева. Агенты (claude, codex — обёртками, любой другой —
 /// строкой MCP) монтируют открытый проект командами редактора. Здесь без настоящих агентов: шелл, клавиши, снимок экрана
 /// после перезагрузки, ширина, выход и «Заново», и вся цепочка команды MCP → dev-сервер → вкладка → правка проекта.
+/// С 2026-12-05 терминал — вкладка «Чат» правой панели (раньше колонка слева с кнопкой в шапке).
 /// Настоящие claude и codex в терминале — e2e/agent-terminal.mjs (минуты, не в smoke).
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -29,9 +30,9 @@ await smoke(async (h) => {
 
   await h.reset([1080, 1920], 30)
 
-  section('открыть кнопкой «Терминал»')
-  if (!(await page.locator('[data-agent-term]').count())) await page.locator('[data-agent-toggle]').click()
-  ok(await page.locator('[data-agent-term]').isVisible(), 'колонка терминала открыта кнопкой в шапке')
+  section('открыть вкладкой «Чат»')
+  await page.locator('[data-side-tab="chat"]').click()
+  ok(await page.locator('[data-agent-term]').isVisible(), 'терминал во вкладке «Чат» правой панели')
   await page.locator('[data-term-restart]').click()
   await until(/→|[$%#❯>]\s*$/m, 'приглашение шелла')
   await h.wait(500)
@@ -66,7 +67,7 @@ await smoke(async (h) => {
   await page.locator('[data-term-screen]').click()
   await h.shot('agent-term-1')
 
-  section('ширина перетаскиванием края')
+  section('ширина панели перетаскиванием левого края')
   const colsOf = async (tag) => {
     await run(`echo ${tag}-$(tput cols)`)
     await until(new RegExp(`^${tag}-\\d+`, 'm'), `число колонок (${tag})`)
@@ -74,16 +75,17 @@ await smoke(async (h) => {
   }
   const c0 = await colsOf('cols0')
   const w0 = (await page.locator('[data-agent-term]').boundingBox()).width
-  const bar = await page.locator('[data-term-resize]').boundingBox()
+  const bar = await page.locator('[data-side-resize]').boundingBox()
   await page.mouse.move(bar.x + bar.width / 2, bar.y + 300)
   await page.mouse.down()
-  await page.mouse.move(bar.x + bar.width / 2 + 120, bar.y + 300, { steps: 8 })
-  await page.mouse.move(bar.x + bar.width / 2 + 240, bar.y + 300, { steps: 8 })
+  // Панель справа: шире — тянуть край влево
+  await page.mouse.move(bar.x + bar.width / 2 - 120, bar.y + 300, { steps: 8 })
+  await page.mouse.move(bar.x + bar.width / 2 - 240, bar.y + 300, { steps: 8 })
   await page.mouse.up()
   await h.wait(400)
   const w1 = (await page.locator('[data-agent-term]').boundingBox()).width
   const c1 = await colsOf('cols1')
-  ok(Math.abs(w1 - w0 - 240) <= 2, `колонка шире на 240 px: ${w0} → ${w1}`)
+  ok(Math.abs(w1 - w0 - 240) <= 2, `терминал шире на 240 px: ${w0} → ${w1}`)
   // Ширина знака SF Mono 12 px ≈ 7,2 px: 240 px — около 33 колонок
   ok(c1 - c0 >= 28 && c1 - c0 <= 38, `шелл узнал новую ширину: колонок ${c0} → ${c1}`)
 
@@ -93,7 +95,7 @@ await smoke(async (h) => {
   await page.reload()
   await page.waitForSelector('[data-term-screen] .xterm-rows')
   ok(await until(/^mark-42/m, 'снимок экрана после перезагрузки'), 'экран терминала на месте после перезагрузки')
-  ok(Math.abs((await page.locator('[data-agent-term]').boundingBox()).width - w1) <= 1, 'ширина колонки запомнилась')
+  ok(Math.abs((await page.locator('[data-agent-term]').boundingBox()).width - w1) <= 1, 'вкладка «Чат» и ширина панели запомнились')
   await run('echo again-$SX_MARK')
   ok(await until(/^again-mark-42/m, 'переменная шелла'), 'шелл тот же: переменная, заданная до перезагрузки, жива')
 
@@ -120,13 +122,13 @@ await smoke(async (h) => {
   if (play1 !== play0) await page.keyboard.press('Space')
   ok(!/new-none|mark-42/.test(await screen()), '«Заново» — чистый экран и новый шелл')
 
-  section('скрыть и открыть')
+  section('другая вкладка и обратно')
   await run('echo keep-$((6*7))')
   await until(/^keep-42/m, 'вывод до скрытия')
-  await page.locator('[data-agent-term] button[title^="Скрыть"]').click()
-  ok(!(await page.locator('[data-agent-term]').count()), 'крестик скрывает колонку')
-  await page.locator('[data-agent-toggle]').click()
-  ok(await until(/^keep-42/m, 'тот же экран после открытия'), 'открыл снова — шелл и экран прежние')
-  ok(!(await inTerm()), 'открытие кнопкой в шапке фокус в терминал не переводит')
+  await page.locator('[data-side-tab="layer"]').click()
+  ok(!(await page.locator('[data-agent-term]').count()), 'вкладка «Слой» прячет терминал')
+  await page.locator('[data-side-tab="chat"]').click()
+  ok(await until(/^keep-42/m, 'тот же экран после возврата'), 'вернулся в «Чат» — шелл и экран прежние')
+  ok(!(await inTerm()), 'переход во вкладку «Чат» фокус в терминал не переводит')
   await h.shot('agent-term-2')
 })

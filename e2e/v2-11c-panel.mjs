@@ -19,7 +19,7 @@ const create = kind => ev(kind => {
   S.getState().addClip(c); S.getState().setSelection([c.id]); return c.id
 }, kind)
 const value = (id, prop, axis = null) => ev(({id,prop,axis}) => {const v=window.__editor.getState().clips.find(c=>c.id===id).props[prop].v;return axis===null?v:v[axis]}, {id,prop,axis})
-const field = (prop, axis=0) => page.locator(`aside [data-prop="${prop}"] [data-numfield]`).nth(axis)
+const field = (prop, axis=0) => page.locator(`:is(aside, [data-effects-panel]) [data-prop="${prop}"] [data-numfield]`).nth(axis)
 const atField = async locator => {await locator.scrollIntoViewIfNeeded(); const b=await locator.boundingBox(); return {x:b.x+b.width/2,y:b.y+b.height/2}}
 const panelShot = async name => {await page.locator('aside').screenshot({path:path.join(OUT,`v2-11c-${name}.png`)})}
 const expand = async (scope='aside') => {
@@ -118,7 +118,7 @@ for(const [kind,id] of Object.entries(ids)) {
   if(kind==='light'){const toggle=page.getByRole('switch',{name:'Тени',exact:true}),before=await toggle.getAttribute('aria-checked');await page.locator('[data-field-row="Тени"] label').click();labelsWork=await toggle.getAttribute('aria-checked')!==before;await page.locator('[data-field-row="Тени"] label').click()}
   const g=await geometry()
   ok(labelsWork && g.count>0 && !g.rows.length && !g.gaps.length && !g.lines.length && !g.selects.length,`${kind}: иерархия, подписи без пустых слотов, общий правый край, линия и select 24 px: ${JSON.stringify(g)}`)
-  await page.locator('aside > div').first().evaluate(el=>el.scrollTop=0)
+  await page.locator('[data-inspector-scroll]').evaluate(el=>el.scrollTop=0)
   await panelShot(kind)
   if(kind==='shape'){
     await page.locator('[data-paint-row="fill"] [data-color-trigger]').hover();await panelShot('paint-hover');await page.locator('aside').hover({position:{x:8,y:8}})

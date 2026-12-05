@@ -1,0 +1,78 @@
+/// Вкладка «Эффекты» правой панели и колонка «Эффекты» слева от холста (просьба 2026-12-05): справа — список всех
+/// эффектов по разделам с поиском, нажатие добавляет эффект выделенным слоям; слева — применённые к слою, новый
+/// подсвечен. Без эффектов колонка пустая. Одна отмена, выделение не меняется, без выделения и у заблокированного
+/// слоя список только для обзора. Вкладка запоминается.
+import { ok, section, smoke } from './smoke.mjs'
+
+await smoke(async (h) => {
+  const page = h.page
+  const tab = () => page.locator('[data-side-tab][aria-selected="true"]').getAttribute('data-side-tab')
+  const fxOf = (id) => h.ev((id) => window.__editor.getState().clips.find((c) => c.id === id).effects.map((e) => e.type), id)
+
+  await h.reset([1080, 1920], 30)
+  await h.select([])
+
+  section('без выделения')
+  ok((await tab()) === 'layer', 'по умолчанию открыта вкладка «Слой»')
+  await page.locator('[data-side-tab="effects"]').click()
+  ok((await page.locator('[data-fx-hint]').innerText()).includes('Выдели слой'), 'подсказка: выдели слой')
+  const all = await h.ev(() => window.__fx.EFFECTS.length)
+  const shown = await page.locator('[data-fx-add]').count()
+  const enabled = await page.locator('[data-fx-add]:enabled').count()
+  ok(shown === all && enabled === 0, `виден весь список (${shown} из ${all}), нажимать нечего (${enabled})`)
+  ok((await page.locator('[data-effects-scroll]').innerText()).trim() === '', 'колонка «Эффекты» слева без выделения пустая')
+  await h.shot('v3-side-fx-empty')
+
+  section('добавить эффект слою')
+  const a = await h.shape([0.9, 0.3, 0.2, 1], [500, 500])
+  const b = await h.shape([0.2, 0.5, 0.9, 1], [300, 300])
+  await h.select(a)
+  ok((await page.locator('[data-effects-panel] [data-effect]').count()) === 0, 'у слоя без эффектов карточек в колонке нет')
+  ok((await page.locator('[data-fx-hint]').count()) === 0, 'с выделенным слоем подсказки нет')
+  ok((await page.locator('[data-fx-add]:enabled').count()) > 30, 'эффекты нажимаются')
+  await page.locator('[data-fx-search]').fill('размыт')
+  const found = await page.locator('[data-fx-add]').evaluateAll((els) => els.map((e) => e.dataset.fxAdd))
+  ok(found.length >= 2 && found.every((n) => /размыт/i.test(n)), `поиск «размыт»: ${found.join(', ')}`)
+  await h.shot('v3-side-fx-search')
+  await page.locator('[data-fx-add="Размытие по Гауссу"]').click()
+  ok((await tab()) === 'effects', 'после нажатия вкладка «Эффекты» остаётся: можно добавить ещё')
+  ok(JSON.stringify(await fxOf(a)) === '["gaussBlur"]', `у слоя эффект «Размытие по Гауссу»: ${await fxOf(a)}`)
+  await h.wait(700)
+  const card = await page.locator('[data-effects-panel] [data-effect]').first().boundingBox()
+  const scroller = await page.locator('[data-effects-scroll]').boundingBox()
+  ok(card && card.y >= scroller.y - 1 && card.y < scroller.y + scroller.height, 'карточка нового эффекта видна в колонке «Эффекты» слева')
+  ok((await page.locator('[data-effects-panel]').innerText()).includes('Размытие по Гауссу'), 'в колонке — «Размытие по Гауссу»')
+  ok((await page.locator('[data-inspector-panel] [data-effect]').count()) === 0, 'в правой панели карточек эффектов нет')
+  await h.shot('v3-side-fx-added')
+  await h.undo()
+  ok((await fxOf(a)).length === 0, 'одна отмена убирает эффект')
+
+  section('несколько выделенных')
+  await h.select([a, b])
+  await page.locator('[data-side-tab="layer"]').click()
+  await page.locator('[data-side-tab="effects"]').click()
+  ok((await page.locator('[data-fx-search]').inputValue()) === '', 'поиск сброшен при новом открытии вкладки')
+  await page.locator('[data-fx-search]').fill('обесцв')
+  await page.locator('[data-fx-add]').first().click()
+  const fa = await fxOf(a), fb = await fxOf(b)
+  ok(fa.length === 1 && JSON.stringify(fa) === JSON.stringify(fb), `эффект добавлен обоим: ${fa} / ${fb}`)
+  ok(JSON.stringify(await h.ev(() => window.__editor.getState().selection)) === JSON.stringify([a, b]), 'выделение не изменилось')
+  await h.undo()
+  ok((await fxOf(a)).length + (await fxOf(b)).length === 0, 'одна отмена убирает эффект у обоих')
+
+  section('заблокированный слой')
+  await h.patch(b, { locked: true })
+  await h.select(b)
+  await page.locator('[data-side-tab="effects"]').click()
+  ok((await page.locator('[data-fx-hint]').innerText()).includes('заблокирован'), 'подсказка: слой заблокирован')
+  ok((await page.locator('[data-fx-add]:enabled').count()) === 0, 'у заблокированного нажимать нечего')
+  await h.patch(b, { locked: false })
+
+  section('вкладка запоминается')
+  await h.ev(() => window.__persist.flush())
+  await page.reload()
+  await page.waitForFunction(() => !!window.__editor)
+  await page.locator('[data-side-tab]').first().waitFor()
+  ok((await tab()) === 'effects', 'после перезагрузки снова «Эффекты»')
+  await page.locator('[data-side-tab="layer"]').click()
+})

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, SquareTerminal } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { notify, primaryId, useEditor } from './store/editor'
 import { playback } from './lib/playback'
 import { duplicateClips, importFiles, toggleTool3d } from './lib/edit'
@@ -17,14 +17,13 @@ import { toggleOverlaySection } from './lib/overlayActions'
 import { openProject, saveProject, saveProjectAs } from './lib/persist/fileMenu'
 import { Stage } from './components/Stage'
 import { Timeline } from './components/timeline/Timeline'
-import { Inspector } from './components/Inspector'
 import { ViewPanel } from './components/stage/ViewPanel'
 import { isObject } from './lib/props'
 import { CutModal } from './components/cut/CutModal'
 import { SubtitlesModal } from './components/subs/SubtitlesModal'
 import { PausesPanel } from './components/timeline/PausesPanel'
-import { AgentTerminal } from './components/AgentTerminal'
-import { toggleTerminal, useAgentTerm } from './lib/agentTerminal'
+import { SidePanel } from './components/SidePanel'
+import { EffectsColumn } from './components/EffectsColumn'
 import { initPauseSync } from './lib/pauseEditor'
 import { initFocusRelease, ownsKey } from './lib/focus'
 import { initSubtitleSync, useSubEditor } from './lib/subtitleEditor'
@@ -266,19 +265,6 @@ function useFileDrop() {
   return over
 }
 
-/** Кнопка «Терминал» в шапке */
-function TerminalButton() {
-  const open = useAgentTerm((s) => s.open)
-  const available = useAgentTerm((s) => s.available)
-  if (!available) return null
-  return (
-    <button type="button" data-agent-toggle="" onClick={() => toggleTerminal()} title="Терминал: запусти в нём агента (claude, codex…) — он монтирует проект командами редактора"
-      className={cx('flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold ring-1 transition-colors', open ? 'bg-accent-soft text-accent ring-accent/40' : 'text-muted ring-line hover:bg-hover hover:text-fg')}>
-      <SquareTerminal size={13} /> Терминал
-    </button>
-  )
-}
-
 export default function App() {
   const importing = useEditor((s) => s.importing)
   const importError = useEditor((s) => s.importError)
@@ -329,7 +315,6 @@ export default function App() {
         )}
         {importError && <span className="truncate text-[12px] text-accent">{importError}</span>}
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          <TerminalButton />
           <ViewPanel />
         </div>
       </header>
@@ -344,9 +329,9 @@ export default function App() {
         // После выбора возвращаем клавиатуру редактору, чтобы Пробел управлял воспроизведением.
         if (e.target instanceof HTMLSelectElement) e.target.blur()
       }}>
-        {/* Терминал и правая панель — только по бокам холста; таймлайн под ними на всю ширину окна (просьба 2026-12-05) */}
+        {/* Слева колонка эффектов слоя, справа панель (чат, слой, эффекты) — только по бокам холста; таймлайн под ними на всю ширину окна (просьба 2026-12-05) */}
         <div className="flex min-h-0 flex-1">
-          <AgentTerminal />
+          <EffectsColumn />
           <main
             // Рамка большого слоя выходит за холст, но не на соседние панели: иначе перехватывала бы их клики
             className="flex min-w-0 flex-1 flex-col overflow-hidden"
@@ -354,11 +339,7 @@ export default function App() {
           >
             <Stage onPickMedia={pick} />
           </main>
-          <aside data-inspector-panel="" className="flex w-[340px] shrink-0 flex-col border-l border-line bg-panel">
-            <div className="scroll-thin min-h-0 flex-1 overflow-y-auto">
-            <Inspector />
-            </div>
-          </aside>
+          <SidePanel />
         </div>
         <Timeline onPickMedia={pick} />
       </div>

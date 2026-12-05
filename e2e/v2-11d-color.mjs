@@ -7,7 +7,7 @@ const { page, errors, shot } = app
 const ev = (fn, arg) => page.evaluate(fn, arg)
 const panel = page.locator('[data-color-popover]')
 const input = () => panel.locator('[data-color-input]')
-const trigger = (path='fill') => page.locator(`aside [data-prop="${path}"] [data-color-trigger]`).first()
+const trigger = (path='fill') => page.locator(`:is(aside, [data-effects-panel]) [data-prop="${path}"] [data-color-trigger]`).first()
 const same = (a,b,eps=1e-8) => a.length===b.length && a.every((v,i)=>Math.abs(v-b[i])<eps)
 const get = id => ev(id => window.__editor.getState().clips.find(c=>c.id===id), id)
 const color = async id => (await get(id)).props.fill.v
@@ -170,11 +170,15 @@ let box=await panel.boundingBox(), anchor=await trigger().boundingBox()
 ok(box.x>=8&&box.x+box.width<=1016&&box.y>=8&&box.y+box.height<=692,'1024×700: окно целиком в браузере у правого края')
 // Опускаем настоящий инспектор прокруткой: образец у нижнего края остаётся настоящим контролом.
 await close()
-await page.locator('aside > div').first().evaluate(el=>{el.scrollTop=0})
+await page.locator('[data-inspector-scroll]').evaluate(el=>{el.scrollTop=0})
 // Настоящая прокрутка ставит цвет эффекта у нижнего края инспектора.
 await ev(id=>window.__editor.getState().setSelection([id]),textId)
-await trigger(colorPath).evaluate(el=>el.scrollIntoView({block:'end'}));await trigger(colorPath).click();box=await panel.boundingBox();anchor=await trigger(colorPath).boundingBox()
-ok(await panel.getAttribute('data-side')==='above'&&box.y+box.height<=anchor.y,'окно у нижнего образца открывается вверх')
+// С 2026-12-05 эффекты — в колонке слева над таймлайном: опускаем таймлайн до минимума, чтобы колонка доходила почти до низа окна,
+// и берём цвет второй карточки («Тень» под «Шумом»): с одной карточкой колонка не прокручивается и образец до низа не доходит
+{const h=await page.locator('[data-timeline-resize]').boundingBox();await page.mouse.move(h.x+h.width/2,h.y+h.height/2);await page.mouse.down();await page.mouse.move(h.x+h.width/2,690,{steps:6});await page.mouse.up()}
+const shadowColor=await ev(id=>{const fx=window.__effects.addEffect(id,'dropShadow');return `fx:dropShadow:${fx}.color`},textId)
+await trigger(shadowColor).evaluate(el=>el.scrollIntoView({block:'end'}));await trigger(shadowColor).click();box=await panel.boundingBox();anchor=await trigger(shadowColor).boundingBox()
+ok(await panel.getAttribute('data-side')==='above'&&box.y+box.height<=anchor.y,`окно у нижнего образца открывается вверх: сторона ${await panel.getAttribute('data-side')}, образец ${Math.round(anchor.y)}…${Math.round(anchor.y+anchor.height)}, окно ${Math.round(box.y)}…${Math.round(box.y+box.height)}`)
 await crop('up-narrow');await shot('v2-11d-narrow-context')
 await close();await page.setViewportSize({width:1512,height:1100})
 

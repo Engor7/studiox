@@ -196,7 +196,7 @@ export function terminalPlugin(): Plugin {
           } catch {
             return reply(400, { ok: false, error: 'Плохой запрос' })
           }
-          if (!owner) return reply(200, { ok: false, error: 'Редактор StudioX не открыт: открой вкладку с редактором и в ней «Терминал»' })
+          if (!owner) return reply(200, { ok: false, error: 'Редактор StudioX не открыт: открой вкладку с редактором и в ней «Чат»' })
           const id = ++seq
           const timer = setTimeout(() => {
             pending.delete(id)

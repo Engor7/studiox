@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react'
-import { RotateCcw, SquareTerminal, X } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
-import { attachTerm, setTermWidth, termInput, termResize, termRestart, toggleTerminal, useAgentTerm } from '../lib/agentTerminal'
+import { attachTerm, termInput, termResize, termRestart, useAgentTerm } from '../lib/agentTerminal'
 
 const THEME = {
   background: '#111116',
@@ -17,20 +17,18 @@ const THEME = {
 }
 
 /**
- * «Терминал»: колонка слева от холста. Обычный шелл, в нём запускают любого агента (claude, codex…) — он монтирует
- * открытый проект командами редактора, правки видны сразу и отменяются ⌘Z. Ширина — перетаскиванием правого края.
+ * «Чат»: вкладка правой панели с терминалом. Обычный шелл, в нём запускают любого агента (claude, codex…) — он монтирует
+ * открытый проект командами редактора, правки видны сразу и отменяются ⌘Z. Шелл живёт и при другой вкладке.
  */
 export function AgentTerminal() {
-  const open = useAgentTerm((s) => s.open)
   const available = useAgentTerm((s) => s.available)
-  const width = useAgentTerm((s) => s.width)
   const away = useAgentTerm((s) => s.away)
   const box = useRef<HTMLDivElement>(null)
   const attach = useRef<() => void>(() => {})
 
   useEffect(() => {
     const el = box.current
-    if (!open || !available || !el) return
+    if (!available || !el) return
     const t = new Terminal({
       fontFamily: '"SF Mono", Menlo, Monaco, monospace',
       fontSize: 12,
@@ -91,36 +89,10 @@ export function AgentTerminal() {
       detach()
       t.dispose()
     }
-  }, [open, available])
+  }, [available])
 
-  if (!open) return null
-  const drag = (e: React.PointerEvent) => {
-    e.preventDefault()
-    const x0 = e.clientX
-    const w0 = width
-    const move = (m: PointerEvent) => setTermWidth(w0 + m.clientX - x0)
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      document.body.style.cursor = ''
-    }
-    document.body.style.cursor = 'col-resize'
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-  }
   return (
-    <aside data-agent-term="" style={{ width }} className="relative flex shrink-0 flex-col border-r border-line bg-panel">
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line px-3">
-        <SquareTerminal size={14} className="text-accent" />
-        <span className="text-[12.5px] font-semibold">Терминал</span>
-        <button type="button" data-term-restart="" onClick={termRestart} disabled={!available}
-          className="ml-auto flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-muted hover:bg-hover hover:text-fg disabled:opacity-0" title="Закрыть шелл и открыть новый: запущенный в нём агент остановится, правки в проекте останутся">
-          <RotateCcw size={12} /> Заново
-        </button>
-        <button type="button" onClick={() => toggleTerminal(false)} className="text-muted hover:text-fg" title="Скрыть терминал: шелл и агент в нём продолжают работать">
-          <X size={15} />
-        </button>
-      </div>
+    <div data-agent-term="" className="flex min-h-0 flex-1 flex-col">
       {available ? (
         <div className="relative min-h-0 flex-1 py-1.5 pl-2.5">
           <div ref={box} data-term-screen="" className="h-full w-full" />
@@ -134,7 +106,17 @@ export function AgentTerminal() {
       ) : (
         <p className="p-3 text-[12px] leading-relaxed text-dim">Терминал работает, когда редактор запущен через <code className="text-fg/80">pnpm dev</code>.</p>
       )}
-      <div data-term-resize="" onPointerDown={drag} className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize" title="Ширина терминала" />
-    </aside>
+    </div>
+  )
+}
+
+/** «Заново» на строке вкладок, пока открыт «Чат» */
+export function TermRestartButton() {
+  const available = useAgentTerm((s) => s.available)
+  return (
+    <button type="button" data-term-restart="" onClick={termRestart} disabled={!available}
+      className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-muted hover:bg-hover hover:text-fg disabled:opacity-0" title="Закрыть шелл и открыть новый: запущенный в нём агент остановится, правки в проекте останутся">
+      <RotateCcw size={12} /> Заново
+    </button>
   )
 }

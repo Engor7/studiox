@@ -90,6 +90,7 @@ const SUITE = [
   'v3-agent-terminal',
   'v3-layout',
   'v3-hotkeys-dialog',
+  'v3-side-tabs',
 ]
 
 const args = process.argv.slice(2)

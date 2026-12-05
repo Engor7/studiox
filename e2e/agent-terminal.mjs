@@ -48,7 +48,7 @@ await smoke(async (h) => {
   await h.reset([1080, 1920], 30)
   await h.media(path.join(FIX, 'speech/rough-ru.mp4'))
   await h.wait(300)
-  if (!(await page.locator('[data-agent-term]').count())) await page.locator('[data-agent-toggle]').click()
+  await page.locator('[data-side-tab="chat"]').click()
   await page.locator('[data-term-restart]').click()
   await until(/→/, 'шелл')
 

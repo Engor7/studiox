@@ -1,40 +1,21 @@
 /// «Терминал»: шелл пользователя у dev-сервера (scripts/terminal-plugin.ts), в нём любой агент монтирует командами
-/// редактора (lib/commands.ts) через сервер MCP. Эта вкладка показывает терминал и выполняет команды агентов.
+/// редактора (lib/commands.ts) через сервер MCP. Терминал — вкладка «Чат» правой панели; эта вкладка браузера выполняет команды агентов.
 import { create } from 'zustand'
 import { describeCommands, EDITOR_GUIDE, runCommand } from './commands'
 
 export interface AgentTerm {
-  open: boolean
   /** Есть dev-сервер с терминалом */
   available: boolean
-  /** Ширина колонки, px */
-  width: number
   /** Терминал открыли в другой вкладке: эта больше не хозяйка */
   away: boolean
 }
 
-const OPEN_KEY = 'studiox.agentOpen'
-const WIDTH_KEY = 'studiox.termWidth'
-export const TERM_WIDTH = { min: 320, max: 1000, def: 520 }
 const hot = import.meta.hot
 
 export const useAgentTerm = create<AgentTerm>(() => ({
-  open: !!hot && localStorage.getItem(OPEN_KEY) === '1',
   available: !!hot,
-  width: Math.max(TERM_WIDTH.min, Math.min(TERM_WIDTH.max, Number(localStorage.getItem(WIDTH_KEY)) || TERM_WIDTH.def)),
   away: false,
 }))
-
-export function toggleTerminal(open = !useAgentTerm.getState().open) {
-  localStorage.setItem(OPEN_KEY, open ? '1' : '0')
-  useAgentTerm.setState({ open })
-}
-
-export function setTermWidth(w: number) {
-  const width = Math.round(Math.max(TERM_WIDTH.min, Math.min(TERM_WIDTH.max, w)))
-  localStorage.setItem(WIDTH_KEY, String(width))
-  useAgentTerm.setState({ width })
-}
 
 /** Связь окна терминала с шеллом: снимок экрана при подключении, потом поток */
 export interface TermLink {

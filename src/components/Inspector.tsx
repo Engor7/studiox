@@ -50,7 +50,6 @@ import { openFolder, openSubtitles } from '../lib/subtitleEditor'
 import { openPauses, openTextEdit } from '../lib/pauseEditor'
 import { compoundParts } from '../lib/compound'
 import { clipDefs, colorToHex, hasImage, hexToColor, isObject, type SectionName } from '../lib/props'
-import { EffectsPanel } from './props/EffectsPanel'
 import { LineFields } from './props/LineFields'
 import { MotionPathFields } from './props/MotionPathFields'
 import { isPathShape } from '../lib/vectorShape'
@@ -207,10 +206,9 @@ function CompoundCard({ clip, count }: { clip: GroupClip; count: number }) {
 
 function ClipInspector({ clip }: { clip: Clip }) {
   const inspectorEffect = useEditor((state) => state.inspectorEffect?.clipId === clip.id ? state.inspectorEffect : null)
-  // Переход к эффекту с таймлайна раскрывает свой раздел: звуковой — «Звук», визуальный — «Эффекты»
+  // Переход к звуковому эффекту раскрывает «Звук»; визуальные — в колонке «Эффекты» слева от холста
   const revealed = inspectorEffect && clip.effects.find((e) => e.id === inspectorEffect.effectId)
   const soundReveal = revealed && isAudioFx(revealed.type) ? inspectorEffect : null
-  const fxReveal = revealed && !isAudioFx(revealed.type) ? inspectorEffect : null
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
   const update = useEditor((s) => s.updateClip)
   const selected = useEditor((s) => s.selection.length)
@@ -292,15 +290,6 @@ function ClipInspector({ clip }: { clip: Clip }) {
         </Section>
       )}
       {clip.kind !== 'mask' && hasImage(clip) && masks}
-      {hasImage(clip) && (
-        <Section title="Эффекты" icon={<Sparkles size={14} />} reveal={fxReveal}>
-          {clip.kind === 'model' ? (
-            <div data-model-fx-hint title="С эффектами модель рисуется отдельно и не пересекается с другими слоями по глубине">
-              <EffectsPanel clip={clip} />
-            </div>
-          ) : <EffectsPanel clip={clip} />}
-        </Section>
-      )}
       {clip.kind === 'video' && (
         <Section title="Звук" icon={<Volume2 size={14} />} right={<LevelMeter />} reveal={soundReveal}>
           <AudioFields clip={clip} />

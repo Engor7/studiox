@@ -84,7 +84,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
     let animation: Animation | undefined
     const frame = requestAnimationFrame(() => {
       const card = cardRef.current
-      const panel = card?.closest('aside')?.firstElementChild
+      const panel = card?.closest('[data-effects-scroll], [data-inspector-scroll]')
       if (!card || !(panel instanceof HTMLElement)) return
       panel.scrollTo({ top: panel.scrollTop + card.getBoundingClientRect().top - panel.getBoundingClientRect().top - Math.min(120, panel.clientHeight * 0.2), behavior: 'smooth' })
       animation = card.animate([{ boxShadow: '0 0 0 1px color-mix(in srgb, var(--color-accent) 70%, transparent)' }, { boxShadow: '0 0 0 1px var(--color-line)' }], { duration: 1100, easing: 'ease-out' })
@@ -241,7 +241,7 @@ export function EffectsPanel({ clip }: { clip: Clip }) {
 }
 
 /** Меню звуковых эффектов по разделам */
-const audioMenu = (clipId: string): MenuItem[] =>
+export const audioMenu = (clipId: string): MenuItem[] =>
   AUDIO_CATEGORIES.flatMap((title) => [{ title }, ...AUDIO_FX.filter((d) => d.category === title).map((d): MenuItem => ({ label: d.name, onClick: () => addSelectedEffect(clipId, d.type) }))])
 
 /** Звуковые эффекты слоя: та же карточка, свой список и своё меню; рядом — готовые звуки. */
