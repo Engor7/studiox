@@ -8,6 +8,7 @@ import { MAX_SHUTTER, MAX_TRAIL_FRAMES } from '../lib/types'
 import { NumberField } from './props/PropControls'
 import { FieldRow, Segmented, Disclosure, cx } from './ui/controls'
 import { ColorValue } from './ui/ColorPopover'
+import { CanvasIcon } from './ui/ToolIcons'
 import { colorToHex, hexToColor } from '../lib/props'
 
 const BG_COLORS = ['#000000', '#ffffff', '#101014', '#ff4d6d', '#ffd60a', '#3ddc97', '#4361ee', 'transparent']
@@ -29,10 +30,7 @@ export function CanvasButton() {
         onClick={() => setOpen(!open)}
         className={cx('flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}
       >
-        {/* IconaMoon — Dariush Habibpour: https://creativecommons.org/licenses/by/4.0/ */}
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M3 6h18m-3-3v18M3 18h18M6 3v18" />
-        </svg>
+        <CanvasIcon />
       </button>
       {open && <CanvasPanel anchor={btn} onClose={() => setOpen(false)} />}
     </>
