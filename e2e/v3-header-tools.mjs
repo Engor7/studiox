@@ -1,7 +1,7 @@
-/// Панель инструментов в шапке (просьба 2026-12-05): слева после названия проекта, первая кнопка — «Вырезать объект»:
+/// Панель инструментов в шапке (просьба 2026-12-05): слева после названия проекта, последняя кнопка — «Вырезать объект»:
 /// активна у выделенного видео или фото, без выделения и у слоя без картинки-исходника — нет. Настройки холста — справа
 /// шапки. Раздела «Вырезать объект» во вкладке «Слой» нет: «Вырезать объект…», «Изменить вырез…», «Вернуть фон» — в меню клипа.
-/// Вторая кнопка — «Фигура»: нажатие добавляет прямоугольник, зажатие (и правый клик) открывает окно фигур под кнопкой;
+/// Перед ней «Фигура»: нажатие добавляет прямоугольник, зажатие (и правый клик) открывает окно фигур под кнопкой;
 /// на таймлайне ни кнопки фигуры, ни стрелки нет.
 import { ok, section, smoke } from './smoke.mjs'
 
@@ -68,9 +68,10 @@ await smoke(async (h) => {
   const shapeTool = page.locator('[data-header-tools] [data-shapes-button]')
   const shapes = () => h.ev(() => window.__editor.getState().clips.filter((c) => c.kind === 'shape').map((c) => c.id))
   const menu = page.locator('[data-shapes-menu]')
-  ok((await shapeTool.count()) === 1 && (await shapeTool.locator('[data-glass-icon]').count()) === 1, 'в шапке после «Вырезать объект» — стеклянная кнопка «Фигура»')
+  ok((await shapeTool.count()) === 1 && (await shapeTool.locator('[data-glass-icon]').count()) === 1, 'в шапке стеклянная кнопка «Фигура»')
   const cutBox = await tool.boundingBox(), shapeBox = await shapeTool.boundingBox()
-  ok(shapeBox.x > cutBox.x && Math.abs(shapeBox.y - cutBox.y) < 1 && Math.abs(shapeBox.height - cutBox.height) < 1, 'стоит справа от ножниц, той же высоты')
+  ok(shapeBox.x < cutBox.x && Math.abs(shapeBox.y - cutBox.y) < 1 && Math.abs(shapeBox.height - cutBox.height) < 1, 'стоит левее ножниц, той же высоты')
+  ok(await page.locator('[data-header-tools] > button').last().getAttribute('data-cut-tool') === '', 'ножницы — последняя кнопка панели инструментов')
   ok((await page.locator('[data-shape-tools]').count()) === 0 && (await page.locator('[data-shapes-button]').count()) === 1, 'на таймлайне ни кнопки фигуры, ни стрелки')
   const before = await shapes()
   await shapeTool.click()

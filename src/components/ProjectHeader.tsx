@@ -111,8 +111,8 @@ export function ProjectTitle() {
   )
 }
 
-/** Панель инструментов шапки (2026-12-05) — слева после названия проекта. «Вырезать объект» у выделенного видео
- *  или фото (ничего не выделено или вырезать не из чего — неактивна, причина в подсказке) и «Фигура». */
+/** Панель инструментов шапки (2026-12-05) — слева после названия проекта. «Фигура» и последней — «Вырезать объект»
+ *  у выделенного видео или фото (ничего не выделено или вырезать не из чего — неактивна, причина в подсказке). */
 export function HeaderTools() {
   const clip = useEditor(selectedClip)
   const missing = useEditor((s) => !!clip && canCut(clip) && s.assets[clip.assetId]?.kind !== clip.kind)
@@ -123,6 +123,7 @@ export function HeaderTools() {
         : clip.cutout?.applied ? 'Изменить вырез' : 'Вырезать объект: людей, предметы, животных — кликами по кадру'
   return (
     <div data-header-tools="" role="toolbar" aria-label="Инструменты" className="flex shrink-0 items-center gap-1">
+      <ShapeTool />
       <button
         type="button"
         data-cut-tool=""
@@ -134,7 +135,6 @@ export function HeaderTools() {
       >
         <GlassIcon shape={GLASS.cutout} size={20} />
       </button>
-      <ShapeTool />
     </div>
   )
 }
