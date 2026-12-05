@@ -30,6 +30,24 @@ export function LineIcon({ size = 20, className }: IconProps) {
   )
 }
 
+/** Null: квадрат-ось в углах рамки */
+export function NullIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className}>
+      <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 10a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2zM3 7V5a2 2 0 0 1 2-2h2M3 17v2a2 2 0 0 0 2 2h2M17 3h2a2 2 0 0 1 2 2v2m-4 14h2a2 2 0 0 0 2-2v-2" />
+    </svg>
+  )
+}
+
+/** Маска: круг в рамке */
+export function MaskIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className}>
+      <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
+    </svg>
+  )
+}
+
 /** Кадрирование: рамка кадра с линиями композиции */
 export function FramingIcon({ size = 20, className }: IconProps) {
   return (

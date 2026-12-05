@@ -4,7 +4,8 @@
 /// Перед ней «Фон» (меню узоров под кнопкой), «Текст» (нажатие — текстовый слой), «Линия» (нажатие — линия, зажатие —
 /// окно пера, от руки и форм) и «Фигура»: нажатие добавляет прямоугольник, зажатие (и правый клик) открывает окно фигур под кнопкой;
 /// на таймлайне ни кнопок линии, текста, фигуры и фона, ни стрелок нет. «Кадрирование» (сетки, направляющие, зоны) — между
-/// разделителями перед ножницами: нажатие показывает и прячет наложения, зажатие — окно.
+/// разделителями перед ножницами: нажатие показывает и прячет наложения, зажатие — окно. «Null» и «Маска» — своя группа
+/// после «Фона»; над таймлайном их нет.
 import { ok, section, smoke } from './smoke.mjs'
 
 await smoke(async (h) => {
@@ -134,7 +135,7 @@ await smoke(async (h) => {
   ok(frameBox.x < cutBox.x && Math.abs(frameBox.height - cutBox.height) < 1, 'перед ножницами, той же высоты')
   // Разделители: тонкие вертикальные полосы между группами «добавить в кадр · вид кадра · нейросеть»
   const dividers = await page.locator('[data-header-tools] > div').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().x))
-  ok(dividers.length === 2 && dividers[0] < frameBox.x && dividers[1] > frameBox.x && dividers[1] < cutBox.x, `два разделителя: до и после кадрирования (${dividers.map(Math.round).join(', ')})`)
+  ok(dividers.length === 3 && dividers[1] < frameBox.x && dividers[2] > frameBox.x && dividers[2] < cutBox.x, `три разделителя, кадрирование между вторым и третьим (${dividers.map(Math.round).join(', ')})`)
   const overlayOn = () => h.ev(() => { const o = window.__editor.getState().overlay; return o.enabled && (o.gridOn || o.guidesOn || o.safeOn) })
   const ov0 = await overlayOn()
   await frameTool.click()
@@ -150,6 +151,20 @@ await smoke(async (h) => {
   ok((await overlayOn()) === ov0 && om.y >= frameBox.y + frameBox.height + 4 && Math.abs(om.x - frameBox.x) < 1, 'отпускание наложения не переключает; окно под кнопкой от её левого края')
   await h.shot('v3-header-tools-framing')
   await page.keyboard.press('Escape')
+
+  section('кнопки «Null» и «Маска» — своя группа')
+  const nullTool = page.locator('[data-header-tools] [data-null-tool]'), maskTool = page.locator('[data-header-tools] [data-mask-tool]')
+  const nb = await nullTool.boundingBox(), mb = await maskTool.boundingBox()
+  ok(nb && mb && dividers[0] < nb.x && nb.x < mb.x && mb.x < dividers[1] && Math.abs(nb.height - cutBox.height) < 1, 'Null и Маска рядом, между первым и вторым разделителем')
+  ok((await page.locator('[data-timeline-panel]').getByRole('button', { name: 'Null', exact: true }).count()) === 0 && (await page.getByTitle(/^Маска — отдельный слой/).count()) === 1, 'над таймлайном их нет')
+  const kinds = () => h.ev(() => window.__editor.getState().clips.map((c) => c.kind))
+  const k0 = await kinds()
+  await nullTool.click()
+  const k1 = await kinds()
+  ok(k1.length === k0.length + 1 && k1.filter((k) => k === 'null').length === k0.filter((k) => k === 'null').length + 1, 'нажатие «Null» добавляет Null')
+  await maskTool.click()
+  const k2 = await kinds()
+  ok(k2.length === k1.length + 1 && k2.filter((k) => k === 'mask').length === k1.filter((k) => k === 'mask').length + 1, 'нажатие «Маска» добавляет слой-маску')
 
   section('кнопка «Текст»')
   const textTool = page.locator('[data-header-tools] [data-text-tool]')

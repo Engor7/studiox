@@ -1,7 +1,9 @@
 /// Шапка: «Меню» (проект, экспорт, место на диске, горячие клавиши), название проекта с точкой несохранённых изменений, напоминание о потерянных файлах.
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Download, FilePlus2, FolderOpen, HardDrive, Keyboard, Save, SaveAll } from 'lucide-react'
-import { BackgroundIcon, ScissorsIcon, TextIcon } from './ui/ToolIcons'
+import { BackgroundIcon, MaskIcon, NullIcon, ScissorsIcon, TextIcon } from './ui/ToolIcons'
+import { addNull } from '../lib/groups'
+import { addMaskLayer } from '../lib/maskEdit'
 import { addBackground, backgroundTypes } from '../lib/background'
 import { hasUnsaved, selectedClip, useEditor } from '../store/editor'
 import { openCutout } from '../lib/edit'
@@ -115,7 +117,7 @@ export function ProjectTitle() {
 }
 
 /** Панель инструментов шапки (2026-12-05) — слева после названия проекта, группами через разделитель. Добавить в кадр:
- *  «Фигура», «Линия», «Текст», «Фон» (меню узоров под кнопкой). Вид кадра: «Кадрирование» (сетки, направляющие, зоны).
+ *  «Фигура», «Линия», «Текст», «Фон» (меню узоров под кнопкой). Служебные слои: «Null», «Маска». Вид кадра: «Кадрирование» (сетки, направляющие, зоны).
  *  Последней — «Вырезать объект» у выделенного видео или фото (ничего не выделено или вырезать не из чего — неактивна,
  *  причина в подсказке). */
 export function HeaderTools() {
@@ -142,6 +144,13 @@ export function HeaderTools() {
       </button>
       <BackgroundTool />
       <Divider />
+      <button type="button" data-null-tool="" aria-label="Null" title="Null — общая ось движения: прикрепи слои значком привязки" onClick={addNull} className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-raised hover:text-fg">
+        <NullIcon />
+      </button>
+      <button type="button" data-mask-tool="" aria-label="Маска" title="Маска — отдельный слой с масками: привяжи к нему слои значком привязки (или ⌘ + потянуть), они будут видны только внутри" onClick={addMaskLayer} className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-raised hover:text-fg">
+        <MaskIcon />
+      </button>
+      <Divider />
       <OverlayTool />
       <Divider />
       <button
@@ -159,7 +168,7 @@ export function HeaderTools() {
   )
 }
 
-/** Разделитель групп инструментов: что добавить в кадр · вид кадра · нейросеть */
+/** Разделитель групп инструментов: что добавить в кадр · служебные слои · вид кадра · нейросеть */
 const Divider = () => <div className="mx-1 h-5 w-px shrink-0 bg-line" />
 
 /** «Фон» — слой во весь кадр с узором; виды берутся из эффектов категории «Фон», меню под кнопкой. */
