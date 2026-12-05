@@ -9,13 +9,14 @@ const canonical = v => JSON.stringify(v, (_, x) => x && typeof x === 'object' &&
 const same = (a, b) => canonical(a) === canonical(b)
 const row = id => page.locator(`[data-tl-row="t:track-${id}"]`).first()
 const effect = (clips, id, type) => clips.find(c => c.id === id).effects.find(e => e.type === type)
-const card = id => page.locator(`aside [data-effect="${id}"]`)
+const card = id => page.locator(`[data-effects-panel] [data-effect="${id}"]`)
 const undo = () => ev(() => window.__history.undo())
 const redo = () => ev(() => window.__history.redo())
 const resetHistory = () => ev(() => window.__history.resetHistory())
 const addFx = async name => {
-  await page.locator('[data-add-effect]').click()
-  await page.locator('div.fixed.z-\\[60\\]').getByRole('button', { name, exact: true }).click()
+  await page.locator('[data-side-tab="effects"]').click()
+  await page.locator('[data-fx-browser]').getByRole('button', { name, exact: true }).click()
+  await page.locator('[data-side-tab="layer"]').click()
 }
 
 await ev(() => {

@@ -24,7 +24,7 @@ await smoke(async h => {
     await row.locator('input').first().fill(String(value))
     await row.locator('input').first().press('Enter')
   }
-  const prop = (name, value, axis = 0) => number(`aside [data-prop="${name}"]`, value, axis)
+  const prop = (name, value, axis = 0) => number(`:is(aside, [data-effects-panel]) [data-prop="${name}"]`, value, axis)
   const menu = async name => {
     await page.getByRole('button', { name: 'Меню', exact: true }).click()
     await page.getByText(name, { exact: true }).click()
@@ -122,8 +122,9 @@ await smoke(async h => {
   await seek(480)
   const counter = await h.text('12 500', { fontSize: 160, position: [540, 870, 0] }, { start: 16, duration: 4, fontWeight: 600 })
   await h.select(counter)
-  await page.locator('[data-add-effect]').click()
+  await page.locator('[data-side-tab="effects"]').click()
   await page.getByText('Счётчик', { exact: true }).last().click()
+  await page.locator('[data-side-tab="layer"]').click()
   await number('[data-counter-from]', 980)
   await number('[data-counter-to]', 12500)
   await number('[data-counter-duration]', 2)

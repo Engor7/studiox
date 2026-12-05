@@ -10,7 +10,7 @@ await smoke(async h => {
     await row.locator('input').first().press('Enter')
   }
   const field = (name, value) => number(`[data-counter-${name}]`, value)
-  const prop = (name, value) => number(`aside [data-prop="${name}"]`, value)
+  const prop = (name, value) => number(`:is(aside, [data-effects-panel]) [data-prop="${name}"]`, value)
   const seek = async f => { const input = page.locator('input[title^="Перейти к моменту"]'); await input.fill(`${f}к`); await input.press('Enter') }
   const look = async name => {
     await page.locator('[data-counter-looks-open]').click()
@@ -20,7 +20,7 @@ await smoke(async h => {
   const text = async (size = 130) => {
     const pos = await h.ev(() => { const p = window.__editor.getState().project; return [p.width / 2, p.height / 2, 0] })
     const id = await h.text('Текст', { fontSize: size, position: pos }, { uppercase: false, fontFamily: 'Montserrat', fontWeight: 600, duration: 5 })
-    await h.select(id); await (async () => { await page.locator('[data-add-effect]').click(); await page.getByText('Счётчик', { exact: true }).last().click() })()
+    await h.select(id); await (async () => { await page.locator('[data-side-tab="effects"]').click(); await page.getByText('Счётчик', { exact: true }).last().click() })()
     return id
   }
   const compare = async (id, f) => {

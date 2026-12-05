@@ -14,7 +14,7 @@ import { useEditor } from '../../store/editor'
 import { effectiveLocked } from '../../lib/tree'
 import { effectDef } from '../../render/effects'
 import type { Clip, Effect } from '../../lib/types'
-import { ContextMenu, effectMenu, type MenuItem } from '../timeline/menus'
+import { ContextMenu, type MenuItem } from '../timeline/menus'
 import { FieldRow, Select, Disclosure, cx } from '../ui/controls'
 import { FX_BODY } from './ColorCards'
 import { MaskGlyph, MaskList, MaskTools } from './MasksPanel'
@@ -235,7 +235,6 @@ export function EffectsPanel({ clip }: { clip: Clip }) {
       )}
       {clip.kind === 'text' && clip.counter && <CounterCard clip={clip} />}
       <EffectStack clip={clip} list={visual} />
-      <AddButton label="Добавить эффект" title="Добавить эффект на этот слой" items={() => effectMenu(clip.id)} data={{ 'data-add-effect': '' }} />
     </div>
   )
 }

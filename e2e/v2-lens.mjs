@@ -102,9 +102,9 @@ section('Эффект в меню и карточка, плитки пресет
   const id = await place(path.join(FIX, 'photo.jpg'))
   await ev((id) => window.__editor.getState().setSelection([id]), id)
   await wait()
-  await page.locator('[data-add-effect]').click()
+  await page.locator('[data-side-tab="effects"]').click()
   await wait()
-  const menu = page.locator('div.fixed.z-\\[60\\]')
+  const menu = page.locator('[data-fx-browser]')
   const text = await menu.textContent()
   ok(text.indexOf('Lens') > text.indexOf('Стилизация'), '«Lens» в разделе «Стилизация»')
   await menu.getByRole('button', { name: 'Lens', exact: true }).click()
@@ -323,7 +323,9 @@ section('Линза мышью на холсте: стороны, размер, 
   const c1 = await box('[data-fx-handle=center]')
   ok(Math.hypot(c1.x - (c0.x - 100), c1.y - (c0.y + 40)) <= 1.5, `тянешь внутри — линза едет: ${c1.x.toFixed(1)}, ${c1.y.toFixed(1)}`)
   // Клик мимо — центр туда
-  const target = { x: c0.x + 420, y: c0.y - 150 }
+  // Не дальше края холста: справа от него панель (с 2026-12-05 холст между двумя колонками)
+  const stageRight = (await page.locator('main').boundingBox()).x + (await page.locator('main').boundingBox()).width
+  const target = { x: Math.min(c0.x + 420, stageRight - 40), y: c0.y - 150 }
   await page.mouse.click(target.x, target.y)
   await wait(500)
   const c2 = await box('[data-fx-handle=center]')
