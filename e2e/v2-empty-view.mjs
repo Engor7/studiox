@@ -42,7 +42,7 @@ try {
   await view('frame')
 
   section('Удаление последнего объекта в свободном виде')
-  await page.locator('[data-shape-tools] button').first().click()
+  await page.locator('[data-shapes-button]').click()
   await page.waitForFunction(() => window.__editor.getState().clips.length === 1)
   const id = await ev(() => window.__editor.getState().clips[0].id)
   ok(await ev((id) => window.__editor.getState().selection.includes(id), id), 'добавленная мышью фигура выделена')

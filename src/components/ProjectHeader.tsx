@@ -7,6 +7,7 @@ import { openCutout } from '../lib/edit'
 import { openProject, saveProject, saveProjectAs, startNewProject } from '../lib/persist/fileMenu'
 import { canCut, lostAssets } from '../lib/project'
 import { ContextMenu, type MenuItem } from './timeline/menus'
+import { ShapeTool } from './library/LibraryPanel'
 import { cx } from './ui/controls'
 import { openHotkeys } from './HotkeysDialog'
 
@@ -110,8 +111,8 @@ export function ProjectTitle() {
   )
 }
 
-/** Панель инструментов шапки (2026-12-05) — слева после названия проекта. Пока одна кнопка: «Вырезать объект»
- *  у выделенного видео или фото; ничего не выделено или вырезать не из чего — неактивна, причина в подсказке. */
+/** Панель инструментов шапки (2026-12-05) — слева после названия проекта. «Вырезать объект» у выделенного видео
+ *  или фото (ничего не выделено или вырезать не из чего — неактивна, причина в подсказке) и «Фигура». */
 export function HeaderTools() {
   const clip = useEditor(selectedClip)
   const missing = useEditor((s) => !!clip && canCut(clip) && s.assets[clip.assetId]?.kind !== clip.kind)
@@ -133,6 +134,7 @@ export function HeaderTools() {
       >
         <GlassIcon shape={GLASS.cutout} size={20} />
       </button>
+      <ShapeTool />
     </div>
   )
 }

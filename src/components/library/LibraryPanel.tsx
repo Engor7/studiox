@@ -1,26 +1,52 @@
-/// Выпадающий выбор фигур. Звуки открываются отдельно, в своём окне.
+/// Инструмент «Фигура» в шапке и его окно выбора фигур. Звуки открываются отдельно, в своём окне.
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown, Circle, Clock3, Loader2, Search, Shapes, Square, Star, X } from 'lucide-react'
+import { Circle, Clock3, Loader2, Search, Shapes, Square, Star, X } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { loadShapes, SHAPE_CATEGORIES, shapeSvgUrl, type ShapeEntry } from '../../lib/library'
 import { addLibraryShape, QUICK_NAMES, QUICK_SHAPES, shapeColor, shapeNames, SHAPE_COLORS, SHAPE_DRAG, type QuickShape } from '../../lib/shapeLibrary'
 import { Toggle, cx } from '../ui/controls'
+import { GLASS, GlassIcon } from '../ui/GlassIcon'
 
 const GLYPHS = { rect: Square, ellipse: Circle, star: Star }
 const PAGE_SIZE = 30
 
 const close = () => useEditor.setState({ libraryOpen: false })
 
-export function ShapesButton() {
+/** Инструмент «Фигура» в шапке (просьба 2026-12-05): нажатие добавляет прямоугольник, зажатие мышью открывает окно
+ *  фигур, как группы инструментов в Photoshop; правый клик и стрелка вниз — тоже окно. Отдельной стрелки нет. */
+const HOLD_MS = 350
+
+export function ShapeTool() {
   const open = useEditor((s) => s.libraryOpen)
   const anchor = useRef<HTMLButtonElement>(null)
+  // Окно уже открылось зажатием: отпускание кнопки не должно ещё и добавить прямоугольник
+  const hold = useRef({ timer: 0, fired: false })
+  const stop = () => window.clearTimeout(hold.current.timer)
+  const show = () => useEditor.setState({ libraryOpen: true })
+  useEffect(() => stop, [])
   return <>
-    <button ref={anchor} type="button" data-shapes-button="" title="Библиотека фигур" aria-label="Фигуры" aria-haspopup="dialog" aria-expanded={open}
-      onClick={() => useEditor.setState({ libraryOpen: !open })}
-      onKeyDown={(e) => { if (e.code === 'Enter' || e.code === 'Space') e.stopPropagation() }}
-      className={cx('flex h-8 w-5 shrink-0 items-center justify-center rounded-md transition hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}>
-      <ChevronDown size={13} />
+    <button ref={anchor} type="button" data-shapes-button="" aria-label="Фигура" aria-haspopup="dialog" aria-expanded={open}
+      title="Фигура — нажми: прямоугольник; зажми: окно фигур"
+      onPointerDown={(e) => {
+        if (e.button !== 0) return
+        hold.current.fired = false
+        stop()
+        hold.current.timer = window.setTimeout(() => { hold.current.fired = true; show() }, HOLD_MS)
+      }}
+      onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
+      onClick={() => {
+        if (hold.current.fired) { hold.current.fired = false; return }
+        if (open) close()
+        void addLibraryShape('rect')
+      }}
+      onContextMenu={(e) => { e.preventDefault(); show() }}
+      onKeyDown={(e) => {
+        if (e.code === 'Enter' || e.code === 'Space') e.stopPropagation()
+        if (e.code === 'ArrowDown') { e.preventDefault(); show() }
+      }}
+      className={cx('flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-raised', open && 'bg-raised')}>
+      <GlassIcon shape={GLASS.shape} size={20} tone="blue" />
     </button>
     {open && <ShapeMenu anchor={anchor} />}
   </>
@@ -49,7 +75,7 @@ function ShapeMenu({ anchor }: { anchor: RefObject<HTMLButtonElement | null> }) 
       const above = Math.max(0, r.top - 14), below = Math.max(0, window.innerHeight - r.bottom - 14)
       const down = below >= 580 || below >= above
       const height = Math.min(580, down ? below : above)
-      setAt({ left: Math.max(8, Math.min(r.right - panel.current.offsetWidth, window.innerWidth - panel.current.offsetWidth - 8)), top: down ? r.bottom + 6 : r.top - 6 - height, height, side: down ? 'below' : 'above' })
+      setAt({ left: Math.max(8, Math.min(r.left, window.innerWidth - panel.current.offsetWidth - 8)), top: down ? r.bottom + 6 : r.top - 6 - height, height, side: down ? 'below' : 'above' })
     }
     place()
     window.addEventListener('resize', place)
