@@ -187,21 +187,22 @@ input[data-sound-volume]:focus-visible {
 .roughtext .rtake { background: #ff8a3d2e; color: #ffb37d; }
 .roughtext .rtake[data-on] { background: #ff3b5233; color: #ff8a9a; text-decoration: line-through; }
 
-/* Стеклянные иконки (components/ui/GlassIcon.tsx). Покой — нейтральное стекло под тёмную тему: задняя деталь светлее
-   фона, стекло — белое на просвет. Наведение на кнопку или нажатая кнопка — цвет иконки. */
+/* Стеклянные иконки (components/ui/GlassIcon.tsx). Под тёмную тему: задняя деталь светлая и сплошная, стекло —
+   белое на просвет, но заметно светлее фона, иначе стеклянная часть теряется. Наведение на кнопку или нажатая
+   кнопка — цвет иконки. */
 .glass-icon {
-  --gi-b0: #c9c9d4; --gi-b1: #5d5d6b;
-  --gi-f0: rgb(240 240 246 / .7); --gi-f1: rgb(200 200 212 / .46);
-  --gi-e: rgb(255 255 255 / .8);
+  --gi-b0: #f4f4f7; --gi-b1: #8c8c99;
+  --gi-f0: rgb(255 255 255 / .42); --gi-f1: rgb(255 255 255 / .24);
+  --gi-e: rgb(255 255 255 / .9);
   flex-shrink: 0;
 }
-.glass-rose   { --gc-b0: #ff9aae; --gc-b1: #e8204a; --gc-f0: rgb(255 232 238 / .66); --gc-f1: rgb(255 190 205 / .4); }
-.glass-violet { --gc-b0: #c4a8ff; --gc-b1: #6d3df0; --gc-f0: rgb(238 230 255 / .66); --gc-f1: rgb(205 185 255 / .4); }
-.glass-blue   { --gc-b0: #9cc8ff; --gc-b1: #2f6df0; --gc-f0: rgb(228 240 255 / .66); --gc-f1: rgb(185 210 255 / .4); }
-.glass-green  { --gc-b0: #9be8b8; --gc-b1: #1f9d5a; --gc-f0: rgb(228 250 238 / .66); --gc-f1: rgb(185 240 210 / .4); }
-.glass-amber  { --gc-b0: #ffd68a; --gc-b1: #e8860c; --gc-f0: rgb(255 245 225 / .66); --gc-f1: rgb(255 225 175 / .4); }
-/* «Волшебный» — для действий нейросетей: розовый сверху в фиолетовый снизу */
-.glass-magic  { --gc-b0: #ff9cc2; --gc-b1: #7b4dff; --gc-f0: rgb(255 214 236 / .78); --gc-f1: rgb(190 160 255 / .6); }
+.glass-rose   { --gc-b0: #ffb3c1; --gc-b1: #e8204a; --gc-f0: rgb(255 225 232 / .44); --gc-f1: rgb(255 170 190 / .26); }
+.glass-violet { --gc-b0: #d4c4ff; --gc-b1: #6d3df0; --gc-f0: rgb(235 228 255 / .44); --gc-f1: rgb(190 170 255 / .26); }
+.glass-blue   { --gc-b0: #bcdaff; --gc-b1: #2f6df0; --gc-f0: rgb(225 238 255 / .44); --gc-f1: rgb(170 200 255 / .26); }
+.glass-green  { --gc-b0: #bff0cf; --gc-b1: #1f9d5a; --gc-f0: rgb(225 250 235 / .44); --gc-f1: rgb(170 235 200 / .26); }
+.glass-amber  { --gc-b0: #ffe2a8; --gc-b1: #e8860c; --gc-f0: rgb(255 245 225 / .44); --gc-f1: rgb(255 220 160 / .26); }
+/* «Волшебный» — для действий нейросетей: лавандовый сверху в фиолетовый снизу, без розового (просьба 2026-12-05) */
+.glass-magic  { --gc-b0: #c9b8ff; --gc-b1: #5b3df5; --gc-f0: rgb(225 215 255 / .44); --gc-f1: rgb(170 150 255 / .26); }
 :is(button:enabled:hover, button[aria-pressed='true'], [data-glass-on]) > .glass-icon {
   --gi-b0: var(--gc-b0); --gi-b1: var(--gc-b1); --gi-f0: var(--gc-f0); --gi-f1: var(--gc-f1);
 }
