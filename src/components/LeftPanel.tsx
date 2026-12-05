@@ -42,9 +42,14 @@ export function LeftPanel() {
         {tab === 'chat' && <div className="ml-auto"><TermRestartButton /></div>}
       </div>
       {tab === 'chat' ? <AgentTerminal /> : (
-        <div data-effects-scroll="" className="scroll-thin min-h-0 flex-1 overflow-y-auto">
-          <Applied />
-          <EffectsBrowser />
+        // Прокрутка на 2 px выше рамки (запас на дробные пиксели прокрутки): нижняя линия последнего блока у самого таймлайна уходит под рамку,
+        // иначе вместе с границей таймлайна выходят две линии. Когда блок короче панели, линия видна
+        // clip, а не hidden: hidden-обёртку браузер сам прокручивает к полю в фокусе, и линия выглядывает
+        <div className="min-h-0 flex-1 overflow-clip">
+          <div data-effects-scroll="" className="scroll-thin h-[calc(100%_+_2px)] overflow-y-auto">
+            <Applied />
+            <EffectsBrowser />
+          </div>
         </div>
       )}
       <div data-fx-column-resize="" onPointerDown={(e) => dragWidth(e, width, 1, setLeftWidth)} className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize" title="Ширина панели" />

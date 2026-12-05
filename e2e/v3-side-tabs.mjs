@@ -25,6 +25,9 @@ await smoke(async (h) => {
   const toggle = page.locator('[data-fx-list-toggle]')
   ok((await toggle.getAttribute('aria-expanded')) === 'false' && (await page.locator('[data-fx-add], [data-fx-search]').count()) === 0, 'список «Все эффекты» по умолчанию свёрнут: ни поиска, ни названий')
   await h.shot('v3-side-collapsed')
+  const browserBox = await box('[data-fx-browser]')
+  const visibleBottom = await page.locator('[data-effects-scroll]').evaluate((el) => el.parentElement.getBoundingClientRect().bottom)
+  ok(browserBox.y + browserBox.height <= visibleBottom, 'свёрнутый блок короче панели — его нижняя линия видна')
   const borders = await h.ev(() => [document.querySelector('[data-fx-browser]'), document.querySelector('[data-canvas-settings] [data-section="Размытие в движении"]')].map((el) => { const c = getComputedStyle(el); return `${c.borderBottomWidth} ${c.borderBottomColor}` }))
   ok(borders[0] === borders[1] && borders[0].startsWith('1px'), `у «Все эффекты» нижняя линия, как у «Размытия в движении»: ${borders.join(' / ')}`)
   await toggle.click()
@@ -100,6 +103,21 @@ await smoke(async (h) => {
   const sc = await box('[data-effects-scroll]')
   ok(added === 5 && search.y > sc.y && search.y < sc.y + 80, `эффектов ${added}, список прокручен до конца — поиск у верха панели: ${Math.round(search.y - sc.y)} px`)
   await h.shot('v3-side-fx-scrolled')
+  // Стык с таймлайном: прокручено до конца — линия блока уходит под рамку панели, видна одна линия таймлайна
+  const seam = async (scroll, last) => h.ev(({ scroll, last }) => {
+    const s = document.querySelector(scroll), b = [...s.children].at(-1).closest(last) ?? [...s.querySelectorAll(last)].at(-1)
+    const clip = s.parentElement.getBoundingClientRect().bottom, line = b.getBoundingClientRect().bottom - 1
+    const tl = document.querySelector('[data-timeline-panel]').getBoundingClientRect().top
+    return { line, clip, tl }
+  }, { scroll, last })
+  await page.locator('[data-effects-scroll]').evaluate((el) => { el.scrollTop = el.scrollHeight })
+  await page.locator('[data-inspector-scroll]').evaluate((el) => { el.scrollTop = el.scrollHeight })
+  await h.wait(100)
+  let sm = await seam('[data-effects-scroll]', '[data-fx-browser]')
+  ok(sm.line >= sm.clip && Math.abs(sm.clip - sm.tl) <= 0.5, `у таймлайна линия «Все эффекты» скрыта: линия ${sm.line}, край видимого ${sm.clip}, таймлайн ${sm.tl}`)
+  sm = await seam('[data-inspector-scroll]', 'section[data-section]')
+  ok(sm.line >= sm.clip && Math.abs(sm.clip - sm.tl) <= 0.5, `правая панель до конца: линия последнего раздела скрыта (${sm.line} ≥ ${sm.clip})`)
+  await h.shot('v3-side-seam')
 
   section('свернуть все и запомнить')
   const cards = page.locator('[data-effects-panel] [data-effect]')
