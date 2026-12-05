@@ -1,9 +1,10 @@
 /// Шапка: «Меню» (проект, экспорт, место на диске, горячие клавиши), название проекта с точкой несохранённых изменений, напоминание о потерянных файлах.
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Download, FilePlus2, FolderOpen, HardDrive, Keyboard, Save, SaveAll } from 'lucide-react'
-import { AdjustIcon, BackgroundIcon, MaskIcon, NullIcon, ScissorsIcon, TextIcon } from './ui/ToolIcons'
+import { AdjustIcon, BackgroundIcon, LightIcon, MaskIcon, NullIcon, ScissorsIcon, TextIcon } from './ui/ToolIcons'
 import { addNull } from '../lib/groups'
 import { addMaskLayer } from '../lib/maskEdit'
+import { addLight } from '../lib/nav'
 import { addBackground, backgroundTypes } from '../lib/background'
 import { hasUnsaved, selectedClip, useEditor } from '../store/editor'
 import { openCutout } from '../lib/edit'
@@ -118,7 +119,7 @@ export function ProjectTitle() {
 }
 
 /** Панель инструментов шапки (2026-12-05) — слева после названия проекта, группами через разделитель. Добавить в кадр:
- *  «Фигура», «Линия», «Текст», «Фон» (меню узоров под кнопкой). Служебные слои: «Null», «Маска», «Корректирующий слой». Вид кадра: «Кадрирование» (сетки, направляющие, зоны).
+ *  «Фигура», «Линия», «Текст», «Фон» (меню узоров под кнопкой). Служебные слои: «Null», «Маска», «Корректирующий слой», «Свет» (меню видов под кнопкой). Вид кадра: «Кадрирование» (сетки, направляющие, зоны).
  *  Последней — «Вырезать объект» у выделенного видео или фото (ничего не выделено или вырезать не из чего — неактивна,
  *  причина в подсказке). */
 export function HeaderTools() {
@@ -164,6 +165,7 @@ export function HeaderTools() {
       >
         <AdjustIcon />
       </button>
+      <LightTool />
       <Divider />
       <OverlayTool />
       <Divider />
@@ -207,6 +209,35 @@ function BackgroundTool() {
       <BackgroundIcon />
     </button>
     {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+  </>
+}
+
+/** «Свет» — слой света; вид (прожектор, направленный, точечный, окружающий) — в меню под кнопкой. */
+function LightTool() {
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const items: MenuItem[] = [
+    { label: 'Прожектор', onClick: () => addLight('spot') },
+    { label: 'Направленный', onClick: () => addLight('directional') },
+    { label: 'Точечный', onClick: () => addLight('point') },
+    { label: 'Окружающий', onClick: () => addLight('ambient') },
+  ]
+  return <>
+    <button
+      type="button"
+      data-light-tool=""
+      aria-label="Свет"
+      aria-haspopup="menu"
+      aria-expanded={!!menu}
+      title="Свет — слой: освещает все объекты"
+      onClick={(e) => {
+        const r = e.currentTarget.getBoundingClientRect()
+        setMenu({ x: r.left, y: r.bottom + 4 })
+      }}
+      className={cx('flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-raised hover:text-fg', menu ? 'bg-raised text-fg' : 'text-muted')}
+    >
+      <LightIcon />
+    </button>
+    {menu && <ContextMenu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />}
   </>
 }
 

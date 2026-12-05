@@ -1,13 +1,12 @@
 /// Панель инструментов таймлайна, полоса отрезка I/O, масштаб, время.
 import { useEffect, useState, type CSSProperties } from 'react'
-import { Brackets, ChartSpline, ChevronsLeftRight, Copy, FolderPlus, FoldHorizontal, Lightbulb, Link2, Magnet, MousePointer2, Pause, Play, Plus, Redo2, Repeat2, Scissors, SquareSplitHorizontal, StepBack, StepForward, Trash2, Undo2, X, ZoomIn, ZoomOut, Focus } from 'lucide-react'
+import { Brackets, ChartSpline, ChevronsLeftRight, Copy, FolderPlus, FoldHorizontal, Link2, Magnet, MousePointer2, Pause, Play, Plus, Redo2, Repeat2, Scissors, SquareSplitHorizontal, StepBack, StepForward, Trash2, Undo2, X, ZoomIn, ZoomOut, Focus } from 'lucide-react'
 import { SoundsButton } from '../library/SoundsButton'
 import { notify, useEditor } from '../../store/editor'
 import * as cuts from '../../lib/cuts'
 import { redo, undo } from '../../lib/history'
 import { playback } from '../../lib/playback'
 import { addEmptyLayer } from '../../lib/groups'
-import { addLight } from '../../lib/nav'
 import { MotionBlurIcon } from './LabelRow'
 import { toggleGraph } from '../../lib/keys'
 import { clipLabel } from '../../lib/project'
@@ -16,7 +15,6 @@ import { stageBoxes } from '../../lib/layerOverlay'
 import { formatSpan, formatTC, frameStart } from '../../lib/timecode'
 import { zoomFit, zoomStep, zoomTo } from '../../lib/timelineView'
 import { TimecodeInput } from '../ui/TimecodeInput'
-import { ContextMenu, type MenuItem } from './menus'
 import { AddBtn, IconBtn, RangeBtn, ToolBtn } from './parts'
 
 export function Toolbar({
@@ -48,7 +46,6 @@ export function Toolbar({
   const canRedo = useEditor((s) => s.canRedo)
   const notice = useEditor((s) => s.notice)
   const [shown, setShown] = useState<string | null>(null)
-  const [lightMenu, setLightMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   useEffect(() => {
     if (!notice) return
     setShown(notice.text)
@@ -136,25 +133,6 @@ export function Toolbar({
         <AddBtn data-add-focus="" onClick={() => addFocusLayer(stageBoxes())} title="Фокус камеры — слой поверх всего: всё 3D размыто по глубине, как у объектива. «На что» и переводы фокуса — ключами">
           <Focus size={13} />
         </AddBtn>
-        <AddBtn
-          onClick={(e) => {
-            const r = (e?.currentTarget as HTMLElement | undefined)?.getBoundingClientRect()
-            setLightMenu({
-              x: r?.left ?? 400,
-              y: (r?.bottom ?? 400) + 4,
-              items: [
-                { label: 'Прожектор', onClick: () => addLight('spot') },
-                { label: 'Направленный', onClick: () => addLight('directional') },
-                { label: 'Точечный', onClick: () => addLight('point') },
-                { label: 'Окружающий', onClick: () => addLight('ambient') },
-              ],
-            })
-          }}
-          title="Свет — слой: освещает все объекты"
-        >
-          <Lightbulb size={13} />
-        </AddBtn>
-        {lightMenu && <ContextMenu x={lightMenu.x} y={lightMenu.y} items={lightMenu.items} onClose={() => setLightMenu(null)} />}
       </div>
     </div>
   )

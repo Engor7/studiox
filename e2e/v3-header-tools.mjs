@@ -4,8 +4,8 @@
 /// Перед ней «Фон» (меню узоров под кнопкой), «Текст» (нажатие — текстовый слой), «Линия» (нажатие — линия, зажатие —
 /// окно пера, от руки и форм) и «Фигура»: нажатие добавляет прямоугольник, зажатие (и правый клик) открывает окно фигур под кнопкой;
 /// на таймлайне ни кнопок линии, текста, фигуры и фона, ни стрелок нет. «Кадрирование» (сетки, направляющие, зоны) — между
-/// разделителями перед ножницами: нажатие показывает и прячет наложения, зажатие — окно. «Null», «Маска» и «Корректирующий слой» — своя группа
-/// после «Фона»; над таймлайном их нет.
+/// разделителями перед ножницами: нажатие показывает и прячет наложения, зажатие — окно. «Null», «Маска», «Корректирующий слой» и «Свет» —
+/// своя группа после «Фона»; над таймлайном их нет.
 import { ok, section, smoke } from './smoke.mjs'
 
 await smoke(async (h) => {
@@ -174,6 +174,20 @@ await smoke(async (h) => {
   const adj = await h.ev(() => { const s = window.__editor.getState(); const c = s.clips.find((x) => x.id === s.selection[0]); return { kind: c?.kind, selected: s.selection.length === 1 } })
   ok(k3.length === k2.length + 1 && adj.kind === 'adjust' && adj.selected, 'нажатие добавляет один выделенный корректирующий слой')
   await h.shot('v3-header-tools-adjust')
+  const lightTool = page.locator('[data-header-tools] [data-light-tool]')
+  const lb = await lightTool.boundingBox()
+  ok(lb && ab && lb.x > ab.x && lb.x < dividers[1] && Math.abs(lb.height - cutBox.height) < 1 && (await lightTool.locator('svg').count()) === 1, '«Свет» после корректирующего слоя, в той же группе, с иконкой')
+  ok((await page.locator('[data-timeline-panel] button[title^="Свет"]').count()) === 0 && (await page.locator('button[title^="Свет"]').count()) === 1, 'над таймлайном кнопки света нет')
+  await lightTool.click()
+  // Меню — портал в body; у выделенного света такая же кнопка есть в инспекторе (aside), её не считаем
+  const spot = page.locator('body > div button:not(aside button)', { hasText: /^Прожектор$/ })
+  const sb = await spot.boundingBox()
+  ok(sb && lb && Math.abs(sb.x - lb.x) < 12 && sb.y > lb.y + lb.height && sb.y < lb.y + lb.height + 30 && (await page.getByRole('button', { name: 'Окружающий', exact: true }).count()) === 1, 'нажатие открывает меню из четырёх видов под кнопкой')
+  await h.shot('v3-header-tools-light')
+  await spot.click()
+  const k4 = await kinds()
+  const lt = await h.ev(() => { const s = window.__editor.getState(); const c = s.clips.find((x) => x.id === s.selection[0]); return { kind: c?.kind, type: c?.lightType, one: s.selection.length === 1 } })
+  ok(k4.length === k3.length + 1 && lt.kind === 'light' && lt.type === 'spot' && lt.one && (await spot.count()) === 0, `«Прожектор» добавляет один выделенный свет, меню закрылось (${JSON.stringify(lt)})`)
 
   section('кнопка «Текст»')
   const textTool = page.locator('[data-header-tools] [data-text-tool]')
