@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>StudioX — вырезание объектов</title>
-    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <!-- Шрифты лежат в программе (public/fonts): без интернета текст рисуется тем же шрифтом -->
     <link rel="stylesheet" href="/fonts/fonts.css" />
   </head>
@@ -13,11 +13,11 @@
       <!-- Заставка на время восстановления проекта: быстрый запуск её не покажет -->
       <style>
         #boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #8b8b9a; font: 13px Inter, system-ui, sans-serif; animation: boot-in 0.3s 0.25s both; }
-        #boot-mark { width: 40px; height: 40px; border-radius: 10px; display: block; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15); }
+        #boot-mark { width: 40px; height: 40px; display: block; }
         @keyframes boot-in { from { opacity: 0; } to { opacity: 1; } }
       </style>
       <div id="boot">
-        <img id="boot-mark" src="/logo.png" alt="StudioX" />
+        <img id="boot-mark" src="/logo.svg" alt="StudioX" />
         <div id="boot-note" style="max-width: 560px; padding: 0 24px; text-align: center; overflow-wrap: anywhere"></div>
       </div>
     </div>
