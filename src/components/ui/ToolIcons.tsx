@@ -39,11 +39,13 @@ export function BackgroundIcon({ size = 20, className }: IconProps) {
   )
 }
 
-/** Вырезать объект: ножницы, кольца слева */
+/** Вырезать объект: ножницы, кольца слева. Рисунок Tabler занимает 18×18 с центром (11, 12), у соседей 20×20 по
+ *  центру — ножницы казались мельче и сдвинутыми. Рамка 21.6 вокруг (11, 12) увеличивает их на 20/18 и ставит в центр;
+ *  обводка 1.8 × 20/18 = 2, как у остальных. */
 export function ScissorsIcon({ size = 20, className }: IconProps) {
   return (
-    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className}>
-      <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 7a3 3 0 1 0 6 0a3 3 0 1 0-6 0m0 10a3 3 0 1 0 6 0a3 3 0 1 0-6 0m5.6-8.4L19 19M8.6 15.4L19 5" />
+    <svg viewBox="0.2 1.2 21.6 21.6" width={size} height={size} aria-hidden="true" className={className}>
+      <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M3 7a3 3 0 1 0 6 0a3 3 0 1 0-6 0m0 10a3 3 0 1 0 6 0a3 3 0 1 0-6 0m5.6-8.4L19 19M8.6 15.4L19 5" />
     </svg>
   )
 }
