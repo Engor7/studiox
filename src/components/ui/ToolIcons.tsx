@@ -93,6 +93,15 @@ export function FolderIcon({ size = 20, className }: IconProps) {
   )
 }
 
+/** Медиа: скрепка */
+export function MediaIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className}>
+      <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="m15 7l-6.5 6.5a1.5 1.5 0 0 0 3 3L18 10a3 3 0 0 0-6-6l-6.5 6.5a4.5 4.5 0 0 0 9 9L21 13" />
+    </svg>
+  )
+}
+
 /** Кадрирование: рамка кадра с линиями композиции */
 export function FramingIcon({ size = 20, className }: IconProps) {
   return (

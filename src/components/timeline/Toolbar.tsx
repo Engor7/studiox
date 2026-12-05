@@ -1,6 +1,6 @@
 /// Панель инструментов таймлайна, полоса отрезка I/O, масштаб, время.
 import { useEffect, useState, type CSSProperties } from 'react'
-import { Brackets, ChartSpline, ChevronsLeftRight, Copy, FoldHorizontal, Link2, Magnet, MousePointer2, Pause, Play, Plus, Redo2, Repeat2, Scissors, SquareSplitHorizontal, StepBack, StepForward, Trash2, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { Brackets, ChartSpline, ChevronsLeftRight, Copy, FoldHorizontal, Link2, Magnet, MousePointer2, Pause, Play, Redo2, Repeat2, Scissors, SquareSplitHorizontal, StepBack, StepForward, Trash2, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { notify, useEditor } from '../../store/editor'
 import * as cuts from '../../lib/cuts'
 import { redo, undo } from '../../lib/history'
@@ -11,6 +11,7 @@ import { clipLabel } from '../../lib/project'
 import { formatSpan, formatTC, frameStart } from '../../lib/timecode'
 import { zoomFit, zoomStep, zoomTo } from '../../lib/timelineView'
 import { TimecodeInput } from '../ui/TimecodeInput'
+import { MediaIcon } from '../ui/ToolIcons'
 import { AddBtn, IconBtn, RangeBtn, ToolBtn } from './parts'
 
 export function Toolbar({
@@ -120,7 +121,7 @@ export function Toolbar({
         <span className="w-[58px] shrink-0 font-mono text-[10px] whitespace-nowrap text-dim">{frameW >= 6 ? `кадр ${Math.round(frameW)}px` : ''}</span>
         <div className="mx-1 h-5 w-px bg-line" />
         <AddBtn onClick={onPickMedia} title="Видео или картинка — новым слоем с текущего момента">
-          <Plus size={13} /> Медиа
+          <MediaIcon size={13} /> Медиа
         </AddBtn>
       </div>
     </div>
