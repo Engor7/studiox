@@ -433,6 +433,7 @@ section('Превью, пиксель в пиксель и мышь')
 await scene(page)
 await setQ(2)
 await ev(() => window.__editor.getState().select(null))
+await page.locator('[data-canvas-settings]').waitFor(); await page.locator('[data-canvas-settings] [data-section="Холст"] > div > button[aria-expanded="false"]').evaluateAll((els) => els.forEach((e) => e.click()))
 await page.locator('[data-canvas-quality]').getByRole('button', {
   name: '4K',
   exact: true
@@ -451,6 +452,7 @@ const preview = await ev(() => ({
 ok(preview.W === 3840 && preview.H === 2160 && preview.percent === 1 && preview.scale * preview.dpr === 2, `100%: ${JSON.stringify(preview)}`)
 await png('preview-full')
 await ev(() => window.__editor.getState().select(null))
+await page.locator('[data-canvas-settings]').waitFor(); await page.locator('[data-canvas-settings] [data-section="Холст"] > div > button[aria-expanded="false"]').evaluateAll((els) => els.forEach((e) => e.click()))
 await page.locator('[data-canvas-preview]').getByRole('button', {
   name: '½',
   exact: true
@@ -462,6 +464,7 @@ await png('preview-half')
 ok(fs.readFileSync(path.join(OUT, 'v2-p2-preview-full.png')).equals(fs.readFileSync(path.join(OUT, 'v2-p2-preview-half.png'))), 'экспортный хук не зависит от качества превью до байта')
 await shot('v2-p2-100percent')
 await ev(() => window.__editor.getState().select(null))
+await page.locator('[data-canvas-settings]').waitFor(); await page.locator('[data-canvas-settings] [data-section="Холст"] > div > button[aria-expanded="false"]').evaluateAll((els) => els.forEach((e) => e.click()))
 await page.locator('[data-canvas-preview]').getByRole('button', {
   name: '¼',
   exact: true
@@ -476,6 +479,7 @@ const fullPct = await page.locator('[data-view-btn="zoom-fit"]').textContent()
 ok(halfPct?.includes('100%') && fullPct?.includes('200%'), 'подпись масштаба обновляется при смене качества')
 await setQ(2)
 await ev(() => window.__editor.getState().select(null))
+await page.locator('[data-canvas-settings]').waitFor(); await page.locator('[data-canvas-settings] [data-section="Холст"] > div > button[aria-expanded="false"]').evaluateAll((els) => els.forEach((e) => e.click()))
 await page.locator('[data-canvas-format]').getByRole('button', {
   name: '21:9',
   exact: true
@@ -490,6 +494,7 @@ await ev(() => {
 await page.waitForTimeout(350)
 ok(await ev(() => window.__editor.getState().project.quality === 2 && window.__comp.W === 4096 && window.__comp.H === 1756), 'формат сохраняет качество; 21:9 ограничен 4096×1756 и в превью')
 await ev(() => window.__editor.getState().select(null))
+await page.locator('[data-canvas-settings]').waitFor(); await page.locator('[data-canvas-settings] [data-section="Холст"] > div > button[aria-expanded="false"]').evaluateAll((els) => els.forEach((e) => e.click()))
 await page.locator('[data-canvas-format]').getByRole('button', {
   name: 'Свой',
   exact: true
@@ -651,6 +656,7 @@ await ev(() => {
   window.__history.resetHistory()
 })
 await ev(() => window.__editor.getState().select(null))
+await page.locator('[data-canvas-settings]').waitFor(); await page.locator('[data-canvas-settings] [data-section="Холст"] > div > button[aria-expanded="false"]').evaluateAll((els) => els.forEach((e) => e.click()))
 await page.locator('[data-canvas-match]').click()
 const match = await ev(() => {
   const s = window.__editor.getState()

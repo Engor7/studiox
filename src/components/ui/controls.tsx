@@ -49,6 +49,20 @@ export function Disclosure({ title, defaultOpen = true, children, open: controll
   )
 }
 
+const readOpen = (key: string) => {
+  try {
+    const v = localStorage.getItem(key)
+    return v === null ? null : v === '1'
+  } catch {
+    return null
+  }
+}
+const writeOpen = (key: string, open: boolean) => {
+  try {
+    localStorage.setItem(key, open ? '1' : '0')
+  } catch {}
+}
+
 export function Section({
   title,
   icon,
@@ -56,6 +70,7 @@ export function Section({
   right,
   defaultOpen = true,
   reveal,
+  remember,
 }: {
   title: string
   icon?: ReactNode
@@ -63,9 +78,15 @@ export function Section({
   right?: ReactNode
   defaultOpen?: boolean
   reveal?: object | null
+  /** Ключ в localStorage: раздел помнит, раскрыт ли он, между выделениями и перезагрузками */
+  remember?: string
 }) {
-  const [open, setOpen] = useState(defaultOpen)
-  useEffect(() => { if (reveal) setOpen(true) }, [reveal])
+  const [open, setOpenState] = useState(() => (remember ? readOpen(remember) : null) ?? defaultOpen)
+  const setOpen = (v: boolean) => {
+    setOpenState(v)
+    if (remember) writeOpen(remember, v)
+  }
+  useEffect(() => { if (reveal) setOpenState(true) }, [reveal])
   return (
     <section data-section={title} className="border-b border-line">
       <div className="flex items-center gap-2 px-4 py-3">

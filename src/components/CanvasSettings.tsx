@@ -12,11 +12,12 @@ import { colorToHex, hexToColor } from '../lib/props'
 const BG_COLORS = ['#000000', '#ffffff', '#101014', '#ff4d6d', '#ffd60a', '#3ddc97', '#4361ee', 'transparent']
 const CUSTOM = 'custom'
 
-/** Правая панель без выделенного слоя (просьба 2026-12-06): кадр, качество, частота, фон, размытие в движении */
+/** Правая панель без выделенного слоя (просьба 2026-12-06): кадр, качество, частота, фон, размытие в движении.
+ *  Оба раздела по умолчанию свёрнуты и помнят, раскрыты ли. */
 export function CanvasSettings() {
   return (
     <div data-canvas-settings="">
-      <Section title="Холст">
+      <Section title="Холст" defaultOpen={false} remember="studiox.canvasOpen">
         <FormatRow />
         <QualityRow />
         <PreviewRow />
@@ -24,7 +25,7 @@ export function CanvasSettings() {
         <MatchVideo />
         <BackgroundRow />
       </Section>
-      <Section title="Размытие в движении" defaultOpen={false}>
+      <Section title="Размытие в движении" defaultOpen={false} remember="studiox.motionBlurOpen">
         <MotionBlur />
       </Section>
     </div>

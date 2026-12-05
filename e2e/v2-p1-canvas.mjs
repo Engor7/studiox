@@ -119,6 +119,8 @@ const menu = page.locator('[data-canvas-settings]')
 const openMenu = async () => {
   await ev(() => window.__editor.getState().select(null))
   await menu.waitFor()
+  // «Холст» по умолчанию свёрнут, раскрытость запоминается
+  await page.locator('[data-canvas-settings]').waitFor(); await page.locator('[data-canvas-settings] [data-section="Холст"] > div > button[aria-expanded="false"]').evaluateAll((els) => els.forEach((e) => e.click()))
 }
 const closeMenu = () => wait(60)
 const fpsBtn = (f) => page.locator('[data-canvas-fps]').getByRole('button', { name: String(f), exact: true })

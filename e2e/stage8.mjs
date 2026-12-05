@@ -520,6 +520,7 @@ section('Только вид редактора: кадр, экспорт и и�
   ok(JSON.stringify(await getView()) === JSON.stringify(v0), '⌘Z масштаб не возвращает')
   // Смена формата — снова вписать
   await page.evaluate(() => window.__editor.getState().select(null))
+  await page.locator('[data-canvas-settings]').waitFor(); await page.locator('[data-canvas-settings] [data-section="Холст"] > div > button[aria-expanded="false"]').evaluateAll((els) => els.forEach((e) => e.click()))
   await page.locator('[data-canvas-format]').getByRole('button', { name: '1:1', exact: true }).click()
   await page.keyboard.press('Escape')
   await page.waitForTimeout(150)
