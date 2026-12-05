@@ -80,7 +80,8 @@ export function EffectsBrowser() {
   const { shown, apply } = useFxList(query)
 
   return (
-    <div data-fx-browser="">
+    // Нижняя линия — как у разделов правой панели (Section): блок кончается чертой, свёрнутый или раскрытый
+    <div data-fx-browser="" className="border-b border-line">
       {/* Кнопка и поиск прилипают к верху, когда список прокручен */}
       <div className="sticky top-0 z-10 bg-panel">
         <button

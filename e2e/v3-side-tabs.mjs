@@ -25,6 +25,8 @@ await smoke(async (h) => {
   const toggle = page.locator('[data-fx-list-toggle]')
   ok((await toggle.getAttribute('aria-expanded')) === 'false' && (await page.locator('[data-fx-add], [data-fx-search]').count()) === 0, 'список «Все эффекты» по умолчанию свёрнут: ни поиска, ни названий')
   await h.shot('v3-side-collapsed')
+  const borders = await h.ev(() => [document.querySelector('[data-fx-browser]'), document.querySelector('[data-canvas-settings] [data-section="Размытие в движении"]')].map((el) => { const c = getComputedStyle(el); return `${c.borderBottomWidth} ${c.borderBottomColor}` }))
+  ok(borders[0] === borders[1] && borders[0].startsWith('1px'), `у «Все эффекты» нижняя линия, как у «Размытия в движении»: ${borders.join(' / ')}`)
   await toggle.click()
   ok((await toggle.getAttribute('aria-expanded')) === 'true' && (await page.locator('[data-fx-search]').count()) === 1, 'кнопка раскрывает поиск и список')
   ok((await page.locator('[data-fx-hint]').count()) === 0 && !(await page.locator('[data-effects-panel]').innerText()).includes('Выдели слой'), 'надписи «Выдели слой» нет')
