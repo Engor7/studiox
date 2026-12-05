@@ -70,7 +70,7 @@ function Animations() {
   const clip = useEditor(selectedClip)
   if (!clip || !isObject(clip) || clip.kind === 'null' || clip.kind === 'mask') return null
   return (
-    <div key={clip.id} data-section="Анимация" className="border-b border-line p-4">
+    <div key={clip.id} data-section="Анимация" className="p-4">
       <AnimationFields clip={clip} />
     </div>
   )

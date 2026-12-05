@@ -184,6 +184,7 @@ await smoke(async (h) => {
   const animCard = (edge) => page.locator(`[data-effects-panel] [data-animation="${edge}"]`)
   ok((await animCard('enter').count()) === 1 && (await animCard('exit').count()) === 1, 'карточки «Появление» и «Исчезновение» в левой панели')
   const enterBox = await animCard('enter').boundingBox(), leftBox = await box('[data-effects-panel]')
+  ok((await page.locator('[data-effects-panel] [data-section="Анимация"]').evaluate((el) => getComputedStyle(el).borderBottomWidth)) === '0px', 'у блока анимаций внизу линии нет')
   ok(enterBox.x >= leftBox.x && enterBox.x + enterBox.width <= leftBox.x + leftBox.width + 0.5, 'карточка помещается в ширину панели')
   await animCard('enter').locator('[data-anim-preset]').first().click()
   const enterPreset = await animCard('enter').locator('[data-anim-preset]').first().getAttribute('data-anim-preset')
