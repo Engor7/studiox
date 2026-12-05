@@ -6,26 +6,35 @@
 import { useId } from 'react'
 import { cx } from './controls'
 
-/** Рисунок в сетке 24×24: задние детали и передние стёкла — пути SVG. */
+/** Рисунок в сетке 24×24: задние детали и передние стёкла — пути SVG; дырки (кольца) — правилом evenodd. */
 export interface GlassShape {
   back: string[]
   front: string[]
 }
 
 export const GLASS: Record<string, GlassShape> = {
-  /** Вырезать объект: человек (стекло) перед кругом-объектом — вырезаются и люди, и предметы */
+  /** Вырезать объект — вырезание нейросетью: толстые скруглённые лезвия, кольца-ручки — матовое стекло; искры ИИ отдельно, в углу */
   cutout: {
-    back: ['M15.6 3.4a6.6 6.6 0 1 1 0 13.2a6.6 6.6 0 1 1 0-13.2Z'],
+    back: [
+      'M10.18 15.37L20.92 9.95A0.93 0.93 0 0 0 20.2 8.24L8.82 12.12A1.77 1.77 0 1 0 10.18 15.37Z',
+      'M14.08 17.38L17.96 6A0.93 0.93 0 0 0 16.25 5.28L10.83 16.02A1.77 1.77 0 1 0 14.08 17.38Z',
+      'M5.3 1.9Q6.35 4.35 8.8 5.4Q6.35 6.45 5.3 8.9Q4.25 6.45 1.8 5.4Q4.25 4.35 5.3 1.9Z',
+      'M10.9 0.75Q11.35 1.85 12.45 2.3Q11.35 2.75 10.9 3.85Q10.45 2.75 9.35 2.3Q10.45 1.85 10.9 0.75Z',
+    ],
     front: [
-      'M9 4.6a4 4 0 1 1 0 8a4 4 0 1 1 0-8Z',
-      'M1.8 21c0-4.7 3.2-7.6 7.2-7.6s7.2 2.9 7.2 7.6c0 .6-.5 1-1.1 1H2.9c-.6 0-1.1-.4-1.1-1Z',
+      'M6.66 11.27a3.21 3.21 0 1 1 0 6.42a3.21 3.21 0 1 1 0 -6.42ZM6.66 12.9a1.58 1.58 0 1 0 0 3.16a1.58 1.58 0 1 0 0 -3.16Z',
+      'M11.72 16.33a3.21 3.21 0 1 1 0 6.42a3.21 3.21 0 1 1 0 -6.42ZM11.72 17.96a1.58 1.58 0 1 0 0 3.16a1.58 1.58 0 1 0 0 -3.16Z',
     ],
   },
+
+
+
+
 }
 
-export type GlassTone = 'rose' | 'violet' | 'blue' | 'green' | 'amber'
+export type GlassTone = 'rose' | 'violet' | 'blue' | 'green' | 'amber' | 'magic'
 
-export function GlassIcon({ shape, size = 20, tone = 'rose', className }: { shape: GlassShape; size?: number; tone?: GlassTone; className?: string }) {
+export function GlassIcon({ shape, size = 20, tone = 'magic', className }: { shape: GlassShape; size?: number; tone?: GlassTone; className?: string }) {
   // Свои id у каждой копии: на странице может быть несколько одинаковых иконок
   const id = useId().replace(/:/g, '')
   const backFill = `url(#${id}b)`
@@ -49,25 +58,25 @@ export function GlassIcon({ shape, size = 20, tone = 'rose', className }: { shap
         {/* Задняя деталь видна вокруг стекла — под стеклом её место занимает размытая копия */}
         <mask id={`${id}o`} maskUnits="userSpaceOnUse" x="-12" y="-12" width="48" height="48">
           <rect x="-12" y="-12" width="48" height="48" fill="#fff" />
-          {shape.front.map((d, i) => <path key={i} d={d} fill="#000" />)}
+          {shape.front.map((d, i) => <path key={i} d={d} fill="#000" fillRule="evenodd" />)}
         </mask>
         <clipPath id={`${id}c`}>
-          {shape.front.map((d, i) => <path key={i} d={d} />)}
+          {shape.front.map((d, i) => <path key={i} d={d} clipRule="evenodd" />)}
         </clipPath>
         <filter id={`${id}r`} filterUnits="userSpaceOnUse" x="-12" y="-12" width="48" height="48">
-          <feGaussianBlur stdDeviation="1.6" />
+          <feGaussianBlur stdDeviation="1.1" />
         </filter>
       </defs>
       <g mask={`url(#${id}o)`}>
-        {shape.back.map((d, i) => <path key={i} d={d} fill={backFill} />)}
+        {shape.back.map((d, i) => <path key={i} d={d} fill={backFill} fillRule="evenodd" />)}
       </g>
       <g clipPath={`url(#${id}c)`}>
         <g filter={`url(#${id}r)`}>
-          {shape.back.map((d, i) => <path key={i} d={d} fill={backFill} />)}
+          {shape.back.map((d, i) => <path key={i} d={d} fill={backFill} fillRule="evenodd" />)}
         </g>
         {shape.front.map((d, i) => (
           // Обводка по контуру, обрезанная стеклом: внутренний край толщиной в половину обводки
-          <path key={i} d={d} fill={`url(#${id}f)`} stroke={`url(#${id}e)`} strokeWidth="1" />
+          <path key={i} d={d} fillRule="evenodd" fill={`url(#${id}f)`} stroke={`url(#${id}e)`} strokeWidth="1" />
         ))}
       </g>
     </svg>

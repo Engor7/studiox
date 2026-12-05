@@ -191,7 +191,7 @@ input[data-sound-volume]:focus-visible {
    фона, стекло — белое на просвет. Наведение на кнопку или нажатая кнопка — цвет иконки. */
 .glass-icon {
   --gi-b0: #c9c9d4; --gi-b1: #5d5d6b;
-  --gi-f0: rgb(255 255 255 / .56); --gi-f1: rgb(255 255 255 / .34);
+  --gi-f0: rgb(240 240 246 / .7); --gi-f1: rgb(200 200 212 / .46);
   --gi-e: rgb(255 255 255 / .8);
   flex-shrink: 0;
 }
@@ -200,6 +200,8 @@ input[data-sound-volume]:focus-visible {
 .glass-blue   { --gc-b0: #9cc8ff; --gc-b1: #2f6df0; --gc-f0: rgb(228 240 255 / .66); --gc-f1: rgb(185 210 255 / .4); }
 .glass-green  { --gc-b0: #9be8b8; --gc-b1: #1f9d5a; --gc-f0: rgb(228 250 238 / .66); --gc-f1: rgb(185 240 210 / .4); }
 .glass-amber  { --gc-b0: #ffd68a; --gc-b1: #e8860c; --gc-f0: rgb(255 245 225 / .66); --gc-f1: rgb(255 225 175 / .4); }
+/* «Волшебный» — для действий нейросетей: розовый сверху в фиолетовый снизу */
+.glass-magic  { --gc-b0: #ff9cc2; --gc-b1: #7b4dff; --gc-f0: rgb(255 214 236 / .78); --gc-f1: rgb(190 160 255 / .6); }
 :is(button:enabled:hover, button[aria-pressed='true'], [data-glass-on]) > .glass-icon {
   --gi-b0: var(--gc-b0); --gi-b1: var(--gc-b1); --gi-f0: var(--gc-f0); --gi-f1: var(--gc-f1);
 }
