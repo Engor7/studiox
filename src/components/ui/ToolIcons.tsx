@@ -21,6 +21,15 @@ export function TextIcon({ size = 20, className }: IconProps) {
   )
 }
 
+/** Фон: косая штриховка во весь квадрат */
+export function BackgroundIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className}>
+      <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 3L3 6m18 12l-3 3M11 3l-8 8m13-8L3 16M21 3L3 21M21 8L8 21m13-8l-8 8" />
+    </svg>
+  )
+}
+
 /** Вырезать объект: ножницы, кольца слева */
 export function ScissorsIcon({ size = 20, className }: IconProps) {
   return (

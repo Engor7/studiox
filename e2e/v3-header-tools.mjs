@@ -1,8 +1,8 @@
 /// Панель инструментов в шапке (просьба 2026-12-05): слева после названия проекта, последняя кнопка — «Вырезать объект»:
 /// активна у выделенного видео или фото, без выделения и у слоя без картинки-исходника — нет. Настройки холста — справа
 /// шапки. Раздела «Вырезать объект» во вкладке «Слой» нет: «Вырезать объект…», «Изменить вырез…», «Вернуть фон» — в меню клипа.
-/// Перед ней «Текст» (нажатие — текстовый слой) и «Фигура»: нажатие добавляет прямоугольник, зажатие (и правый клик) открывает окно фигур под кнопкой;
-/// на таймлайне ни кнопок текста и фигуры, ни стрелки нет.
+/// Перед ней «Фон» (меню узоров под кнопкой), «Текст» (нажатие — текстовый слой) и «Фигура»: нажатие добавляет прямоугольник, зажатие (и правый клик) открывает окно фигур под кнопкой;
+/// на таймлайне ни кнопок текста, фигуры и фона, ни стрелки нет.
 import { ok, section, smoke } from './smoke.mjs'
 
 await smoke(async (h) => {
@@ -112,4 +112,21 @@ await smoke(async (h) => {
   await textTool.hover()
   await page.waitForTimeout(200)
   await h.shot('v3-header-tools-text')
+
+  section('кнопка «Фон»')
+  const bgTool = page.locator('[data-header-tools] [data-add-background]')
+  ok((await bgTool.count()) === 1 && (await page.locator('[data-add-background]').count()) === 1, 'кнопка «Фон» в шапке, над таймлайном её нет')
+  const bgBox = await bgTool.boundingBox()
+  ok(bgBox.x > textBox.x && bgBox.x < cutBox.x && Math.abs(bgBox.height - cutBox.height) < 1, 'между «Текстом» и ножницами, той же высоты')
+  await bgTool.click()
+  const grid = page.getByRole('button', { name: 'Сетка', exact: true })
+  const gridBox = await grid.boundingBox()
+  ok(!!gridBox && gridBox.y >= bgBox.y + bgBox.height && Math.abs(gridBox.x - bgBox.x) < 12, 'нажатие открывает меню узоров под кнопкой')
+  await h.shot('v3-header-tools-bg')
+  const bg0 = await h.ev(() => window.__editor.getState().clips.length)
+  await grid.click()
+  const bottom = await h.ev(() => { const s = window.__editor.getState(); const c = s.clips[0]; return { n: s.clips.length, grid: c.effects.some((e) => e.type === 'bgGrid'), w: c.props.size.v[0] === s.project.width } })
+  ok(bottom.n === bg0 + 1 && bottom.grid && bottom.w, 'пункт «Сетка» добавляет фон во весь кадр внизу стопки')
+  // «Сетка» теперь есть и в карточке эффекта нового слоя — закрытие меню видно по другому узору
+  ok((await page.getByRole('button', { name: 'Точки', exact: true }).count()) === 0, 'меню закрылось')
 }, { viewport: { width: 1512, height: 945 } })

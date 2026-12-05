@@ -1,7 +1,8 @@
 /// Шапка: «Меню» (проект, экспорт, место на диске, горячие клавиши), название проекта с точкой несохранённых изменений, напоминание о потерянных файлах.
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Download, FilePlus2, FolderOpen, HardDrive, Keyboard, Save, SaveAll } from 'lucide-react'
-import { ScissorsIcon, TextIcon } from './ui/ToolIcons'
+import { BackgroundIcon, ScissorsIcon, TextIcon } from './ui/ToolIcons'
+import { addBackground, backgroundTypes } from '../lib/background'
 import { hasUnsaved, selectedClip, useEditor } from '../store/editor'
 import { openCutout } from '../lib/edit'
 import { openProject, saveProject, saveProjectAs, startNewProject } from '../lib/persist/fileMenu'
@@ -111,8 +112,9 @@ export function ProjectTitle() {
   )
 }
 
-/** Панель инструментов шапки (2026-12-05) — слева после названия проекта. «Фигура», «Текст» и последней — «Вырезать объект»
- *  у выделенного видео или фото (ничего не выделено или вырезать не из чего — неактивна, причина в подсказке). */
+/** Панель инструментов шапки (2026-12-05) — слева после названия проекта. «Фигура», «Текст», «Фон» (меню узоров под
+ *  кнопкой) и последней — «Вырезать объект» у выделенного видео или фото (ничего не выделено или вырезать не из чего —
+ *  неактивна, причина в подсказке). */
 export function HeaderTools() {
   const clip = useEditor(selectedClip)
   const missing = useEditor((s) => !!clip && canCut(clip) && s.assets[clip.assetId]?.kind !== clip.kind)
@@ -134,6 +136,7 @@ export function HeaderTools() {
       >
         <TextIcon />
       </button>
+      <BackgroundTool />
       <button
         type="button"
         data-cut-tool=""
@@ -147,6 +150,31 @@ export function HeaderTools() {
       </button>
     </div>
   )
+}
+
+/** «Фон» — слой во весь кадр с узором; виды берутся из эффектов категории «Фон», меню под кнопкой. */
+function BackgroundTool() {
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  if (!backgroundTypes().length) return null
+  return <>
+    <button
+      type="button"
+      data-add-background=""
+      aria-label="Фон"
+      aria-haspopup="menu"
+      aria-expanded={!!menu}
+      title="Фон — слой во весь кадр с узором: сетка, точки, рельеф"
+      onClick={(e) => {
+        const r = e.currentTarget.getBoundingClientRect()
+        // Список — на момент нажатия: реестр эффектов может пополниться после отрисовки шапки
+        setMenu({ x: r.left, y: r.bottom + 4, items: backgroundTypes().map((d) => ({ label: d.name, onClick: () => { addBackground(d.type) } })) })
+      }}
+      className={cx('flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-raised hover:text-fg', menu ? 'bg-raised text-fg' : 'text-muted')}
+    >
+      <BackgroundIcon />
+    </button>
+    {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+  </>
 }
 
 /** Напоминание о потерянных файлах: окно с ними может быть закрыто, а проблема осталась. */
