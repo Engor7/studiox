@@ -30,6 +30,15 @@ export function LineIcon({ size = 20, className }: IconProps) {
   )
 }
 
+/** Кадрирование: рамка кадра с линиями композиции */
+export function FramingIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className}>
+      <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm6-2l4 16m-2-8l-8 2" />
+    </svg>
+  )
+}
+
 /** Фон: косая штриховка во весь квадрат */
 export function BackgroundIcon({ size = 20, className }: IconProps) {
   return (

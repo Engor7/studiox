@@ -3,7 +3,8 @@
 /// шапки. Раздела «Вырезать объект» во вкладке «Слой» нет: «Вырезать объект…», «Изменить вырез…», «Вернуть фон» — в меню клипа.
 /// Перед ней «Фон» (меню узоров под кнопкой), «Текст» (нажатие — текстовый слой), «Линия» (нажатие — линия, зажатие —
 /// окно пера, от руки и форм) и «Фигура»: нажатие добавляет прямоугольник, зажатие (и правый клик) открывает окно фигур под кнопкой;
-/// на таймлайне ни кнопок линии, текста, фигуры и фона, ни стрелок нет.
+/// на таймлайне ни кнопок линии, текста, фигуры и фона, ни стрелок нет. «Кадрирование» (сетки, направляющие, зоны) — между
+/// разделителями перед ножницами: нажатие показывает и прячет наложения, зажатие — окно.
 import { ok, section, smoke } from './smoke.mjs'
 
 await smoke(async (h) => {
@@ -124,6 +125,30 @@ await smoke(async (h) => {
   await page.keyboard.press('Escape')
   await lineTool.click({ button: 'right' })
   ok((await lineMenu.count()) === 1 && (await lines()).length === l0.length + 1, 'правый клик открывает окно, без линии')
+  await page.keyboard.press('Escape')
+
+  section('кнопка «Кадрирование»: нажатие — показать/скрыть, зажатие — окно; разделители групп')
+  const frameTool = page.locator('[data-header-tools] [data-overlay-button]')
+  ok((await frameTool.count()) === 1 && (await page.locator('[data-overlay-button]').count()) === 1 && (await page.locator('[data-overlay-menu-button]').count()) === 0, 'кнопка кадрирования в шапке слева, справа её и стрелки нет')
+  const frameBox = await frameTool.boundingBox()
+  ok(frameBox.x < cutBox.x && Math.abs(frameBox.height - cutBox.height) < 1, 'перед ножницами, той же высоты')
+  // Разделители: тонкие вертикальные полосы между группами «добавить в кадр · вид кадра · нейросеть»
+  const dividers = await page.locator('[data-header-tools] > div').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().x))
+  ok(dividers.length === 2 && dividers[0] < frameBox.x && dividers[1] > frameBox.x && dividers[1] < cutBox.x, `два разделителя: до и после кадрирования (${dividers.map(Math.round).join(', ')})`)
+  const overlayOn = () => h.ev(() => { const o = window.__editor.getState().overlay; return o.enabled && (o.gridOn || o.guidesOn || o.safeOn) })
+  const ov0 = await overlayOn()
+  await frameTool.click()
+  ok((await overlayOn()) !== ov0 && (await page.locator('[data-overlay-menu]').count()) === 0, 'нажатие переключает наложения, окно не открывается')
+  await frameTool.click()
+  ok((await overlayOn()) === ov0, 'второе нажатие возвращает как было')
+  const fc = { x: frameBox.x + frameBox.width / 2, y: frameBox.y + frameBox.height / 2 }
+  await page.mouse.move(fc.x, fc.y)
+  await page.mouse.down(); await page.waitForTimeout(500)
+  ok((await page.locator('[data-overlay-menu]').count()) === 1, 'зажатие 0,5 с открывает окно сеток и зон')
+  await page.mouse.up()
+  const om = await page.locator('[data-overlay-menu]').boundingBox()
+  ok((await overlayOn()) === ov0 && om.y >= frameBox.y + frameBox.height + 4 && Math.abs(om.x - frameBox.x) < 1, 'отпускание наложения не переключает; окно под кнопкой от её левого края')
+  await h.shot('v3-header-tools-framing')
   await page.keyboard.press('Escape')
 
   section('кнопка «Текст»')

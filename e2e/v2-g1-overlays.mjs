@@ -13,7 +13,7 @@ const stage = () => page.locator('[data-stage-input]').boundingBox()
 const win = () => page.locator('[data-stage-window]').boundingBox()
 const settings = () => ev(() => window.__editor.getState().overlay)
 const ready = () => page.waitForFunction(() => !!window.__editor && !!window.__comp && !!document.querySelector('[data-stage-input]'))
-const menu = async () => { if (!await page.locator('[data-overlay-menu]').count()) await page.locator('[data-overlay-menu-button]').click() }
+const menu = async () => { if (!await page.locator('[data-overlay-menu]').count()) await page.locator('[data-overlay-button]').click({ button: 'right' }) }
 const closeMenu = async () => { if (await page.locator('[data-overlay-menu]').count()) await page.keyboard.press('Escape') }
 const field = async (selector, value) => {
   await page.locator(`${selector} [data-numfield]`).click()
@@ -237,7 +237,7 @@ await key('Quote', 'э', true, true); await key('Semicolon', 'ж', true, true); 
 ok(JSON.stringify(await settings()) === JSON.stringify(remembered), 'в поле ввода все три горячие клавиши бездействуют')
 await page.locator('[data-guide-exact]').press('Escape')
 await page.locator('[data-view-btn="free"]').click()
-ok(!await page.locator('[data-frame-overlay]').count() && !await page.locator('[data-overlay-button]').count() && await page.locator('[data-view-btn="guides"]').count() === 1, 'свободный вид: новых наложений и кнопки нет, старая сетка пола доступна')
+ok(!await page.locator('[data-frame-overlay]').count() && await page.locator('[data-overlay-button]').isDisabled() && await page.locator('[data-view-btn="guides"]').count() === 1, 'свободный вид: новых наложений нет, кнопка кадрирования неактивна, старая сетка пола доступна')
 await page.locator('[data-view-btn="guides"]').click()
 ok(await ev(() => !window.__editor.getState().showGuides), 'прежний выключатель сетки пола работает')
 await page.locator('[data-view-btn="frame"]').click()

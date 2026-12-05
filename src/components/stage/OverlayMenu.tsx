@@ -1,7 +1,8 @@
 /// Одно окно кадрирования: привычные миниатюры, редкие настройки рядом с выбранным видом.
+/// Кнопка — в шапке среди инструментов (2026-12-05): нажатие показывает и прячет наложения, зажатие (правый клик, ↓) — окно.
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown, FlipHorizontal2, Grid3x3, RotateCw, Trash2 } from 'lucide-react'
+import { FlipHorizontal2, RotateCw, Trash2 } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { batchHistory } from '../../lib/history'
 import { setOverlay, toggleOverlays } from '../../lib/overlayActions'
@@ -9,30 +10,43 @@ import { effectiveZone, gridGeometry, GRID_KINDS, hasOverlay, isVertical, type G
 import { NumberField } from '../ui/NumberField'
 import { ColorValue } from '../ui/ColorPopover'
 import { cx, FieldRow, Toggle } from '../ui/controls'
+import { FramingIcon } from '../ui/ToolIcons'
+import { useHoldPress } from '../ui/holdPress'
 
 const NAMES: Record<GridKind, string> = { thirds: 'Трети', grid: 'Сетка', golden: 'Золотое сечение', spiral: 'Спираль', diagonals: 'Диагонали', triangles: 'Треугольники', center: 'Центр' }
 const ZONES: { value: SafeZone; label: string }[] = [{ value: 'all', label: 'Все соцсети' }, { value: 'reels', label: 'Reels' }, { value: 'tiktok', label: 'TikTok' }, { value: 'shorts', label: 'Shorts' }, { value: 'titles', label: 'Титры' }]
 
-export function OverlayButton() {
+export function OverlayTool() {
   const o = useEditor(s => s.overlay)
+  // Сетки и зоны рисуются только поверх кадра камеры: в свободном виде кнопка неактивна, а не пропадает
+  const free = useEditor(s => s.space.mode === 'free')
   const [open, setOpen] = useState(false)
-  const anchor = useRef<HTMLDivElement>(null)
+  const anchor = useRef<HTMLButtonElement>(null)
   const on = o.enabled && hasOverlay(o)
-  return <div ref={anchor} data-overlay-button="" className="flex h-[26px] items-center rounded-md">
-    <button type="button" data-overlay-toggle="" aria-pressed={on} title="Показать / скрыть кадрирование · Сетка ⌘' · Направляющие ⌘; · Безопасные зоны '" onMouseDown={e => e.preventDefault()} onClick={toggleOverlays} className={cx('flex h-[26px] w-7 items-center justify-center rounded-l-md transition-colors', on ? 'bg-hover text-fg' : 'text-muted hover:bg-raised hover:text-fg')}><Grid3x3 size={14} /></button>
-    <button type="button" data-overlay-menu-button="" aria-label="Сетка, направляющие и безопасные зоны" aria-haspopup="dialog" aria-expanded={open} title="Настройки кадрирования" onClick={() => setOpen(!open)} className={cx('flex h-[26px] w-4 items-center justify-center rounded-r-md transition-colors', open ? 'bg-hover text-fg' : 'text-muted hover:bg-raised hover:text-fg')}><ChevronDown size={11} /></button>
-    {open && <OverlayPanel anchor={anchor} onClose={() => setOpen(false)} />}
-  </div>
+  const press = useHoldPress(() => { setOpen(false); toggleOverlays() }, () => setOpen(true))
+  return <>
+    <button ref={anchor} type="button" data-overlay-button="" data-overlay-toggle="" aria-label="Кадрирование" aria-pressed={on} aria-haspopup="dialog" aria-expanded={open} disabled={free}
+      title={free ? 'Кадрирование — только в виде «Камера»' : "Кадрирование — нажми: показать / скрыть; зажми: сетка, направляющие и безопасные зоны · Сетка ⌘' · Направляющие ⌘; · Безопасные зоны '"}
+      {...press} onMouseDown={e => e.preventDefault()}
+      onKeyDown={e => {
+        if (e.code === 'Enter' || e.code === 'Space') e.stopPropagation()
+        if (e.code === 'ArrowDown') { e.preventDefault(); setOpen(true) }
+      }}
+      className={cx('flex h-8 w-8 items-center justify-center rounded-md transition-colors disabled:opacity-40', open ? 'bg-raised text-fg' : on ? 'bg-hover text-fg' : 'text-muted enabled:hover:bg-raised enabled:hover:text-fg')}>
+      <FramingIcon />
+    </button>
+    {open && !free && <OverlayPanel anchor={anchor} onClose={() => setOpen(false)} />}
+  </>
 }
 
-function OverlayPanel({ anchor, onClose }: { anchor: RefObject<HTMLDivElement | null>; onClose: () => void }) {
+function OverlayPanel({ anchor, onClose }: { anchor: RefObject<HTMLElement | null>; onClose: () => void }) {
   const panel = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState({ left: 0, top: 0 })
   const o = useEditor(s => s.overlay), p = useEditor(s => s.project)
   useLayoutEffect(() => {
     const place = () => {
       const r = anchor.current?.getBoundingClientRect()
-      if (r && panel.current) setAt({ left: Math.max(8, Math.min(r.right - panel.current.offsetWidth, window.innerWidth - panel.current.offsetWidth - 8)), top: r.bottom + 6 })
+      if (r && panel.current) setAt({ left: Math.max(8, Math.min(r.left, window.innerWidth - panel.current.offsetWidth - 8)), top: r.bottom + 6 })
     }
     place(); window.addEventListener('resize', place)
     return () => window.removeEventListener('resize', place)

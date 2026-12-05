@@ -10,6 +10,7 @@ import { canCut, lostAssets } from '../lib/project'
 import { ContextMenu, type MenuItem } from './timeline/menus'
 import { ShapeTool } from './library/LibraryPanel'
 import { LineTool } from './timeline/LineMenu'
+import { OverlayTool } from './stage/OverlayMenu'
 import { cx } from './ui/controls'
 import { openHotkeys } from './HotkeysDialog'
 
@@ -113,9 +114,10 @@ export function ProjectTitle() {
   )
 }
 
-/** Панель инструментов шапки (2026-12-05) — слева после названия проекта. «Фигура», «Линия», «Текст», «Фон» (меню узоров под
- *  кнопкой) и последней — «Вырезать объект» у выделенного видео или фото (ничего не выделено или вырезать не из чего —
- *  неактивна, причина в подсказке). */
+/** Панель инструментов шапки (2026-12-05) — слева после названия проекта, группами через разделитель. Добавить в кадр:
+ *  «Фигура», «Линия», «Текст», «Фон» (меню узоров под кнопкой). Вид кадра: «Кадрирование» (сетки, направляющие, зоны).
+ *  Последней — «Вырезать объект» у выделенного видео или фото (ничего не выделено или вырезать не из чего — неактивна,
+ *  причина в подсказке). */
 export function HeaderTools() {
   const clip = useEditor(selectedClip)
   const missing = useEditor((s) => !!clip && canCut(clip) && s.assets[clip.assetId]?.kind !== clip.kind)
@@ -139,6 +141,9 @@ export function HeaderTools() {
         <TextIcon />
       </button>
       <BackgroundTool />
+      <Divider />
+      <OverlayTool />
+      <Divider />
       <button
         type="button"
         data-cut-tool=""
@@ -153,6 +158,9 @@ export function HeaderTools() {
     </div>
   )
 }
+
+/** Разделитель групп инструментов: что добавить в кадр · вид кадра · нейросеть */
+const Divider = () => <div className="mx-1 h-5 w-px shrink-0 bg-line" />
 
 /** «Фон» — слой во весь кадр с узором; виды берутся из эффектов категории «Фон», меню под кнопкой. */
 function BackgroundTool() {
