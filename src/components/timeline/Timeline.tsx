@@ -32,6 +32,7 @@ import { KeyCanvas, KEY_HIT_PX, clipBands, hitMark, rowMarks, type KeyMark, type
 import { PreviewCacheStrip } from './PreviewCacheStrip'
 import { GraphEditor } from './GraphEditor'
 import { KeyPopover } from './KeyPopover'
+import { TimePopover } from './TimePopover'
 import { AppliedLabel, PropLabel, SectionLabel, TrackLabel } from './LabelRow'
 import { CLIP_PAD, HBAR_H, ROW_H, RULER_H, T_PAD, activeClip, activeKeyOf, displayRowAt, layoutOf, layoutRows, parseActiveKey, shownClips, type DisplayRow, type RowsLayout } from './layout'
 import { ContextMenu, clipMenu, keyMenu, parentMenu, rulerMenu, trackMenu, type MenuItem } from './menus'
@@ -1343,7 +1344,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     const s = useEditor.getState()
     if (!s.selection.includes(c.id)) s.select(c.id)
     const now = useEditor.getState()
-    setMenu({ x: e.clientX, y: e.clientY, items: clipMenu(c, q(timeAt(e.clientX)), frameStart(s.time, fps), fps, s.assets, s.clips, now.selection) })
+    setMenu({ x: e.clientX, y: e.clientY, items: clipMenu(c, q(timeAt(e.clientX)), frameStart(s.time, fps), fps, s.assets, s.clips, now.selection, { x: e.clientX, y: e.clientY }) })
   }
 
   const openTrackMenu = (e: RMouseEvent, track: string) => {
@@ -1669,6 +1670,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
       </div>
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
       {popover && <KeyPopover ids={popover.ids} x={popover.x} y={popover.y} onClose={() => setPopover(null)} />}
+      <TimePopover />
       {hint && createPortal(<div data-tl-hint className="pointer-events-none fixed z-[70] -translate-x-1/2 rounded-md bg-black/90 px-2 py-1 font-mono text-[11px] whitespace-nowrap text-white shadow-lg ring-1 ring-white/10" style={{ left: hint.x, top: hint.y - 38 }}>{hint.text}</div>, document.body)}
       {linkViz && createPortal(<svg data-link-drag="" data-link-target={linkViz.target ?? ''} className="pointer-events-none fixed inset-0 z-[70] h-full w-full overflow-visible"><path d={`M${linkViz.x0} ${linkViz.y0}Q${linkViz.x0 + 50} ${linkViz.y} ${linkViz.x} ${linkViz.y}`} fill="none" stroke={clips.find((c) => c.id === linkViz.target)?.color ?? 'var(--color-accent)'} strokeWidth={1.5} /><circle cx={linkViz.x} cy={linkViz.y} r={3} fill="var(--color-accent)" /></svg>, document.body)}
     </div>

@@ -1,7 +1,7 @@
 import { axisOf } from '../lib/propAxes'
 import { baseAt } from '../lib/anim'
 import { isDynamic } from '../lib/behaviors'
-import { Fragment, useRef, useState } from 'react'
+import { Fragment, useState } from 'react'
 import {
   AlignCenter,
   AlignLeft,
@@ -11,7 +11,6 @@ import {
   Combine,
   ChevronDown,
   Crosshair,
-  Image as ImageIcon,
   Italic,
   Maximize,
   Minimize,
@@ -25,9 +24,6 @@ import {
   Type,
   Volume2,
   VolumeX,
-  Clock,
-  ArrowRightToLine,
-  SquareSplitHorizontal,
   FolderMinus,
   FolderOpen,
   Link2,
@@ -45,7 +41,7 @@ import { HighlightFields, SubtitleSettings } from './subs/SubtitleSettings'
 import { TextPathFields } from './text/TextPathFields'
 import { changeSubtitleDisplay } from '../lib/subtitleEditor'
 import { SUB_MODES } from '../lib/subtitles'
-import { baseSize, canCut, clipEnd, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
+import { baseSize, canCut, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
 import { openFolder, openSubtitles } from '../lib/subtitleEditor'
 import { openPauses, openTextEdit } from '../lib/pauseEditor'
 import { compoundParts } from '../lib/compound'
@@ -62,18 +58,14 @@ import { writeProp } from '../lib/keys'
 import { patchSelectedClips, writeSelectedProp } from '../lib/selectionActions'
 import { selectedClips } from '../lib/selection'
 import { AnimationFields } from './props/AnimationFields'
-import { neighbors } from '../lib/tracks'
-import { frameStart, toFrames } from '../lib/timecode'
-import { moveClipTime, settleClip, splitAt } from '../lib/cuts'
-import { commitClip, syncClipSubjects } from '../lib/engine'
+import { toFrames } from '../lib/timecode'
 import { cutCoverage } from '../lib/cutStatus'
-import { TimecodeInput } from './ui/TimecodeInput'
-import { canFreezeFrame, deleteCutout, openCutout, restoreBackground, toggleTool3d } from '../lib/edit'
-import { ContextMenu, freezeMenu, parentMenu } from './timeline/menus'
+import { deleteCutout, openCutout, restoreBackground, toggleTool3d } from '../lib/edit'
+import { ContextMenu, parentMenu } from './timeline/menus'
 import { ungroupSelection } from '../lib/groups'
 import { makeCarousel } from '../lib/carousel/actions'
 import { plural } from '../lib/plural'
-import { childLimits, descendants, effectiveLocked, growParents } from '../lib/tree'
+import { descendants, effectiveLocked } from '../lib/tree'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../lib/audio'
 import { isAudioFx } from '../lib/audioFx/types'
 import { LevelMeter, SoundFields } from './props/SoundFields'
@@ -300,9 +292,6 @@ function ClipInspector({ clip }: { clip: Clip }) {
           <AnimationFields clip={clip} />
         </Section>
       )}
-      <Section title="Время" icon={<Clock size={14} />}>
-        <TimingFields l={clip} />
-      </Section>
     </>
   )
 }
@@ -737,132 +726,3 @@ function QuickColors({ clip }: { clip: TextClip }) {
   )
 }
 
-function TimingFields({ l }: { l: Clip }) {
-  const [freezeAt, setFreezeAt] = useState<{ x: number; y: number } | null>(null)
-  const freezeButton = useRef<HTMLDivElement>(null)
-  const update = useEditor((s) => s.updateClip)
-  const time = useEditor((s) => s.time)
-  const fps = useEditor((s) => s.project.fps) || 30
-  const asset = useEditor((s) => (hasSource(l) ? s.assets[l.assetId] : undefined))
-  // Соседи по дорожке ограничивают растягивание (числа, а не объекты — без лишних перерисовок)
-  const nextStart = useEditor((s) => neighbors(s.clips, l).next?.start ?? Infinity)
-  const prevEnd = useEditor((s) => {
-    const p = neighbors(s.clips, l).prev
-    return p ? clipEnd(p) : 0
-  })
-  const fr = 1 / fps
-  const end = clipEnd(l)
-  const ph = frameStart(time, fps)
-  const inside = ph > l.start + 1e-4 && ph < end - 1e-4
-  const freezeDisabled = useEditor((s) => !canFreezeFrame(l, ph, s.clips, s.assets))
-  const media = hasSource(l) && (asset?.kind === 'video' || asset?.kind === 'audio') ? asset : null
-  // Конец не дальше соседа и не дальше конца исходника
-  const maxEnd = Math.min(nextStart, media && hasSource(l) ? l.start + (media.duration - l.srcIn) : Infinity)
-  const minStart = Math.max(prevEnd, media && hasSource(l) ? l.start - l.srcIn : 0)
-
-  const move = (start: number) => {
-    moveClipTime(l.id, Math.max(0, start))
-    settleClip(l.id)
-    if (l.kind === 'video') commitClip(l.id)
-  }
-  // Ребёнок вышел за край группы — группа растёт, если её строка позволяет
-  const limits = useEditor((s) => {
-    const lim = childLimits(s.clips, l)
-    return `${lim.min}|${lim.max}`
-  })
-  const [limMin, limMax] = limits.split('|').map(Number)
-  const setEnd = (e: number) => {
-    update(l.id, { duration: Math.max(fr, Math.min(maxEnd, limMax, e) - l.start) })
-    if (l.parent) useEditor.setState((x) => ({ clips: growParents(x.clips, l.id, fps) }))
-    if (l.kind === 'video') {
-      syncClipSubjects(l.id)
-      commitClip(l.id)
-    }
-  }
-  /** Сдвинуть начало без сдвига картинки (обрезать / вернуть начало) */
-  const setIn = (start: number) => {
-    const s = Math.min(end - fr, Math.max(minStart, limMin, start))
-    const d = s - l.start
-    // Шкала ключей сдвигается вместе с началом: те же ключи на тех же кадрах ролика
-    const patch: Partial<Clip> = { start: s, duration: l.duration - d, animIn: l.animIn + Math.round(d * fps) }
-    if (hasSource(l)) (patch as Partial<SourceClip>).srcIn = l.srcIn + d
-    update(l.id, patch)
-    if (l.parent) useEditor.setState((x) => ({ clips: growParents(x.clips, l.id, fps) }))
-    if (l.kind === 'video') {
-      syncClipSubjects(l.id)
-      commitClip(l.id)
-    }
-  }
-
-  return (
-    <>
-      <div className="space-y-1.5">
-        <FieldRow label="Начало" title="Где клип начинается на таймлайне. Меняется — клип сдвигается целиком">
-        <TimecodeInput className="justify-self-end" value={l.start} fps={fps} onChange={move} title="Начало клипа на таймлайне (сдвигает клип)" />
-        </FieldRow>
-        <FieldRow label="Конец">
-        <TimecodeInput
-          className="justify-self-end"
-          value={end - fr}
-          fps={fps}
-          min={l.start}
-          max={maxEnd - fr}
-          onChange={(v) => setEnd(v + fr)}
-          title="Последний кадр клипа (обрезает или удлиняет конец)"
-        />
-        </FieldRow>
-        <FieldRow label="Длина">
-        <div className="flex items-center justify-end gap-2">
-          <span className="font-mono text-[10.5px] text-dim">{toFrames(l.duration, fps)} к</span>
-          <TimecodeInput value={l.duration} fps={fps} min={fr} max={maxEnd - l.start} onChange={(v) => setEnd(l.start + v)} title="Длительность клипа" />
-        </div>
-        </FieldRow>
-        {hasSource(l) && (
-          <FieldRow label="Из исходника с" title="С какого момента исходного видео начинается клип">
-            <TimecodeInput
-              className="justify-self-end"
-              value={l.srcIn}
-              fps={fps}
-              min={0}
-              max={Math.max(0, (media?.duration ?? l.srcIn + l.duration) - l.duration)}
-              onChange={(v) => {
-                update(l.id, { srcIn: v })
-                syncClipSubjects(l.id)
-                commitClip(l.id)
-              }}
-              title="Сдвиг внутри исходника: клип стоит на месте, а показывает другой кусок видео"
-            />
-          </FieldRow>
-        )}
-      </div>
-      <div className="grid grid-cols-2 gap-1.5">
-        <Button className="!py-1.5 !text-[11px]" disabled={!inside || l.kind === 'null'} onClick={() => splitAt(ph, l.id)} title="Разрезать клип по плейхеду (⌘B)">
-          <SquareSplitHorizontal size={12} /> Разрезать
-        </Button>
-        <Button className="!py-1.5 !text-[11px]" onClick={() => move(ph)} title="Сдвинуть клип: начало — на плейхед">
-          <ArrowRightToLine size={12} /> Начало сюда
-        </Button>
-        <Button className="!py-1.5 !text-[11px]" disabled={!inside} onClick={() => setIn(ph)} title="Убрать всё до плейхеда, клип остаётся на месте. Q — то же, но со сдвигом влево">
-          Обрезать начало
-        </Button>
-        <Button className="!py-1.5 !text-[11px]" disabled={!inside} onClick={() => setEnd(ph)} title="Убрать всё после плейхеда. W — то же со сдвигом следующих клипов">
-          Обрезать конец
-        </Button>
-        {l.kind === 'video' && (
-          <div ref={freezeButton} data-freeze-frame className="col-span-2">
-            <Button className="w-full !py-1.5 !text-[11px]" disabled={freezeDisabled} onClick={() => {
-              const r = freezeButton.current!.getBoundingClientRect()
-              setFreezeAt({ x: r.left, y: r.bottom + 4 })
-            }} title="Сохранить текущий кадр как фото">
-              <ImageIcon size={12} /> Стоп-кадр <ChevronDown size={12} />
-            </Button>
-          </div>
-        )}
-      </div>
-      {freezeAt && <ContextMenu {...freezeAt} items={freezeMenu(l.id)} onClose={() => setFreezeAt(null)} />}
-      <p className="text-[10.5px] leading-snug text-dim">
-        Время — м:сс:кк (кк — кадр). В поле можно ввести 3.5 (секунды), 12к (кадры), +5к (сдвиг), ↑/↓ — по кадру.
-      </p>
-    </>
-  )
-}

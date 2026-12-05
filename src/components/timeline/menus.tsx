@@ -1,7 +1,8 @@
 /// Контекстные меню таймлайна: само меню и пункты для клипа, дорожки, линейки и ключей.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Brackets, Captions, Check, ChevronRight, Copy, FolderMinus, FolderOpen, FolderPlus, FoldHorizontal, GalleryHorizontalEnd, Link2, Scissors, SquareSplitHorizontal, Trash2, Unlink, Volume2, VolumeX, Sparkles } from 'lucide-react'
+import { Brackets, Captions, Check, ChevronRight, Clock, Copy, FolderMinus, FolderOpen, FolderPlus, FoldHorizontal, GalleryHorizontalEnd, Link2, Scissors, SquareSplitHorizontal, Trash2, Unlink, Volume2, VolumeX, Sparkles } from 'lucide-react'
+import { openTimePopover } from './TimePopover'
 import { notify, useEditor } from '../../store/editor'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../../lib/audio'
 import { enableCounter } from '../../lib/counterActions'
@@ -112,7 +113,7 @@ function matteMenu(clips: Clip[], ids: string[]): MenuItem[] {
   return [{ label: 'Верхний как маску для нижнего', icon: <MaskGlyph size={13} />, onClick: () => setMatte([lower.id], upper.track) }]
 }
 
-export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Record<string, Asset>, clips: Clip[], selection: string[]): MenuItem[] {
+export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Record<string, Asset>, clips: Clip[], selection: string[], at: { x: number; y: number }): MenuItem[] {
   const end = clipEnd(c)
   // Действия над всем выделенным, если клик по одному из выделенных
   const many = selection.includes(c.id) && selection.length > 1 ? selection : [c.id]
@@ -140,6 +141,8 @@ export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Re
     ...matteMenu(clips, many),
     { sep: true },
     { label: 'Отметить отрезок по клипу', hint: 'X', icon: <Brackets size={13} />, onClick: () => cuts.markClip(c.id) },
+    { label: 'Время…', icon: <Clock size={13} />, onClick: () => openTimePopover(c.id, at.x, at.y) },
+    { label: 'Начало на плейхед', hint: '[', disabled: effectiveLocked(clips, c), onClick: () => cuts.alignToPlayhead(many, 'start') },
     { label: 'Обрезать начало до плейхеда', hint: 'Q', disabled: !(ph > c.start + EPS && ph < end - EPS), onClick: () => cuts.trimToPlayhead('start') },
     { label: 'Обрезать конец до плейхеда', hint: 'W', disabled: !(ph > c.start + EPS && ph < end - EPS), onClick: () => cuts.trimToPlayhead('end') },
     { label: 'На отдельную дорожку', disabled: !shared, onClick: () => cuts.detachClip(c.id) },

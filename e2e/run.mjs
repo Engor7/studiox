@@ -91,6 +91,7 @@ const SUITE = [
   'v3-layout',
   'v3-hotkeys-dialog',
   'v3-side-tabs',
+  'v3-time-popover',
 ]
 
 const args = process.argv.slice(2)

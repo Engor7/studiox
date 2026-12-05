@@ -127,7 +127,7 @@ for(const [kind,id] of Object.entries(ids)) {
     await bar.locator('[data-paint-stop]').last().click();await bar.screenshot({path:path.join(OUT,'v2-11c-gradient-last.png')})
     await bar.locator('[data-paint-stop]').first().click()
   }
-  if(kind==='shape') {await page.locator('[data-section="Трансформ"]').scrollIntoViewIfNeeded();await panelShot('transform');await page.locator('[data-section="Маски"]').scrollIntoViewIfNeeded();await panelShot('masks');await page.locator('[data-section="Время"]').scrollIntoViewIfNeeded();await panelShot('timing')}
+  if(kind==='shape') {await page.locator('[data-section="Трансформ"]').scrollIntoViewIfNeeded();await panelShot('transform');await page.locator('[data-section="Маски"]').scrollIntoViewIfNeeded();await panelShot('masks')}
 }
 
 section('Все карточки эффектов, включая свои карточки цвета и ASCII')
