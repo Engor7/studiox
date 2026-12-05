@@ -8,7 +8,7 @@ const ev = (fn, arg) => page.evaluate(fn, arg)
 const state = () => ev(() => window.__editor.getState().clips)
 const canonical = v => JSON.stringify(v, (_, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x)
 const same = (a, b) => canonical(a) === canonical(b)
-const row = path => page.locator(`aside [data-prop="${path}"]`)
+const row = path => page.locator(`:is(aside, [data-effects-panel]) [data-prop="${path}"]`)
 const setNumber = async (locator, value, axis = 0) => {
   await locator.locator('[data-numfield]').nth(axis).click()
   await locator.locator('input:not([type=color])').fill(String(value))
@@ -41,7 +41,8 @@ const redo = () => ev(() => window.__history.redo())
 try {
   section('Обычные свойства, свои координаты и цвет')
   await seed()
-  ok((await page.locator('[data-multi-selection]').innerText()).includes('для всех выделенных'), 'панель сообщает об общей правке выделения')
+  // Просьба 2026-12-05: строки «Выделено объектов… для всех выделенных» в панели нет
+  ok((await page.locator('[data-multi-selection]').count()) === 0, 'поясняющей строки о мультивыделении в панели нет')
   const before = await state()
   await setNumber(row('opacity'), 50)
   let c = await state()

@@ -203,7 +203,6 @@ function ClipInspector({ clip }: { clip: Clip }) {
   const soundReveal = revealed && isAudioFx(revealed.type) ? inspectorEffect : null
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
   const update = useEditor((s) => s.updateClip)
-  const selected = useEditor((s) => s.selection.length)
   // Материал важен, только когда в сцене есть свет
   const lit = useEditor((s) => s.clips.some((c) => c.kind === 'light'))
   // Маски у слоя «Маска» — его содержимое, поэтому первым разделом; у остальных — после трансформа
@@ -216,7 +215,6 @@ function ClipInspector({ clip }: { clip: Clip }) {
   )
   return (
     <>
-      {selected > 1 && <p data-multi-selection className="border-b border-line px-4 py-2 text-[11.5px] text-muted">Выделено объектов: {selected}. Изменения свойств — для всех выделенных.</p>}
       <AlignPanel />
       <SelectionLayoutPanel />
       {clip.kind === 'group' && <GroupCard clip={clip} />}
