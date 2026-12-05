@@ -1,6 +1,6 @@
 /// Панель инструментов таймлайна, полоса отрезка I/O, масштаб, время.
 import { useEffect, useState, type CSSProperties } from 'react'
-import { Brackets, ChartSpline, ChevronsLeftRight, Copy, FolderPlus, FoldHorizontal, Link2, Magnet, MousePointer2, Pause, Play, Plus, Redo2, Repeat2, Scissors, SquareSplitHorizontal, StepBack, StepForward, Trash2, Undo2, X, ZoomIn, ZoomOut, Focus } from 'lucide-react'
+import { Brackets, ChartSpline, ChevronsLeftRight, Copy, FolderPlus, FoldHorizontal, Link2, Magnet, MousePointer2, Pause, Play, Plus, Redo2, Repeat2, Scissors, SquareSplitHorizontal, StepBack, StepForward, Trash2, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { SoundsButton } from '../library/SoundsButton'
 import { notify, useEditor } from '../../store/editor'
 import * as cuts from '../../lib/cuts'
@@ -10,8 +10,6 @@ import { addEmptyLayer } from '../../lib/groups'
 import { MotionBlurIcon } from './LabelRow'
 import { toggleGraph } from '../../lib/keys'
 import { clipLabel } from '../../lib/project'
-import { addFocusLayer } from '../../lib/cameraFocus'
-import { stageBoxes } from '../../lib/layerOverlay'
 import { formatSpan, formatTC, frameStart } from '../../lib/timecode'
 import { zoomFit, zoomStep, zoomTo } from '../../lib/timelineView'
 import { TimecodeInput } from '../ui/TimecodeInput'
@@ -129,9 +127,6 @@ export function Toolbar({
         <SoundsButton />
         <AddBtn onClick={addEmptyLayer} title="Папка — перетащи в неё слои. Сгруппировать выделенное — ⌘G">
           <FolderPlus size={13} /> Папка
-        </AddBtn>
-        <AddBtn data-add-focus="" onClick={() => addFocusLayer(stageBoxes())} title="Фокус камеры — слой поверх всего: всё 3D размыто по глубине, как у объектива. «На что» и переводы фокуса — ключами">
-          <Focus size={13} />
         </AddBtn>
       </div>
     </div>

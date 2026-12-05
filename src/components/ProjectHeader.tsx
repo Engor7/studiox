@@ -1,10 +1,12 @@
 /// Шапка: «Меню» (проект, экспорт, место на диске, горячие клавиши), название проекта с точкой несохранённых изменений, напоминание о потерянных файлах.
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Download, FilePlus2, FolderOpen, HardDrive, Keyboard, Save, SaveAll } from 'lucide-react'
-import { AdjustIcon, BackgroundIcon, LightIcon, MaskIcon, NullIcon, ScissorsIcon, TextIcon } from './ui/ToolIcons'
+import { AdjustIcon, BackgroundIcon, FocusIcon, LightIcon, MaskIcon, NullIcon, ScissorsIcon, TextIcon } from './ui/ToolIcons'
 import { addNull } from '../lib/groups'
 import { addMaskLayer } from '../lib/maskEdit'
 import { addLight } from '../lib/nav'
+import { addFocusLayer } from '../lib/cameraFocus'
+import { stageBoxes } from '../lib/layerOverlay'
 import { addBackground, backgroundTypes } from '../lib/background'
 import { hasUnsaved, selectedClip, useEditor } from '../store/editor'
 import { openCutout } from '../lib/edit'
@@ -119,7 +121,7 @@ export function ProjectTitle() {
 }
 
 /** Панель инструментов шапки (2026-12-05) — слева после названия проекта, группами через разделитель. Добавить в кадр:
- *  «Фигура», «Линия», «Текст», «Фон» (меню узоров под кнопкой). Служебные слои: «Null», «Маска», «Корректирующий слой», «Свет» (меню видов под кнопкой). Вид кадра: «Кадрирование» (сетки, направляющие, зоны).
+ *  «Фигура», «Линия», «Текст», «Фон» (меню узоров под кнопкой). Служебные слои: «Null», «Маска», «Корректирующий слой», «Свет» (меню видов под кнопкой), «Фокус камеры». Вид кадра: «Кадрирование» (сетки, направляющие, зоны).
  *  Последней — «Вырезать объект» у выделенного видео или фото (ничего не выделено или вырезать не из чего — неактивна,
  *  причина в подсказке). */
 export function HeaderTools() {
@@ -166,6 +168,9 @@ export function HeaderTools() {
         <AdjustIcon />
       </button>
       <LightTool />
+      <button type="button" data-add-focus="" aria-label="Фокус камеры" title="Фокус камеры — слой поверх всего: всё 3D размыто по глубине, как у объектива. «На что» и переводы фокуса — ключами" onClick={() => addFocusLayer(stageBoxes())} className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-raised hover:text-fg">
+        <FocusIcon />
+      </button>
       <Divider />
       <OverlayTool />
       <Divider />

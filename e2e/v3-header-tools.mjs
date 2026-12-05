@@ -4,8 +4,8 @@
 /// Перед ней «Фон» (меню узоров под кнопкой), «Текст» (нажатие — текстовый слой), «Линия» (нажатие — линия, зажатие —
 /// окно пера, от руки и форм) и «Фигура»: нажатие добавляет прямоугольник, зажатие (и правый клик) открывает окно фигур под кнопкой;
 /// на таймлайне ни кнопок линии, текста, фигуры и фона, ни стрелок нет. «Кадрирование» (сетки, направляющие, зоны) — между
-/// разделителями перед ножницами: нажатие показывает и прячет наложения, зажатие — окно. «Null», «Маска», «Корректирующий слой» и «Свет» —
-/// своя группа после «Фона»; над таймлайном их нет.
+/// разделителями перед ножницами: нажатие показывает и прячет наложения, зажатие — окно. «Null», «Маска», «Корректирующий слой», «Свет» и
+/// «Фокус камеры» — своя группа после «Фона»; над таймлайном их нет.
 import { ok, section, smoke } from './smoke.mjs'
 
 await smoke(async (h) => {
@@ -188,6 +188,15 @@ await smoke(async (h) => {
   const k4 = await kinds()
   const lt = await h.ev(() => { const s = window.__editor.getState(); const c = s.clips.find((x) => x.id === s.selection[0]); return { kind: c?.kind, type: c?.lightType, one: s.selection.length === 1 } })
   ok(k4.length === k3.length + 1 && lt.kind === 'light' && lt.type === 'spot' && lt.one && (await spot.count()) === 0, `«Прожектор» добавляет один выделенный свет, меню закрылось (${JSON.stringify(lt)})`)
+  const focusTool = page.locator('[data-header-tools] [data-add-focus]')
+  const fb = await focusTool.boundingBox()
+  ok(fb && lb && fb.x > lb.x && fb.x < dividers[1] && Math.abs(fb.height - cutBox.height) < 1 && (await focusTool.locator('svg').count()) === 1, '«Фокус камеры» после «Света», последним в группе, с иконкой')
+  ok((await page.locator('[data-timeline-panel] [data-add-focus]').count()) === 0 && (await page.locator('[data-add-focus]').count()) === 1, 'над таймлайном кнопки фокуса нет')
+  await focusTool.click()
+  const k5 = await kinds()
+  const focusAdded = await h.ev(() => { const s = window.__editor.getState(); const c = s.clips.find((x) => x.id === s.selection[0]); return { kind: c?.kind, one: s.selection.length === 1 } })
+  ok(k5.length === k4.length + 1 && focusAdded.kind === 'focus' && focusAdded.one, 'нажатие добавляет один выделенный слой фокуса камеры')
+  await h.shot('v3-header-tools-focus')
 
   section('кнопка «Текст»')
   const textTool = page.locator('[data-header-tools] [data-text-tool]')
