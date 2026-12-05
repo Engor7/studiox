@@ -1,9 +1,10 @@
 /// Шапка: «Меню» (проект, экспорт, место на диске, горячие клавиши), название проекта с точкой несохранённых изменений, напоминание о потерянных файлах.
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Download, FilePlus2, FolderOpen, HardDrive, Keyboard, Save, SaveAll } from 'lucide-react'
-import { hasUnsaved, useEditor } from '../store/editor'
+import { AlertTriangle, Download, FilePlus2, FolderOpen, HardDrive, Keyboard, Save, SaveAll, Scissors } from 'lucide-react'
+import { hasUnsaved, selectedClip, useEditor } from '../store/editor'
+import { openCutout } from '../lib/edit'
 import { openProject, saveProject, saveProjectAs, startNewProject } from '../lib/persist/fileMenu'
-import { lostAssets } from '../lib/project'
+import { canCut, lostAssets } from '../lib/project'
 import { ContextMenu, type MenuItem } from './timeline/menus'
 import { cx } from './ui/controls'
 import { openHotkeys } from './HotkeysDialog'
@@ -105,6 +106,33 @@ export function ProjectTitle() {
         {name}
       </button>
     </span>
+  )
+}
+
+/** Панель инструментов шапки (2026-12-05) — слева после названия проекта. Пока одна кнопка: «Вырезать объект»
+ *  у выделенного видео или фото; ничего не выделено или вырезать не из чего — неактивна, причина в подсказке. */
+export function HeaderTools() {
+  const clip = useEditor(selectedClip)
+  const missing = useEditor((s) => !!clip && canCut(clip) && s.assets[clip.assetId]?.kind !== clip.kind)
+  const ready = !!clip && canCut(clip) && !missing
+  const title = !clip ? 'Вырезать объект — выдели видео или фото'
+    : !canCut(clip) ? 'Вырезать объект — только из видео или фото'
+      : missing ? 'Вырезать объект — файл слоя не найден'
+        : clip.cutout?.applied ? 'Изменить вырез' : 'Вырезать объект: людей, предметы, животных — кликами по кадру'
+  return (
+    <div data-header-tools="" role="toolbar" aria-label="Инструменты" className="flex shrink-0 items-center gap-1">
+      <button
+        type="button"
+        data-cut-tool=""
+        aria-label="Вырезать объект"
+        title={title}
+        disabled={!ready}
+        onClick={() => clip && openCutout(clip.id)}
+        className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors enabled:hover:bg-raised enabled:hover:text-fg disabled:opacity-35"
+      >
+        <Scissors size={16} />
+      </button>
+    </div>
   )
 }
 

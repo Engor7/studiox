@@ -553,7 +553,8 @@ section('Файл потерян: слой на месте с заглушкой
   await shot('v2-01-missing-timeline', true)
   const label = await page.locator('text=файл не найден').count()
   ok(label >= 1, 'на клипе подпись «файл не найден»')
-  ok((await page.locator('button:has-text("Вырезать объект")').count()) === 0, 'вырезать нечего, кнопки нет')
+  // Раздела выреза в правой панели нет (2026-12-05): кнопка «Вырезать» в шапке неактивна
+  ok(await page.locator('[data-cut-tool]').isDisabled(), 'вырезать нечего, кнопка выреза неактивна')
   await ev((id) => window.__edit.openCutout(id), made.v)
   ok((await ev(() => window.__editor.getState().cut.clipId)) === null, 'окно выреза не открывается')
 

@@ -10,11 +10,9 @@ import {
   Captions,
   Combine,
   ChevronDown,
-  Crosshair,
   Italic,
   Maximize,
   Minimize,
-  RotateCcw,
   Scissors,
   TextCursorInput,
   SlidersHorizontal,
@@ -41,7 +39,7 @@ import { HighlightFields, SubtitleSettings } from './subs/SubtitleSettings'
 import { TextPathFields } from './text/TextPathFields'
 import { changeSubtitleDisplay } from '../lib/subtitleEditor'
 import { SUB_MODES } from '../lib/subtitles'
-import { baseSize, canCut, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
+import { baseSize, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
 import { openFolder, openSubtitles } from '../lib/subtitleEditor'
 import { openPauses, openTextEdit } from '../lib/pauseEditor'
 import { compoundParts } from '../lib/compound'
@@ -59,8 +57,7 @@ import { patchSelectedClips, writeSelectedProp } from '../lib/selectionActions'
 import { selectedClips } from '../lib/selection'
 import { AnimationFields } from './props/AnimationFields'
 import { toFrames } from '../lib/timecode'
-import { cutCoverage } from '../lib/cutStatus'
-import { deleteCutout, openCutout, restoreBackground, toggleTool3d } from '../lib/edit'
+import { toggleTool3d } from '../lib/edit'
 import { ContextMenu, parentMenu } from './timeline/menus'
 import { ungroupSelection } from '../lib/groups'
 import { makeCarousel } from '../lib/carousel/actions'
@@ -69,7 +66,7 @@ import { descendants, effectiveLocked } from '../lib/tree'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../lib/audio'
 import { isAudioFx } from '../lib/audioFx/types'
 import { LevelMeter, SoundFields } from './props/SoundFields'
-import { BLEND_MODES, type BlendMode, type Clip, type Color, type CutClip, type GroupClip, type LightClip, type LightType, type SourceClip, type TextClip, type Vec3 } from '../lib/types'
+import { BLEND_MODES, type BlendMode, type Clip, type Color, type GroupClip, type LightClip, type LightType, type SourceClip, type TextClip, type Vec3 } from '../lib/types'
 import { FieldRow, Select, Button, Section, Segmented, Disclosure, Toggle, cx } from './ui/controls'
 import { NumberField, PropLine, usePropValue } from './props/PropControls'
 import { EaseSection } from './props/EaseLibrary'
@@ -235,7 +232,6 @@ function ClipInspector({ clip }: { clip: Clip }) {
           <ModelFields clip={clip} />
         </Section>
       )}
-      {canCut(clip) && <CutoutCard clip={clip} />}
       {clip.kind === 'video' && <Section title="Трекинг" icon={<ScanSearch size={14} />}><TrackFields clip={clip} /></Section>}
       {(clip.kind === 'video' || clip.kind === 'audio') && <SpeechCard clip={clip} />}
       {clip.kind === 'text' && (
@@ -329,56 +325,6 @@ function MaterialFields({ clip }: { clip: Clip }) {
   )
 }
 
-function CutoutCard({ clip }: { clip: CutClip }) {
-  const allSubjects = useEditor((s) => s.subjects)
-  useEditor(s => s.maskVersion)
-  const subjects = allSubjects.filter((x) => x.clipId === clip.id)
-  const coverage = cutCoverage(subjects)
-  const applied = !!clip.cutout?.applied
-  const lost = useEditor((s) => s.assets[clip.assetId]?.kind === 'missing')
-  if (lost) return null
-  return (
-    <div className="border-b border-line p-4">
-      {applied ? (
-        <div className="space-y-2">
-          <div className="flex items-center gap-2 text-[12.5px]">
-            <Scissors size={14} className="text-accent" />
-            <span className="font-semibold">Фон удалён</span>
-            <span className="ml-auto text-[11px] text-muted">
-              {subjects.length} {subjects.length === 1 ? 'объект' : 'объекта'}
-            </span>
-          </div>
-          <div className="flex gap-1.5">
-            <Button className="flex-1 !py-1.5 !text-[11.5px]" onClick={() => openCutout(clip.id)}>
-              <Crosshair size={13} /> Изменить вырез
-            </Button>
-            <Button className="flex-1 !py-1.5 !text-[11.5px]" onClick={() => restoreBackground(clip.id)}>
-              <RotateCcw size={13} /> Вернуть фон
-            </Button>
-          </div>
-          {clip.kind === 'video' && coverage.done < coverage.total && <div data-cut-incomplete className="space-y-1 text-[11px] text-dim">
-            <p>Вырез посчитан на {coverage.done} из {coverage.total} кадров</p>
-            <button className="text-accent hover:underline" onClick={() => openCutout(clip.id)}>Досчитать</button>
-          </div>}
-        </div>
-      ) : (
-        <div className="space-y-2">
-          <Button variant="primary" className="w-full" onClick={() => openCutout(clip.id)}>
-            <Scissors size={14} /> {subjects.length ? 'Продолжить вырезание' : 'Вырезать объект'}
-          </Button>
-          <p className="text-[11px] leading-snug text-dim">
-            Людей, предметы, животных — кликами по кадру. Фон слоя исчезнет, останутся только выбранные объекты.
-          </p>
-          {subjects.length > 0 && (
-            <button type="button" className="text-[11px] text-dim underline hover:text-accent" onClick={() => deleteCutout(clip.id)}>
-              Удалить начатый вырез
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
 
 /** Строки свойств раздела — те же, что на таймлайне, с теми же секундомерами. */
 function PropList({ clip, section }: { clip: Clip; section: SectionName }) {

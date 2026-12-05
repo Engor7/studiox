@@ -1,13 +1,14 @@
 /// Контекстные меню таймлайна: само меню и пункты для клипа, дорожки, линейки и ключей.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Brackets, Captions, Check, ChevronRight, Clock, Copy, FolderMinus, FolderOpen, FolderPlus, FoldHorizontal, GalleryHorizontalEnd, Link2, Scissors, SquareSplitHorizontal, Trash2, Unlink, Volume2, VolumeX, Sparkles } from 'lucide-react'
+import { Brackets, Captions, Check, ChevronRight, Clock, Copy, Crosshair, RotateCcw, FolderMinus, FolderOpen, FolderPlus, FoldHorizontal, GalleryHorizontalEnd, Link2, Scissors, SquareSplitHorizontal, Trash2, Unlink, Volume2, VolumeX, Sparkles } from 'lucide-react'
 import { openTimePopover } from './TimePopover'
 import { notify, useEditor } from '../../store/editor'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../../lib/audio'
 import { enableCounter } from '../../lib/counterActions'
 import * as cuts from '../../lib/cuts'
-import { canFreezeFrame, duplicateClips, freezeFrame, toggleTool3d } from '../../lib/edit'
+import { canFreezeFrame, deleteCutout, duplicateClips, freezeFrame, openCutout, restoreBackground, toggleTool3d } from '../../lib/edit'
+import { cutCoverage } from '../../lib/cutStatus'
 import { addSelectedEffect } from '../../lib/effectSelection'
 import { hasImage, isObject } from '../../lib/props'
 import { EFFECTS } from '../../render/effects'
@@ -17,7 +18,7 @@ import { combineClips, isCompound } from '../../lib/compound'
 import { attachToNewNull, groupSelection, linkTargets, setLink, takeOutOfGroup, ungroupSelection } from '../../lib/groups'
 import { canTransform } from '../../lib/transform'
 import { copySelectedKeys, deleteSelectedKeys, findKeys, selectedShape, setKeyType, straightenPaths } from '../../lib/keys'
-import { clipEnd, hasSound } from '../../lib/project'
+import { canCut, clipEnd, hasSound } from '../../lib/project'
 import { downloadSubtitles } from '../../lib/subtitleFiles'
 import { openFolder, openSubtitles } from '../../lib/subtitleEditor'
 import { formatSpan, formatTC } from '../../lib/timecode'
@@ -113,6 +114,25 @@ function matteMenu(clips: Clip[], ids: string[]): MenuItem[] {
   return [{ label: 'Верхний как маску для нижнего', icon: <MaskGlyph size={13} />, onClick: () => setMatte([lower.id], upper.track) }]
 }
 
+/** Вырез объекта из видео или фото (2026-12-05: раздела в правой панели нет — пункты здесь, а в шапке кнопка «Вырезать»). */
+function cutMenu(c: Clip, assets: Record<string, Asset>): MenuItem[] {
+  if (!canCut(c) || assets[c.assetId]?.kind !== c.kind) return []
+  const subjects = useEditor.getState().subjects.filter((x) => x.clipId === c.id)
+  if (c.cutout?.applied) {
+    const cov = cutCoverage(subjects)
+    // Неполный вырез видео: сколько кадров посчитано — прямо в пункте, окно его досчитает
+    const partial = c.kind === 'video' && cov.done < cov.total
+    return [
+      { label: 'Изменить вырез…', hint: partial ? `${cov.done} из ${cov.total} к` : undefined, icon: <Crosshair size={13} />, onClick: () => openCutout(c.id) },
+      { label: 'Вернуть фон', icon: <RotateCcw size={13} />, onClick: () => restoreBackground(c.id) },
+    ]
+  }
+  return [
+    { label: subjects.length ? 'Продолжить вырезание…' : 'Вырезать объект…', icon: <Scissors size={13} />, onClick: () => openCutout(c.id) },
+    ...(subjects.length ? [{ label: 'Удалить начатый вырез', onClick: () => deleteCutout(c.id) }] : []),
+  ]
+}
+
 export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Record<string, Asset>, clips: Clip[], selection: string[], at: { x: number; y: number }): MenuItem[] {
   const end = clipEnd(c)
   // Действия над всем выделенным, если клик по одному из выделенных
@@ -135,7 +155,9 @@ export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Re
     { label: 'Вставить с плейхеда', hint: '⌘V', disabled: !cuts.hasClipboard(), onClick: () => cuts.paste() },
     { label: 'Дублировать', hint: '⌘D', onClick: () => duplicateClips(many) },
     { label: 'Переименовать', hint: 'Enter', disabled: effectiveLocked(clips, c), onClick: () => useEditor.setState({ renamingId: c.id }) },
-    ...(hasImage(c) ? [{ sep: true } as MenuItem, { label: 'Добавить эффект', icon: <Sparkles size={13} />, items: effectMenu(c.id) }] : []),
+    ...(hasImage(c) || canCut(c) ? [{ sep: true } as MenuItem] : []),
+    ...cutMenu(c, assets),
+    ...(hasImage(c) ? [{ label: 'Добавить эффект', icon: <Sparkles size={13} />, items: effectMenu(c.id) }] : []),
     ...(isObject(c) ? [{ label: 'Инструмент 3D', hint: '3', icon: clips.filter((x) => many.includes(x.id) && isObject(x)).every((x) => x.tool3d) ? <Check size={13} /> : undefined, onClick: () => toggleTool3d(many) }] : []),
     ...(canTransform(c) ? [{ label: 'Прикрепить к новому Null', icon: <Link2 size={13} />, onClick: () => attachToNewNull(many) }] : []),
     ...matteMenu(clips, many),

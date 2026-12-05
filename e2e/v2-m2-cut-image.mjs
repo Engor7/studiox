@@ -16,6 +16,12 @@ const {
 } = app
 const ev = (fn, arg) => page.evaluate(fn, arg)
 const wait = () => page.waitForTimeout(350)
+// Раздела выреза в правой панели нет (2026-12-05): «Вернуть фон», «Продолжить вырезание», «Удалить начатый вырез» — в меню клипа
+const clipMenuItem = async name => {
+  const id = await ev(() => { const s = window.__editor.getState(); return s.selection[0] ?? s.clips[0].id })
+  await page.locator(`[data-clip="${id}"]`).click({ button: 'right' })
+  await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
+}
 const modelDone = async (fine = false) => {
   await page.waitForFunction(fine => {
     const s = window.__editor.getState(),
@@ -171,15 +177,9 @@ try {
   await page.keyboard.press('Meta+Shift+KeyZ')
   await wait()
   ok((await hash()) === appliedHash, 'повтор возвращает вырез до байта')
-  await page.getByRole('button', {
-    name: 'Вернуть фон',
-    exact: true
-  }).click()
+  await clipMenuItem('Вернуть фон')
   ok((await pixels([[10, 10]]))[0].join() === '0,255,0,255', 'вернуть фон восстанавливает оригинал')
-  await page.getByRole('button', {
-    name: 'Продолжить вырезание',
-    exact: true
-  }).click()
+  await clipMenuItem('Продолжить вырезание')
   ok(await ev(() => window.__masks.count(window.__editor.getState().cut.subjectId, 'fine') === 1), 'изменить вырез открывает готовую маску без расчёта')
   await page.getByRole('button', {
     name: 'На новый слой',
@@ -408,10 +408,7 @@ try {
     name: 'Отмена',
     exact: true
   }).last().click()
-  await page.getByRole('button', {
-    name: 'Удалить начатый вырез',
-    exact: true
-  }).click()
+  await clipMenuItem('Удалить начатый вырез')
   ok(await ev(() => window.__editor.getState().subjects.length === 0 && !window.__editor.getState().clips[0].cutout), 'удалить начатый вырез убирает объекты и маски')
   section('Прозрачный PNG: настоящая маска и произведение альфы')
   await ev(() => window.__editor.setState({

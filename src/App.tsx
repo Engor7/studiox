@@ -29,7 +29,7 @@ import { initFocusRelease, ownsKey } from './lib/focus'
 import { initSubtitleSync, useSubEditor } from './lib/subtitleEditor'
 import { CanvasButton } from './components/CanvasMenu'
 import { ExportDialog } from './components/ExportDialog'
-import { FileMenu, LostFiles, ProjectTitle } from './components/ProjectHeader'
+import { FileMenu, HeaderTools, LostFiles, ProjectTitle } from './components/ProjectHeader'
 import { OpeningOverlay, RelinkDialog, SaveAskDialog, StorageDialog } from './components/ProjectDialogs'
 import { cx } from './components/ui/controls'
 import { HotkeysDialog, useHotkeysDialog } from './components/HotkeysDialog'
@@ -296,7 +296,8 @@ export default function App() {
         <FileMenu />
         <div className="h-5 w-px shrink-0 bg-line" />
         <ProjectTitle />
-        <CanvasButton />
+        <div className="h-5 w-px shrink-0 bg-line" />
+        <HeaderTools />
         <LostFiles />
         {importing && (
           <span className="flex items-center gap-1.5 text-[12px] text-muted">
@@ -315,6 +316,7 @@ export default function App() {
         )}
         {importError && <span className="truncate text-[12px] text-accent">{importError}</span>}
         <div className="ml-auto flex shrink-0 items-center gap-2">
+          <CanvasButton />
           <ViewPanel />
         </div>
       </header>
