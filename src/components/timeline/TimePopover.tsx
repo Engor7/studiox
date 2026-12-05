@@ -118,7 +118,7 @@ function Body({ clip: l, x, y }: { clip: Clip; x: number; y: number }) {
           />
         </FieldRow>
       )}
-      <p className="pt-1 text-[10.5px] leading-snug text-dim">м:сс:кк (кк — кадр). Можно 3.5 (секунды), 12к (кадры), +5к (сдвиг), ↑/↓ — по кадру.</p>
+      <p className="pt-1 text-[10.5px] leading-snug text-dim">↑/↓ — по кадру</p>
     </div>,
     document.body,
   )
