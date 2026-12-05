@@ -1,8 +1,9 @@
 /// Панель инструментов в шапке (просьба 2026-12-05): слева после названия проекта, последняя кнопка — «Вырезать объект»:
 /// активна у выделенного видео или фото, без выделения и у слоя без картинки-исходника — нет. Настройки холста — справа
 /// шапки. Раздела «Вырезать объект» во вкладке «Слой» нет: «Вырезать объект…», «Изменить вырез…», «Вернуть фон» — в меню клипа.
-/// Перед ней «Фон» (меню узоров под кнопкой), «Текст» (нажатие — текстовый слой) и «Фигура»: нажатие добавляет прямоугольник, зажатие (и правый клик) открывает окно фигур под кнопкой;
-/// на таймлайне ни кнопок текста, фигуры и фона, ни стрелки нет.
+/// Перед ней «Фон» (меню узоров под кнопкой), «Текст» (нажатие — текстовый слой), «Линия» (нажатие — линия, зажатие —
+/// окно пера, от руки и форм) и «Фигура»: нажатие добавляет прямоугольник, зажатие (и правый клик) открывает окно фигур под кнопкой;
+/// на таймлайне ни кнопок линии, текста, фигуры и фона, ни стрелок нет.
 import { ok, section, smoke } from './smoke.mjs'
 
 await smoke(async (h) => {
@@ -98,11 +99,38 @@ await smoke(async (h) => {
   ok((await menu.count()) === 1 && (await shapes()).length === n, 'правый клик тоже открывает окно, без прямоугольника')
   await page.keyboard.press('Escape')
 
+  section('кнопка «Линия»: нажатие — линия, зажатие — окно')
+  const lineTool = page.locator('[data-header-tools] [data-line-button]')
+  const lineMenu = page.locator('[data-line-menu]')
+  ok((await lineTool.count()) === 1 && (await lineTool.locator('svg').count()) === 1 && (await page.locator('[data-line-button]').count()) === 1, 'кнопка «Линия» в шапке, над таймлайном её нет')
+  const lineBox = await lineTool.boundingBox()
+  ok(lineBox.x > shapeBox.x && lineBox.x < cutBox.x && Math.abs(lineBox.height - cutBox.height) < 1, 'сразу после «Фигуры», той же высоты')
+  ok((await page.locator('[data-line-menu-button]').count()) === 0, 'отдельной стрелки нет')
+  const lines = () => h.ev(() => window.__editor.getState().clips.filter((c) => c.kind === 'line').map((c) => c.id))
+  const l0 = await lines()
+  await lineTool.click()
+  const newLine = (await lines()).filter((id) => !l0.includes(id))
+  ok(newLine.length === 1 && (await lineMenu.count()) === 0 && JSON.stringify(await h.ev(() => window.__editor.getState().selection)) === JSON.stringify(newLine), 'нажатие добавляет одну выделенную линию, окно не открывается')
+  const lc = { x: lineBox.x + lineBox.width / 2, y: lineBox.y + lineBox.height / 2 }
+  await page.mouse.move(lc.x, lc.y)
+  await page.mouse.down(); await page.waitForTimeout(500)
+  ok((await lineMenu.count()) === 1, 'зажатие 0,5 с открывает окно, пока кнопка ещё нажата')
+  await page.mouse.up()
+  const lm = await lineMenu.boundingBox()
+  ok((await lines()).length === l0.length + 1 && (await lineMenu.count()) === 1, 'отпускание после зажатия линию не добавляет, окно остаётся')
+  ok(lm.y >= lineBox.y + lineBox.height + 4 && Math.abs(lm.x - lineBox.x) < 1, `окно под кнопкой от её левого края: x ${lm.x.toFixed(0)} / ${lineBox.x.toFixed(0)}`)
+  ok((await lineMenu.locator('[data-line-tool="pen"]').count()) === 1 && (await lineMenu.locator('[data-line-form]').count()) > 0, 'в окне перо и готовые формы')
+  await h.shot('v3-header-tools-line')
+  await page.keyboard.press('Escape')
+  await lineTool.click({ button: 'right' })
+  ok((await lineMenu.count()) === 1 && (await lines()).length === l0.length + 1, 'правый клик открывает окно, без линии')
+  await page.keyboard.press('Escape')
+
   section('кнопка «Текст»')
   const textTool = page.locator('[data-header-tools] [data-text-tool]')
   ok((await textTool.count()) === 1 && (await textTool.locator('svg').count()) === 1, 'в шапке кнопка «Текст» с иконкой')
   const textBox = await textTool.boundingBox()
-  ok(textBox.x > shapeBox.x && textBox.x < cutBox.x && Math.abs(textBox.height - cutBox.height) < 1, 'между «Фигурой» и ножницами, той же высоты')
+  ok(textBox.x > lineBox.x && textBox.x < cutBox.x && Math.abs(textBox.height - cutBox.height) < 1, 'после «Линии», до ножниц, той же высоты')
   ok((await page.locator('[data-timeline-panel]').getByRole('button', { name: 'Текст', exact: true }).count()) === 0 && (await page.getByTitle('Текст — новым слоем над выбранным', { exact: true }).count()) === 1, 'над таймлайном кнопки «Текст» нет, в окне она одна')
   const texts = () => h.ev(() => window.__editor.getState().clips.filter((c) => c.kind === 'text').map((c) => c.id))
   const t0 = await texts()

@@ -16,7 +16,7 @@ await smoke(async h => {
 
   section('Перо: замкнул — своя фигура на панели и таймлайне')
   await h.reset([1000, 700])
-  await page.locator('[data-line-menu-button]').click(); await page.locator('[data-line-tool="pen"]').click()
+  await page.locator('[data-line-button]').click({ button: 'right' }); await page.locator('[data-line-tool="pen"]').click()
   for (const [a, b] of [[[0.22,0.42],[0.22,0.32]],[[0.5,0.27],[0.6,0.27]],[[0.78,0.42],[0.78,0.52]],[[0.5,0.73],[0.4,0.73]]]) await h.drag(a,b)
   await page.locator('[data-line-overlay="pen"] [data-path-point="0"]').click()
   id = await h.ev(() => window.__editor.getState().selection[0])
@@ -71,7 +71,7 @@ await smoke(async h => {
   ok(await shape().count() === 1 && await name().innerText() === 'Плашка', 'после перезагрузки сохраняются имя и панель фигуры')
 
   section('От руки, готовый замкнутый контур и старый проект')
-  await h.reset([1000,700]);await page.locator('[data-line-menu-button]').click();await page.locator('[data-line-tool="free"]').click()
+  await h.reset([1000,700]);await page.locator('[data-line-button]').click({ button: 'right' });await page.locator('[data-line-tool="free"]').click()
   for(let i=0;i<=48;i++){const a=i/48*Math.PI*2,q=await h.at(0.5+0.26*Math.cos(a),0.5+0.26*Math.sin(a));await page.mouse.move(q.x,q.y);if(i===0)await page.mouse.down()}
   await page.mouse.up();id=await h.ev(()=>window.__editor.getState().selection[0])
   ok((await h.clip(id)).path.closed && (await h.clip(id)).name==='Своя фигура' && await shape().count()===1,'замкнутый рисунок от руки тоже становится фигурой')

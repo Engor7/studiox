@@ -104,7 +104,7 @@ await smoke(async h => {
 
   section('Своя S-линия, нарисованная пером')
   await h.select([])
-  await page.locator('[data-line-menu-button]').click(); await page.locator('[data-line-tool="pen"]').click()
+  await page.locator('[data-line-button]').click({ button: 'right' }); await page.locator('[data-line-tool="pen"]').click()
   await h.drag([0.12, 0.7], [0.21, 0.7]); await h.drag([0.5, 0.5], [0.53, 0.22]); await h.drag([0.88, 0.3], [0.94, 0.3])
   await page.keyboard.press('Enter')
   const line = await h.ev(() => window.__editor.getState().selection[0])

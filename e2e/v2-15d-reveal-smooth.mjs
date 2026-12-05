@@ -101,7 +101,7 @@ await ev(() => window.__editor.setState({ freehandSmooth: 0 }))
 const R = await page.locator('[data-stage-input]').boundingBox()
 const toClient = (x, y) => [R.x + (x / 1080) * R.width, R.y + (y / 1920) * R.height]
 const jitter = (i, amp) => amp * Math.sin(i * 12.9898 + Math.sin(i * 78.233) * 43.7)
-await page.locator('[data-line-menu-button]').click()
+await page.locator('[data-line-button]').click({ button: 'right' })
 await page.locator('[data-line-tool="free"]').click()
 const s0 = toClient(160, 900)
 await page.mouse.move(...s0)

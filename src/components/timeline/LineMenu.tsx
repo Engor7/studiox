@@ -1,23 +1,31 @@
-/// Стрелка у кнопки «Линия»: перо, от руки и готовые формы. Наведи на форму — миниатюра прорисовывается, как появится линия.
+/// Инструмент «Линия» в шапке (2026-12-05): нажатие — новая линия, зажатие (или правый клик) — окно: перо, от руки и готовые формы. Наведи на форму — миниатюра прорисовывается, как появится линия.
 /// «Появление прорисовкой» — для всех новых линий, запоминается: выключено — линия сразу целиком, без анимации.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown, PenTool, Pencil } from 'lucide-react'
+import { PenTool, Pencil } from 'lucide-react'
 import { useEditor } from '../../store/editor'
-import { addLineForm, startLineTool } from '../../lib/lineDraw'
+import { addLine, addLineForm, startLineTool } from '../../lib/lineDraw'
 import { LINE_FORMS, lineForm, pathD, type LineFormId } from '../../lib/lineShapes'
 import { cx } from '../ui/controls'
+import { LineIcon } from '../ui/ToolIcons'
+import { useHoldPress } from '../ui/holdPress'
 
 const W = 300
 
-export function LineMenuButton() {
+export function LineTool() {
   const [open, setOpen] = useState(false)
   const anchor = useRef<HTMLButtonElement>(null)
+  const press = useHoldPress(() => { setOpen(false); addLine() }, () => setOpen(true))
   return <>
-    <button ref={anchor} type="button" data-line-menu-button="" title="Перо, от руки и готовые формы" aria-label="Способы линии" aria-haspopup="dialog" aria-expanded={open}
-      onClick={() => setOpen(!open)} onMouseDown={(e) => e.preventDefault()}
-      className={cx('flex h-8 w-5 shrink-0 items-center justify-center rounded-md transition hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}>
-      <ChevronDown size={13} />
+    <button ref={anchor} type="button" data-line-button="" aria-label="Линия" aria-haspopup="dialog" aria-expanded={open}
+      title="Линия — нажми: плавная кривая; зажми: перо, от руки, готовые формы и появление прорисовкой"
+      {...press} onMouseDown={(e) => e.preventDefault()}
+      onKeyDown={(e) => {
+        if (e.code === 'Enter' || e.code === 'Space') e.stopPropagation()
+        if (e.code === 'ArrowDown') { e.preventDefault(); setOpen(true) }
+      }}
+      className={cx('flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}>
+      <LineIcon />
     </button>
     {open && <LineMenu anchor={anchor} onClose={() => setOpen(false)} />}
   </>
@@ -31,7 +39,7 @@ function LineMenu({ anchor, onClose }: { anchor: RefObject<HTMLButtonElement | n
       const r = anchor.current?.getBoundingClientRect(), h = panel.current?.offsetHeight ?? 0
       if (!r) return
       const down = window.innerHeight - r.bottom - 14 >= h
-      setAt({ left: Math.max(8, Math.min(r.right - W, window.innerWidth - W - 8)), top: down ? r.bottom + 6 : Math.max(8, r.top - 6 - h) })
+      setAt({ left: Math.max(8, Math.min(r.left, window.innerWidth - W - 8)), top: down ? r.bottom + 6 : Math.max(8, r.top - 6 - h) })
     }
     place()
     window.addEventListener('resize', place)

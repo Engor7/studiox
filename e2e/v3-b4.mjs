@@ -13,7 +13,7 @@ await smoke(async h => {
     await row.locator('input').fill(String(value)); await row.locator('input').press('Enter')
   }
   const tool = async kind => {
-    await page.locator('[data-line-menu-button]').click()
+    await page.locator('[data-line-button]').click({ button: 'right' })
     await page.locator(`[data-line-tool="${kind}"]`).click()
   }
   const solid = async (side, hex) => {

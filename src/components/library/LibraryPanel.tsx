@@ -7,6 +7,7 @@ import { loadShapes, SHAPE_CATEGORIES, shapeSvgUrl, type ShapeEntry } from '../.
 import { addLibraryShape, QUICK_NAMES, QUICK_SHAPES, shapeColor, shapeNames, SHAPE_COLORS, SHAPE_DRAG, type QuickShape } from '../../lib/shapeLibrary'
 import { Toggle, cx } from '../ui/controls'
 import { ShapesIcon } from '../ui/ToolIcons'
+import { useHoldPress } from '../ui/holdPress'
 
 const GLYPHS = { rect: Square, ellipse: Circle, star: Star }
 const PAGE_SIZE = 30
@@ -15,32 +16,15 @@ const close = () => useEditor.setState({ libraryOpen: false })
 
 /** Инструмент «Фигура» в шапке (просьба 2026-12-05): нажатие добавляет прямоугольник, зажатие мышью открывает окно
  *  фигур, как группы инструментов в Photoshop; правый клик и стрелка вниз — тоже окно. Отдельной стрелки нет. */
-const HOLD_MS = 350
-
 export function ShapeTool() {
   const open = useEditor((s) => s.libraryOpen)
   const anchor = useRef<HTMLButtonElement>(null)
-  // Окно уже открылось зажатием: отпускание кнопки не должно ещё и добавить прямоугольник
-  const hold = useRef({ timer: 0, fired: false })
-  const stop = () => window.clearTimeout(hold.current.timer)
   const show = () => useEditor.setState({ libraryOpen: true })
-  useEffect(() => stop, [])
+  const press = useHoldPress(() => { if (open) close(); void addLibraryShape('rect') }, show)
   return <>
     <button ref={anchor} type="button" data-shapes-button="" aria-label="Фигура" aria-haspopup="dialog" aria-expanded={open}
       title="Фигура — нажми: прямоугольник; зажми: окно фигур"
-      onPointerDown={(e) => {
-        if (e.button !== 0) return
-        hold.current.fired = false
-        stop()
-        hold.current.timer = window.setTimeout(() => { hold.current.fired = true; show() }, HOLD_MS)
-      }}
-      onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
-      onClick={() => {
-        if (hold.current.fired) { hold.current.fired = false; return }
-        if (open) close()
-        void addLibraryShape('rect')
-      }}
-      onContextMenu={(e) => { e.preventDefault(); show() }}
+      {...press}
       onKeyDown={(e) => {
         if (e.code === 'Enter' || e.code === 'Space') e.stopPropagation()
         if (e.code === 'ArrowDown') { e.preventDefault(); show() }

@@ -9,6 +9,7 @@ import { openProject, saveProject, saveProjectAs, startNewProject } from '../lib
 import { canCut, lostAssets } from '../lib/project'
 import { ContextMenu, type MenuItem } from './timeline/menus'
 import { ShapeTool } from './library/LibraryPanel'
+import { LineTool } from './timeline/LineMenu'
 import { cx } from './ui/controls'
 import { openHotkeys } from './HotkeysDialog'
 
@@ -112,7 +113,7 @@ export function ProjectTitle() {
   )
 }
 
-/** Панель инструментов шапки (2026-12-05) — слева после названия проекта. «Фигура», «Текст», «Фон» (меню узоров под
+/** Панель инструментов шапки (2026-12-05) — слева после названия проекта. «Фигура», «Линия», «Текст», «Фон» (меню узоров под
  *  кнопкой) и последней — «Вырезать объект» у выделенного видео или фото (ничего не выделено или вырезать не из чего —
  *  неактивна, причина в подсказке). */
 export function HeaderTools() {
@@ -126,6 +127,7 @@ export function HeaderTools() {
   return (
     <div data-header-tools="" role="toolbar" aria-label="Инструменты" className="flex shrink-0 items-center gap-1">
       <ShapeTool />
+      <LineTool />
       <button
         type="button"
         data-text-tool=""

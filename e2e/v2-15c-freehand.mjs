@@ -74,7 +74,7 @@ await ev(() => {
   window.__playback.seek(0)
 })
 await wait(200)
-await page.locator('[data-line-menu-button]').click()
+await page.locator('[data-line-button]').click({ button: 'right' })
 ok(await ev(() => window.__editor.getState().freehandSmooth) === 0.5 && await page.locator('[data-freehand-smooth] input').inputValue() === '0.5', 'по умолчанию 50%')
 await page.locator('[data-freehand-smooth] input').fill('0')
 await page.mouse.move(700, 300)
@@ -107,7 +107,7 @@ const wave = Array.from({ length: 221 }, (_, i) => { const t = i / 220; return [
 
 section('Мышью с дрожью руки: 0% и 100%')
 const rough = await drawStroke(700, false)
-await page.locator('[data-line-menu-button]').click()
+await page.locator('[data-line-button]').click({ button: 'right' })
 await page.locator('[data-freehand-smooth] input').fill('1')
 const fine = await drawStroke(1300, true)
 const [tRough, tFine] = [await turnOf(rough.c.path, wave), await turnOf(fine.c.path, wave)]

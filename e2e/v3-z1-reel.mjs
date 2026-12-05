@@ -30,7 +30,7 @@ await smoke(async h => {
     await page.getByText(name, { exact: true }).click()
   }
   const tool = async name => {
-    await page.locator('[data-line-menu-button]').click()
+    await page.locator('[data-line-button]').click({ button: 'right' })
     await page.locator(`[data-line-tool="${name}"]`).click()
   }
 

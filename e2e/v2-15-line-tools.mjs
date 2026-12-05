@@ -45,7 +45,7 @@ const stageBox = async () => (R = await page.locator('[data-stage-input]').bound
 /** Пиксели проекта → экран и обратно (вид «Камера», холст целиком на экране). */
 const toClient = (P, x, y) => [R.x + (x / P.width) * R.width, R.y + (y / P.height) * R.height]
 const toProj = (P, cx, cy) => [((cx - R.x) / R.width) * P.width, ((cy - R.y) / R.height) * P.height]
-const openMenu = async () => { await page.locator('[data-line-menu-button]').click(); await page.locator('[data-line-menu]').waitFor() }
+const openMenu = async () => { await page.locator('[data-line-button]').click({ button: 'right' }); await page.locator('[data-line-menu]').waitFor() }
 
 section('Меню «Линия»: формы созданы, выделены, с прорисовкой и вписаны в кадр 9:16 и 16:9')
 const FORMS = ['straight', 'arc', 'wave', 's', 'loop', 'spiral', 'curl']
