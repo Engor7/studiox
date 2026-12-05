@@ -1,7 +1,8 @@
 /// Панель инструментов таймлайна, полоса отрезка I/O, масштаб, время.
 import { useEffect, useState, type CSSProperties } from 'react'
-import { Brackets, ChartSpline, ChevronsLeftRight, Contrast, Copy, FolderPlus, FoldHorizontal, Grid3x3, Lightbulb, Link2, Magnet, MousePointer2, Pause, Play, Plus, Redo2, Repeat2, Scissors, Spline, Square, SquareSplitHorizontal, StepBack, StepForward, Trash2, Type, Undo2, X, ZoomIn, ZoomOut, Focus } from 'lucide-react'
+import { Brackets, ChartSpline, ChevronsLeftRight, Contrast, Copy, FolderPlus, FoldHorizontal, Grid3x3, Lightbulb, Link2, Magnet, MousePointer2, Pause, Play, Plus, Redo2, Repeat2, Scissors, Spline, SquareSplitHorizontal, StepBack, StepForward, Trash2, Type, Undo2, X, ZoomIn, ZoomOut, Focus } from 'lucide-react'
 import { addLibraryShape } from '../../lib/shapeLibrary'
+import { GLASS, GlassIcon } from '../ui/GlassIcon'
 import { addBackground, backgroundTypes } from '../../lib/background'
 import { ShapesButton } from '../library/LibraryPanel'
 import { SoundsButton } from '../library/SoundsButton'
@@ -149,7 +150,7 @@ export function Toolbar({
         </div>
         <div data-shape-tools="" className="flex shrink-0 items-center gap-0.5">
           <AddBtn onClick={() => void addLibraryShape('rect')} title="Фигура — прямоугольник со скруглением, заливка и обводка">
-            <Square size={13} />
+            <GlassIcon shape={GLASS.shape} size={16} tone="blue" className="-my-[1.5px]" />
           </AddBtn>
           <ShapesButton />
         </div>
