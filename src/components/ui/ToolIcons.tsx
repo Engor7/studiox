@@ -1,13 +1,13 @@
 /// Иконки инструментов шапки (2026-12-05): рисунки, которые выбрал пользователь, цвет — currentColor, как у lucide.
-/// «Фигура» — Fluent UI System Icons (Microsoft, MIT), «Текст» и «Вырезать объект» — Tabler Icons (Paweł Kuna, MIT).
+/// Все из Tabler Icons (Paweł Kuna, MIT), обводка 2.
 
 type IconProps = { size?: number; className?: string }
 
-/** Фигура: круг за скруглённым квадратом, заливка */
+/** Фигура: круг, треугольник, крестик и квадрат */
 export function ShapesIcon({ size = 20, className }: IconProps) {
   return (
-    <svg viewBox="0 0 48 48" width={size} height={size} aria-hidden="true" className={className}>
-      <path fill="currentColor" d="M23.25 15.5h7.603C29.887 8.993 24.276 4 17.5 4C10.044 4 4 10.044 4 17.5c0 6.776 4.993 12.387 11.5 13.353V23.25a7.75 7.75 0 0 1 7.75-7.75m0 2.5A5.25 5.25 0 0 0 18 23.25v15.5c0 2.9 2.35 5.25 5.25 5.25h15.5c2.9 0 5.25-2.35 5.25-5.25v-15.5c0-2.9-2.35-5.25-5.25-5.25z" />
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className}>
+      <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 6.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M2.5 21h8l-4-7zM14 3l7 7m-7 0l7-7m-7 11h7v7h-7z" />
     </svg>
   )
 }

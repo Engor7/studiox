@@ -46,7 +46,7 @@ export function ShapeTool() {
         if (e.code === 'ArrowDown') { e.preventDefault(); show() }
       }}
       className={cx('flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}>
-      <ShapesIcon size={19} />
+      <ShapesIcon />
     </button>
     {open && <ShapeMenu anchor={anchor} />}
   </>
