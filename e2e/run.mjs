@@ -88,6 +88,7 @@ const SUITE = [
   'v2-empty-view',
   'v3-jelly',
   'v3-agent-terminal',
+  'v3-layout',
 ]
 
 const args = process.argv.slice(2)

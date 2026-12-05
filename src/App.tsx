@@ -410,25 +410,28 @@ export default function App() {
         </div>
       )}
 
-      <div key={session} className="flex min-h-0 flex-1" onChange={(e) => {
+      <div key={session} className="flex min-h-0 flex-1 flex-col bg-stage" onChange={(e) => {
         // После выбора возвращаем клавиатуру редактору, чтобы Пробел управлял воспроизведением.
         if (e.target instanceof HTMLSelectElement) e.target.blur()
       }}>
-        <AgentTerminal />
-        <main
-          // Рамка большого слоя выходит за холст, но не на соседние панели: иначе перехватывала бы их клики
-          className="flex min-w-0 flex-1 flex-col overflow-hidden bg-stage"
-          onPointerDown={(e) => e.target === e.currentTarget && useEditor.getState().select(null)}
-        >
-          <Stage onPickMedia={pick} />
-          <Timeline onPickMedia={pick} />
-        </main>
-        <aside className="flex w-[340px] shrink-0 flex-col border-l border-line bg-panel">
-          <div className="scroll-thin min-h-0 flex-1 overflow-y-auto">
-          <Inspector />
-          </div>
-          <Hotkeys />
-        </aside>
+        {/* Терминал и правая панель — только по бокам холста; таймлайн под ними на всю ширину окна (просьба 2026-12-05) */}
+        <div className="flex min-h-0 flex-1">
+          <AgentTerminal />
+          <main
+            // Рамка большого слоя выходит за холст, но не на соседние панели: иначе перехватывала бы их клики
+            className="flex min-w-0 flex-1 flex-col overflow-hidden"
+            onPointerDown={(e) => e.target === e.currentTarget && useEditor.getState().select(null)}
+          >
+            <Stage onPickMedia={pick} />
+          </main>
+          <aside data-inspector-panel="" className="flex w-[340px] shrink-0 flex-col border-l border-line bg-panel">
+            <div className="scroll-thin min-h-0 flex-1 overflow-y-auto">
+            <Inspector />
+            </div>
+            <Hotkeys />
+          </aside>
+        </div>
+        <Timeline onPickMedia={pick} />
       </div>
 
       <div className={cx('pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-accent/10 ring-4 ring-accent ring-inset transition-opacity', dragOver ? 'opacity-100' : 'opacity-0')}>
