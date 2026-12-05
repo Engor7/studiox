@@ -75,6 +75,24 @@ export function FocusIcon({ size = 20, className }: IconProps) {
   )
 }
 
+/** Звуки: две ноты под общей перекладиной */
+export function SoundsIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className}>
+      <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 17a3 3 0 1 0 6 0a3 3 0 0 0-6 0m10 0a3 3 0 1 0 6 0a3 3 0 0 0-6 0M9 17V4h10v13M9 8h10" />
+    </svg>
+  )
+}
+
+/** Папка */
+export function FolderIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className}>
+      <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2" />
+    </svg>
+  )
+}
+
 /** Кадрирование: рамка кадра с линиями композиции */
 export function FramingIcon({ size = 20, className }: IconProps) {
   return (

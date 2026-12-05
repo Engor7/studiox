@@ -5,7 +5,8 @@
 /// окно пера, от руки и форм) и «Фигура»: нажатие добавляет прямоугольник, зажатие (и правый клик) открывает окно фигур под кнопкой;
 /// на таймлайне ни кнопок линии, текста, фигуры и фона, ни стрелок нет. «Кадрирование» (сетки, направляющие, зоны) — между
 /// разделителями перед ножницами: нажатие показывает и прячет наложения, зажатие — окно. «Null», «Маска», «Корректирующий слой», «Свет» и
-/// «Фокус камеры» — своя группа после «Фона»; над таймлайном их нет.
+/// «Фокус камеры» — своя группа после «Фона», первой в ней «Папка»; «Звуки» — последняя в группе «добавить в кадр»,
+/// окно библиотеки под кнопкой. Над таймлайном ничего из этого нет.
 import { ok, section, smoke } from './smoke.mjs'
 
 await smoke(async (h) => {
@@ -197,6 +198,26 @@ await smoke(async (h) => {
   const focusAdded = await h.ev(() => { const s = window.__editor.getState(); const c = s.clips.find((x) => x.id === s.selection[0]); return { kind: c?.kind, one: s.selection.length === 1 } })
   ok(k5.length === k4.length + 1 && focusAdded.kind === 'focus' && focusAdded.one, 'нажатие добавляет один выделенный слой фокуса камеры')
   await h.shot('v3-header-tools-focus')
+
+  section('кнопки «Папка» и «Звуки»')
+  const folderTool = page.locator('[data-header-tools] [data-folder-tool]'), soundsTool = page.locator('[data-header-tools] [data-sounds-button]')
+  const fob = await folderTool.boundingBox(), sob = await soundsTool.boundingBox()
+  ok(fob && nb && fob.x > dividers[0] && fob.x < nb.x && Math.abs(fob.height - cutBox.height) < 1 && (await folderTool.locator('svg').count()) === 1, '«Папка» первой в группе служебных слоёв, перед «Null», с иконкой')
+  const bgToolBox = await page.locator('[data-header-tools] [data-add-background]').boundingBox()
+  ok(sob && bgToolBox && sob.x > bgToolBox.x && sob.x < dividers[0] && Math.abs(sob.height - cutBox.height) < 1 && (await soundsTool.locator('svg').count()) === 1, '«Звуки» после «Фона», последней в группе «добавить в кадр», с иконкой')
+  const tl = page.locator('[data-timeline-panel]')
+  ok((await tl.locator('[data-sounds-button]').count()) === 0 && (await tl.getByRole('button', { name: /Папка/ }).count()) === 0 && (await tl.getByRole('button', { name: /Медиа/ }).count()) === 1, 'над таймлайном нет «Звуков» и «Папки», «Медиа» на месте')
+  await folderTool.click()
+  const k6 = await kinds()
+  const folderAdded = await h.ev(() => { const s = window.__editor.getState(); const c = s.clips.find((x) => x.id === s.selection[0]); return { kind: c?.kind, one: s.selection.length === 1 } })
+  ok(k6.length === k5.length + 1 && folderAdded.kind === 'group' && folderAdded.one, 'нажатие «Папки» добавляет одну выделенную папку')
+  await soundsTool.click()
+  const soundsBox = await page.locator('[data-sounds-menu]').boundingBox()
+  ok(soundsBox && sob && Math.abs(soundsBox.x - sob.x) < 2 && soundsBox.y >= (await page.locator('header').boundingBox()).y + (await page.locator('header').boundingBox()).height && soundsBox.y < sob.y + sob.height + 20 && soundsBox.y + soundsBox.height <= 1100, 'нажатие «Звуков» открывает библиотеку под кнопкой от её левого края, ниже шапки, в пределах окна')
+  ok((await soundsTool.getAttribute('aria-expanded')) === 'true', 'кнопка подсвечена, пока окно открыто')
+  await h.shot('v3-header-tools-sounds')
+  await soundsTool.click()
+  ok((await page.locator('[data-sounds-menu]').count()) === 0, 'повторное нажатие закрывает окно')
 
   section('кнопка «Текст»')
   const textTool = page.locator('[data-header-tools] [data-text-tool]')

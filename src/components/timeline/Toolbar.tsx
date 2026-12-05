@@ -1,12 +1,10 @@
 /// Панель инструментов таймлайна, полоса отрезка I/O, масштаб, время.
 import { useEffect, useState, type CSSProperties } from 'react'
-import { Brackets, ChartSpline, ChevronsLeftRight, Copy, FolderPlus, FoldHorizontal, Link2, Magnet, MousePointer2, Pause, Play, Plus, Redo2, Repeat2, Scissors, SquareSplitHorizontal, StepBack, StepForward, Trash2, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
-import { SoundsButton } from '../library/SoundsButton'
+import { Brackets, ChartSpline, ChevronsLeftRight, Copy, FoldHorizontal, Link2, Magnet, MousePointer2, Pause, Play, Plus, Redo2, Repeat2, Scissors, SquareSplitHorizontal, StepBack, StepForward, Trash2, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { notify, useEditor } from '../../store/editor'
 import * as cuts from '../../lib/cuts'
 import { redo, undo } from '../../lib/history'
 import { playback } from '../../lib/playback'
-import { addEmptyLayer } from '../../lib/groups'
 import { MotionBlurIcon } from './LabelRow'
 import { toggleGraph } from '../../lib/keys'
 import { clipLabel } from '../../lib/project'
@@ -123,10 +121,6 @@ export function Toolbar({
         <div className="mx-1 h-5 w-px bg-line" />
         <AddBtn onClick={onPickMedia} title="Видео или картинка — новым слоем с текущего момента">
           <Plus size={13} /> Медиа
-        </AddBtn>
-        <SoundsButton />
-        <AddBtn onClick={addEmptyLayer} title="Папка — перетащи в неё слои. Сгруппировать выделенное — ⌘G">
-          <FolderPlus size={13} /> Папка
         </AddBtn>
       </div>
     </div>

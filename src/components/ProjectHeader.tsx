@@ -1,8 +1,9 @@
 /// Шапка: «Меню» (проект, экспорт, место на диске, горячие клавиши), название проекта с точкой несохранённых изменений, напоминание о потерянных файлах.
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Download, FilePlus2, FolderOpen, HardDrive, Keyboard, Save, SaveAll } from 'lucide-react'
-import { AdjustIcon, BackgroundIcon, FocusIcon, LightIcon, MaskIcon, NullIcon, ScissorsIcon, TextIcon } from './ui/ToolIcons'
-import { addNull } from '../lib/groups'
+import { AdjustIcon, BackgroundIcon, FocusIcon, FolderIcon, LightIcon, MaskIcon, NullIcon, ScissorsIcon, TextIcon } from './ui/ToolIcons'
+import { addEmptyLayer, addNull } from '../lib/groups'
+import { SoundsButton } from './library/SoundsButton'
 import { addMaskLayer } from '../lib/maskEdit'
 import { addLight } from '../lib/nav'
 import { addFocusLayer } from '../lib/cameraFocus'
@@ -121,7 +122,7 @@ export function ProjectTitle() {
 }
 
 /** Панель инструментов шапки (2026-12-05) — слева после названия проекта, группами через разделитель. Добавить в кадр:
- *  «Фигура», «Линия», «Текст», «Фон» (меню узоров под кнопкой). Служебные слои: «Null», «Маска», «Корректирующий слой», «Свет» (меню видов под кнопкой), «Фокус камеры». Вид кадра: «Кадрирование» (сетки, направляющие, зоны).
+ *  «Фигура», «Линия», «Текст», «Фон» (меню узоров под кнопкой), «Звуки» (библиотека под кнопкой). Служебные слои: «Папка», «Null», «Маска», «Корректирующий слой», «Свет» (меню видов под кнопкой), «Фокус камеры». Вид кадра: «Кадрирование» (сетки, направляющие, зоны).
  *  Последней — «Вырезать объект» у выделенного видео или фото (ничего не выделено или вырезать не из чего — неактивна,
  *  причина в подсказке). */
 export function HeaderTools() {
@@ -147,7 +148,11 @@ export function HeaderTools() {
         <TextIcon />
       </button>
       <BackgroundTool />
+      <SoundsButton />
       <Divider />
+      <button type="button" data-folder-tool="" aria-label="Папка" title="Папка — перетащи в неё слои. Сгруппировать выделенное — ⌘G" onClick={addEmptyLayer} className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-raised hover:text-fg">
+        <FolderIcon />
+      </button>
       <button type="button" data-null-tool="" aria-label="Null" title="Null — общая ось движения: прикрепи слои значком привязки" onClick={addNull} className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-raised hover:text-fg">
         <NullIcon />
       </button>

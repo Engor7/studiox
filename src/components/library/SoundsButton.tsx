@@ -1,12 +1,13 @@
-/// Выпадающая библиотека звуков: потоковое прослушивание отдельно от часов проекта, список с видимыми строками.
+/// Кнопка «Звуки» в шапке и выпадающая библиотека звуков: потоковое прослушивание отдельно от часов проекта, список с видимыми строками.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { AudioLines, ChevronDown, Clock3, Loader2, Search, Star, Trash2, Volume2, X } from 'lucide-react'
+import { AudioLines, Clock3, Loader2, Search, Star, Trash2, Volume2, X } from 'lucide-react'
 import { notify, useEditor } from '../../store/editor'
 import { sfxUrl, type SfxEntry } from '../../lib/library'
 import { playback } from '../../lib/playback'
 import { addLibrarySound } from '../../lib/soundLibrary'
 import { Select, Toggle, cx } from '../ui/controls'
+import { SoundsIcon } from '../ui/ToolIcons'
 import { SOUND_ROW_GAP, SOUND_ROW_H, SoundRow, soundSize } from './SoundRow'
 
 import { useSoundManager, type LibraryAction } from './useSoundManager'
@@ -19,8 +20,18 @@ export function SoundsButton() {
   const open = useEditor((s) => s.soundsOpen)
   const anchor = useRef<HTMLButtonElement>(null)
   return <>
-    <button type="button" ref={anchor} className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-raised px-2.5 py-1.5 text-[11.5px] font-semibold text-fg ring-1 ring-line transition hover:bg-hover" data-sounds-button="" aria-haspopup="dialog" aria-expanded={open} onClick={() => useEditor.setState({ soundsOpen: !open, libraryOpen: false })}>
-      <AudioLines size={13} /> Звуки <ChevronDown size={11} />
+    <button
+      type="button"
+      ref={anchor}
+      data-sounds-button=""
+      aria-label="Звуки"
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      title="Звуки — библиотека: прослушать и положить на таймлайн"
+      onClick={() => useEditor.setState({ soundsOpen: !open, libraryOpen: false })}
+      className={cx('flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}
+    >
+      <SoundsIcon />
     </button>
     {open && <SoundsMenu anchor={anchor} />}
   </>
@@ -51,10 +62,12 @@ function SoundsMenu({ anchor }: { anchor: RefObject<HTMLButtonElement | null> })
     const place = () => {
       const r = anchor.current?.getBoundingClientRect()
       if (!r || !panel.current) return
-      const above = Math.max(0, r.top - 14), below = Math.max(0, window.innerHeight - r.bottom - 14)
+      // Кнопка в шапке — окно под ней от её левого края, ниже границы шапки
+      const bottom = Math.max(r.bottom, anchor.current?.closest('header')?.getBoundingClientRect().bottom ?? 0)
+      const above = Math.max(0, r.top - 14), below = Math.max(0, window.innerHeight - bottom - 14)
       const down = below >= 640 || below >= above
       const height = Math.min(640, down ? below : above)
-      setAt({ left: Math.max(8, Math.min(r.right - panel.current.offsetWidth, window.innerWidth - panel.current.offsetWidth - 8)), top: down ? r.bottom + 6 : r.top - 6 - height, height })
+      setAt({ left: Math.max(8, Math.min(r.left, window.innerWidth - panel.current.offsetWidth - 8)), top: down ? bottom + 6 : r.top - 6 - height, height })
     }
     place(); window.addEventListener('resize', place)
     return () => window.removeEventListener('resize', place)
