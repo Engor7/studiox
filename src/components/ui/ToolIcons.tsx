@@ -48,6 +48,15 @@ export function MaskIcon({ size = 20, className }: IconProps) {
   )
 }
 
+/** Корректирующий слой: круг, половина в штриховке */
+export function AdjustIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className}>
+      <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 21a9 9 0 0 0 2.32-.302a9 9 0 0 0 1.74-16.733A9 9 0 1 0 12 21m0-18v17m0-8h9m-9-3h8m-8-3h6m-6 12h6m-6-3h8" />
+    </svg>
+  )
+}
+
 /** Кадрирование: рамка кадра с линиями композиции */
 export function FramingIcon({ size = 20, className }: IconProps) {
   return (

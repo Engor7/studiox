@@ -1,14 +1,15 @@
 /// Шапка: «Меню» (проект, экспорт, место на диске, горячие клавиши), название проекта с точкой несохранённых изменений, напоминание о потерянных файлах.
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Download, FilePlus2, FolderOpen, HardDrive, Keyboard, Save, SaveAll } from 'lucide-react'
-import { BackgroundIcon, MaskIcon, NullIcon, ScissorsIcon, TextIcon } from './ui/ToolIcons'
+import { AdjustIcon, BackgroundIcon, MaskIcon, NullIcon, ScissorsIcon, TextIcon } from './ui/ToolIcons'
 import { addNull } from '../lib/groups'
 import { addMaskLayer } from '../lib/maskEdit'
 import { addBackground, backgroundTypes } from '../lib/background'
 import { hasUnsaved, selectedClip, useEditor } from '../store/editor'
 import { openCutout } from '../lib/edit'
 import { openProject, saveProject, saveProjectAs, startNewProject } from '../lib/persist/fileMenu'
-import { canCut, lostAssets } from '../lib/project'
+import { canCut, lostAssets, newAdjustClip } from '../lib/project'
+import { frameStart } from '../lib/timecode'
 import { ContextMenu, type MenuItem } from './timeline/menus'
 import { ShapeTool } from './library/LibraryPanel'
 import { LineTool } from './timeline/LineMenu'
@@ -117,7 +118,7 @@ export function ProjectTitle() {
 }
 
 /** Панель инструментов шапки (2026-12-05) — слева после названия проекта, группами через разделитель. Добавить в кадр:
- *  «Фигура», «Линия», «Текст», «Фон» (меню узоров под кнопкой). Служебные слои: «Null», «Маска». Вид кадра: «Кадрирование» (сетки, направляющие, зоны).
+ *  «Фигура», «Линия», «Текст», «Фон» (меню узоров под кнопкой). Служебные слои: «Null», «Маска», «Корректирующий слой». Вид кадра: «Кадрирование» (сетки, направляющие, зоны).
  *  Последней — «Вырезать объект» у выделенного видео или фото (ничего не выделено или вырезать не из чего — неактивна,
  *  причина в подсказке). */
 export function HeaderTools() {
@@ -149,6 +150,19 @@ export function HeaderTools() {
       </button>
       <button type="button" data-mask-tool="" aria-label="Маска" title="Маска — отдельный слой с масками: привяжи к нему слои значком привязки (или ⌘ + потянуть), они будут видны только внутри" onClick={addMaskLayer} className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-raised hover:text-fg">
         <MaskIcon />
+      </button>
+      <button
+        type="button"
+        data-adjust-tool=""
+        aria-label="Корректирующий слой"
+        title="Корректирующий слой — его эффекты действуют на всё, что под ним"
+        onClick={() => {
+          const s = useEditor.getState()
+          s.addClip(newAdjustClip(s.project, frameStart(s.time, s.project.fps || 30)))
+        }}
+        className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-raised hover:text-fg"
+      >
+        <AdjustIcon />
       </button>
       <Divider />
       <OverlayTool />

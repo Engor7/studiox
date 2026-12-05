@@ -4,7 +4,7 @@
 /// Перед ней «Фон» (меню узоров под кнопкой), «Текст» (нажатие — текстовый слой), «Линия» (нажатие — линия, зажатие —
 /// окно пера, от руки и форм) и «Фигура»: нажатие добавляет прямоугольник, зажатие (и правый клик) открывает окно фигур под кнопкой;
 /// на таймлайне ни кнопок линии, текста, фигуры и фона, ни стрелок нет. «Кадрирование» (сетки, направляющие, зоны) — между
-/// разделителями перед ножницами: нажатие показывает и прячет наложения, зажатие — окно. «Null» и «Маска» — своя группа
+/// разделителями перед ножницами: нажатие показывает и прячет наложения, зажатие — окно. «Null», «Маска» и «Корректирующий слой» — своя группа
 /// после «Фона»; над таймлайном их нет.
 import { ok, section, smoke } from './smoke.mjs'
 
@@ -165,6 +165,15 @@ await smoke(async (h) => {
   await maskTool.click()
   const k2 = await kinds()
   ok(k2.length === k1.length + 1 && k2.filter((k) => k === 'mask').length === k1.filter((k) => k === 'mask').length + 1, 'нажатие «Маска» добавляет слой-маску')
+  const adjTool = page.locator('[data-header-tools] [data-adjust-tool]')
+  const ab = await adjTool.boundingBox()
+  ok(ab && mb && ab.x > mb.x && ab.x < dividers[1] && Math.abs(ab.height - cutBox.height) < 1 && (await adjTool.locator('svg').count()) === 1, '«Корректирующий слой» после «Маски», в той же группе, с иконкой')
+  ok((await page.locator('[data-timeline-panel] button[title^="Корректирующий слой"]').count()) === 0 && (await page.locator('button[title^="Корректирующий слой"]').count()) === 1, 'над таймлайном кнопки корректирующего слоя нет')
+  await adjTool.click()
+  const k3 = await kinds()
+  const adj = await h.ev(() => { const s = window.__editor.getState(); const c = s.clips.find((x) => x.id === s.selection[0]); return { kind: c?.kind, selected: s.selection.length === 1 } })
+  ok(k3.length === k2.length + 1 && adj.kind === 'adjust' && adj.selected, 'нажатие добавляет один выделенный корректирующий слой')
+  await h.shot('v3-header-tools-adjust')
 
   section('кнопка «Текст»')
   const textTool = page.locator('[data-header-tools] [data-text-tool]')

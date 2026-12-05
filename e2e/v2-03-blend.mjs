@@ -725,7 +725,7 @@ section('Интерфейс: строка «Наложение», кнопка �
   await ev((l) => window.__editor.getState().setSelection([l]) || window.__cuts.deleteClip(l, false), light)
   await ev(() => window.__editor.getState().setSelection([]))
 
-  // Кнопка на панели таймлайна
+  // Кнопка в шапке
   await reset([1080, 1920])
   await rect('Низ', [200, 100, 50])
   await page.locator('button[title^="Корректирующий слой"]').click()
