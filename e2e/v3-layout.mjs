@@ -1,5 +1,5 @@
 /// Раскладка окна (просьбы 2026-12-05, 2026-12-06): таймлайн внизу на всю ширину окна; над ним слева панель со вкладками
-/// «Эффекты · Чат» (терминал — во вкладке «Чат»), холст и правая панель без вкладок. Ширины колонок и высота таймлайна
+/// «Эффекты · Анимации · Чат» (терминал — во вкладке «Чат»), холст и правая панель без вкладок. Ширины колонок и высота таймлайна
 /// меняются мышью и не меняют ширину таймлайна; стыки без зазоров.
 import { ok, section, smoke } from './smoke.mjs'
 
@@ -15,7 +15,7 @@ await smoke(async (h) => {
   section('раскладка')
   ok((await page.locator('[data-agent-toggle]').count()) === 0, 'кнопки «Терминал» в шапке нет')
   const tabs = await page.locator('[data-effects-panel] [data-side-tab]').evaluateAll((els) => els.map((e) => e.textContent))
-  ok(tabs.join(' ') === 'Эффекты Чат', `вкладки левой панели по порядку: ${tabs.join(' · ')}`)
+  ok(tabs.join(' ') === 'Эффекты Анимации Чат', `вкладки левой панели по порядку: ${tabs.join(' · ')}`)
   ok((await page.locator('[data-inspector-panel] [data-side-tab]').count()) === 0, 'у правой панели вкладок нет')
   let tl = await box('[data-timeline-panel]')
   ok(near(tl.x, 0) && near(tl.width, W), `таймлайн от левого края на всю ширину: x ${tl.x}, ширина ${tl.width} из ${W}`)

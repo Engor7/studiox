@@ -1,26 +1,28 @@
 /// Левая панель (просьбы 2026-12-05, 2026-12-06), вкладки:
 /// «Эффекты» — сверху применённые к выделенному слою, под ними список всех эффектов, откуда их добавляют;
+/// «Анимации» — появление и исчезновение выделенного слоя (просьба 2026-12-06, раньше раздел правой панели);
 /// «Чат» — терминал агентов (только с dev-сервером). Ширина — правым краем.
 import { ChevronsDownUp, ChevronsUpDown } from 'lucide-react'
 import { selectedClip, useEditor } from '../store/editor'
 import { setFxCollapsed, useFxCollapsed } from '../lib/fxCollapsed'
-import { hasImage } from '../lib/props'
+import { hasImage, isObject } from '../lib/props'
 import { useAgentTerm } from '../lib/agentTerminal'
 import { isAudioFx } from '../lib/audioFx/types'
 import { dragWidth, setLeftTab, setLeftWidth, useSidePanel, type LeftTab } from '../lib/sidePanel'
 import { AgentTerminal, TermRestartButton } from './AgentTerminal'
 import { EffectsBrowser } from './EffectsBrowser'
 import { EffectsPanel } from './props/EffectsPanel'
+import { AnimationFields } from './props/AnimationFields'
 import { cx } from './ui/controls'
 
-const LABELS: Record<LeftTab, string> = { effects: 'Эффекты', chat: 'Чат' }
+const LABELS: Record<LeftTab, string> = { effects: 'Эффекты', anim: 'Анимации', chat: 'Чат' }
 
 export function LeftPanel() {
   const chat = useAgentTerm((s) => s.available)
   const stored = useSidePanel((s) => s.tab)
   const width = useSidePanel((s) => s.leftWidth)
   const tab = stored === 'chat' && !chat ? 'effects' : stored
-  const tabs: LeftTab[] = chat ? ['effects', 'chat'] : ['effects']
+  const tabs: LeftTab[] = chat ? ['effects', 'anim', 'chat'] : ['effects', 'anim']
 
   return (
     <section data-effects-panel="" style={{ width }} className="relative flex shrink-0 flex-col border-r border-line bg-panel">
@@ -46,14 +48,31 @@ export function LeftPanel() {
         // иначе вместе с границей таймлайна выходят две линии. Когда блок короче панели, линия видна
         // clip, а не hidden: hidden-обёртку браузер сам прокручивает к полю в фокусе, и линия выглядывает
         <div className="min-h-0 flex-1 overflow-clip">
-          <div data-effects-scroll="" className="scroll-thin h-[calc(100%_+_2px)] overflow-y-auto">
-            <Applied />
-            <EffectsBrowser />
-          </div>
+          {tab === 'anim' ? (
+            <div data-anim-scroll="" className="scroll-thin h-[calc(100%_+_2px)] overflow-y-auto">
+              <Animations />
+            </div>
+          ) : (
+            <div data-effects-scroll="" className="scroll-thin h-[calc(100%_+_2px)] overflow-y-auto">
+              <Applied />
+              <EffectsBrowser />
+            </div>
+          )}
         </div>
       )}
       <div data-fx-column-resize="" onPointerDown={(e) => dragWidth(e, width, 1, setLeftWidth)} className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize" title="Ширина панели" />
     </section>
+  )
+}
+
+/** Появление и исчезновение выделенного слоя; у слоёв без картинки в кадре (Null, Маска, звук…) и без выделения — пусто */
+function Animations() {
+  const clip = useEditor(selectedClip)
+  if (!clip || !isObject(clip) || clip.kind === 'null' || clip.kind === 'mask') return null
+  return (
+    <div key={clip.id} data-section="Анимация" className="border-b border-line p-4">
+      <AnimationFields clip={clip} />
+    </div>
   )
 }
 

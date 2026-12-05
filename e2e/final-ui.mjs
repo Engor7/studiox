@@ -23,6 +23,7 @@ export async function inspectFinalPanels({ page, shot }) {
   await page.locator('aside [data-color-trigger]').first().click()
   await shot('v2-16-color')
   await page.keyboard.press('Escape')
+  await page.locator('[data-side-tab="anim"]').click()
   await page.locator('[data-anim-library-open]').first().click()
   await shot('v2-16-animation-library')
   await page.keyboard.press('Escape')

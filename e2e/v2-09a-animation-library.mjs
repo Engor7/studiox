@@ -69,6 +69,7 @@ ok(['position','rotation'].every(k=>afterGizmo[k].v.every((v,i)=>Math.abs(v-befo
 
 section('Библиотека и явные настройки настоящей мышью')
 await reset();id=await shape()
+await page.locator('[data-side-tab="anim"]').click()
 await page.locator('[data-animation=enter]').scrollIntoViewIfNeeded();await shot('v2-09a-six')
 ok(await page.locator('[data-animation=enter] [data-anim-preset]').count()===6,'в карточке остаются ровно шесть быстрых пресетов')
 await ev(()=>window.__history.resetHistory());const beforeDoc=await doc(),beforeStage=await stageHash(),time=await ev(()=>window.__editor.getState().time)

@@ -82,6 +82,7 @@ const glyphPixels=await ev(async()=>{const S=window.__editor,c=S.getState().clip
 ok(glyphPixels.first.n>100&&glyphPixels.last.n>100&&samePoint(glyphPixels.first,glyphPixels.reference.x,glyphPixels.reference.y,1)&&samePoint(glyphPixels.last,glyphPixels.reference.x,glyphPixels.reference.y,1),'настоящий растр: первая и последняя О в свой кадр старта совпадают с буквой в точке ±1 px')
 section('Карточка и настоящая мышь')
 await reset();await shape('s0',[450,100,0]);await shape('s1',[500,270,0]);await anim('s0');await anim('s1');await select(['s0','s1']);await ev(()=>window.__editor.setState({sectionOpen:{animation:true}}));await settle()
+await page.locator('[data-side-tab="anim"]').click()
 const mode=page.locator('[data-animation=enter] [data-anim-origin-mode]')
 await mode.selectOption('preset');ok(!(await clip('s0')).enter.origin&&!(await clip('s1')).enter.origin,'Как в пресете убирает точку у всех выделенных')
 await mode.selectOption('point');ok([await clip('s0'),await clip('s1')].every(c=>c.enter.origin.x===320&&c.enter.origin.y===180),'Из точки в карточке ставит центр кадра всем выделенным')

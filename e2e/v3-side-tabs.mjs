@@ -1,6 +1,7 @@
-/// Панели по бокам холста (просьбы 2026-12-05, 2026-12-06). Левая — вкладки «Эффекты» и «Чат»: в «Эффектах» сверху
+/// Панели по бокам холста (просьбы 2026-12-05, 2026-12-06). Левая — вкладки «Эффекты», «Анимации» и «Чат»: в «Эффектах» сверху
 /// применённые к выделенному слою, под ними кнопка «Все эффекты» раскрывает поиск и список; нажатие добавляет эффект
-/// выделенным слоям. Нельзя добавить — названия полупрозрачные, без надписей.
+/// выделенным слоям. Нельзя добавить — названия полупрозрачные, без надписей. В «Анимациях» — появление и исчезновение
+/// выделенного слоя (в правой панели их больше нет); библиотека — у правого края, холст для просмотра открыт.
 /// Правая — без вкладок: настройки выделенного слоя, без выделения — настройки холста; кнопки холста в шапке нет.
 /// Одна отмена, выделение не меняется, без выделения и у заблокированного слоя список только для обзора. Вкладка запоминается.
 import { ok, section, smoke } from './smoke.mjs'
@@ -17,7 +18,7 @@ await smoke(async (h) => {
 
   section('без выделения')
   const tabs = await page.locator('[data-effects-panel] [data-side-tab]').evaluateAll((els) => els.map((e) => e.textContent))
-  ok(tabs.join(' ') === 'Эффекты Чат', `вкладки левой панели: ${tabs.join(' · ')}`)
+  ok(tabs.join(' ') === 'Эффекты Анимации Чат', `вкладки левой панели: ${tabs.join(' · ')}`)
   ok((await page.locator('[data-inspector-panel] [data-side-tab]').count()) === 0, 'у правой панели вкладок нет')
   ok((await tab()) === 'effects', 'по умолчанию открыта вкладка «Эффекты»')
   ok((await page.locator('[data-canvas-btn]').count()) === 0, 'кнопки «Настройки холста» в шапке нет')
@@ -173,6 +174,32 @@ await smoke(async (h) => {
   ok((await page.locator('[data-fx-add]:enabled').count()) === 0, 'у заблокированного нажимать нечего')
   ok((await page.locator('[data-fx-hint]').count()) === 0, 'и без надписей')
   await h.patch(b, { locked: false })
+
+  section('вкладка «Анимации»')
+  await h.select(a)
+  ok((await page.locator('[data-inspector-panel] [data-animation], [data-inspector-panel] [data-section="Анимация"]').count()) === 0, 'в правой панели раздела «Анимация» нет')
+  await page.locator('[data-side-tab="anim"]').click()
+  ok((await tab()) === 'anim', 'открыта вкладка «Анимации»')
+  ok((await page.locator('[data-fx-browser]').count()) === 0, 'списка эффектов во вкладке нет')
+  const animCard = (edge) => page.locator(`[data-effects-panel] [data-animation="${edge}"]`)
+  ok((await animCard('enter').count()) === 1 && (await animCard('exit').count()) === 1, 'карточки «Появление» и «Исчезновение» в левой панели')
+  const enterBox = await animCard('enter').boundingBox(), leftBox = await box('[data-effects-panel]')
+  ok(enterBox.x >= leftBox.x && enterBox.x + enterBox.width <= leftBox.x + leftBox.width + 0.5, 'карточка помещается в ширину панели')
+  await animCard('enter').locator('[data-anim-preset]').first().click()
+  const enterPreset = await animCard('enter').locator('[data-anim-preset]').first().getAttribute('data-anim-preset')
+  ok((await h.ev((id) => window.__editor.getState().clips.find((c) => c.id === id).enter?.preset, a)) === enterPreset, `клик по миниатюре назначил появление: ${enterPreset}`)
+  await h.shot('v3-side-anim')
+  await animCard('exit').locator('[data-anim-library-open]').click()
+  const lib = await box('[data-anim-library]')
+  const stageBox = await box('[data-stage-window]')
+  ok(lib && lib.x >= leftBox.x + leftBox.width && lib.x + lib.width <= page.viewportSize().width && lib.x > stageBox.x + stageBox.width / 2, `библиотека у правого края: карточки слева и середина холста открыты, x ${Math.round(lib.x)}`)
+  await h.shot('v3-side-anim-library')
+  await page.keyboard.press('Escape')
+  await h.undo()
+  ok(!(await h.ev((id) => window.__editor.getState().clips.find((c) => c.id === id).enter, a)), 'одна отмена убирает появление')
+  await h.select([])
+  ok((await page.locator('[data-effects-panel] [data-animation]').count()) === 0, 'без выделения вкладка пустая')
+  await page.locator('[data-side-tab="effects"]').click()
 
   section('чат слева, вкладка запоминается')
   await page.locator('[data-side-tab="chat"]').click()

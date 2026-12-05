@@ -168,6 +168,7 @@ await smoke(async h => {
     return [x0 - (480 + b.x0), y0 - (400 + b.y0), 480 + b.x1 - x1, 400 + b.y1 - y1]
   }, { id })
   ok(bounds.every(v => v >= 0 && v <= 4), `рамка охватывает всю краску с запасом ≤4 px: ${bounds.map(v => v.toFixed(2))}`)
+  await page.locator('[data-side-tab="anim"]').click()
   await page.locator('[data-animation="enter"] [data-anim-preset="text-type"]').click()
   const dur = page.locator('[data-animation="enter"] [data-anim-duration]')
   await dur.locator('[data-numfield]').click(); await dur.locator('input').fill('1'); await dur.locator('input').press('Enter')

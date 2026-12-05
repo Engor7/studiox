@@ -222,6 +222,7 @@ section('Библиотека мышью: вкладка «Пластичные�
 {
   await reset([1080, 1350])
   const id = await shape({ size: [520, 360, 0], fill: [0.36, 0.55, 1, 1], radius: 40 })
+  await page.locator('[data-side-tab="anim"]').click()
   await page.locator('[data-animation=enter]').scrollIntoViewIfNeeded()
   await wait(200)
   await page.locator('[data-animation="enter"] [data-anim-library-open]').click()
@@ -243,6 +244,7 @@ section('Библиотека мышью: вкладка «Пластичные�
   await page.keyboard.press('Escape')
   await wait(200)
   await shot('v3-jelly-card')
+  await page.locator('[data-side-tab="effects"]').click()
 }
 
 section('Ряд «Нет / Дышит / Мерцает» только там, где он работает, и выбор подсвечивается')

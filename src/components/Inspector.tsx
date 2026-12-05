@@ -55,7 +55,6 @@ import { evalProp, editFrame } from '../lib/anim'
 import { writeProp } from '../lib/keys'
 import { patchSelectedClips, writeSelectedProp } from '../lib/selectionActions'
 import { selectedClips } from '../lib/selection'
-import { AnimationFields } from './props/AnimationFields'
 import { toFrames } from '../lib/timecode'
 import { toggleTool3d } from '../lib/edit'
 import { ContextMenu, parentMenu } from './timeline/menus'
@@ -279,11 +278,6 @@ function ClipInspector({ clip }: { clip: Clip }) {
       {clip.kind === 'video' && (
         <Section title="Звук" icon={<Volume2 size={14} />} right={<LevelMeter />} reveal={soundReveal}>
           <AudioFields clip={clip} />
-        </Section>
-      )}
-      {isObject(clip) && clip.kind !== 'null' && clip.kind !== 'mask' && (
-        <Section title="Анимация" icon={<Sparkles size={14} />}>
-          <AnimationFields clip={clip} />
         </Section>
       )}
     </>

@@ -94,6 +94,7 @@ await smoke(async h => {
   ok(!(await h.clip(openId)).path.closed && !(await h.clip(openId)).fillOn, 'далёкий конец оставляет штрих открытым без заливки')
   await h.patch(openId, { hidden: true })
   await h.select(id)
+  await page.locator('[data-side-tab="anim"]').click()
   await page.locator('[data-animation="enter"] [data-anim-preset="draw"]').hover();await h.wait(180)
   const middle=await h.at(0.5,0.5),preview=await page.screenshot({clip:{x:middle.x-2,y:middle.y-2,width:4,height:4}})
   const previewRed=await h.ev(async png=>{const img=await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob()),cv=new OffscreenCanvas(img.width,img.height),ctx=cv.getContext('2d');ctx.drawImage(img,0,0);const data=ctx.getImageData(0,0,img.width,img.height).data;let max=0;for(let i=0;i<data.length;i+=4)max=Math.max(max,data[i]);img.close();return max},preview.toString('base64'))

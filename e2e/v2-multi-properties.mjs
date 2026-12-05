@@ -153,6 +153,7 @@ try {
 
   section('Пресеты и параметры появления/исчезновения')
   await seed()
+  await page.locator('[data-side-tab="anim"]').click()
   const card = edge => page.locator(`[data-animation=${edge}]`)
   await card('enter').locator('[data-anim-preset=slide]').click()
   await page.mouse.move(700, 300)
@@ -196,6 +197,7 @@ try {
     const b = [window.__effects.addEffect('b', 'gaussBlur'), window.__effects.addEffect('b', 'gaussBlur')]
     return { a, b }
   })
+  await page.locator('[data-side-tab="effects"]').click()
   await setNumber(row(`fx:gaussBlur:${fx.b[1]}.amount`), 10)
   c = await state()
   ok(c[0].props[`fx:gaussBlur:${fx.a[1]}.amount`].v === 10 && c[1].props[`fx:gaussBlur:${fx.b[1]}.amount`].v === 10 && c[0].props[`fx:gaussBlur:${fx.a[0]}.amount`].v === 20 && !c[0].props[`fx:gaussBlur:${fx.b[1]}.amount`], 'второй эффект сопоставляется со вторым своего типа по собственным id; первый сохраняет начальные 20')

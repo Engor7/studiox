@@ -1,8 +1,9 @@
-/// Левая панель: вкладки «Эффекты» (применённые к слою и список, откуда их добавляют) и «Чат» (терминал агентов), её ширина;
+/// Левая панель: вкладки «Эффекты» (применённые к слою и список, откуда их добавляют), «Анимации» (появление и исчезновение слоя)
+/// и «Чат» (терминал агентов), её ширина;
 /// раскрыт ли в ней список всех эффектов; ширина правой панели (слой или холст). Всё это запоминается.
 import { create } from 'zustand'
 
-export type LeftTab = 'effects' | 'chat'
+export type LeftTab = 'effects' | 'anim' | 'chat'
 
 const TAB_KEY = 'studiox.leftTab'
 const WIDTH_KEY = 'studiox.sideWidth'
@@ -10,7 +11,7 @@ const LEFT_KEY = 'studiox.fxWidth'
 const LIST_KEY = 'studiox.fxListOpen'
 export const SIDE_WIDTH = { min: 300, max: 900, def: 360 }
 export const LEFT_WIDTH = { min: 260, max: 640, def: 320 }
-const TABS: LeftTab[] = ['effects', 'chat']
+const TABS: LeftTab[] = ['effects', 'anim', 'chat']
 
 const read = (key: string) => {
   try {

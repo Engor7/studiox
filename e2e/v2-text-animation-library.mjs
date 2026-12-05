@@ -41,6 +41,7 @@ ok(neutral.length===0,'на границе все 59 анимаций равны
 
 section('Карточка разделяет текст и весь слой')
 await reset();id=await text({text:'ИДЕИ\nОЖИВАЮТ'},{fontSize:54,textColor:[0.92,0.96,1,1]})
+await page.locator('[data-side-tab="anim"]').click()
 const card=page.locator('[data-animation=enter]'),exit=page.locator('[data-animation=exit]')
 await card.scrollIntoViewIfNeeded();await shot('text-library-card')
 ok(await card.locator('[data-anim-scope]').count()===2&&await card.locator('[data-anim-preset]').count()===6&&await card.locator('[data-anim-scope=text]').getAttribute('aria-selected')==='true','два режима и только шесть быстрых миниатюр вместо общего длинного списка')

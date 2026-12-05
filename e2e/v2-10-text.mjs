@@ -61,6 +61,7 @@ ok(font.before!==font.after&&Math.abs(font.after-font.expected)<1e-9,`асинх
 
 section('Интерфейс и общая правка')
 await reset();id=await text({text:'СЛОВА\nВ ДВИЖЕНИИ'})
+await page.locator('[data-side-tab="anim"]').click()
 await page.locator('[data-animation=enter]').scrollIntoViewIfNeeded();await shot('v2-10-empty')
 const beforeStage=await stageHash(),beforeDoc=canonical(await clip(id)),beforeTime=await ev(()=>window.__editor.getState().time)
 await page.locator('[data-animation=enter] [data-anim-preset=text-rise]').hover();await page.waitForTimeout(330)

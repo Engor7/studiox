@@ -184,6 +184,7 @@ await smoke(async h => {
   await h.reset([1200, 720]); const reveal = await line(route, { heads: { start: 'none', end: 'arrow' } })
   await h.select(reveal)
   await number('headEndSize', 250)
+  await page.locator('[data-side-tab="anim"]').click()
   await page.locator('[data-animation="enter"] [data-anim-preset="draw"]').click()
   const duration = page.locator('[data-animation="enter"] [data-anim-duration]')
   await duration.locator('[data-numfield]').click(); await duration.locator('input').fill('2'); await duration.locator('input').press('Enter')

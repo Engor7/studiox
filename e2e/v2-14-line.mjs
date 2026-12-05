@@ -242,6 +242,7 @@ ok(drawSel.line === 'draw' && drawSel.shape === null, `прорисовка пр
 section('Карточки появления у линии')
 await ev((id) => { const S = window.__editor; S.setState(s => ({ clips: s.clips.filter(c => c.kind === 'line') })); S.getState().setSelection([id]); window.__playback.seek(1.5) }, dr)
 await wait(300)
+await page.locator('[data-side-tab="anim"]').click()
 const firstEnter = await page.locator('[data-animation="enter"] [data-anim-preset]').first().getAttribute('data-anim-preset')
 const firstExit = await page.locator('[data-animation="exit"] [data-anim-preset]').first().getAttribute('data-anim-preset')
 ok(firstEnter === 'draw' && firstExit === 'erase', `первыми — прорисовка и стирание: ${firstEnter}, ${firstExit}`)
