@@ -6,7 +6,7 @@ import { ArrowLeftRight } from 'lucide-react'
 import { useEditor, type FxPreview } from '../../store/editor'
 import { effectiveLocked } from '../../lib/tree'
 import { isDynamic } from '../../lib/behaviors'
-import { makeAnim } from '../../lib/enterExit'
+import { drawsLine, makeAnim } from '../../lib/enterExit'
 import { setFxPreview } from '../../lib/effects'
 import { lineShape } from '../../lib/linePath'
 import { pathD } from '../../lib/lineShapes'
@@ -14,9 +14,11 @@ import { applyLineStyle, LINE_STYLES, lineStyleActive, lineStylePreview, styleVa
 import { patchSelectedClips } from '../../lib/selectionActions'
 import { batchHistory } from '../../lib/history'
 import { LINE_HEADS, type LineHead } from '../../lib/lineHeads'
-import { setLineClosed, setLineSmooth, setLinePoints } from '../../lib/lineDraw'
+import { setLineClosed, setLineDrawIn, setLinePin, setLinePoints, setLineSmooth } from '../../lib/lineDraw'
+import { pinnedPathAt } from '../../lib/linePins'
+import { allTracks, trackColor } from '../../lib/tracking'
+import { Crosshair } from 'lucide-react'
 import { lineDepthAt } from '../../lib/line3d'
-import { linePathAt } from '../../lib/contour'
 import { NumberField } from '../ui/NumberField'
 import { isPathShape } from '../../lib/vectorShape'
 import type { BezierPath } from '../../lib/bezier'
@@ -39,7 +41,9 @@ export function LineFields({ clip }: { clip: LineClip }) {
   return (
     <div data-line-fields={shape ? undefined : ''} data-path-shape-fields={shape ? '' : undefined} className="min-w-0">
       <PointFields clip={clip} locked={locked} />
-      {shape ? <PaintFields clip={clip} /> : <><LineStyles clip={clip} locked={locked} />{rows(['strokeWidth'])}{close}</>}
+      {shape ? <PaintFields clip={clip} /> : <><LineStyles clip={clip} locked={locked} />{rows(['strokeWidth'])}
+        <div data-line-draw-in="" title="Выключи — линия видна сразу целиком, без анимации"><Toggle row label="Прорисовка при появлении" checked={!!clip.enter && drawsLine(clip.enter)} disabled={locked} onChange={(v) => setLineDrawIn(clip.id, v)} /></div>
+        {close}</>}
       <Disclosure title="Контур" defaultOpen={false}>
         {rows(['linePath', 'lineDepth'])}
         <button type="button" data-line-edit="" className="h-7 px-2 text-xs text-muted hover:text-fg" onClick={() => useEditor.setState({ lineEdit: clip.id, textCurveTool: null })}>Править точки</button>
@@ -86,19 +90,55 @@ function PointFields({ clip, locked }: { clip: LineClip; locked: boolean }) {
   const editing = useEditor((s) => s.lineEdit === clip.id)
   const points = useEditor((s) => s.linePoints)
   const time = useEditor((s) => s.time)
-  const fps = useEditor((s) => s.project.fps || 30)
+  const project = useEditor((s) => s.project)
+  const clips = useEditor((s) => s.clips)
+  const fps = project.fps || 30
   if (!editing) return null
-  const path = linePathAt(clip, time, fps), n = path.points.length
+  const path = pinnedPathAt(clips, clip, time, fps, project), n = path.points.length
   const sel = points.filter((i) => i < n)
   const z = lineDepthAt(clip, time, fps, n)
   if (!sel.length) return <p data-line-points-hint="" className="pb-2 text-[10.5px] leading-snug text-dim">
     {clip.tool3d ? 'Выбери точку на холсте: у неё появятся стрелки X Y Z, здесь — точные числа. Z — глубина: больше — дальше.' : 'Выбери точку на холсте — здесь её точные X Y Z. Включи 3D у слоя: у точки появятся стрелки, Z уводит её в глубину.'}
+    {allTracks(clips).length > 0 && ' Точку можно привязать к точке слежения — она поедет за объектом.'}
   </p>
   const i = sel[0], q: [number, number, number] = [path.points[i].p[0], path.points[i].p[1], z[i]]
   return <div data-line-points={sel.join(',')}>
     <FieldRow label={sel.length > 1 ? `Точки: ${sel.length}` : `Точка ${i + 1}`}>
       {q.map((v, axis) => <span key={axis} data-line-point-axis={'xyz'[axis]}><NumberField value={v} step={1} digits={1} disabled={locked} title={`${'XYZ'[axis]} точки — тяни или введи число${axis === 2 ? '. Больше — дальше от камеры' : ''}`}
         onChange={(next) => setLinePoints(clip.id, sel, axis === 0 ? { x: next } : axis === 1 ? { y: next } : { z: next })} /></span>)}
+    </FieldRow>
+    <PinField clip={clip} sel={sel} locked={locked} />
+  </div>
+}
+
+/**
+ * «Следовать за» у выбранных точек: точка едет за точкой слежения из видео проекта, с этого кадра без прыжка.
+ * Строки нет, пока в проекте нет точек слежения.
+ */
+function PinField({ clip, sel, locked }: { clip: LineClip; sel: number[]; locked: boolean }) {
+  const clips = useEditor((s) => s.clips)
+  const tracks = allTracks(clips).filter((p) => p.video.id !== clip.id)
+  const pins = sel.map((i) => clip.pins.find((p) => p.point === i))
+  if (!tracks.length && !pins.some(Boolean)) return null
+  const key = (p?: { videoId: string; trackId: string }) => p ? `${p.videoId}|${p.trackId}` : ''
+  // Разные привязки у выбранных точек — в списке пусто, выбор ставит одну всем
+  const value = pins.every((p) => key(p) === key(pins[0])) ? key(pins[0]) : 'mixed'
+  const on = tracks.find((p) => key({ videoId: p.video.id, trackId: p.track.id }) === value)
+  return <div data-line-pin-field="">
+    <FieldRow label="Следовать за">
+      <span className="flex min-w-0 items-center gap-1.5">
+        {on && <Crosshair size={12} className="shrink-0" style={{ color: trackColor(on.video.tracks.indexOf(on.track)) }} />}
+        <Select data-line-pin-select="" aria-label="Точка линии следует за точкой слежения" title="Точка едет за объектом с этого кадра; остальные точки стоят" disabled={locked} className="w-[170px]" value={value}
+          onChange={(e) => {
+            if (e.target.value === 'mixed') return
+            const [videoId, trackId] = e.target.value.split('|')
+            setLinePin(clip.id, sel, e.target.value ? { videoId, trackId } : null)
+          }}>
+          {value === 'mixed' && <option value="mixed">Разные</option>}
+          <option value="">Нет</option>
+          {tracks.map((p) => <option key={key({ videoId: p.video.id, trackId: p.track.id })} value={key({ videoId: p.video.id, trackId: p.track.id })}>{p.track.name} · {p.video.name}</option>)}
+        </Select>
+      </span>
     </FieldRow>
   </div>
 }

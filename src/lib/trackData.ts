@@ -1,7 +1,7 @@
 /// Точки слежения видео (T1, переделка 2026-11-23): данные внутри видео, без слоёв и ключей. Здесь — чистые функции:
 /// проверка при чтении, состояние кадров, сглаживание и место точки в любой момент файла. Слой с `follow` и
 /// «Держать в кадре» спрашивают место точки у `trackAt` прямо при расчёте кадра.
-import type { Follow, Reframe, TrackSample, VideoTrack } from './types'
+import type { Follow, LinePin, Reframe, TrackSample, VideoTrack } from './types'
 
 const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -46,6 +46,17 @@ export function reviveFollow(raw: unknown): Follow | null {
   // До раздельных масштаба и поворота был один переключатель на оба
   const amt = (v: unknown) => fin(v) ? Math.min(3, Math.max(0, v)) : 1
   return { videoId: raw.videoId, trackId: raw.trackId, at: raw.at, scale: raw.scale === true, rotate: typeof raw.rotate === 'boolean' ? raw.rotate : raw.scale === true, scaleAmt: amt(raw.scaleAmt), rotateAmt: amt(raw.rotateAmt), distAmt: fin(raw.distAmt) ? Math.min(1, Math.max(0, raw.distAmt)) : 1 }
+}
+
+/** Привязки точек линии: по одной на точку, только существующие точки. */
+export function reviveLinePins(raw: unknown, n: number): LinePin[] {
+  if (!Array.isArray(raw)) return []
+  const out: LinePin[] = []
+  for (const p of raw) {
+    if (!obj(p) || !Number.isInteger(p.point) || (p.point as number) < 0 || (p.point as number) >= n || typeof p.videoId !== 'string' || typeof p.trackId !== 'string' || !fin(p.at)) continue
+    if (!out.some((q) => q.point === p.point)) out.push({ point: p.point as number, videoId: p.videoId, trackId: p.trackId, at: p.at })
+  }
+  return out
 }
 
 /** Номер кадра файла, который показан в момент файла src (как у плеера: последний кадр не позже src). */

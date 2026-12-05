@@ -13,7 +13,8 @@ import { MaskGlyph } from '../props/MasksPanel'
 import { addLight } from '../../lib/nav'
 import { MotionBlurIcon } from './LabelRow'
 import { toggleGraph } from '../../lib/keys'
-import { clipLabel, newAdjustClip, newLineClip } from '../../lib/project'
+import { clipLabel, newAdjustClip } from '../../lib/project'
+import { addLine } from '../../lib/lineDraw'
 import { addFocusLayer } from '../../lib/cameraFocus'
 import { stageBoxes } from '../../lib/layerOverlay'
 import { formatSpan, formatTC, frameStart } from '../../lib/timecode'
@@ -134,7 +135,7 @@ export function Toolbar({
         </AddBtn>
         <SoundsButton />
         <div data-line-tools="" className="flex shrink-0 items-center gap-0.5">
-          <AddBtn onClick={() => { const s = useEditor.getState(); s.addClip(newLineClip(s.project, frameStart(s.time, s.project.fps || 30))) }} title="Линия — плавная кривая с прорисовкой: толщина, сужение, волна и градиент вдоль неё. Стрелка рядом — перо, от руки и готовые формы">
+          <AddBtn onClick={addLine} title="Линия — плавная кривая: толщина, сужение, волна и градиент вдоль неё. Стрелка рядом — перо, от руки, готовые формы и появление прорисовкой">
             <Spline size={13} /> Линия
           </AddBtn>
           <LineMenuButton />

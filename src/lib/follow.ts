@@ -17,7 +17,7 @@ type Size = { width: number; height: number }
 const videoOf = (clips: Clip[], id: string) => clips.find((c): c is VideoClip => c.id === id && c.kind === 'video')
 
 /** Точка слежения: видео и трек. */
-export function followTarget(clips: Clip[], f: Follow) {
+export function followTarget(clips: Clip[], f: Pick<Follow, 'videoId' | 'trackId'>) {
   const video = videoOf(clips, f.videoId)
   const track = video?.tracks.find((t) => t.id === f.trackId)
   return video && track ? { video, track } : null
@@ -36,6 +36,21 @@ function trackWorld(clips: Clip[], video: VideoClip, track: VideoTrack, t: numbe
   return {
     x: m[0] * lx + m[4] * ly + m[12], y: m[1] * lx + m[5] * ly + m[13],
     L: [m[0] * s.a + m[4] * s.b, m[1] * s.a + m[5] * s.b, -m[0] * s.b + m[4] * s.a, -m[1] * s.b + m[5] * s.a],
+  }
+}
+
+/** Сдвиг точки в мире от момента `at` (секунды файла) до t; null — точки нет. Точки линии едут на него (`linePins`). */
+export function trackShift(clips: Clip[], f: Pick<Follow, 'videoId' | 'trackId' | 'at'>, t: number, fps: number, size: Size): [number, number] | null {
+  const target = followTarget(clips, f)
+  if (!target || depth > 4) return null
+  depth++
+  try {
+    const { video, track } = target
+    const now = trackWorld(clips, video, track, t, fps, size)
+    const ref = trackWorld(clips, video, track, video.start + (f.at - video.srcIn) + 1e-6, fps, size)
+    return now && ref ? [now.x - ref.x, now.y - ref.y] : null
+  } finally {
+    depth--
   }
 }
 

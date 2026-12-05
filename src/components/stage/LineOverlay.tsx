@@ -6,7 +6,7 @@ import { useEditor } from '../../store/editor'
 import { polyline, toFlat, type P2 } from '../../lib/bezier'
 import { deleteClips } from '../../lib/cuts'
 import { frameOf, fromStage, stageScale, toStage, type LayerFrame, type OverlayView } from '../../lib/layerOverlay'
-import { addStrokeLine, drawFrame, endLineTool, insertLinePoint, penAppend, penUndo, removeLinePoints, setLinePath, setLinePoints } from '../../lib/lineDraw'
+import { addStrokeLine, drawFrame, endLineTool, insertLinePoint, penAppend, penUndo, removeLinePoints, setLinePath, setLinePoints, setShownLinePath } from '../../lib/lineDraw'
 import { cubic3At, cubics3, hasDepth, lineDepthAt } from '../../lib/line3d'
 import { rayAt, rayPlane, toScreen, v3 } from '../../lib/space'
 import { applyDir, applyMat4, invMat4 } from '../../lib/transform'
@@ -16,7 +16,8 @@ import { effectiveLocked } from '../../lib/tree'
 import type { LineClip } from '../../lib/types'
 import { freehandParams, smoothStroke } from '../../lib/lineShapes'
 import { PathOverlay } from './PathOverlay'
-import { linePathAt } from '../../lib/contour'
+import { pinnedPathAt } from '../../lib/linePins'
+import { allTracks, trackColor } from '../../lib/tracking'
 
 const COLOR = 'var(--color-accent)'
 
@@ -32,6 +33,7 @@ export function LineOverlay({ boxes, k, unit, camera, toProject, view }: { boxes
   const playing = useEditor((s) => s.playing)
   const time = useEditor((s) => s.time)
   const points = useEditor((s) => s.linePoints)
+  const clips = useEditor((s) => s.clips)
 
   // Выделили другое — рисование заканчивается, правка точек тоже
   useEffect(() => useEditor.subscribe((s, prev) => {
@@ -70,7 +72,8 @@ export function LineOverlay({ boxes, k, unit, camera, toProject, view }: { boxes
     const q = toProject(e)
     return fromStage(frame, view, q.x, q.y)
   }
-  const line = clip?.kind === 'line' ? { ...clip, path: linePathAt(clip, time, project.fps) } : null
+  // Точки, как они показаны: привязанные — со сдвигом за объектом
+  const line = clip?.kind === 'line' ? { ...clip, path: pinnedPathAt(clips, clip, time, project.fps, project) } : null
 
   if (tool?.kind === 'free') return svg('free', <FreeStroke frame={drawFrame(project)} view={view} k={k} toScreen={screen(drawFrame(project))} fromPointer={local(drawFrame(project))} />)
 
@@ -112,7 +115,7 @@ export function LineOverlay({ boxes, k, unit, camera, toProject, view }: { boxes
     return svg('edit', <>
       <PathOverlay value={toFlat(line.path)} closed={line.path.closed} drawing={false} color={COLOR} toScreen={screen(frame)} fromPointer={local(frame)}
       depth={z} toScreen3={screen3} fromPointerAt={at} selected={sel} onSelect={(v) => useEditor.setState({ linePoints: v })}
-      onChange={(v) => setLinePath(line.id, v)}
+      onChange={(v) => setShownLinePath(line.id, v)}
       onAppend={() => {}}
       onInsert={(s, u) => insertLinePoint(line.id, s, u)}
       onRemove={(idx) => removeLinePoints(line.id, idx)}
@@ -122,9 +125,23 @@ export function LineOverlay({ boxes, k, unit, camera, toProject, view }: { boxes
       onDelete={() => { useEditor.setState({ lineEdit: null }); deleteClips([line.id], false) }} />
       {line.tool3d && sel.length > 0 && <PointGizmo m4={frame.m4} value={toFlat(line.path)} depth={z} selected={sel} camera={camera} pose={view.pose} size={view.project} k={k} unit={unit} toProject={toProject}
         onMove={(delta, start) => setLinePoints(line.id, sel, delta, start)} />}
+      <Pins line={line} z={z} toScreen={screen3} />
     </>)
   }
-  return svg('guide', <Guide line={line} z={z} toScreen={screen3} />)
+  return svg('guide', <><Guide line={line} z={z} toScreen={screen3} /><Pins line={line} z={z} toScreen={screen3} /></>)
+}
+
+/** Точки, что едут за точкой слежения: кольцо цвета точки слежения вокруг ручки. Мышь не ловит. */
+function Pins({ line, z, toScreen }: { line: LineClip; z: number[]; toScreen: (x: number, y: number, z: number) => P2 | null }) {
+  const clips = useEditor((s) => s.clips)
+  const tracks = allTracks(clips)
+  return <>{line.pins.map((pin) => {
+    const q = line.path.points[pin.point], at = q && toScreen(q.p[0], q.p[1], z[pin.point] ?? 0)
+    const k = tracks.findIndex((x) => x.video.id === pin.videoId && x.track.id === pin.trackId)
+    if (!at || k < 0) return null
+    const color = trackColor(tracks[k].video.tracks.indexOf(tracks[k].track))
+    return <circle key={pin.point} data-line-pin={pin.point} cx={at[0]} cy={at[1]} r={9} fill="none" stroke={color} strokeWidth={1.5} pointerEvents="none" />
+  })}</>
 }
 
 /** Тонкий путь выделенной линии, как контур выделенного слоя-фигуры в AE. Мышь не ловит. */

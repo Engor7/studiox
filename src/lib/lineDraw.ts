@@ -12,7 +12,11 @@ import { newLineClip } from './project'
 import { playback } from './playback'
 import { frameStart } from './timecode'
 import type { LayerFrame } from './layerOverlay'
-import type { LineClip, PathValue, Vec3 } from './types'
+import type { LineClip, LinePin, PathValue, Vec3, VideoClip } from './types'
+import { pinShifts, pinsAfterInsert, pinsAfterRemove, shiftFlat } from './linePins'
+import { makeAnim } from './enterExit'
+import { setAnimation } from './animationActions'
+import { selectedClips } from './selection'
 import { linePathAt, mapContour } from './contour'
 import { writeProp } from './keys'
 import { paintAt } from './paint'
@@ -25,6 +29,23 @@ const lineOf = (id: string | null | undefined) => {
   return c?.kind === 'line' ? c : null
 }
 const startTime = () => frameStart(st().time, st().project.fps || 30)
+
+/** Появление новой линии: прорисовкой с плейхеда или сразу целиком — как выбрано в меню линии. */
+const enterOf = (): Partial<LineClip> => st().lineDrawIn ? {} : { enter: null }
+
+/** Кнопка «Линия»: S-кривая через кадр. */
+export function addLine() {
+  const s = st()
+  s.addClip(newLineClip(s.project, startTime(), enterOf()))
+}
+
+/** Прорисовка при появлении у выделенных линий: включить (за секунду) или убрать — линия видна сразу. Один шаг отмены. */
+export function setLineDrawIn(clipId: string, on: boolean) {
+  const fps = st().project.fps || 30
+  batchHistory(() => {
+    for (const c of selectedClips(clipId)) if (c.kind === 'line') setAnimation(c.id, 'enter', on ? makeAnim('draw', Math.round(fps)) : null)
+  })
+}
 
 /** Плоскость рисования новой линии: кадр, (0, 0) — его середина. */
 export function drawFrame(project: { width: number; height: number }): LayerFrame {
@@ -40,7 +61,7 @@ function placed(path: BezierPath): Partial<LineClip> & { position: Vec3 } {
 
 export function addLineForm(id: LineFormId) {
   const s = st(), P = s.project
-  s.addClip(newLineClip(P, startTime(), { path: lineForm(id, P.width, P.height) }))
+  s.addClip(newLineClip(P, startTime(), { path: lineForm(id, P.width, P.height), ...enterOf() }))
 }
 
 let release: (() => void) | null = null
@@ -61,7 +82,7 @@ export function penAppend(x: number, y: number) {
   const c = lineOf(tool.clipId)
   if (!c) {
     release ??= holdHistory()
-    const line = newLineClip(st().project, startTime(), { path: { points: [{ p: [x, y], i: [0, 0], o: [0, 0] }], closed: false } })
+    const line = newLineClip(st().project, startTime(), { path: { points: [{ p: [x, y], i: [0, 0], o: [0, 0] }], closed: false }, ...enterOf() })
     useEditor.setState({ lineTool: { ...tool, clipId: line.id } })
     st().addClip(line)
     return
@@ -112,7 +133,7 @@ export function addStrokeLine(raw: P2[], amount: number, unit: number) {
   const pts = raw.flatMap(([x, y]) => [Math.round((x - cx) * 100) / 100, Math.round((y - cy) * 100) / 100])
   const closed = raw.length > 5 && Math.hypot(raw.at(-1)![0] - raw[0][0], raw.at(-1)![1] - raw[0][1]) <= 12 * unit && raw.reduce((d, p, i) => d + (i ? Math.hypot(p[0] - raw[i - 1][0], p[1] - raw[i - 1][1]) : 0), 0) > 60 * unit
   const path = strokePath(pairs(pts), amount, unit, closed)
-  const line = newLineClip(P, startTime(), { path, fillOn: closed, ...(closed ? { enter: null } : {}), stroke: { pts, smooth: amount, unit } }, { position })
+  const line = newLineClip(P, startTime(), { path, fillOn: closed, ...(closed ? { enter: null } : enterOf()), stroke: { pts, smooth: amount, unit } }, { position })
   useEditor.setState({ lineTool: null })
   st().addClip(line)
   return line.id
@@ -144,11 +165,49 @@ export function setLineSmooth(clipId: string, amount: number) {
     if (c.kind !== 'line' || !c.stroke) return null
     const path = strokePath(pairs(c.stroke.pts), amount, c.stroke.unit, c.path.closed)
     // Число точек меняется: глубина по точкам к новому пути не подходит, линия снова плоская
-    return path.points.length < 2 ? null : { path, props: { ...c.props, linePath: { v: [], keys: [] }, lineDepth: { v: [], keys: [] } }, stroke: { ...c.stroke, smooth: amount } } as Partial<LineClip>
+    // Привязки держатся за концы: середина у нового пути другая
+    const last = c.path.points.length - 1
+    const pins = c.pins.flatMap((p) => p.point === 0 ? [p] : p.point === last ? [{ ...p, point: path.points.length - 1 }] : [])
+    return path.points.length < 2 ? null : { path, pins, props: { ...c.props, linePath: { v: [], keys: [] }, lineDepth: { v: [], keys: [] } }, stroke: { ...c.stroke, smooth: amount } } as Partial<LineClip>
   })
 }
 
 // ---------- Правка точек выделенной линии ----------
+
+/** Сдвиг привязанных точек под плейхедом: холст и числа показывают точки с ним, в линию пишется без него. */
+function shiftsNow(c: LineClip, n: number) {
+  const s = st()
+  return pinShifts(s.clips, c, s.time, s.project.fps || 30, s.project, n)
+}
+
+/** Правка на холсте: v — точки, как они показаны. */
+export function setShownLinePath(id: string, v: PathValue) {
+  const c = lineOf(id)
+  if (c) setLinePath(id, shiftFlat(v, shiftsNow(c, v.length / STRIDE), -1))
+}
+
+/**
+ * Выбранные точки едут за точкой слежения (target) или отвязываются (null) — без прыжка: точка остаётся, где показана
+ * под плейхедом, сдвиг считается от этого кадра. Один шаг отмены.
+ */
+export function setLinePin(id: string, indices: number[], target: { videoId: string; trackId: string } | null) {
+  const c = lineOf(id)
+  if (!c || !indices.length) return
+  const s = st(), fps = s.project.fps || 30, t = frameStart(s.time, fps) + 1e-6
+  const flat = toFlat(linePathAt(c, s.time, fps)), n = flat.length / STRIDE
+  const v = target ? s.clips.find((x): x is VideoClip => x.id === target.videoId && x.kind === 'video') : undefined
+  if (target && (!v || !v.tracks.some((k) => k.id === target.trackId))) return
+  const shown = shiftFlat(flat, shiftsNow(c, n), 1)
+  const keep = c.pins.filter((p) => !indices.includes(p.point))
+  const added: LinePin[] = v && target ? indices.filter((i) => i < n).map((point) => ({ point, videoId: v.id, trackId: target.trackId, at: v.srcIn + (t - v.start) })) : []
+  const pins = [...keep, ...added].sort((a, b) => a.point - b.point)
+  const base = shiftFlat(shown, pinShifts(s.clips, { ...c, pins }, s.time, fps, s.project, n), -1)
+  batchHistory(() => {
+    st().updateClip(id, { pins } as Partial<LineClip>)
+    // Привязка с этого кадра даёт нулевой сдвиг: точки переписываются, только если старая привязка их уже сдвинула
+    if (base.some((x, i) => Math.abs(x - flat[i]) > 1e-6)) setLinePath(id, base)
+  })
+}
 
 /** Правка точек: исходный штрих к правленой линии больше не подходит — плавность у неё пропадает. */
 export function setLinePath(id: string, v: PathValue, closed?: boolean) {
@@ -173,12 +232,20 @@ export function insertLinePoint(id: string, s: number, u: number) {
   if (st().lineTool?.clipId === id) return setLinePath(id, insertPoint(toFlat(c.path), s, u))
   // Глубина новой точки — там, где она на кривой в пространстве: изгиб почти не меняется
   const path = linePathAt(c, st().time, st().project.fps)
+  const pins = pinsAfterInsert(c.pins, s)
+  let insert = (v: PathValue) => insertPoint(v, s, u)
+  if (c.pins.length && !c.props.linePath?.keys.length) {
+    // Точка встаёт на показанную кривую, там, где по ней кликнули, а не на свою кривую без сдвига
+    const shown = insertPoint(shiftFlat(toFlat(path), shiftsNow(c, path.points.length), 1), s, u)
+    const base = shiftFlat(shown, shiftsNow({ ...c, pins }, shown.length / STRIDE), -1)
+    insert = () => base
+  }
   const depth = (z: number[]) => {
     const full = path.points.map((_, i) => z[i] ?? 0)
     const seg = cubics3(path, full)[s]
     return seg ? [...full.slice(0, s + 1), cubic3At(seg, u)[2], ...full.slice(s + 1)] : full
   }
-  const next = mapContour(c, 'linePath', v => insertPoint(v, s, u))
+  const next = { ...mapContour(c, 'linePath', insert), pins } as LineClip
   st().updateClip(id, (c.props.lineDepth?.v as number[] | undefined)?.length ? mapContour(next, 'lineDepth', depth) : next)
 }
 
@@ -192,7 +259,7 @@ export function removeLinePoints(id: string, indices: number[], min = 2) {
     return deleteClips([id], false)
   }
   if (st().lineTool?.clipId === id) return setLinePath(id, keep.flatMap(i => toFlat(path).slice(i * STRIDE, i * STRIDE + STRIDE)), path.closed && keep.length > 2)
-  const next = mapContour(c, 'linePath', flat => keep.flatMap(i => flat.slice(i * STRIDE, i * STRIDE + STRIDE)))
+  const next = { ...mapContour(c, 'linePath', flat => keep.flatMap(i => flat.slice(i * STRIDE, i * STRIDE + STRIDE))), pins: pinsAfterRemove(c.pins, indices) } as LineClip
   st().updateClip(id, (c.props.lineDepth?.v as number[] | undefined)?.length ? mapContour(next, 'lineDepth', z => keep.map(i => z[i] ?? 0)) : next)
 }
 
@@ -204,7 +271,9 @@ export function setLinePoints(id: string, indices: number[], change: { x?: numbe
   const c = lineOf(id)
   if (!c || !indices.length) return
   const s = st(), fps = s.project.fps || 30
-  const now = toFlat(linePathAt(c, s.time, fps)), n = now.length / STRIDE, zNow = lineDepthAt(c, s.time, fps, n)
+  const own = toFlat(linePathAt(c, s.time, fps)), n = own.length / STRIDE, zNow = lineDepthAt(c, s.time, fps, n)
+  // X Y и стрелки — у точки, как она показана: у привязанной со сдвигом за объектом
+  const sh = shiftsNow(c, n), now = shiftFlat(own, sh, 1)
   if (base && base.v.length !== now.length) return
   const v = [...(base?.v ?? now)], nz = [...(base?.z ?? zNow)]
   for (const i of indices) {
@@ -220,7 +289,7 @@ export function setLinePoints(id: string, indices: number[], change: { x?: numbe
     }
   }
   batchHistory(() => {
-    if (v.some((x, i) => x !== now[i])) setLinePath(id, v)
+    if (v.some((x, i) => x !== now[i])) setLinePath(id, shiftFlat(v, sh, -1))
     if (nz.some((x, i) => x !== zNow[i])) writeProp(id, 'lineDepth', nz)
   })
 }

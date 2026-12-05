@@ -186,6 +186,8 @@ export interface EditorState {
   shapeInsertColors: boolean
   /** Плавность рисования линии от руки, 0…1: сглаживание штриха до перевода в кривые */
   freehandSmooth: number
+  /** Новая линия появляется прорисовкой с плейхеда; выключено — сразу целиком */
+  lineDrawIn: boolean
   brushSize: number
   brushSmooth: number
   shapeFavorites: string[]
@@ -331,6 +333,7 @@ export const useEditor = create<EditorState>()(
       shapePreviewColors: false,
       shapeInsertColors: false,
       freehandSmooth: 0.5,
+      lineDrawIn: true,
       brushSize: 80,
       brushSmooth: 0.5,
       shapeFavorites: [],
@@ -466,7 +469,7 @@ export const useEditor = create<EditorState>()(
         return { ...p, project: project as Project }
       },
       partialize: (s) => ({ matting: s.matting, tracker: s.tracker, labelWidth: s.labelWidth, easePresets: s.easePresets, subtitleStyles: s.subtitleStyles,
-        shapePreviewColors: s.shapePreviewColors, shapeInsertColors: s.shapeInsertColors, freehandSmooth: s.freehandSmooth, showMaskCoverage: s.showMaskCoverage, showMatteOutline: s.showMatteOutline, brushSize: s.brushSize, brushSmooth: s.brushSmooth, shapeFavorites: s.shapeFavorites, shapeRecent: s.shapeRecent, sfxFavorites: s.sfxFavorites, sfxRecent: s.sfxRecent, sfxVolume: s.sfxVolume, sfxHover: s.sfxHover }),
+        shapePreviewColors: s.shapePreviewColors, shapeInsertColors: s.shapeInsertColors, freehandSmooth: s.freehandSmooth, lineDrawIn: s.lineDrawIn, showMaskCoverage: s.showMaskCoverage, showMatteOutline: s.showMatteOutline, brushSize: s.brushSize, brushSmooth: s.brushSmooth, shapeFavorites: s.shapeFavorites, shapeRecent: s.shapeRecent, sfxFavorites: s.sfxFavorites, sfxRecent: s.sfxRecent, sfxVolume: s.sfxVolume, sfxHover: s.sfxHover }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<EditorState> & { modelId?: ModelId }
         const matting = p.matting ?? p.modelId
@@ -488,6 +491,7 @@ export const useEditor = create<EditorState>()(
           showMatteOutline: p.showMatteOutline === true,
           brushSize: typeof p.brushSize === 'number' && Number.isFinite(p.brushSize) ? Math.min(2000, Math.max(1, p.brushSize)) : current.brushSize,
           brushSmooth: typeof p.brushSmooth === 'number' && Number.isFinite(p.brushSmooth) ? Math.min(1, Math.max(0, p.brushSmooth)) : current.brushSmooth,
+          lineDrawIn: typeof p.lineDrawIn === 'boolean' ? p.lineDrawIn : current.lineDrawIn,
           freehandSmooth: typeof p.freehandSmooth === 'number' && Number.isFinite(p.freehandSmooth) ? Math.min(1, Math.max(0, p.freehandSmooth)) : current.freehandSmooth,
           shapeFavorites: Array.isArray(p.shapeFavorites) ? p.shapeFavorites.filter((v) => typeof v === 'string') : [],
           shapeRecent: Array.isArray(p.shapeRecent) ? p.shapeRecent.filter((v) => typeof v === 'string').slice(0, 30) : [],

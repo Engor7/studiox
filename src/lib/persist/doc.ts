@@ -1,7 +1,7 @@
 /// Документ проекта: то, что пишется на диск, и обратно. Снимок — только ссылки на неизменяемое состояние, поэтому дешёвый.
 /// Всё, что читается из документа, идёт через revive*: старый проект открывается, даже если полей тогда ещё не было.
 import { reviveCounter } from '../counter'
-import { reviveFollow, reviveReframe, reviveTracks, TRACK_R } from '../trackData'
+import { reviveFollow, reviveLinePins, reviveReframe, reviveTracks, TRACK_R } from '../trackData'
 import { reviveMotion } from '../stabPath'
 import { axisPath } from '../propAxes'
 import { propDef } from '../props'
@@ -371,6 +371,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     clip.stroke = isObj(st) && Array.isArray(st.pts) && st.pts.length >= 4 && st.pts.length % 2 === 0 && st.pts.every(Number.isFinite) && num(st.unit, 0) > 0
       ? { pts: st.pts as number[], smooth: Math.min(1, Math.max(0, num(st.smooth, 0.5))), unit: num(st.unit, 1) } : null
     clip.strokePaint = revivePaint(raw.strokePaint, clip.strokePaint, true)
+    clip.pins = reviveLinePins(raw.pins, clip.path.points.length)
   }
   if (clip.kind === 'shape') {
     const g = clip.geom

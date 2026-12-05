@@ -258,7 +258,7 @@ const KIND_FIELDS: KindFields = {
   image: { cutout: null },
   text: { counter: null, text: 'ТЕКСТ', fontFamily: 'Montserrat', fontWeight: 900, italic: false, align: 'center', uppercase: true, textPath: 'none', ringBack: 'dim', pathLine: null, pathClosed: false, pathEnds: 'hide', pathFit: false, pathInside: false, pathUpright: false, pathAnchor: 'baseline', pathReverse: false, pathRunEnd: 'stop', words: null, wordIndex: -1, subtitleMode: 'phrase', fillPaint: { on: true, mode: 'solid', stops: [] }, strokePaint: { on: true, mode: 'solid', stops: [] }, strokeDir: 'path' },
   shape: { geom: { kind: 'rect' }, fillPaint: { on: true, mode: 'solid', stops: [] }, strokePaint: { on: true, mode: 'solid', stops: [] }, strokeDir: 'path' },
-  line: { path: { points: [], closed: false }, fillOn: false, fillPaint: { on: true, mode: 'solid', stops: [] }, cap: 'round', heads: { start: 'none', end: 'none' }, headsReveal: 'ride', stroke: null, strokePaint: { on: true, mode: 'solid', stops: [] } },
+  line: { path: { points: [], closed: false }, fillOn: false, fillPaint: { on: true, mode: 'solid', stops: [] }, cap: 'round', heads: { start: 'none', end: 'none' }, headsReveal: 'ride', stroke: null, strokePaint: { on: true, mode: 'solid', stops: [] }, pins: [] },
   group: { muted: false, subtitles: null, carousel: null, compound: null },
   light: { lightType: 'point', castShadow: false },
   adjust: { scope: 'all', scopeTrack: null, area: false },

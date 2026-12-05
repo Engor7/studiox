@@ -1,7 +1,7 @@
 /// Своя кривая и линия-источник в координатах текста; никаких зависимостей от интерфейса и кэшей по id.
 import { numAt, valueAt } from './anim'
 import { fromFlat } from './bezier'
-import { linePathAt } from './contour'
+import { pinnedPathAt } from './linePins'
 import { applyDir, applyMat4, invMat4, mulMat4, worldMat4, type Mat4 } from './transform'
 import { cubics3, curveFrames, hasDepth, lineAxes, lineDepthAt, sampleCurve3, type Curve3 } from './line3d'
 import type { Clip, LineClip, PathValue, TextClip } from './types'
@@ -13,7 +13,7 @@ export function textCurve(c: TextClip, t: number, fps: number, clips: Clip[] = [
   const inv = invMat4(worldMat4(clips, c, t, fps, size))
   if (!inv) return null
   const m = mulMat4(inv, worldMat4(clips, line, t, fps, size))
-  const path = linePathAt(line, t, fps)
+  const path = pinnedPathAt(clips, line, t, fps, size)
   return { ...path, points: path.points.map(q => ({ p: applyMat4(m, ...q.p, 0).slice(0, 2) as [number, number],
     i: applyDir(m, ...q.i, 0).slice(0, 2) as [number, number], o: applyDir(m, ...q.o, 0).slice(0, 2) as [number, number] })) }
 }
@@ -33,7 +33,7 @@ export function textCurve3(c: TextClip, t: number, fps: number, clips: Clip[] = 
   const inv = invMat4(worldMat4(clips, c, t, fps, size))
   if (!inv) return null
   const m: Mat4 = mulMat4(inv, worldMat4(clips, line, t, fps, size))
-  const path = linePathAt(line, t, fps), z = lineDepthAt(line, t, fps, path.points.length)
+  const path = pinnedPathAt(clips, line, t, fps, size), z = lineDepthAt(line, t, fps, path.points.length)
   const mode = c.pathUpright ? 'upright' : 'along', twist = numAt(c, 'tpTwist', t, fps) * Math.PI / 180
   // Наклонённые буквы выходят из плоскости: это уже пространство, даже у плоской линии
   if (!twist && !hasDepth(z) && Math.abs(m[2]) < 1e-9 && Math.abs(m[6]) < 1e-9 && Math.abs(m[14]) < 1e-6) return null

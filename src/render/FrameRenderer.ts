@@ -43,7 +43,7 @@ import { revealHides } from './effects/reveal'
 import type { FxAnchor, FxRegion, FxValues } from './effects/types'
 import { VIGNETTE_SHAPE, vignetteSource } from './effects/vignette'
 import { activeEffects, evalFrame, type FrameNode } from './frame'
-import { linePathAt } from '../lib/contour'
+import { pinnedPathAt } from '../lib/linePins'
 import { facingDepth, facingMat4, hasDepth, lineDepthAt, projectLine } from '../lib/line3d'
 import { FxRunner, overscanOf, type FxStep, type MaskSpace } from './FxRunner'
 import { BLEND_GLSL } from './blendGlsl'
@@ -1259,7 +1259,7 @@ export class FrameRenderer {
     let r = this.lines.get(c.id)
     // Шаг — два пикселя растра; растр не больше предела эффектов
     const limit = Math.min(8192, this.three.capabilities.maxTextureSize) - 8
-    const path = linePathAt(c, t, fps)
+    const path = pinnedPathAt(sc.clips, c, t, fps, sc.project)
     const z = lineDepthAt(c, t, fps, path.points.length)
     // Точки с глубиной: линия проецируется на плоскость к камере, её единицы — мира на этой глубине
     const pose = this.view!.pose, D = hasDepth(z) ? facingDepth(pose, n.m4) : 0

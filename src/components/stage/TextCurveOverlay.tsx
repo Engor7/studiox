@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { useEditor } from '../../store/editor'
 import { valueAt } from '../../lib/anim'
 import { polyline, toFlat, type P2 } from '../../lib/bezier'
-import { linePathAt } from '../../lib/contour'
+import { pinnedPathAt } from '../../lib/linePins'
 import { frameOf, fromStage, toStage, type LayerFrame, type OverlayView } from '../../lib/layerOverlay'
 import { writeProp } from '../../lib/keys'
 import { appendTextPoint, bindTextLine, finishTextPath, insertTextPoint, removeTextPoints } from '../../lib/textPathActions'
@@ -39,7 +39,7 @@ export function TextCurveOverlay({ boxes, k, view, toProject, hidden }: { boxes:
       if (c.kind !== 'line') return null
       const f = frameOf(c, boxes, project)
       if (!f) return null
-      const path = linePathAt(c, time, project.fps)
+      const path = pinnedPathAt(clips, c, time, project.fps, project)
       const pts = polyline(toFlat(path), path.closed, 64).map(p => screen(f)(...p)).filter((p): p is P2 => !!p)
       const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p.join(' ')}`).join(' ')
       return <g key={c.id}><path d={d} fill="none" stroke="var(--color-accent)" strokeWidth={1} strokeDasharray="4 4" /><path data-text-line-target={c.id} d={d} fill="none" stroke="transparent" strokeWidth={18} pointerEvents="stroke" style={{ cursor: 'crosshair' }} onPointerDown={e => { e.preventDefault(); e.stopPropagation(); bindTextLine(clip.id, c.id) }} /></g>

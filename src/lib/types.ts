@@ -578,6 +578,8 @@ export interface LineClip extends ClipCommon {
   /** Исходный штрих от руки: по нему меняется плавность готовой линии. Правка точек его отбрасывает */
   stroke: LineStroke | null
   strokePaint: Paint
+  /** Точки, что едут за точкой слежения */
+  pins: LinePin[]
 }
 
 /**
@@ -705,6 +707,14 @@ export interface Follow {
   rotateAmt: number
   /** Отлёт от точки при масштабе: 1 — расстояние до точки растёт вместе с объектом, 0 — остаётся прежним (слой растёт на месте) */
   distAmt: number
+}
+
+/** Точка линии (номер `point`) едет за точкой слежения: сдвиг объекта от момента `at` (секунды файла) добавляется к ней. */
+export interface LinePin {
+  point: number
+  videoId: string
+  trackId: string
+  at: number
 }
 
 /** Форма пятен боке: мягкое — Гаусс, остальные — фигура диафрагмы. */

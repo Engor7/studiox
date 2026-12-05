@@ -6,6 +6,7 @@ import { create } from 'zustand'
 import { useEditor } from '../store/editor'
 import { batchHistory, checkpoint, holdHistory } from './history'
 import { compensate } from './groups'
+import { setLinePin } from './lineDraw'
 import { newId } from './project'
 import { canTransform, invMat4, mulMat4, parentMat4, transformAncestors } from './transform'
 import { frameStart, renderTime } from './timecode'
@@ -92,11 +93,15 @@ export function addTrack(videoId: string): string | null {
   return track.id
 }
 
-/** Убрать точку: слои, что ехали за ней, остаются там, где сейчас; «Держать в кадре» с ней — на середину видео. */
+/** Убрать точку: слои и точки линий, что ехали за ней, остаются там, где сейчас; «Держать в кадре» с ней — на середину видео. */
 export function removeTrack(videoId: string, trackId: string) {
   batchHistory(() => {
     const ids = st().clips.filter((c) => c.follow?.videoId === videoId && c.follow.trackId === trackId).map((c) => c.id)
     if (ids.length) setFollow(ids, null)
+    for (const c of st().clips) {
+      const points = c.kind === 'line' ? c.pins.filter((p) => p.videoId === videoId && p.trackId === trackId).map((p) => p.point) : []
+      if (points.length) setLinePin(c.id, points, null)
+    }
     const v = videoOf(videoId)
     if (!v) return
     useEditor.setState((s) => ({ clips: s.clips.map((c) => c.id === videoId && c.kind === 'video'
