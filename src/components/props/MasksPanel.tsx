@@ -1,7 +1,7 @@
 /// Маски в инспекторе: у слоя — свой раздел, у эффекта — в его карточке. Кнопки видов, строка маски (глаз, режим, инверсия, удалить),
 /// числа свёрнуты, порядок перетаскиванием: от него зависит вычитание и пересечение. Клик по имени — править маску на холсте.
 import { useRef, useState, type PointerEvent as RPointerEvent, type CSSProperties, type ReactNode } from 'react'
-import { TbBrush, TbOval, TbRectangle, TbChevronRight, TbEye, TbEyeOff, TbGripVertical, TbScanEye, TbTrash, TbVectorBezier } from '../ui/icons'
+import { TbBrush, TbChevronRight, TbEye, TbEyeOff, TbGripVertical, TbScanEye, TbTrash } from '../ui/icons'
 import { useEditor } from '../../store/editor'
 import { MODE_NAMES, maskName } from '../../lib/layerMasks'
 import { layerSize } from '../../lib/layerOverlay'
@@ -19,24 +19,26 @@ import { KeyNav, PropLine, Stopwatch } from './PropControls'
 
 const EMPTY: LayerMask[] = []
 
-/** Значки видов: рисунок самой маски. */
+/** Значки видов — один набор (2026-12-06): поле 24, линия 1,75, фигуры в квадрате 4…20. Квадрат и круг ровные,
+ *  перо — Boxicons (выбрал пользователь), линейная — рамка, заливка внутри плавно гуще книзу. */
 export function MaskIcon({ kind, size = 15 }: { kind: MaskKind; size?: number }) {
+  const svg = (children: ReactNode) => <svg data-mask-icon={kind} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
   if (kind === 'brush') return <TbBrush size={size} strokeWidth={1.75} />
-  if (kind === 'path') return <TbVectorBezier size={size} strokeWidth={1.75} />
-  if (kind === 'rect') return <TbRectangle size={size} strokeWidth={1.75} />
-  if (kind === 'ellipse') return <TbOval size={size} strokeWidth={1.75} className="rotate-90" />
-  // Линейная: рамка Tabler с переходом заливки сверху вниз
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinejoin="round">
-      <defs>
-        <linearGradient id="mask-linear-icon" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="currentColor" stopOpacity={0} />
-          <stop offset="1" stopColor="currentColor" stopOpacity={0.8} />
-        </linearGradient>
-      </defs>
-      <rect x={4} y={4} width={16} height={16} rx={2} fill="url(#mask-linear-icon)" />
-    </svg>
-  )
+  // Перо Boxicons — залитый рисунок, линии в нём той же толщины, что у остальных
+  if (kind === 'path') return svg(<path stroke="none" fill="currentColor" d="M17 17.76v-5.35l2.91-2.91L21 8.41c.38-.38.58-.88.58-1.42s-.21-1.04-.59-1.41L18.4 3c-.38-.38-.88-.58-1.41-.58s-1.04.21-1.41.59L13.8 4.8l-2.21 2.21H6.24l-3.35 12.3l1.82 1.82l12.3-3.35Zm0-13.35l2.59 2.58l-1.09 1.09l-2.59-2.59l1.08-1.08ZM7.77 9h4.65l2.09-2.09L17.1 9.5l-2.09 2.09v4.65L7 18.42l3.43-3.43h.08c.83 0 1.5-.67 1.5-1.5s-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.08L5.58 17l2.18-8.01Z" />)
+  if (kind === 'rect') return svg(<rect x={4} y={4} width={16} height={16} rx={2} />)
+  if (kind === 'ellipse') return svg(<circle cx={12} cy={12} r={8} />)
+  // Линейная: та же рамка, внутри заливка от пустоты сверху к плотной снизу, с отступом от рамки
+  return svg(<>
+    <defs>
+      <linearGradient id="mask-linear-icon" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0.1" stopColor="currentColor" stopOpacity={0} />
+        <stop offset="1" stopColor="currentColor" stopOpacity={0.75} />
+      </linearGradient>
+    </defs>
+    <rect x={4} y={4} width={16} height={16} rx={2} />
+    <rect x={7} y={7} width={10} height={10} rx={0.75} stroke="none" fill="url(#mask-linear-icon)" />
+  </>)
 }
 
 /** Маска, как её рисуют монтажки: кадр с окном. invert — наоборот, видно снаружи. */

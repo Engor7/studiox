@@ -156,10 +156,6 @@ export const TbFold = icon('M12 3v6l3-3M9 6l3 3m0 12v-6l3 3m-6 0l3-3m-8-3h1m4 0h
 export const TbSelector = icon('m8 9l4-4l4 4m0 6l-4 4l-4-4')
 /** texture */
 export const TbTexture = icon('M6 3L3 6m18 12l-3 3M11 3l-8 8m13-8L3 16M21 3L3 21M21 8L8 21m13-8l-8 8')
-/** rectangle */
-export const TbRectangle = icon('M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z')
-/** oval */
-export const TbOval = icon('M6 12a6 9 0 1 0 12 0a6 9 0 1 0-12 0')
 /** login-2 / logout-2 — «Появление» и «Исчезновение» во вкладке «Анимации» */
 export const TbLogin = icon('M9 8V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-2M3 12h13l-3-3m0 6l3-3')
 export const TbLogout = icon('M10 8V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-2M15 12H3l3-3m0 6l-3-3')
