@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode, type Ref, type SelectHTMLAttributes } from 'react'
 import { TbChevronDown } from './icons'
+import { setSectionOpen, useSectionsOpen } from '../../lib/sectionsOpen'
 
 export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(' ')
@@ -80,8 +81,10 @@ export function Section({
   /** Поля раздела стоят среди свойств с секундомером: подписи обычных полей — в их колонке (CSS [data-label-column]) */
   labels?: boolean
 }) {
-  const [open, setOpen] = useState(defaultOpen)
-  useEffect(() => { if (reveal) setOpen(true) }, [reveal])
+  // Свёрнутость общая для всех слоёв и запоминается в браузере по названию раздела
+  const open = useSectionsOpen(s => s.open[title]) ?? defaultOpen
+  const setOpen = (v: boolean) => setSectionOpen(title, v)
+  useEffect(() => { if (reveal) setSectionOpen(title, true) }, [reveal, title])
   return (
     <section data-section={title} className="border-b border-line">
       {/* Заголовок как у блоков левой панели: высота строки вкладок, шрифт вкладок, иконка приглушена */}
