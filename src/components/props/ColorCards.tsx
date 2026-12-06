@@ -1,7 +1,7 @@
 /// Свои карточки цветовых эффектов: список луков с просмотром при наведении, редактор кривых, ряд секторов оттенка.
 import { isDynamic } from '../../lib/behaviors'
 import { useRef, useState, type FC, type ReactNode, type PointerEvent as RPointerEvent } from 'react'
-import { Check, ChevronDown } from 'lucide-react'
+import { TbCheck, TbChevronDown } from '../ui/icons'
 import { useEditor } from '../../store/editor'
 import { setFxPreview } from '../../lib/effects'
 import { patchSelectedEffectData } from '../../lib/effectSelection'
@@ -43,7 +43,7 @@ function LookBody({ clip, effect }: BodyProps) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const items: MenuItem[] = LOOKS.map((l, i) => ({
     label: l.label,
-    icon: i === current ? <Check size={13} /> : undefined,
+    icon: i === current ? <TbCheck size={13} /> : undefined,
     onHover: (on) => setFxPreview(on ? { clipId: clip.id, values: { [path]: i } } : null),
     onClick: () => writeSelectedProp(clip.id, path, i),
   }))
@@ -67,7 +67,7 @@ function LookBody({ clip, effect }: BodyProps) {
           className="relative flex h-[24px] w-[150px] shrink-0 items-center rounded-md bg-bg pr-6 pl-1.5 text-left text-[11.5px] ring-1 ring-line outline-none hover:ring-line-strong focus-visible:ring-accent/60 disabled:opacity-40"
         >
           <span className="truncate">{LOOKS[current]?.label}</span>
-          <ChevronDown size={12} className="pointer-events-none absolute top-1/2 right-[6px] -translate-y-1/2 text-dim" />
+          <TbChevronDown size={12} className="pointer-events-none absolute top-1/2 right-[6px] -translate-y-1/2 text-dim" />
         </button>
       </FieldRow></div>
       <Row clip={clip} path={fxPath('lut', effect.id, 'amount')} />

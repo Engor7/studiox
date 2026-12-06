@@ -1,7 +1,7 @@
 /// Счётчик — карточка в «Эффектах» текстового слоя: текст с числом, «От — До», счёт, одна кнопка анимации и только её настройки. Внутри это свойство текста: шрифт и оформление остаются в карточке «Текст».
 import { useEditor } from '../../store/editor'
 import { useCallback, useRef, useState, type ReactNode } from 'react'
-import { ChevronRight, Eye, EyeOff, RotateCcw, Trash2 } from 'lucide-react'
+import { TbArrowBackUp, TbChevronRight, TbEye, TbEyeOff, TbTrash } from '../ui/icons'
 import { COUNTER_EASE, counterRange, formatCounter } from '../../lib/counter'
 import { applyCounterLook, enableCounter, resetCounterLook, setCounterEnabled, setCounterRange, setCounterSettings, setCounterText, setCounterTimer } from '../../lib/counterActions'
 import { counterLook, currentLook, lookGroup, type CounterLookId } from '../../lib/counterLooks'
@@ -85,12 +85,12 @@ export function CounterCard({ clip }: { clip: TextClip }) {
   return <div data-effect-counter className={cx('rounded-lg bg-raised/60 ring-1 ring-line', !on && 'opacity-60')}>
     <div className="flex h-[30px] items-center gap-0.5 pr-1 pl-2">
       <button type="button" title={open ? 'Свернуть параметры' : 'Показать параметры'} onMouseDown={e => e.preventDefault()} onClick={() => setOpen(!open)} className="flex min-w-0 flex-1 items-center gap-1 text-left text-[12px] font-medium select-none">
-        <ChevronRight size={12} className={cx('shrink-0 text-dim transition-transform duration-100', open && 'rotate-90')} />
+        <TbChevronRight size={12} className={cx('shrink-0 text-dim transition-transform duration-100', open && 'rotate-90')} />
         <span className="truncate">Счётчик</span>
       </button>
-      <Tool title={on ? 'Выключить счётчик: слой покажет обычный текст' : 'Включить счётчик'} data="data-counter-enabled" onClick={() => setCounterEnabled(clip.id, !on)}>{on ? <Eye size={13} /> : <EyeOff size={13} />}</Tool>
-      <Tool title="Сбросить анимацию счётчика" data="data-counter-reset" onClick={() => resetCounterLook(clip.id)}><RotateCcw size={12} /></Tool>
-      <Tool title="Удалить счётчик: останется текст с конечным числом" data="data-counter-remove" onClick={() => enableCounter(clip.id, false)}><Trash2 size={13} /></Tool>
+      <Tool title={on ? 'Выключить счётчик: слой покажет обычный текст' : 'Включить счётчик'} data="data-counter-enabled" onClick={() => setCounterEnabled(clip.id, !on)}>{on ? <TbEye size={13} /> : <TbEyeOff size={13} />}</Tool>
+      <Tool title="Сбросить анимацию счётчика" data="data-counter-reset" onClick={() => resetCounterLook(clip.id)}><TbArrowBackUp size={12} /></Tool>
+      <Tool title="Удалить счётчик: останется текст с конечным числом" data="data-counter-remove" onClick={() => enableCounter(clip.id, false)}><TbTrash size={13} /></Tool>
     </div>
     {open && <div className="pr-2 pb-2 pl-4"><CounterFields clip={clip} /></div>}
   </div>
@@ -117,7 +117,7 @@ function CounterFields({ clip }: { clip: TextClip }) {
       <FieldRow label="Анимация">
         <button type="button" ref={anchor} data-counter-looks-open aria-expanded={looks} onClick={() => showLooks(v => !v)}
           className="flex w-[168px] items-center justify-between rounded-md bg-raised px-2.5 py-1 text-[11.5px] text-fg ring-1 ring-line hover:bg-hover">
-          <span data-counter-look-name>{currentLook(clip).name}</span><ChevronRight size={13} className="text-muted" />
+          <span data-counter-look-name>{currentLook(clip).name}</span><TbChevronRight size={13} className="text-muted" />
         </button>
       </FieldRow>
       {looks && <CounterLooks clip={clip} anchor={anchor} onClose={closeLooks} />}

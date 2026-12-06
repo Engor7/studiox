@@ -2,7 +2,7 @@
 /// кадра без прыжка. «Повторять»: масштаб и поворот — по отдельности, место повторяется всегда. Под включённым —
 /// «Сила»: трекер намерил не так, как хочется, — слой растёт или поворачивается сильнее или слабее.
 /// Строки нет, пока в проекте нет ни одной точки.
-import { Crosshair } from 'lucide-react'
+import { TbCurrentLocation } from '../ui/icons'
 import { useEditor } from '../../store/editor'
 import { allTracks, followCandidates, setFollow, setFollowAmount, setFollowRepeat, trackColor } from '../../lib/tracking'
 import { selectedClips } from '../../lib/selection'
@@ -21,7 +21,7 @@ export function FollowField({ clip }: { clip: Clip }) {
   return <div data-follow-field="" className="space-y-1">
     <FieldRow label="Следовать за">
       <span className="flex min-w-0 items-center gap-1.5">
-        {f && <Crosshair size={12} className="shrink-0" style={{ color: trackColor(points.find((p) => p.video.id === f.videoId)?.video.tracks.findIndex((t) => t.id === f.trackId) ?? 0) }} />}
+        {f && <TbCurrentLocation size={12} className="shrink-0" style={{ color: trackColor(points.find((p) => p.video.id === f.videoId)?.video.tracks.findIndex((t) => t.id === f.trackId) ?? 0) }} />}
         <Select data-follow-select="" aria-label="Следовать за точкой" disabled={locked} className="w-[170px]" value={value}
           onChange={(e) => {
             const [videoId, trackId] = e.target.value.split('|')

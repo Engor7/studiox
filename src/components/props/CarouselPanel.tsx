@@ -1,7 +1,7 @@
 /// Карточка карусели. Сверху — готовые карусели; дальше блоки по порядку работы:
 /// карточки → форма → главная карточка → движение → появление и уход → вид → глубина и края. Редкое свёрнуто.
 import type { ReactNode } from 'react'
-import { ChevronDown, Sparkles } from 'lucide-react'
+import { TbChevronDown, TbSparkles } from '../ui/icons'
 import { useEditor } from '../../store/editor'
 import { cardMetrics, carWorld, carouselToFolder, fitToFrame, patchCarousel, radiusHint, resetCarouselView, setCarouselForm, setFrameCards, setRadiusHint } from '../../lib/carousel/actions'
 import { formDefs, isPathForm, CLOSED_FORMS } from '../../lib/carousel/defs'
@@ -37,7 +37,7 @@ function GapField({ clip }: { clip: GroupClip }) {
 /** Блок панели: заголовок и строки под ним. */
 export function Block({ title, children, data }: { title: string; children: ReactNode; data?: string }) {
   return <div data-carousel-block={data ?? title} className="space-y-0.5 border-t border-line pt-2">
-    <div className="mb-1 text-[10.5px] font-semibold tracking-wide text-dim uppercase select-none">{title}</div>
+    <div className="mb-1 text-[12px] font-medium text-muted select-none">{title}</div>
     {children}
   </div>
 }
@@ -56,7 +56,7 @@ export function CarouselPanel({ clip, locked }: { clip: GroupClip; locked: boole
     <button type="button" data-carousel-presets="" aria-expanded={library} disabled={locked} onMouseDown={e => e.preventDefault()}
       onClick={() => useEditor.setState({ carouselLibrary: library ? null : clip.id })}
       className={cx('flex h-[30px] w-full items-center justify-center gap-1.5 rounded-lg text-[12px] font-medium ring-1 transition-colors disabled:opacity-40', library ? 'text-fg ring-accent/50 hover:bg-hover' : 'text-muted ring-line hover:bg-hover hover:text-fg')}>
-      <Sparkles size={13} className={library ? 'text-accent' : undefined} /> Готовые карусели <ChevronDown size={13} className={cx('transition-transform', library && 'rotate-180')} />
+      <TbSparkles size={13} className={library ? 'text-accent' : undefined} /> Готовые карусели <TbChevronDown size={13} className={cx('transition-transform', library && 'rotate-180')} />
     </button>
     {library && <CarouselLibrary clip={clip} locked={locked} />}
 
@@ -119,8 +119,8 @@ export function CarouselPanel({ clip, locked }: { clip: GroupClip; locked: boole
         {line('car.tilt')}
         {line('car.turn')}
         <div className="mt-1 flex gap-1.5">
-          <Button data-carousel-fit="" disabled={locked} className="flex-1 !py-1.5 !text-[11.5px]" title="Вся карусель в кадре с полями" onClick={() => fitToFrame(clip.id)}>Вписать в кадр</Button>
-          <Button data-carousel-reset="" disabled={locked} className="flex-1 !py-1.5 !text-[11.5px]" title="Числа формы, наклон, поворот и главная карточка — как у готовой формы; карусель вписана в кадр" onClick={() => resetCarouselView(clip.id)}>Сбросить вид</Button>
+          <Button variant="panel" data-carousel-fit="" disabled={locked} className="flex-1" title="Вся карусель в кадре с полями" onClick={() => fitToFrame(clip.id)}>Вписать в кадр</Button>
+          <Button variant="panel" data-carousel-reset="" disabled={locked} className="flex-1" title="Числа формы, наклон, поворот и главная карточка — как у готовой формы; карусель вписана в кадр" onClick={() => resetCarouselView(clip.id)}>Сбросить вид</Button>
         </div>
       </Block>
     </fieldset>
@@ -130,6 +130,6 @@ export function CarouselPanel({ clip, locked }: { clip: GroupClip; locked: boole
       <EdgeFields clip={clip} locked={locked} />
     </div>
 
-    <Button data-carousel-folder="" disabled={locked} className="w-full !py-1.5 !text-[11.5px]" title="Карточки останутся там, где стоят в этом кадре" onClick={() => carouselToFolder(clip.id)}>Сделать папкой</Button>
+    <Button variant="panel" data-carousel-folder="" disabled={locked} className="w-full" title="Карточки останутся там, где стоят в этом кадре" onClick={() => carouselToFolder(clip.id)}>Сделать папкой</Button>
   </div>
 }

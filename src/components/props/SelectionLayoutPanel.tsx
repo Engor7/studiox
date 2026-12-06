@@ -1,6 +1,6 @@
-/// Панель выделения без папки: отступы раскладки, выравнивание в строке, «Один размер» и размер всего выделенного.
+/// Поля раздела «Расстановка» (AlignPanel): отступы раскладки, выравнивание в строке, «Один размер» и размер всего выделенного.
 import { useEffect, useState, type ReactNode } from 'react'
-import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, Link2, Unlink2 } from 'lucide-react'
+import { TbLayoutAlignBottom, TbLayoutAlignCenter, TbLayoutAlignLeft, TbLayoutAlignMiddle, TbLayoutAlignRight, TbLayoutAlignTop, TbLink, TbUnlink } from '../ui/icons'
 import { useEditor } from '../../store/editor'
 import { alignCandidates, boxBounds, unionBounds, type Bounds } from '../../lib/align'
 import { activeLayout, changeSelectionLayout, resizeSelectionBox, sameSize, type SameSize } from '../../lib/layoutActions'
@@ -37,9 +37,9 @@ export function SelectionLayoutPanel() {
   const W = box ? box.x1 - box.x0 : 0, H = box ? box.y1 - box.y0 : 0
   const column = active?.kind === 'column', grid = active?.kind === 'grid'
   const aligns: { value: ArrangeAlign; label: ReactNode; title: string }[] = column
-    ? [{ value: 'start', label: <AlignStartVertical size={13} />, title: 'По левому краю' }, { value: 'center', label: <AlignCenterVertical size={13} />, title: 'По центру' }, { value: 'end', label: <AlignEndVertical size={13} />, title: 'По правому краю' }]
-    : [{ value: 'start', label: <AlignStartHorizontal size={13} />, title: 'По верху' }, { value: 'center', label: <AlignCenterHorizontal size={13} />, title: 'По центру' }, { value: 'end', label: <AlignEndHorizontal size={13} />, title: 'По низу' }]
-  return <fieldset data-selection-layout="" disabled={free} className="space-y-1 border-b border-line px-4 py-3">
+    ? [{ value: 'start', label: <TbLayoutAlignLeft size={13} />, title: 'По левому краю' }, { value: 'center', label: <TbLayoutAlignCenter size={13} />, title: 'По центру' }, { value: 'end', label: <TbLayoutAlignRight size={13} />, title: 'По правому краю' }]
+    : [{ value: 'start', label: <TbLayoutAlignTop size={13} />, title: 'По верху' }, { value: 'center', label: <TbLayoutAlignMiddle size={13} />, title: 'По центру' }, { value: 'end', label: <TbLayoutAlignBottom size={13} />, title: 'По низу' }]
+  return <fieldset data-selection-layout="" disabled={free} className="min-w-0">
     {active && <>
       <FieldRow label={grid ? 'Между столбцами' : 'Отступ'}>
         <span data-selection-layout-gap=""><NumberField value={active.gap} step={1} digits={0} min={-2000} max={4000} unit="px" disabled={free}
@@ -56,10 +56,10 @@ export function SelectionLayoutPanel() {
       </FieldRow>
     </>}
     <FieldRow label="Один размер">
-      <div className="flex rounded-md bg-bg p-[2px] ring-1 ring-line">
+      <div className="flex rounded-lg bg-bg p-[2px] ring-1 ring-line">
         {SAME.map(([mode, label, title]) => <button key={mode} type="button" data-same-size={mode} title={title} disabled={free || !W}
           onMouseDown={e => e.preventDefault()} onClick={() => void sameSize(mode)}
-          className="rounded-[4px] px-1.5 py-[1px] text-[11px] leading-[18px] font-medium whitespace-nowrap text-muted transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-40">{label}</button>)}
+          className="rounded-md px-2 py-[1px] text-[11px] leading-[18px] font-medium whitespace-nowrap text-muted transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-40">{label}</button>)}
       </div>
     </FieldRow>
     <FieldRow label="Размер">
@@ -69,7 +69,7 @@ export function SelectionLayoutPanel() {
       <button type="button" data-selection-size-lock={lock ? 'on' : 'off'} title={lock ? 'Пропорции связаны — разорвать' : 'Связать пропорции'}
         onMouseDown={e => e.preventDefault()} onClick={() => setLock(!lock)}
         className={`flex h-[18px] w-[15px] items-center justify-center rounded-[3px] transition-colors ${lock ? 'text-accent' : 'text-dim hover:text-fg'}`}>
-        {lock ? <Link2 size={11} /> : <Unlink2 size={11} />}
+        {lock ? <TbLink size={11} /> : <TbUnlink size={11} />}
       </button>
       <span className="text-[10px] text-dim">В</span>
       <span data-selection-size-height=""><NumberField value={H} step={1} digits={0} min={1} unit="px" disabled={free || !H} title="Высота всего выделенного"

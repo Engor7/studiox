@@ -2,7 +2,7 @@
 /// Строки — из реестра, с теми же секундомерами. Стиль ставит значения свойств; наведение показывает его прорисовкой на холсте.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeftRight } from 'lucide-react'
+import { TbArrowsLeftRight } from '../ui/icons'
 import { useEditor, type FxPreview } from '../../store/editor'
 import { effectiveLocked } from '../../lib/tree'
 import { isDynamic } from '../../lib/behaviors'
@@ -17,7 +17,7 @@ import { LINE_HEADS, type LineHead } from '../../lib/lineHeads'
 import { setLineClosed, setLineDrawIn, setLinePin, setLinePoints, setLineSmooth } from '../../lib/lineDraw'
 import { pinnedPathAt } from '../../lib/linePins'
 import { allTracks, trackColor } from '../../lib/tracking'
-import { Crosshair } from 'lucide-react'
+import { TbCurrentLocation } from '../ui/icons'
 import { lineDepthAt } from '../../lib/line3d'
 import { NumberField } from '../ui/NumberField'
 import { isPathShape } from '../../lib/vectorShape'
@@ -62,7 +62,7 @@ export function LineFields({ clip }: { clip: LineClip }) {
           <HeadPicker clip={clip} end="start" locked={locked} />
           <button type="button" data-line-heads-swap="" title="Поменять наконечники местами" aria-label="Поменять наконечники местами" disabled={locked || clip.heads.start === clip.heads.end}
             onMouseDown={(e) => e.preventDefault()} onClick={() => swapHeads(clip.id)}
-            className="flex h-[24px] w-[18px] items-center justify-center rounded text-dim transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-30"><ArrowLeftRight size={12} /></button>
+            className="flex h-[24px] w-[18px] items-center justify-center rounded text-dim transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-30"><TbArrowsLeftRight size={12} /></button>
           <HeadPicker clip={clip} end="end" locked={locked} />
         </FieldRow>
         {clip.heads.start !== 'none' && rows(['headStartSize'])}
@@ -127,7 +127,7 @@ function PinField({ clip, sel, locked }: { clip: LineClip; sel: number[]; locked
   return <div data-line-pin-field="">
     <FieldRow label="Следовать за">
       <span className="flex min-w-0 items-center gap-1.5">
-        {on && <Crosshair size={12} className="shrink-0" style={{ color: trackColor(on.video.tracks.indexOf(on.track)) }} />}
+        {on && <TbCurrentLocation size={12} className="shrink-0" style={{ color: trackColor(on.video.tracks.indexOf(on.track)) }} />}
         <Select data-line-pin-select="" aria-label="Точка линии следует за точкой слежения" title="Точка едет за объектом с этого кадра; остальные точки стоят" disabled={locked} className="w-[170px]" value={value}
           onChange={(e) => {
             if (e.target.value === 'mixed') return

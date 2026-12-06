@@ -1,7 +1,7 @@
 /// Раздел «Звук» слоя: громкость и панорама с ключами, появление и затухание, «Выровнять», «Улучшить голос»,
 /// стек звуковых эффектов. Индикатор уровня мастера — в шапке раздела, только пока идёт воспроизведение.
 import { useEffect, useRef, useState } from 'react'
-import { Gauge, Loader2, Mic } from 'lucide-react'
+import { TbGauge, TbLoader, TbMicrophone } from '../ui/icons'
 import { useEditor } from '../../store/editor'
 import { addSelectedVoiceChain } from '../../lib/effectSelection'
 import { levelSelected } from '../../lib/loudness'
@@ -98,15 +98,15 @@ export function SoundFields({ clip }: { clip: SourceClip }) {
       </div>
       <div className="grid grid-cols-2 gap-1.5">
         <span data-sound-level="" className="contents">
-          <Button className="!py-1.5 !text-[11px]" disabled={locked || leveling} onClick={() => void level()}
+          <Button variant="panel" disabled={locked || leveling} onClick={() => void level()}
             title="Выставить громкость по настоящему звуку клипа: средняя −16 LUFS, пик не выше −1 дБ. Это обычное значение громкости, его можно менять дальше">
-            {leveling ? <Loader2 size={12} className="animate-spin" /> : <Gauge size={12} />} Выровнять
+            {leveling ? <TbLoader size={12} className="animate-spin" /> : <TbGauge size={12} />} Выровнять
           </Button>
         </span>
         <span data-voice-chain="" className="contents">
-          <Button className="!py-1.5 !text-[11px]" disabled={locked} onClick={() => addSelectedVoiceChain(clip.id)}
+          <Button variant="panel" disabled={locked} onClick={() => addSelectedVoiceChain(clip.id)}
             title="Добавить готовую цепочку: срез гула 80 Гц, чистка низкой середины, присутствие, компрессор и лимитер. Всё потом можно подвинуть">
-            <Mic size={12} /> Улучшить голос
+            <TbMicrophone size={12} /> Улучшить голос
           </Button>
         </span>
       </div>

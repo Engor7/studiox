@@ -7,6 +7,11 @@ const loop = { closed: true, points: [node(300, 0, [0, -110], [0, 110]), node(0,
 
 await smoke(async h => {
   const { page } = h
+  /** «Движение по пути» под трансформом свёрнуто, пока слой не движется по линии: раскрыть, как пользователь */
+  const openPath = async () => {
+    const b = page.locator(':is([data-disclosure="Движение по пути"], [data-disclosure="Движение всего слоя"]) > button').first()
+    if (await b.count() && await b.getAttribute('aria-expanded') !== 'true') { await b.click(); await h.wait(80) }
+  }
   const number = async (path, value, axis = 0) => {
     const row = page.locator(`aside [data-prop="${path}"]`).first()
     await row.locator('[data-numfield]').nth(axis).click()
@@ -17,11 +22,11 @@ await smoke(async h => {
   const bind = async (id, line, pick = false) => {
     await h.select(id); await h.wait(120)
     if (pick) {
-      await page.locator('[data-motion-pick]').click()
+      await openPath(); await page.locator('[data-motion-pick]').click()
       await h.clickAt(0.5, 0.5)
-    } else await page.locator('[data-motion-line]').selectOption(line)
+    } else await openPath(); await page.locator('[data-motion-line]').selectOption(line)
   }
-  const orient = () => page.getByRole('switch', { name: 'Поворачивать по ходу', exact: true }).click()
+  const orient = async () => { await openPath(); return page.getByRole('switch', { name: 'Поворачивать по ходу', exact: true }).click() }
   const dot = (color = [1, 0.75, 0.3, 1], size = 46) => h.add('Shape', { geom: { kind: 'ellipse' }, motionBlur: true }, { fill: color, size: [size, size, 0] })
   const line = (path = route, extra = {}) => h.add('Line', { path, enter: null, ...extra }, { strokeWidth: 5, stroke: [0.34, 0.69, 0.96, 1] })
   const world = (id, frames) => h.ev(({ id, frames }) => {
@@ -127,7 +132,7 @@ await smoke(async h => {
 
   section('Нарисовать путь: петля от руки и обычные ручки позиции')
   await h.reset([1200, 720]); const circle = await dot()
-  await page.locator('[data-draw-path]').click()
+  await openPath(); await page.locator('[data-draw-path]').click()
   const raw = Array.from({ length: 121 }, (_, i) => { const a = i / 120 * 2 * Math.PI; return [0.5 + 0.28 * Math.cos(a), 0.5 + 0.30 * Math.sin(a)] })
   const first = await h.at(...raw[0]); await page.mouse.move(first.x, first.y); await page.mouse.down()
   for (const p of raw.slice(1)) { const q = await h.at(...p); await page.mouse.move(q.x, q.y) }
@@ -142,7 +147,7 @@ await smoke(async h => {
   await page.keyboard.press('Meta+KeyZ'); await h.wait(130)
   ok((await h.clip(circle)).props.position.keys.length === 0, 'одна отмена удаляет весь нарисованный путь')
   await page.keyboard.press('Meta+Shift+KeyZ'); await h.wait(120)
-  await page.locator('[data-draw-path-pen]').click()
+  await openPath(); await page.locator('[data-draw-path-pen]').click()
   const knots = [[[0.2, 0.6], [0.22, 0.45]], [[0.5, 0.25], [0.65, 0.25]], [[0.8, 0.6], [0.82, 0.75]]]
   for (const [a, b] of knots) await h.drag(a, b)
   await page.keyboard.press('Enter'); await h.wait(130)
@@ -161,7 +166,7 @@ await smoke(async h => {
   section('Поезд: три иконки на замкнутом пути, интервал и новый круг')
   await h.reset([1200, 720]); const ring = await line(loop)
   const icons = [await dot([0.95, 0.37, 0.37, 1]), await dot([1, 0.75, 0.3, 1]), await dot([0.42, 0.83, 0.67, 1])]
-  await h.select(icons); await page.locator('[data-motion-line]').selectOption(ring); await number('followGap', 15)
+  await h.select(icons); await openPath(); await page.locator('[data-motion-line]').selectOption(ring); await number('followGap', 15)
   await orient()
   const train = await Promise.all(icons.map(id => geometry(id, loop, [60])))
   const s0 = train[0].positions[0].s / train[0].length, s1 = train[1].positions[0].s / train[1].length
@@ -174,7 +179,7 @@ await smoke(async h => {
   await h.keys(icons[0], 'pathProgress', [[0, 1.25], [119, 2.25]]); await h.snap('lap-motion125', 51)
   await h.keys(icons[0], 'pathProgress', [[0, 0.25], [119, 1.25]]); await h.snap('lap-motion25', 51)
   await h.same('lap-motion125', 'lap-motion25', 'добавление полного круга сохраняет и кадр, и ориентацию в движении')
-  await h.select(icons); await page.locator('[data-motion-spacing]').selectOption('seconds'); await number('followDelay', 0.4)
+  await h.select(icons); await openPath(); await page.locator('[data-motion-spacing]').selectOption('seconds'); await number('followDelay', 0.4)
   const delayed = await world(icons[1], [60])
   await h.keys(icons[0], 'pathProgress', [[0, 0], [119, 1]])
   const lead = await world(icons[0], [48])

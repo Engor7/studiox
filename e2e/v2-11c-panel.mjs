@@ -35,9 +35,11 @@ const geometry = (scope='aside') => page.locator(scope).evaluate(root => {
   for(const row of root.querySelectorAll('.prop-row')) {
     const r=row.getBoundingClientRect();if(!r.height)continue
     const label=row.querySelector(':scope > [data-prop-label]'), v=row.querySelector(':scope > [data-prop-value]')
-    if(label) {const l=label.getBoundingClientRect(), plain=row.matches('[data-field-row],[data-field-heading]'), offset=plain?(row.dataset.fieldAlign==='property'?39:0):row.matches('[data-paint-row]')?20:row.matches('[data-prop]')?39:20;if(Math.abs(l.x-r.x-offset)>.5)rows.push([label.textContent,'label',l.x-r.x,offset])}
+    // С 2026-12-06 одна колонка подписей: обычные поля правой панели и названия раскрытий — там же, где подписи свойств (39 px).
+    // Начало текста — с учётом отступа подписи
+    if(label) {const l=label.getBoundingClientRect(), x=l.x+parseFloat(getComputedStyle(label).paddingLeft), plain=row.matches('[data-field-row],[data-field-heading]'), offset=plain?(row.dataset.fieldAlign==='property'||row.closest('[data-inspector-scroll]')?39:0):row.matches('[data-paint-row]')?20:39;if(Math.abs(x-r.x-offset)>.5)rows.push([label.textContent,'label',x-r.x,offset])}
     if(v && Math.abs(v.getBoundingClientRect().right-r.right)>1)rows.push([label?.textContent,'right',v.getBoundingClientRect().right-r.right])
-    const timer=row.querySelector(':scope > button > svg.lucide-timer'), wave=row.querySelector(':scope > .prop-slot > button > svg')
+    const timer=row.matches('[data-prop]')?row.querySelector(':scope > button:first-child > svg'):null, wave=row.querySelector(':scope > .prop-slot > button > svg')
     if(timer&&wave&&label) {const a=timer.getBoundingClientRect(), b=wave.getBoundingClientRect(), c=label.getBoundingClientRect();if(Math.abs((b.left-a.right)-(c.left-b.right))>1 || a.width!==13 || a.height!==13 || b.width!==11 || b.height!==9 || Math.abs((a.top+a.height/2)-(b.top+b.height/2))>.5)gaps.push([label.textContent,b.left-a.right,c.left-b.right,a.height,b.height])}
   }
   for(const d of root.querySelectorAll('[data-disclosure]')) {
@@ -49,9 +51,10 @@ const geometry = (scope='aside') => page.locator(scope).evaluate(root => {
     {
       if(Math.abs(a.left+a.width/2-(head.left+7.5))>.5)lines.push([d.dataset.disclosure,'parent arrow'])
       const start=r.left+1+padding
-      if(title&&Math.abs(start-title.getBoundingClientRect().left)>.5)lines.push([d.dataset.disclosure,'content must start under title',start,title.getBoundingClientRect().left])
+      // Название — в колонке подписей свойств: за стрелкой и пустым слотом волны
+      if(title&&Math.abs(title.getBoundingClientRect().left-head.left-39)>.5)lines.push([d.dataset.disclosure,'title must stand in label column',title.getBoundingClientRect().left-head.left])
       for(const widget of content.querySelectorAll(':scope > [data-select]'))if(Math.abs(widget.getBoundingClientRect().left-start)>.5)lines.push([d.dataset.disclosure,'full width field'])
-      for(const row of content.querySelectorAll('[data-prop] > button:first-child > svg.lucide-timer'))if(row.closest('[data-disclosure]')===d&&row.getBoundingClientRect().left<start)lines.push([d.dataset.disclosure,'child left of parent'])
+      for(const row of content.querySelectorAll('[data-prop] > button:first-child > svg'))if(row.closest('[data-disclosure]')===d&&row.getBoundingClientRect().left<start)lines.push([d.dataset.disclosure,'child left of parent'])
     }
 
   }
@@ -62,7 +65,9 @@ const geometry = (scope='aside') => page.locator(scope).evaluate(root => {
   }
   for(const row of root.querySelectorAll('[data-matte-row] [data-field-row], [data-parent-field] [data-field-row]')){
     const label=row.querySelector('[data-prop-label]')
-    if(!label||Math.abs(label.getBoundingClientRect().left-row.getBoundingClientRect().left)>.5)rows.push(['static field has empty icon slots'])
+    // Слотов секундомера у поля нет, текст подписи — в общей колонке подписей (39 px)
+    const x=label&&label.getBoundingClientRect().left+parseFloat(getComputedStyle(label).paddingLeft)
+    if(!label||row.querySelector('.prop-slot')||Math.abs(x-row.getBoundingClientRect().left-39)>.5)rows.push(['static field must stand in label column without icon slots',x-row.getBoundingClientRect().left])
   }
   for(const hint of root.querySelectorAll('[data-field-hint]')){
     const label=hint.parentElement.querySelector('[data-prop-label]')

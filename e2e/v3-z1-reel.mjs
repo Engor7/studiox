@@ -13,6 +13,11 @@ process.once('exit', () => fs.rmSync(story, { force: true }))
 
 await smoke(async h => {
   const { page } = h
+  /** «Движение по пути» под трансформом свёрнуто, пока слой не движется по линии: раскрыть, как пользователь */
+  const openPath = async () => {
+    const b = page.locator(':is([data-disclosure="Движение по пути"], [data-disclosure="Движение всего слоя"]) > button').first()
+    if (await b.count() && await b.getAttribute('aria-expanded') !== 'true') { await b.click(); await h.wait(80) }
+  }
   const seek = async frame => {
     const input = page.locator('input[title^="Перейти к моменту"]')
     await input.fill(`${frame}к`)
@@ -164,7 +169,7 @@ await smoke(async h => {
   const dot = await h.shape([1, 0.75, 0.2, 1], [60, 60])
   await h.patch(dot, { start: 25, duration: 5 })
   await h.select(dot)
-  await page.locator('[data-motion-line]').selectOption(route)
+  await openPath(); await page.locator('[data-motion-line]').selectOption(route)
   ok((await h.clip(plate)).fillOn && (await h.clip(dot)).followPath?.onLine, 'замкнутое перо с заливкой и объект на своей кривой')
   ok(await h.ev(() => Math.abs(window.__project.projectDuration(window.__editor.getState().clips) - 30) < 1e-6), 'ролик длится ровно 30 с')
   await h.select([])

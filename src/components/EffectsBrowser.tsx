@@ -1,7 +1,7 @@
 /// Список всех эффектов по разделам с поиском — во вкладке «Эффекты» левой панели под применёнными. Нажатие добавляет
 /// эффект выделенным слоям; он раскрывается выше, в применённых (звуковой — в разделе «Звук» правой панели).
 import { useState } from 'react'
-import { ChevronDown, Plus, Search } from 'lucide-react'
+import { TbChevronDown, TbPlus, TbSearch } from './ui/icons'
 import { selectedClip, useEditor, type EditorState } from '../store/editor'
 import { EFFECTS } from '../render/effects'
 import { EFFECT_CATEGORIES } from '../render/effects/types'
@@ -93,12 +93,12 @@ export function EffectsBrowser() {
           className="flex h-10 w-full items-center gap-2 px-4 text-left text-[12.5px] font-medium text-muted transition-colors hover:text-fg"
         >
           Все эффекты
-          <ChevronDown size={14} className={cx('ml-auto transition-transform', !open && '-rotate-90')} />
+          <TbChevronDown size={14} className={cx('ml-auto transition-transform', !open && '-rotate-90')} />
         </button>
         {open && (
           <div className="px-3 pb-1">
             <label className="flex h-[30px] items-center gap-2 rounded-lg bg-bg px-2.5 ring-1 ring-line focus-within:ring-accent/60">
-              <Search size={13} className="shrink-0 text-dim" />
+              <TbSearch size={13} className="shrink-0 text-dim" />
               <input
                 data-fx-search=""
                 value={query}
@@ -127,7 +127,7 @@ export function EffectsBrowser() {
                   className={cx('group flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[12.5px] text-fg transition-colors', it.disabled ? 'opacity-40' : 'hover:bg-hover')}
                 >
                   <span className="min-w-0 flex-1 truncate">{it.label}</span>
-                  {!it.disabled && <Plus size={13} className="shrink-0 text-dim opacity-0 group-hover:opacity-100" />}
+                  {!it.disabled && <TbPlus size={13} className="shrink-0 text-dim opacity-0 group-hover:opacity-100" />}
                 </button>
               ))}
             </section>

@@ -1,0 +1,162 @@
+/// Иконки панелей и строк свойств — Tabler Icons (Paweł Kuna, MIT), рисунки как на icones.js.org (просьба 2026-12-06).
+/// Обводка, цвет — currentColor; свойства как у lucide: size, strokeWidth, className, style. fill — для залитого ключа.
+import type { CSSProperties } from 'react'
+
+type Props = { size?: number; strokeWidth?: number; className?: string; style?: CSSProperties; fill?: string }
+
+function icon(d: string) {
+  return function TablerIcon({ size = 16, strokeWidth = 2, className, style, fill = 'none' }: Props) {
+    return <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className} style={style}>
+      <path d={d} fill={fill} stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  }
+}
+
+/** clock */
+export const TbClock = icon('M3 12a9 9 0 1 0 18 0a9 9 0 0 0-18 0 M12 7v5l3 3')
+/** keyframe */
+export const TbKeyframe = icon('M13.225 18.412A1.6 1.6 0 0 1 12 19c-.468 0-.914-.214-1.225-.588l-4.361-5.248a1.844 1.844 0 0 1 0-2.328l4.361-5.248A1.6 1.6 0 0 1 12 5c.468 0 .914.214 1.225.588l4.361 5.248a1.844 1.844 0 0 1 0 2.328z')
+/** chevron-left */
+export const TbChevronLeft = icon('m15 6l-6 6l6 6')
+/** chevron-right */
+export const TbChevronRight = icon('m9 6l6 6l-6 6')
+/** chevron-down */
+export const TbChevronDown = icon('m6 9l6 6l6-6')
+/** link */
+export const TbLink = icon('m9 15l6-6m-4-3l.463-.536a5 5 0 0 1 7.071 7.072L18 13m-5 5l-.397.534a5.07 5.07 0 0 1-7.127 0a4.97 4.97 0 0 1 0-7.071L6 11')
+/** unlink */
+export const TbUnlink = icon('M17 22v-2M11 6l.463-.536a5 5 0 0 1 7.071 7.072L18 13m-5 5l-.397.534a5.07 5.07 0 0 1-7.127 0a4.97 4.97 0 0 1 0-7.071L6 11m14 6h2M2 7h2m3-5v2')
+/** paperclip */
+export const TbPaperclip = icon('m15 7l-6.5 6.5a1.5 1.5 0 0 0 3 3L18 10a3 3 0 0 0-6-6l-6.5 6.5a4.5 4.5 0 0 0 9 9L21 13')
+/** wave-sine */
+export const TbWave = icon('M21 12h-2c-.894 0-1.662-.857-1.761-2c-.296-3.45-.749-6-2.749-6s-2.5 3.582-2.5 8s-.5 8-2.5 8s-2.452-2.547-2.749-6c-.1-1.147-.867-2-1.763-2h-2')
+/** align-left */
+export const TbAlignLeft = icon('M4 6h16M4 12h10M4 18h14')
+/** align-center */
+export const TbAlignCenter = icon('M4 6h16M8 12h8M6 18h12')
+/** align-right */
+export const TbAlignRight = icon('M4 6h16m-10 6h10M6 18h14')
+/** italic */
+export const TbItalic = icon('M11 5h6M7 19h6m1-14l-4 14')
+/** layout-align-left */
+export const TbLayoutAlignLeft = icon('M4 4v16m4-9a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2z')
+/** layout-align-center */
+export const TbLayoutAlignCenter = icon('M12 4v5m0 6v5m-6-9a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z')
+/** layout-align-right */
+export const TbLayoutAlignRight = icon('M20 4v16M4 11a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z')
+/** layout-align-top */
+export const TbLayoutAlignTop = icon('M4 4h16M9 10a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z')
+/** layout-align-middle */
+export const TbLayoutAlignMiddle = icon('M4 12h5m6 0h5M9 8a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z')
+/** layout-align-bottom */
+export const TbLayoutAlignBottom = icon('M4 20h16M9 6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z')
+/** layout-distribute-vertical */
+export const TbDistributeX = icon('M4 4v16M20 4v16M9 8a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z')
+/** layout-distribute-horizontal */
+export const TbDistributeY = icon('M4 4h16M4 20h16M6 11a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z')
+/** layout-columns */
+export const TbLayoutColumns = icon('M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm8-2v16')
+/** layout-rows */
+export const TbLayoutRows = icon('M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm0 6h16')
+/** layout-grid */
+export const TbLayoutGrid = icon('M4 5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zm10 0a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1zM4 15a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zm10 0a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1z')
+/** folder-plus */
+export const TbFolderPlus = icon('M12 19H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v3.5M16 19h6m-3-3v6')
+/** folder-minus */
+export const TbFolderMinus = icon('M12 19H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v6m-5 4h6')
+/** folder-open */
+export const TbFolderOpen = icon('m5 19l2.757-7.351A1 1 0 0 1 8.693 11H21a1 1 0 0 1 .986 1.164l-.996 5.211A2 2 0 0 1 19.026 19za2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v2')
+/** carousel-horizontal */
+export const TbCarousel = icon('M7 6a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1zm15 11h-1a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h1M2 17h1a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1H2')
+/** stack-2 */
+export const TbStack = icon('M12 4L4 8l8 4l8-4zm-8 8l8 4l8-4M4 16l8 4l8-4')
+/** arrows-minimize */
+export const TbArrowsMinimize = icon('M5 9h4V5M3 3l6 6m-4 6h4v4m-6 2l6-6m10-6h-4V5m0 4l6-6m-2 12h-4v4m0-4l6 6')
+/** arrows-maximize */
+export const TbArrowsMaximize = icon('M16 4h4v4m-6 2l6-6M8 20H4v-4m0 4l6-6m6 6h4v-4m-6-2l6 6M8 4H4v4m0-4l6 6')
+/** arrows-left-right */
+export const TbArrowsLeftRight = icon('M21 17H3m3-7L3 7l3-3M3 7h18m-3 13l3-3l-3-3')
+/** cube */
+export const TbCube = icon('M21 16.008V7.99a1.98 1.98 0 0 0-1-1.717l-7-4.008a2.02 2.02 0 0 0-2 0L4 6.273c-.619.355-1 1.01-1 1.718v8.018c0 .709.381 1.363 1 1.717l7 4.008a2.02 2.02 0 0 0 2 0l7-4.008c.619-.355 1-1.01 1-1.718M12 22V12m0 0l8.73-5.04m-17.46 0L12 12')
+/** transform-corners */
+export const TbTransform = icon('M3 4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zm0 14a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM17 4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1zm0 14a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1zM11 5h2m-8 6v2m14-2v2m-8 6h2')
+/** focus-centered */
+export const TbFocusCentered = icon('M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M4 8V6a2 2 0 0 1 2-2h2M4 16v2a2 2 0 0 0 2 2h2m8-16h2a2 2 0 0 1 2 2v2m-4 12h2a2 2 0 0 0 2-2v-2')
+/** brush */
+export const TbBrush = icon('M3 21v-4a4 4 0 1 1 4 4z M21 3A16 16 0 0 0 8.2 13.2M21 3a16 16 0 0 1-10.2 12.8 M10.6 9a9 9 0 0 1 4.4 4.4')
+/** vector-bezier */
+export const TbVectorBezier = icon('M3 15a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zm14 0a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1zm-7-8a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1zm0 1.5A6 6 0 0 0 5 14m9-5.5a6 6 0 0 1 5 5.5m-9-6H4m16 0h-6M2 8a1 1 0 1 0 2 0a1 1 0 1 0-2 0m18 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0')
+/** vector-spline */
+export const TbVectorSpline = icon('M17 4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1zM3 18a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM17 5C10.373 5 5 10.373 5 17')
+/** scribble */
+export const TbScribble = icon('M3 15c2 3 4 4 7 4s7-3 7-7s-3-7-6-7s-5 1.5-5 4s2 5 6 5s8.408-2.453 10-5')
+/** scan */
+export const TbScan = icon('M5 12h14M3 7V5a2 2 0 0 1 2-2h2M3 17v2a2 2 0 0 0 2 2h2M17 3h2a2 2 0 0 1 2 2v2m-4 14h2a2 2 0 0 0 2-2v-2')
+/** scan-eye */
+export const TbScanEye = icon('M7 12q5-7 10 0M7 12q5 7 10 0m-5 0h-.01M3 7V5a2 2 0 0 1 2-2h2M3 17v2a2 2 0 0 0 2 2h2M17 3h2a2 2 0 0 1 2 2v2m-4 14h2a2 2 0 0 0 2-2v-2')
+/** current-location */
+export const TbCurrentLocation = icon('M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0m8-10v2m0 16v2m8-10h2M2 12h2')
+/** eye */
+export const TbEye = icon('M10 12a2 2 0 1 0 4 0a2 2 0 0 0-4 0 M21 12q-3.6 6-9 6t-9-6q3.6-6 9-6t9 6')
+/** eye-off */
+export const TbEyeOff = icon('M10.585 10.587a2 2 0 0 0 2.829 2.828 M16.681 16.673A8.7 8.7 0 0 1 12 18q-5.4 0-9-6q1.908-3.18 4.32-4.674m2.86-1.146A9 9 0 0 1 12 6q5.4 0 9 6q-1 1.665-2.138 2.87M3 3l18 18')
+/** trash */
+export const TbTrash = icon('M4 7h16m-10 4v6m4-6v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3')
+/** grip-vertical */
+export const TbGripVertical = icon('M8 5a1 1 0 1 0 2 0a1 1 0 1 0-2 0m0 7a1 1 0 1 0 2 0a1 1 0 1 0-2 0m0 7a1 1 0 1 0 2 0a1 1 0 1 0-2 0m6-14a1 1 0 1 0 2 0a1 1 0 1 0-2 0m0 7a1 1 0 1 0 2 0a1 1 0 1 0-2 0m0 7a1 1 0 1 0 2 0a1 1 0 1 0-2 0')
+/** arrow-back-up */
+export const TbArrowBackUp = icon('m9 14l-4-4l4-4 M5 10h11a4 4 0 1 1 0 8h-1')
+/** refresh */
+export const TbRefresh = icon('M20 11A8.1 8.1 0 0 0 4.5 9M4 5v4h4m-4 4a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4')
+/** x */
+export const TbX = icon('M18 6L6 18M6 6l12 12')
+/** plus */
+export const TbPlus = icon('M12 5v14m-7-7h14')
+/** minus */
+export const TbMinus = icon('M5 12h14')
+/** check */
+export const TbCheck = icon('m5 12l5 5L20 7')
+/** search */
+export const TbSearch = icon('M3 10a7 7 0 1 0 14 0a7 7 0 1 0-14 0m18 11l-6-6')
+/** sparkles */
+export const TbSparkles = icon('M16 18a2 2 0 0 1 2 2a2 2 0 0 1 2-2a2 2 0 0 1-2-2a2 2 0 0 1-2 2m0-12a2 2 0 0 1 2 2a2 2 0 0 1 2-2a2 2 0 0 1-2-2a2 2 0 0 1-2 2M9 18a6 6 0 0 1 6-6a6 6 0 0 1-6-6a6 6 0 0 1-6 6a6 6 0 0 1 6 6')
+/** square */
+export const TbSquare = icon('M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z')
+/** square-half */
+export const TbSquareHalf = icon('M12 4v16M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm9 8l7.5-7.5M12 18l8-8m-5 10l5-5m-8-7l4-4')
+/** circle-dot */
+export const TbCircleDot = icon('M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0')
+/** chart-pie */
+export const TbChartPie = icon('M10 3.2A9 9 0 1 0 20.8 14a1 1 0 0 0-1-1H13a2 2 0 0 1-2-2V4a.9.9 0 0 0-1-.8 M15 3.5A9 9 0 0 1 20.5 9H16a1 1 0 0 1-1-1z')
+/** player-play */
+export const TbPlayerPlay = icon('M7 4v16l13-8z')
+/** player-stop */
+export const TbPlayerStop = icon('M5 7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z')
+/** color-picker */
+export const TbColorPicker = icon('m11 7l6 6M4 16L15.7 4.3a1 1 0 0 1 1.4 0l2.6 2.6a1 1 0 0 1 0 1.4L8 20H4z')
+/** gauge */
+export const TbGauge = icon('M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0 M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0m2.41-1.41L16 8m-9 4a5 5 0 0 1 5-5')
+/** loader-2 */
+export const TbLoader = icon('M12 3a9 9 0 1 0 9 9')
+/** microphone */
+export const TbMicrophone = icon('M9 5a3 3 0 0 1 3-3a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3a3 3 0 0 1-3-3z M5 10a7 7 0 0 0 14 0M8 21h8m-4-4v4')
+/** badge-cc */
+export const TbBadgeCc = icon('M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M10 10.5a1.5 1.5 0 0 0-3 0v3a1.5 1.5 0 0 0 3 0m7-3a1.5 1.5 0 0 0-3 0v3a1.5 1.5 0 0 0 3 0')
+/** scissors */
+export const TbScissors = icon('M3 7a3 3 0 1 0 6 0a3 3 0 1 0-6 0m0 10a3 3 0 1 0 6 0a3 3 0 1 0-6 0m5.6-8.4L19 19M8.6 15.4L19 5')
+/** cursor-text */
+export const TbCursorText = icon('M10 12h4M9 4a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3m6-16a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3')
+/** volume */
+export const TbVolume = icon('M15 8a5 5 0 0 1 0 8m2.7-11a9 9 0 0 1 0 14M6 15H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h2l3.5-4.5A.8.8 0 0 1 11 5v14a.8.8 0 0 1-1.5.5z')
+/** volume-off */
+export const TbVolumeOff = icon('M15 8a5 5 0 0 1 1.912 4.934m-1.377 2.602A5 5 0 0 1 15 16m2.7-11a9 9 0 0 1 2.362 11.086m-1.676 2.299A9 9 0 0 1 17.7 19M9.069 5.054L9.5 4.5A.8.8 0 0 1 11 5v2m0 4v8a.8.8 0 0 1-1.5.5L6 15H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h2l1.294-1.664M3 3l18 18')
+/** fold */
+export const TbFold = icon('M12 3v6l3-3M9 6l3 3m0 12v-6l3 3m-6 0l3-3m-8-3h1m4 0h1m4 0h1m4 0h1')
+/** selector */
+export const TbSelector = icon('m8 9l4-4l4 4m0 6l-4 4l-4-4')
+/** texture */
+export const TbTexture = icon('M6 3L3 6m18 12l-3 3M11 3l-8 8m13-8L3 16M21 3L3 21M21 8L8 21m13-8l-8 8')
+/** rectangle */
+export const TbRectangle = icon('M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z')
+/** oval */
+export const TbOval = icon('M6 12a6 9 0 1 0 12 0a6 9 0 1 0-12 0')

@@ -2,7 +2,7 @@
 /// слышно сразу; в разделе один выбор, повторный клик снимает.
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Sparkles, X } from 'lucide-react'
+import { TbSparkles, TbX } from '../ui/icons'
 import { LOOK_GROUPS, LOOKS } from '../../lib/audioFx/looks'
 import { applySelectedSoundLook } from '../../lib/effectSelection'
 import { effectiveLocked } from '../../lib/tree'
@@ -36,13 +36,13 @@ export function SoundLooksButton({ clip }: { clip: Clip }) {
     <button ref={button} type="button" data-sound-looks="" aria-expanded={open} disabled={locked} title="Готовые звуки: концовки, пространство, голоса и другое одним кликом"
       onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen(!open)}
       className={cx('flex h-[30px] w-full items-center justify-center gap-1.5 rounded-lg text-[12px] font-medium ring-1 transition-colors disabled:opacity-40', open || on.size ? 'text-fg ring-accent/50 hover:bg-hover' : 'text-muted ring-line hover:bg-hover hover:text-fg')}>
-      <Sparkles size={13} className={on.size ? 'text-accent' : undefined} /> Готовые звуки
+      <TbSparkles size={13} className={on.size ? 'text-accent' : undefined} /> Готовые звуки
     </button>
     {open && createPortal(<div ref={panel} data-sound-looks-panel="" role="dialog" aria-label="Готовые звуки" onPointerDown={(e) => e.stopPropagation()}
       className="fixed z-[95] flex flex-col rounded-xl border border-line-strong bg-panel shadow-2xl" style={{ top, left, width: WIDTH, maxHeight: height }}>
       <div className="flex h-[40px] shrink-0 items-center justify-between border-b border-line px-3 text-[12px] font-medium">
         <span>Готовые звуки</span>
-        <button type="button" aria-label="Закрыть готовые звуки" onClick={() => setOpen(false)} className="text-dim hover:text-fg"><X size={14} /></button>
+        <button type="button" aria-label="Закрыть готовые звуки" onClick={() => setOpen(false)} className="text-dim hover:text-fg"><TbX size={14} /></button>
       </div>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
         {LOOK_GROUPS.map((group) => <div key={group} data-sound-look-group={group}>

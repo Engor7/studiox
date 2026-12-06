@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type CSSProperties, type ReactNode, type SelectHTMLAttributes } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { TbChevronDown } from './icons'
 
 export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(' ')
@@ -17,7 +17,7 @@ export function FieldRow({ label, children, title, htmlFor, property = false }: 
 
 /** Подзаголовок смешанной группы стоит в колонке подписей её параметров. */
 export function FieldHeading({ children }: { children: ReactNode }) {
-  return <div data-field-heading="" data-field-align="property" className="prop-row h-[28px] text-[10px] font-medium tracking-wide text-dim uppercase">
+  return <div data-field-heading="" data-field-align="property" className="prop-row h-[28px] text-[12px] font-medium text-muted">
     <span className="prop-slot" /><span className="prop-slot" />
     <span data-prop-label="" className="prop-label">{children}</span>
   </div>
@@ -26,7 +26,7 @@ export function FieldHeading({ children }: { children: ReactNode }) {
 export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return <span data-select="" className={cx('relative inline-flex min-w-0 shrink-0', className)}>
     <select {...props} className="h-[24px] w-full min-w-0 appearance-none truncate rounded-md bg-bg pr-6 pl-1.5 text-[11.5px] text-fg ring-1 ring-line outline-none hover:ring-line-strong focus-visible:ring-accent/60 disabled:opacity-40" />
-    <ChevronDown size={12} className="pointer-events-none absolute top-1/2 right-[6px] -translate-y-1/2 text-dim" />
+    <TbChevronDown size={12} className="pointer-events-none absolute top-1/2 right-[6px] -translate-y-1/2 text-dim" />
   </span>
 }
 
@@ -40,8 +40,10 @@ export function Disclosure({ title, defaultOpen = true, children, open: controll
   const toggle = () => { setOpen(!open); onOpenChange?.(!open) }
   return (
     <div data-subgroup={title} data-disclosure={title}>
-      {header ? header(toggle, open) : <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={toggle} aria-expanded={open} className="prop-row h-[28px] w-full text-left text-[11.5px] text-muted select-none hover:text-fg">
-        <ChevronDown data-disclosure-arrow="" size={12} className={cx('mx-[1.5px] shrink-0 text-dim transition-transform duration-100', !open && '-rotate-90')} />
+      {header ? header(toggle, open) : <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={toggle} aria-expanded={open} className="prop-row h-[28px] w-full text-left text-[12px] text-muted select-none hover:text-fg">
+        {/* Стрелка — в колонке секундомера, название — в колонке подписей свойств */}
+        <TbChevronDown data-disclosure-arrow="" size={12} className={cx('mx-[1.5px] shrink-0 text-dim transition-transform duration-100', !open && '-rotate-90')} />
+        <span className="prop-slot" />
         <span data-prop-label="" className="prop-label">{title}</span>
       </button>}
       {open && <div data-disclosure-content="" className="relative flow-root ml-[7px] border-l border-line pl-3">{children}</div>}
@@ -68,26 +70,24 @@ export function Section({
   useEffect(() => { if (reveal) setOpen(true) }, [reveal])
   return (
     <section data-section={title} className="border-b border-line">
-      <div className="flex items-center gap-2 px-4 py-3">
+      {/* Заголовок как у блоков левой панели: высота строки вкладок, шрифт вкладок, иконка приглушена */}
+      <div className="group/section flex h-10 items-center gap-2 px-4">
         <button
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className="flex flex-1 items-center gap-2 text-left text-[12px] font-semibold uppercase tracking-[0.08em] text-muted hover:text-fg"
+          className="flex h-full min-w-0 flex-1 items-center gap-2 text-left text-[12.5px] font-medium text-fg"
         >
-          {icon && <span className="text-accent">{icon}</span>}
-          {title}
-          {!right && <ChevronDown size={14} className={cx('ml-auto transition-transform', !open && '-rotate-90')} />}
+          {icon && <span className="flex w-4 shrink-0 justify-center text-muted transition-colors group-hover/section:text-fg">{icon}</span>}
+          <span className="truncate">{title}</span>
         </button>
         {/* Кнопки раздела — между названием и стрелкой: стрелка у всех разделов на одном месте */}
         {right}
-        {right && (
-          <button type="button" onClick={() => setOpen(!open)} aria-label={open ? 'Свернуть' : 'Развернуть'} className="text-muted hover:text-fg">
-            <ChevronDown size={14} className={cx('transition-transform', !open && '-rotate-90')} />
-          </button>
-        )}
+        <button type="button" onClick={() => setOpen(!open)} aria-label={open ? 'Свернуть' : 'Развернуть'} className="-mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-dim transition-colors hover:text-fg">
+          <TbChevronDown size={14} className={cx('transition-transform', !open && '-rotate-90')} />
+        </button>
       </div>
-      {open && children && <div className="space-y-3 px-4 pb-4">{children}</div>}
+      {open && children && <div className="space-y-2 px-4 pb-4">{children}</div>}
     </section>
   )
 }
@@ -117,7 +117,7 @@ export function Slider({
 }) {
   const pct = ((value - min) / (max - min)) * 100
   return (
-    <label className={cx('block', disabled && 'opacity-50')} title={hint}>
+    <label data-slider="" className={cx('block', disabled && 'opacity-50')} title={hint}>
       <div className="mb-1 flex items-baseline justify-between gap-2">
         <span className="text-[12.5px] text-fg/90">{label}</span>
         <span
@@ -241,7 +241,7 @@ export function Button({
 }: {
   children: ReactNode
   onClick?: () => void
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger'
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'panel'
   disabled?: boolean
   className?: string
   title?: string
@@ -257,7 +257,9 @@ export function Button({
       disabled={disabled}
       onClick={onClick}
       className={cx(
-        'inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-[12.5px] font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-40',
+        'inline-flex items-center justify-center rounded-lg transition-all disabled:cursor-not-allowed disabled:opacity-40',
+        // panel — действие в боковой панели: тонкая рамка, приглушённый текст, одна высота у всех (2026-12-06)
+        variant === 'panel' ? 'h-8 gap-1.5 px-3 text-[12px] font-medium text-muted ring-1 ring-line enabled:hover:bg-hover enabled:hover:text-fg' : 'gap-2 px-3 py-2 text-[12.5px] font-semibold',
         variant === 'primary' && 'bg-accent text-white shadow-[0_6px_24px_-8px_var(--color-accent)] hover:brightness-110 active:brightness-95',
         variant === 'secondary' && 'bg-raised text-fg ring-1 ring-line hover:bg-hover',
         variant === 'ghost' && 'text-muted hover:bg-raised hover:text-fg',

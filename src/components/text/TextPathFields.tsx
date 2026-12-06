@@ -8,7 +8,7 @@ import { ringSubject } from '../../render/textRing'
 import { textCurve3 } from '../../lib/textCurve'
 import { NumberField, PropLine } from '../props/PropControls'
 import { Disclosure, FieldRow, Select, Toggle } from '../ui/controls'
-import { Crosshair, PenTool, Spline } from 'lucide-react'
+import { TbCurrentLocation, TbVectorBezier, TbVectorSpline } from '../ui/icons'
 
 const FORMS = [['none', 'Прямая'], ['arc', 'Дуга'], ['circle', 'Круг'], ['wave', 'Волна'], ['own', 'Своя линия'], ['layer', 'Текст по линии'], ['ring', 'Кольцо 3D']] as const
 
@@ -36,12 +36,12 @@ export function TextPathFields({ clip }: { clip: TextClip }) {
         <Select data-text-path-source="" aria-label="Линия для текста" className="w-[140px]" value={clip.pathLine ?? ''} onChange={e => bindTextLine(clip.id, e.target.value || null)}>
           <option value="">Выбрать…</option>{clips.filter(c => c.kind === 'line').map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </Select>
-        <button type="button" data-text-path-pick="" title="Выбрать линию на холсте" disabled={!clips.some(c => c.kind === 'line')} className="flex h-6 w-6 items-center justify-center rounded text-muted enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-30" onClick={() => useEditor.setState({ textCurveTool: { clipId: clip.id, mode: 'pick' } })}><Crosshair size={13} /></button>
+        <button type="button" data-text-path-pick="" title="Выбрать линию на холсте" disabled={!clips.some(c => c.kind === 'line')} className="flex h-6 w-6 items-center justify-center rounded text-muted enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-30" onClick={() => useEditor.setState({ textCurveTool: { clipId: clip.id, mode: 'pick' } })}><TbCurrentLocation size={13} /></button>
       </FieldRow>}
       {kind === 'own' && <>
         <div className="flex gap-1 pb-1">
-          <button type="button" data-text-path-pen="" className="flex h-7 flex-1 items-center justify-center gap-1 rounded bg-raised px-2 text-[11px] text-fg ring-1 ring-line hover:bg-hover" onClick={() => drawTextPath(clip.id)}><PenTool size={12} />Нарисовать линию</button>
-          <button type="button" data-text-path-edit="" disabled={!ready} className="flex h-7 items-center gap-1 rounded px-2 text-[11px] text-muted enabled:hover:bg-hover disabled:opacity-30" onClick={() => useEditor.setState({ textCurveTool: { clipId: clip.id, mode: 'edit' }, lineEdit: null })}><Spline size={12} />Точки</button>
+          <button type="button" data-text-path-pen="" className="flex h-7 flex-1 items-center justify-center gap-1 rounded bg-raised px-2 text-[11px] text-fg ring-1 ring-line hover:bg-hover" onClick={() => drawTextPath(clip.id)}><TbVectorBezier size={12} />Нарисовать линию</button>
+          <button type="button" data-text-path-edit="" disabled={!ready} className="flex h-7 items-center gap-1 rounded px-2 text-[11px] text-muted enabled:hover:bg-hover disabled:opacity-30" onClick={() => useEditor.setState({ textCurveTool: { clipId: clip.id, mode: 'edit' }, lineEdit: null })}><TbVectorSpline size={12} />Точки</button>
         </div>
       </>}
       {kind === 'arc' && prop('tpBend')}

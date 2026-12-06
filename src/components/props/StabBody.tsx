@@ -1,7 +1,7 @@
 /// Карточка эффекта «Стабилизация»: пока идёт анализ движения — ход и «Стоп»; потом — параметры эффекта и тихая
 /// строка увеличения. Предупреждение — только когда увеличение большое.
 import type { ReactNode } from 'react'
-import { Square } from 'lucide-react'
+import { TbPlayerStop } from '../ui/icons'
 import { useEditor } from '../../store/editor'
 import { analyse, analysed, stabInfo, stabSettings, stopStab, useStab } from '../../lib/stabilize'
 import { STRONG_ZOOM } from '../../lib/stabPath'
@@ -15,7 +15,7 @@ export function StabBody({ clip, children }: { clip: Clip; effect: Effect; child
   if (run?.videoId === clip.id) return <div className="space-y-1.5 py-0.5" data-stab-progress="">
     <div className="flex items-center gap-2 text-[11.5px]">
       <span className="tabular-nums text-muted" data-stab-frame="">Анализ движения · {run.frame} из {run.total}</span>
-      <button type="button" data-stab-stop="" onClick={stopStab} className="ml-auto flex h-[22px] items-center gap-1 rounded-md px-2 text-[11px] text-muted ring-1 ring-line hover:text-fg"><Square size={9} fill="currentColor" /> Стоп</button>
+      <button type="button" data-stab-stop="" onClick={stopStab} className="ml-auto flex h-[22px] items-center gap-1 rounded-md px-2 text-[11px] text-muted ring-1 ring-line hover:text-fg"><TbPlayerStop size={9} fill="currentColor" /> Стоп</button>
     </div>
     <ProgressBar value={run.frame / Math.max(1, run.total)} />
   </div>

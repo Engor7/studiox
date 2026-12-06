@@ -1,7 +1,7 @@
 /// Эффекты слоя в инспекторе: стек, порядок перетаскиванием, вкл/выкл, сброс, удаление, параметры с секундомерами. Всё строится из описания эффекта.
 /// Звуковые эффекты — тот же стек и те же карточки в разделе «Звук», без масок и правки на холсте.
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
-import { ChevronRight, Eye, EyeOff, GripVertical, Plus, RotateCcw, Scan, Trash2 } from 'lucide-react'
+import { TbArrowBackUp, TbChevronRight, TbEye, TbEyeOff, TbGripVertical, TbPlus, TbScan, TbTrash } from '../ui/icons'
 import { AUDIO_FX, fxInfo, isAudioFx } from '../../lib/audioFx'
 import { AUDIO_CATEGORIES } from '../../lib/audioFx/types'
 import { SoundLooksButton } from './SoundLooks'
@@ -111,10 +111,10 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
     <div ref={cardRef} data-effect={effect.id} data-effect-focused={highlighted ? '' : undefined} className={cx('rounded-lg bg-raised/60 ring-1 ring-line', dragging && 'ring-accent/70', !effect.enabled && 'opacity-60')}>
       <div className="flex h-[30px] items-center gap-0.5 pr-1 pl-0.5">
         <span data-effect-grip="" title="Тяни — порядок в стеке" className="flex h-full w-[18px] shrink-0 cursor-grab touch-none items-center justify-center text-dim hover:text-fg active:cursor-grabbing" onPointerDown={onGrip}>
-          <GripVertical size={13} />
+          <TbGripVertical size={13} />
         </span>
         <button type="button" title={open ? 'Свернуть параметры' : 'Показать параметры'} onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen(!open)} className="flex min-w-0 flex-1 items-center gap-1 text-left text-[12px] font-medium select-none">
-          <ChevronRight size={12} className={cx('shrink-0 text-dim transition-transform duration-100', open && 'rotate-90')} />
+          <TbChevronRight size={12} className={cx('shrink-0 text-dim transition-transform duration-100', open && 'rotate-90')} />
           <span className="truncate">{fxInfo(effect.type)?.name ?? effect.type}</span>
         </button>
         {!audio && effect.type !== 'stabilize' && <span className="relative" data-effect-masks="">
@@ -123,15 +123,15 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
           </Tool>
           {masked && <span data-effect-mask-dot="" className="pointer-events-none absolute top-[3px] right-[3px] h-[5px] w-[5px] rounded-full bg-accent" />}
         </span>}
-        {canvas && <button type="button" data-fx-canvas={effect.id} aria-pressed={onCanvas} title={onCanvas ? 'Скрыть форму на холсте (Esc)' : 'Править форму на холсте'} onMouseDown={(e) => e.preventDefault()} onClick={() => setFxEdit(clip.id, onCanvas ? null : effect.id)} className={cx('flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[4px] transition-colors hover:bg-hover', onCanvas ? 'bg-accent/15 text-accent' : 'text-dim hover:text-fg')}><Scan size={13} /></button>}
+        {canvas && <button type="button" data-fx-canvas={effect.id} aria-pressed={onCanvas} title={onCanvas ? 'Скрыть форму на холсте (Esc)' : 'Править форму на холсте'} onMouseDown={(e) => e.preventDefault()} onClick={() => setFxEdit(clip.id, onCanvas ? null : effect.id)} className={cx('flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[4px] transition-colors hover:bg-hover', onCanvas ? 'bg-accent/15 text-accent' : 'text-dim hover:text-fg')}><TbScan size={13} /></button>}
         <Tool title={effect.enabled ? 'Выключить эффект' : 'Включить эффект'} onClick={() => setSelectedEffectEnabled(clip.id, effect.id, !effect.enabled)}>
-          {effect.enabled ? <Eye size={13} /> : <EyeOff size={13} />}
+          {effect.enabled ? <TbEye size={13} /> : <TbEyeOff size={13} />}
         </Tool>
         <Tool title="Сбросить параметры" onClick={() => resetSelectedEffect(clip.id, effect.id)}>
-          <RotateCcw size={12} />
+          <TbArrowBackUp size={12} />
         </Tool>
         <Tool title="Удалить эффект" onClick={() => removeSelectedEffect(clip.id, effect.id)}>
-          <Trash2 size={13} />
+          <TbTrash size={13} />
         </Tool>
       </div>
       {masksOpen && !audio && (
@@ -217,7 +217,7 @@ function AddButton({ label, title, items, data }: { label: string; title: string
         }}
         className="flex h-[30px] w-full items-center justify-center gap-1.5 rounded-lg text-[12px] font-medium text-muted ring-1 ring-line transition-colors hover:bg-hover hover:text-fg"
       >
-        <Plus size={13} /> {label}
+        <TbPlus size={13} /> {label}
       </button>
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </>

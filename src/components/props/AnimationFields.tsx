@@ -1,6 +1,6 @@
 /// Шесть быстрых кнопок, полная библиотека и независимые настройки подхода и завершения.
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, Grid2X2, Minus, Plus } from 'lucide-react'
+import { TbChevronDown, TbLayoutGrid, TbMinus, TbPlus } from '../ui/icons'
 import { ANIM_NEUTRAL, TEXT_ANIM_PRESETS, animFrames, drawsLine, findAnimPreset, layerPresets, type AnimEdge, type ClipAnim } from '../../lib/enterExit'
 import { applySelectedAnimation, changeSelectedAnimation, type AnimationPatch } from '../../lib/animationActions'
 import { useEditor } from '../../store/editor'
@@ -32,8 +32,8 @@ function TextColors({ a, change }: { a: ClipAnim; change: (patch: AnimationPatch
     <FieldRow label="Цвет"><Select data-text-color-mode aria-label="Цвет анимации" value={mode} onChange={e=>pick(e.target.value)} className="w-[150px]">{COLOR_MODES.map(m=><option key={m.value} value={m.value}>{m.label}</option>)}</Select></FieldRow>
     {mode !== 'none' && <div data-text-palette className="mt-1 flex flex-wrap items-center justify-end gap-0.5">
       {shown.map((hex,i)=><span key={i} data-text-palette-color={i}><ColorValue value={hexToColor(hex)} showHex={false} onChange={c=>set(colors.map((v,k)=>k===i?colorToHex(c):v))} /></span>)}
-      {mode !== 'solid' && colors.length > 2 && <button type="button" data-text-palette-remove title="Убрать последний цвет" onClick={()=>set(colors.slice(0,-1))} className="rounded p-1 text-muted hover:bg-hover hover:text-fg"><Minus size={12} /></button>}
-      {mode !== 'solid' && colors.length < 5 && <button type="button" data-text-palette-add title="Добавить цвет" onClick={()=>set([...colors, DEFAULT_COLORS[colors.length % 3]])} className="rounded p-1 text-muted hover:bg-hover hover:text-fg"><Plus size={12} /></button>}
+      {mode !== 'solid' && colors.length > 2 && <button type="button" data-text-palette-remove title="Убрать последний цвет" onClick={()=>set(colors.slice(0,-1))} className="rounded p-1 text-muted hover:bg-hover hover:text-fg"><TbMinus size={12} /></button>}
+      {mode !== 'solid' && colors.length < 5 && <button type="button" data-text-palette-add title="Добавить цвет" onClick={()=>set([...colors, DEFAULT_COLORS[colors.length % 3]])} className="rounded p-1 text-muted hover:bg-hover hover:text-fg"><TbPlus size={12} /></button>}
     </div>}
   </div>
 }
@@ -57,7 +57,7 @@ function AnimationCard({ clip, edge }: { clip: Clip; edge: AnimEdge }) {
     </div>
     {clip.kind === 'text' && <div data-anim-scopes className="mb-3 flex gap-1 rounded-lg bg-bg p-1 ring-1 ring-line" role="tablist" aria-label="Что анимировать">{([{id:'text',name:'Текст',count:TEXT_ANIM_PRESETS.length},{id:'layer',name:'Весь слой',count:layerPresets(clip,edge).length}] as const).map(v=><button key={v.id} type="button" role="tab" data-anim-scope={v.id} aria-selected={scope===v.id} onClick={()=>{useEditor.setState({animPreview:null});setScope(v.id);setLibrary(false)}} className={cx('flex h-7 flex-1 items-center justify-center gap-2 rounded-md text-[11px] transition-colors',scope===v.id?'bg-raised text-fg ring-1 ring-line-strong':'text-muted hover:text-fg')}><span>{v.name}</span><span className="font-mono text-[9px] text-dim">{v.count}</span></button>)}</div>}
     <div data-text-presets={scope==='text'?'':undefined} className="grid grid-cols-3 gap-1.5">{source.slice(0,6).map(p=><AnimationThumb key={p.id} clip={clip} edge={edge} preset={p} active={a?.preset===p.id} onClick={()=>applySelectedAnimation(clip.id,edge,p.id)} />)}</div>
-    <button ref={anchor} type="button" data-anim-library-open aria-expanded={library} onMouseDown={e=>e.preventDefault()} onClick={()=>setLibrary(!library)} className="mt-2 flex h-7 w-full items-center gap-2 rounded-md bg-bg/60 px-2 text-[11px] text-muted ring-1 ring-line transition-colors hover:bg-hover hover:text-fg hover:ring-line-strong"><Grid2X2 size={12} /><span className="flex-1 text-left">{scope==='text'?'Все анимации текста':'Все анимации слоя'}</span><span className="font-mono text-[10px] text-dim">{source.length}</span><ChevronDown size={12} /></button>
+    <button ref={anchor} type="button" data-anim-library-open aria-expanded={library} onMouseDown={e=>e.preventDefault()} onClick={()=>setLibrary(!library)} className="mt-2 flex h-7 w-full items-center gap-2 rounded-md bg-bg/60 px-2 text-[11px] text-muted ring-1 ring-line transition-colors hover:bg-hover hover:text-fg hover:ring-line-strong"><TbLayoutGrid size={12} /><span className="flex-1 text-left">{scope==='text'?'Все анимации текста':'Все анимации слоя'}</span><span className="font-mono text-[10px] text-dim">{source.length}</span><TbChevronDown size={12} /></button>
     {a && <div className="mt-3">
       <div data-anim-duration><FieldRow label="Длительность"><NumberField value={frames/fps} step={1/fps} min={max>0?1/fps:0} max={max/fps} digits={2} unit=" с" title={`${frames} кадр. · потяни указатель на клипе`} onChange={v=>change({frames:Math.round(v*fps)})} /></FieldRow></div>
       <FieldRow label={edge === 'enter' ? 'Откуда' : 'Куда'}><Select data-anim-origin-mode aria-label={edge === 'enter' ? 'Откуда' : 'Куда'} value={a.origin ? 'point' : 'preset'} onChange={e=>change({origin:e.target.value === 'point' ? {x:project.width/2,y:project.height/2} : undefined})} className="w-[150px]"><option value="preset">Как в пресете</option><option value="point">Из точки</option></Select></FieldRow>

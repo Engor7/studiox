@@ -2,7 +2,7 @@
 /// «Эффекты» — сверху применённые к выделенному слою, под ними список всех эффектов, откуда их добавляют;
 /// «Анимации» — появление и исчезновение выделенного слоя (просьба 2026-12-06, раньше раздел правой панели);
 /// «Чат» — терминал агентов (только с dev-сервером). Ширина — правым краем.
-import { ChevronsDownUp, ChevronsUpDown } from 'lucide-react'
+import { TbFold, TbSelector } from './ui/icons'
 import { selectedClip, useEditor } from '../store/editor'
 import { setFxCollapsed, useFxCollapsed } from '../lib/fxCollapsed'
 import { hasImage, isObject } from '../lib/props'
@@ -106,7 +106,7 @@ function CollapseAll({ ids }: { ids: string[] }) {
           onClick={() => setFxCollapsed(ids, anyOpen)}
           className="-mr-1.5 ml-auto flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-hover hover:text-fg"
         >
-          {anyOpen ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}
+          {anyOpen ? <TbFold size={14} /> : <TbSelector size={14} />}
         </button>
       )}
     </div>

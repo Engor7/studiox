@@ -1,6 +1,6 @@
 /// Строка свойства — одна на таймлайн и инспектор: значение (тянешь — меняется, клик — ввод), секундомер, ◀ ◆ ▶.
 import { useEffect, type ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, Diamond, Link2, Paperclip, Timer, Unlink2 } from 'lucide-react'
+import { TbChevronLeft, TbChevronRight, TbClock, TbKeyframe, TbLink, TbPaperclip, TbUnlink } from '../ui/icons'
 import { useEditor } from '../../store/editor'
 import { baseAt, editFrame, visibleKeys } from '../../lib/anim'
 import { axisOf, axisPath, parentPath } from '../../lib/propAxes'
@@ -145,7 +145,7 @@ export function Stopwatch({ clip, path, disabled }: { clip: Clip; path: string; 
       disabled={disabled}
       onClick={() => toggleSelectedAnim(clip.id, path)}
     >
-      <Timer size={13} strokeWidth={on ? 2.4 : 1.8} />
+      <TbClock size={13} strokeWidth={on ? 2.4 : 1.8} />
     </Mini>
   )
 }
@@ -164,13 +164,13 @@ export function KeyNav({ clip, path, disabled, compact }: { clip: Clip; path: st
   return (
     <div className={cx('flex shrink-0 items-center justify-center', compact ? 'w-[36px]' : 'w-[45px]')}>
       <Mini title="К предыдущему ключу" narrow={compact} disabled={!hasPrev} onClick={() => gotoKey(clip.id, path, -1)}>
-        <ChevronLeft size={12} />
+        <TbChevronLeft size={12} />
       </Mini>
       <Mini title={on ? 'Убрать ключ' : 'Поставить ключ'} narrow={compact} active={on} disabled={disabled} onClick={() => toggleSelectedKey(clip.id, path)}>
-        <Diamond size={10} strokeWidth={2.2} fill={on ? 'currentColor' : 'none'} />
+        <TbKeyframe size={10} strokeWidth={2.2} fill={on ? 'currentColor' : 'none'} />
       </Mini>
       <Mini title="К следующему ключу" narrow={compact} disabled={!hasNext} onClick={() => gotoKey(clip.id, path, 1)}>
-        <ChevronRight size={12} />
+        <TbChevronRight size={12} />
       </Mini>
     </div>
   )
@@ -228,14 +228,15 @@ function PropLineBody({ clip, path, variant, indent, titled, label, compact, chi
           disabled={locked}
           onClick={() => patchSelectedClips(clip.id, c => c.props.scale ? { scaleLock: !clip.scaleLock } : null)}
         >
-          {clip.scaleLock ? <Link2 size={11} /> : <Unlink2 size={11} />}
+          {clip.scaleLock ? <TbLink size={11} /> : <TbUnlink size={11} />}
         </Mini>
       )}
       <div data-prop-value="" className={cx('flex shrink-0 items-center justify-end gap-1', twoRows && 'col-span-3')}>
-        {children ?? <ValueFields d={d} clip={clip} value={value} disabled={locked} showHex={variant === 'inspector'} onChange={(v, components) => writeSelectedProp(clip.id, path, v, components)} />}
+        {/* Скрепка перед числами, а не после: правый край чисел у всех строк панели один */}
         {d.type === 'vec3' && <button type="button" data-split-axes={path} aria-pressed={split} aria-label={split ? 'Соединить оси' : 'Разделить по осям'} title={split ? 'Соединить оси' : 'Оси вместе — разделить по осям'} disabled={locked}
           onPointerDown={e => e.stopPropagation()} onMouseDown={e => e.preventDefault()} onClick={() => toggleSelectedAxes(clip.id, path)}
-          className={cx('flex h-[18px] w-[15px] shrink-0 items-center justify-center rounded-[3px] disabled:opacity-25', split ? 'text-accent' : 'text-dim opacity-0 group-hover/prop:opacity-100 focus-visible:opacity-100 hover:text-fg')}><Paperclip size={12} /></button>}
+          className={cx('flex h-[18px] w-[15px] shrink-0 items-center justify-center rounded-[3px] disabled:opacity-25', split ? 'text-accent' : 'text-dim opacity-0 group-hover/prop:opacity-100 focus-visible:opacity-100 hover:text-fg')}><TbPaperclip size={12} /></button>}
+        {children ?? <ValueFields d={d} clip={clip} value={value} disabled={locked} showHex={variant === 'inspector'} onChange={(v, components) => writeSelectedProp(clip.id, path, v, components)} />}
       </div>
       {variant === 'timeline' && (fixed ? <span className="w-[45px] shrink-0" /> : <KeyNav clip={clip} path={path} disabled={locked} compact={compact} />)}
     </div>

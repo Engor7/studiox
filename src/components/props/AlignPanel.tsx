@@ -1,18 +1,40 @@
-import { AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceBetween, AlignVerticalSpaceBetween, Columns3, Rows3, LayoutGrid, FolderPlus, GalleryHorizontalEnd } from 'lucide-react'
+/// Выравнивание и расстановка над настройками слоя (2026-12-06): два раздела вместо строки из тринадцати кнопок.
+/// «Выравнивание» — края, центры и распределение группами, «Относительно» — в заголовке. «Расстановка» — только когда
+/// есть что расставлять: ряд, колонка, сетка, отступы и размеры выделенного, папка и карусель из выделенного.
+import type { ReactNode } from 'react'
 import { useEditor } from '../../store/editor'
 import { alignCandidates, alignFolder, type AlignReference } from '../../lib/align'
 import { alignSelected } from '../../lib/alignActions'
 import { arrangeSelected } from '../../lib/layoutActions'
 import { groupSelection } from '../../lib/groups'
-import { carouselFromSelection, makeCarousel } from '../../lib/carousel/actions'
-import { Segmented } from '../ui/controls'
+import { carouselFromSelection } from '../../lib/carousel/actions'
+import { Button, cx, FieldRow, Section, Segmented } from '../ui/controls'
+import { TbCarousel, TbDistributeX, TbDistributeY, TbFolderPlus, TbLayoutAlignBottom, TbLayoutAlignCenter, TbLayoutAlignLeft, TbLayoutAlignMiddle, TbLayoutAlignRight, TbLayoutAlignTop, TbLayoutColumns, TbLayoutGrid, TbLayoutRows } from '../ui/icons'
+import { SelectionLayoutPanel } from './SelectionLayoutPanel'
 
-const BUTTONS = [
-  ['left', 'По левому краю', AlignStartVertical], ['centerX', 'По центру по горизонтали', AlignCenterVertical], ['right', 'По правому краю', AlignEndVertical],
-  ['top', 'По верхнему краю', AlignStartHorizontal], ['centerY', 'По центру по вертикали', AlignCenterHorizontal], ['bottom', 'По нижнему краю', AlignEndHorizontal],
-  ['distributeX', 'Распределить по горизонтали', AlignHorizontalSpaceBetween], ['distributeY', 'Распределить по вертикали', AlignVerticalSpaceBetween],
-] as const
-const ARRANGE = [['row', 'В ряд', Columns3], ['column', 'В колонку', Rows3], ['grid', 'Сеткой', LayoutGrid]] as const
+type Align = 'left' | 'centerX' | 'right' | 'top' | 'centerY' | 'bottom' | 'distributeX' | 'distributeY'
+type Icon = (p: { size?: number; strokeWidth?: number }) => ReactNode
+
+// Три группы: по горизонтали, по вертикали, распределить
+const GROUPS: [Align, string, Icon][][] = [
+  [['left', 'По левому краю', TbLayoutAlignLeft], ['centerX', 'По центру по горизонтали', TbLayoutAlignCenter], ['right', 'По правому краю', TbLayoutAlignRight]],
+  [['top', 'По верхнему краю', TbLayoutAlignTop], ['centerY', 'По центру по вертикали', TbLayoutAlignMiddle], ['bottom', 'По нижнему краю', TbLayoutAlignBottom]],
+  [['distributeX', 'Распределить по горизонтали', TbDistributeX], ['distributeY', 'Распределить по вертикали', TbDistributeY]],
+]
+const ARRANGE = [['row', 'В ряд', TbLayoutColumns], ['column', 'В колонку', TbLayoutRows], ['grid', 'Сеткой', TbLayoutGrid]] as const
+
+/** Кнопки одной группы в общей подложке, как у переключателей панели */
+export function IconGroup({ children, label }: { children: ReactNode; label?: string }) {
+  return <div role="group" aria-label={label} className="flex rounded-lg bg-bg p-[2px] ring-1 ring-line">{children}</div>
+}
+
+export function IconButton({ title, disabled, onClick, children, data, small }: { title: string; disabled?: boolean; onClick: () => void; children: ReactNode; data?: Record<string, string>; small?: boolean }) {
+  // Подсказка и у недоступной кнопки: обёртка ловит наведение, которое disabled-кнопка не получает
+  return <span title={title} className="flex">
+    <button type="button" {...data} title={title} aria-label={title} disabled={disabled} onMouseDown={e => e.preventDefault()} onClick={onClick}
+      className={cx('flex items-center justify-center rounded-md text-muted', small ? 'h-6 w-7' : 'h-7 w-8', 'transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-30')}>{children}</button>
+  </span>
+}
 
 export function AlignPanel() {
   const clips = useEditor(s => s.clips)
@@ -27,46 +49,41 @@ export function AlignPanel() {
   const reference = unavailable ? fallback : preference ?? fallback
   const only = selection.length === 1 ? clips.find(c => c.id === selection[0]) : undefined
   const carouselSelected = only?.kind === 'group' && !!only.carousel
-  const plainFolder = only?.kind === 'group' && !only.carousel && !only.subtitles
   const canArrange = carouselSelected || !free && candidates.length >= 2
-  const canGroup = selection.length > 1 || plainFolder
+  const several = selection.length > 1
   // У слоя «Фокус камеры» нет рамки: выравнивать нечего
   if (only?.kind === 'focus') return null
-  return <div className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-1 border-b border-line px-4 py-2">
-    <div data-align-panel="" role="group" aria-label="Выравнивание" className="col-start-1 col-span-2 row-start-1 grid grid-cols-subgrid gap-y-1">
-      <div className="col-start-1 row-start-1 flex items-center">
-        {BUTTONS.map(([command, label, Icon], i) => {
-          const reason = free ? 'В виде «Камера»' : !candidates.length ? 'Нет доступных слоёв с рамкой' : i >= 6 && candidates.length < 3 ? 'Выдели не менее трёх слоёв с рамкой' : ''
-          const title = reason ? `${label} — ${reason}` : label
-          return <span key={command} className={i === 6 ? 'ml-1 border-l border-line pl-1' : ''} title={title}>
-            <button type="button" data-align={command} title={title} aria-label={title} disabled={!!reason}
-              onMouseDown={e => e.preventDefault()} onClick={() => alignSelected(command, reference)}
-              className="flex h-6 w-[22px] items-center justify-center rounded-md text-muted transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-30">
-              <Icon size={14} />
-            </button>
-          </span>
-        })}
-      </div>
-      {/* Относительно чего выравнивать — вкладки во всю ширину панели (просьба 2026-12-05), а не список */}
-      <div data-align-reference="" role="group" aria-label="Относительно" className="col-span-2 row-start-2 mt-1">
-        <Segmented<AlignReference> size="sm" value={reference} onChange={v => useEditor.setState({ alignReference: v })} options={[
+  const reason = (i: number) => free ? 'В виде «Камера»' : !candidates.length ? 'Нет доступных слоёв с рамкой' : i === 2 && candidates.length < 3 ? 'Выдели не менее трёх слоёв с рамкой' : ''
+  return <>
+    <Section title="Выравнивание" icon={<TbLayoutAlignLeft size={16} strokeWidth={1.75} />} right={
+      // Относительно чего выравнивать — вкладками (просьба 2026-12-05), в заголовке раздела
+      <div data-align-reference="" role="group" aria-label="Относительно">
+        <Segmented<AlignReference> size="xs" value={reference} onChange={v => useEditor.setState({ alignReference: v })} options={[
           { value: 'frame', label: 'Кадр', title: 'Относительно кадра' },
-          { value: 'selection', label: 'Выделение', title: selection.length < 2 ? 'Выдели не менее двух слоёв' : 'Относительно рамки выделения', disabled: selection.length < 2 },
+          { value: 'selection', label: 'Выделение', title: several ? 'Относительно рамки выделения' : 'Выдели не менее двух слоёв', disabled: !several },
           { value: 'folder', label: 'Папка', title: folder ? 'Относительно папки' : 'Нет общей папки у выделенных', disabled: !folder },
         ]} />
+      </div>}>
+      <div data-align-panel="" role="group" aria-label="Выравнивание" className="flex items-center justify-between">
+        {GROUPS.map((group, i) => <IconGroup key={i}>
+          {group.map(([command, label, Icon]) => {
+            const why = reason(i), title = why ? `${label} — ${why}` : label
+            return <IconButton key={command} title={title} disabled={!!why} data={{ 'data-align': command }} onClick={() => alignSelected(command, reference)}><Icon size={16} strokeWidth={1.75} /></IconButton>
+          })}
+        </IconGroup>)}
       </div>
-    </div>
-    <div role="group" aria-label="Раскладка" className="col-start-2 row-start-1 flex items-center self-start border-l border-line pl-1">
-      {ARRANGE.map(([kind, label, Icon]) => <button key={kind} type="button" data-arrange={kind} title={label} aria-label={label} disabled={!canArrange || carouselSelected && kind === 'grid'}
-        onMouseDown={e => e.preventDefault()} onClick={() => arrangeSelected(kind)}
-        className="flex h-6 w-[22px] items-center justify-center rounded-md text-muted transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-30"><Icon size={14} /></button>)}
-      <span className="mx-0.5 h-4 border-l border-line" />
-      <button type="button" data-group-selection="" title="Папка (⌘G)" aria-label="Папка" disabled={selection.length < 2}
-        onMouseDown={e => e.preventDefault()} onClick={() => groupSelection()}
-        className="flex h-6 w-[22px] items-center justify-center rounded-md text-muted transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-30"><FolderPlus size={14} /></button>
-      <button type="button" data-carousel-create="" title={plainFolder ? 'Сделать каруселью' : 'Карусель из выделенного'} aria-label="Карусель" disabled={!canGroup}
-        onMouseDown={e => e.preventDefault()} onClick={() => plainFolder ? makeCarousel(only.id) : carouselFromSelection()}
-        className="flex h-6 w-[22px] items-center justify-center rounded-md text-muted transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-30"><GalleryHorizontalEnd size={14} /></button>
-    </div>
-  </div>
+    </Section>
+    {(canArrange || several) && <Section title="Расстановка" icon={<TbLayoutGrid size={16} strokeWidth={1.75} />}>
+      {canArrange && <FieldRow label="Расставить">
+        <IconGroup label="Раскладка">
+          {ARRANGE.map(([kind, label, Icon]) => <IconButton key={kind} small title={label} data={{ 'data-arrange': kind }} disabled={carouselSelected && kind === 'grid'} onClick={() => arrangeSelected(kind)}><Icon size={15} strokeWidth={1.75} /></IconButton>)}
+        </IconGroup>
+      </FieldRow>}
+      <SelectionLayoutPanel />
+      {several && <div className="grid grid-cols-2 gap-2">
+        <Button variant="panel" data-group-selection="" title="Сложить выделенное в папку (⌘G)" onClick={() => groupSelection()}><TbFolderPlus size={15} strokeWidth={1.75} />В папку</Button>
+        <Button variant="panel" data-carousel-create="" title="Карусель из выделенного: карточки встанут на путь — ряд, дугу, кольцо, спираль…" onClick={() => carouselFromSelection()}><TbCarousel size={15} strokeWidth={1.75} />Карусель</Button>
+      </div>}
+    </Section>}
+  </>
 }

@@ -1,6 +1,6 @@
 /// Две строки окраски; точки и прорисовка появляются только по стрелке.
 import { useCallback, useRef, useState } from 'react'
-import { ArrowLeftRight, ChartPie, ChevronRight, CircleDot, Eye, EyeOff, Spline, Square, SquareSplitHorizontal } from 'lucide-react'
+import { TbArrowsLeftRight, TbChartPie, TbChevronRight, TbCircleDot, TbEye, TbEyeOff, TbSquare, TbSquareHalf, TbVectorSpline } from '../ui/icons'
 import { useEditor } from '../../store/editor'
 import { effectiveLocked } from '../../lib/tree'
 import { usePointerDrag } from '../ui/usePointerDrag'
@@ -14,7 +14,7 @@ import { ColorValue, KeyNav, NumberField, PropLine, Stopwatch, usePropValue } fr
 import { Disclosure, FieldHeading, FieldRow, Select, cx } from '../ui/controls'
 
 const names = { solid: 'Сплошной', linear: 'Линейный', radial: 'Радиальный', conic: 'Угловой', along: 'Вдоль линии' }
-const icons = { solid: Square, linear: SquareSplitHorizontal, radial: CircleDot, conic: ChartPie, along: Spline }
+const icons = { solid: TbSquare, linear: TbSquareHalf, radial: TbCircleDot, conic: TbChartPie, along: TbVectorSpline }
 const gradientCss = (stops: { color: Color; pos: number }[]) => `linear-gradient(90deg, ${stops.map(s => `${colorToCss(s.color)} ${s.pos * 100}%`).join(',')}), repeating-conic-gradient(#888 0% 25%,#444 0% 50%) 0 0 / 8px 8px`
 
 export function PaintFields({ clip }: { clip: PaintClip }) {
@@ -49,7 +49,7 @@ function PaintRow({ clip, side }: { clip: PaintClip; side: PaintSide }) {
     {gradient && <>
       <GradientBar clip={clip} side={side} selected={stopId!} onSelect={select} disabled={locked} />
       <div className="flex items-center justify-between text-[11px] text-muted">
-        <button type="button" data-gradient-reverse="" title="Развернуть градиент" onClick={() => reversePaintStops(clip.id, side)} className="flex h-6 items-center gap-1.5 rounded px-1 hover:bg-hover"><ArrowLeftRight size={13} />Развернуть</button>
+        <button type="button" data-gradient-reverse="" title="Развернуть градиент" onClick={() => reversePaintStops(clip.id, side)} className="flex h-6 items-center gap-1.5 rounded px-1 hover:bg-hover"><TbArrowsLeftRight size={13} />Развернуть</button>
         <span data-gradient-position=""><NumberField value={stopPos} min={0} max={1} mul={100} unit="%" step={0.005} digits={1} title="Позиция выбранной точки" onChange={v => writeSelectedProp(clip.id, paintPath(side, 'pos', stopId), v)} /></span>
       </div>
     </>}
@@ -59,13 +59,13 @@ function PaintRow({ clip, side }: { clip: PaintClip; side: PaintSide }) {
     onChange={(v, components) => writeSelectedProp(clip.id, path, v, components)} />
   return <div data-paint={side} className="pl-[19px]"><Disclosure title={label} open={open} onOpenChange={value => useEditor.setState(s => ({ sectionOpen: { ...s.sectionOpen, [section]: value } }))} header={(toggle, expanded) => <div data-paint-row={side} data-prop={path} className="prop-row relative h-[28px] text-[12px]">
       {!gradient && <span className="absolute top-0 -left-[19px] flex h-[28px] items-center"><Stopwatch clip={clip} path={path} disabled={locked} /></span>}
-      <button type="button" data-paint-expand={side} aria-expanded={expanded} title={`${expanded ? 'Свернуть' : 'Настройки'}: ${label.toLowerCase()}`} onClick={toggle} className="flex h-[22px] w-[15px] shrink-0 items-center justify-center rounded text-dim hover:bg-hover hover:text-fg"><ChevronRight data-disclosure-arrow="" size={12} className={cx('transition-transform', expanded && 'rotate-90')} /></button>
+      <button type="button" data-paint-expand={side} aria-expanded={expanded} title={`${expanded ? 'Свернуть' : 'Настройки'}: ${label.toLowerCase()}`} onClick={toggle} className="flex h-[22px] w-[15px] shrink-0 items-center justify-center rounded text-dim hover:bg-hover hover:text-fg"><TbChevronRight data-disclosure-arrow="" size={12} className={cx('transition-transform', expanded && 'rotate-90')} /></button>
       <span data-prop-label="" className="prop-label min-w-0 flex-1 truncate text-fg/90">{label}</span>
       {!gradient && <KeyNav clip={clip} path={path} compact disabled={locked} />}
       <div data-prop-value="" className="flex shrink-0 items-center gap-1">
       {picker(true)}
       {side === 'stroke' && !line && <span data-paint-width="" data-prop="strokeWidth"><NumberField value={width} min={0} max={clip.kind === 'text' ? 500 : 2000} step={0.5} digits={1} disabled={locked} title="Толщина обводки" onChange={v => writeSelectedProp(clip.id, 'strokeWidth', v)} /></span>}
-      {(!line || side === 'fill') && <button type="button" data-paint-on={side} aria-pressed={enabled} title={`${enabled ? 'Выключить' : 'Включить'} ${side === 'fill' ? 'заливку' : 'обводку'}`} disabled={locked} onClick={() => setPaintOn(clip.id, side, !enabled)} className={cx('flex h-[22px] w-[20px] shrink-0 items-center justify-center rounded hover:bg-hover disabled:opacity-40', enabled ? 'text-muted' : 'text-dim')}>{enabled ? <Eye size={13} /> : <EyeOff size={13} />}</button>}
+      {(!line || side === 'fill') && <button type="button" data-paint-on={side} aria-pressed={enabled} title={`${enabled ? 'Выключить' : 'Включить'} ${side === 'fill' ? 'заливку' : 'обводку'}`} disabled={locked} onClick={() => setPaintOn(clip.id, side, !enabled)} className={cx('flex h-[22px] w-[20px] shrink-0 items-center justify-center rounded hover:bg-hover disabled:opacity-40', enabled ? 'text-muted' : 'text-dim')}>{enabled ? <TbEye size={13} /> : <TbEyeOff size={13} />}</button>}
       </div>
     </div>} >
     <div data-paint-details={side} className="py-1">

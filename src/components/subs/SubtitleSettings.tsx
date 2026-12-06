@@ -1,5 +1,5 @@
 /// Одна карточка показа и подсветки в окне и у папки. В окне значения и ключи остаются в черновике.
-import { Timer, Diamond, ChevronLeft, ChevronRight } from 'lucide-react'
+import { TbChevronLeft, TbChevronRight, TbClock, TbKeyframe } from '../ui/icons'
 import { useEditor } from '../../store/editor'
 import { baseAt, editFrame, keyTime, setPropValue, toggleKeyAt, toggleStopwatch } from '../../lib/anim'
 import { makeAnim, ANIM_PRESETS, TEXT_ANIM_PRESETS } from '../../lib/enterExit'
@@ -71,13 +71,13 @@ export function DraftProp({ clip, d, onChange, children }: { clip: TextClip; d: 
   const keyed = !!p.keys.length
   const button = 'flex h-[18px] w-[15px] shrink-0 items-center justify-center rounded-[3px] text-dim hover:text-fg'
   return <div data-sub-prop={d.path} className="prop-row h-[28px] gap-x-1 text-[12px]">
-    <button type="button" className={cx(button, keyed && 'text-accent')} title="Анимация свойства" onClick={() => onChange(toggleStopwatch(clip, d.path, time, fps))}><Timer size={13} /></button>
+    <button type="button" className={cx(button, keyed && 'text-accent')} title="Анимация свойства" onClick={() => onChange(toggleStopwatch(clip, d.path, time, fps))}><TbClock size={13} /></button>
     <span className="prop-slot" />
     <span className="min-w-0 flex-1 truncate">{d.label}</span>
     {keyed && <div className="flex">
-      <button type="button" className={button} title="К предыдущему ключу" onClick={() => { const k = p.keys.filter(k => k.f < f).at(-1); if (k) seekSub(keyTime(clip, k.f, fps)) }}><ChevronLeft size={12} /></button>
-      <button type="button" className={cx(button, p.keys.some(k => k.f === f) && 'text-accent')} title="Поставить или убрать ключ" onClick={() => onChange(toggleKeyAt(clip, d.path, time, fps))}><Diamond size={10} /></button>
-      <button type="button" className={button} title="К следующему ключу" onClick={() => { const k = p.keys.find(k => k.f > f); if (k) seekSub(keyTime(clip, k.f, fps)) }}><ChevronRight size={12} /></button>
+      <button type="button" className={button} title="К предыдущему ключу" onClick={() => { const k = p.keys.filter(k => k.f < f).at(-1); if (k) seekSub(keyTime(clip, k.f, fps)) }}><TbChevronLeft size={12} /></button>
+      <button type="button" className={cx(button, p.keys.some(k => k.f === f) && 'text-accent')} title="Поставить или убрать ключ" onClick={() => onChange(toggleKeyAt(clip, d.path, time, fps))}><TbKeyframe size={10} /></button>
+      <button type="button" className={button} title="К следующему ключу" onClick={() => { const k = p.keys.find(k => k.f > f); if (k) seekSub(keyTime(clip, k.f, fps)) }}><TbChevronRight size={12} /></button>
     </div>}
     {children ?? <ValueFields d={d} clip={clip} value={baseAt(clip, d.path, f)} showHex onChange={v => onChange(setPropValue(clip, d.path, v, time, fps))} />}
   </div>

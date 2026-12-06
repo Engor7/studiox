@@ -1,38 +1,9 @@
 import { axisOf } from '../lib/propAxes'
 import { baseAt } from '../lib/anim'
 import { isDynamic } from '../lib/behaviors'
-import { Fragment, useState } from 'react'
-import {
-  AlignCenter,
-  AlignLeft,
-  AlignRight,
-  Blend,
-  Captions,
-  Combine,
-  ChevronDown,
-  Italic,
-  Maximize,
-  Minimize,
-  Scissors,
-  TextCursorInput,
-  SlidersHorizontal,
-  Sparkles,
-  GalleryHorizontalEnd,
-  Trash2,
-  Type,
-  Volume2,
-  VolumeX,
-  FolderMinus,
-  FolderOpen,
-  Link2,
-  Spline,
-  Square,
-  Unlink,
-  Lightbulb,
-  Box,
-  Focus,
-  ScanSearch,
-} from 'lucide-react'
+import { Fragment, useState, type ReactNode } from 'react'
+import { TbAlignCenter, TbAlignLeft, TbAlignRight, TbArrowsMaximize, TbArrowsMinimize, TbBadgeCc, TbCarousel, TbChevronDown, TbCube, TbCursorText, TbFocusCentered, TbFolderMinus, TbFolderOpen, TbItalic, TbLink, TbMicrophone, TbScissors, TbSparkles, TbTexture, TbStack, TbTransform, TbTrash, TbUnlink, TbVolume, TbVolumeOff } from './ui/icons'
+import { AdjustIcon, FocusIcon, LightIcon, LineIcon, MaskIcon, ShapesIcon, TextIcon } from './ui/ToolIcons'
 import { selectedClip, useEditor } from '../store/editor'
 import { FONTS, fontDef } from '../lib/text'
 import { HighlightFields, SubtitleSettings } from './subs/SubtitleSettings'
@@ -49,7 +20,7 @@ import { MotionPathFields } from './props/MotionPathFields'
 import { isPathShape } from '../lib/vectorShape'
 import { makeSelectedBackdrop } from '../lib/effectSelection'
 import { AdjustFields } from './props/AdjustFields'
-import { MaskGlyph, MaskList, MaskTools, MatteRow } from './props/MasksPanel'
+import { MaskList, MaskTools, MatteRow } from './props/MasksPanel'
 import { canHaveMatte } from '../lib/matte'
 import { evalProp, editFrame } from '../lib/anim'
 import { writeProp } from '../lib/keys'
@@ -73,7 +44,6 @@ import { TrackFields } from './props/TrackFields'
 import { FollowField } from './props/FollowField'
 import { PaintFields } from './props/PaintFields'
 import { AlignPanel } from './props/AlignPanel'
-import { SelectionLayoutPanel } from './props/SelectionLayoutPanel'
 import { CarouselPanel } from './props/CarouselPanel'
 import { ModelFields } from './props/ModelFields'
 import { FocusFields } from './props/FocusFields'
@@ -99,19 +69,24 @@ function SpeechCard({ clip }: { clip: SourceClip }) {
   if (!sound) return null
   const ids = selection.includes(clip.id) ? selection : [clip.id]
   return (
-    <div className="grid grid-cols-2 gap-2 border-b border-line p-4">
-      <Button onClick={() => openSubtitles(ids)}>
-        <Captions size={14} /> <span data-make-subtitles>Субтитры</span>
-      </Button>
-      <Button onClick={() => openPauses(clip.id)} title="Черновой монтаж: найти паузы, послушать без них и вырезать">
-        <Scissors size={14} /> <span data-auto-pauses>Убрать паузы</span>
-      </Button>
-      <Button className="col-span-2" onClick={() => openTextEdit(clip.id)} title="Черновой монтаж по тексту: вычеркнуть слова, убрать «э», «мм» и дубли">
-        <TextCursorInput size={14} /> <span data-text-edit>Монтаж по тексту</span>
-      </Button>
-    </div>
+    <Section title="Речь" icon={<TbMicrophone size={16} strokeWidth={1.75} />}>
+      <div className="grid grid-cols-2 gap-2">
+        <Button variant="panel" onClick={() => openSubtitles(ids)}>
+          <TbBadgeCc size={14} /> <span data-make-subtitles>Субтитры</span>
+        </Button>
+        <Button variant="panel" onClick={() => openPauses(clip.id)} title="Черновой монтаж: найти паузы, послушать без них и вырезать">
+          <TbScissors size={14} /> <span data-auto-pauses>Убрать паузы</span>
+        </Button>
+        <Button variant="panel" className="col-span-2" onClick={() => openTextEdit(clip.id)} title="Черновой монтаж по тексту: вычеркнуть слова, убрать «э», «мм» и дубли">
+          <TbCursorText size={14} /> <span data-text-edit>Монтаж по тексту</span>
+        </Button>
+      </div>
+    </Section>
   )
 }
+
+/** Подпись справа в заголовке раздела: число и длина, приглушённо */
+const Meta = ({ children }: { children: ReactNode }) => <span className="shrink-0 text-[11px] text-dim tabular-nums">{children}</span>
 
 function GroupCard({ clip }: { clip: GroupClip }) {
   const count = useEditor((s) => descendants(s.clips, clip.id).length)
@@ -119,44 +94,36 @@ function GroupCard({ clip }: { clip: GroupClip }) {
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
   if (clip.compound) return <CompoundCard clip={clip} count={count} />
   if (clip.subtitles) return (
-    <div className="space-y-2 border-b border-line p-4">
-      <div className="flex items-center gap-2 text-[12.5px]">
-        <Captions size={14} className="text-muted" />
-        <span className="font-semibold">Субтитры</span>
-        <span className="ml-auto text-[11px] text-dim">{clip.subtitles.breaks.length} фраз · {clip.subtitles.lang === 'en' ? 'English' : 'русский'}</span>
-      </div>
-      <Button className="w-full !py-1.5 !text-[11.5px]" onClick={() => openFolder(clip.id)}>
-        <Captions size={13} /> <span data-edit-subtitles>Изменить текст</span>
+    <Section title="Субтитры" icon={<TbBadgeCc size={16} strokeWidth={1.75} />} right={<Meta>{clip.subtitles.breaks.length} фраз · {clip.subtitles.lang === 'en' ? 'English' : 'русский'}</Meta>}>
+      <Button variant="panel" className="w-full" onClick={() => openFolder(clip.id)}>
+        <TbCursorText size={14} strokeWidth={1.75} /> <span data-edit-subtitles>Изменить текст</span>
       </Button>
       <SubtitleSettings doc={clip.subtitles} clip={clip} onChange={patch => changeSubtitleDisplay(clip.id, patch)} />
-    </div>
+    </Section>
   )
+  const meta = <Meta>{clip.carousel ? `${count} ${plural(count, 'карточка', 'карточки', 'карточек')}` : count ? `${count} ${plural(count, 'объект', 'объекта', 'объектов')}` : 'пустая'} · {toFrames(clip.duration, fps)} к</Meta>
   return (
-    <div className="space-y-2 border-b border-line p-4">
-      <div className="flex items-center gap-2 text-[12.5px]">
-        {clip.carousel ? <GalleryHorizontalEnd size={14} className="text-muted" /> : <FolderOpen size={14} className="text-muted" />}
-        <span className="font-semibold">{clip.carousel ? `Карусель · ${count} ${plural(count, 'карточка', 'карточки', 'карточек')}` : count ? `Объектов внутри: ${count}` : 'Пустая папка'}</span>
-        <span className="ml-auto font-mono text-[10.5px] text-dim">{toFrames(clip.duration, fps)} к</span>
-      </div>
+    <Section title={clip.carousel ? 'Карусель' : 'Папка'} icon={clip.carousel ? <TbCarousel size={16} strokeWidth={1.75} /> : <TbFolderOpen size={16} strokeWidth={1.75} />} right={meta}>
       {count > 0 ? (
-        <Button
-          className="w-full !py-1.5 !text-[11.5px]"
-          title="Содержимое останется на месте (⇧⌘G)"
-          onClick={() => {
-            useEditor.getState().setSelection([clip.id])
-            ungroupSelection()
-          }}
-        >
-          <FolderMinus size={13} /> Разгруппировать
-        </Button>
+        <div className={cx('grid gap-2', !clip.carousel && 'grid-cols-2')}>
+          <Button variant="panel"
+            title="Содержимое останется на месте (⇧⌘G)"
+            onClick={() => {
+              useEditor.getState().setSelection([clip.id])
+              ungroupSelection()
+            }}
+          >
+            <TbFolderMinus size={14} strokeWidth={1.75} /> Разгруппировать
+          </Button>
+          {!clip.carousel && <Button variant="panel" data-carousel-make="" disabled={locked} title="Карточки встанут на путь: ряд, дуга, кольцо, спираль…" onClick={() => makeCarousel(clip.id)}>
+            <TbCarousel size={14} strokeWidth={1.75} /> Карусель
+          </Button>}
+        </div>
       ) : (
         <p className="text-[11px] leading-snug text-dim">Перетащи в папку слои на таймлайне.</p>
       )}
-      {clip.carousel ? <CarouselPanel clip={clip} locked={locked} />
-        : count > 0 && <Button data-carousel-make="" disabled={locked} className="w-full !py-1.5 !text-[11.5px]" title="Карточки встанут на путь: ряд, дуга, кольцо, спираль…" onClick={() => makeCarousel(clip.id)}>
-          <GalleryHorizontalEnd size={13} /> Сделать каруселью
-        </Button>}
-    </div>
+      {clip.carousel && <CarouselPanel clip={clip} locked={locked} />}
+    </Section>
   )
 }
 
@@ -165,30 +132,24 @@ function CompoundCard({ clip, count }: { clip: GroupClip; count: number }) {
   const fps = useEditor((s) => s.project.fps) || 30
   const sound = useEditor((s) => compoundParts(s.clips, clip).filter((c) => hasSound(c, s.assets)).length)
   return (
-    <div data-compound-card="" className="space-y-2 border-b border-line p-4">
-      <div className="flex items-center gap-2 text-[12.5px]">
-        <Combine size={14} className="text-muted" />
-        <span className="font-semibold">Составной клип · {count} {plural(count, 'часть', 'части', 'частей')}</span>
-        <span className="ml-auto font-mono text-[10.5px] text-dim">{toFrames(clip.duration, fps)} к</span>
-      </div>
-      <div className={cx('grid gap-2', sound ? 'grid-cols-2' : 'grid-cols-1')}>
-        <Button
-          className="!py-1.5 !text-[11.5px]"
+    <Section title="Составной клип" icon={<TbStack size={16} strokeWidth={1.75} />} right={<Meta>{count} {plural(count, 'часть', 'части', 'частей')} · {toFrames(clip.duration, fps)} к</Meta>}>
+      <div data-compound-card="" className={cx('grid gap-2', sound ? 'grid-cols-2' : 'grid-cols-1')}>
+        <Button variant="panel"
           title="Части снова станут отдельными клипами на своих местах (⇧⌘G)"
           onClick={() => {
             useEditor.getState().setSelection([clip.id])
             ungroupSelection()
           }}
         >
-          <FolderMinus size={13} /> <span data-compound-split="">Разъединить</span>
+          <TbFolderMinus size={14} strokeWidth={1.75} /> <span data-compound-split="">Разъединить</span>
         </Button>
         {sound > 0 && (
-          <Button className="!py-1.5 !text-[11.5px]" onClick={() => openSubtitles(compoundParts(useEditor.getState().clips, clip).map((c) => c.id))}>
-            <Captions size={13} /> Субтитры
+          <Button variant="panel" onClick={() => openSubtitles(compoundParts(useEditor.getState().clips, clip).map((c) => c.id))}>
+            <TbBadgeCc size={14} strokeWidth={1.75} /> Субтитры
           </Button>
         )}
       </div>
-    </div>
+    </Section>
   )
 }
 
@@ -203,7 +164,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
   const lit = useEditor((s) => s.clips.some((c) => c.kind === 'light'))
   // Маски у слоя «Маска» — его содержимое, поэтому первым разделом; у остальных — после трансформа
   const masks = (
-    <Section title="Маски" icon={<MaskGlyph />} right={<MaskTools clip={clip} />}>
+    <Section title="Маски" icon={<MaskIcon size={16} />} right={<MaskTools clip={clip} />}>
       <MaskList clip={clip} />
       {canHaveMatte(clip) && <MatteRow clip={clip} />}
       {clip.kind === 'mask' && <p className="text-[10.5px] leading-snug text-dim">Слой «Маска» в кадре не виден. Привяжи к нему слои значком привязки или ⌘ + потянуть: они будут видны только внутри его масок. Без масок — весь кадр.</p>}
@@ -212,29 +173,28 @@ function ClipInspector({ clip }: { clip: Clip }) {
   return (
     <>
       <AlignPanel />
-      <SelectionLayoutPanel />
       {clip.kind === 'group' && <GroupCard clip={clip} />}
       {clip.kind === 'shape' && (
-        <Section title="Фигура" icon={<Square size={14} />}>
+        <Section title="Фигура" icon={<ShapesIcon size={16} />}>
           <PropList clip={clip} section="Фигура" />
           <PaintFields clip={clip} />
-          <button type="button" data-make-backdrop="" disabled={locked} onMouseDown={(e) => e.preventDefault()} onClick={() => makeSelectedBackdrop(clip.id)} className="mt-2 flex h-[30px] w-full items-center justify-center gap-1.5 rounded-lg text-[12px] font-medium text-muted ring-1 ring-line transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-40"><Sparkles size={13} />Подложка</button>
+          <Button variant="panel" data-make-backdrop="" disabled={locked} className="w-full" onClick={() => makeSelectedBackdrop(clip.id)}><TbSparkles size={14} strokeWidth={1.75} />Подложка</Button>
         </Section>
       )}
       {clip.kind === 'line' && (
-        <Section title={isPathShape(clip) ? 'Фигура' : 'Линия'} icon={isPathShape(clip) ? <Square size={14} /> : <Spline size={14} />}>
+        <Section title={isPathShape(clip) ? 'Фигура' : 'Линия'} icon={isPathShape(clip) ? <ShapesIcon size={16} /> : <LineIcon size={16} />}>
           <LineFields clip={clip} />
         </Section>
       )}
       {clip.kind === 'model' && (
-        <Section title="Модель" icon={<Box size={14} />}>
+        <Section title="Модель" icon={<TbCube size={16} strokeWidth={1.75} />}>
           <ModelFields clip={clip} />
         </Section>
       )}
-      {clip.kind === 'video' && <Section title="Трекинг" icon={<ScanSearch size={14} />}><TrackFields clip={clip} /></Section>}
+      {clip.kind === 'video' && <Section title="Трекинг" icon={<TbFocusCentered size={16} strokeWidth={1.75} />}><TrackFields clip={clip} /></Section>}
       {(clip.kind === 'video' || clip.kind === 'audio') && <SpeechCard clip={clip} />}
       {clip.kind === 'text' && (
-        <Section title="Текст" icon={<Type size={14} />}>
+        <Section title="Текст" icon={<TextIcon size={16} />}>
           <TextFields l={clip} />
           {!!clip.words?.length && <>
             <FieldRow label="Показ"><Select data-phrase-mode value={clip.subtitleMode} onChange={e => update(clip.id, { subtitleMode: e.target.value as TextClip['subtitleMode'] })} className="w-[190px]">{SUB_MODES.filter(m => m.value !== 'word').map(m => <option key={m.value} value={m.value}>{m.label}</option>)}</Select></FieldRow>
@@ -243,40 +203,40 @@ function ClipInspector({ clip }: { clip: Clip }) {
         </Section>
       )}
       {clip.kind === 'audio' && (
-        <Section title="Звук" icon={<Volume2 size={14} />} right={<LevelMeter />} reveal={soundReveal}>
+        <Section title="Звук" icon={<TbVolume size={16} strokeWidth={1.75} />} right={<LevelMeter />} reveal={soundReveal}>
           <AudioFields clip={clip} />
         </Section>
       )}
       {clip.kind === 'light' && (
-        <Section title="Свет" icon={<Lightbulb size={14} />}>
+        <Section title="Свет" icon={<LightIcon size={16} />}>
           <LightFields clip={clip} />
         </Section>
       )}
       {clip.kind === 'focus' && (
-        <Section title="Фокус камеры" icon={<Focus size={14} />}>
+        <Section title="Фокус камеры" icon={<FocusIcon size={16} />}>
           <FocusFields clip={clip} />
         </Section>
       )}
       {clip.kind === 'adjust' && (
-        <Section title="Наложение" icon={<Blend size={14} />}>
+        <Section title="Наложение" icon={<AdjustIcon size={16} />}>
           <PropList clip={clip} section="Наложение" />
           <AdjustFields clip={clip} />
         </Section>
       )}
       {clip.kind === 'mask' && masks}
       {isObject(clip) && (
-        <Section title="Трансформ" icon={<SlidersHorizontal size={14} />}>
+        <Section title="Трансформ" icon={<TbTransform size={16} strokeWidth={1.75} />} right={<TransformTools clip={clip} />}>
           <TransformFields clip={clip} />
         </Section>
       )}
       {isObject(clip) && clip.kind !== 'null' && clip.kind !== 'mask' && lit && (
-        <Section title="Материал" icon={<Box size={14} />}>
+        <Section title="Материал" icon={<TbTexture size={16} strokeWidth={1.75} />}>
           <MaterialFields clip={clip} />
         </Section>
       )}
       {clip.kind !== 'mask' && hasImage(clip) && masks}
       {clip.kind === 'video' && (
-        <Section title="Звук" icon={<Volume2 size={14} />} right={<LevelMeter />} reveal={soundReveal}>
+        <Section title="Звук" icon={<TbVolume size={16} strokeWidth={1.75} />} right={<LevelMeter />} reveal={soundReveal}>
           <AudioFields clip={clip} />
         </Section>
       )}
@@ -411,13 +371,14 @@ function ParentField({ clip }: { clip: Clip }) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   return <div data-parent-field=""><FieldRow label="Родитель">
     <button type="button" data-parent-picker="" className="relative flex h-[24px] min-w-0 max-w-[190px] items-center gap-1.5 rounded-md bg-bg pr-6 pl-1.5 text-[11.5px] text-fg ring-1 ring-line outline-none hover:ring-line-strong focus-visible:ring-accent/60" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4 }) }}>
-      <Link2 size={12} style={{ color: parent?.color }} /><span className="truncate">{parent?.name ?? 'Нет'}</span><ChevronDown size={12} className="pointer-events-none absolute top-1/2 right-[6px] -translate-y-1/2 text-dim" />
+      <TbLink size={12} style={{ color: parent?.color }} /><span className="truncate">{parent?.name ?? 'Нет'}</span><TbChevronDown size={12} className="pointer-events-none absolute top-1/2 right-[6px] -translate-y-1/2 text-dim" />
     </button>
     </FieldRow>{menu && <ContextMenu x={menu.x} y={menu.y} items={parentMenu(selectedClips(clip.id).map(c => c.id))} onClose={() => setMenu(null)} />}
   </div>
 }
 
-function TransformFields({ clip }: { clip: Clip }) {
+/** Кнопки в заголовке «Трансформа»: вписать и заполнить кадр (видео и фото прямо на холсте), инструмент 3D. */
+function TransformTools({ clip }: { clip: Clip }) {
   const project = useEditor((s) => s.project)
   // Вписать и заполнить — для слоя прямо на холсте: в группе координаты свои
   const asset = useEditor((s) => (!clip.parent && !clip.link && (clip.kind === 'video' || clip.kind === 'image') ? s.assets[clip.assetId] : undefined))
@@ -435,40 +396,43 @@ function TransformFields({ clip }: { clip: Clip }) {
       writeProp(c.id, 'rotation', [0, 0, 0])
     }
   }
+  const tool = 'flex h-6 items-center justify-center gap-1 rounded-md transition-colors'
   return (
-    <>
-      <div className="flex gap-1.5">
-        {asset && <>
-          <Button className="flex-1 !py-1.5 !text-[11px]" onClick={() => fit(false)} title="Целиком в холсте">
-            <Minimize size={12} /> Вписать
-          </Button>
-          <Button className="flex-1 !py-1.5 !text-[11px]" onClick={() => fit(true)} title="Заполнить холст без полей">
-            <Maximize size={12} /> Заполнить
-          </Button>
-        </>}
-        <button
-          type="button"
-          data-tool3d=""
-          aria-pressed={clip.tool3d}
-          title="Стрелки и кольца на холсте: двигать по осям и вращать в объёме. На картинку не влияет (3)"
-          onClick={() => toggleTool3d(selectedClips(clip.id).map(c => c.id))}
-          className={cx('flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-medium transition-colors', clip.tool3d ? 'bg-accent/15 text-accent ring-1 ring-accent/40' : 'bg-raised text-muted ring-1 ring-line hover:bg-hover hover:text-fg')}
-        >
-          <Box size={13} /> 3D
-        </button>
-      </div>
+    <div className="flex items-center gap-0.5">
+      {asset && <>
+        <button type="button" data-fit="contain" aria-label="Вписать" title="Вписать: целиком в кадре" onClick={() => fit(false)} className={cx(tool, 'w-6 text-muted hover:bg-hover hover:text-fg')}><TbArrowsMinimize size={15} strokeWidth={1.75} /></button>
+        <button type="button" data-fit="cover" aria-label="Заполнить" title="Заполнить кадр без полей" onClick={() => fit(true)} className={cx(tool, 'w-6 text-muted hover:bg-hover hover:text-fg')}><TbArrowsMaximize size={15} strokeWidth={1.75} /></button>
+      </>}
+      <button
+        type="button"
+        data-tool3d=""
+        aria-pressed={clip.tool3d}
+        title="Стрелки и кольца на холсте: двигать по осям и вращать в объёме. На картинку не влияет (3)"
+        onClick={() => toggleTool3d(selectedClips(clip.id).map(c => c.id))}
+        className={cx(tool, 'ml-1 px-1.5 text-[11px] font-medium', clip.tool3d ? 'bg-accent/15 text-accent ring-1 ring-accent/40' : 'text-muted ring-1 ring-line hover:bg-hover hover:text-fg')}
+      >
+        <TbCube size={13} strokeWidth={1.75} /> 3D
+      </button>
+    </div>
+  )
+}
+
+function TransformFields({ clip }: { clip: Clip }) {
+  return (
+    // Одним столбцом строк по 28 px, без зазоров между частями; редкое — свёрнутыми строками внизу
+    <div className="min-w-0">
       <PropList clip={clip} section="Трансформ" />
       {(clip.tool3d || depthUsed(clip)) && !(clip.kind === 'group' && clip.carousel) && <DepthFields clip={clip} />}
       <ParentField clip={clip} />
       <FollowField clip={clip} />
-      {clip.kind === 'text' ? <Disclosure title="Движение всего слоя" defaultOpen={false}><MotionPathFields clip={clip} /></Disclosure> : <MotionPathFields clip={clip} />}
+      <MotionPathFields clip={clip} title={clip.kind === 'text' ? 'Движение всего слоя' : 'Движение по пути'} />
       {clip.props.cropTop && <CropFields clip={clip} />}
       {clip.props.bend && <div className="min-w-0" data-bend="">
         <Disclosure title="Изгиб" defaultOpen={false}>
           <PropLine clipId={clip.id} path="bend" variant="inspector" compact />
         </Disclosure>
       </div>}
-    </>
+    </div>
   )
 }
 
@@ -515,8 +479,8 @@ function AudioFields({ clip }: { clip: SourceClip }) {
         <p className="text-[11.5px] leading-snug text-dim">
           {canJoin ? 'Звук этого видео отделён на свой слой.' : 'Звук удалён из слоя.'}
         </p>
-        <Button className="w-full !py-1.5 !text-[11.5px]" onClick={() => restoreAudio(clip.id)}>
-          {canJoin ? <Link2 size={13} /> : <Volume2 size={13} />} {canJoin ? 'Соединить со звуком' : 'Вернуть звук'}
+        <Button variant="panel" className="w-full" onClick={() => restoreAudio(clip.id)}>
+          {canJoin ? <TbLink size={13} /> : <TbVolume size={13} />} {canJoin ? 'Соединить со звуком' : 'Вернуть звук'}
         </Button>
       </div>
     )
@@ -527,26 +491,26 @@ function AudioFields({ clip }: { clip: SourceClip }) {
       <SoundFields clip={clip} />
       {clip.kind === 'video' ? (
         <div className="grid grid-cols-2 gap-1.5">
-          <Button className="!py-1.5 !text-[11px]" onClick={() => detachAudio(clip.id)} title="Звук станет отдельным слоем под видео — его можно двигать, резать и удалять отдельно">
-            <Unlink size={12} /> Отделить звук
+          <Button variant="panel" onClick={() => detachAudio(clip.id)} title="Звук станет отдельным слоем под видео — его можно двигать, резать и удалять отдельно">
+            <TbUnlink size={12} /> Отделить звук
           </Button>
-          <Button className="!py-1.5 !text-[11px]" onClick={() => removeAudio(clip.id)} title="Убрать звук из этого слоя (вернуть можно здесь же или ⌘Z)">
-            <VolumeX size={12} /> Удалить звук
+          <Button variant="panel" onClick={() => removeAudio(clip.id)} title="Убрать звук из этого слоя (вернуть можно здесь же или ⌘Z)">
+            <TbVolumeOff size={12} /> Удалить звук
           </Button>
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-1.5">
-          <Button className="!py-1.5 !text-[11px]" disabled={!canJoin} onClick={() => joinAudio(clip.id)} title={canJoin ? 'Звук снова станет частью видео — синхронно с картинкой' : 'Нет видео этого файла без звука, с которым можно соединить'}>
-            <Link2 size={12} /> Соединить с видео
+          <Button variant="panel" disabled={!canJoin} onClick={() => joinAudio(clip.id)} title={canJoin ? 'Звук снова станет частью видео — синхронно с картинкой' : 'Нет видео этого файла без звука, с которым можно соединить'}>
+            <TbLink size={12} /> Соединить с видео
           </Button>
-          <Button className="!py-1.5 !text-[11px]" onClick={() => removeAudio(clip.id)} title="Удалить звуковой слой (Del)">
-            <Trash2 size={12} /> Удалить звук
+          <Button variant="panel" onClick={() => removeAudio(clip.id)} title="Удалить звуковой слой (Del)">
+            <TbTrash size={12} /> Удалить звук
           </Button>
         </div>
       )}
       {clip.muted && clip.kind === 'video' && (
         <p className="flex items-center gap-1.5 text-[11px] text-dim">
-          <VolumeX size={12} /> У копий-вырезов звук выключен, чтобы не удваивался.
+          <TbVolumeOff size={12} /> У копий-вырезов звук выключен, чтобы не удваивался.
         </p>
       )}
     </>
@@ -607,9 +571,9 @@ function TextFields({ l }: { l: TextClip }) {
           value={l.align}
           onChange={(align) => set({ align })}
           options={[
-            { value: 'left', label: <AlignLeft size={13} />, title: 'Влево' },
-            { value: 'center', label: <AlignCenter size={13} />, title: 'По центру' },
-            { value: 'right', label: <AlignRight size={13} />, title: 'Вправо' },
+            { value: 'left', label: <TbAlignLeft size={13} />, title: 'Влево' },
+            { value: 'center', label: <TbAlignCenter size={13} />, title: 'По центру' },
+            { value: 'right', label: <TbAlignRight size={13} />, title: 'Вправо' },
           ]}
         />
         <button
@@ -627,7 +591,7 @@ function TextFields({ l }: { l: TextClip }) {
           onClick={() => set({ italic: !l.italic })}
           className={cx('flex h-7 items-center rounded-md px-2 ring-1 disabled:opacity-30', l.italic ? 'bg-hover text-fg ring-line-strong' : 'text-muted ring-line')}
         >
-          <Italic size={13} />
+          <TbItalic size={13} />
         </button>
       </div>
       {l.fillPaint.mode === 'solid' && <QuickColors clip={l} />}

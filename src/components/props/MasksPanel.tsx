@@ -1,7 +1,7 @@
 /// Маски в инспекторе: у слоя — свой раздел, у эффекта — в его карточке. Кнопки видов, строка маски (глаз, режим, инверсия, удалить),
 /// числа свёрнуты, порядок перетаскиванием: от него зависит вычитание и пересечение. Клик по имени — править маску на холсте.
 import { useRef, useState, type PointerEvent as RPointerEvent, type CSSProperties, type ReactNode } from 'react'
-import { Brush, ChevronRight, Eye, EyeOff, GripVertical, PenTool, ScanEye, Trash2 } from 'lucide-react'
+import { TbBrush, TbOval, TbRectangle, TbChevronRight, TbEye, TbEyeOff, TbGripVertical, TbScanEye, TbTrash, TbVectorBezier } from '../ui/icons'
 import { useEditor } from '../../store/editor'
 import { MODE_NAMES, maskName } from '../../lib/layerMasks'
 import { layerSize } from '../../lib/layerOverlay'
@@ -20,24 +20,21 @@ import { KeyNav, PropLine, Stopwatch } from './PropControls'
 const EMPTY: LayerMask[] = []
 
 /** Значки видов: рисунок самой маски. */
-export function MaskIcon({ kind, size = 14 }: { kind: MaskKind; size?: number }) {
-  if (kind === 'brush') return <Brush size={size - 1} />
-  if (kind === 'path') return <PenTool size={size - 1} />
+export function MaskIcon({ kind, size = 15 }: { kind: MaskKind; size?: number }) {
+  if (kind === 'brush') return <TbBrush size={size} strokeWidth={1.75} />
+  if (kind === 'path') return <TbVectorBezier size={size} strokeWidth={1.75} />
+  if (kind === 'rect') return <TbRectangle size={size} strokeWidth={1.75} />
+  if (kind === 'ellipse') return <TbOval size={size} strokeWidth={1.75} className="rotate-90" />
+  // Линейная: рамка Tabler с переходом заливки сверху вниз
   return (
-    <svg width={size} height={size} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth={1.4}>
-      {kind === 'rect' && <rect x={2} y={3} width={10} height={8} rx={1} />}
-      {kind === 'ellipse' && <ellipse cx={7} cy={7} rx={5} ry={4.2} />}
-      {kind === 'linear' && (
-        <>
-          <defs>
-            <linearGradient id="mask-linear-icon" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="currentColor" stopOpacity={0} />
-              <stop offset="1" stopColor="currentColor" stopOpacity={0.9} />
-            </linearGradient>
-          </defs>
-          <rect x={2} y={2} width={10} height={10} rx={1} fill="url(#mask-linear-icon)" />
-        </>
-      )}
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinejoin="round">
+      <defs>
+        <linearGradient id="mask-linear-icon" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="currentColor" stopOpacity={0} />
+          <stop offset="1" stopColor="currentColor" stopOpacity={0.8} />
+        </linearGradient>
+      </defs>
+      <rect x={4} y={4} width={16} height={16} rx={2} fill="url(#mask-linear-icon)" />
     </svg>
   )
 }
@@ -123,7 +120,7 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
           }}
           className={cx('flex min-w-0 flex-1 items-center gap-1 text-left text-[11.5px] select-none', selected ? 'text-fg' : 'text-fg/85 hover:text-fg')}
         >
-          <ChevronRight data-disclosure-arrow="" size={12} className={cx('mx-[1.5px] shrink-0 text-dim transition-transform duration-100', open && 'rotate-90')} />
+          <TbChevronRight data-disclosure-arrow="" size={12} className={cx('mx-[1.5px] shrink-0 text-dim transition-transform duration-100', open && 'rotate-90')} />
           <span className={cx('shrink-0', selected ? 'text-accent' : 'text-dim')}>
             <MaskIcon kind={mask.kind} size={13} />
           </span>
@@ -133,7 +130,7 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
         {mask.kind === 'path' && <Stopwatch clip={clip} path={path} disabled={locked} />}
         {mask.kind === 'path' && <KeyNav clip={clip} path={path} disabled={locked} compact />}
         <span data-mask-grip="" title="Тяни — порядок масок" className="flex h-full w-[18px] shrink-0 cursor-grab touch-none items-center justify-center text-dim hover:text-fg active:cursor-grabbing" onPointerDown={onGrip}>
-          <GripVertical size={12} />
+          <TbGripVertical size={12} />
         </span>
         <div className="relative shrink-0">
           <Select
@@ -157,10 +154,10 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
           <MaskGlyph size={13} invert />
         </Tool>
         <Tool title={mask.enabled ? 'Выключить маску' : 'Включить маску'} disabled={locked} data={{ 'data-mask-eye': '' }} onClick={() => updateMask(clip.id, mask.id, { enabled: !mask.enabled })}>
-          {mask.enabled ? <Eye size={13} /> : <EyeOff size={13} />}
+          {mask.enabled ? <TbEye size={13} /> : <TbEyeOff size={13} />}
         </Tool>
         <Tool title="Удалить маску" disabled={locked} data={{ 'data-mask-delete': '' }} onClick={() => removeMask(clip.id, mask.id)}>
-          <Trash2 size={13} />
+          <TbTrash size={13} />
         </Tool>
       </div>}>
         <div className={cx('pb-1', mask.kind === 'brush' && 'px-1.5')}>
@@ -168,7 +165,7 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
             const showMaskCoverage = !selected || !coverage
             useEditor.setState({ showMaskCoverage })
             if (showMaskCoverage) selectMask(clip.id, mask.id)
-          }}><ScanEye size={13} /><span>Показать маску</span></button>
+          }}><TbScanEye size={13} /><span>Показать маску</span></button>
           {mask.kind === 'brush' && <BrushFields clip={clip} mask={mask} locked={locked} />}
           {maskDefs(mask)
             .filter((d) => d.type !== 'path' && (d.path !== maskPath(mask.id, 'fusion') || valueAt<number>(clip, d.path, useEditor.getState().time, useEditor.getState().project.fps) > 0 || !!clip.props[d.path]?.keys.length))
@@ -283,7 +280,7 @@ export function MatteRow({ clip }: { clip: Clip }) {
       )}
     </FieldRow>
       {m && <button type="button" data-matte-outline-toggle="" aria-pressed={outline} title="Пунктир маски из По слою на холсте" className={cx('flex h-7 items-center gap-1.5 text-[10.5px] transition-colors hover:text-fg', outline ? 'text-accent' : 'text-dim')} onClick={() => useEditor.setState({ showMatteOutline: !outline })}>
-        <ScanEye size={13} /><span>Показать контур маски</span>
+        <TbScanEye size={13} /><span>Показать контур маски</span>
       </button>}
     </div>
   )

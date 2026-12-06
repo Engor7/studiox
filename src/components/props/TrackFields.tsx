@@ -1,7 +1,7 @@
 /// «Трекинг» видео: точки слежения (данные видео, не слои) — фишки с цветом, рамка выбранной на холсте; «Назад»,
 /// «Весь слой», «Вперёд», ход со «Стоп», «Сгладить»; кто едет за точкой и «Привязать слой» списком или пипеткой.
 /// Ниже — «Держать в кадре»: видео едет и приближается так, что точка стоит в кольце «Где держать» на холсте.
-import { ChevronLeft, ChevronRight, Crosshair, Pipette, Plus, RotateCcw, Square, Trash2, X } from 'lucide-react'
+import { TbArrowBackUp, TbChevronLeft, TbChevronRight, TbColorPicker, TbCurrentLocation, TbPlus, TbPlayerStop, TbTrash, TbX } from '../ui/icons'
 import { useEditor } from '../../store/editor'
 import { activeTrackOf, addTrack, followCandidates, followersOf, removeTrack, resetTrack, runTrack, setFollow, setReframe, setTrackSmooth, stopTrack, trackColor, useTracking } from '../../lib/tracking'
 import { trackStatus } from '../../lib/trackData'
@@ -27,7 +27,7 @@ function Points({ video }: { video: VideoClip }) {
   const track = activeTrackOf(video, active)
   const busy = !!run
   if (!track) return <div className="space-y-1.5">
-    <Button data-track-point="" disabled={locked} className="w-full" onClick={() => addTrack(video.id)}><Crosshair size={14} /> Отследить точку</Button>
+    <Button variant="panel" data-track-point="" disabled={locked} className="w-full" onClick={() => addTrack(video.id)}><TbCurrentLocation size={14} /> Отследить точку</Button>
     <p className="text-[11px] leading-snug text-dim">Рамку — на объект, потом «Весь слой». За точкой смогут ехать текст и картинки.</p>
   </div>
   const pick = (t: VideoTrack) => useTracking.setState((s) => ({ active: { ...s.active, [video.id]: t.id } }))
@@ -38,7 +38,7 @@ function Points({ video }: { video: VideoClip }) {
         <span className="h-[7px] w-[7px] rounded-full" style={{ background: trackColor(i) }} />{t.name}
       </button>)}
       <button type="button" data-track-point="" disabled={locked || busy} title="Ещё точка" onClick={() => addTrack(video.id)}
-        className={cx(chip, 'px-1.5 text-muted ring-line hover:text-fg')}><Plus size={12} /></button>
+        className={cx(chip, 'px-1.5 text-muted ring-line hover:text-fg')}><TbPlus size={12} /></button>
     </div>
     <Run video={video} track={track} locked={locked} />
     <div data-track-smooth="">
@@ -55,27 +55,27 @@ function Run({ video, track, locked }: { video: VideoClip; track: VideoTrack; lo
   if (run?.trackId === track.id) return <div className="space-y-1.5" data-track-progress="">
     <div className="flex items-center gap-2 text-[11.5px]">
       <span className="tabular-nums text-muted" data-track-frame="">Кадр {run.frame} из {run.total}</span>
-      <button type="button" data-track-stop="" onClick={stopTrack} className="ml-auto flex h-[22px] items-center gap-1 rounded-md px-2 text-[11px] text-muted ring-1 ring-line hover:text-fg"><Square size={9} fill="currentColor" /> Стоп</button>
+      <button type="button" data-track-stop="" onClick={stopTrack} className="ml-auto flex h-[22px] items-center gap-1 rounded-md px-2 text-[11px] text-muted ring-1 ring-line hover:text-fg"><TbPlayerStop size={9} fill="currentColor" /> Стоп</button>
     </div>
     <ProgressBar value={run.frame / Math.max(1, run.total)} />
   </div>
   const status = asset?.kind === 'video' ? trackStatus(track, asset.frameTimes) : []
   const good = status.filter((s) => s === 'good').length, lost = status.filter((s) => s === 'lost').length
-  const side = '!px-1 !py-1.5 !text-[11.5px] flex-1'
+  const side = '!px-1 flex-1'
   return <div className="space-y-1.5">
     <div className="flex gap-1.5">
-      <Button data-track-run="back" disabled={locked || busy} className={side} title="От этого кадра к началу слоя" onClick={() => runTrack(video.id, track.id, 'back')}><ChevronLeft size={13} /> Назад</Button>
-      <Button data-track-run="all" variant="primary" disabled={locked || busy} className="flex-[1.3] !px-1 !py-1.5 !text-[11.5px]" title="От этого кадра вперёд до конца и назад до начала" onClick={() => runTrack(video.id, track.id, 'all')}>Весь слой</Button>
-      <Button data-track-run="fwd" disabled={locked || busy} className={side} title="От этого кадра к концу слоя" onClick={() => runTrack(video.id, track.id, 'fwd')}>Вперёд <ChevronRight size={13} /></Button>
+      <Button variant="panel" data-track-run="back" disabled={locked || busy} className={side} title="От этого кадра к началу слоя" onClick={() => runTrack(video.id, track.id, 'back')}><TbChevronLeft size={13} /> Назад</Button>
+      <Button data-track-run="all" variant="primary" disabled={locked || busy} className="h-8 flex-[1.3] !px-1 !py-0 !text-[12px]" title="От этого кадра вперёд до конца и назад до начала" onClick={() => runTrack(video.id, track.id, 'all')}>Весь слой</Button>
+      <Button variant="panel" data-track-run="fwd" disabled={locked || busy} className={side} title="От этого кадра к концу слоя" onClick={() => runTrack(video.id, track.id, 'fwd')}>Вперёд <TbChevronRight size={13} /></Button>
     </div>
     <div className="flex items-center gap-1">
       <p data-track-status="" className="min-w-0 flex-1 text-[11px] text-dim">
         {good > 1 ? <>Посчитано кадров: {good}{lost > 0 && <span className="text-amber-400/90"> · потеряно {lost}</span>}</> : 'Рамку — на объект и «Весь слой»'}
       </p>
       {track.samples.length > 1 && <button type="button" data-track-reset="" disabled={locked || busy} title="Сбросить посчитанное: рамка останется здесь" onClick={() => resetTrack(video.id, track.id)}
-        className="flex h-[22px] w-[22px] items-center justify-center rounded-md text-dim hover:bg-raised hover:text-fg disabled:opacity-40"><RotateCcw size={12} /></button>}
+        className="flex h-[22px] w-[22px] items-center justify-center rounded-md text-dim hover:bg-raised hover:text-fg disabled:opacity-40"><TbArrowBackUp size={12} /></button>}
       <button type="button" data-track-remove="" disabled={locked || busy} title={`Удалить «${track.name}»: слои за ней останутся на месте`} onClick={() => removeTrack(video.id, track.id)}
-        className="flex h-[22px] w-[22px] items-center justify-center rounded-md text-dim hover:bg-raised hover:text-accent disabled:opacity-40"><Trash2 size={12} /></button>
+        className="flex h-[22px] w-[22px] items-center justify-center rounded-md text-dim hover:bg-raised hover:text-accent disabled:opacity-40"><TbTrash size={12} /></button>
     </div>
   </div>
 }
@@ -94,7 +94,7 @@ function Followers({ video, track, locked }: { video: VideoClip; track: VideoTra
         <span className="h-[7px] w-[7px] rounded-[2px]" style={{ background: c.color }} />
         <span className="max-w-[110px] truncate">{c.name}</span>
         <button type="button" data-track-unfollow={c.id} disabled={locked} title="Отвязать: слой останется, где сейчас" onClick={() => setFollow([c.id], null)}
-          className="flex h-[18px] w-[18px] items-center justify-center rounded text-dim hover:text-fg"><X size={11} /></button>
+          className="flex h-[18px] w-[18px] items-center justify-center rounded text-dim hover:text-fg"><TbX size={11} /></button>
       </span>)}
     </div>}
     <div className="flex items-center gap-1">
@@ -105,7 +105,7 @@ function Followers({ video, track, locked }: { video: VideoClip; track: VideoTra
       </Select>
       <button type="button" data-track-pick="" aria-pressed={picking} disabled={locked} title="Выбрать слой на холсте (Esc — отмена)"
         className={cx('flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md ring-1', picking ? 'bg-accent/20 text-accent ring-accent/70' : 'bg-bg text-muted ring-line hover:text-fg')}
-        onClick={() => useTracking.setState({ pick: picking ? null : { videoId: video.id, trackId: track.id } })}><Pipette size={13} /></button>
+        onClick={() => useTracking.setState({ pick: picking ? null : { videoId: video.id, trackId: track.id } })}><TbColorPicker size={13} /></button>
     </div>
   </div>
 }

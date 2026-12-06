@@ -2,7 +2,7 @@ import { parentPath } from '../../lib/propAxes'
 /// Поведения числа: готовый вариант одним кликом, редкие параметры внутри всплывающего окна.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Eye, EyeOff, RefreshCw, Trash2, X } from 'lucide-react'
+import { TbEye, TbEyeOff, TbRefresh, TbTrash, TbX } from '../ui/icons'
 import { addSelectedBehavior, changeSelectedBehavior, removeSelectedBehavior, reseedSelectedBehavior } from '../../lib/effectSelection'
 import { BEHAVIORS, bhPath } from '../../lib/behaviorDefs'
 import { applyBehaviors } from '../../lib/behaviors'
@@ -84,18 +84,18 @@ export function BehaviorButton({ clip, path, disabled }: { clip: Clip; path: str
       className={cx('flex h-[18px] w-[15px] shrink-0 items-center justify-center rounded-[3px] text-[16px] leading-none disabled:opacity-25', behaviors.length ? 'text-accent' : 'text-dim hover:text-fg')}><svg width="11" height="9" viewBox="0 0 13 13" preserveAspectRatio="none" aria-hidden="true"><path d="M.5 6.5C2.5 -1 4 -1 6.5 6.5S10.5 14 12.5 6.5" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg></button>
     {open && createPortal(<div ref={panel} data-behavior-panel={path} role="dialog" aria-label={`Поведения: ${d.label}`} onPointerDown={(e) => e.stopPropagation()}
       className="fixed z-[95] w-[326px] overflow-y-auto rounded-xl border border-line-strong bg-panel p-3 shadow-2xl" style={{ top, left: Math.min(window.innerWidth - 334, Math.max(8, (box?.left ?? 0) - 12)), maxHeight, visibility: height ? undefined : 'hidden' }}>
-      <div className="mb-2 flex items-center justify-between text-[12px] font-medium"><span>{d.label} · Поведения</span><button aria-label="Закрыть поведения" onClick={() => setOpen(false)} className="text-dim hover:text-fg"><X size={14} /></button></div>
+      <div className="mb-2 flex items-center justify-between text-[12px] font-medium"><span>{d.label} · Поведения</span><button aria-label="Закрыть поведения" onClick={() => setOpen(false)} className="text-dim hover:text-fg"><TbX size={14} /></button></div>
       <div className="grid grid-cols-2 gap-1.5">
         {choices(clip, path).map((item) => <button key={item.label} data-behavior-add={item.label} onClick={() => addSelectedBehavior(clip.id, path, item.type, item.random)} className="flex min-h-[48px] flex-col items-start justify-between rounded-md bg-bg px-2 py-1.5 text-left text-[11px] text-muted ring-1 ring-line hover:text-fg hover:ring-accent/50"><span>{item.label}</span><PresetMini type={item.type} time={time} clip={clip} path={path} random={item.random} /></button>)}
       </div>
       {behaviors.map((b, i) => <div key={b.id} data-behavior={b.id} className="mt-3 border-t border-line pt-2">
         <div className="mb-1 flex items-center gap-2 text-[12px]"><span className="flex-1 text-fg">{i + 1}. {b.type === 'spin' && parentPath(path) !== 'rotation' && d.type !== 'angle' ? 'Рост значения' : BEHAVIORS[b.type].name}</span>
-          <button title={b.enabled ? 'Выключить поведение' : 'Включить поведение'} data-behavior-eye="" onClick={() => changeSelectedBehavior(clip.id, path, b.id, { enabled: !b.enabled })} className="text-muted hover:text-fg">{b.enabled ? <Eye size={13} /> : <EyeOff size={13} />}</button>
-          <button title="Удалить поведение" data-behavior-remove="" onClick={() => removeSelectedBehavior(clip.id, path, b.id)} className="text-dim hover:text-fg"><Trash2 size={13} /></button>
+          <button title={b.enabled ? 'Выключить поведение' : 'Включить поведение'} data-behavior-eye="" onClick={() => changeSelectedBehavior(clip.id, path, b.id, { enabled: !b.enabled })} className="text-muted hover:text-fg">{b.enabled ? <TbEye size={13} /> : <TbEyeOff size={13} />}</button>
+          <button title="Удалить поведение" data-behavior-remove="" onClick={() => removeSelectedBehavior(clip.id, path, b.id)} className="text-dim hover:text-fg"><TbTrash size={13} /></button>
         </div>
         {BEHAVIORS[b.type].modes && (b.type !== 'spin' || d.type === 'vec3') && <Select data-behavior-mode="" aria-label="Вид поведения" value={b.mode} onChange={(e) => changeSelectedBehavior(clip.id, path, b.id, { mode: e.target.value })} className="mb-1 w-full">{BEHAVIORS[b.type].modes!.filter(([value]) => b.type !== 'spin' || d.dims !== 2 || value !== 'z').map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>}
         <div className={cx(!b.enabled && 'opacity-45')}>{BEHAVIORS[b.type].params.map((param) => <div key={param.key} className="h-[28px]"><PropLine clipId={clip.id} path={bhPath(b, param.key)} variant="inspector" compact /></div>)}</div>
-        {['loop', 'flicker', 'wiggle'].includes(b.type) && <button data-behavior-seed="" title={`Зерно: ${b.seed}`} onClick={() => reseedSelectedBehavior(clip.id, path, b.id)} className="mt-1 flex items-center gap-1.5 text-[11px] text-muted hover:text-fg"><RefreshCw size={11} />Новое зерно</button>}
+        {['loop', 'flicker', 'wiggle'].includes(b.type) && <button data-behavior-seed="" title={`Зерно: ${b.seed}`} onClick={() => reseedSelectedBehavior(clip.id, path, b.id)} className="mt-1 flex items-center gap-1.5 text-[11px] text-muted hover:text-fg"><TbRefresh size={11} />Новое зерно</button>}
       </div>)}
       <p className="mt-2 text-[10px] leading-relaxed text-dim">Поле свойства показывает базу. Результат — на холсте и в графике. Поведения применяются сверху вниз.</p>
     </div>, document.body)}

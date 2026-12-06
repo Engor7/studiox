@@ -1,6 +1,6 @@
 /// Кривая выделенных ключей: тип ключа и библиотека готовых кривых с превью. Применяются одним кликом.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Plus, Spline, X } from 'lucide-react'
+import { TbPlus, TbVectorSpline, TbX } from '../ui/icons'
 import { notify, useEditor } from '../../store/editor'
 import type { KeyType } from '../../lib/curves'
 import { EASE_FAMILIES, EASE_SIDES, EASY_EASE, FAMILY_TITLE, THUMB_OVER, easeBase, easeName, easeParams, easePath, evalEase, familyEase, keyShape, replaceEaseBase, sameEase, type KeyShape } from '../../lib/ease'
@@ -250,7 +250,7 @@ function Library() {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setNaming('')}
           >
-            <Plus size={12} /> Сохранить
+            <TbPlus size={12} /> Сохранить
           </button>
         ) : (
           <input
@@ -281,7 +281,7 @@ function Library() {
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => deleteEasePreset(p.id)}
               >
-                <X size={9} />
+                <TbX size={9} />
               </button>
             </div>
           ))}
@@ -298,7 +298,7 @@ export function EaseSection() {
   const count = useEditor((s) => s.keySelection.size)
   return (
     <div data-ease-section="" className={count ? '' : 'hidden'}>
-      <Section title="Кривая ключей" icon={<Spline size={14} />}>
+      <Section title="Кривая ключей" icon={<TbVectorSpline size={16} strokeWidth={1.75} />}>
         <Library />
       </Section>
     </div>

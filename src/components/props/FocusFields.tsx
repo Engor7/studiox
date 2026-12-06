@@ -1,7 +1,7 @@
 /// Слой «Фокус камеры» в инспекторе: готовые виды, «На что» (объект с пипеткой или расстояние), «Перевести сюда»,
 /// сила размытия и форма боке. Числа — обычные свойства с секундомером и ключами.
 import { useState } from 'react'
-import { Crosshair } from 'lucide-react'
+import { TbCurrentLocation } from '../ui/icons'
 import { useEditor } from '../../store/editor'
 import { numAt } from '../../lib/anim'
 import { aimOf, applyFocusLook, BOKEH_SHAPES, FOCUS_LOOKS, focusAt, PULL_DUR, PULL_EASES, pullFocus, setFocusTarget } from '../../lib/cameraFocus'
@@ -40,7 +40,7 @@ export function FocusTarget({ clip, value, disabled, compact }: { clip: FocusCli
     </Select>
     {!compact && <button type="button" data-focus-pick="" aria-pressed={pick} disabled={disabled} title="Выбрать на холсте: кликни по объекту (Esc — отмена)"
       className={cx('flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-md ring-1', pick ? 'bg-accent/20 text-accent ring-accent/70' : 'bg-bg text-muted ring-line hover:text-fg')}
-      onClick={() => setUi({ pick: !pick })}><Crosshair size={13} /></button>}
+      onClick={() => setUi({ pick: !pick })}><TbCurrentLocation size={13} /></button>}
   </span>
 }
 
@@ -112,7 +112,7 @@ function Pull({ clip, clips, t, selection }: { clip: FocusClip; clips: Clip[]; t
       <Select data-focus-pull-target="" aria-label="Куда перевести" className="min-w-0 flex-1" value={to ?? ''} onChange={e => setChosen(e.target.value)}>
         {targets.map(c => <option key={c.id} value={c.id}>{nameOf(c)}</option>)}
       </Select>
-      <Button data-focus-pull="" disabled={!to} title="С текущего кадра фокус за «Переход» уходит на выбранный объект: два ключа «На что»" className="!px-2 !py-1 !text-[11.5px]"
+      <Button variant="panel" data-focus-pull="" disabled={!to} title="С текущего кадра фокус за «Переход» уходит на выбранный объект: два ключа «На что»" 
         onClick={() => to && pullFocus(clip.id, to, t, dur, ease)}>Перевести сюда</Button>
     </div>
     <div className="mt-1 flex items-center gap-1.5 text-[11px] text-muted">

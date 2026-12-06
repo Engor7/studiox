@@ -1,6 +1,6 @@
 /// Общие строки параметров и связь форм виньеток для стандартных и собственных карточек.
 import { Fragment } from 'react'
-import { Crosshair, Play } from 'lucide-react'
+import { TbCurrentLocation, TbPlayerPlay } from '../ui/icons'
 import { isDynamic } from '../../lib/behaviors'
 import { setFxEdit, setVignetteLink } from '../../lib/effects'
 import { fxPath, shownFxDefs, type PropDef } from '../../lib/props'
@@ -106,11 +106,11 @@ export function RevealSweep({ clip, effect }: { clip: Clip; effect: Effect }) {
     <div className="flex justify-end gap-1 pb-1">
       <button type="button" data-fx-sweep-in={effect.id} disabled={locked} onMouseDown={(e) => e.preventDefault()} onClick={() => sweepReveal(clip, effect, false)}
         title="Ключи с плейхеда: слой собирается из эффекта, эффект сходит волной следом" className={button}>
-        <Play size={11} />Появление
+        <TbPlayerPlay size={11} />Появление
       </button>
       <button type="button" data-fx-sweep-out={effect.id} disabled={locked} onMouseDown={(e) => e.preventDefault()} onClick={() => sweepReveal(clip, effect, true)}
         title="Ключи с плейхеда: эффект накрывает слой волной и уходит вместе с ним" className={button}>
-        <Play size={11} />Исчезновение
+        <TbPlayerPlay size={11} />Исчезновение
       </button>
     </div>
   )
@@ -137,17 +137,17 @@ function PlacePoint({ clip, effect }: { clip: Clip; effect: Effect }) {
       {wave && <button type="button" data-fx-start-here={effect.id} onMouseDown={(e) => e.preventDefault()} onClick={() => startHere(clip, effect, start, end)}
         title="Начало волны — на плейхеде, длина прежняя"
         className="flex h-[20px] items-center gap-1 rounded-[4px] px-1.5 text-[11px] text-dim transition-colors hover:bg-hover hover:text-fg">
-        <Play size={11} />С плейхеда
+        <TbPlayerPlay size={11} />С плейхеда
       </button>}
       {splash && <button type="button" data-fx-launch={effect.id} onMouseDown={(e) => e.preventDefault()} onClick={() => launch(clip, effect)}
         title={`Ключи «Хода» от плейхеда: волна расходится за ${LAUNCH} с, плавно замедляясь`}
         className="flex h-[20px] items-center gap-1 rounded-[4px] px-1.5 text-[11px] text-dim transition-colors hover:bg-hover hover:text-fg">
-        <Play size={11} />Пустить
+        <TbPlayerPlay size={11} />Пустить
       </button>}
       <button type="button" data-fx-place-button={effect.id} aria-pressed={onCanvas} onMouseDown={(e) => e.preventDefault()} onClick={() => setFxEdit(clip.id, onCanvas ? null : effect.id)}
         title={onCanvas ? 'Готово (Esc)' : shape ? 'Линза на холсте: двигать, размер, стороны и поворот' : 'Точка на холсте: тяни маркер или кликни, куда поставить'}
         className={cx('flex h-[20px] items-center gap-1 rounded-[4px] px-1.5 text-[11px] transition-colors', onCanvas ? 'bg-accent/15 text-accent' : 'text-dim hover:bg-hover hover:text-fg')}>
-        <Crosshair size={12} />{shape ? 'На холсте' : 'Точка'}
+        <TbCurrentLocation size={12} />{shape ? 'На холсте' : 'Точка'}
       </button>
     </div>
   )
