@@ -15,7 +15,7 @@ const settle = () => page.waitForTimeout(340)
 const reset = (size = [1920, 1080]) =>
   ev((size) => {
     const S = window.__editor
-    S.setState({ clips: [], subjects: [], rowView: {}, selection: [], keySelection: new Set(), graphOpen: false, graphFocus: null, range: null, gizmoSpace: 'local', showGuides: true, space: { ...S.getState().space, mode: 'frame', orbitSet: false } })
+    S.setState({ clips: [], subjects: [], rowView: {}, selection: [], keySelection: new Set(), graphOpen: false, graphFocus: null, range: null, showGuides: true, space: { ...S.getState().space, mode: 'frame', orbitSet: false } })
     S.getState().setProject({ width: size[0], height: size[1], fps: 30, background: '#000000' })
     window.__playback.seek(0)
   }, size)

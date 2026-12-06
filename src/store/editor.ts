@@ -171,7 +171,6 @@ export interface EditorState {
   /** Доля разрешения рендера только на холсте */
   previewQuality: 1 | 0.5 | 0.25
   /** Оси манипулятора: слоя или мира */
-  gizmoSpace: 'local' | 'world'
   /** Сетка пола и значок осей */
   showGuides: boolean
   /** Сетка кадрирования, направляющие и безопасные зоны; отдельно от сетки пола */
@@ -321,7 +320,6 @@ export const useEditor = create<EditorState>()(
       textCurveTool: null,
       space: { mode: 'frame', orbit: { target: [540, 960, 0], dist: 2667, yaw: 0, pitch: 0, zoom: 2667 } },
       previewQuality: 1,
-      gizmoSpace: 'local',
       showGuides: true,
       overlay: DEFAULT_OVERLAY,
       libraryOpen: false,

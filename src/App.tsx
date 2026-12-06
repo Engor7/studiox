@@ -199,8 +199,6 @@ function useHotkeys() {
           return act(() => revealProps(code, e.shiftKey))
         case 'KeyU':
           return act(revealAnimated)
-        case 'KeyL':
-          return act(() => useEditor.setState({ gizmoSpace: s.gizmoSpace === 'local' ? 'world' : 'local' }))
         case 'Backquote':
           return act(() => setSpaceView(s.space.mode === 'frame' ? 'free' : 'frame'))
         case 'KeyD':

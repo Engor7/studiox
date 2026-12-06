@@ -46,7 +46,6 @@ const stateOf = () =>
             labelWidth: s.labelWidth,
             range: s.range,
             snapping: s.snapping,
-            gizmoSpace: s.gizmoSpace,
             showGuides: s.showGuides,
           }),
         ),
@@ -182,7 +181,7 @@ const scene = await ev(async () => {
   window.__playback.seek(2.5)
   S.getState().select(text)
   window.__keys.revealProps?.('KeyP', false)
-  S.setState({ sectionOpen: { [`${S.getState().clips.find((c) => c.id === text).track}:Текст`]: true }, zoom: 200, labelWidth: 280, snapping: false, gizmoSpace: 'world', range: { a: 1, b: 3 } })
+  S.setState({ sectionOpen: { [`${S.getState().clips.find((c) => c.id === text).track}:Текст`]: true }, zoom: 200, labelWidth: 280, snapping: false, range: { a: 1, b: 3 } })
   S.setState({ stageView: { scale: 0.5, ox: 12, oy: -7 } })
   return { text, shape, group }
 })

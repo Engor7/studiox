@@ -8,7 +8,7 @@ import { formatNumber } from '../../lib/props'
 import { rayAt, rayLine, rayPlane, toScreen, v3, worldPerPixel, type CamPose } from '../../lib/space'
 import type { StagePass } from './MotionOverlay'
 import { renderTime } from '../../lib/timecode'
-import { transformAnimation, applyDir, applyMat4, eulerOf, evalTransform, invMat4, parentMat4, rotation3, type Mat4 } from '../../lib/transform'
+import { transformAnimation, applyDir, applyMat4, evalTransform, invMat4, parentMat4, rotation3, type Mat4 } from '../../lib/transform'
 import { effectiveLocked } from '../../lib/tree'
 import type { Clip, Vec3 } from '../../lib/types'
 
@@ -61,31 +61,12 @@ const ringBasis = (axis: Vec3) => {
 
 const ellipseAngle = ({ U, V, det }: Ellipse, x: number, y: number) => Math.atan2((-U[1] * x + U[0] * y) / det, (V[1] * x - V[0] * y) / det)
 
-/** Поворот вокруг единичной оси, матрица 3×3 по столбцам. */
-function axisAngle(a: Vec3, deg: number): number[] {
-  const r = deg * Math.PI / 180
-  const c = Math.cos(r)
-  const s = Math.sin(r)
-  const t = 1 - c
-  const [x, y, z] = a
-  return [t * x * x + c, t * x * y + s * z, t * x * z - s * y, t * x * y - s * z, t * y * y + c, t * y * z + s * x, t * x * z + s * y, t * y * z - s * x, t * z * z + c]
-}
-
-function mul3(a: number[], b: number[]): number[] {
-  const o = new Array(9)
-  for (let col = 0; col < 3; col++) for (let row = 0; row < 3; row++) o[col * 3 + row] = a[row] * b[col * 3] + a[row + 3] * b[col * 3 + 1] + a[row + 6] * b[col * 3 + 2]
-  return o
-}
-
-const nearAngle = (v: number, ref: number) => v + 360 * Math.round((ref - v) / 360)
-
 export function Gizmo({ camera, quad, pose, k, unit, size, toProject, pass }: { camera: boolean; quad?: Point[]; pose: CamPose; k: number; unit: number; size: { width: number; height: number }; toProject: (e: { clientX: number; clientY: number }) => { x: number; y: number }; pass: StagePass }) {
   const clips = useEditor((s) => s.clips)
   const selection = useEditor((s) => s.selection)
   const time = useEditor((s) => s.time)
   const project = useEditor((s) => s.project)
   const fps = project.fps || 30
-  const space = useEditor((s) => s.gizmoSpace)
   const drag = useRef<Drag | null>(null)
   const [hot, setHot] = useState<string | null>(null)
   const [readout, setReadout] = useState<{ x: number; y: number; width: number; text: string } | null>(null)
@@ -102,7 +83,8 @@ export function Gizmo({ camera, quad, pose, k, unit, size, toProject, pass }: { 
   const rot: Vec3 = evaluated ? [evaluated.rotX, evaluated.rotY, evaluated.rotZ] : vecAt(c, 'rotation', t, fps)
   const dirOf = (v: Vec3 | number[]): Vec3 => v3.norm(applyDir(pm, v[0], v[1], v[2]))
   const r = rotation3(rot[0], rot[1], rot[2])
-  const local = space === 'local' && hasRot
+  // Стрелки и кольца всегда по осям слоя (просьба 2026-12-06: переключателя «Оси мира» нет); у света поворота нет — оси мира
+  const local = hasRot
   const WORLD: Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
   const axes: Vec3[] = local ? [dirOf([r[0], r[1], r[2]]), dirOf([r[3], r[4], r[5]]), dirOf([r[6], r[7], r[8]])] : WORLD
   // Кольца осей слоя совпадают с числами Эйлера: Z родителя, Y после Z, X после Y и Z.
@@ -210,15 +192,9 @@ export function Gizmo({ camera, quad, pose, k, unit, size, toProject, pass }: { 
         d.last = v
       }
       const angle = e.shiftKey ? Math.round(d.angle / 15) * 15 : d.angle
-      let next: Vec3
-      if (space === 'local' && hasRot) {
-        next = [...d.rot]
-        next[d.h.axis] += angle
-      } else {
-        const a = v3.norm(applyDir(d.pinv, axis[0], axis[1], axis[2]))
-        const e3 = eulerOf(mul3(axisAngle(a, angle), rotation3(...d.rot)))
-        next = [nearAngle(e3[0], d.rot[0]), nearAngle(e3[1], d.rot[1]), nearAngle(e3[2], d.rot[2])]
-      }
+      // Кольца всегда по осям слоя: угол прибавляется к своему числу Эйлера
+      let next: Vec3 = [...d.rot]
+      next[d.h.axis] += angle
       next = v3.sub(next, d.turn)
       writeProp(c.id, 'rotation', next)
       feedback(e, d.h, next[d.h.axis])

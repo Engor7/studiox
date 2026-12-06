@@ -3,7 +3,6 @@ import type { ReactNode } from 'react'
 import { Grid3x3, Maximize } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { setSpaceView } from '../../lib/nav'
-import { isObject } from '../../lib/props'
 import { fitStage, scalePercent, zoomStage100 } from '../../lib/stageView'
 import { cx } from '../ui/controls'
 import { CameraViewIcon, FreeViewIcon } from '../ui/ToolIcons'
@@ -26,8 +25,6 @@ function Btn({ on, title, onClick, children, testId, label }: { on?: boolean; ti
 
 export function ViewPanel() {
   const free = useEditor((s) => s.space.mode === 'free')
-  const tool3d = useEditor((s) => s.selection.length === 1 && s.clips.some((c) => c.id === s.selection[0] && isObject(c) && c.tool3d))
-  const axes = useEditor((s) => s.gizmoSpace)
   const guides = useEditor((s) => s.showGuides)
   const scale = useEditor((s) => s.stageView.scale)
   const fit = useEditor((s) => s.stageFit)
@@ -47,18 +44,12 @@ export function ViewPanel() {
       </div>
       {free ? (
         <div className="flex items-center gap-1">
-          <Btn testId="axes" title="Стрелки и кольца: по осям слоя или мира (L)" onClick={() => set({ gizmoSpace: axes === 'local' ? 'world' : 'local' })}>
-            {axes === 'local' ? 'Оси слоя' : 'Оси мира'}
-          </Btn>
           <Btn testId="guides" on={guides} title="Сетка пола и значок осей: в экспорт не попадают" onClick={() => set({ showGuides: !guides })}>
             <Grid3x3 size={14} />
           </Btn>
         </div>
       ) : (
         <div className="flex items-center gap-0.5">
-          {tool3d && <Btn testId="axes" title="Стрелки и кольца: по осям слоя или мира (L)" onClick={() => set({ gizmoSpace: axes === 'local' ? 'world' : 'local' })}>
-            {axes === 'local' ? 'Оси слоя' : 'Оси мира'}
-          </Btn>}
           <Btn testId="zoom-fit" on={scale === null} title="Масштаб холста, клик — вписать (⌘0). Щипок или ⌘ + колесо — крупнее и мельче, Пробел + тянуть — двигать. В экспорт не попадает" onClick={fitStage}>
             <Maximize size={12} />
             <span className="tabular-nums">{pct}%</span>

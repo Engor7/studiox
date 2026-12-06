@@ -14,7 +14,7 @@ const reset = async () => {
   await ev(() => {
     const S = window.__editor
     window.__playback.pause()
-    S.setState({ clips: [], selection: [], subjects: [], rowView: {}, keySelection: new Set(), range: null, gizmoSpace: 'local', graphOpen: false, stageView: { scale: null, ox: 0, oy: 0 }, space: { ...S.getState().space, mode: 'frame', orbitSet: false } })
+    S.setState({ clips: [], selection: [], subjects: [], rowView: {}, keySelection: new Set(), range: null, graphOpen: false, stageView: { scale: null, ox: 0, oy: 0 }, space: { ...S.getState().space, mode: 'frame', orbitSet: false } })
     S.getState().setProject({ width: 1920, height: 1080, quality: 1, fps: 30, background: '#10101a' })
     window.__playback.seek(0)
   })
@@ -111,7 +111,7 @@ const before = JSON.stringify((await clip(id)).props)
 await settle()
 await page.locator('[data-tool3d]').click()
 await wait()
-ok((await clip(id)).tool3d && await page.locator('[data-gizmo]').count() === 6 && await page.locator('[data-view-btn="axes"]').count() === 1, 'кнопка включает шесть ручек и переключатель осей в «Камере»')
+ok((await clip(id)).tool3d && await page.locator('[data-gizmo]').count() === 6 && await page.locator('[data-view-btn="axes"]').count() === 0, 'кнопка включает шесть ручек; переключателя осей нет — всегда оси слоя')
 ok(off === await frameHash('on') && before === JSON.stringify((await clip(id)).props), 'включение не меняет ни байта кадра, значения и ключи')
 await settle()
 await page.keyboard.press('Meta+KeyZ')

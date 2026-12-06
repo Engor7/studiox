@@ -55,7 +55,6 @@ export interface DocUi {
   snapping: boolean
   loopPlayback: boolean
   previewQuality: 1 | 0.5 | 0.25
-  gizmoSpace: 'local' | 'world'
   showGuides: boolean
   overlay: OverlaySettings
 }
@@ -146,7 +145,6 @@ export function toDoc(s: DocSource, seq: number, work: Doc['work'], media: Doc['
       snapping: s.snapping,
       loopPlayback: s.loopPlayback,
       previewQuality: s.previewQuality,
-      gizmoSpace: s.gizmoSpace,
       showGuides: s.showGuides,
       overlay: s.overlay,
     },
@@ -543,7 +541,6 @@ function reviveUi(raw: unknown, cur: DocUi): DocUi {
     snapping: typeof u.snapping === 'boolean' ? u.snapping : cur.snapping,
     loopPlayback: u.loopPlayback === true,
     previewQuality: u.previewQuality === 0.5 || u.previewQuality === 0.25 ? u.previewQuality : 1,
-    gizmoSpace: u.gizmoSpace === 'world' ? 'world' : 'local',
     showGuides: typeof u.showGuides === 'boolean' ? u.showGuides : cur.showGuides,
     overlay: reviveOverlay(u.overlay),
   }

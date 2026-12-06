@@ -14,7 +14,7 @@ const settle = () => page.waitForTimeout(340)
 const reset = (size = [1920, 1080]) =>
   ev((size) => {
     const S = window.__editor
-    S.setState({ clips: [], subjects: [], rowView: {}, selection: [], keySelection: new Set(), graphOpen: false, graphFocus: null, range: null, gizmoSpace: 'local', showGuides: true, space: { ...S.getState().space, mode: 'frame', orbitSet: false } })
+    S.setState({ clips: [], subjects: [], rowView: {}, selection: [], keySelection: new Set(), graphOpen: false, graphFocus: null, range: null, showGuides: true, space: { ...S.getState().space, mode: 'frame', orbitSet: false } })
     S.getState().setProject({ width: size[0], height: size[1], fps: 30 })
     window.__keys.clearKeyClipboard()
     window.__playback.seek(0)
@@ -445,16 +445,11 @@ await reset()
     ok(f.miss < 0.03, f.edge ? `${id}: ребром к зрителю, сверка не применима` : `${id}: точка под мышью едет за ней: мимо на ${(f.miss * 100).toFixed(1)}% радиуса`)
     await settle()
   }
+  // Переключателя «оси слоя / мира» нет (просьба 2026-12-06): ни кнопки, ни клавиши L — стрелки и кольца всегда по осям слоя
+  const ringBefore = await page.locator('[data-gizmo="move:0"]').innerHTML()
   await page.keyboard.press('KeyL')
   await page.waitForTimeout(80)
-  ok((await ev(() => window.__editor.getState().gizmoSpace)) === 'world', 'L — оси мира')
-  for (const id of ['rotate:0', 'rotate:1', 'rotate:2']) {
-    const f = await followsRing(id)
-    ok(f.miss < 0.03, f.edge ? `мира ${id}: ребром к зрителю, сверка не применима` : `мира ${id}: тоже: мимо на ${(f.miss * 100).toFixed(1)}% радиуса`)
-    await settle()
-  }
-  await page.keyboard.press('KeyL')
-  await page.waitForTimeout(80)
+  ok((await page.locator('[data-view-btn="axes"]').count()) === 0 && (await page.locator('[data-gizmo="move:0"]').innerHTML()) === ringBefore, 'кнопки осей нет, L стрелки не поворачивает')
   // Внутри кольца сплошной зоны нет
   const rA = await page.locator('[data-anchor]').first().boundingBox()
   const inner = await ev(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-gizmo]')?.getAttribute('data-gizmo') ?? null, { x: rA.x + rA.width / 2 + 28, y: rA.y + rA.height / 2 + 28 })
@@ -805,14 +800,6 @@ section('Манипулятор: ось на зрителя, кольца реб
   }, inner)
   const len = Math.hypot(dw[0], dw[1], dw[2])
   ok(len > 1 && near((dw[0] * axisW[0] + dw[1] * axisW[1] + dw[2] * axisW[2]) / len, 1, 1e-6), `в повёрнутой группе стрелка X — по оси с учётом родителя: сдвиг ${len.toFixed(1)}`)
-  await settle()
-  await viewBtn('axes').click()
-  await page.waitForTimeout(100)
-  const w2 = await pivot(inner)
-  await dragAxis('move:0', 40)
-  const w3 = await pivot(inner)
-  ok(Math.abs(w3[0] - w2[0]) > 1 && near(w3[1], w2[1], 1e-6) && near(w3[2], w2[2], 1e-6), `оси мира: только мировой X: ${(w3[0] - w2[0]).toFixed(1)}`)
-  await viewBtn('axes').click()
   await settle()
   await page.keyboard.press('Backquote')
   await page.waitForTimeout(100)
