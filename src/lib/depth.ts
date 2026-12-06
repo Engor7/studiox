@@ -25,7 +25,11 @@ export const DEPTH_DEFS: PropDef[] = [
 
 /** Силы блока: ненулевая или с ключами — блок работает и виден в панели даже без кнопки 3D. */
 const STRENGTH = ['depth.dark', 'depth.fog', 'depth.bright', 'depth.blur']
-export const depthUsed = (c: Clip) => STRENGTH.some(path => { const p = c.props[path]; return !!p && (p.keys.length > 0 || !!p.behaviors?.some(b => b.enabled) || (p.v as number) > 0) })
+const on = (c: Clip, path: string) => { const p = c.props[path]; return !!p && (p.keys.length > 0 || !!p.behaviors?.some(b => b.enabled) || (p.v as number) > 0) }
+export const depthUsed = (c: Clip) => STRENGTH.some(path => on(c, path))
+
+/** Строки блока на таймлайне без ключей, когда он работает: силы, а при размытии ещё фокус, как в инспекторе. Вид размытия — только в инспекторе. */
+export const depthRows = (c: Clip): string[] => !depthUsed(c) ? [] : on(c, 'depth.blur') && !(c.kind === 'group' && c.carousel && c.carousel.focus !== 'free') ? [...STRENGTH, 'depth.focus'] : STRENGTH
 
 export interface DepthValues {
   dark: number; fog: number; fogColor: Color; bright: number

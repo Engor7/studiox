@@ -10,6 +10,7 @@ import { hasSound } from '../../lib/project'
 import { animatedPaths, clipPaths } from '../../lib/keys'
 import { SECTIONS_OPEN, allMasks, clipDefs, formatNumber, isObject, propDef, propTitle, shownFxDefs, type PropDef } from '../../lib/props'
 import { maskName } from '../../lib/layerMasks'
+import { depthRows } from '../../lib/depth'
 import { trackIndex, tracksOf, type TrackRow } from '../../lib/tracks'
 import type { Asset, Behavior, Clip, Effect } from '../../lib/types'
 
@@ -142,6 +143,8 @@ function subRows(r: TrackRow, view: RowView, o: LayoutOptions, push: Push, depth
     const defs = clipDefs(active).filter((d) => !d.path.startsWith('bh:') && paths.has(d.path) && (!d.mask || (isDynamic(active.props[d.path]) || splitChild(active, d.path))))
     const sections = [...new Set(defs.map((d) => d.section))]
     const visual = active.effects.filter((e) => !isAudioFx(e.type))
+    // Блок «Глубина» работает — его силы и фокус видны строками и без ключей, чтобы их можно было сразу анимировать
+    const depthMain = new Set(depthRows(active))
     if ((visual.length || active.motionBlur && isObject(active) && active.kind !== 'null') && !sections.includes('Эффекты')) sections.push('Эффекты')
     /** Эффект — подраздел со своими параметрами. Неанимируемые и списки правятся в инспекторе */
     const effectSections = (list: Effect[], inSection: PropDef[]) => {
@@ -162,6 +165,10 @@ function subRows(r: TrackRow, view: RowView, o: LayoutOptions, push: Push, depth
       const k = `${r.id}:${section}`
       const open = o.sectionOpen[k] ?? (active.kind === 'group' ? false : SECTIONS_OPEN[section])
       const inSection = defs.filter((d) => d.section === section)
+      // Обычный раздел без единой строки не показываем: иначе пустой заголовок, который нечем раскрыть
+      const plain = section !== 'Маски' && section !== 'Эффекты' && section !== 'Звук'
+      const rows = plain ? inSection.filter((d) => !d.rare || isDynamic(active.props[d.path]) || !!splitChild(active, d.path) || depthMain.has(d.path)) : []
+      if (plain && !rows.length) continue
       push({ kind: 'section', key: `s:${k}`, track: r.id, depth, height: SECTION_H, section, open, paths: inSection.map((d) => d.path), clips: r.clips })
       if (!open) continue
       // Маски → «Эллипс» → анимированные числа. Неанимированные числа маски правятся в инспекторе
@@ -189,10 +196,7 @@ function subRows(r: TrackRow, view: RowView, o: LayoutOptions, push: Push, depth
         effectSections(active.effects.filter((e) => isAudioFx(e.type)), inSection)
         continue
       }
-      for (const d of inSection) {
-        if (d.rare && !(isDynamic(active.props[d.path]) || splitChild(active, d.path))) continue
-        push({ kind: 'prop', key: `p:${r.id}:${d.path}`, track: r.id, depth, height: PROP_H, path: d.path, clipId: active.id, label: d.label, flat: false, clips: r.clips })
-      }
+      for (const d of rows) push({ kind: 'prop', key: `p:${r.id}:${d.path}`, track: r.id, depth, height: PROP_H, path: d.path, clipId: active.id, label: d.label, flat: false, clips: r.clips })
     }
     if (canAnimate(active) && (active.enter || active.exit)) {
       const k = `${r.id}:Анимация`, open = o.sectionOpen[k] ?? active.kind !== 'group'
