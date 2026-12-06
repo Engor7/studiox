@@ -58,10 +58,10 @@ export function Toolbar({
         <div className="mx-1 h-5 w-px bg-line" />
         <ToolGroup>
           <ToolBtn active={tool === 'select'} title="Выделение (V): двигать, обрезать за края, ⌥ + перетащить — копия · F — плейхед в начало" onClick={() => useEditor.setState({ tool: 'select' })}>
-            <TbPointer size={15} />
+            <TbPointer size={16} />
           </ToolBtn>
           <ToolBtn active={tool === 'blade'} title="Лезвие (B): клик по клипу — разрезать в этом месте, с Shift — все слои · ⌘B — разрезать по плейхеду, ⌘J — склеить" onClick={() => useEditor.setState({ tool: tool === 'blade' ? 'select' : 'blade' })}>
-            <TbBlade size={18} strokeWidth={1.7} />
+            <TbBlade size={16} />
           </ToolBtn>
         </ToolGroup>
       </div>
@@ -75,7 +75,7 @@ export function Toolbar({
           title="Пробел · ← → — кадр назад и вперёд"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => playback.toggle()}
-          className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.06] text-fg transition-colors hover:bg-white/[0.11]"
+          className="flex h-8 w-8 items-center justify-center rounded-lg bg-hover text-fg transition-colors hover:bg-line"
         >
           {playing ? <TbPause size={15} /> : <TbPlay size={15} className="translate-x-px" />}
         </button>
