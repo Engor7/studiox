@@ -1,6 +1,9 @@
-/// Панель инструментов в шапке (просьба 2026-12-05): слева после названия проекта, последняя кнопка — «Вырезать объект»:
-/// активна у выделенного видео или фото, без выделения и у слоя без картинки-исходника — нет. Настройки холста — справа
-/// шапки. Раздела «Вырезать объект» во вкладке «Слой» нет: «Вырезать объект…», «Изменить вырез…», «Вернуть фон» — в меню клипа.
+/// Панель инструментов в шапке (просьба 2026-12-05): с 2026-12-06 у правого края шапки, а «Камера / Свободный» и масштаб —
+/// слева сразу после названия проекта. Последняя кнопка — «Вырезать объект»:
+/// активна у выделенного видео или фото, без выделения и у слоя без картинки-исходника — нет. Окна инструментов открываются
+/// под кнопкой от её левого края, а где не помещаются — по правому. Панель таймлайна (2026-12-06): слева «Медиа», по центру
+/// воспроизведение и время, справа выделение и лезвие; кнопок кадра назад и вперёд, разреза по плейхеду, склейки, отмены и
+/// повтора нет — только клавиши. Раздела «Вырезать объект» во вкладке «Слой» нет: «Вырезать объект…», «Изменить вырез…», «Вернуть фон» — в меню клипа.
 /// Перед ней «Фон» (меню узоров под кнопкой), «Текст» (нажатие — текстовый слой), «Линия» (нажатие — линия, зажатие —
 /// окно пера, от руки и форм) и «Фигура»: нажатие добавляет прямоугольник, зажатие (и правый клик) открывает окно фигур под кнопкой;
 /// на таймлайне ни кнопок линии, текста, фигуры и фона, ни стрелок нет. «Кадрирование» (сетки, направляющие, зоны) — между
@@ -12,6 +15,8 @@ import { ok, section, smoke } from './smoke.mjs'
 await smoke(async (h) => {
   const page = h.page
   const tool = page.locator('[data-cut-tool]')
+  // Окно под кнопкой: от левого края кнопки, а если не помещается в окне — по правому
+  const under = (box, btn) => Math.abs(box.x - btn.x) < 2 || (Math.abs(box.x + box.width - (btn.x + btn.width)) < 2 && btn.x + box.width > page.viewportSize().width - 8)
   const cutOpen = () => h.ev(() => window.__editor.getState().cut.clipId)
   const closeCut = async () => {
     await page.getByRole('button', { name: 'Отмена', exact: true }).last().click()
@@ -25,8 +30,24 @@ await smoke(async (h) => {
   const title = await page.locator('[data-project-name]').boundingBox()
   const tools = await page.locator('[data-header-tools]').boundingBox()
   const width = page.viewportSize().width
-  ok(tools.x > title.x + title.width, `инструменты правее названия проекта: ${tools.x.toFixed(0)} > ${(title.x + title.width).toFixed(0)}`)
-  ok(tools.x < width / 2, 'инструменты в левой половине шапки')
+  const view = await page.locator('header [data-view-panel]').boundingBox()
+  const hb = await header.boundingBox()
+  ok(view.x > title.x + title.width && view.x - (title.x + title.width) < 40, `«Камера / Свободный» сразу после названия проекта: ${view.x.toFixed(0)} / ${(title.x + title.width).toFixed(0)}`)
+  ok(view.x + view.width < width / 2, 'вид и масштаб в левой половине шапки')
+  ok(tools.x > width / 2 && Math.abs(hb.x + hb.width - (tools.x + tools.width) - 16) < 2, `инструменты у правого края шапки: правый край ${(tools.x + tools.width).toFixed(0)} из ${width}`)
+
+  section('панель таймлайна: «Медиа» слева, воспроизведение по центру, инструменты справа')
+  const tlp = page.locator('[data-timeline-panel]')
+  const tlBox = await tlp.boundingBox()
+  const media = await tlp.getByRole('button', { name: /Медиа/ }).boundingBox()
+  const transport = await tlp.locator('[data-timeline-transport]').boundingBox()
+  const blade = await tlp.locator('button[title^="Лезвие (B)"]').boundingBox()
+  const pick = await tlp.locator('button[title^="Выделение (V)"]').boundingBox()
+  ok(media.x - tlBox.x < 24, `«Медиа» у левого края: ${(media.x - tlBox.x).toFixed(0)} px`)
+  ok(Math.abs(transport.x + transport.width / 2 - (tlBox.x + tlBox.width / 2)) < 4, `воспроизведение и время по центру: ${(transport.x + transport.width / 2).toFixed(0)} / ${(tlBox.x + tlBox.width / 2).toFixed(0)}`)
+  ok(pick.x > transport.x + transport.width && blade.x > pick.x && Math.abs(blade.y - media.y) < 8, 'выделение и лезвие справа от времени, в той же строке')
+  ok((await tlp.locator('button[title^="Кадр назад"], button[title^="Кадр вперёд"], button[title^="Разрезать по плейхеду"], button[title^="Соединить (⌘J)"], button[title^="Отменить (⌘Z)"], button[title^="Повторить (⇧⌘Z)"]').count()) === 0, 'кнопок кадра назад и вперёд, разреза, склейки, отмены и повтора нет')
+  await h.shot('v3-header-tools-timeline')
   ok((await header.locator('[data-canvas-btn]').count()) === 0, 'кнопки холста в шапке нет: настройки холста — в правой панели без выделения')
 
   section('кнопка «Вырезать объект»')
@@ -92,7 +113,7 @@ await smoke(async (h) => {
   await page.mouse.up()
   const menuBox = await menu.boundingBox()
   ok((await shapes()).length === n && (await menu.count()) === 1, 'отпускание после зажатия ничего не добавляет, окно остаётся')
-  ok(menuBox.y >= shapeBox.y + shapeBox.height + 4 && Math.abs(menuBox.x - shapeBox.x) < 1, `окно под кнопкой от её левого края: x ${menuBox.x.toFixed(0)} / ${shapeBox.x.toFixed(0)}`)
+  ok(menuBox.y >= shapeBox.y + shapeBox.height + 4 && under(menuBox, shapeBox), `окно под кнопкой от её края: x ${menuBox.x.toFixed(0)} / ${shapeBox.x.toFixed(0)}`)
   await h.shot('v3-header-tools-shapes')
   await page.keyboard.press('Escape')
   ok((await menu.count()) === 0, 'Esc закрывает окно')
@@ -119,7 +140,7 @@ await smoke(async (h) => {
   await page.mouse.up()
   const lm = await lineMenu.boundingBox()
   ok((await lines()).length === l0.length + 1 && (await lineMenu.count()) === 1, 'отпускание после зажатия линию не добавляет, окно остаётся')
-  ok(lm.y >= lineBox.y + lineBox.height + 4 && Math.abs(lm.x - lineBox.x) < 1, `окно под кнопкой от её левого края: x ${lm.x.toFixed(0)} / ${lineBox.x.toFixed(0)}`)
+  ok(lm.y >= lineBox.y + lineBox.height + 4 && under(lm, lineBox), `окно под кнопкой от её края: x ${lm.x.toFixed(0)} / ${lineBox.x.toFixed(0)}`)
   ok((await lineMenu.locator('[data-line-tool="pen"]').count()) === 1 && (await lineMenu.locator('[data-line-form]').count()) > 0, 'в окне перо и готовые формы')
   await h.shot('v3-header-tools-line')
   await page.keyboard.press('Escape')
@@ -147,7 +168,7 @@ await smoke(async (h) => {
   ok((await page.locator('[data-overlay-menu]').count()) === 1, 'зажатие 0,5 с открывает окно сеток и зон')
   await page.mouse.up()
   const om = await page.locator('[data-overlay-menu]').boundingBox()
-  ok((await overlayOn()) === ov0 && om.y >= frameBox.y + frameBox.height + 4 && Math.abs(om.x - frameBox.x) < 1, 'отпускание наложения не переключает; окно под кнопкой от её левого края')
+  ok((await overlayOn()) === ov0 && om.y >= frameBox.y + frameBox.height + 4 && under(om, frameBox), 'отпускание наложения не переключает; окно под кнопкой от её края')
   await h.shot('v3-header-tools-framing')
   await page.keyboard.press('Escape')
 
@@ -181,7 +202,7 @@ await smoke(async (h) => {
   // Меню — портал в body; у выделенного света такая же кнопка есть в инспекторе (aside), её не считаем
   const spot = page.locator('body > div button:not(aside button)', { hasText: /^Прожектор$/ })
   const sb = await spot.boundingBox()
-  ok(sb && lb && Math.abs(sb.x - lb.x) < 12 && sb.y > lb.y + lb.height && sb.y < lb.y + lb.height + 30 && (await page.getByRole('button', { name: 'Окружающий', exact: true }).count()) === 1, 'нажатие открывает меню из четырёх видов под кнопкой')
+  ok(sb && lb && (Math.abs(sb.x - lb.x) < 12 || Math.abs(sb.x + sb.width - (lb.x + lb.width)) < 12) && sb.y > lb.y + lb.height && sb.y < lb.y + lb.height + 30 && (await page.getByRole('button', { name: 'Окружающий', exact: true }).count()) === 1, 'нажатие открывает меню из четырёх видов под кнопкой')
   await h.shot('v3-header-tools-light')
   await spot.click()
   const k4 = await kinds()
@@ -211,7 +232,7 @@ await smoke(async (h) => {
   ok(k6.length === k5.length + 1 && folderAdded.kind === 'group' && folderAdded.one, 'нажатие «Папки» добавляет одну выделенную папку')
   await soundsTool.click()
   const soundsBox = await page.locator('[data-sounds-menu]').boundingBox()
-  ok(soundsBox && sob && Math.abs(soundsBox.x - sob.x) < 2 && soundsBox.y >= (await page.locator('header').boundingBox()).y + (await page.locator('header').boundingBox()).height && soundsBox.y < sob.y + sob.height + 20 && soundsBox.y + soundsBox.height <= 1100, 'нажатие «Звуков» открывает библиотеку под кнопкой от её левого края, ниже шапки, в пределах окна')
+  ok(soundsBox && sob && under(soundsBox, sob) && soundsBox.y >= (await page.locator('header').boundingBox()).y + (await page.locator('header').boundingBox()).height && soundsBox.y < sob.y + sob.height + 20 && soundsBox.y + soundsBox.height <= 1100, 'нажатие «Звуков» открывает библиотеку под кнопкой от её края, ниже шапки, в пределах окна')
   ok((await soundsTool.getAttribute('aria-expanded')) === 'true', 'кнопка подсвечена, пока окно открыто')
   await h.shot('v3-header-tools-sounds')
   await soundsTool.click()
@@ -241,7 +262,7 @@ await smoke(async (h) => {
   // Пункты списка эффектов левой панели называются так же — они не меню узоров
   const grid = page.getByRole('button', { name: 'Сетка', exact: true }).and(page.locator(':not([data-effects-panel] *)'))
   const gridBox = await grid.boundingBox()
-  ok(!!gridBox && gridBox.y >= bgBox.y + bgBox.height && Math.abs(gridBox.x - bgBox.x) < 12, 'нажатие открывает меню узоров под кнопкой')
+  ok(!!gridBox && gridBox.y >= bgBox.y + bgBox.height && (Math.abs(gridBox.x - bgBox.x) < 12 || Math.abs(gridBox.x + gridBox.width - (bgBox.x + bgBox.width)) < 12), 'нажатие открывает меню узоров под кнопкой')
   await h.shot('v3-header-tools-bg')
   const bg0 = await h.ev(() => window.__editor.getState().clips.length)
   await grid.click()

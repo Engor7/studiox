@@ -1,9 +1,8 @@
 /// Панель инструментов таймлайна, полоса отрезка I/O, масштаб, время.
 import { useEffect, useState, type CSSProperties } from 'react'
-import { Brackets, ChartSpline, ChevronsLeftRight, Copy, FoldHorizontal, Link2, Magnet, MousePointer2, Pause, Play, Redo2, Repeat2, Scissors, SquareSplitHorizontal, StepBack, StepForward, Trash2, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { Brackets, ChartSpline, ChevronsLeftRight, Copy, FoldHorizontal, Magnet, MousePointer2, Pause, Play, Repeat2, Scissors, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { notify, useEditor } from '../../store/editor'
 import * as cuts from '../../lib/cuts'
-import { redo, undo } from '../../lib/history'
 import { playback } from '../../lib/playback'
 import { MotionBlurIcon } from './LabelRow'
 import { toggleGraph } from '../../lib/keys'
@@ -39,8 +38,6 @@ export function Toolbar({
   const snapping = useEditor((s) => s.snapping)
   const motionBlur = useEditor((s) => s.project.motionBlur)
   const graphOpen = useEditor((s) => s.graphOpen)
-  const canUndo = useEditor((s) => s.canUndo)
-  const canRedo = useEditor((s) => s.canRedo)
   const notice = useEditor((s) => s.notice)
   const [shown, setShown] = useState<string | null>(null)
   useEffect(() => {
@@ -50,53 +47,33 @@ export function Toolbar({
     return () => clearTimeout(id)
   }, [notice])
   return (
-    <div className="relative flex shrink-0 flex-wrap items-center gap-2 gap-y-1 border-b border-line px-3 py-2">
-      <div className="flex items-center gap-1">
-        <IconBtn title="Кадр назад (←)" onClick={() => playback.step(-1)}>
-          <StepBack size={15} />
-        </IconBtn>
+    // Три части (просьба 2026-12-06): слева «Медиа», по центру воспроизведение и время, справа инструменты и вид дорожек.
+    // Кадр вперёд и назад, разрез по плейхеду, склейка, отмена и повтор — только клавишами.
+    <div className="relative grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b border-line px-3 py-2">
+      <div className="flex min-w-0 items-center">
+        <AddBtn onClick={onPickMedia} title="Видео или картинка — новым слоем с текущего момента">
+          <MediaIcon size={13} /> Медиа
+        </AddBtn>
+      </div>
+
+      <div data-timeline-transport="" className="flex items-center gap-2">
         <button
           type="button"
-          title="Пробел"
+          title="Пробел · ← → — кадр назад и вперёд"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => playback.toggle()}
           className="flex h-8 w-8 items-center justify-center rounded-full bg-fg text-bg transition hover:scale-105"
         >
           {playing ? <Pause size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" className="ml-0.5" />}
         </button>
-        <IconBtn title="Кадр вперёд (→)" onClick={() => playback.step(1)}>
-          <StepForward size={15} />
-        </IconBtn>
         <button type="button" data-loop-playback="" aria-label="Повтор воспроизведения" aria-pressed={loopPlayback}
           title={loopPlayback ? 'Повтор всего ролика включён: выключить' : 'Повтор всего ролика: включить'}
           onMouseDown={(e) => e.preventDefault()} onClick={() => useEditor.setState({ loopPlayback: !loopPlayback })}
           className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition hover:bg-raised ${loopPlayback ? 'bg-accent/10 text-accent' : 'text-muted hover:text-fg'}`}>
           <Repeat2 size={15} />
         </button>
+        <TimeReadout duration={duration} />
       </div>
-      <TimeReadout duration={duration} />
-
-      <div className="mx-1 h-5 w-px bg-line" />
-      <div className="flex items-center rounded-lg bg-bg p-0.5 ring-1 ring-line">
-        <ToolBtn active={tool === 'select'} title="Выделение (V): двигать, обрезать за края, ⌥ + перетащить — копия · F — плейхед в начало" onClick={() => useEditor.setState({ tool: 'select' })}>
-          <MousePointer2 size={14} />
-        </ToolBtn>
-        <ToolBtn active={tool === 'blade'} title="Лезвие (B): клик по клипу — разрезать в этом месте, с Shift — все слои" onClick={() => useEditor.setState({ tool: tool === 'blade' ? 'select' : 'blade' })}>
-          <Scissors size={14} />
-        </ToolBtn>
-      </div>
-      <IconBtn title="Разрезать по плейхеду (⌘B): выбранный слой или все под плейхедом" onClick={() => cuts.splitAtPlayhead() || notify('Плейхед не на клипе — нечего резать')}>
-        <SquareSplitHorizontal size={15} />
-      </IconBtn>
-      <IconBtn title="Соединить (⌘J): выделенные части одной дорожки — в один клип; одна часть — склеить с соседней после разреза" onClick={() => cuts.joinSelected() || (useEditor.getState().selection.length < 2 && notify('Нечего склеивать: выдели части одной дорожки или часть, рядом с которой стык'))}>
-        <Link2 size={15} />
-      </IconBtn>
-      <IconBtn title="Отменить (⌘Z)" disabled={!canUndo} onClick={undo}>
-        <Undo2 size={15} />
-      </IconBtn>
-      <IconBtn title="Повторить (⇧⌘Z)" disabled={!canRedo} onClick={redo}>
-        <Redo2 size={15} />
-      </IconBtn>
 
       {shown && (
         <div className="pointer-events-none absolute top-full left-1/2 z-40 mt-2 -translate-x-1/2 rounded-md bg-black/90 px-2.5 py-1 text-[11.5px] whitespace-nowrap text-white shadow-lg ring-1 ring-white/10">
@@ -104,7 +81,16 @@ export function Toolbar({
         </div>
       )}
 
-      <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center gap-1">
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">
+        <div className="flex items-center rounded-lg bg-bg p-0.5 ring-1 ring-line">
+          <ToolBtn active={tool === 'select'} title="Выделение (V): двигать, обрезать за края, ⌥ + перетащить — копия · F — плейхед в начало" onClick={() => useEditor.setState({ tool: 'select' })}>
+            <MousePointer2 size={14} />
+          </ToolBtn>
+          <ToolBtn active={tool === 'blade'} title="Лезвие (B): клик по клипу — разрезать в этом месте, с Shift — все слои · ⌘B — разрезать по плейхеду, ⌘J — склеить" onClick={() => useEditor.setState({ tool: tool === 'blade' ? 'select' : 'blade' })}>
+            <Scissors size={14} />
+          </ToolBtn>
+        </div>
+        <div className="mx-1 h-5 w-px bg-line" />
         <IconBtn title={motionBlur ? 'Размытие в движении включено во всём проекте: выключить' : 'Размытие в движении выключено во всём проекте: включить'} active={motionBlur} onClick={() => useEditor.getState().setProject({ motionBlur: !motionBlur })}>
           <MotionBlurIcon size={15} />
         </IconBtn>
@@ -119,15 +105,10 @@ export function Toolbar({
         </IconBtn>
         <ZoomSlider pps={pps} fitPps={fitPps} maxPps={maxPps} zoomed={zoomed} />
         <span className="w-[58px] shrink-0 font-mono text-[10px] whitespace-nowrap text-dim">{frameW >= 6 ? `кадр ${Math.round(frameW)}px` : ''}</span>
-        <div className="mx-1 h-5 w-px bg-line" />
-        <AddBtn onClick={onPickMedia} title="Видео или картинка — новым слоем с текущего момента">
-          <MediaIcon size={13} /> Медиа
-        </AddBtn>
       </div>
     </div>
   )
 }
-
 
 /**
  * Масштаб таймлайна ползунком, как в монтажках: влево — весь ролик, вправо — до отдельных кадров.

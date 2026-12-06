@@ -7,7 +7,7 @@ import { loadShapes, SHAPE_CATEGORIES, shapeSvgUrl, type ShapeEntry } from '../.
 import { addLibraryShape, QUICK_NAMES, QUICK_SHAPES, shapeColor, shapeNames, SHAPE_COLORS, SHAPE_DRAG, type QuickShape } from '../../lib/shapeLibrary'
 import { Toggle, cx } from '../ui/controls'
 import { ShapesIcon } from '../ui/ToolIcons'
-import { useHoldPress } from '../ui/holdPress'
+import { underButton, useHoldPress } from '../ui/holdPress'
 
 const GLYPHS = { rect: Square, ellipse: Circle, star: Star }
 const PAGE_SIZE = 30
@@ -59,7 +59,7 @@ function ShapeMenu({ anchor }: { anchor: RefObject<HTMLButtonElement | null> }) 
       const above = Math.max(0, r.top - 14), below = Math.max(0, window.innerHeight - r.bottom - 14)
       const down = below >= 580 || below >= above
       const height = Math.min(580, down ? below : above)
-      setAt({ left: Math.max(8, Math.min(r.left, window.innerWidth - panel.current.offsetWidth - 8)), top: down ? r.bottom + 6 : r.top - 6 - height, height, side: down ? 'below' : 'above' })
+      setAt({ left: underButton(r, panel.current.offsetWidth), top: down ? r.bottom + 6 : r.top - 6 - height, height, side: down ? 'below' : 'above' })
     }
     place()
     window.addEventListener('resize', place)

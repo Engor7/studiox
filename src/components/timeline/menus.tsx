@@ -229,15 +229,17 @@ export function keyMenu(): MenuItem[] {
 }
 
 /** Панель меню. Вложенная лежит внутри родительской в DOM: щелчок по ней не считается щелчком снаружи. */
-function MenuPanel({ x, y, items, onClose, rootRef }: { x: number; y: number; items: MenuItem[]; onClose: () => void; rootRef?: { current: HTMLDivElement | null } }) {
+function MenuPanel({ x, y, right, items, onClose, rootRef }: { x: number; y: number; right?: number; items: MenuItem[]; onClose: () => void; rootRef?: { current: HTMLDivElement | null } }) {
   const own = useRef<HTMLDivElement | null>(null)
   const [pos, setPos] = useState({ x, y })
   const [sub, setSub] = useState<{ index: number; x: number; y: number } | null>(null)
   useLayoutEffect(() => {
     const el = own.current
     if (!el) return
-    setPos({ x: Math.max(8, Math.min(x, innerWidth - el.offsetWidth - 8)), y: Math.max(8, Math.min(y, innerHeight - el.offsetHeight - 8)) })
-  }, [x, y])
+    // Меню под кнопкой у правого края окна — по правому краю кнопки, а не прижатым к краю экрана
+    const left = right !== undefined && x + el.offsetWidth > innerWidth - 8 ? right - el.offsetWidth : x
+    setPos({ x: Math.max(8, Math.min(left, innerWidth - el.offsetWidth - 8)), y: Math.max(8, Math.min(y, innerHeight - el.offsetHeight - 8)) })
+  }, [x, y, right])
   const open = sub && items[sub.index]?.items
   return (
     <div
@@ -295,7 +297,7 @@ function MenuPanel({ x, y, items, onClose, rootRef }: { x: number; y: number; it
   )
 }
 
-export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
+export function ContextMenu({ x, y, right, items, onClose }: { x: number; y: number; right?: number; items: MenuItem[]; onClose: () => void }) {
   const ref = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     const down = (e: PointerEvent) => {
@@ -315,5 +317,5 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
       window.removeEventListener('resize', onClose)
     }
   }, [onClose])
-  return createPortal(<MenuPanel x={x} y={y} items={items} onClose={onClose} rootRef={ref} />, document.body)
+  return createPortal(<MenuPanel x={x} y={y} right={right} items={items} onClose={onClose} rootRef={ref} />, document.body)
 }

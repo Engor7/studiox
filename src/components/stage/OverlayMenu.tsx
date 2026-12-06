@@ -11,7 +11,7 @@ import { NumberField } from '../ui/NumberField'
 import { ColorValue } from '../ui/ColorPopover'
 import { cx, FieldRow, Toggle } from '../ui/controls'
 import { FramingIcon } from '../ui/ToolIcons'
-import { useHoldPress } from '../ui/holdPress'
+import { underButton, useHoldPress } from '../ui/holdPress'
 
 const NAMES: Record<GridKind, string> = { thirds: 'Трети', grid: 'Сетка', golden: 'Золотое сечение', spiral: 'Спираль', diagonals: 'Диагонали', triangles: 'Треугольники', center: 'Центр' }
 const ZONES: { value: SafeZone; label: string }[] = [{ value: 'all', label: 'Все соцсети' }, { value: 'reels', label: 'Reels' }, { value: 'tiktok', label: 'TikTok' }, { value: 'shorts', label: 'Shorts' }, { value: 'titles', label: 'Титры' }]
@@ -46,7 +46,7 @@ function OverlayPanel({ anchor, onClose }: { anchor: RefObject<HTMLElement | nul
   useLayoutEffect(() => {
     const place = () => {
       const r = anchor.current?.getBoundingClientRect()
-      if (r && panel.current) setAt({ left: Math.max(8, Math.min(r.left, window.innerWidth - panel.current.offsetWidth - 8)), top: r.bottom + 6 })
+      if (r && panel.current) setAt({ left: underButton(r, panel.current.offsetWidth), top: r.bottom + 6 })
     }
     place(); window.addEventListener('resize', place)
     return () => window.removeEventListener('resize', place)

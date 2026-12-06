@@ -12,6 +12,7 @@ import { SOUND_ROW_GAP, SOUND_ROW_H, SoundRow, soundSize } from './SoundRow'
 
 import { useSoundManager, type LibraryAction } from './useSoundManager'
 import { SoundManagement } from './SoundManagement'
+import { underButton } from '../ui/holdPress'
 
 const close = () => useEditor.setState({ soundsOpen: false })
 const PAGE_SIZE = 12
@@ -67,7 +68,7 @@ function SoundsMenu({ anchor }: { anchor: RefObject<HTMLButtonElement | null> })
       const above = Math.max(0, r.top - 14), below = Math.max(0, window.innerHeight - bottom - 14)
       const down = below >= 640 || below >= above
       const height = Math.min(640, down ? below : above)
-      setAt({ left: Math.max(8, Math.min(r.left, window.innerWidth - panel.current.offsetWidth - 8)), top: down ? bottom + 6 : r.top - 6 - height, height })
+      setAt({ left: underButton(r, panel.current.offsetWidth), top: down ? bottom + 6 : r.top - 6 - height, height })
     }
     place(); window.addEventListener('resize', place)
     return () => window.removeEventListener('resize', place)

@@ -91,7 +91,7 @@ await smoke(async (h) => {
   await h.wait(200)
   const three = (await clips()).filter((c) => c.kind === 'video')
   await h.select(three.map((c) => c.id))
-  await page.locator('button[title^="Соединить (⌘J)"]').click()
+  await page.keyboard.press('Meta+KeyJ')
   await h.wait(250)
   const one = (await clips()).filter((c) => c.kind === 'video')
   ok(three.length === 3 && one.length === 1 && !(await clips()).some((c) => c.kind === 'group') && Math.abs(one[0].duration - three.reduce((a, c) => a + c.duration, 0)) < 1e-6, `три части после лезвия — снова один клип (${one[0]?.duration.toFixed(3)} с), без папки`)

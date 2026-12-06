@@ -4,6 +4,12 @@ import { useEffect, useRef, type MouseEvent, type PointerEvent } from 'react'
 
 export const HOLD_MS = 350
 
+/** Левый край окна под кнопкой: от левого края кнопки, а у кнопок справа, где окно не помещается, — по её правому краю. */
+export function underButton(r: DOMRect, width: number): number {
+  if (r.left + width <= window.innerWidth - 8) return r.left
+  return Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8))
+}
+
 export function useHoldPress(press: () => void, hold: () => void) {
   // Окно уже открылось зажатием: отпускание кнопки не должно ещё и выполнить действие
   const st = useRef({ timer: 0, fired: false })

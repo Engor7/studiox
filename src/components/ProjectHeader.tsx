@@ -121,7 +121,7 @@ export function ProjectTitle() {
   )
 }
 
-/** Панель инструментов шапки (2026-12-05) — слева после названия проекта, группами через разделитель. Добавить в кадр:
+/** Панель инструментов шапки (2026-12-05) — с 2026-12-06 у правого края шапки, группами через разделитель. Добавить в кадр:
  *  «Фигура», «Линия», «Текст», «Фон» (меню узоров под кнопкой), «Звуки» (библиотека под кнопкой). Служебные слои: «Папка», «Null», «Маска», «Корректирующий слой», «Свет» (меню видов под кнопкой), «Фокус камеры». Вид кадра: «Кадрирование» (сетки, направляющие, зоны).
  *  Последней — «Вырезать объект» у выделенного видео или фото (ничего не выделено или вырезать не из чего — неактивна,
  *  причина в подсказке). */
@@ -199,7 +199,7 @@ const Divider = () => <div className="mx-1 h-5 w-px shrink-0 bg-line" />
 
 /** «Фон» — слой во весь кадр с узором; виды берутся из эффектов категории «Фон», меню под кнопкой. */
 function BackgroundTool() {
-  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; right: number; items: MenuItem[] } | null>(null)
   if (!backgroundTypes().length) return null
   return <>
     <button
@@ -212,19 +212,19 @@ function BackgroundTool() {
       onClick={(e) => {
         const r = e.currentTarget.getBoundingClientRect()
         // Список — на момент нажатия: реестр эффектов может пополниться после отрисовки шапки
-        setMenu({ x: r.left, y: r.bottom + 4, items: backgroundTypes().map((d) => ({ label: d.name, onClick: () => { addBackground(d.type) } })) })
+        setMenu({ x: r.left, y: r.bottom + 4, right: r.right, items: backgroundTypes().map((d) => ({ label: d.name, onClick: () => { addBackground(d.type) } })) })
       }}
       className={cx('flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-raised hover:text-fg', menu ? 'bg-raised text-fg' : 'text-muted')}
     >
       <BackgroundIcon />
     </button>
-    {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+    {menu && <ContextMenu x={menu.x} y={menu.y} right={menu.right} items={menu.items} onClose={() => setMenu(null)} />}
   </>
 }
 
 /** «Свет» — слой света; вид (прожектор, направленный, точечный, окружающий) — в меню под кнопкой. */
 function LightTool() {
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; right: number } | null>(null)
   const items: MenuItem[] = [
     { label: 'Прожектор', onClick: () => addLight('spot') },
     { label: 'Направленный', onClick: () => addLight('directional') },
@@ -241,13 +241,13 @@ function LightTool() {
       title="Свет — слой: освещает все объекты"
       onClick={(e) => {
         const r = e.currentTarget.getBoundingClientRect()
-        setMenu({ x: r.left, y: r.bottom + 4 })
+        setMenu({ x: r.left, y: r.bottom + 4, right: r.right })
       }}
       className={cx('flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-raised hover:text-fg', menu ? 'bg-raised text-fg' : 'text-muted')}
     >
       <LightIcon />
     </button>
-    {menu && <ContextMenu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />}
+    {menu && <ContextMenu x={menu.x} y={menu.y} right={menu.right} items={items} onClose={() => setMenu(null)} />}
   </>
 }
 

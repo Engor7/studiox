@@ -303,7 +303,8 @@ export default function App() {
         <div className="h-5 w-px shrink-0 bg-line" />
         <ProjectTitle />
         <div className="h-5 w-px shrink-0 bg-line" />
-        <HeaderTools />
+        {/* Вид (Камера / Свободный, масштаб) — слева, инструменты — у правого края (просьба 2026-12-06) */}
+        <ViewPanel />
         <LostFiles />
         {importing && (
           <span className="flex items-center gap-1.5 text-[12px] text-muted">
@@ -322,7 +323,7 @@ export default function App() {
         )}
         {importError && <span className="truncate text-[12px] text-accent">{importError}</span>}
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          <ViewPanel />
+          <HeaderTools />
         </div>
       </header>
 

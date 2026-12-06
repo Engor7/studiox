@@ -8,7 +8,7 @@ import { addLine, addLineForm, startLineTool } from '../../lib/lineDraw'
 import { LINE_FORMS, lineForm, pathD, type LineFormId } from '../../lib/lineShapes'
 import { cx } from '../ui/controls'
 import { LineIcon } from '../ui/ToolIcons'
-import { useHoldPress } from '../ui/holdPress'
+import { underButton, useHoldPress } from '../ui/holdPress'
 
 const W = 300
 
@@ -39,7 +39,7 @@ function LineMenu({ anchor, onClose }: { anchor: RefObject<HTMLButtonElement | n
       const r = anchor.current?.getBoundingClientRect(), h = panel.current?.offsetHeight ?? 0
       if (!r) return
       const down = window.innerHeight - r.bottom - 14 >= h
-      setAt({ left: Math.max(8, Math.min(r.left, window.innerWidth - W - 8)), top: down ? r.bottom + 6 : Math.max(8, r.top - 6 - h) })
+      setAt({ left: underButton(r, W), top: down ? r.bottom + 6 : Math.max(8, r.top - 6 - h) })
     }
     place()
     window.addEventListener('resize', place)
