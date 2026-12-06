@@ -26,9 +26,9 @@ export function LeftPanel() {
 
   return (
     <section data-effects-panel="" style={{ width }} className="relative flex shrink-0 flex-col border-r border-line bg-panel">
-      {/* Вкладки, а не переключатель (просьба 2026-12-06): полоса темнее панели, между вкладками линия; включённая — цвета
-          панели и без линии снизу, сливается со своим содержимым */}
-      <div role="tablist" className="flex h-10 shrink-0 items-stretch bg-bg">
+      {/* Вкладки, а не переключатель (просьба 2026-12-06): между вкладками линия, под полосой линия; включённая — чуть
+          светлее фоном и текстом, без резкого выделения */}
+      <div role="tablist" className="flex h-9 shrink-0 items-stretch border-b border-line">
         {tabs.map((t) => (
           <button
             key={t}
@@ -38,12 +38,12 @@ export function LeftPanel() {
             data-side-tab={t}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setLeftTab(t)}
-            className={cx('border-r border-line px-4 text-[12.5px] font-medium transition-colors', tab === t ? 'bg-panel text-fg' : 'border-b text-muted hover:text-fg')}
+            className={cx('border-r border-line px-4 text-[12.5px] font-medium transition-colors', tab === t ? 'bg-raised text-fg' : 'text-muted hover:text-fg')}
           >
             {LABELS[t]}
           </button>
         ))}
-        <div className="flex min-w-0 flex-1 items-center justify-end border-b border-line px-2">{tab === 'chat' && <TermRestartButton />}</div>
+        <div className="flex min-w-0 flex-1 items-center justify-end px-2">{tab === 'chat' && <TermRestartButton />}</div>
       </div>
       {/* У последнего блока линии снизу нет, как в правой панели */}
       {tab === 'chat' ? <AgentTerminal /> : tab === 'anim' ? (
