@@ -161,11 +161,11 @@ input[data-sound-volume]:focus-visible {
 .prop-row { display: flex; min-width: 0; align-items: center; column-gap: 4px; }
 .prop-slot { width: 15px; flex-shrink: 0; }
 .prop-label { margin-left: 1px; }
-/* Правая панель: подписи обычных полей стоят в колонке подписей свойств — за местом секундомера и волны (2 × 15 px и
-   два зазора по 4 px, как у .prop-row). Одна колонка подписей на всю панель */
-[data-inspector-scroll] [data-field-row]:not([data-field-align]) > [data-prop-label],
-[data-inspector-scroll] [data-field-hint],
-[data-inspector-scroll] [data-slider] { padding-left: 39px; }
+/* Раздел, где обычные поля стоят среди свойств с секундомером (Section labels): их подписи — в колонке подписей свойств,
+   за местом секундомера и волны (2 × 15 px и два зазора по 4 px, как у .prop-row). В разделах без свойств поля от края */
+[data-label-column] [data-field-row]:not([data-field-align]) > [data-prop-label],
+[data-label-column] [data-field-hint],
+[data-label-column] [data-slider] { padding-left: 39px; }
 
 /* Текст субтитров в окне: слово — кликом, звучащее подсвечено, сомнительное подчёркнуто пунктиром */
 .subtext .sw { border-radius: 4px; padding: 1px 1px; margin: 0 -1px; cursor: pointer; transition: background-color 80ms; }

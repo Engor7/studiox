@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type CSSProperties, type ReactNode, type SelectHTMLAttributes } from 'react'
+import { useEffect, useId, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode, type Ref, type SelectHTMLAttributes } from 'react'
 import { TbChevronDown } from './icons'
 
 export function cx(...c: (string | false | null | undefined)[]) {
@@ -31,13 +31,24 @@ export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectE
 }
 
 /** Линия принадлежит всему содержимому, поэтому не прерывается у вложенных групп. */
-export function Disclosure({ title, defaultOpen = true, children, open: controlled, onOpenChange, header }: {
+export function Disclosure({ title, defaultOpen = true, children, open: controlled, onOpenChange, header, flat = false }: {
   title: string; defaultOpen?: boolean; children: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void
   header?: (toggle: () => void, open: boolean) => ReactNode
+  /** Группа среди обычных полей без секундомеров (вкладка «Анимации»): линия сверху, название от края, стрелка справа, без отступа */
+  flat?: boolean
 }) {
   const [localOpen, setOpen] = useState(defaultOpen)
   const open = controlled ?? localOpen
   const toggle = () => { setOpen(!open); onOpenChange?.(!open) }
+  if (flat) return (
+    <div data-subgroup={title} data-disclosure={title} data-disclosure-flat="" className="border-t border-line">
+      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={toggle} aria-expanded={open} className="flex h-9 w-full items-center gap-2 text-left text-[12px] font-medium text-muted select-none hover:text-fg">
+        <span data-prop-label="" className="min-w-0 flex-1 truncate">{title}</span>
+        <TbChevronDown data-disclosure-arrow="" size={14} className={cx('shrink-0 text-dim transition-transform duration-100', !open && '-rotate-90')} />
+      </button>
+      {open && <div data-disclosure-content="" className="space-y-2 pb-3">{children}</div>}
+    </div>
+  )
   return (
     <div data-subgroup={title} data-disclosure={title}>
       {header ? header(toggle, open) : <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={toggle} aria-expanded={open} className="prop-row h-[28px] w-full text-left text-[12px] text-muted select-none hover:text-fg">
@@ -58,6 +69,7 @@ export function Section({
   right,
   defaultOpen = true,
   reveal,
+  labels = false,
 }: {
   title: string
   icon?: ReactNode
@@ -65,6 +77,8 @@ export function Section({
   right?: ReactNode
   defaultOpen?: boolean
   reveal?: object | null
+  /** Поля раздела стоят среди свойств с секундомером: подписи обычных полей — в их колонке (CSS [data-label-column]) */
+  labels?: boolean
 }) {
   const [open, setOpen] = useState(defaultOpen)
   useEffect(() => { if (reveal) setOpen(true) }, [reveal])
@@ -87,7 +101,7 @@ export function Section({
           <TbChevronDown size={14} className={cx('transition-transform', !open && '-rotate-90')} />
         </button>
       </div>
-      {open && children && <div className="space-y-2 px-4 pb-4">{children}</div>}
+      {open && children && <div data-label-column={labels ? '' : undefined} className="space-y-2 px-4 pb-4">{children}</div>}
     </section>
   )
 }
@@ -152,6 +166,7 @@ export function Toggle({
   hint,
   row,
   disabled,
+  data,
 }: {
   checked: boolean
   onChange: (v: boolean) => void
@@ -159,9 +174,12 @@ export function Toggle({
   hint?: string
   row?: boolean
   disabled?: boolean
+  /** data-атрибуты самого переключателя (для проверок) */
+  data?: Record<string, string>
 }) {
   const id = useId()
   const control = <button
+        {...data}
         id={row ? id : undefined}
         type="button"
         role="switch"
@@ -247,7 +265,7 @@ export function Button({
   title?: string
   type?: 'button' | 'submit'
   autoFocus?: boolean
-}) {
+} & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'onClick' | 'type' | 'className' | 'title' | 'disabled'> & { ref?: Ref<HTMLButtonElement> }) {
   return (
     <button
       {...attrs}

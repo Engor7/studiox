@@ -97,7 +97,7 @@ const amount=page.locator('[data-animation=enter] [data-anim-finish-amount]');aw
 ok((await clip(id)).enter.finish.kind==='overshoot'&&(await clip(id)).enter.finish.amount===0.25,'Overshoot выбирается явно и принимает силу 25% настоящим полем')
 await page.locator('[data-animation=enter] [data-anim-finish]').getByRole('button',{name:'Отскок',exact:true}).click()
 const count=page.locator('[data-animation=enter] [data-anim-finish-count]');await count.locator('[data-numfield]').click();await count.locator('input').fill('4');await count.locator('input').press('Enter')
-await page.locator('[data-animation=enter] [data-subgroup="Кривая плавности"] > button').click()
+// «Кривая» — обычная строка раздела (2026-12-06), раскрывать нечего
 const options=await page.locator('[data-animation=enter] [data-anim-ease] option').allTextContents()
 ok((await clip(id)).enter.finish.kind==='bounce'&&(await clip(id)).enter.finish.count===4&&!options.some(s=>/Back|Elastic|Bounce/.test(s)),'Bounce имеет своё число отскоков; в плавности нет смешанного списка Back/Elastic/Bounce')
 await shot('v2-09a-bounce-controls');await page.locator('[data-animation=enter] [data-anim-finish]').getByRole('button',{name:'Пружина',exact:true}).click();await shot('v2-09a-spring-controls')

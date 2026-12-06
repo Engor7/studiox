@@ -64,7 +64,8 @@ function Animations() {
   const clip = useEditor(selectedClip)
   if (!clip || !isObject(clip) || clip.kind === 'null' || clip.kind === 'mask') return null
   return (
-    <div key={clip.id} data-section="Анимация" className="p-4">
+    // Два раздела, как в правой панели; у последнего линии снизу нет
+    <div key={clip.id} data-section="Анимация" className="[&>[data-animation]:last-child>section]:border-b-0">
       <AnimationFields clip={clip} />
     </div>
   )

@@ -94,7 +94,7 @@ function GroupCard({ clip }: { clip: GroupClip }) {
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
   if (clip.compound) return <CompoundCard clip={clip} count={count} />
   if (clip.subtitles) return (
-    <Section title="Субтитры" icon={<TbBadgeCc size={16} strokeWidth={1.75} />} right={<Meta>{clip.subtitles.breaks.length} фраз · {clip.subtitles.lang === 'en' ? 'English' : 'русский'}</Meta>}>
+    <Section title="Субтитры" labels icon={<TbBadgeCc size={16} strokeWidth={1.75} />} right={<Meta>{clip.subtitles.breaks.length} фраз · {clip.subtitles.lang === 'en' ? 'English' : 'русский'}</Meta>}>
       <Button variant="panel" className="w-full" onClick={() => openFolder(clip.id)}>
         <TbCursorText size={14} strokeWidth={1.75} /> <span data-edit-subtitles>Изменить текст</span>
       </Button>
@@ -103,7 +103,7 @@ function GroupCard({ clip }: { clip: GroupClip }) {
   )
   const meta = <Meta>{clip.carousel ? `${count} ${plural(count, 'карточка', 'карточки', 'карточек')}` : count ? `${count} ${plural(count, 'объект', 'объекта', 'объектов')}` : 'пустая'} · {toFrames(clip.duration, fps)} к</Meta>
   return (
-    <Section title={clip.carousel ? 'Карусель' : 'Папка'} icon={clip.carousel ? <TbCarousel size={16} strokeWidth={1.75} /> : <TbFolderOpen size={16} strokeWidth={1.75} />} right={meta}>
+    <Section title={clip.carousel ? 'Карусель' : 'Папка'} labels icon={clip.carousel ? <TbCarousel size={16} strokeWidth={1.75} /> : <TbFolderOpen size={16} strokeWidth={1.75} />} right={meta}>
       {count > 0 ? (
         <div className={cx('grid gap-2', !clip.carousel && 'grid-cols-2')}>
           <Button variant="panel"
@@ -182,19 +182,19 @@ function ClipInspector({ clip }: { clip: Clip }) {
         </Section>
       )}
       {clip.kind === 'line' && (
-        <Section title={isPathShape(clip) ? 'Фигура' : 'Линия'} icon={isPathShape(clip) ? <ShapesIcon size={16} /> : <LineIcon size={16} />}>
+        <Section title={isPathShape(clip) ? 'Фигура' : 'Линия'} labels icon={isPathShape(clip) ? <ShapesIcon size={16} /> : <LineIcon size={16} />}>
           <LineFields clip={clip} />
         </Section>
       )}
       {clip.kind === 'model' && (
-        <Section title="Модель" icon={<TbCube size={16} strokeWidth={1.75} />}>
+        <Section title="Модель" labels icon={<TbCube size={16} strokeWidth={1.75} />}>
           <ModelFields clip={clip} />
         </Section>
       )}
       {clip.kind === 'video' && <Section title="Трекинг" icon={<TbFocusCentered size={16} strokeWidth={1.75} />}><TrackFields clip={clip} /></Section>}
       {(clip.kind === 'video' || clip.kind === 'audio') && <SpeechCard clip={clip} />}
       {clip.kind === 'text' && (
-        <Section title="Текст" icon={<TextIcon size={16} />}>
+        <Section title="Текст" labels icon={<TextIcon size={16} />}>
           <TextFields l={clip} />
           {!!clip.words?.length && <>
             <FieldRow label="Показ"><Select data-phrase-mode value={clip.subtitleMode} onChange={e => update(clip.id, { subtitleMode: e.target.value as TextClip['subtitleMode'] })} className="w-[190px]">{SUB_MODES.filter(m => m.value !== 'word').map(m => <option key={m.value} value={m.value}>{m.label}</option>)}</Select></FieldRow>
@@ -203,29 +203,29 @@ function ClipInspector({ clip }: { clip: Clip }) {
         </Section>
       )}
       {clip.kind === 'audio' && (
-        <Section title="Звук" icon={<TbVolume size={16} strokeWidth={1.75} />} right={<LevelMeter />} reveal={soundReveal}>
+        <Section title="Звук" labels icon={<TbVolume size={16} strokeWidth={1.75} />} right={<LevelMeter />} reveal={soundReveal}>
           <AudioFields clip={clip} />
         </Section>
       )}
       {clip.kind === 'light' && (
-        <Section title="Свет" icon={<LightIcon size={16} />}>
+        <Section title="Свет" labels icon={<LightIcon size={16} />}>
           <LightFields clip={clip} />
         </Section>
       )}
       {clip.kind === 'focus' && (
-        <Section title="Фокус камеры" icon={<FocusIcon size={16} />}>
+        <Section title="Фокус камеры" labels icon={<FocusIcon size={16} />}>
           <FocusFields clip={clip} />
         </Section>
       )}
       {clip.kind === 'adjust' && (
-        <Section title="Наложение" icon={<AdjustIcon size={16} />}>
+        <Section title="Наложение" labels icon={<AdjustIcon size={16} />}>
           <PropList clip={clip} section="Наложение" />
           <AdjustFields clip={clip} />
         </Section>
       )}
       {clip.kind === 'mask' && masks}
       {isObject(clip) && (
-        <Section title="Трансформ" icon={<TbTransform size={16} strokeWidth={1.75} />} right={<TransformTools clip={clip} />}>
+        <Section title="Трансформ" labels icon={<TbTransform size={16} strokeWidth={1.75} />} right={<TransformTools clip={clip} />}>
           <TransformFields clip={clip} />
         </Section>
       )}
@@ -236,7 +236,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
       )}
       {clip.kind !== 'mask' && hasImage(clip) && masks}
       {clip.kind === 'video' && (
-        <Section title="Звук" icon={<TbVolume size={16} strokeWidth={1.75} />} right={<LevelMeter />} reveal={soundReveal}>
+        <Section title="Звук" labels icon={<TbVolume size={16} strokeWidth={1.75} />} right={<LevelMeter />} reveal={soundReveal}>
           <AudioFields clip={clip} />
         </Section>
       )}

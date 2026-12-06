@@ -1,12 +1,12 @@
 /// Шесть быстрых кнопок, полная библиотека и независимые настройки подхода и завершения.
 import { useEffect, useRef, useState } from 'react'
-import { TbChevronDown, TbLayoutGrid, TbMinus, TbPlus } from '../ui/icons'
+import { TbLayoutGrid, TbLogin, TbLogout, TbMinus, TbPlus, TbX } from '../ui/icons'
 import { ANIM_NEUTRAL, TEXT_ANIM_PRESETS, animFrames, drawsLine, findAnimPreset, layerPresets, type AnimEdge, type ClipAnim } from '../../lib/enterExit'
 import { applySelectedAnimation, changeSelectedAnimation, type AnimationPatch } from '../../lib/animationActions'
 import { useEditor } from '../../store/editor'
 import type { Clip } from '../../lib/types'
 import { NumberField } from './PropControls'
-import { FieldRow, Select, Segmented, Disclosure, cx } from '../ui/controls'
+import { Button, FieldRow, Section, Select, Segmented, Disclosure, Toggle, cx } from '../ui/controls'
 import { AnimationThumb } from './AnimationThumb'
 import { AnimationLibrary, type AnimationScope } from './AnimationLibrary'
 import { AnimationTiming } from './AnimationTiming'
@@ -51,52 +51,64 @@ function AnimationCard({ clip, edge }: { clip: Clip; edge: AnimEdge }) {
   const change = (patch: AnimationPatch) => changeSelectedAnimation(clip.id, edge, patch)
   const from = (key: keyof ClipAnim['from'], value: number) => change({ from: { [key]: value } })
   const fields = (rows: readonly (readonly [keyof ClipAnim['from'], string, number, string, number, number, number])[]) => rows.map(([key,label,mul,unit,min,max,step]) => a && <div key={key} data-anim-param={key} ><FieldRow label={label}><NumberField value={a.from[key] ?? ANIM_NEUTRAL[key]} mul={mul} unit={unit} digits={key==='blur'?1:0} min={min} max={max} step={step} onChange={v=>from(key,v)} /></FieldRow></div>)
-  return <div data-animation={edge} className="rounded-lg bg-raised p-2.5 ring-1 ring-line">
-    <div className="mb-2.5 flex items-center justify-between gap-2"><div className="min-w-0"><span className="text-[12px] font-medium text-fg">{edge==='enter'?'Появление':'Исчезновение'}</span>{a && <div data-anim-selected className="mt-0.5 truncate text-[11px] text-accent">{a.text ? 'Текст · ' : clip.kind === 'text' ? 'Слой · ' : ''}{preset?.name ?? 'Своя анимация'}</div>}</div>
-      <button type="button" data-anim-none aria-pressed={!a} onClick={()=>applySelectedAnimation(clip.id,edge,null)} className={cx('rounded px-2 py-0.5 text-[11px]',a?'text-muted hover:bg-hover hover:text-fg':'bg-accent/15 text-accent')}>Нет</button>
-    </div>
-    {clip.kind === 'text' && <div data-anim-scopes className="mb-3 flex gap-1 rounded-lg bg-bg p-1 ring-1 ring-line" role="tablist" aria-label="Что анимировать">{([{id:'text',name:'Текст',count:TEXT_ANIM_PRESETS.length},{id:'layer',name:'Весь слой',count:layerPresets(clip,edge).length}] as const).map(v=><button key={v.id} type="button" role="tab" data-anim-scope={v.id} aria-selected={scope===v.id} onClick={()=>{useEditor.setState({animPreview:null});setScope(v.id);setLibrary(false)}} className={cx('flex h-7 flex-1 items-center justify-center gap-2 rounded-md text-[11px] transition-colors',scope===v.id?'bg-raised text-fg ring-1 ring-line-strong':'text-muted hover:text-fg')}><span>{v.name}</span><span className="font-mono text-[9px] text-dim">{v.count}</span></button>)}</div>}
-    <div data-text-presets={scope==='text'?'':undefined} className="grid grid-cols-3 gap-1.5">{source.slice(0,6).map(p=><AnimationThumb key={p.id} clip={clip} edge={edge} preset={p} active={a?.preset===p.id} onClick={()=>applySelectedAnimation(clip.id,edge,p.id)} />)}</div>
-    <button ref={anchor} type="button" data-anim-library-open aria-expanded={library} onMouseDown={e=>e.preventDefault()} onClick={()=>setLibrary(!library)} className="mt-2 flex h-7 w-full items-center gap-2 rounded-md bg-bg/60 px-2 text-[11px] text-muted ring-1 ring-line transition-colors hover:bg-hover hover:text-fg hover:ring-line-strong"><TbLayoutGrid size={12} /><span className="flex-1 text-left">{scope==='text'?'Все анимации текста':'Все анимации слоя'}</span><span className="font-mono text-[10px] text-dim">{source.length}</span><TbChevronDown size={12} /></button>
-    {a && <div className="mt-3">
-      <div data-anim-duration><FieldRow label="Длительность"><NumberField value={frames/fps} step={1/fps} min={max>0?1/fps:0} max={max/fps} digits={2} unit=" с" title={`${frames} кадр. · потяни указатель на клипе`} onChange={v=>change({frames:Math.round(v*fps)})} /></FieldRow></div>
-      <FieldRow label={edge === 'enter' ? 'Откуда' : 'Куда'}><Select data-anim-origin-mode aria-label={edge === 'enter' ? 'Откуда' : 'Куда'} value={a.origin ? 'point' : 'preset'} onChange={e=>change({origin:e.target.value === 'point' ? {x:project.width/2,y:project.height/2} : undefined})} className="w-[150px]"><option value="preset">Как в пресете</option><option value="point">Из точки</option></Select></FieldRow>
-      {a.origin && <div data-anim-origin-fields>
-        <FieldRow label="Точка"><div className="flex items-center gap-1">{(['x','y'] as const).map(axis=><div key={axis} data-anim-origin-axis={axis} className="flex items-center gap-1"><span className="text-[10px] uppercase text-dim">{axis}</span><NumberField value={a.origin![axis]} step={1} digits={1} onChange={v=>change({origin:{[axis]:v}})} /></div>)}</div></FieldRow>
-        <div data-anim-bend><FieldRow label="Изгиб"><NumberField value={a.bend ?? 0} mul={100} min={-1} max={1} step={0.01} digits={0} unit="%" onChange={bend=>change({bend})} /></FieldRow></div>
-        <div className="mb-2 text-[10px] text-dim">Тяни точку на холсте</div>
-      </div>}
-      {a.text && <div data-text-settings className="mt-2.5 space-y-2 border-t border-line pt-2.5">
-        <FieldRow label="Единица"><div className="w-[170px]"><Segmented value={a.text.unit} options={[{value:'char',label:'Буква'},{value:'word',label:'Слово'},{value:'line',label:'Строка'}]} onChange={unit=>change({text:{unit:unit as NonNullable<ClipAnim['text']>['unit']}})} /></div></FieldRow>
-        {edge === 'enter' && clip.kind === 'text' && clip.words?.length && a.text.unit === 'word' && <>
-          <FieldRow label="Время слов"><Select data-text-timing value={a.text.timing ?? 'even'} onChange={e=>change({text:{timing:e.target.value === 'speech' ? 'speech' : undefined}})} className="w-[150px]"><option value="even">Ровно</option><option value="speech">По речи</option></Select></FieldRow>
-          {a.text.timing === 'speech' && <FieldRow label="На слово"><NumberField value={a.text.wordDuration ?? 0.15} min={0.01} max={1} step={0.01} digits={2} unit=" с" onChange={wordDuration=>change({text:{wordDuration}})} /></FieldRow>}
-        </>}
-        <FieldRow label="Порядок"><Select data-text-order aria-label="Порядок текста" value={a.text.order} onChange={e=>change({text:{order:e.target.value as NonNullable<ClipAnim['text']>['order']}})} className="w-[150px]"><option value="start">С начала</option><option value="end">С конца</option><option value="center">Из центра</option><option value="edges">С краёв</option><option value="random">Случайно</option></Select></FieldRow>
-        <div data-text-overlap><FieldRow label="Нахлёст"><NumberField value={a.text.overlap} mul={100} min={0} max={1} step={0.01} digits={0} unit="%" onChange={overlap=>change({text:{overlap}})} /></FieldRow></div>
-        <FieldRow label="Рисунок"><Select data-text-pattern aria-label="Рисунок движения" value={a.text.pattern??'uniform'} onChange={e=>change({text:{pattern:e.target.value==='uniform'?undefined:e.target.value as 'alternate'|'fan'|'scatter'}})} className="w-[150px]"><option value="uniform">Ровно</option><option value="alternate">Чередование</option><option value="fan">Веер</option><option value="scatter">Россыпь</option></Select></FieldRow>
-        <FieldRow label="Шторка строки"><input data-text-clip type="checkbox" checked={a.text.clip} onChange={e=>change({text:{clip:e.target.checked}})} className="accent-accent" /></FieldRow>
-        <TextColors a={a} change={change} />
-      </div>}
-      <AnimationTiming a={a} onChange={change} />
-      <Disclosure title="Параметры" defaultOpen={false}>
-        {a.preset==='slide' && <div className="my-1"><Segmented value={Math.abs(a.from.x)>=Math.abs(a.from.y)?(a.from.x<0?'left':'right'):(a.from.y<0?'up':'down')} options={[{value:'left',label:'←'},{value:'right',label:'→'},{value:'up',label:'↑'},{value:'down',label:'↓'}]} onChange={v=>{const d=Math.max(0.01,Math.abs(a.from.x),Math.abs(a.from.y));change({from:{x:v==='left'?-d:v==='right'?d:0,y:v==='up'?-d:v==='down'?d:0}})}} /></div>}
-        {clip.kind === 'line' && drawsLine(a) && fields([['drawStart','Начало',100,'%',0,1,0.01],['drawEnd','Конец',100,'%',0,1,0.01]])}
-        {fields([['opacity','Непрозрачность',100,'%',0,1,0.01],['x','Сдвиг X',100,'%',-4,4,0.01],['y','Сдвиг Y',100,'%',-4,4,0.01],['scale','Масштаб',100,'%',0.001,10,0.01],['rotate','Поворот Z',1,'°',-3600,3600,1],['blur','Размытие',1,'',0,500,0.5]])}
-        {a.text && <Disclosure title="Объём и форма" defaultOpen={!!a.from.rotateX || !!a.from.rotateY || !!a.from.skew}>{fields([['rotateX','Переворот X',1,'°',-3600,3600,1],['rotateY','Переворот Y',1,'°',-3600,3600,1],['skew','Наклон',1,'°',-80,80,1],['scaleX','Ширина',100,'%',0.001,10,0.01],['scaleY','Высота',100,'%',0.001,10,0.01]])}</Disclosure>}
-        {a.text && <Disclosure title="Цвет и глитч" defaultOpen={!!a.from.tint || !!a.from.glow || !!a.from.split || !!a.from.scramble || !!a.from.jitter}>{fields([['tint','Доля цвета',100,'%',0,1,0.01],['glow','Свечение',100,'%',0,4,0.01],['split','Расслоение',100,'%',0,2,0.01],['scramble','Перебор знаков',100,'%',0,1,0.01],['jitter','Рывки',100,'%',0,4,0.01]])}</Disclosure>}
-        {!a.text && <Disclosure title="Объём и форма" defaultOpen={preset?.group==='3d' || !!a.from.z || !!a.from.rotateX || !!a.from.rotateY || (a.from.scaleX??1)!==1 || (a.from.scaleY??1)!==1}>
-          {fields([['z','Глубина Z',100,'%',-4,4,0.01],['rotateX','Поворот X',1,'°',-3600,3600,1],['rotateY','Поворот Y',1,'°',-3600,3600,1],['scaleX','Ширина',100,'%',0.001,10,0.01],['scaleY','Высота',100,'%',0.001,10,0.01]])}
+  const name = a ? `${a.text ? 'Текст · ' : clip.kind === 'text' ? 'Слой · ' : ''}${preset?.name ?? 'Своя анимация'}` : ''
+  const Icon = edge === 'enter' ? TbLogin : TbLogout
+  // Раздел как в правой панели: заголовок с иконкой, выбранная анимация справа, «×» снимает её
+  return <div data-animation={edge}>
+    <Section title={edge === 'enter' ? 'Появление' : 'Исчезновение'} icon={<Icon size={16} strokeWidth={1.75} />} right={a
+      ? <span className="flex min-w-0 items-center gap-1"><span data-anim-selected className="min-w-0 truncate text-[11px] text-dim">{name}</span>
+          <button type="button" data-anim-none aria-pressed={false} title="Убрать анимацию" aria-label="Убрать анимацию" onClick={() => applySelectedAnimation(clip.id, edge, null)} className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-dim transition-colors hover:bg-hover hover:text-fg"><TbX size={12} /></button></span>
+      : <span data-anim-none aria-pressed={true} className="text-[11px] text-dim">Нет</span>}>
+      {clip.kind === 'text' && <div data-anim-scopes className="flex rounded-lg bg-raised p-0.5 ring-1 ring-line" role="tablist" aria-label="Что анимировать">{([{ id: 'text', name: 'Текст', count: TEXT_ANIM_PRESETS.length }, { id: 'layer', name: 'Весь слой', count: layerPresets(clip, edge).length }] as const).map(v =>
+        <button key={v.id} type="button" role="tab" data-anim-scope={v.id} aria-selected={scope === v.id} onClick={() => { useEditor.setState({ animPreview: null }); setScope(v.id); setLibrary(false) }}
+          className={cx('flex flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] font-medium transition-colors', scope === v.id ? 'bg-hover text-fg shadow-sm ring-1 ring-line-strong' : 'text-muted hover:text-fg')}>{v.name}<span className="text-[10.5px] font-normal text-dim tabular-nums">{v.count}</span></button>)}</div>}
+      <div data-text-presets={scope === 'text' ? '' : undefined} className="grid grid-cols-3 gap-1.5">{source.slice(0, 6).map(p => <AnimationThumb key={p.id} clip={clip} edge={edge} preset={p} active={a?.preset === p.id} onClick={() => applySelectedAnimation(clip.id, edge, p.id)} />)}</div>
+      <Button ref={anchor} variant="panel" className="w-full" data-anim-library-open="" aria-expanded={library} onMouseDown={e => e.preventDefault()} onClick={() => setLibrary(!library)}>
+        <TbLayoutGrid size={15} strokeWidth={1.75} />{scope === 'text' ? 'Все анимации текста' : 'Все анимации слоя'}<span className="text-[11px] font-normal text-dim tabular-nums">{source.length}</span>
+      </Button>
+      {a && <>
+        <div data-anim-duration className="border-t border-line pt-2"><FieldRow label="Длительность"><NumberField value={frames / fps} step={1 / fps} min={max > 0 ? 1 / fps : 0} max={max / fps} digits={2} unit=" с" title={`${frames} кадр. · потяни указатель на клипе`} onChange={v => change({ frames: Math.round(v * fps) })} /></FieldRow></div>
+        <FieldRow label={edge === 'enter' ? 'Откуда' : 'Куда'}><Select data-anim-origin-mode aria-label={edge === 'enter' ? 'Откуда' : 'Куда'} value={a.origin ? 'point' : 'preset'} onChange={e => change({ origin: e.target.value === 'point' ? { x: project.width / 2, y: project.height / 2 } : undefined })} className="w-[150px]"><option value="preset">Как в пресете</option><option value="point">Из точки</option></Select></FieldRow>
+        {a.origin && <div data-anim-origin-fields className="space-y-2">
+          <FieldRow label="Точка"><div className="flex items-center gap-2">{(['x', 'y'] as const).map(axis => <div key={axis} data-anim-origin-axis={axis} className="flex items-center gap-1"><span className="text-[10.5px] text-dim">{axis.toUpperCase()}</span><NumberField value={a.origin![axis]} step={1} digits={1} onChange={v => change({ origin: { [axis]: v } })} /></div>)}</div></FieldRow>
+          <div data-anim-bend><FieldRow label="Изгиб"><NumberField value={a.bend ?? 0} mul={100} min={-1} max={1} step={0.01} digits={0} unit="%" onChange={bend => change({ bend })} /></FieldRow></div>
+          <p data-field-hint="" className="text-[11px] text-dim">Точку можно тянуть на холсте</p>
+        </div>}
+        <AnimationTiming a={a} onChange={change} />
+        {a.text && <Disclosure flat title="Текст по частям">
+          <div data-text-settings className="space-y-2">
+            <FieldRow label="Единица"><div className="w-[170px]"><Segmented size="xs" value={a.text.unit} options={[{ value: 'char', label: 'Буква' }, { value: 'word', label: 'Слово' }, { value: 'line', label: 'Строка' }]} onChange={unit => change({ text: { unit: unit as NonNullable<ClipAnim['text']>['unit'] } })} /></div></FieldRow>
+            {edge === 'enter' && clip.kind === 'text' && clip.words?.length && a.text.unit === 'word' && <>
+              <FieldRow label="Время слов"><Select data-text-timing value={a.text.timing ?? 'even'} onChange={e => change({ text: { timing: e.target.value === 'speech' ? 'speech' : undefined } })} className="w-[150px]"><option value="even">Ровно</option><option value="speech">По речи</option></Select></FieldRow>
+              {a.text.timing === 'speech' && <FieldRow label="На слово"><NumberField value={a.text.wordDuration ?? 0.15} min={0.01} max={1} step={0.01} digits={2} unit=" с" onChange={wordDuration => change({ text: { wordDuration } })} /></FieldRow>}
+            </>}
+            <FieldRow label="Порядок"><Select data-text-order aria-label="Порядок текста" value={a.text.order} onChange={e => change({ text: { order: e.target.value as NonNullable<ClipAnim['text']>['order'] } })} className="w-[150px]"><option value="start">С начала</option><option value="end">С конца</option><option value="center">Из центра</option><option value="edges">С краёв</option><option value="random">Случайно</option></Select></FieldRow>
+            <div data-text-overlap><FieldRow label="Нахлёст"><NumberField value={a.text.overlap} mul={100} min={0} max={1} step={0.01} digits={0} unit="%" onChange={overlap => change({ text: { overlap } })} /></FieldRow></div>
+            <FieldRow label="Рисунок"><Select data-text-pattern aria-label="Рисунок движения" value={a.text.pattern ?? 'uniform'} onChange={e => change({ text: { pattern: e.target.value === 'uniform' ? undefined : e.target.value as 'alternate' | 'fan' | 'scatter' } })} className="w-[150px]"><option value="uniform">Ровно</option><option value="alternate">Чередование</option><option value="fan">Веер</option><option value="scatter">Россыпь</option></Select></FieldRow>
+            <Toggle row label="Шторка строки" data={{ "data-text-clip": "" }} checked={a.text.clip} onChange={clip => change({ text: { clip } })} />
+            <TextColors a={a} change={change} />
+          </div>
         </Disclosure>}
-        {!a.text && <Disclosure title="Пластичность" defaultOpen={preset?.group==='jelly' || !!a.from.squash || !!a.from.sway || !!a.from.twist || !!a.from.liquid}>
-          {fields([['squash','Сжатие',100,'%',-1,1,0.01],['sway','Изгиб',100,'%',-1.5,1.5,0.01],['twist','Закрутка',1,'°',-720,720,1],['liquid','Волны',100,'%',0,1.5,0.01]])}
+        {/* Группы параметров рядом, без вложенности: «Параметры» — основное, остальные — объём, форма, цвет */}
+        <Disclosure flat title="Параметры" defaultOpen={false}>
+          {a.preset === 'slide' && <FieldRow label="Направление"><div className="w-[150px]"><Segmented size="xs" value={Math.abs(a.from.x) >= Math.abs(a.from.y) ? (a.from.x < 0 ? 'left' : 'right') : (a.from.y < 0 ? 'up' : 'down')} options={[{ value: 'left', label: '←' }, { value: 'right', label: '→' }, { value: 'up', label: '↑' }, { value: 'down', label: '↓' }]} onChange={v => { const d = Math.max(0.01, Math.abs(a.from.x), Math.abs(a.from.y)); change({ from: { x: v === 'left' ? -d : v === 'right' ? d : 0, y: v === 'up' ? -d : v === 'down' ? d : 0 } }) }} /></div></FieldRow>}
+          {clip.kind === 'line' && drawsLine(a) && fields([['drawStart', 'Начало', 100, '%', 0, 1, 0.01], ['drawEnd', 'Конец', 100, '%', 0, 1, 0.01]])}
+          {fields([['opacity', 'Непрозрачность', 100, '%', 0, 1, 0.01], ['x', 'Сдвиг X', 100, '%', -4, 4, 0.01], ['y', 'Сдвиг Y', 100, '%', -4, 4, 0.01], ['scale', 'Масштаб', 100, '%', 0.001, 10, 0.01], ['rotate', 'Поворот Z', 1, '°', -3600, 3600, 1], ['blur', 'Размытие', 1, '', 0, 500, 0.5]])}
+        </Disclosure>
+        {a.text && <Disclosure flat title="Объём и форма" defaultOpen={!!a.from.rotateX || !!a.from.rotateY || !!a.from.skew}>{fields([['rotateX', 'Переворот X', 1, '°', -3600, 3600, 1], ['rotateY', 'Переворот Y', 1, '°', -3600, 3600, 1], ['skew', 'Наклон', 1, '°', -80, 80, 1], ['scaleX', 'Ширина', 100, '%', 0.001, 10, 0.01], ['scaleY', 'Высота', 100, '%', 0.001, 10, 0.01]])}</Disclosure>}
+        {a.text && <Disclosure flat title="Цвет и глитч" defaultOpen={!!a.from.tint || !!a.from.glow || !!a.from.split || !!a.from.scramble || !!a.from.jitter}>{fields([['tint', 'Доля цвета', 100, '%', 0, 1, 0.01], ['glow', 'Свечение', 100, '%', 0, 4, 0.01], ['split', 'Расслоение', 100, '%', 0, 2, 0.01], ['scramble', 'Перебор знаков', 100, '%', 0, 1, 0.01], ['jitter', 'Рывки', 100, '%', 0, 4, 0.01]])}</Disclosure>}
+        {!a.text && <Disclosure flat title="Объём и форма" defaultOpen={preset?.group === '3d' || !!a.from.z || !!a.from.rotateX || !!a.from.rotateY || (a.from.scaleX ?? 1) !== 1 || (a.from.scaleY ?? 1) !== 1}>
+          {fields([['z', 'Глубина Z', 100, '%', -4, 4, 0.01], ['rotateX', 'Поворот X', 1, '°', -3600, 3600, 1], ['rotateY', 'Поворот Y', 1, '°', -3600, 3600, 1], ['scaleX', 'Ширина', 100, '%', 0.001, 10, 0.01], ['scaleY', 'Высота', 100, '%', 0.001, 10, 0.01]])}
         </Disclosure>}
-      </Disclosure>
-    </div>}
-    {library && <AnimationLibrary key={scope} scope={scope} clip={clip} edge={edge} anchor={anchor} onClose={()=>setLibrary(false)} />}
+        {!a.text && <Disclosure flat title="Пластичность" defaultOpen={preset?.group === 'jelly' || !!a.from.squash || !!a.from.sway || !!a.from.twist || !!a.from.liquid}>
+          {fields([['squash', 'Сжатие', 100, '%', -1, 1, 0.01], ['sway', 'Изгиб', 100, '%', -1.5, 1.5, 0.01], ['twist', 'Закрутка', 1, '°', -720, 720, 1], ['liquid', 'Волны', 100, '%', 0, 1.5, 0.01]])}
+        </Disclosure>}
+      </>}
+    </Section>
+    {library && <AnimationLibrary key={scope} scope={scope} clip={clip} edge={edge} anchor={anchor} onClose={() => setLibrary(false)} />}
   </div>
 }
 
 export function AnimationFields({ clip }: { clip: Clip }) {
-  return <div className="space-y-3"><AnimationCard key={`${clip.id}:enter`} clip={clip} edge="enter" /><AnimationCard key={`${clip.id}:exit`} clip={clip} edge="exit" /></div>
+  return <><AnimationCard key={`${clip.id}:enter`} clip={clip} edge="enter" /><AnimationCard key={`${clip.id}:exit`} clip={clip} edge="exit" /></>
 }

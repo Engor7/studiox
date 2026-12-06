@@ -157,7 +157,7 @@ ok((await clip(id)).enter===null,'один клик — одна отмена')
 await ev(()=>window.__history.redo());await apply(id,'exit','fade',12)
 await page.locator('[data-animation=enter] [data-subgroup=Параметры] > button').click()
 await shot('v2-09-parameters')
-await page.locator('[data-animation=enter] [data-subgroup="Кривая плавности"] > button').click()
+// «Кривая» — обычная строка раздела (2026-12-06), раскрывать нечего
 await page.locator('[data-animation=enter] [data-anim-ease]').selectOption('1')
 ok((await clip(id)).enter.ease.fn==='inSine','кривая меняется настоящим select')
 const yfield=page.locator('[data-animation=enter] [data-anim-param=y]')

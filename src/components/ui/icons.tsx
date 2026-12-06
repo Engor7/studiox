@@ -160,3 +160,10 @@ export const TbTexture = icon('M6 3L3 6m18 12l-3 3M11 3l-8 8m13-8L3 16M21 3L3 21
 export const TbRectangle = icon('M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z')
 /** oval */
 export const TbOval = icon('M6 12a6 9 0 1 0 12 0a6 9 0 1 0-12 0')
+/** layout-dashboard — заголовок «Выравнивание» (выбрал пользователь) */
+export const TbLayoutDashboard = icon('M4 6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm0 9a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm10-9a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2zm0 11a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z')
+/** login-2 / logout-2 — «Появление» и «Исчезновение» во вкладке «Анимации» */
+export const TbLogin = icon('M9 8V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-2M3 12h13l-3-3m0 6l3-3')
+export const TbLogout = icon('M10 8V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-2M15 12H3l3-3m0 6l-3-3')
+/** box-multiple — «Расстановка» нескольких слоёв */
+export const TbBoxMultiple = icon('M7 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2zm10 12v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h2')

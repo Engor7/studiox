@@ -35,15 +35,17 @@ const geometry = (scope='aside') => page.locator(scope).evaluate(root => {
   for(const row of root.querySelectorAll('.prop-row')) {
     const r=row.getBoundingClientRect();if(!r.height)continue
     const label=row.querySelector(':scope > [data-prop-label]'), v=row.querySelector(':scope > [data-prop-value]')
-    // С 2026-12-06 одна колонка подписей: обычные поля правой панели и названия раскрытий — там же, где подписи свойств (39 px).
+    // С 2026-12-06: в разделах со свойствами (data-label-column) обычные поля и названия раскрытий — в колонке подписей свойств (39 px), в остальных от края.
     // Начало текста — с учётом отступа подписи
-    if(label) {const l=label.getBoundingClientRect(), x=l.x+parseFloat(getComputedStyle(label).paddingLeft), plain=row.matches('[data-field-row],[data-field-heading]'), offset=plain?(row.dataset.fieldAlign==='property'||row.closest('[data-inspector-scroll]')?39:0):row.matches('[data-paint-row]')?20:39;if(Math.abs(x-r.x-offset)>.5)rows.push([label.textContent,'label',x-r.x,offset])}
+    if(label) {const l=label.getBoundingClientRect(), x=l.x+parseFloat(getComputedStyle(label).paddingLeft), plain=row.matches('[data-field-row],[data-field-heading]'), offset=plain?(row.dataset.fieldAlign==='property'||row.closest('[data-label-column]')?39:0):row.matches('[data-paint-row]')?20:39;if(Math.abs(x-r.x-offset)>.5)rows.push([label.textContent,'label',x-r.x,offset])}
     if(v && Math.abs(v.getBoundingClientRect().right-r.right)>1)rows.push([label?.textContent,'right',v.getBoundingClientRect().right-r.right])
     const timer=row.matches('[data-prop]')?row.querySelector(':scope > button:first-child > svg'):null, wave=row.querySelector(':scope > .prop-slot > button > svg')
     if(timer&&wave&&label) {const a=timer.getBoundingClientRect(), b=wave.getBoundingClientRect(), c=label.getBoundingClientRect();if(Math.abs((b.left-a.right)-(c.left-b.right))>1 || a.width!==13 || a.height!==13 || b.width!==11 || b.height!==9 || Math.abs((a.top+a.height/2)-(b.top+b.height/2))>.5)gaps.push([label.textContent,b.left-a.right,c.left-b.right,a.height,b.height])}
   }
   for(const d of root.querySelectorAll('[data-disclosure]')) {
     const content=d.querySelector(':scope > [data-disclosure-content]'), arrow=d.querySelector('[data-disclosure-arrow]');if(!content||!arrow)continue
+    // Плоская группа (вкладка «Анимации»): название от края, стрелка справа, без линии и отступа
+    if(d.hasAttribute('data-disclosure-flat')){const h=d.firstElementChild.getBoundingClientRect(), t=d.querySelector('[data-prop-label]').getBoundingClientRect(), a=arrow.getBoundingClientRect(), r=content.getBoundingClientRect();if(Math.abs(t.left-h.left)>.5||Math.abs(a.right-h.right)>1||Math.abs(r.left-h.left)>.5||getComputedStyle(content).borderLeftWidth!=='0px')lines.push([d.dataset.disclosure,'flat group',t.left-h.left,a.right-h.right,r.left-h.left]);continue}
     const r=content.getBoundingClientRect(), h=d.firstElementChild, head=h.getBoundingClientRect(), style=getComputedStyle(content)
     const padding=12
     const title=h.querySelector('[data-prop-label]'), a=arrow.getBoundingClientRect()
@@ -65,9 +67,9 @@ const geometry = (scope='aside') => page.locator(scope).evaluate(root => {
   }
   for(const row of root.querySelectorAll('[data-matte-row] [data-field-row], [data-parent-field] [data-field-row]')){
     const label=row.querySelector('[data-prop-label]')
-    // Слотов секундомера у поля нет, текст подписи — в общей колонке подписей (39 px)
-    const x=label&&label.getBoundingClientRect().left+parseFloat(getComputedStyle(label).paddingLeft)
-    if(!label||row.querySelector('.prop-slot')||Math.abs(x-row.getBoundingClientRect().left-39)>.5)rows.push(['static field must stand in label column without icon slots',x-row.getBoundingClientRect().left])
+    // Слотов секундомера у поля нет; подпись в колонке подписей, если раздел со свойствами (Родитель в «Трансформе»), иначе от края («По слою» в «Масках»)
+    const x=label&&label.getBoundingClientRect().left+parseFloat(getComputedStyle(label).paddingLeft), want=row.closest('[data-label-column]')?39:0
+    if(!label||row.querySelector('.prop-slot')||Math.abs(x-row.getBoundingClientRect().left-want)>.5)rows.push(['static field: label column only among properties',label?.textContent,x-row.getBoundingClientRect().left,want])
   }
   for(const hint of root.querySelectorAll('[data-field-hint]')){
     const label=hint.parentElement.querySelector('[data-prop-label]')
@@ -152,7 +154,7 @@ ok(effectResults.every(g=>!g.rows.length&&!g.gaps.length&&!g.lines.length&&!g.se
 const arrowColors=effectResults.flatMap(g=>g.arrows)
 ok(arrowColors.length>10 && new Set(arrowColors).size===1,`одинаковый цвет всех стрелок: ${[...new Set(arrowColors)]}`)
 
-section('Вложенные анимации, поведение, ключи и узкий экран')
+section('Группы анимации, поведение, ключи и узкий экран')
 await select(ids.text)
 await ev(async id=>{const a=await import('/src/lib/enterExit.ts');window.__animations.applySelectedAnimation(id,'enter',a.TEXT_ANIM_PRESETS[0].id)},ids.text)
 // Берём настоящий 3D-пресет из реестра, чтобы проверить обе вложенные линии.
@@ -161,7 +163,8 @@ await ev(async id=>{const a=await import('/src/lib/enterExit.ts');window.__anima
 await page.locator('[data-side-tab="anim"]').click()
 await expand('[data-effects-panel]')
 let g=await geometry('[data-effects-panel]')
-ok(!g.rows.length&&!g.lines.length&&!g.selects.length && await page.locator('[data-effects-panel] [data-disclosure-content] [data-disclosure-content]').count()>0,`вложенные группы: ${JSON.stringify(g)}`)
+// С 2026-12-06 группы анимации плоские: друг в друга не вложены, поля от края
+ok(!g.rows.length&&!g.lines.length&&!g.selects.length && await page.locator('[data-effects-panel] [data-disclosure-flat]').count()>=4 && await page.locator('[data-effects-panel] [data-disclosure-content] [data-disclosure-content]').count()===0,`группы анимации без вложенности: ${JSON.stringify(g)}`)
 await page.locator('[data-animation="exit"] [data-disclosure="Параметры"]').scrollIntoViewIfNeeded();await page.locator('[data-effects-panel]').screenshot({path:path.join(OUT,'v2-11c-animation-nested.png')})
 await page.locator('[data-side-tab="effects"]').click()
 await page.locator('aside [data-behavior-button="fontSize"]').click()

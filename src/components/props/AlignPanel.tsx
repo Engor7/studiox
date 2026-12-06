@@ -9,7 +9,7 @@ import { arrangeSelected } from '../../lib/layoutActions'
 import { groupSelection } from '../../lib/groups'
 import { carouselFromSelection } from '../../lib/carousel/actions'
 import { Button, cx, FieldRow, Section, Segmented } from '../ui/controls'
-import { TbCarousel, TbDistributeX, TbDistributeY, TbFolderPlus, TbLayoutAlignBottom, TbLayoutAlignCenter, TbLayoutAlignLeft, TbLayoutAlignMiddle, TbLayoutAlignRight, TbLayoutAlignTop, TbLayoutColumns, TbLayoutGrid, TbLayoutRows } from '../ui/icons'
+import { TbBoxMultiple, TbCarousel, TbDistributeX, TbDistributeY, TbFolderPlus, TbLayoutAlignBottom, TbLayoutAlignCenter, TbLayoutAlignLeft, TbLayoutAlignMiddle, TbLayoutAlignRight, TbLayoutAlignTop, TbLayoutColumns, TbLayoutDashboard, TbLayoutGrid, TbLayoutRows } from '../ui/icons'
 import { SelectionLayoutPanel } from './SelectionLayoutPanel'
 
 type Align = 'left' | 'centerX' | 'right' | 'top' | 'centerY' | 'bottom' | 'distributeX' | 'distributeY'
@@ -55,7 +55,7 @@ export function AlignPanel() {
   if (only?.kind === 'focus') return null
   const reason = (i: number) => free ? 'В виде «Камера»' : !candidates.length ? 'Нет доступных слоёв с рамкой' : i === 2 && candidates.length < 3 ? 'Выдели не менее трёх слоёв с рамкой' : ''
   return <>
-    <Section title="Выравнивание" icon={<TbLayoutAlignLeft size={16} strokeWidth={1.75} />} right={
+    <Section title="Выравнивание" icon={<TbLayoutDashboard size={16} strokeWidth={1.75} />} right={
       // Относительно чего выравнивать — вкладками (просьба 2026-12-05), в заголовке раздела
       <div data-align-reference="" role="group" aria-label="Относительно">
         <Segmented<AlignReference> size="xs" value={reference} onChange={v => useEditor.setState({ alignReference: v })} options={[
@@ -73,7 +73,7 @@ export function AlignPanel() {
         </IconGroup>)}
       </div>
     </Section>
-    {(canArrange || several) && <Section title="Расстановка" icon={<TbLayoutGrid size={16} strokeWidth={1.75} />}>
+    {(canArrange || several) && <Section title="Расстановка" icon={<TbBoxMultiple size={16} strokeWidth={1.75} />}>
       {canArrange && <FieldRow label="Расставить">
         <IconGroup label="Раскладка">
           {ARRANGE.map(([kind, label, Icon]) => <IconButton key={kind} small title={label} data={{ 'data-arrange': kind }} disabled={carouselSelected && kind === 'grid'} onClick={() => arrangeSelected(kind)}><Icon size={15} strokeWidth={1.75} /></IconButton>)}
