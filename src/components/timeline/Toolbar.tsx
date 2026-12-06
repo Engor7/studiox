@@ -1,6 +1,6 @@
 /// Панель инструментов таймлайна, полоса отрезка I/O, масштаб, время.
 import { useEffect, useState, type CSSProperties } from 'react'
-import { Brackets, ChartSpline, ChevronsLeftRight, Copy, FoldHorizontal, MousePointer2, Pause, Play, Repeat2, Scissors, Trash2, X } from 'lucide-react'
+import { Brackets, ChartSpline, ChevronsLeftRight, Copy, FoldHorizontal, Trash2, X } from 'lucide-react'
 import { notify, useEditor } from '../../store/editor'
 import * as cuts from '../../lib/cuts'
 import { playback } from '../../lib/playback'
@@ -11,8 +11,8 @@ import { formatSpan, formatTC, frameStart } from '../../lib/timecode'
 import { zoomFit, zoomTo } from '../../lib/timelineView'
 import { TimecodeInput } from '../ui/TimecodeInput'
 import { MediaIcon } from '../ui/ToolIcons'
-import { TbMagnet } from '../ui/icons'
-import { AddBtn, IconBtn, RangeBtn, ToolBtn } from './parts'
+import { TbBlade, TbMagnet, TbPause, TbPlay, TbPointer, TbRepeat } from '../ui/icons'
+import { AddBtn, IconBtn, RangeBtn, ToolBtn, ToolGroup } from './parts'
 
 export function Toolbar({
   onPickMedia,
@@ -56,32 +56,34 @@ export function Toolbar({
           <MediaIcon size={13} /> Медиа
         </AddBtn>
         <div className="mx-1 h-5 w-px bg-line" />
-        <div className="flex items-center rounded-lg bg-bg p-0.5 ring-1 ring-line">
+        <ToolGroup>
           <ToolBtn active={tool === 'select'} title="Выделение (V): двигать, обрезать за края, ⌥ + перетащить — копия · F — плейхед в начало" onClick={() => useEditor.setState({ tool: 'select' })}>
-            <MousePointer2 size={14} />
+            <TbPointer size={15} />
           </ToolBtn>
           <ToolBtn active={tool === 'blade'} title="Лезвие (B): клик по клипу — разрезать в этом месте, с Shift — все слои · ⌘B — разрезать по плейхеду, ⌘J — склеить" onClick={() => useEditor.setState({ tool: tool === 'blade' ? 'select' : 'blade' })}>
-            <Scissors size={14} />
+            <TbBlade size={18} strokeWidth={1.7} />
           </ToolBtn>
-        </div>
+        </ToolGroup>
       </div>
 
-      <div data-timeline-transport="" className="flex items-center gap-2">
+      {/* Play — обычная кнопка в ряд с остальными, только ярче; повтор включается, как прилипание, — цветом значка */}
+      <div data-timeline-transport="" className="flex items-center gap-1">
         <button
           type="button"
+          data-play=""
+          aria-label={playing ? 'Пауза' : 'Воспроизвести'}
           title="Пробел · ← → — кадр назад и вперёд"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => playback.toggle()}
-          className="flex h-8 w-8 items-center justify-center rounded-full bg-fg text-bg transition hover:scale-105"
+          className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.06] text-fg transition-colors hover:bg-white/[0.11]"
         >
-          {playing ? <Pause size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" className="ml-0.5" />}
+          {playing ? <TbPause size={15} /> : <TbPlay size={15} className="translate-x-px" />}
         </button>
-        <button type="button" data-loop-playback="" aria-label="Повтор воспроизведения" aria-pressed={loopPlayback}
+        <IconBtn data-loop-playback="" aria-label="Повтор воспроизведения" aria-pressed={loopPlayback} active={loopPlayback}
           title={loopPlayback ? 'Повтор всего ролика включён: выключить' : 'Повтор всего ролика: включить'}
-          onMouseDown={(e) => e.preventDefault()} onClick={() => useEditor.setState({ loopPlayback: !loopPlayback })}
-          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition hover:bg-raised ${loopPlayback ? 'bg-accent/10 text-accent' : 'text-muted hover:text-fg'}`}>
-          <Repeat2 size={15} />
-        </button>
+          onClick={() => useEditor.setState({ loopPlayback: !loopPlayback })}>
+          <TbRepeat size={16} />
+        </IconBtn>
         <TimeReadout duration={duration} />
       </div>
 
@@ -129,7 +131,7 @@ function ZoomSlider({ pps, fitPps, maxPps, frameW }: { pps: number; fitPps: numb
       <input
         type="range"
         aria-label="Масштаб таймлайна"
-        className="range w-[120px] min-w-[48px] shrink focus:outline-none"
+        className="range range-quiet w-[120px] min-w-[48px] shrink focus:outline-none"
         // Горячие клавиши таймлайна работают, даже когда ползунок в фокусе (см. App: isTyping)
         data-hotkeys=""
         min={0}
@@ -195,16 +197,17 @@ function TimeReadout({ duration }: { duration: number }) {
   const time = useEditor((s) => s.time)
   const fps = useEditor((s) => s.project.fps) || 30
   return (
-    <div className="flex shrink-0 items-center gap-1.5 font-mono text-[11.5px] whitespace-nowrap tabular-nums text-muted">
+    <div className="ml-1 flex shrink-0 items-center font-mono text-[12px] whitespace-nowrap tabular-nums text-dim">
       <TimecodeInput
+        bare
         value={frameStart(time, fps)}
         fps={fps}
         max={Math.max(0, duration - 1 / fps)}
         onChange={(t) => playback.seek(t + 1e-4)}
         title="Перейти к моменту"
-        className="!text-fg"
+        className="!text-[12px] text-fg"
       />
-      <span>/ {formatTC(duration, fps)}</span>
+      <span className="pl-0.5">/ {formatTC(duration, fps)}</span>
     </div>
   )
 }

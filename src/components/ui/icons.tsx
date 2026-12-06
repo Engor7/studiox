@@ -163,3 +163,23 @@ export const TbLogout = icon('M10 8V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v12a2 2 0 0 1
 export const TbLayoutAlignBoxes = icon('M4 6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm10 0a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z')
 /** magnet — прилипание на таймлайне (выбрал пользователь 2026-12-06) */
 export const TbMagnet = icon('M4 13V5a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v8a2 2 0 0 0 6 0V5a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v8a8 8 0 0 1-16 0m0-5h5m6 0h4')
+
+/** Залитые иконки Tabler: без обводки, только заливка currentColor. */
+function solid(d: string) {
+  return function TablerSolidIcon({ size = 16, className, style }: Props) {
+    return <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className} style={style}>
+      <path d={d} fill="currentColor" />
+    </svg>
+  }
+}
+
+/** player-play-filled */
+export const TbPlay = solid('M6 4v16a1 1 0 0 0 1.524.852l13-8a1 1 0 0 0 0-1.704l-13-8A1 1 0 0 0 6 4')
+/** player-pause-filled */
+export const TbPause = solid('M9 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2m8 0h-2a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2')
+/** repeat — повтор воспроизведения */
+export const TbRepeat = icon('M4 12V9a3 3 0 0 1 3-3h13m-3-3l3 3l-3 3m3 3v3a3 3 0 0 1-3 3H4m3 3l-3-3l3-3')
+/** pointer — инструмент «Выделение» таймлайна */
+export const TbPointer = icon('M7.904 17.563a1.2 1.2 0 0 0 2.228.308l2.09-3.093l4.907 4.907a1.067 1.067 0 0 0 1.509 0l1.047-1.047a1.067 1.067 0 0 0 0-1.509l-4.907-4.907l3.113-2.09a1.2 1.2 0 0 0-.309-2.228L4 4z')
+/** cut — инструмент «Лезвие» таймлайна (выбрал пользователь) */
+export const TbBlade = icon('m17.707 3.707l2.586 2.586a1 1 0 0 1 0 1.414l-.586.586a1 1 0 0 0 0 1.414l.586.586a1 1 0 0 1 0 1.414l-8.586 8.586a1 1 0 0 1-1.414 0l-.586-.586a1 1 0 0 0-1.414 0l-.586.586a1 1 0 0 1-1.414 0l-2.586-2.586a1 1 0 0 1 0-1.414l.586-.586a1 1 0 0 0 0-1.414l-.586-.586a1 1 0 0 1 0-1.414l8.586-8.586a1 1 0 0 1 1.414 0l.586.586a1 1 0 0 0 1.414 0l.586-.586a1 1 0 0 1 1.414 0M8 16l3.2-3.2m1.6-1.6L16 8m-2 0l2 2m-8 4l2 2 M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0')

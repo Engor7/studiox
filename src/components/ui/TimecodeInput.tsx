@@ -15,6 +15,7 @@ export function TimecodeInput({
   title,
   className,
   disabled,
+  bare,
 }: {
   value: number
   fps: number
@@ -24,6 +25,8 @@ export function TimecodeInput({
   title?: string
   className?: string
   disabled?: boolean
+  /** Без рамки и подложки, шириной по тексту: рамка появляется при наведении и вводе (время на панели таймлайна) */
+  bare?: boolean
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   const [bad, setBad] = useState(false)
@@ -82,8 +85,9 @@ export function TimecodeInput({
       onBlur={commit}
       onKeyDown={onKey}
       className={cx(
-        'w-[78px] rounded-md bg-bg px-1.5 py-1 text-center font-mono text-[11.5px] tabular-nums ring-1 outline-none transition disabled:opacity-40',
-        bad ? 'ring-accent' : 'ring-line hover:ring-line-strong focus:ring-accent/70',
+        'rounded-md px-1.5 py-1 text-center font-mono text-[11.5px] tabular-nums ring-1 outline-none transition disabled:opacity-40',
+        bare ? 'field-sizing-content bg-transparent focus:bg-bg' : 'w-[78px] bg-bg',
+        bad ? 'ring-accent' : bare ? 'ring-transparent hover:ring-line focus:ring-accent/70' : 'ring-line hover:ring-line-strong focus:ring-accent/70',
         className,
       )}
     />

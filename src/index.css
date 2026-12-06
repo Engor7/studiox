@@ -79,6 +79,18 @@ input[type='range'].range::-webkit-slider-thumb {
 input[type='range'].range:active::-webkit-slider-thumb {
   transform: scale(1.15);
 }
+/* Тихий ползунок (масштаб таймлайна): точка меньше и не белая — не тянет на себя взгляд (просьба 2026-12-06) */
+input[type='range'].range-quiet::-webkit-slider-thumb {
+  width: 10px;
+  height: 10px;
+  margin-top: -3px;
+  background: #a4a4b2;
+  box-shadow: 0 0 0 2px var(--color-panel);
+  transition: background-color 0.1s, transform 0.1s;
+}
+input[type='range'].range-quiet:hover::-webkit-slider-thumb {
+  background: #c9c9d3;
+}
 input[type='range'].range:disabled {
   opacity: 0.35;
   cursor: default;

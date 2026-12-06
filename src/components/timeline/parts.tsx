@@ -92,9 +92,10 @@ export function PlayheadLine({ pps, frameW, showFrame, scrollRef, viewW }: { pps
   )
 }
 
-export function IconBtn({ children, onClick, title, disabled, active }: { children: ReactNode; onClick: () => void; title: string; disabled?: boolean; active?: boolean }) {
+export function IconBtn({ children, onClick, title, disabled, active, ...attrs }: { children: ReactNode; onClick: () => void; title: string; disabled?: boolean; active?: boolean }) {
   return (
     <button
+      {...attrs}
       type="button"
       title={title}
       disabled={disabled}
@@ -117,11 +118,20 @@ export function ToolBtn({ children, onClick, title, active }: { children: ReactN
       title={title}
       onClick={onClick}
       onMouseDown={(e) => e.preventDefault()}
-      className={cx('flex h-7 w-8 items-center justify-center rounded-md transition', active ? 'bg-hover text-fg ring-1 ring-line-strong' : 'text-muted hover:text-fg')}
+      aria-pressed={active}
+      className={cx('flex h-8 w-8 items-center justify-center rounded-lg transition-colors', active ? 'bg-white/[0.1] text-fg' : 'text-muted hover:text-fg')}
     >
       {children}
     </button>
   )
+}
+
+/**
+ * Переключатель из нескольких кнопок (просьба 2026-12-06, отсюда новый вид переключателей): общая подложка
+ * без обводки и без внутреннего отступа, выбранная кнопка заполняет её край в край и светлее. Без рамки в рамке и тени.
+ */
+export function ToolGroup({ children }: { children: ReactNode }) {
+  return <div className="flex items-center rounded-lg bg-white/[0.04]">{children}</div>
 }
 
 export function RangeBtn({ children, onClick, title, primary }: { children: ReactNode; onClick: () => void; title: string; primary?: boolean }) {
