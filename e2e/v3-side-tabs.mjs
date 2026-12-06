@@ -2,7 +2,7 @@
 /// применённые к выделенному слою, под ними кнопка «Все эффекты» раскрывает поиск и список; нажатие добавляет эффект
 /// выделенным слоям. Нельзя добавить — названия полупрозрачные, без надписей. В «Анимациях» — появление и исчезновение
 /// выделенного слоя (в правой панели их больше нет); библиотека — у правого края, холст для просмотра открыт.
-/// Правая — без вкладок: настройки выделенного слоя, без выделения — настройки холста; кнопки холста в шапке нет.
+/// Правая — без вкладок: настройки выделенного слоя, без выделения пустая (холст — окно под кнопкой в шапке, v3-header-tools).
 /// Одна отмена, выделение не меняется, без выделения и у заблокированного слоя список только для обзора. Вкладка запоминается.
 import { ok, section, smoke } from './smoke.mjs'
 
@@ -11,7 +11,7 @@ await smoke(async (h) => {
   const tab = () => page.locator('[data-side-tab][aria-selected="true"]').getAttribute('data-side-tab')
   const fxOf = (id) => h.ev((id) => window.__editor.getState().clips.find((c) => c.id === id).effects.map((e) => e.type), id)
   const box = (sel) => page.locator(sel).first().boundingBox()
-  const canvas = () => page.locator('[data-inspector-panel] [data-canvas-settings]').count()
+  const rightEmpty = async () => (await page.locator('[data-inspector-scroll]').innerText()).trim() === '' && (await page.locator('[data-inspector-panel] [data-canvas-settings], [data-inspector-panel] [data-canvas-menu]').count()) === 0
 
   await h.reset([1080, 1920], 30)
   await h.select([])
@@ -21,16 +21,16 @@ await smoke(async (h) => {
   ok(tabs.join(' ') === 'Эффекты Анимации Чат', `вкладки левой панели: ${tabs.join(' · ')}`)
   ok((await page.locator('[data-inspector-panel] [data-side-tab]').count()) === 0, 'у правой панели вкладок нет')
   ok((await tab()) === 'effects', 'по умолчанию открыта вкладка «Эффекты»')
-  ok((await page.locator('[data-canvas-btn]').count()) === 0, 'кнопки «Настройки холста» в шапке нет')
-  ok((await canvas()) === 1, 'справа — настройки холста')
+  ok(await rightEmpty(), 'без выделения правая панель пустая: настроек холста в ней нет')
   const toggle = page.locator('[data-fx-list-toggle]')
   ok((await toggle.getAttribute('aria-expanded')) === 'false' && (await page.locator('[data-fx-add], [data-fx-search]').count()) === 0, 'список «Все эффекты» по умолчанию свёрнут: ни поиска, ни названий')
   await h.shot('v3-side-collapsed')
   const browserBox = await box('[data-fx-browser]')
   const visibleBottom = await page.locator('[data-effects-scroll]').evaluate((el) => el.parentElement.getBoundingClientRect().bottom)
   ok(browserBox.y + browserBox.height <= visibleBottom, 'свёрнутый блок короче панели — его нижняя линия видна')
-  const borders = await h.ev(() => [document.querySelector('[data-fx-browser]'), document.querySelector('[data-canvas-settings] [data-section="Размытие в движении"]')].map((el) => { const c = getComputedStyle(el); return `${c.borderBottomWidth} ${c.borderBottomColor}` }))
-  ok(borders[0] === borders[1] && borders[0].startsWith('1px'), `у «Все эффекты» нижняя линия, как у «Размытия в движении»: ${borders.join(' / ')}`)
+  // Линия того же вида, что под шапкой: 1 px цветом линий
+  const borders = await h.ev(() => [[document.querySelector('[data-fx-browser]'), 'Bottom'], [document.querySelector('header'), 'Bottom']].map(([el, side]) => { const c = getComputedStyle(el); return `${c[`border${side}Width`]} ${c[`border${side}Color`]}` }))
+  ok(borders[0] === borders[1] && borders[0].startsWith('1px'), `у «Все эффекты» нижняя линия, как под шапкой: ${borders.join(' / ')}`)
   await toggle.click()
   ok((await toggle.getAttribute('aria-expanded')) === 'true' && (await page.locator('[data-fx-search]').count()) === 1, 'кнопка раскрывает поиск и список')
   ok((await page.locator('[data-fx-hint]').count()) === 0 && !(await page.locator('[data-effects-panel]').innerText()).includes('Выдели слой'), 'надписи «Выдели слой» нет')
@@ -46,33 +46,11 @@ await smoke(async (h) => {
   ok((await page.locator('[data-effects-panel] [data-section="Эффекты"]').count()) === 0, 'применённых эффектов без выделения нет')
   await h.shot('v3-side-empty')
 
-  section('холст справа')
-  const canvasHead = (t) => page.locator(`[data-canvas-settings] [data-section="${t}"] > div > button[aria-expanded]`)
-  ok((await canvasHead('Холст').getAttribute('aria-expanded')) === 'false' && (await canvasHead('Размытие в движении').getAttribute('aria-expanded')) === 'false', '«Холст» и «Размытие в движении» по умолчанию свёрнуты')
-  ok((await page.locator('[data-canvas-format]').count()) === 0, 'в свёрнутом «Холсте» полей нет')
-  await h.shot('v3-side-canvas-collapsed')
-  await canvasHead('Холст').click()
-  await page.locator('[data-canvas-format]').getByText('16:9', { exact: true }).click()
-  let p = await h.ev(() => window.__editor.getState().project)
-  ok(p.width === 1920 && p.height === 1080, `формат 16:9 мышью в правой панели: ${p.width}×${p.height}`)
-  await page.locator('[data-canvas-fps]').getByText('60', { exact: true }).click()
-  ok((await h.ev(() => window.__editor.getState().project.fps)) === 60, 'частота 60 мышью')
-  await page.locator('[data-canvas-bg] [aria-label="Фон #ffffff"]').click()
-  ok((await h.ev(() => window.__editor.getState().project.background)) === '#ffffff', 'фон белый мышью')
-  await canvasHead('Размытие в движении').click()
-  ok((await page.locator('[data-motion="blur"]').count()) === 1, 'раздел «Размытие в движении» раскрывается')
-  await h.shot('v3-side-canvas')
-  await h.undo()
-  await h.undo()
-  await h.undo()
-  p = await h.ev(() => window.__editor.getState().project)
-  ok(p.width === 1080 && p.height === 1920 && p.fps === 30 && p.background !== '#ffffff', `три отмены возвращают холст: ${p.width}×${p.height}, ${p.fps} к/с, ${p.background}`)
-
   section('добавить эффект слою')
   const a = await h.shape([0.9, 0.3, 0.2, 1], [500, 500])
   const b = await h.shape([0.2, 0.5, 0.9, 1], [300, 300])
   await h.select(a)
-  ok((await canvas()) === 0 && (await page.locator('[data-inspector-panel] [data-section="Трансформ"]').count()) === 1, 'с выделенным слоем справа его настройки, холста нет')
+  ok((await page.locator('[data-inspector-panel] [data-section="Трансформ"]').count()) === 1, 'с выделенным слоем справа его настройки')
   ok((await page.locator('[data-effects-panel] [data-effect]').count()) === 0, 'у слоя без эффектов карточек нет')
   ok((await page.locator('[data-fx-add]:enabled').count()) > 30, 'эффекты нажимаются')
   ok((await page.locator('[data-fx-add]').first().evaluate((el) => getComputedStyle(el).opacity)) === '1', 'с выделенным слоем названия непрозрачные')
@@ -147,15 +125,13 @@ await smoke(async (h) => {
   ok((await openCards()) === 5, '«Развернуть все» раскрывает все')
   await h.patch(a, { effects: [] })
 
-  section('клик в пустое место — снова холст')
+  section('клик в пустое место снимает выделение')
   await h.select(a)
   // Угол окна холста: слои по центру, тут пусто
   const win = await box('[data-stage-window]')
   await page.mouse.click(win.x + 12, win.y + 12)
   ok((await h.ev(() => window.__editor.getState().selection.length)) === 0, 'выделение снято')
-  ok((await canvas()) === 1, 'справа снова настройки холста')
-  ok((await canvasHead('Холст').getAttribute('aria-expanded')) === 'true' && (await canvasHead('Размытие в движении').getAttribute('aria-expanded')) === 'true', 'после выделения слоя оба раздела холста по-прежнему раскрыты')
-  await canvasHead('Размытие в движении').click()
+  ok(await rightEmpty(), 'правая панель снова пустая')
 
   section('несколько выделенных')
   await h.select([a, b])
@@ -215,8 +191,6 @@ await smoke(async (h) => {
   await page.waitForFunction(() => !!window.__editor)
   await page.locator('[data-side-tab]').first().waitFor()
   ok((await tab()) === 'chat', 'после перезагрузки снова «Чат»')
-  await h.select([])
-  ok((await canvasHead('Холст').getAttribute('aria-expanded')) === 'true' && (await canvasHead('Размытие в движении').getAttribute('aria-expanded')) === 'false', 'после перезагрузки «Холст» раскрыт, «Размытие в движении» свёрнуто — как оставили')
   await page.locator('[data-side-tab="effects"]').click()
   ok((await tab()) === 'effects', 'обратно на «Эффекты»')
   ok((await page.locator('[data-fx-list-toggle]').getAttribute('aria-expanded')) === 'true', 'раскрытый список запомнился')

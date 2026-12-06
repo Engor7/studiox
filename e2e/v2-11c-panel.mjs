@@ -173,9 +173,9 @@ await page.setViewportSize({width:1024,height:700});await expand();g=await geome
 ok(!g.rows.length&&!g.gaps.length&&!g.lines.length&&!g.selects.length,`1024 px: ${JSON.stringify(g)}`);await panelShot('narrow');await shot('v2-11c-narrow-full')
 await page.setViewportSize({width:1512,height:1100})
 
-section('Холст в правой панели и окно экспорта: те же списки и линии')
-await ev(()=>window.__editor.getState().select(null));await page.locator('[data-canvas-settings]').waitFor(); await page.locator('[data-canvas-settings] [data-section="Холст"] > div > button[aria-expanded="false"]').evaluateAll((els) => els.forEach((e) => e.click()));await page.locator('[data-canvas-settings] [data-section="Размытие в движении"] button[aria-expanded="false"]').click();g=await geometry('[data-canvas-settings]')
-ok(!g.lines.length && !g.rows.length,'линия настроек размытия и сетка в настройках холста');await shot('v2-11c-canvas')
+section('Окна холста и экспорта: те же списки и линии')
+await page.locator('[data-canvas-btn]').click();await expand('[data-canvas-menu]');g=await geometry('[data-canvas-menu]')
+ok(!g.lines.length && !g.rows.length,'линия настроек размытия и сетка в окне холста');await shot('v2-11c-canvas');await page.keyboard.press('Escape')
 await page.getByRole('button',{name:'Меню',exact:true}).click();await shot('v2-11c-file-menu')
 await page.getByRole('button',{name:'Экспорт…',exact:true}).click();await page.locator('[data-export-settings]').click();g=await geometry('[data-export-dialog]')
 ok(!g.selects.length && !g.lines.length && await page.locator('[data-export-dialog] select').count()>=3,`экспорт: select 24 px, стрелки 6 px и непрерывная линия ${JSON.stringify(g)}`);await shot('v2-11c-export');await page.getByRole('button',{name:'Закрыть экспорт',exact:true}).click()

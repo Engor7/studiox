@@ -18,6 +18,7 @@ import { openProject, saveProject, saveProjectAs } from './lib/persist/fileMenu'
 import { Stage } from './components/Stage'
 import { Timeline } from './components/timeline/Timeline'
 import { ViewPanel } from './components/stage/ViewPanel'
+import { CanvasButton } from './components/CanvasMenu'
 import { isObject } from './lib/props'
 import { CutModal } from './components/cut/CutModal'
 import { SubtitlesModal } from './components/subs/SubtitlesModal'
@@ -303,7 +304,8 @@ export default function App() {
         <div className="h-5 w-px shrink-0 bg-line" />
         <ProjectTitle />
         <div className="h-5 w-px shrink-0 bg-line" />
-        {/* Вид (Камера / Свободный, масштаб) — слева, инструменты — у правого края (просьба 2026-12-06) */}
+        {/* Холст, вид (Камера / Свободный, масштаб) — слева, инструменты — у правого края (просьба 2026-12-06) */}
+        <CanvasButton />
         <ViewPanel />
         <LostFiles />
         {importing && (

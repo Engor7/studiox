@@ -1,5 +1,6 @@
 /// Панель инструментов в шапке (просьба 2026-12-05): с 2026-12-06 у правого края шапки, а «Камера / Свободный» и масштаб —
-/// слева сразу после названия проекта. Последняя кнопка — «Вырезать объект»:
+/// слева после названия проекта. Перед ними — кнопка «Настройки холста» (видеокамера): окно под ней с форматом, качеством,
+/// кадрами, фоном и свёрнутым «Размытием в движении». Последняя кнопка — «Вырезать объект»:
 /// активна у выделенного видео или фото, без выделения и у слоя без картинки-исходника — нет. Окна инструментов открываются
 /// под кнопкой от её левого края, а где не помещаются — по правому. Панель таймлайна (2026-12-06): слева «Медиа», по центру
 /// воспроизведение и время, выделение и лезвие — слева рядом с «Медиа»; кнопок кадра назад и вперёд, разреза по плейхеду, склейки, отмены и
@@ -32,9 +33,46 @@ await smoke(async (h) => {
   const width = page.viewportSize().width
   const view = await page.locator('header [data-view-panel]').boundingBox()
   const hb = await header.boundingBox()
-  ok(view.x > title.x + title.width && view.x - (title.x + title.width) < 40, `«Камера / Свободный» сразу после названия проекта: ${view.x.toFixed(0)} / ${(title.x + title.width).toFixed(0)}`)
+  const canvasBtn = page.locator('header [data-canvas-btn]')
+  const cb = await canvasBtn.boundingBox()
+  ok(cb.x > title.x + title.width && cb.x - (title.x + title.width) < 40, `кнопка холста сразу после названия проекта: ${cb.x.toFixed(0)} / ${(title.x + title.width).toFixed(0)}`)
+  ok(view.x > cb.x + cb.width && view.x - (cb.x + cb.width) < 16, `«Камера / Свободный» сразу за кнопкой холста: ${view.x.toFixed(0)} / ${(cb.x + cb.width).toFixed(0)}`)
+  ok((await canvasBtn.locator('svg path').getAttribute('d')).startsWith('m15 10l4.553-2.276') && (await canvasBtn.getAttribute('aria-label')) === 'Настройки холста', 'у кнопки иконка видеокамеры, подпись «Настройки холста»')
   ok(view.x + view.width < width / 2, 'вид и масштаб в левой половине шапки')
   ok(tools.x > width / 2 && Math.abs(hb.x + hb.width - (tools.x + tools.width) - 16) < 2, `инструменты у правого края шапки: правый край ${(tools.x + tools.width).toFixed(0)} из ${width}`)
+
+  section('настройки холста — окно под кнопкой')
+  const canvasMenu = page.locator('[data-canvas-menu]')
+  ok((await canvasMenu.count()) === 0 && (await page.locator('[data-inspector-panel] [data-canvas-format]').count()) === 0, 'окно закрыто, в правой панели настроек холста нет')
+  await canvasBtn.click()
+  await canvasMenu.waitFor()
+  const cm = await canvasMenu.boundingBox()
+  ok(under(cm, cb) && Math.abs(cm.y - (cb.y + cb.height + 4)) < 2, `окно под кнопкой от её левого края: ${cm.x.toFixed(0)},${cm.y.toFixed(0)} при кнопке ${cb.x.toFixed(0)},${(cb.y + cb.height).toFixed(0)}`)
+  ok((await canvasMenu.locator('[data-motion]').count()) === 0 && (await canvasMenu.locator('[data-subgroup="Размытие в движении"] button').getAttribute('aria-expanded')) === 'false', '«Размытие в движении» в окне свёрнуто')
+  await h.shot('v3-header-canvas')
+  await canvasMenu.locator('[data-canvas-format]').getByText('16:9', { exact: true }).click()
+  let p = await h.ev(() => window.__editor.getState().project)
+  ok(p.width === 1920 && p.height === 1080, `формат 16:9 мышью: ${p.width}×${p.height}`)
+  await canvasMenu.locator('[data-canvas-fps]').getByText('60', { exact: true }).click()
+  ok((await h.ev(() => window.__editor.getState().project.fps)) === 60, 'частота 60 мышью')
+  await canvasMenu.locator('[data-canvas-bg] [aria-label="Фон #ffffff"]').click()
+  ok((await h.ev(() => window.__editor.getState().project.background)) === '#ffffff', 'фон белый мышью')
+  await canvasMenu.locator('[data-subgroup="Размытие в движении"] button').first().click()
+  await canvasMenu.locator('[data-motion="blur"] [data-numfield]').waitFor()
+  ok((await canvasMenu.locator('[data-motion="blur"] [data-numfield]').innerText()) === '100%', 'размытие в движении раскрывается: 100%')
+  ok((await canvasMenu.count()) === 1, 'клики внутри окно не закрывают')
+  await h.shot('v3-header-canvas-open')
+  await page.keyboard.press('Escape')
+  ok((await canvasMenu.count()) === 0, 'Esc закрывает окно')
+  await h.undo()
+  await h.undo()
+  await h.undo()
+  p = await h.ev(() => window.__editor.getState().project)
+  ok(p.width === 1080 && p.height === 1920 && p.fps === 30 && p.background !== '#ffffff', `три отмены возвращают холст: ${p.width}×${p.height}, ${p.fps} к/с, ${p.background}`)
+  await canvasBtn.click()
+  await canvasMenu.waitFor()
+  await canvasBtn.click()
+  ok((await canvasMenu.count()) === 0, 'повторное нажатие на кнопку закрывает окно')
 
   section('панель таймлайна: «Медиа», выделение и лезвие слева, воспроизведение по центру')
   const tlp = page.locator('[data-timeline-panel]')
@@ -48,7 +86,6 @@ await smoke(async (h) => {
   ok(pick.x > media.x + media.width && blade.x > pick.x && blade.x + blade.width < transport.x && Math.abs(blade.y - media.y) < 8, 'выделение и лезвие сразу за «Медиа», левее воспроизведения, в той же строке')
   ok((await tlp.locator('button[title^="Кадр назад"], button[title^="Кадр вперёд"], button[title^="Разрезать по плейхеду"], button[title^="Соединить (⌘J)"], button[title^="Отменить (⌘Z)"], button[title^="Повторить (⇧⌘Z)"]').count()) === 0, 'кнопок кадра назад и вперёд, разреза, склейки, отмены и повтора нет')
   await h.shot('v3-header-tools-timeline')
-  ok((await header.locator('[data-canvas-btn]').count()) === 0, 'кнопки холста в шапке нет: настройки холста — в правой панели без выделения')
 
   section('кнопка «Вырезать объект»')
   ok(await tool.isDisabled(), 'ничего не выделено — неактивна')

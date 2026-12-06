@@ -157,16 +157,13 @@ await prop(textId,`fx:noise:${fx}.color`,2)
 const colorPath=await ev(id=>{const c=window.__editor.getState().clips.find(c=>c.id===id);return Object.keys(c.props).find(p=>p.startsWith('fx:noise:')&&Array.isArray(c.props[p].v)&&c.props[p].v.length===4)},textId)
 await trigger(colorPath).click();await crop('effect');await shot('v2-11d-effect-context')
 ok(await panel.count()===1 && await panel.locator('[data-color-track="alpha"]').count()===0 && await ev(()=>!document.querySelector('input[type=color]')),'при переходе к цвету эффекта остаётся одно окно без альфы; нативного ввода нет')
-// Фон холста — в правой панели без выделения (просьба 2026-12-06)
-await close();await ev(()=>window.__editor.getState().select(null));await page.locator('[data-canvas-settings]').waitFor(); await page.locator('[data-canvas-settings] [data-section="Холст"] > div > button[aria-expanded="false"]').evaluateAll((els) => els.forEach((e) => e.click()));await page.locator('[data-canvas-bg] [data-color-trigger]').click();await enter('#123456')
-const parentAlive=await page.locator('[data-canvas-settings]').count()===1
-// Клик мимо — по пустому окну холста: выделять там нечего, настройки холста остаются
-const win=await page.locator('[data-stage-window]').boundingBox()
-await input().fill('#654321');await page.mouse.click(win.x+12,win.y+12)
-const nestedCommit=await ev(()=>window.__editor.getState().project.background)==='#654321'&&await page.locator('[data-color-popover]').count()===0&&await page.locator('[data-canvas-settings]').count()===1
-await page.locator('[data-canvas-bg] [data-color-trigger]').click();await enter('#123456');await crop('canvas')
-ok(parentAlive&&nestedCommit&&await panel.locator('[data-color-track="alpha"]').count()===0&&await ev(()=>window.__editor.getState().project.background)==='#123456','фон без альфы; настройки холста на месте, внешний клик применяет ввод и закрывает окно цвета')
-await close()
+await close();await page.locator('[data-canvas-btn]').click();await page.locator('[data-canvas-bg] [data-color-trigger]').click();await enter('#123456')
+const parentAlive=await page.locator('[data-canvas-menu]').count()===1
+await input().fill('#654321');await page.mouse.click(50,80)
+const nestedCommit=await ev(()=>window.__editor.getState().project.background)==='#654321'&&await page.locator('[data-canvas-menu],[data-color-popover]').count()===0
+await page.locator('[data-canvas-btn]').click();await page.locator('[data-canvas-bg] [data-color-trigger]').click();await enter('#123456');await crop('canvas')
+ok(parentAlive&&nestedCommit&&await panel.locator('[data-color-track="alpha"]').count()===0&&await ev(()=>window.__editor.getState().project.background)==='#123456','фон без альфы; меню остаётся при правке, внешний клик применяет ввод до закрытия обоих окон')
+await close();await page.locator('[data-canvas-btn]').click()
 await page.setViewportSize({width:1024,height:700});await ev(id=>window.__editor.getState().setSelection([id]),id)
 await trigger().scrollIntoViewIfNeeded();await trigger().click()
 let box=await panel.boundingBox(), anchor=await trigger().boundingBox()
@@ -201,7 +198,7 @@ await crop('project-colors')
 await enter('#abcdef')
 ok(projectColors&&same((await get(id)).props[stopPath].v,[171/255,205/255,239/255,.5]),'16 цветов документа включают градиент; палитра правит выбранную точку с её альфой')
 await close();await reset();id=await shape([.2,.4,.6,.5])
-await ev(()=>window.__editor.getState().select(null));await page.locator('[data-canvas-settings]').waitFor(); await page.locator('[data-canvas-settings] [data-section="Холст"] > div > button[aria-expanded="false"]').evaluateAll((els) => els.forEach((e) => e.click()));await page.locator('[data-canvas-bg] [data-color-trigger]').click();await enter('#123456');await close()
+await page.locator('[data-canvas-btn]').click();await page.locator('[data-canvas-bg] [data-color-trigger]').click();await enter('#123456');await close();await page.locator('[data-canvas-btn]').click()
 const exportProof=await ev(async()=>{
  const frames=[0,5,10], preview=[]
  for(const n of frames){const {data}=await window.__frame.framePixels(n);preview.push(Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data))).join(','))}

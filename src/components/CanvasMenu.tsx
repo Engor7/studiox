@@ -1,41 +1,108 @@
-/// Настройки холста: правая панель, когда ни один слой не выделен. Всё применяется сразу и отменяется через ⌘Z.
-import { useState, type ReactNode } from 'react'
+/// Холст: кнопка в шапке слева, перед «Камера / Свободный», и выпадающее окно под ней: кадр, качество, частота, фон,
+/// размытие в движении (2026-12-06 вернули из правой панели по просьбе). Всё применяется сразу и отменяется через ⌘Z.
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { useEditor } from '../store/editor'
 import { changeFps } from '../lib/edit'
 import { CANVAS_MAX, CANVAS_MIN, FPS_OPTIONS, PROJECT_PRESETS, QUALITY_OPTIONS, customSize, outputSize, videoSize } from '../lib/project'
 import { MAX_SHUTTER, MAX_TRAIL_FRAMES } from '../lib/types'
 import { NumberField } from './props/PropControls'
-import { FieldRow, Section, Segmented } from './ui/controls'
+import { FieldRow, Segmented, Disclosure, cx } from './ui/controls'
 import { ColorValue } from './ui/ColorPopover'
+import { CanvasIcon } from './ui/ToolIcons'
 import { colorToHex, hexToColor } from '../lib/props'
 
 const BG_COLORS = ['#000000', '#ffffff', '#101014', '#ff4d6d', '#ffd60a', '#3ddc97', '#4361ee', 'transparent']
 const CUSTOM = 'custom'
 
-/** Правая панель без выделенного слоя (просьба 2026-12-06): кадр, качество, частота, фон, размытие в движении.
- *  Оба раздела по умолчанию свёрнуты и помнят, раскрыты ли. */
-export function CanvasSettings() {
+export function CanvasButton() {
+  const [open, setOpen] = useState(false)
+  const btn = useRef<HTMLButtonElement>(null)
   return (
-    <div data-canvas-settings="">
-      <Section title="Холст" defaultOpen={false} remember="studiox.canvasOpen">
-        <FormatRow />
-        <QualityRow />
-        <PreviewRow />
-        <FpsRow />
-        <MatchVideo />
-        <BackgroundRow />
-      </Section>
-      <Section title="Размытие в движении" defaultOpen={false} remember="studiox.motionBlurOpen">
-        <MotionBlur />
-      </Section>
-    </div>
+    <>
+      <button
+        ref={btn}
+        type="button"
+        data-canvas-btn=""
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label="Настройки холста"
+        title="Настройки холста"
+        onClick={() => setOpen(!open)}
+        className={cx('flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}
+      >
+        <CanvasIcon />
+      </button>
+      {open && <CanvasPanel anchor={btn} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+function CanvasPanel({ anchor, onClose }: { anchor: RefObject<HTMLButtonElement | null>; onClose: () => void }) {
+  const panel = useRef<HTMLDivElement>(null)
+  const [at, setAt] = useState({ left: 0, top: 0 })
+
+  useLayoutEffect(() => {
+    const place = () => {
+      const r = anchor.current?.getBoundingClientRect()
+      if (!r || !panel.current) return
+      setAt({ left: Math.max(8, Math.min(r.left, window.innerWidth - panel.current.offsetWidth - 8)), top: r.bottom + 4 })
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [anchor])
+
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      const t = e.target as Node
+      if ((e.target as Element).closest('[data-color-popover]')) return
+      // Нажатие на кнопку закроет окно своим кликом, иначе оно тут же откроется снова
+      if (!panel.current?.contains(t) && !anchor.current?.contains(t)) {
+        const active = document.activeElement
+        if (active instanceof HTMLInputElement && active.closest('[data-color-popover]')) active.blur()
+        onClose()
+      }
+    }
+    const key = (e: KeyboardEvent) => {
+      // Esc в числовом поле отменяет ввод, окно закроет следующий
+      if (e.code !== 'Escape' || e.target instanceof HTMLInputElement || document.querySelector('[data-color-popover]')) return
+      e.stopImmediatePropagation()
+      onClose()
+    }
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('keydown', key, true)
+    return () => {
+      window.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('keydown', key, true)
+    }
+  }, [anchor, onClose])
+
+  return createPortal(
+    <div
+      ref={panel}
+      data-canvas-menu=""
+      role="dialog"
+      aria-label="Настройки холста"
+      className="scroll-thin fixed z-[60] w-[min(440px,calc(100vw-16px))] space-y-3 overflow-y-auto rounded-lg bg-panel p-4 shadow-[0_16px_40px_-8px_#000] ring-1 ring-line-strong"
+      style={{ left: at.left, top: at.top, maxHeight: `calc(100vh - ${at.top + 8}px)` }}
+    >
+      <FormatRow />
+      <QualityRow />
+      <PreviewRow />
+      <FpsRow />
+      <MatchVideo />
+      <BackgroundRow />
+      <MotionBlur />
+    </div>,
+    document.body,
   )
 }
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div>
-      <span className="mb-1.5 block text-[12px] text-fg/90">{label}</span>
+    <div className="grid grid-cols-[56px_minmax(0,1fr)] gap-x-3">
+      <span className="flex h-[29px] items-center text-[12px] text-fg/90">{label}</span>
       {children}
     </div>
   )
@@ -127,7 +194,7 @@ function MatchVideo() {
   const fps = Math.min(120, Math.max(1, Math.round(a.fps)))
   if (size.width === target.width && size.height === target.height && project.fps === fps) return null
   return (
-    <div>
+    <div className="pl-[68px]">
       <button
         type="button"
         data-canvas-match=""
@@ -165,7 +232,7 @@ function BackgroundRow() {
   const setProject = useEditor((s) => s.setProject)
   return (
     <Row label="Фон">
-      <div className="flex min-h-[28px] flex-wrap items-center gap-1.5" data-canvas-bg="">
+      <div className="flex min-h-[29px] flex-wrap items-center gap-1.5" data-canvas-bg="">
         {BG_COLORS.map((c) => (
           <button
             key={c}
@@ -197,7 +264,7 @@ function MotionBlur() {
   const trailGain = useEditor((s) => s.project.trailGain)
   const setProject = useEditor((s) => s.setProject)
   return (
-    <>
+    <Disclosure title="Размытие в движении" defaultOpen={false}>
       <FieldRow label="Размытие" title="100% — выдержка в один кадр. Включается у слоя на его строке">
         <span data-motion="blur">
           <NumberField value={shutterAngle} mul={100 / 360} min={0} max={MAX_SHUTTER} step={3.6} digits={0} unit="%" onChange={(v) => setProject({ shutterAngle: v })} />
@@ -215,6 +282,6 @@ function MotionBlur() {
           </span>
         </FieldRow>
       )}
-    </>
+    </Disclosure>
   )
 }
