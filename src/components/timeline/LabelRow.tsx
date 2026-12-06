@@ -26,9 +26,9 @@ import { MaskGlyph } from '../props/MasksPanel'
 const KIND_ICON = { video: Film, image: ImageIcon, audio: AudioLines, text: Type, shape: Square, line: Spline, group: FolderOpen, light: Lightbulb, adjust: Contrast, null: Crosshair, mask: MaskGlyph, focus: Focus, model: Box } as const
 
 /** Значок размытия в движении: круг с дугами следа (andrsrxn/icons, выбрал пользователь 2026-12-06). */
-export function MotionBlurIcon({ size = 14 }: { size?: number }) {
+export function MotionBlurIcon({ size = 14, strokeWidth = 1.5 }: { size?: number; strokeWidth?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="15.99" cy="12" r="6.4" fill="currentColor" fillOpacity={0.2} />
       <path d="M7.55 6.63s-1.82 1.6-1.82 5.47c0 3.75 1.82 5.27 1.82 5.27M2.79 7.62s-1.1 1.3-1.1 4.4c0 3.03 1.1 4.25 1.1 4.25" />
     </svg>

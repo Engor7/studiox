@@ -93,13 +93,13 @@ export function Toolbar({
 
       <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">
         <IconBtn title={motionBlur ? 'Размытие в движении включено во всём проекте: выключить' : 'Размытие в движении выключено во всём проекте: включить'} active={motionBlur} onClick={() => useEditor.getState().setProject({ motionBlur: !motionBlur })}>
-          <MotionBlurIcon size={15} />
+          <MotionBlurIcon size={16} strokeWidth={1.85} />
         </IconBtn>
         <IconBtn title={snapping ? 'Прилипание включено (N)' : 'Прилипание выключено (N)'} active={snapping} onClick={() => useEditor.setState({ snapping: !snapping })}>
           <TbMagnet size={15} />
         </IconBtn>
         <IconBtn title={graphOpen ? 'Вернуться к дорожкам (⇧F3)' : 'Редактор кривых (⇧F3): графики значения и скорости выделенных свойств'} active={graphOpen} onClick={toggleGraph}>
-          <ChartSpline size={15} />
+          <ChartSpline size={14} strokeWidth={2.15} />
         </IconBtn>
         <IconBtn title="Весь ролик (\)" onClick={zoomFit} disabled={!zoomed}>
           <ChevronsLeftRight size={15} />
