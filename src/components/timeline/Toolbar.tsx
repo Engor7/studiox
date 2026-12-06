@@ -111,7 +111,7 @@ export function Toolbar({
           </IconBtn>
           <IconBtn data-meters-button="" aria-pressed={metersOpen} active={metersOpen} onClick={toggleMeters}
             title={metersOpen ? 'Скрыть индикаторы уровня' : 'Индикаторы уровня и общая громкость ролика: видно перегруз звука'}>
-            <TbVolume size={19} strokeWidth={1.65} />
+            <TbVolume size={17} strokeWidth={1.8} />
           </IconBtn>
         </div>
         <div className="flex min-w-0 items-center gap-1.5">
