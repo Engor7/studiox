@@ -43,11 +43,19 @@ export function ViewPanel() {
         </Btn>
       </div>
       {free ? (
-        <div className="flex items-center gap-1">
-          <Btn testId="guides" on={guides} title="Сетка пола и значок осей: в экспорт не попадают" onClick={() => set({ showGuides: !guides })}>
-            <Grid3x3 size={14} />
-          </Btn>
-        </div>
+        // Сетка — просто иконка без подложки (просьба 2026-12-06): включена — белая, выключена — полупрозрачная
+        <button
+          type="button"
+          data-view-btn="guides"
+          aria-pressed={guides}
+          aria-label="Сетка пола"
+          title={`Сетка пола и значок осей: ${guides ? 'скрыть' : 'показать'}. В экспорт не попадают`}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => set({ showGuides: !guides })}
+          className={cx('flex h-8 w-8 items-center justify-center transition-[color,opacity] duration-150', guides ? 'text-white' : 'text-white opacity-30 hover:opacity-60')}
+        >
+          <Grid3x3 size={18} />
+        </button>
       ) : (
         <div className="flex items-center gap-0.5">
           <Btn testId="zoom-fit" on={scale === null} title="Масштаб холста, клик — вписать (⌘0). Щипок или ⌘ + колесо — крупнее и мельче, Пробел + тянуть — двигать. В экспорт не попадает" onClick={fitStage}>

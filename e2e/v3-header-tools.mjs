@@ -11,7 +11,7 @@
 /// разделителями перед ножницами: нажатие показывает и прячет наложения, зажатие — окно. «Null», «Маска», «Корректирующий слой», «Свет» и
 /// «Фокус камеры» — своя группа после «Фона», первой в ней «Папка»; «Звуки» — последняя в группе «добавить в кадр»,
 /// окно библиотеки под кнопкой. Над таймлайном ничего из этого нет.
-import { ok, section, smoke } from './smoke.mjs'
+import { ok, OUT, section, smoke } from './smoke.mjs'
 
 await smoke(async (h) => {
   const page = h.page
@@ -42,6 +42,27 @@ await smoke(async (h) => {
   ok((await canvasBtn.locator('svg path').getAttribute('d')).startsWith('m15 10l4.553-2.276') && (await canvasBtn.getAttribute('aria-label')) === 'Настройки холста', 'у кнопки иконка видеокамеры, подпись «Настройки холста»')
   ok(view.x + view.width < width / 2, 'вид и масштаб в левой половине шапки')
   ok(tools.x > width / 2 && Math.abs(hb.x + hb.width - (tools.x + tools.width) - 16) < 2, `инструменты у правого края шапки: правый край ${(tools.x + tools.width).toFixed(0)} из ${width}`)
+
+  section('сетка свободного вида — просто иконка')
+  await page.locator('header [data-view-btn="free"]').click()
+  const gridBtn = page.locator('header [data-view-btn="guides"]')
+  await gridBtn.waitFor()
+  const look = async () => {
+    await page.mouse.move(5, 300)
+    await h.wait(250)
+    return gridBtn.evaluate((el) => { const c = getComputedStyle(el); return { bg: c.backgroundColor, ring: c.boxShadow, color: c.color, op: Number(c.opacity), pressed: el.getAttribute('aria-pressed'), on: window.__editor.getState().showGuides } })
+  }
+  let gs = await look()
+  ok(gs.on && gs.pressed === 'true' && gs.color === 'rgb(255, 255, 255)' && gs.op === 1, `включена — белая, непрозрачная: ${gs.color}, ${gs.op}`)
+  ok(gs.bg === 'rgba(0, 0, 0, 0)' && gs.ring === 'none', `без подложки и рамки: ${gs.bg}, ${gs.ring}`)
+  await page.locator('header [data-view-panel]').screenshot({ path: `${OUT}/v3-header-grid-on.png` })
+  await gridBtn.click()
+  gs = await look()
+  ok(!gs.on && gs.pressed === 'false' && Math.abs(gs.op - 0.3) < 0.01 && gs.bg === 'rgba(0, 0, 0, 0)', `нажатие выключает: полупрозрачная ${gs.op}, без подложки`)
+  await page.locator('header [data-view-panel]').screenshot({ path: `${OUT}/v3-header-grid-off.png` })
+  await gridBtn.click()
+  ok((await look()).on, 'второе нажатие включает')
+  await page.locator('header [data-view-btn="frame"]').click()
 
   section('настройки холста — окно под кнопкой')
   const canvasMenu = page.locator('[data-canvas-menu]')
