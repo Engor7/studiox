@@ -12,7 +12,8 @@ import { zoomFit, zoomTo } from '../../lib/timelineView'
 import { TimecodeInput } from '../ui/TimecodeInput'
 import { MediaIcon } from '../ui/ToolIcons'
 import { TbBlade, TbMagnet, TbPause, TbPlay, TbPointer, TbRepeat } from '../ui/icons'
-import { AddBtn, IconBtn, RangeBtn, ToolBtn, ToolGroup } from './parts'
+import { AddBtn, IconBtn, RangeBtn } from './parts'
+import { ToolBtn, ToolGroup } from '../ui/ToolGroup'
 
 export function Toolbar({
   onPickMedia,

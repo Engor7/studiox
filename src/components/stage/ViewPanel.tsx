@@ -6,6 +6,7 @@ import { setSpaceView } from '../../lib/nav'
 import { fitStage, scalePercent, zoomStage100 } from '../../lib/stageView'
 import { cx } from '../ui/controls'
 import { CameraViewIcon, FreeViewIcon } from '../ui/ToolIcons'
+import { ToolBtn, ToolGroup } from '../ui/ToolGroup'
 
 function Btn({ on, title, onClick, children, testId, label }: { on?: boolean; title: string; onClick: () => void; children: ReactNode; testId: string; label?: string }) {
   return (
@@ -33,15 +34,15 @@ export function ViewPanel() {
   const pct = Math.round(scalePercent(scale ?? fit, project) * 100)
   return (
     <div data-view-panel="" className="flex shrink-0 items-center gap-2">
-      <div className="flex items-center gap-0.5 rounded-lg bg-raised p-0.5 ring-1 ring-line">
-        {/* Иконки вместо надписей (просьба 2026-12-06), название — в подписи и подсказке */}
-        <Btn testId="frame" label="Камера" on={!free} title="Камера — то, что пойдёт в экспорт (` или ё)" onClick={() => setSpaceView('frame')}>
+      {/* Иконки вместо надписей (просьба 2026-12-06), название — в подписи и подсказке; вид переключателя — как «выделение / лезвие» */}
+      <ToolGroup>
+        <ToolBtn data-view-btn="frame" aria-label="Камера" active={!free} title="Камера — то, что пойдёт в экспорт (` или ё)" onClick={() => setSpaceView('frame')}>
           <CameraViewIcon size={16} />
-        </Btn>
-        <Btn testId="free" label="Свободный" on={free} title="Свободный — со стороны: как всё устроено в пространстве (` или ё). Пробел или ⌥ + тянуть — вращать вид, с ⇧ — двигать, щипок — приблизить, D — показать выделенное" onClick={() => setSpaceView('free')}>
+        </ToolBtn>
+        <ToolBtn data-view-btn="free" aria-label="Свободный" active={free} title="Свободный — со стороны: как всё устроено в пространстве (` или ё). Пробел или ⌥ + тянуть — вращать вид, с ⇧ — двигать, щипок — приблизить, D — показать выделенное" onClick={() => setSpaceView('free')}>
           <FreeViewIcon size={16} />
-        </Btn>
-      </div>
+        </ToolBtn>
+      </ToolGroup>
       {free ? (
         // Сетка — просто иконка без подложки (просьба 2026-12-06): включена — белая, выключена — полупрозрачная
         <button

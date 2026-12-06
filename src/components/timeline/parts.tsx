@@ -111,29 +111,6 @@ export function IconBtn({ children, onClick, title, disabled, active, ...attrs }
   )
 }
 
-export function ToolBtn({ children, onClick, title, active }: { children: ReactNode; onClick: () => void; title: string; active: boolean }) {
-  return (
-    <button
-      type="button"
-      title={title}
-      onClick={onClick}
-      onMouseDown={(e) => e.preventDefault()}
-      aria-pressed={active}
-      className={cx('flex h-7 w-8 items-center justify-center rounded-md transition-colors', active ? 'bg-line-strong text-fg' : 'text-muted hover:text-fg')}
-    >
-      {children}
-    </button>
-  )
-}
-
-/**
- * Переключатель из нескольких кнопок (просьба 2026-12-06, отсюда новый вид переключателей): подложка группы,
- * внутри с небольшим отступом — выбранная кнопка, заметно светлее. Без обводок у подложки и у кнопки.
- */
-export function ToolGroup({ children }: { children: ReactNode }) {
-  return <div className="flex items-center gap-0.5 rounded-lg bg-raised p-0.5">{children}</div>
-}
-
 export function RangeBtn({ children, onClick, title, primary }: { children: ReactNode; onClick: () => void; title: string; primary?: boolean }) {
   return (
     <button
