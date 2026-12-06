@@ -11,7 +11,7 @@ import { retimeClip } from './retime'
 import { pickColor } from './objectColors'
 import { canCut, clipEnd, hasSource, newId, projectDuration } from './project'
 import { ancestors, childLimits, effectiveLocked, growParents, withDescendants } from './tree'
-import { EPS, fits, neighbors, normalize, siblingRows, toNewTrack, trackIds, trackIndex } from './tracks'
+import { EPS, firstFree, fits, focusRows, neighbors, normalize, siblingRows, toNewTrack, trackIds, trackIndex } from './tracks'
 import { frameStart, snapToFrame } from './timecode'
 import { sanitizeLinks } from './transform'
 import { remapMattes } from './matte'
@@ -332,7 +332,12 @@ export function moveClipTime(id: string, start: number) {
   const c = clipById(id)
   if (!c) return
   const limits = childLimits(st().clips, c)
-  const s = Math.min(limits.max - c.duration, Math.max(limits.min, start))
+  let s = Math.min(limits.max - c.duration, Math.max(limits.min, start))
+  // Фокус камеры упирается в соседний фокус строки, как при перетаскивании
+  if (c.kind === 'focus') {
+    const { prev, next } = neighbors(st().clips, c)
+    s = Math.max(prev ? clipEnd(prev) : 0, Math.min(s, (next ? next.start : Infinity) - c.duration))
+  }
   useEditor.setState((x) => ({ clips: growParents(shiftTrees(x.clips, [id], s - c.start), id, fps()) }))
 }
 
@@ -624,16 +629,19 @@ export function paste(insert = false, at?: { t: number; track: string }) {
     const clips = st().clips
     const pref = cb.items.length === 1 && sel ? sel.track : from
     const exists = clips.some((c) => c.track === pref)
-    const free = exists && items.every((it) => fits(clips, pref, q(t + it.offset), q(t + it.offset) + it.clip.duration))
+    // Фокус камеры — на строку фокуса уровня, в первое свободное место: второй строки фокуса не бывает
+    const focusRow = exists && items.every((it) => it.clip.kind === 'focus') ? focusRows(clips, pref).at(-1)?.id : undefined
+    const free = !!focusRow || (exists && items.every((it) => fits(clips, pref, q(t + it.offset), q(t + it.offset) + it.clip.duration)))
     // Занято — новая дорожка прямо над той, откуда копировали (или поверх всех)
-    const track = free ? pref : newId('k')
+    const track = focusRow ?? (free ? pref : newId('k'))
     const parent = exists ? (clips.find((c) => c.track === pref)?.parent ?? null) : null
     const placed: Clip[] = []
     for (const it of items) {
       const pool = [...clips, ...placed]
       // Корень копии — кусок отрезка или клип целиком; содержимое — как было, сдвинутое на то же время
       const treeRoot = it.tree[it.tree.length - 1]
-      const start = q(t + it.offset)
+      const at = q(t + it.offset)
+      const start = focusRow ? firstFree(pool.filter((x) => x.track === focusRow), { ...it.clip, start: at }) : at
       const tree = it.tree.map((c) => (c.id === treeRoot.id ? ({ ...it.clip, id: c.id } as Clip) : c))
       const { clips: list, ids } = cloneTree(tree, tree[tree.length - 1], { start, track, parent })
       for (const [fromId, toId] of ids) copies.set(fromId, toId)

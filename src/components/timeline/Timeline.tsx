@@ -1068,6 +1068,13 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
           const lim = childLimits(d.base, c)
           delta = Math.max(delta, lim.min - c.start)
           delta = Math.min(delta, lim.max - clipEnd(c))
+          // Фокус камеры упирается в соседний фокус строки: два фокуса внахлёст не бывают, работал бы только один
+          if (c.kind !== 'focus') continue
+          for (const x of d.base) {
+            if (x.track !== c.track || movedSet.has(x.id)) continue
+            if (clipEnd(x) <= c.start + EPS) delta = Math.max(delta, clipEnd(x) - c.start)
+            else if (x.start >= clipEnd(c) - EPS) delta = Math.min(delta, x.start - clipEnd(c))
+          }
         }
         let next = shiftTrees(d.base, d.tops, delta)
         for (const id of d.tops) next = growParents(next, id, fps)

@@ -1,6 +1,7 @@
 /// Фокус камеры закреплён сверху своего уровня (просьба 2026-12-06): строка фокуса только для фокусов, всегда над остальными
 /// строками уровня — в корне над всеми, в папке над её содержимым. Фокусов на строке может быть несколько, друг за другом:
 /// кнопка добавляет новый с плейхеда до следующего, ⌘D ставит копию на ту же строку после оригинала, ⌘V — на строку фокуса.
+/// Строка фокуса на уровне одна: фокусы не наезжают друг на друга — перетаскивание упирается в соседа, вставка встаёт после.
 /// Строку нельзя опустить, другие слои не встают над ней и не ложатся на неё; в папку её кладут как обычно.
 import { ok, section, smoke } from './smoke.mjs'
 
@@ -71,6 +72,23 @@ await smoke(async (h) => {
   await page.keyboard.press('Meta+Shift+KeyZ'); await settle()
   ok((await focuses()).length === 3, 'и возвращается повтором')
 
+  section('Перетаскивание по времени: фокус упирается в соседний фокус, новой строки нет')
+  const rowsBefore = await rows()
+  const pps = (await block(f2.id).boundingBox()).width / 1.5
+  const g2 = await mid(block(f2.id))
+  await drag(g2, { x: g2.x - 2 * pps, y: g2.y })
+  f = await focuses()
+  let moved = f.find((x) => x.id === f2.id)
+  ok(moved.start === 2 && moved.end === 3.5 && moved.track === f2.track, `тянули 2,5 с на 2 с влево — встал вплотную за первым, 2–3,5 с: ${JSON.stringify(moved)}`)
+  ok(JSON.stringify((await rows()).map((x) => x.id)) === JSON.stringify(rowsBefore.map((x) => x.id)) && await valid(), 'строки те же, наездов нет')
+  await h.shot('v3-focus-pin-drag-left')
+  const g3 = await mid(block(f2.id))
+  await drag(g3, { x: g3.x + 3 * pps, y: g3.y })
+  moved = (await focuses()).find((x) => x.id === f2.id)
+  ok(moved.start === 2.5 && moved.end === 4, `вправо на 3 с — упёрся в копию на 4 с, 2,5–4 с: ${JSON.stringify(moved)}`)
+  ok((await rows()).length === rowsBefore.length && await valid(), 'по-прежнему одна строка фокуса')
+  await h.select([f1])
+
   section('Перестановка за название: фигура не встаёт над фокусом, фокус не опускается')
   await seek(0); await settle()
   const before = await rows()
@@ -135,9 +153,11 @@ await smoke(async (h) => {
   ok(!inner3.some((x) => x.clips.includes(kid) && x.kinds.includes('focus')), 'строка фигуры без фокуса')
   await page.keyboard.press('Meta+KeyV'); await settle()
   const inner4 = await rows(g)
-  ok(inner4.length === inner3.length + 1 && inner4.at(-1).kinds === 'focus' && inner4.at(-2).kinds === 'focus' && inner4.slice(0, -2).every((x) => !x.kinds.includes('focus')), `вставка поверх занятого места — вторая строка фокуса, обе над содержимым папки: ${inner4.map((x) => x.kinds).join(' | ')}`)
+  const again = (await focuses()).find((x) => !f.some((y) => y.id === x.id))
+  ok(inner4.length === inner3.length && topIsFocus(inner4) && inner4.at(-1).clips.includes(again?.id), `вставка поверх занятого места — на ту же строку фокуса, второй строки нет: ${inner4.map((x) => x.kinds).join(' | ')}`)
+  ok(again && again.start === 6 && again.end === 7.5, `копия встала в первое свободное место после занятого, 6–7,5 с: ${JSON.stringify(again)}`)
   await page.keyboard.press('Meta+KeyZ'); await settle()
-  ok(JSON.stringify(await rows(g)) === JSON.stringify(inner3), 'отмена убирает вторую строку')
+  ok(JSON.stringify(await rows(g)) === JSON.stringify(inner3), 'отмена убирает вставку')
   ok(await valid(), 'наездов нет')
   await seek(0); await settle()
   await h.shot('v3-focus-pin-paste')
@@ -157,4 +177,36 @@ await smoke(async (h) => {
   await h.ev(() => window.__persist.flush())
   await page.reload(); await page.waitForFunction(() => !!window.__editor && !!window.__tracks); await settle()
   ok(topIsFocus(await rows()), 'после открытия фокус снова сверху корня')
+
+  section('Старый проект: фокусы корня на трёх строках внахлёст — после открытия одна строка')
+  // Как на снимке пользователя: верхний 0–6 с, ниже 5–9 с, ещё ниже 8–10 с и 2–4 с (целиком под верхним)
+  const legacy = await h.ev(() => {
+    const S = window.__editor, s = S.getState(), top = s.clips.find((c) => c.kind === 'focus' && c.parent === null)
+    const mk = (id, track, start, end) => ({ ...structuredClone(top), id, track, start, duration: end - start, name: 'Фокус камеры копия' })
+    S.setState({ clips: [mk('fl-d', 'tl3', 2, 4), mk('fl-c', 'tl3', 8, 10), mk('fl-b', 'tl2', 5, 9), ...s.clips] })
+    return { top: top.id, rows: window.__tracks.focusRows(S.getState().clips, null).length }
+  })
+  ok(legacy.rows === 3, `подготовка: три строки фокуса в корне (${legacy.rows})`)
+  await h.ev(() => window.__persist.flush())
+  await page.reload(); await page.waitForFunction(() => !!window.__editor && !!window.__tracks); await settle()
+  const lr = await rows()
+  ok(topIsFocus(lr) && lr.filter((x) => x.kinds === 'focus').length === 1, `одна строка фокуса сверху: ${lr.map((x) => x.kinds).join(' | ')}`)
+  const lf = Object.fromEntries((await focuses()).filter((x) => x.parent === null).map((x) => [x.id, [x.start, x.end]]))
+  ok(JSON.stringify(lf[legacy.top]) === '[0,6]', `верхний не тронут: ${lf[legacy.top]}`)
+  ok(JSON.stringify(lf['fl-b']) === '[6,9]', `5–9 с: закрытое верхним обрезано, 6–9 с: ${lf['fl-b']}`)
+  ok(JSON.stringify(lf['fl-c']) === '[9,10]', `8–10 с: обрезано до 9–10 с: ${lf['fl-c']}`)
+  ok(JSON.stringify(lf['fl-d']) === '[10,12]', `2–4 с целиком под верхним — не потерян, встал после всех, 10–12 с: ${lf['fl-d']}`)
+  ok(await valid(), 'наездов нет')
+  await h.shot('v3-focus-pin-legacy')
+
+  section('Команда clip_move для нейросети: на занятое место фокус не ставит')
+  const cmd = (args) => h.ev(async (args) => {
+    try { return JSON.parse(JSON.stringify(await window.__commands.runCommand('clip_move', args))) } catch (e) { return { error: e.message } }
+  }, args)
+  const busy = await cmd({ id: 'fl-c', start: 5 })
+  const fc = (await focuses()).find((x) => x.id === 'fl-c')
+  ok(/не наезжают/.test(busy.error ?? '') && fc.start === 9 && fc.end === 10 && await valid(), `отказ с объяснением, слой на месте 9–10 с: ${busy.error}`)
+  const okMove = await cmd({ id: 'fl-d', start: 12 })
+  const fd = (await focuses()).find((x) => x.id === 'fl-d')
+  ok(!okMove.error && fd.start === 12 && fd.end === 14, `в свободное место двигает: ${JSON.stringify(fd)}`)
 })

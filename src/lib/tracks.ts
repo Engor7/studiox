@@ -95,47 +95,85 @@ export function focusRows(clips: Clip[], level: string | null): TrackRow[] {
   return (level ? siblingRows(clips, level) : trackIndex(clips).roots).filter(isFocusRow)
 }
 
+/** Первое начало не раньше c.start, с которого клип c помещается среди others (others — без c). */
+export function firstFree(others: Clip[], c: Clip): number {
+  let t = c.start
+  for (let hit = true; hit;) {
+    hit = false
+    for (const x of others) if (x.start < t + c.duration - EPS && clipEnd(x) > t + EPS) { t = clipEnd(x); hit = true }
+  }
+  return t
+}
+
 /**
- * Фокус камеры не делит строку с другими слоями и держится одной строкой на уровне: фокус с чужой строки (вставка,
- * перенос) и с лишней строки фокуса уходит на верхнюю строку фокуса, где свободно. Вторая строка остаётся, только
- * пока фокусы на ней наезжают по времени на верхние. Id новой строки выводится из старой: во время жеста он тот же.
+ * Фокус камеры не делит строку с другими слоями, и строка фокуса на уровне одна: одновременно работает только один фокус,
+ * второй под ним ничего бы не делал. Фокус с чужой или лишней строки (вставка, перенос, старый проект) уходит на верхнюю
+ * строку фокуса уровня; место занято — встаёт в первое свободное после, как копия ⌘D. Id новой строки выводится из старой.
  */
 function separateFocus(clips: Clip[]): Clip[] {
   if (!clips.some((c) => c.kind === 'focus')) return clips
   const idx = trackIndex(clips)
-  const rowClips = new Map<string, Clip[]>()
-  const onRow = (id: string) => rowClips.get(id) ?? idx.rows.get(id)?.clips ?? []
-  const free = (id: string, c: Clip) => !onRow(id).some((x) => x.id !== c.id && x.start < clipEnd(c) - EPS && clipEnd(x) > c.start + EPS)
-  const moves = new Map<string, string>()
-  const move = (c: Clip, from: string, to: string) => {
-    rowClips.set(from, onRow(from).filter((x) => x.id !== c.id))
-    rowClips.set(to, [...onRow(to), c])
-    moves.set(c.id, to)
-  }
+  const moves = new Map<string, { track: string; start: number }>()
   for (const sibs of [idx.roots, ...[...idx.rows.values()].map((r) => r.children)]) {
     if (!sibs.some((r) => r.clips.some((c) => c.kind === 'focus'))) continue
-    const own = new Set(sibs.map((s) => s.id))
-    // Сверху вниз: верхняя строка фокуса собирает всё, что на неё помещается
-    const focus = [...sibs].reverse().filter(isFocusRow).map((s) => s.id)
-    for (const [i, id] of focus.entries()) {
-      const rest = onRow(id)
-      if (rest.every((c) => focus.slice(0, i).some((to) => free(to, c)))) for (const c of rest) move(c, id, focus.slice(0, i).find((to) => free(to, c))!)
-    }
-    for (const r of sibs) {
-      if (isFocusRow(r)) continue
+    const tops = [...sibs].reverse()
+    let top = tops.find(isFocusRow)?.id
+    const placed = top ? [...idx.rows.get(top)!.clips] : []
+    const rest: Clip[] = []
+    for (const r of tops) {
+      if (r.id === top) continue
       for (const c of r.clips) {
         if (c.kind !== 'focus') continue
-        let to = focus.find((id) => free(id, c))
-        if (!to) {
-          to = `${r.id}f`
-          while ((idx.rows.has(to) && !own.has(to)) || !free(to, c)) to += 'f'
-          focus.push(to)
+        if (!top) {
+          top = `${r.id}f`
+          while (idx.rows.has(top)) top += 'f'
         }
-        move(c, r.id, to)
+        rest.push(c)
+      }
+    }
+    // Сначала все, кому есть место на своём времени, потом остальные — после них: сдвинутый не занимает чужое место
+    for (const fit of [true, false]) {
+      for (const c of rest) {
+        if (moves.has(c.id)) continue
+        const start = firstFree(placed, c)
+        if (fit && start !== c.start) continue
+        placed.push({ ...c, start })
+        moves.set(c.id, { track: top!, start })
       }
     }
   }
-  return moves.size ? clips.map((c) => (moves.has(c.id) ? { ...c, track: moves.get(c.id)! } : c)) : clips
+  return moves.size ? clips.map((c) => (moves.has(c.id) ? { ...c, ...moves.get(c.id)! } : c)) : clips
+}
+
+/**
+ * Старый проект, где фокусы лежали на нескольких строках уровня внахлёст: у нижних остаётся только то, что не закрыто
+ * верхними (закрытое и так не работало: действует верхний видимый фокус). Ключи остаются на своих кадрах ролика.
+ */
+export function trimFocusOverlaps(clips: Clip[], fps: number): Clip[] {
+  if (!clips.some((c) => c.kind === 'focus')) return clips
+  const idx = trackIndex(clips)
+  const cut = new Map<string, Clip>()
+  for (const sibs of [idx.roots, ...[...idx.rows.values()].map((r) => r.children)]) {
+    const above: Clip[] = []
+    for (const r of [...sibs].reverse()) {
+      if (!isFocusRow(r)) continue
+      for (const c of r.clips) {
+        // Свободные куски отрезка клипа; остаётся самый длинный. Закрыт целиком — останется как есть, separateFocus поставит его после
+        const cover = above.filter((x) => x.start < clipEnd(c) - EPS && clipEnd(x) > c.start + EPS).sort(byStart)
+        if (!cover.length) continue
+        let best = { a: c.start, b: c.start }, t = c.start
+        for (const [from, to] of [...cover.map((x) => [x.start, clipEnd(x)]), [clipEnd(c), clipEnd(c)]]) {
+          if (from - t > best.b - best.a) best = { a: t, b: from }
+          t = Math.max(t, to)
+        }
+        const a = Math.ceil(best.a * fps - 1e-6) / fps, b = Math.floor(best.b * fps + 1e-6) / fps
+        if (b - a < 1 / fps - EPS) continue
+        cut.set(c.id, { ...c, start: a, duration: b - a, animIn: c.animIn + Math.round((a - c.start) * fps) } as Clip)
+      }
+      above.push(...r.clips.map((c) => cut.get(c.id) ?? c))
+    }
+  }
+  return cut.size ? clips.map((c) => cut.get(c.id) ?? c) : clips
 }
 
 /**

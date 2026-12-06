@@ -26,7 +26,7 @@ import type { SpaceView } from '../space'
 import type { StageView } from '../stageView'
 import { sanitizeLinks } from '../transform'
 import { sanitizeMattes } from '../matte'
-import { normalize } from '../tracks'
+import { normalize, trimFocusOverlaps } from '../tracks'
 import { REMOVED_FINISH } from '../../render/effects/ascii/styles'
 import { migrateParticles } from '../../render/effects/ascii/migrate'
 import { reviveGuides, reviveOverlay, type OverlaySettings } from '../overlays'
@@ -636,8 +636,9 @@ export function fromDoc(input: Record<string, unknown>, cur: DocUi): Doc {
   // Слой без своей группы выходит на верхний уровень, а не пропадает
   for (const c of clips) if (c.parent && !ids.has(c.parent)) c.parent = null
   clips = sanitizeMattes(sanitizeLinks(clips))
-  // Фокус камеры в проектах до закрепления мог лежать где угодно в стопке: теперь он сверху своего уровня
-  if (clips.some((c) => c.kind === 'focus')) clips = normalize(clips)
+  // Фокус камеры в проектах до закрепления мог лежать где угодно в стопке и на нескольких строках внахлёст:
+  // теперь он сверху своего уровня, одной строкой
+  if (clips.some((c) => c.kind === 'focus')) clips = normalize(trimFocusOverlaps(clips, project.fps || 30))
   clips = clips.map(c => c.kind === 'text' && c.pathLine && !clips.some(line => line.id === c.pathLine && line.kind === 'line') ? { ...c, pathLine: null, textPath: 'none' } : c)
   const subjects = (Array.isArray(raw.subjects) ? raw.subjects : []).flatMap((s) => reviveSubject(s) ?? []).filter((s) => ids.has(s.clipId))
   for (const c of clips) {
