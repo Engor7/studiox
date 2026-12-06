@@ -25,13 +25,12 @@ import { MaskGlyph } from '../props/MasksPanel'
 
 const KIND_ICON = { video: Film, image: ImageIcon, audio: AudioLines, text: Type, shape: Square, line: Spline, group: FolderOpen, light: Lightbulb, adjust: Contrast, null: Crosshair, mask: MaskGlyph, focus: Focus, model: Box } as const
 
-/** Значок размытия в движении: круг со следом. */
-export function MotionBlurIcon({ size = 12 }: { size?: number }) {
+/** Значок размытия в движении: круг с дугами следа (andrsrxn/icons, выбрал пользователь 2026-12-06). */
+export function MotionBlurIcon({ size = 14 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
-      <circle cx="8.5" cy="6" r="3" />
-      <circle cx="4.5" cy="6" r="2.2" opacity="0.5" />
-      <circle cx="1.8" cy="6" r="1.4" opacity="0.25" />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="15.99" cy="12" r="6.4" fill="currentColor" fillOpacity={0.2} />
+      <path d="M7.55 6.63s-1.82 1.6-1.82 5.47c0 3.75 1.82 5.27 1.82 5.27M2.79 7.62s-1.1 1.3-1.1 4.4c0 3.03 1.1 4.25 1.1 4.25" />
     </svg>
   )
 }
@@ -341,7 +340,7 @@ function EffectShortcuts({ clipId, depth }: { clipId: string; depth: number }) {
 export function AppliedLabel({ clipId, entry, label, detail, depth }: { clipId: string; entry: 'enter' | 'exit' | 'motionBlur' | 'effects'; label: string; detail?: string; depth: number }) {
   if (entry === 'effects') return <EffectShortcuts clipId={clipId} depth={depth} />
   return <div data-applied={entry} data-applied-clip={clipId} className="flex h-full min-w-0 items-center gap-1.5 border-b border-line/40 bg-panel pr-3 text-[11px] text-muted" style={{ paddingLeft: 36 + depth * DEPTH_STEP }} title={label}>
-    <span className={cx('shrink-0', entry === 'enter' ? 'text-green-400' : entry === 'exit' ? 'text-red-400' : 'text-accent')}>{entry === 'motionBlur' ? <MotionBlurIcon size={11} /> : <Sparkles size={11} />}</span>
+    <span className={cx('shrink-0', entry === 'enter' ? 'text-green-400' : entry === 'exit' ? 'text-red-400' : 'text-accent')}>{entry === 'motionBlur' ? <MotionBlurIcon size={13} /> : <Sparkles size={11} />}</span>
     <span className="min-w-0 flex-1 truncate">{label}</span>
     {detail && <span className="shrink-0 font-mono text-[10px] text-dim">{detail}</span>}
   </div>
