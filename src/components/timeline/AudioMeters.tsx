@@ -10,8 +10,10 @@ import { RULER_H } from './layout'
 import { usePointerDrag } from '../ui/usePointerDrag'
 
 /** Отступы шкалы сверху (там лампочки перегруза) и снизу, px */
-const PAD_T = 14, PAD_B = 10
-const BAR_W = 7, BAR_GAP = 3
+const PAD_T = 20, PAD_B = 14
+const BAR_W = 10, BAR_GAP = 4
+/** Колонка: поля по краям, зона регулятора, шкала, столбики — px */
+const EDGE = 12, FADER_W = 24, SCALE_W = 30
 /** Цвета по высоте шкалы: от спокойного зелёного к жёлтому около −9 дБ и к красному у нуля */
 const STOPS: [number, string][] = [[FLOOR_DB, '#0f9f6e'], [-30, '#22c55e'], [-15, '#84cc16'], [-9, '#facc15'], [-3, '#fb923c'], [0, '#ef4444'], [TOP_DB, '#ef4444']]
 
@@ -80,7 +82,7 @@ export function AudioMeters() {
       // Лампочка перегруза над каналом
       g.fillStyle = clip[i] ? '#ef4444' : '#ffffff14'
       g.beginPath()
-      g.roundRect(x, 2 * dpr, bw, 6 * dpr, 1.5 * dpr)
+      g.roundRect(x, 7 * dpr, bw, 5 * dpr, 1.5 * dpr)
       g.fill()
     })
   }
@@ -156,11 +158,12 @@ export function AudioMeters() {
 
   const masterDb = toDb(master)
   const marks = scaleMarks(scaleH)
+  const barsLeft = EDGE + FADER_W + SCALE_W + 2
   return (
-    <div data-audio-meters="" className="flex w-[92px] shrink-0 flex-col border-l border-line bg-panel select-none">
+    <div data-audio-meters="" className="flex shrink-0 flex-col border-l border-line bg-panel select-none" style={{ width: barsLeft + BAR_W * 2 + BAR_GAP + EDGE }}>
       {/* Полоса вровень с линейкой дорожек: слева — общая громкость, справа — наибольший пик за проигрывание */}
-      <div className="flex shrink-0 items-center justify-between border-b border-line px-2 font-mono text-[10.5px] tabular-nums" style={{ height: RULER_H }}>
-        <span data-master-db={masterDb.toFixed(2)} className="text-muted" title="Общая громкость ролика: слышна в превью и попадает в экспорт">
+      <div className="flex shrink-0 items-center justify-between border-b border-line font-mono text-[10.5px] tabular-nums" style={{ height: RULER_H, paddingInline: EDGE - 2 }}>
+        <span data-master-db={masterDb.toFixed(2)} className="px-0.5 text-muted" title="Общая громкость ролика: слышна в превью и попадает в экспорт">
           {formatDb(masterDb)}
         </span>
         <button ref={peakRef} type="button" data-meter-peak="" className="rounded px-0.5 text-dim transition-colors hover:text-fg"
@@ -169,27 +172,28 @@ export function AudioMeters() {
         </button>
       </div>
       <div ref={boxRef} className="relative min-h-0 flex-1">
-        {/* Регулятор общей громкости */}
-        <div className="absolute inset-y-0 left-0 w-[30px] cursor-ns-resize touch-none" data-master-fader="" {...drag}
+        {/* Регулятор общей громкости: тёмный паз, метка 0 дБ, светлая ручка с риской посередине */}
+        <div className="group absolute inset-y-0 cursor-ns-resize touch-none" style={{ left: EDGE, width: FADER_W }} data-master-fader="" {...drag}
           onDoubleClick={() => setMaster(1)}
           title={`Общая громкость ролика: ${formatDb(masterDb)} дБ. Тяни вверх-вниз, двойной клик — 0 дБ. Слышна в превью и попадает в экспорт`}>
-          <div ref={trackRef} className="absolute left-1/2 w-[3px] -translate-x-1/2 rounded-full bg-line-strong" style={{ top: PAD_T, bottom: PAD_B }} />
-          <div className="absolute left-1/2 h-px w-3 -translate-x-1/2 bg-dim" style={{ top: yOf(0) }} />
-          <div data-master-thumb="" className="pointer-events-none absolute left-1/2 flex h-[11px] w-[22px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[3px] bg-[#cfcfd8] shadow-[0_1px_3px_rgba(0,0,0,.6)]"
+          <div ref={trackRef} className="absolute left-1/2 w-[4px] -translate-x-1/2 rounded-full bg-black/45 shadow-[inset_0_0_0_1px_var(--color-line)]" style={{ top: PAD_T, bottom: PAD_B }} />
+          <div className="absolute left-1/2 h-px w-[14px] -translate-x-1/2 bg-line-strong" style={{ top: Math.round(yOf(0)) }} />
+          <div data-master-thumb="" className="pointer-events-none absolute left-1/2 flex h-[9px] w-[18px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[2.5px] bg-gradient-to-b from-[#e4e4ea] to-[#a9a9b5] shadow-[0_1px_3px_rgba(0,0,0,.7)] transition-[filter] group-hover:brightness-110"
             style={{ top: PAD_T + (1 - posOfGain(master)) * scaleH }}>
-            <div className="h-px w-full bg-black/45" />
+            <div className="h-px w-[12px] bg-black/55" />
           </div>
         </div>
-        {/* Деления шкалы — общие для регулятора и столбиков */}
-        <div className="pointer-events-none absolute inset-y-0 left-[30px] w-[30px]">
+        {/* Деления шкалы — общие для регулятора и столбиков: подпись и короткая риска у столбиков */}
+        <div className="pointer-events-none absolute inset-y-0" style={{ left: EDGE + FADER_W, width: SCALE_W }}>
           {marks.map((d) => (
-            <span key={d} className="absolute right-1 -translate-y-1/2 font-mono text-[9px] leading-none text-dim tabular-nums" style={{ top: yOf(d) }}>
-              {d > 0 ? `+${d}` : d < 0 ? `−${-d}` : '0'}
-            </span>
+            <div key={d} className="absolute right-0 flex -translate-y-1/2 items-center gap-[3px]" style={{ top: yOf(d) }}>
+              <span data-mark="" className={`font-mono text-[9px] leading-none tabular-nums ${d === 0 ? 'text-muted' : 'text-dim'}`}>{d > 0 ? `+${d}` : d < 0 ? `−${-d}` : '0'}</span>
+              <span className="h-px w-[3px] bg-line-strong" />
+            </div>
           ))}
         </div>
         <canvas ref={canvasRef} data-meter-canvas="" onClick={resetPeak} title="Уровень на выходе: левый и правый канал. Лампочка сверху — был перегруз, клик — погасить"
-          className="absolute top-0 left-[62px] h-full cursor-pointer" style={{ width: BAR_W * 2 + BAR_GAP }} />
+          className="absolute top-0 h-full cursor-pointer" style={{ left: barsLeft, width: BAR_W * 2 + BAR_GAP }} />
       </div>
     </div>
   )

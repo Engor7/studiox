@@ -66,12 +66,12 @@ const bars = await page.locator('[data-meter-canvas]').evaluate((cv) => {
   const dpr = w / cv.clientWidth
   // Верх освещённой части: первая сверху строка столбика ярче неосвещённых делений (альфа > 0,5) ниже лампочки
   const topLit = (x) => {
-    for (let y = Math.round(14 * dpr); y < h; y++) if (d[(y * w + x) * 4 + 3] > 128) return y / dpr
+    for (let y = Math.round(20 * dpr); y < h; y++) if (d[(y * w + x) * 4 + 3] > 128) return y / dpr
     return null
   }
-  return { L: topLit(Math.round(3 * dpr)), R: topLit(Math.round(13 * dpr)), h: h / dpr }
+  return { L: topLit(Math.round(5 * dpr)), R: topLit(Math.round(19 * dpr)), h: h / dpr }
 })
-const yOf = (db, h) => 14 + (1 - (db + 60) / (20 * Math.log10(2) + 60)) * (h - 24)
+const yOf = (db, h) => 20 + (1 - (db + 60) / (20 * Math.log10(2) + 60)) * (h - 34)
 // Столбик идёт делениями по 3 px, отметка пика 2 px над ними: верх — не дальше одного деления от уровня
 for (const [i, k] of [[0, 'L'], [1, 'R']]) ok(Math.abs(bars[k] - yOf(DB[i], bars.h)) <= 3, `столбик ${k} на ${DB[i].toFixed(1)} дБ: верх ${bars[k]?.toFixed(1)} px, шкала ${yOf(DB[i], bars.h).toFixed(1)}`)
 ok(bars.R - bars.L > 15, `правый ниже левого на ${(bars.R - bars.L).toFixed(1)} px (разница 7,6 дБ)`)
@@ -94,7 +94,7 @@ const gone = await page.locator('[data-meter-canvas]').evaluate((cv) => {
   const g = cv.getContext('2d'), w = cv.width, d = g.getImageData(0, 0, w, cv.height).data
   const dpr = w / cv.clientWidth
   let n = 0
-  for (let y = Math.round(14 * dpr); y < cv.height; y++) for (let x = 0; x < w; x++) n += d[(y * w + x) * 4 + 3] > 128 ? 1 : 0
+  for (let y = Math.round(20 * dpr); y < cv.height; y++) for (let x = 0; x < w; x++) n += d[(y * w + x) * 4 + 3] > 128 ? 1 : 0
   return n
 })
 ok(gone === 0, `через 4,3 с столбики и отметки пика погасли: ${gone} ярких точек`)
@@ -103,7 +103,7 @@ ok(Math.abs((await peakDb()) - DB[0]) <= 0.1, 'пик за проигрыван�
 section('Регулятор общей громкости мышью: −6 дБ, одна отмена')
 const track = await page.locator('[data-master-fader]').boundingBox()
 const thumb = await page.locator('[data-master-thumb]').boundingBox()
-const scaleH = track.height - 24
+const scaleH = track.height - 34
 const pxPerDb = scaleH / (20 * Math.log10(2) + 60)
 const cx = thumb.x + thumb.width / 2, cy = thumb.y + thumb.height / 2
 await page.mouse.move(cx, cy)
@@ -128,7 +128,7 @@ ok((await master()) === 1, `⌘Z одним шагом вернул 0 дБ: ${aw
 await page.keyboard.press('Meta+Shift+z')
 await wait(100)
 ok((await master()) === m1, '⌘⇧Z вернул регулятор')
-await page.locator('[data-master-fader]').dblclick({ position: { x: 15, y: track.height - 4 } })
+await page.locator('[data-master-fader]').dblclick({ position: { x: 12, y: track.height - 4 } })
 await wait(100)
 ok((await master()) === 1, 'двойной клик — 0 дБ')
 
@@ -161,8 +161,8 @@ ok(neutral.same === 0, `0 дБ — сведение до бита как без 
 ok(neutral.ratio < 1e-7, `0,5 — каждый отсчёт ровно вдвое тише: ${neutral.ratio}`)
 
 section('Перегруз по каналу: лампочка, сброс кликом')
-// Выше верха шкалы (отступ 14 px) — упор: ровно +6 дБ
-await page.locator('[data-master-fader]').click({ position: { x: 15, y: 6 } })
+// Выше верха шкалы (отступ 20 px) — упор: ровно +6 дБ
+await page.locator('[data-master-fader]').click({ position: { x: 12, y: 8 } })
 await wait(100)
 ok((await master()) === 2, `клик по верху шкалы — +6 дБ: ${await master()}`)
 await play(900)
@@ -192,7 +192,7 @@ await page.mouse.down()
 await page.mouse.move(rb.x + 200, rb.y + 160, { steps: 5 })
 await page.mouse.up()
 await wait(200)
-const marks = await page.locator('[data-audio-meters] span.absolute').allTextContents()
+const marks = await page.locator('[data-audio-meters] [data-mark]').allTextContents()
 ok(marks.includes('0'), `в низком таймлайне деления ${marks.join(' ')} — есть 0`)
 await page.locator('[data-timeline-panel]').screenshot({ path: path.join(OUT, 'v3-meters-low.png') })
 await page.locator('[data-meters-button]').click()
