@@ -64,17 +64,23 @@ export function AudioMeters() {
     const top = PAD_T * dpr, bottom = hh - PAD_B * dpr
     const grad = g.createLinearGradient(0, bottom, 0, top)
     for (const [db, c] of STOPS) grad.addColorStop(dbToPos(db), c)
-    const seg = 3 * dpr, lit = 2 * dpr
+    // Деления ровно от низа до верха шкалы: шаг ~3 px подогнан так, что верхнее упирается в верх, нижнее — в низ
+    const gap = dpr, n = Math.max(1, Math.round((bottom - top + gap) / (3 * dpr))), stride = (bottom - top + gap) / n
+    const segs = Array.from({ length: n }, (_, k) => {
+      const y1 = bottom - Math.round(k * stride)
+      return [bottom - Math.round((k + 1) * stride - gap), y1] as const
+    })
+    const lit = Math.round(stride - gap)
     const { meters, clip } = state.current
     meters.forEach((m, i) => {
       const x = Math.round(i * (BAR_W + BAR_GAP) * dpr), bw = Math.round(BAR_W * dpr)
       // Неосвещённые деления — те же цвета, едва заметно: шкала видна и в тишине
       g.globalAlpha = 0.13
       g.fillStyle = grad
-      for (let y = bottom - lit; y >= top - 0.5; y -= seg) g.fillRect(x, y, bw, lit)
+      for (const [y0, y1] of segs) g.fillRect(x, y0, bw, y1 - y0)
       g.globalAlpha = 1
       const yl = bottom - dbToPos(m.level) * (bottom - top)
-      for (let y = bottom - lit; y >= yl - 0.5; y -= seg) g.fillRect(x, y, bw, lit)
+      for (const [y0, y1] of segs) if (y0 >= yl - 0.5) g.fillRect(x, y0, bw, y1 - y0)
       if (m.hold > FLOOR_DB) {
         const yh = Math.round(bottom - dbToPos(m.hold) * (bottom - top))
         g.fillRect(x, Math.max(top, yh - lit), bw, lit)
@@ -172,11 +178,11 @@ export function AudioMeters() {
         </button>
       </div>
       <div ref={boxRef} className="relative min-h-0 flex-1">
-        {/* Регулятор общей громкости: тёмный паз, метка 0 дБ, светлая ручка с риской посередине */}
+        {/* Регулятор общей громкости: тонкая линия, метка 0 дБ, светлая ручка с риской посередине */}
         <div className="group absolute inset-y-0 cursor-ns-resize touch-none" style={{ left: EDGE, width: FADER_W }} data-master-fader="" {...drag}
           onDoubleClick={() => setMaster(1)}
           title={`Общая громкость ролика: ${formatDb(masterDb)} дБ. Тяни вверх-вниз, двойной клик — 0 дБ. Слышна в превью и попадает в экспорт`}>
-          <div ref={trackRef} className="absolute left-1/2 w-[4px] -translate-x-1/2 rounded-full bg-black/45 shadow-[inset_0_0_0_1px_var(--color-line)]" style={{ top: PAD_T, bottom: PAD_B }} />
+          <div ref={trackRef} className="absolute left-1/2 w-px -translate-x-1/2 bg-line-strong" style={{ top: PAD_T, bottom: PAD_B }} />
           <div className="absolute left-1/2 h-px w-[14px] -translate-x-1/2 bg-line-strong" style={{ top: Math.round(yOf(0)) }} />
           <div data-master-thumb="" className="pointer-events-none absolute left-1/2 flex h-[9px] w-[18px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[2.5px] bg-gradient-to-b from-[#e4e4ea] to-[#a9a9b5] shadow-[0_1px_3px_rgba(0,0,0,.7)] transition-[filter] group-hover:brightness-110"
             style={{ top: PAD_T + (1 - posOfGain(master)) * scaleH }}>
@@ -186,10 +192,13 @@ export function AudioMeters() {
         {/* Деления шкалы — общие для регулятора и столбиков: подпись и короткая риска у столбиков */}
         <div className="pointer-events-none absolute inset-y-0" style={{ left: EDGE + FADER_W, width: SCALE_W }}>
           {marks.map((d) => (
-            <div key={d} className="absolute right-0 flex -translate-y-1/2 items-center gap-[3px]" style={{ top: yOf(d) }}>
-              <span data-mark="" className={`font-mono text-[9px] leading-none tabular-nums ${d === 0 ? 'text-muted' : 'text-dim'}`}>{d > 0 ? `+${d}` : d < 0 ? `−${-d}` : '0'}</span>
-              <span className="h-px w-[3px] bg-line-strong" />
-            </div>
+            <span key={d} data-mark="" className={`absolute right-[6px] -translate-y-1/2 font-mono text-[9px] leading-none tabular-nums ${d === 0 ? 'text-muted' : 'text-dim'}`} style={{ top: yOf(d) }}>
+              {d > 0 ? `+${d}` : d < 0 ? `−${-d}` : '0'}
+            </span>
+          ))}
+          {/* Риски — в пределах столбиков: крайние не выступают за верх и низ шкалы */}
+          {marks.map((d) => (
+            <span key={d} data-tick="" className="absolute right-0 h-px w-[3px] bg-line-strong" style={{ top: Math.max(PAD_T, Math.min(h - PAD_B - 1, Math.round(yOf(d) - 0.5))) }} />
           ))}
         </div>
         <canvas ref={canvasRef} data-meter-canvas="" onClick={resetPeak} title="Уровень на выходе: левый и правый канал. Лампочка сверху — был перегруз, клик — погасить"

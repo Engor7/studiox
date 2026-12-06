@@ -54,6 +54,19 @@ ok(Math.abs(scrollW0 - scrollW1 - box.width) <= 1, `дорожки сузили�
 ok((await page.locator('[data-meter-peak]').textContent()) === '−∞', 'в тишине пик «−∞»')
 ok((await page.locator('[data-master-db]').textContent()) === '0,0', 'общая громкость 0,0 дБ')
 await page.locator('[data-timeline-panel]').screenshot({ path: path.join(OUT, 'v3-meters-quiet.png') })
+// Столбики от верха до низа шкалы (отступы 20 и 14 px), крайние риски — в их пределах, полоска регулятора — одна линия
+const span = await page.locator('[data-meter-canvas]').evaluate((cv) => {
+  const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, dpr = cv.width / cv.clientWidth, x = Math.round(5 * dpr)
+  let first = null, last = null
+  for (let y = Math.round(16 * dpr); y < cv.height; y++) if (d[(y * cv.width + x) * 4 + 3] > 0) { first ??= y; last = y }
+  const r = cv.getBoundingClientRect()
+  return { top: r.top + first / dpr, bottom: r.top + (last + 1) / dpr, H: cv.clientHeight, ctop: r.top }
+})
+ok(span.top - span.ctop === 20 && span.ctop + span.H - span.bottom === 14, `деления столбиков ровно по шкале: сверху ${span.top - span.ctop}, снизу ${span.ctop + span.H - span.bottom} px`)
+const ticks = await page.locator('[data-tick]').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.top, r.bottom] }))
+ok(ticks.every(([a, b]) => a >= span.top - 0.01 && b <= span.bottom + 0.01), `риски не выступают за столбики: ${ticks.length} рисок, крайние ${ticks[0][0] - span.top} и ${span.bottom - ticks.at(-1)[1]} px внутри`)
+const trackW = await page.locator('[data-master-fader] > div').first().evaluate((e) => e.getBoundingClientRect().width)
+ok(trackW === 1, `полоска регулятора — одна линия ${trackW} px`)
 
 section('Воспроизведение: пик в дБ и высота столбиков по шкале')
 await play(900)
