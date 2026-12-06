@@ -119,7 +119,7 @@ export function ToolBtn({ children, onClick, title, active }: { children: ReactN
       onClick={onClick}
       onMouseDown={(e) => e.preventDefault()}
       aria-pressed={active}
-      className={cx('flex h-8 w-8 items-center justify-center rounded-lg transition-colors', active ? 'bg-line text-fg' : 'text-muted hover:text-fg')}
+      className={cx('flex h-7 w-8 items-center justify-center rounded-md transition-colors', active ? 'bg-line-strong text-fg' : 'text-muted hover:text-fg')}
     >
       {children}
     </button>
@@ -127,11 +127,11 @@ export function ToolBtn({ children, onClick, title, active }: { children: ReactN
 }
 
 /**
- * Переключатель из нескольких кнопок (просьба 2026-12-06, отсюда новый вид переключателей): общая подложка
- * без обводки и без внутреннего отступа, выбранная кнопка заполняет её край в край и светлее. Без рамки в рамке и тени.
+ * Переключатель из нескольких кнопок (просьба 2026-12-06, отсюда новый вид переключателей): подложка группы,
+ * внутри с небольшим отступом — выбранная кнопка, заметно светлее. Без обводок у подложки и у кнопки.
  */
 export function ToolGroup({ children }: { children: ReactNode }) {
-  return <div className="flex items-center rounded-lg bg-raised">{children}</div>
+  return <div className="flex items-center gap-0.5 rounded-lg bg-raised p-0.5">{children}</div>
 }
 
 export function RangeBtn({ children, onClick, title, primary }: { children: ReactNode; onClick: () => void; title: string; primary?: boolean }) {
