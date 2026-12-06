@@ -161,3 +161,5 @@ export const TbLogin = icon('M9 8V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v12a2 2 0 0 1-2
 export const TbLogout = icon('M10 8V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-2M15 12H3l3-3m0 6l-3-3')
 /** layout-board-split (выбрал пользователь 2026-12-06) — заголовок «Выравнивание»; «Расстановка» — TbLayoutGrid */
 export const TbLayoutAlignBoxes = icon('M4 6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm10 0a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z')
+/** magnet — прилипание на таймлайне (выбрал пользователь 2026-12-06) */
+export const TbMagnet = icon('M4 13V5a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v8a2 2 0 0 0 6 0V5a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v8a8 8 0 0 1-16 0m0-5h5m6 0h4')

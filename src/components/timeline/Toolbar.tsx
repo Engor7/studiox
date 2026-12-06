@@ -1,6 +1,6 @@
 /// Панель инструментов таймлайна, полоса отрезка I/O, масштаб, время.
 import { useEffect, useState, type CSSProperties } from 'react'
-import { Brackets, ChartSpline, ChevronsLeftRight, Copy, FoldHorizontal, Magnet, MousePointer2, Pause, Play, Repeat2, Scissors, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { Brackets, ChartSpline, ChevronsLeftRight, Copy, FoldHorizontal, MousePointer2, Pause, Play, Repeat2, Scissors, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { notify, useEditor } from '../../store/editor'
 import * as cuts from '../../lib/cuts'
 import { playback } from '../../lib/playback'
@@ -11,6 +11,7 @@ import { formatSpan, formatTC, frameStart } from '../../lib/timecode'
 import { zoomFit, zoomStep, zoomTo } from '../../lib/timelineView'
 import { TimecodeInput } from '../ui/TimecodeInput'
 import { MediaIcon } from '../ui/ToolIcons'
+import { TbMagnet } from '../ui/icons'
 import { AddBtn, IconBtn, RangeBtn, ToolBtn } from './parts'
 
 export function Toolbar({
@@ -95,7 +96,7 @@ export function Toolbar({
           <MotionBlurIcon size={15} />
         </IconBtn>
         <IconBtn title={snapping ? 'Прилипание включено (N)' : 'Прилипание выключено (N)'} active={snapping} onClick={() => useEditor.setState({ snapping: !snapping })}>
-          <Magnet size={15} />
+          <TbMagnet size={15} />
         </IconBtn>
         <IconBtn title={graphOpen ? 'Вернуться к дорожкам (⇧F3)' : 'Редактор кривых (⇧F3): графики значения и скорости выделенных свойств'} active={graphOpen} onClick={toggleGraph}>
           <ChartSpline size={15} />
