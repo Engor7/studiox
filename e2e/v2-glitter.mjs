@@ -54,22 +54,18 @@ await smoke(async (h) => {
   await set({ amount: 1, count: 1, shape: 0, size: 16, variety: 0, twinkle: 0, speed: 0, glow: 0, soft: 0.25, color: [1, 0.5, 0.2, 1] })
   await h.snap('one')
   const r = pcg(0, 1, 1987), opacity = 0.45 + 0.55 * r[2]
-  const center = () => h.px('one', Math.floor(r[0] * 320) / 319, Math.floor(r[1] * 180) / 179)
+  const center = (name = 'one') => h.px(name, Math.floor(r[0] * 320) / 319, Math.floor(r[1] * 180) / 179)
   const p = await center(), expected = [1, 0.5, 0.2].map(c => 64 + 191 * (1 - Math.exp(-3 * opacity * c)))
   ok(p.slice(0, 3).every((v, i) => Math.abs(v - expected[i]) <= 1), `цвет по экранной формуле ±1: ${p.slice(0, 3)} = ${expected.map(v => v.toFixed(2))}`)
   await set({ onLight: 1 })
   await h.snap('dark')
-  await h.same('base', 'dark', 'на тёмной поверхности искр нет')
-  await h.set(id, 'fill', [0.7, 0.7, 0.7, 1])
-  await h.snap('one')
-  const lit = await center(), t = (0.7 - 0.55) / 0.35, gate = t * t * (3 - 2 * t)
-  const gated = [1, 0.5, 0.2].map(c => 255 * (0.7 + 0.3 * (1 - Math.exp(-3 * opacity * c * gate))))
-  ok(lit.slice(0, 3).every((v, i) => Math.abs(v - gated[i]) <= 1), 'яркость поверхности 70% проходит плавный световой порог по формуле ±1')
-  await set({ threshold: 0 })
-  await h.snap('low-threshold')
-  await set({ onLight: 0 })
-  await h.snap('all-surfaces')
-  await h.same('low-threshold', 'all-surfaces', 'низкий порог полностью включает блёстки на сером')
+  await h.same('one', 'dark', 'однотонная тёмная фигура: «Только на светлом» не прячет блёстки, кадр как без отбора')
+  await h.set(id, 'fill', [1, 1, 1, 1])
+  await h.snap('white')
+  // На белом тело искры темнеет на 0,75·(1 − e^(−1,5·α)), затем экранный свет: 1 − тень·e^(−3·α·цвет)
+  const shadow = 0.75 * (1 - Math.exp(-1.5 * opacity)), silver = [1, 0.5, 0.2].map(c => 255 * (1 - shadow * Math.exp(-3 * opacity * c)))
+  const w = await center('white')
+  ok(w.slice(0, 3).every((v, i) => Math.abs(v - silver[i]) <= 1) && w[2] < 250, `на белой фигуре искра видна, серебрится по формуле ±1: ${w.slice(0, 3)} = ${silver.map(v => v.toFixed(2))}`)
 
   section('Яркость меняется, координаты остаются на месте')
   await h.set(id, 'fill', [0, 0, 0, 1])
@@ -105,6 +101,73 @@ await smoke(async (h) => {
   await h.snap('after-cut', 75)
   await h.same('before-cut', 'after-cut', 'разрез сохраняет мерцание и неподвижный рисунок')
 
+  section('Порог света на неоднородном кадре: светлая и тёмная половины под корректирующим')
+  await h.reset([320, 180])
+  await h.shape([0.7, 0.7, 0.7, 1], [160, 180], { position: [80, 90, 0] })
+  await h.shape([0.25, 0.25, 0.25, 1], [160, 180], { position: [240, 90, 0] })
+  const adj = await h.add('Adjust')
+  await h.snap('halves')
+  const afx = await h.fx(adj, 'glitter', { count: 1, shape: 0, size: 16, variety: 0, twinkle: 0, speed: 0, glow: 0, soft: 0.25, color: [1, 0.5, 0.2, 1], onLight: 1, threshold: 0.55 })
+  const setAdj = (values) => h.fxSet(adj, 'glitter', afx, values)
+  await h.snap('one')
+  const lit = await center(), t = (0.7 - 0.55) / 0.35, gate = t * t * (3 - 2 * t)
+  const gated = [1, 0.5, 0.2].map(c => 255 * (0.7 + 0.3 * (1 - Math.exp(-3 * opacity * c * gate))))
+  ok(lit.slice(0, 3).every((v, i) => Math.abs(v - gated[i]) <= 1), `яркость поверхности 70% проходит плавный световой порог по формуле ±1: ${lit.slice(0, 3)} = ${gated.map(v => v.toFixed(2))}`)
+  const region = (a, b, x0, x1) => h.ev(({ a, b, x0, x1 }) => {
+    const A = window.__snaps[a], B = window.__snaps[b]
+    let count = 0
+    for (let y = 0; y < A.H; y++) for (let x = x0; x < x1; x++) for (let c = 0; c < 4; c++) { const i = (y * A.W + x) * 4 + c; if (A.data[i] !== B.data[i]) count++ }
+    return count
+  }, { a, b, x0, x1 })
+  await setAdj({ count: 200 })
+  await h.snap('many')
+  // Точка радиусом 8 px у границы половин заходит на тёмную не дальше 8 px: сравнение с 172-го столбца
+  ok(await region('halves', 'many', 172, 320) === 0 && await region('halves', 'many', 0, 150) > 0, 'на тёмной половине (25%) искр нет, на светлой — есть')
+  await setAdj({ threshold: 0 })
+  await h.snap('low-threshold')
+  await setAdj({ onLight: 0 })
+  await h.snap('all-surfaces')
+  ok(await region('low-threshold', 'all-surfaces', 0, 150) === 0, 'низкий порог полностью включает блёстки на светлом сером')
+
+  section('Лучи выходят за край слоя, растут на вспышке; перелив')
+  await h.reset([320, 180])
+  id = await h.shape([0.05, 0.05, 0.05, 1], [200, 40])
+  fx = await h.fx(id, 'glitter', { count: 1, shape: 4, size: 14, rayLen: 5, variety: 0, twinkle: 0, glow: 0, onLight: 0 })
+  await h.snap('rays')
+  // Слой 200×40 по центру: y от 70 до 110. Искра 0 — в доле r слоя, лучи по 14·5/2 = 35 px в обе стороны
+  const cy = 70 + r[1] * 40, above = await h.ev(({ cy }) => {
+    const { data, W, H } = window.__snaps.rays
+    let near = 0, far = 0
+    for (let y = 0; y < 69; y++) for (let x = 0; x < W; x++) {
+      const v = data[((H - 1 - y) * W + x) * 4]
+      if (y > cy - 33) near += v
+      else if (y < cy - 37) far += v
+    }
+    return { near, far }
+  }, { cy })
+  ok(above.near > 0 && above.far === 0, `луч выходит за верхний край слоя на свою длину и не дальше: ${JSON.stringify(above)}`)
+  await set({ twinkle: 0.5, burst: 0, speed: 1 })
+  const spans = []
+  for (let n = 0; n < 120; n += 6) {
+    await h.snap(`flash${n}`, n)
+    spans.push(await moments(`flash${n}`))
+  }
+  const bright = spans.reduce((a, b) => (b.sum > a.sum ? b : a)), dim = spans.reduce((a, b) => (b.sum < a.sum ? b : a))
+  ok(bright.height >= dim.height * 1.25, `на вспышке лучи длиннее, чем при угасании: ${bright.height} px против ${dim.height} px`)
+  await h.set(id, 'size', [320, 180, 0])
+  await set({ count: 60, twinkle: 0, shape: 4, size: 6, rayLen: 3, iris: 0 })
+  await h.snap('white-rays')
+  await set({ iris: 1 })
+  await h.snap('iris')
+  const hues = (name) => h.ev((name) => {
+    const { data } = window.__snaps[name]
+    let warm = 0, cool = 0
+    for (let i = 0; i < data.length; i += 4) { if (data[i] - data[i + 2] > 40) warm++; if (data[i + 2] - data[i] > 40) cool++ }
+    return { warm, cool }
+  }, name)
+  const plain = await hues('white-rays'), iris = await hues('iris')
+  ok(plain.warm + plain.cool === 0 && iris.warm > 0 && iris.cool > 0, `перелив красит искры в разные оттенки, белые без него белые: ${JSON.stringify({ plain, iris })}`)
+
   section('Размер лучей при Full HD и 4K')
   await h.reset([1920, 1080])
   id = await h.shape([0, 0, 0, 1], [1920, 1080])
@@ -124,6 +187,7 @@ await smoke(async (h) => {
   fx = await h.fx(id, 'glitter')
   await h.select(id)
   await h.png('v2-glitter-photo', 20)
+  await h.strip('v2-glitter-strip', [12, 14, 16, 18, 20, 22])
   await h.shot('v2-glitter-panel')
   await h.wait(300)
   await h.ev(() => window.__history.checkpoint())
