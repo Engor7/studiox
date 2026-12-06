@@ -30,11 +30,12 @@ export function IconGroup({ children, label }: { children: ReactNode; label?: st
 
 const GroupDivider = () => <span aria-hidden="true" className="h-4 w-px shrink-0 bg-line" />
 
+/** При наведении светлеет только иконка, без подложки (просьба 2026-12-06) */
 export function IconButton({ title, disabled, onClick, children, data, small }: { title: string; disabled?: boolean; onClick: () => void; children: ReactNode; data?: Record<string, string>; small?: boolean }) {
   // Подсказка и у недоступной кнопки: обёртка ловит наведение, которое disabled-кнопка не получает
   return <span title={title} className="flex">
     <button type="button" {...data} title={title} aria-label={title} disabled={disabled} onMouseDown={e => e.preventDefault()} onClick={onClick}
-      className={cx('flex items-center justify-center rounded-md text-muted', small ? 'h-6 w-7' : 'h-7 w-8', 'transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-30')}>{children}</button>
+      className={cx('flex items-center justify-center text-muted', small ? 'h-6 w-7' : 'h-7 w-8', 'transition-colors enabled:hover:text-fg disabled:opacity-30')}>{children}</button>
   </span>
 }
 
@@ -68,7 +69,9 @@ export function AlignPanel() {
           ]} />
         </div>
       </FieldRow>
-      <div data-align-panel="" role="group" aria-label="Выравнивание" className="flex items-center justify-between">
+      {/* Края крайних иконок — ровно по подписи «Относительно» слева и по вкладкам справа: у иконки 16 px в кнопке 32 px
+          рисунок начинается в 10 px от края кнопки (8 px поля + 2,7 px внутри рисунка − полтолщины линии) */}
+      <div data-align-panel="" role="group" aria-label="Выравнивание" className="-mx-[10px] flex items-center justify-between">
         {GROUPS.map((group, i) => <Fragment key={i}>
           {i > 0 && <GroupDivider />}
           <IconGroup>
@@ -82,9 +85,10 @@ export function AlignPanel() {
     </Section>
     {(canArrange || several) && <Section title="Расстановка" icon={<TbLayoutGrid size={16} strokeWidth={1.75} />}>
       {canArrange && <FieldRow label="Расставить">
-        <IconGroup label="Раскладка">
+        {/* Правый край рисунка последней иконки — по правому краю значений (кнопка 28 px, иконка 15 px) */}
+        <div className="-mr-[8.5px]"><IconGroup label="Раскладка">
           {ARRANGE.map(([kind, label, Icon]) => <IconButton key={kind} small title={label} data={{ 'data-arrange': kind }} disabled={carouselSelected && kind === 'grid'} onClick={() => arrangeSelected(kind)}><Icon size={15} strokeWidth={1.75} /></IconButton>)}
-        </IconGroup>
+        </IconGroup></div>
       </FieldRow>}
       <SelectionLayoutPanel />
       {several && <div className="grid grid-cols-2 gap-2">

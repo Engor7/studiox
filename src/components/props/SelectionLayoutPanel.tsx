@@ -56,10 +56,10 @@ export function SelectionLayoutPanel() {
       </FieldRow>
     </>}
     <FieldRow label="Один размер">
-      <div className="flex items-center gap-0.5">
+      <div className="-mr-2 flex items-center gap-0.5">
         {SAME.map(([mode, label, title]) => <button key={mode} type="button" data-same-size={mode} title={title} disabled={free || !W}
           onMouseDown={e => e.preventDefault()} onClick={() => void sameSize(mode)}
-          className="rounded-md px-2 py-[1px] text-[11px] leading-[18px] font-medium whitespace-nowrap text-muted transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-40">{label}</button>)}
+          className="px-2 py-[1px] text-[11px] leading-[18px] font-medium whitespace-nowrap text-muted transition-colors enabled:hover:text-fg disabled:opacity-40">{label}</button>)}
       </div>
     </FieldRow>
     <FieldRow label="Размер">

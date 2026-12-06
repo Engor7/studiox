@@ -109,6 +109,17 @@ const shapes = async () => {
 await shapes()
 ok(await refValue() === 'selection', 'несколько слоёв: по умолчанию относительно выделения')
 await shot('v2-l4-multiple')
+// Крайние иконки ровно по подписи «Относительно» и по правому краю вкладок; при наведении подложки нет — светлеет иконка
+await page.locator('[data-align="top"]').hover()
+const edges = await ev(() => {
+  const paths = [...document.querySelectorAll('[data-align-panel] svg path')], half = 1.75 / 2 * 16 / 24
+  const label = document.querySelector('[data-section="Выравнивание"] [data-field-row="Относительно"] [data-prop-label]').getBoundingClientRect()
+  const tabs = document.querySelector('[data-align-reference] > div').getBoundingClientRect()
+  const hover = getComputedStyle(document.querySelector('[data-align="top"]')).backgroundColor
+  return { left: paths[0].getBoundingClientRect().left - half - label.left, right: paths.at(-1).getBoundingClientRect().right + half - tabs.right, hover }
+})
+ok(Math.abs(edges.left) <= 1 && Math.abs(edges.right) <= 1 && /rgba\(0, 0, 0, 0\)|transparent/.test(edges.hover), `иконки ровно по краям строки «Относительно», наведение без подложки: ${JSON.stringify(edges)}`)
+await page.mouse.move(5, 5)
 await page.locator('[data-align-panel]').screenshot({ path: path.join(OUT, 'v2-l4-multiple-close.png') })
 await select(['c0', 'c1', 'c2'])
 await click('left')
