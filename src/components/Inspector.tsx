@@ -164,7 +164,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
   const lit = useEditor((s) => s.clips.some((c) => c.kind === 'light'))
   // Маски у слоя «Маска» — его содержимое, поэтому первым разделом; у остальных — после трансформа
   const masks = (
-    <Section title="Маски" icon={<MaskIcon size={16} />} right={<MaskTools clip={clip} />}>
+    <Section title="Маски" icon={<MaskIcon size={16} />} count={clip.masks.length} right={<MaskTools clip={clip} />}>
       <MaskList clip={clip} />
       {canHaveMatte(clip) && <MatteRow clip={clip} />}
       {clip.kind === 'mask' && <p className="text-[10.5px] leading-snug text-dim">Слой «Маска» в кадре не виден. Привяжи к нему слои значком привязки или ⌘ + потянуть: они будут видны только внутри его масок. Без масок — весь кадр.</p>}

@@ -80,6 +80,7 @@ export function Section({
   defaultOpen = true,
   reveal,
   labels = false,
+  count,
 }: {
   title: string
   icon?: ReactNode
@@ -89,6 +90,8 @@ export function Section({
   reveal?: object | null
   /** Поля раздела стоят среди свойств с секундомером: подписи обычных полей — в их колонке (CSS [data-label-column]) */
   labels?: boolean
+  /** Сколько элементов в разделе (масок); 0 и пусто не показываются */
+  count?: number
 }) {
   // Свёрнутость общая для всех слоёв и запоминается в браузере по названию раздела
   const open = useSectionsOpen(s => s.open[title]) ?? defaultOpen
@@ -106,6 +109,7 @@ export function Section({
         >
           {icon && <span className="flex w-4 shrink-0 justify-center text-muted transition-colors group-hover/section:text-fg">{icon}</span>}
           <span className="truncate">{title}</span>
+          {!!count && <span data-section-count={count} className="text-[11px] font-normal text-dim tabular-nums">{count}</span>}
         </button>
         {/* Кнопки раздела — между названием и стрелкой: стрелка у всех разделов на одном месте */}
         {right}
