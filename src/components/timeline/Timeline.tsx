@@ -1432,9 +1432,8 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
             <div className="relative flex min-h-full" style={{ width: labelW + contentW, overflowX: 'clip', paddingBottom: hbar ? HBAR_H : 0 }}>
               {/* Названия дорожек и свойства — прилипают слева при прокрутке */}
               <div className="sticky left-0 z-30 shrink-0 border-r border-line bg-panel" style={{ width: labelW }}>
-                <div className="sticky top-0 z-10 flex items-center border-b border-line bg-panel px-2.5 text-[10px] font-semibold tracking-[0.08em] text-dim uppercase" style={{ height: RULER_H }}>
-                  Слои
-                </div>
+                {/* Над колонкой пусто (просьба 2026-12-06: без заголовка «Слои»); ячейка держит высоту линейки и линию под ней */}
+                <div className="sticky top-0 z-10 border-b border-line bg-panel" style={{ height: RULER_H }} />
                 <div ref={labelsRef} className="relative" style={{ height: L.total }}>
                   {floating.map((f) => (
                     <div key={f.id} className="pointer-events-none absolute inset-x-1 rounded-md border border-dashed border-accent/60 bg-accent-soft/40" style={{ top: (L.blocks.get(f.id)?.top ?? 0) + 3, height: (L.blocks.get(f.id)?.height ?? ROW_H) - 6 }} />
