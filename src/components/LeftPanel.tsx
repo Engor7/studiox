@@ -43,21 +43,15 @@ export function LeftPanel() {
         ))}
         {tab === 'chat' && <div className="ml-auto"><TermRestartButton /></div>}
       </div>
-      {tab === 'chat' ? <AgentTerminal /> : (
-        // Прокрутка на 2 px выше рамки (запас на дробные пиксели прокрутки): нижняя линия последнего блока у самого таймлайна уходит под рамку,
-        // иначе вместе с границей таймлайна выходят две линии. Когда блок короче панели, линия видна
-        // clip, а не hidden: hidden-обёртку браузер сам прокручивает к полю в фокусе, и линия выглядывает
-        <div className="min-h-0 flex-1 overflow-clip">
-          {tab === 'anim' ? (
-            <div data-anim-scroll="" className="scroll-thin h-[calc(100%_+_2px)] overflow-y-auto">
-              <Animations />
-            </div>
-          ) : (
-            <div data-effects-scroll="" className="scroll-thin h-[calc(100%_+_2px)] overflow-y-auto">
-              <Applied />
-              <EffectsBrowser />
-            </div>
-          )}
+      {/* У последнего блока линии снизу нет, как в правой панели */}
+      {tab === 'chat' ? <AgentTerminal /> : tab === 'anim' ? (
+        <div data-anim-scroll="" className="scroll-thin min-h-0 flex-1 overflow-y-auto">
+          <Animations />
+        </div>
+      ) : (
+        <div data-effects-scroll="" className="scroll-thin min-h-0 flex-1 overflow-y-auto [&>:last-child]:border-b-0">
+          <Applied />
+          <EffectsBrowser />
         </div>
       )}
       <div data-fx-column-resize="" onPointerDown={(e) => dragWidth(e, width, 1, setLeftWidth)} className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize" title="Ширина панели" />
@@ -101,7 +95,7 @@ function CollapseAll({ ids }: { ids: string[] }) {
   const label = anyOpen ? 'Свернуть все' : 'Развернуть все'
   return (
     <div className="flex h-10 items-center px-4">
-      <span className="text-[12px] font-semibold tracking-[0.08em] text-muted uppercase">На слое</span>
+      <span className="text-[12.5px] font-medium text-muted">На слое</span>
       {ids.length > 0 && (
         <button
           type="button"

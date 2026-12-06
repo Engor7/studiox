@@ -25,12 +25,11 @@ await smoke(async (h) => {
   const toggle = page.locator('[data-fx-list-toggle]')
   ok((await toggle.getAttribute('aria-expanded')) === 'false' && (await page.locator('[data-fx-add], [data-fx-search]').count()) === 0, 'список «Все эффекты» по умолчанию свёрнут: ни поиска, ни названий')
   await h.shot('v3-side-collapsed')
-  const browserBox = await box('[data-fx-browser]')
-  const visibleBottom = await page.locator('[data-effects-scroll]').evaluate((el) => el.parentElement.getBoundingClientRect().bottom)
-  ok(browserBox.y + browserBox.height <= visibleBottom, 'свёрнутый блок короче панели — его нижняя линия видна')
-  // Линия того же вида, что под шапкой: 1 px цветом линий
-  const borders = await h.ev(() => [[document.querySelector('[data-fx-browser]'), 'Bottom'], [document.querySelector('header'), 'Bottom']].map(([el, side]) => { const c = getComputedStyle(el); return `${c[`border${side}Width`]} ${c[`border${side}Color`]}` }))
-  ok(borders[0] === borders[1] && borders[0].startsWith('1px'), `у «Все эффекты» нижняя линия, как под шапкой: ${borders.join(' / ')}`)
+  // Последний блок панели без нижней линии (просьба 2026-12-06); подпись того же размера, что вкладки
+  const lastLine = (scroll) => page.locator(scroll).evaluate((el) => getComputedStyle([...el.children].at(-1)).borderBottomWidth)
+  ok((await lastLine('[data-effects-scroll]')) === '0px', 'у «Все эффекты» последним в панели нижней линии нет')
+  const font = await h.ev(() => [document.querySelector('[data-fx-list-toggle]'), document.querySelector('[data-side-tab]')].map((e) => { const c = getComputedStyle(e); return `${c.fontSize} ${c.fontWeight} ${c.textTransform}` }))
+  ok(font[0] === font[1], `«Все эффекты» шрифтом вкладок: ${font.join(' / ')}`)
   await toggle.click()
   ok((await toggle.getAttribute('aria-expanded')) === 'true' && (await page.locator('[data-fx-search]').count()) === 1, 'кнопка раскрывает поиск и список')
   ok((await page.locator('[data-fx-hint]').count()) === 0 && !(await page.locator('[data-effects-panel]').innerText()).includes('Выдели слой'), 'надписи «Выдели слой» нет')
@@ -82,20 +81,15 @@ await smoke(async (h) => {
   const sc = await box('[data-effects-scroll]')
   ok(added === 5 && search.y > sc.y && search.y < sc.y + 80, `эффектов ${added}, список прокручен до конца — поиск у верха панели: ${Math.round(search.y - sc.y)} px`)
   await h.shot('v3-side-fx-scrolled')
-  // Стык с таймлайном: прокручено до конца — линия блока уходит под рамку панели, видна одна линия таймлайна
-  const seam = async (scroll, last) => h.ev(({ scroll, last }) => {
-    const s = document.querySelector(scroll), b = [...s.children].at(-1).closest(last) ?? [...s.querySelectorAll(last)].at(-1)
-    const clip = s.parentElement.getBoundingClientRect().bottom, line = b.getBoundingClientRect().bottom - 1
-    const tl = document.querySelector('[data-timeline-panel]').getBoundingClientRect().top
-    return { line, clip, tl }
-  }, { scroll, last })
+  // Прокручено до конца: у последнего блока каждой панели линии нет, у блока над ним — есть, 1 px как под шапкой
   await page.locator('[data-effects-scroll]').evaluate((el) => { el.scrollTop = el.scrollHeight })
   await page.locator('[data-inspector-scroll]').evaluate((el) => { el.scrollTop = el.scrollHeight })
   await h.wait(100)
-  let sm = await seam('[data-effects-scroll]', '[data-fx-browser]')
-  ok(sm.line >= sm.clip && Math.abs(sm.clip - sm.tl) <= 0.5, `у таймлайна линия «Все эффекты» скрыта: линия ${sm.line}, край видимого ${sm.clip}, таймлайн ${sm.tl}`)
-  sm = await seam('[data-inspector-scroll]', 'section[data-section]')
-  ok(sm.line >= sm.clip && Math.abs(sm.clip - sm.tl) <= 0.5, `правая панель до конца: линия последнего раздела скрыта (${sm.line} ≥ ${sm.clip})`)
+  const lines = (scroll) => h.ev((scroll) => [...document.querySelector(scroll).children].map((e) => { const c = getComputedStyle(e); return `${c.borderBottomWidth} ${c.borderBottomColor}` }), scroll)
+  const header = await h.ev(() => { const c = getComputedStyle(document.querySelector('header')); return `${c.borderBottomWidth} ${c.borderBottomColor}` })
+  const leftLines = await lines('[data-effects-scroll]'), rightLines = await lines('[data-inspector-scroll]')
+  ok(leftLines.length === 2 && leftLines[0] === header && leftLines[1].startsWith('0px'), `слева: применённые с линией, «Все эффекты» без: ${leftLines.join(' / ')}`)
+  ok(rightLines.at(-1).startsWith('0px') && rightLines.at(-2) === header, `справа: последний раздел без линии, предпоследний с линией: ${rightLines.slice(-2).join(' / ')}`)
   await h.shot('v3-side-seam')
 
   section('свернуть все и запомнить')

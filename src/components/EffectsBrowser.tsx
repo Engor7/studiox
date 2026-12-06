@@ -80,7 +80,7 @@ export function EffectsBrowser() {
   const { shown, apply } = useFxList(query)
 
   return (
-    // Нижняя линия — как у разделов правой панели (Section): блок кончается чертой, свёрнутый или раскрытый
+    // Нижняя линия — как у разделов правой панели (Section); последним в панели её нет
     <div data-fx-browser="" className="border-b border-line">
       {/* Кнопка и поиск прилипают к верху, когда список прокручен */}
       <div className="sticky top-0 z-10 bg-panel">
@@ -90,7 +90,7 @@ export function EffectsBrowser() {
           aria-expanded={open}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => setFxListOpen(!open)}
-          className="flex w-full items-center gap-2 px-4 py-3 text-left text-[12px] font-semibold tracking-[0.08em] text-muted uppercase transition-colors hover:text-fg"
+          className="flex h-10 w-full items-center gap-2 px-4 text-left text-[12.5px] font-medium text-muted transition-colors hover:text-fg"
         >
           Все эффекты
           <ChevronDown size={14} className={cx('ml-auto transition-transform', !open && '-rotate-90')} />
