@@ -53,6 +53,8 @@ export interface Project {
   trailFrames: number
   /** Яркость следа, 0..2 */
   trailGain: number
+  /** Общая громкость ролика поверх громкости слоёв, множитель 0..2 (2 ≈ +6 дБ): слышна в превью и попадает в экспорт */
+  masterVolume: number
 }
 
 

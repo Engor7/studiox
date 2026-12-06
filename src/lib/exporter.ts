@@ -64,12 +64,22 @@ const SAMPLE_RATE = 48000
 export const checkExportCodec = (codec: ExportCodec, size: FrameSize, fps: number, bitrate: number) =>
   canEncodeVideo(codec, { ...size, frameRate: fps, bitrate })
 
-/** Сведение звука всех слоёв (видео со звуком и звуковых) в один стерео-буфер: та же цепочка слоя, что в наушниках. */
-export async function mixAudio(clips: Clip[], assets: Record<string, Asset>, duration: number, fps: number, offset: number, cancelled: () => boolean) {
+/**
+ * Сведение звука всех слоёв (видео со звуком и звуковых) в один стерео-буфер: та же цепочка слоя, что в наушниках.
+ * master — общая громкость проекта, как на выходе превью; при 1 узла нет, сведение то же до бита.
+ */
+export async function mixAudio(clips: Clip[], assets: Record<string, Asset>, duration: number, fps: number, offset: number, cancelled: () => boolean, master = 1) {
   const withAudio = clips.filter((c): c is SourceClip => audible(clips, c, assets))
   if (!withAudio.length) return null
   const ctx = new OfflineAudioContext(2, Math.max(1, Math.ceil(duration * SAMPLE_RATE)), SAMPLE_RATE)
   await loadAudioWorklets(ctx)
+  let out: AudioNode = ctx.destination
+  if (master !== 1) {
+    const g = ctx.createGain()
+    g.gain.value = master
+    g.connect(ctx.destination)
+    out = g
+  }
   for (const c of withAudio) {
     const asset = assets[c.assetId]
     if (asset?.kind !== 'video' && asset?.kind !== 'audio') continue
@@ -77,7 +87,7 @@ export async function mixAudio(clips: Clip[], assets: Record<string, Asset>, dur
     const [windowStart, windowEnd] = effectiveWindow(clips, c)
     const start = Math.max(offset, windowStart), end = Math.min(offset + duration, windowEnd)
     if (end <= start) continue
-    if (!(await renderClip(ctx, c, asset, start, end, offset, fps, cancelled))) return null
+    if (!(await renderClip(ctx, c, asset, start, end, offset, fps, cancelled, true, out))) return null
   }
   return ctx.startRendering()
 }
@@ -155,7 +165,7 @@ export function startExport(opts: ExportOptions): ExportJob {
       output.addVideoTrack(video, { frameRate: fps, maximumPacketCount: frames })
       phase = 'audio'
       report()
-      const mixed = opts.audio === false ? null : await mixAudio(clips, assets, duration, fps, offset, () => cancelled)
+      const mixed = opts.audio === false ? null : await mixAudio(clips, assets, duration, fps, offset, () => cancelled, project.masterVolume)
       checkCancel()
       const audio = mixed ? new AudioBufferSource({ codec: alpha ? 'opus' : 'aac',
         ...(opts.audioBitrate === undefined ? { quality: QUALITY_HIGH } : { bitrate: opts.audioBitrate }),

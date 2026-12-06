@@ -208,6 +208,7 @@ class Playback {
       }
       const ctx = this.audio
       this.master = ctx.createGain()
+      this.master.gain.value = st().project.masterVolume
       this.master.connect(ctx.destination)
       const split = ctx.createChannelSplitter(2)
       this.master.connect(split)
@@ -497,6 +498,11 @@ class Playback {
     }) as [number, number]
   }
 
+  /** Общая громкость проекта на выходе: плавно за ~10 мс, без щелчка при движении регулятора во время воспроизведения. */
+  setMaster(v: number) {
+    if (this.master && this.audio) this.master.gain.setTargetAtTime(v, this.audio.currentTime, 0.01)
+  }
+
   /** Общий выход звука: для проверок записи того, что слышно. */
   get masterNode() {
     return this.master
@@ -588,4 +594,8 @@ class Playback {
 }
 
 export const playback = new Playback()
+
+useEditor.subscribe((s, p) => {
+  if (s.project.masterVolume !== p.project.masterVolume) playback.setMaster(s.project.masterVolume)
+})
 thumbs.onDecoded(() => playback.refresh())

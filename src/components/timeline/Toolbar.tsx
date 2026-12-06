@@ -6,12 +6,13 @@ import * as cuts from '../../lib/cuts'
 import { playback } from '../../lib/playback'
 import { MotionBlurIcon } from './LabelRow'
 import { toggleGraph } from '../../lib/keys'
+import { toggleMeters, useMeters } from '../../lib/meters'
 import { clipLabel } from '../../lib/project'
 import { formatSpan, formatTC, frameStart } from '../../lib/timecode'
 import { zoomFit, zoomTo } from '../../lib/timelineView'
 import { TimecodeInput } from '../ui/TimecodeInput'
 import { MediaIcon } from '../ui/ToolIcons'
-import { TbBlade, TbMagnet, TbPause, TbPlay, TbPointer, TbRepeat } from '../ui/icons'
+import { TbAdjustmentsAlt, TbBlade, TbMagnet, TbPause, TbPlay, TbPointer, TbRepeat } from '../ui/icons'
 import { AddBtn, IconBtn, RangeBtn } from './parts'
 import { ToolBtn, ToolGroup } from '../ui/ToolGroup'
 
@@ -40,6 +41,7 @@ export function Toolbar({
   const snapping = useEditor((s) => s.snapping)
   const motionBlur = useEditor((s) => s.project.motionBlur)
   const graphOpen = useEditor((s) => s.graphOpen)
+  const metersOpen = useMeters((s) => s.open)
   const notice = useEditor((s) => s.notice)
   const [shown, setShown] = useState<string | null>(null)
   useEffect(() => {
@@ -95,7 +97,7 @@ export function Toolbar({
         </div>
       )}
 
-      {/* Справа два набора: переключатели вида (размытие, прилипание, кривые) и масштаб (весь ролик + ползунок), между ними отступ шире */}
+      {/* Справа два набора: переключатели вида (размытие, прилипание, кривые, индикаторы уровня) и масштаб (весь ролик + ползунок), между ними отступ шире */}
       <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-5">
         <div className="flex items-center gap-1.5">
           <IconBtn title={motionBlur ? 'Размытие в движении включено во всём проекте: выключить' : 'Размытие в движении выключено во всём проекте: включить'} active={motionBlur} onClick={() => useEditor.getState().setProject({ motionBlur: !motionBlur })}>
@@ -106,6 +108,10 @@ export function Toolbar({
           </IconBtn>
           <IconBtn title={graphOpen ? 'Вернуться к дорожкам (⇧F3)' : 'Редактор кривых (⇧F3): графики значения и скорости выделенных свойств'} active={graphOpen} onClick={toggleGraph}>
             <ChartSpline size={14} strokeWidth={2.15} />
+          </IconBtn>
+          <IconBtn data-meters-button="" aria-pressed={metersOpen} active={metersOpen} onClick={toggleMeters}
+            title={metersOpen ? 'Скрыть индикаторы уровня' : 'Индикаторы уровня и общая громкость ролика: видно перегруз звука'}>
+            <TbAdjustmentsAlt size={15} />
           </IconBtn>
         </div>
         <div className="flex min-w-0 items-center gap-1.5">

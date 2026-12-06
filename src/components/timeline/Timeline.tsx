@@ -38,6 +38,8 @@ import { CLIP_PAD, HBAR_H, ROW_H, RULER_H, T_PAD, activeClip, activeKeyOf, displ
 import { ContextMenu, clipMenu, keyMenu, parentMenu, rulerMenu, trackMenu, type MenuItem } from './menus'
 import { HScrollbar, PlayheadHead, PlayheadLine } from './parts'
 import { RangeBar, Toolbar } from './Toolbar'
+import { AudioMeters } from './AudioMeters'
+import { useMeters } from '../../lib/meters'
 
 /** Курсор-ножницы для лезвия (белые с тёмной обводкой — видны на любом фоне) */
 const BLADE_CURSOR = (() => {
@@ -256,6 +258,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   const tool = useEditor((s) => s.tool)
   const zoom = useEditor((s) => s.zoom)
   const graphOpen = useEditor((s) => s.graphOpen)
+  const metersOpen = useMeters((s) => s.open)
   // Активные объекты раскрытых строк: от плейхеда, но перерисовка — только когда кто-то сменился
   const activeKey = useEditor(activeKeyOf)
   useEditor((s) => s.maskVersion)
@@ -1414,7 +1417,8 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
         <Toolbar onPickMedia={onPickMedia} duration={duration} zoomed={zoomed} frameW={frameW} pps={pps} fitPps={fitPps} maxPps={maxPps} />
         <RangeBar />
 
-        <div className="relative flex min-h-0 flex-1 flex-col">
+        <div className="flex min-h-0 flex-1">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <div
             ref={scrollRef}
             data-timeline-scroll=""
@@ -1684,6 +1688,8 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
           {/* Над вертикальной полосой — продолжение линейки (фон и нижняя граница) */}
           {sbW > 0 && <div className="pointer-events-none absolute top-0 right-0 z-40 border-b border-line bg-panel" style={{ width: sbW, height: RULER_H }} />}
           {hbar && <HScrollbar scrollRef={scrollRef} scrollX={scrollX} viewW={viewW} contentW={contentW} labelW={labelW} />}
+        </div>
+        {metersOpen && <AudioMeters />}
         </div>
       </div>
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}

@@ -5,15 +5,15 @@ import type { SoundAsset, SourceClip } from './types'
 
 /**
  * Звук клипа в окне [start, end) таймлайна — в выход контекста, время контекста 0 = offset таймлайна.
- * withVolume: false — без громкости слоя. false в ответе — отменено.
+ * withVolume: false — без громкости слоя. out — куда вести (по умолчанию выход контекста). false в ответе — отменено.
  */
-export async function renderClip(ctx: OfflineAudioContext, c: SourceClip, asset: SoundAsset, start: number, end: number, offset: number, fps: number, cancelled: () => boolean, withVolume = true): Promise<boolean> {
+export async function renderClip(ctx: OfflineAudioContext, c: SourceClip, asset: SoundAsset, start: number, end: number, offset: number, fps: number, cancelled: () => boolean, withVolume = true, out: AudioNode = ctx.destination): Promise<boolean> {
   const input = new Input({ source: new BlobSource(asset.file), formats: ALL_FORMATS })
   try {
     const track = await input.getPrimaryAudioTrack()
     if (!track || !(await track.canDecode())) return true
     const chain = new AudioChain(ctx, c, fps, withVolume)
-    chain.output.connect(ctx.destination)
+    chain.output.connect(out)
     chain.start((T) => T - offset, start, end, 0)
     for await (const wb of new AudioBufferSink(track).buffers(c.srcIn + (start - c.start), c.srcIn + (end - c.start))) {
       if (cancelled()) return false

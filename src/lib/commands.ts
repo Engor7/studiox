@@ -32,7 +32,7 @@ import { TEXT_COLOR_MODES, canAnimate, makeAnim, type TextColorMode } from './en
 import { batchHistory, redo, undo } from './history'
 import { changeSelectionLayout } from './layoutActions'
 import { playback } from './playback'
-import { clipEnd, hasSound, newShapeClip, newTextClip, projectDuration } from './project'
+import { clipEnd, hasSound, newShapeClip, newTextClip, projectDuration, VOLUME_MAX } from './project'
 import { clipDefs, colorToHex, hexToColor, propDef } from './props'
 import { clipWords, planRoughCut } from './roughCut'
 import { withSounds } from './roughText'
@@ -351,12 +351,12 @@ export const COMMANDS: Command[] = [
   {
     name: 'project_info',
     title: 'Проект и слои',
-    description: 'Размер кадра (px), частота (кадров/с), длина ролика (с), плейхед и все слои: id, kind (video, audio, image, text, shape, line, group, adjust…), name, start/end/duration (с таймлайна), layer (номер дорожки среди соседей, 0 — нижняя, рисуется под остальными), parent (id папки или null), text у текста, sound у видео и звука, effects, enter/exit (анимации появления), box — рамка на кадре под плейхедом { x, y, width, height } px и outside: true, если слой вылез за кадр. С этого начинается любая работа.',
+    description: 'Размер кадра (px), частота (кадров/с), masterVolume (общая громкость, множитель, 1 — как есть), длина ролика (с), плейхед и все слои: id, kind (video, audio, image, text, shape, line, group, adjust…), name, start/end/duration (с таймлайна), layer (номер дорожки среди соседей, 0 — нижняя, рисуется под остальными), parent (id папки или null), text у текста, sound у видео и звука, effects, enter/exit (анимации появления), box — рамка на кадре под плейхедом { x, y, width, height } px и outside: true, если слой вылез за кадр. С этого начинается любая работа.',
     params: obj({}),
     edits: false,
     run: () => {
       const { project, clips, time, selection } = st()
-      return { width: project.width, height: project.height, fps: fps(), duration: r3(projectDuration(clips)), playhead: r3(time), selection: [...selection], layers: clips.map(summary) }
+      return { width: project.width, height: project.height, fps: fps(), masterVolume: project.masterVolume, duration: r3(projectDuration(clips)), playhead: r3(time), selection: [...selection], layers: clips.map(summary) }
     },
   },
   {
@@ -1074,6 +1074,20 @@ export const COMMANDS: Command[] = [
     },
   },
   {
+    name: 'master_volume',
+    title: 'Общая громкость ролика',
+    description: 'Общая громкость всего ролика поверх громкости слоёв, как регулятор у индикаторов уровня: db — децибелы от −60 до +6 (0 — как есть, −6 — вдвое тише, ниже −60 — тишина) или volume — множитель 0–2. Слышна в превью и попадает в экспорт. Для одного слоя — clip_set volume. Вернёт { db, volume }.',
+    params: obj({ db: { type: 'number', maximum: 6.02, description: 'децибелы, 0 — без изменений' }, volume: { type: 'number', minimum: 0, maximum: VOLUME_MAX, description: 'множитель, 1 — без изменений' } }),
+    edits: true,
+    run: ({ db, volume }) => {
+      if (db === undefined && volume === undefined) fail('Укажи db (−60…+6) или volume (0–2)')
+      const v = volume !== undefined ? (volume as number) : (db as number) <= -60 ? 0 : 10 ** ((db as number) / 20)
+      batchHistory(() => st().setProject({ masterVolume: Math.max(0, Math.min(VOLUME_MAX, v)) }))
+      const m = st().project.masterVolume
+      return { volume: r3(m), db: m > 0 ? Math.round(2000 * Math.log10(m)) / 100 : null }
+    },
+  },
+  {
     name: 'history_undo',
     title: 'Отменить',
     description: 'Отменить последние steps правок (по умолчанию 1). Каждая команда-правка — один шаг. Вернёт длину ролика и число слоёв после отмены.',
@@ -1147,6 +1161,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - sound_list — библиотека звуков по категориям (whooshes — свисты на переходах, impacts — удары, pops, clicks, notifications, success, intros, music, ambience, memes…), у каждого длина и shape (hit, rise, swell, steady, pulses, fade). sound_add — поставить в момент, с громкостью, обрезкой и затуханием.
 - Звук под монтаж: свист (swell — серединой на склейку, rise — концом на событие) — на склейку или появление текста, удар (hit) — на смену кадра или акцент, щелчок/pop — на появление плашки; ставь на 1–2 кадра раньше события. Музыка под речь — громкость 0.15–0.3, обрезать по длине ролика, fadeOut 1–2 с. Не перегружай: 1 звук на событие.
 - sound_look — «Готовые звуки» (catalog sound_looks): голос по телефону, в зале, робот, вступление и концовка музыки. effect_add с типами a-* — отдельные звуковые эффекты. clip_set volume / clip_keys volume — громкость и её изменение во времени (приглушить музыку под фразой).
+- master_volume — общая громкость всего ролика (дБ, слышна и в экспорте). Сведение громче 0 дБ хрипит в файле: если слоёв много и звук громкий, убавь общую громкость. Пользователь видит уровень на индикаторах у таймлайна (кнопка рядом с редактором кривых): два столбика от зелёного к красному, лампочка перегруза, регулятор общей громкости.
 
 ТОЛЬКО В ИНТЕРФЕЙСЕ (скажи пользователю, где нажать)
 - Названия слоёв видны в левой колонке таймлайна и в подсказке при наведении на клип; внутри клипов названия не дублируются.

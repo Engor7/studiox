@@ -11,7 +11,7 @@ import { migrateCarouselMotion } from '../carousel/legacy'
 import { migrateDof } from '../depth'
 import { ANIM_NEUTRAL, TEXT_COLOR_MODES, canAnimate, makeAnim, type AnimFinish, type AnimVia } from '../enterExit'
 import { EASE_FNS } from '../ease'
-import { canCut, clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId } from '../project'
+import { canCut, clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId, VOLUME_MAX } from '../project'
 import { isPathValue } from '../bezier'
 import { allMasks, defsOfKind, defValue, effectDefs, maskDefs, paintDefs, type PropDef } from '../props'
 import { isPainted, revivePaint } from '../paint'
@@ -501,6 +501,7 @@ export function reviveProject(raw: unknown): Project {
   const p = { ...DEFAULT_PROJECT, ...(isObj(raw) ? raw : null), guides: reviveGuides(isObj(raw) ? raw.guides : null) }
   // Фокус камеры из первой версии K8 был в проекте; теперь это слой «Фокус камеры»
   delete (p as { focus?: unknown }).focus
+  p.masterVolume = Math.max(0, Math.min(VOLUME_MAX, num(p.masterVolume, 1)))
   return p
 }
 
