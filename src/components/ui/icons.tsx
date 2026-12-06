@@ -12,8 +12,6 @@ function icon(d: string) {
   }
 }
 
-/** adjustments-alt — индикаторы уровня у таймлайна (временная, пока пользователь не выбрал свою) */
-export const TbAdjustmentsAlt = icon('M4 8h4v4H4z M6 4v4 M6 12v8 M10 14h4v4h-4z M12 4v10 M12 18v2 M16 5h4v4h-4z M18 4v1 M18 9v11')
 /** clock */
 export const TbClock = icon('M3 12a9 9 0 1 0 18 0a9 9 0 0 0-18 0 M12 7v5l3 3')
 /** keyframe */

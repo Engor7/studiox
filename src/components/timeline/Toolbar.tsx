@@ -12,7 +12,7 @@ import { formatSpan, formatTC, frameStart } from '../../lib/timecode'
 import { zoomFit, zoomTo } from '../../lib/timelineView'
 import { TimecodeInput } from '../ui/TimecodeInput'
 import { MediaIcon } from '../ui/ToolIcons'
-import { TbAdjustmentsAlt, TbBlade, TbMagnet, TbPause, TbPlay, TbPointer, TbRepeat } from '../ui/icons'
+import { TbBlade, TbMagnet, TbPause, TbPlay, TbPointer, TbRepeat, TbVolume } from '../ui/icons'
 import { AddBtn, IconBtn, RangeBtn } from './parts'
 import { ToolBtn, ToolGroup } from '../ui/ToolGroup'
 
@@ -111,7 +111,7 @@ export function Toolbar({
           </IconBtn>
           <IconBtn data-meters-button="" aria-pressed={metersOpen} active={metersOpen} onClick={toggleMeters}
             title={metersOpen ? 'Скрыть индикаторы уровня' : 'Индикаторы уровня и общая громкость ролика: видно перегруз звука'}>
-            <TbAdjustmentsAlt size={15} />
+            <TbVolume size={16} />
           </IconBtn>
         </div>
         <div className="flex min-w-0 items-center gap-1.5">
