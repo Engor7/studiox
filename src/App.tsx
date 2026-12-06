@@ -30,6 +30,7 @@ import { initFocusRelease, ownsKey } from './lib/focus'
 import { initSubtitleSync, useSubEditor } from './lib/subtitleEditor'
 import { ExportDialog } from './components/ExportDialog'
 import { FileMenu, HeaderTools, LostFiles, ProjectTitle } from './components/ProjectHeader'
+import { OverlayTool } from './components/stage/OverlayMenu'
 import { OpeningOverlay, RelinkDialog, SaveAskDialog, StorageDialog } from './components/ProjectDialogs'
 import { cx } from './components/ui/controls'
 import { HotkeysDialog, useHotkeysDialog } from './components/HotkeysDialog'
@@ -302,8 +303,9 @@ export default function App() {
         <div className="h-5 w-px shrink-0 bg-line" />
         <ProjectTitle />
         <div className="h-5 w-px shrink-0 bg-line" />
-        {/* Холст, вид (Камера / Свободный, масштаб) — слева, инструменты — у правого края (просьба 2026-12-06) */}
+        {/* Холст, кадрирование (сетки и зоны поверх кадра), вид (Камера / Свободный, масштаб) — слева, инструменты — у правого края (просьба 2026-12-06) */}
         <CanvasButton />
+        <OverlayTool />
         <ViewPanel />
         <LostFiles />
         {importing && (

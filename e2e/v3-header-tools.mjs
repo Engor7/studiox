@@ -38,7 +38,9 @@ await smoke(async (h) => {
   const canvasBtn = page.locator('header [data-canvas-btn]')
   const cb = await canvasBtn.boundingBox()
   ok(cb.x > title.x + title.width && cb.x - (title.x + title.width) < 40, `кнопка холста сразу после названия проекта: ${cb.x.toFixed(0)} / ${(title.x + title.width).toFixed(0)}`)
-  ok(view.x > cb.x + cb.width && view.x - (cb.x + cb.width) < 16, `«Камера / Свободный» сразу за кнопкой холста: ${view.x.toFixed(0)} / ${(cb.x + cb.width).toFixed(0)}`)
+  // С 2026-12-06 между ними «Кадрирование» — сетки и зоны поверх кадра, рядом с настройками холста
+  const frameAt = await page.locator('header [data-overlay-button]').boundingBox()
+  ok(frameAt.x > cb.x + cb.width && frameAt.x - (cb.x + cb.width) < 16 && view.x > frameAt.x + frameAt.width && view.x - (frameAt.x + frameAt.width) < 16, `за кнопкой холста «Кадрирование», за ним «Камера / Свободный»: ${cb.x.toFixed(0)} · ${frameAt.x.toFixed(0)} · ${view.x.toFixed(0)}`)
   ok((await canvasBtn.locator('svg path').getAttribute('d')).startsWith('m15 10l4.553-2.276') && (await canvasBtn.getAttribute('aria-label')) === 'Настройки холста', 'у кнопки иконка видеокамеры, подпись «Настройки холста»')
   ok(view.x + view.width < width / 2, 'вид и масштаб в левой половине шапки')
   ok(tools.x > width / 2 && Math.abs(hb.x + hb.width - (tools.x + tools.width) - 16) < 2, `инструменты у правого края шапки: правый край ${(tools.x + tools.width).toFixed(0)} из ${width}`)
@@ -211,13 +213,13 @@ await smoke(async (h) => {
   await page.keyboard.press('Escape')
 
   section('кнопка «Кадрирование»: нажатие — показать/скрыть, зажатие — окно; разделители групп')
-  const frameTool = page.locator('[data-header-tools] [data-overlay-button]')
-  ok((await frameTool.count()) === 1 && (await page.locator('[data-overlay-button]').count()) === 1 && (await page.locator('[data-overlay-menu-button]').count()) === 0, 'кнопка кадрирования в шапке слева, справа её и стрелки нет')
+  const frameTool = page.locator('header [data-overlay-button]')
+  ok((await frameTool.count()) === 1 && (await page.locator('[data-header-tools] [data-overlay-button]').count()) === 0 && (await page.locator('[data-overlay-menu-button]').count()) === 0, 'кнопка кадрирования слева у кнопки холста, среди инструментов справа её и стрелки нет')
   const frameBox = await frameTool.boundingBox()
-  ok(frameBox.x < cutBox.x && Math.abs(frameBox.height - cutBox.height) < 1, 'перед ножницами, той же высоты')
-  // Разделители: тонкие вертикальные полосы между группами «добавить в кадр · вид кадра · нейросеть»
+  ok(frameBox.x < width / 2 && Math.abs(frameBox.height - cutBox.height) < 1, 'в левой половине шапки, той же высоты, что инструменты')
+  // Разделители: тонкие вертикальные полосы между группами «добавить в кадр · служебные слои · нейросеть»
   const dividers = await page.locator('[data-header-tools] > div').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().x))
-  ok(dividers.length === 3 && dividers[1] < frameBox.x && dividers[2] > frameBox.x && dividers[2] < cutBox.x, `три разделителя, кадрирование между вторым и третьим (${dividers.map(Math.round).join(', ')})`)
+  ok(dividers.length === 2 && dividers[1] < cutBox.x, `два разделителя, последний перед ножницами (${dividers.map(Math.round).join(', ')})`)
   const overlayOn = () => h.ev(() => { const o = window.__editor.getState().overlay; return o.enabled && (o.gridOn || o.guidesOn || o.safeOn) })
   const ov0 = await overlayOn()
   await frameTool.click()
