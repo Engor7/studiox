@@ -1,6 +1,6 @@
 /// Панель инструментов таймлайна, полоса отрезка I/O, масштаб, время.
 import { useEffect, useState, type CSSProperties } from 'react'
-import { Brackets, ChartSpline, ChevronsLeftRight, Copy, FoldHorizontal, MousePointer2, Pause, Play, Repeat2, Scissors, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { Brackets, ChartSpline, ChevronsLeftRight, Copy, FoldHorizontal, MousePointer2, Pause, Play, Repeat2, Scissors, Trash2, X } from 'lucide-react'
 import { notify, useEditor } from '../../store/editor'
 import * as cuts from '../../lib/cuts'
 import { playback } from '../../lib/playback'
@@ -8,7 +8,7 @@ import { MotionBlurIcon } from './LabelRow'
 import { toggleGraph } from '../../lib/keys'
 import { clipLabel } from '../../lib/project'
 import { formatSpan, formatTC, frameStart } from '../../lib/timecode'
-import { zoomFit, zoomStep, zoomTo } from '../../lib/timelineView'
+import { zoomFit, zoomTo } from '../../lib/timelineView'
 import { TimecodeInput } from '../ui/TimecodeInput'
 import { MediaIcon } from '../ui/ToolIcons'
 import { TbMagnet } from '../ui/icons'
@@ -91,20 +91,25 @@ export function Toolbar({
         </div>
       )}
 
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">
-        <IconBtn title={motionBlur ? 'Размытие в движении включено во всём проекте: выключить' : 'Размытие в движении выключено во всём проекте: включить'} active={motionBlur} onClick={() => useEditor.getState().setProject({ motionBlur: !motionBlur })}>
-          <MotionBlurIcon size={16} strokeWidth={1.85} />
-        </IconBtn>
-        <IconBtn title={snapping ? 'Прилипание включено (N)' : 'Прилипание выключено (N)'} active={snapping} onClick={() => useEditor.setState({ snapping: !snapping })}>
-          <TbMagnet size={15} />
-        </IconBtn>
-        <IconBtn title={graphOpen ? 'Вернуться к дорожкам (⇧F3)' : 'Редактор кривых (⇧F3): графики значения и скорости выделенных свойств'} active={graphOpen} onClick={toggleGraph}>
-          <ChartSpline size={14} strokeWidth={2.15} />
-        </IconBtn>
-        <IconBtn title="Весь ролик (\)" onClick={zoomFit} disabled={!zoomed}>
-          <ChevronsLeftRight size={15} />
-        </IconBtn>
-        <ZoomSlider pps={pps} fitPps={fitPps} maxPps={maxPps} zoomed={zoomed} frameW={frameW} />
+      {/* Справа два набора: переключатели вида (размытие, прилипание, кривые) и масштаб (весь ролик + ползунок), между ними отступ шире */}
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-5">
+        <div className="flex items-center gap-1.5">
+          <IconBtn title={motionBlur ? 'Размытие в движении включено во всём проекте: выключить' : 'Размытие в движении выключено во всём проекте: включить'} active={motionBlur} onClick={() => useEditor.getState().setProject({ motionBlur: !motionBlur })}>
+            <MotionBlurIcon size={16} strokeWidth={1.85} />
+          </IconBtn>
+          <IconBtn title={snapping ? 'Прилипание включено (N)' : 'Прилипание выключено (N)'} active={snapping} onClick={() => useEditor.setState({ snapping: !snapping })}>
+            <TbMagnet size={15} />
+          </IconBtn>
+          <IconBtn title={graphOpen ? 'Вернуться к дорожкам (⇧F3)' : 'Редактор кривых (⇧F3): графики значения и скорости выделенных свойств'} active={graphOpen} onClick={toggleGraph}>
+            <ChartSpline size={14} strokeWidth={2.15} />
+          </IconBtn>
+        </div>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <IconBtn title="Весь ролик (\)" onClick={zoomFit} disabled={!zoomed}>
+            <ChevronsLeftRight size={19} strokeWidth={1.6} />
+          </IconBtn>
+          <ZoomSlider pps={pps} fitPps={fitPps} maxPps={maxPps} frameW={frameW} />
+        </div>
       </div>
     </div>
   )
@@ -114,16 +119,13 @@ export function Toolbar({
  * Масштаб таймлайна ползунком, как в монтажках: влево — весь ролик, вправо — до отдельных кадров.
  * Шкала логарифмическая — каждый шаг ползунка меняет масштаб в одно и то же число раз.
  */
-function ZoomSlider({ pps, fitPps, maxPps, zoomed, frameW }: { pps: number; fitPps: number; maxPps: number; zoomed: boolean; frameW: number }) {
+function ZoomSlider({ pps, fitPps, maxPps, frameW }: { pps: number; fitPps: number; maxPps: number; frameW: number }) {
   const span = Math.log(Math.max(1.0001, maxPps / fitPps))
   const value = Math.min(1, Math.max(0, Math.log(pps / fitPps) / span))
   const set = (v: number) => (v <= 0.001 ? zoomFit() : zoomTo(v === 1 ? maxPps : fitPps * Math.exp(v * span)))
   return (
     // Ширина кадра — в подсказке, а не подписью: место под подпись оставляло пустоту у правого края (2026-12-06)
-    <div className="flex min-w-0 shrink items-center gap-0.5" title={`Масштаб таймлайна: = / − · ⌘ + колесо или щипок — вокруг курсора · \\ — весь ролик${frameW >= 1 ? ` · кадр ${Math.round(frameW)} px` : ''}`}>
-      <IconBtn title="Мельче (−)" onClick={() => zoomStep(-1)} disabled={!zoomed}>
-        <ZoomOut size={15} />
-      </IconBtn>
+    <div className="flex min-w-0 shrink items-center" title={`Масштаб таймлайна: = / − · ⌘ + колесо или щипок — вокруг курсора · \\ — весь ролик${frameW >= 1 ? ` · кадр ${Math.round(frameW)} px` : ''}`}>
       <input
         type="range"
         aria-label="Масштаб таймлайна"
@@ -141,9 +143,6 @@ function ZoomSlider({ pps, fitPps, maxPps, zoomed, frameW }: { pps: number; fitP
         onKeyDown={(e) => e.preventDefault()}
         onPointerUp={(e) => e.currentTarget.blur()}
       />
-      <IconBtn title="Крупнее (=)" onClick={() => zoomStep(1)} disabled={pps >= maxPps * 0.999}>
-        <ZoomIn size={15} />
-      </IconBtn>
     </div>
   )
 }
