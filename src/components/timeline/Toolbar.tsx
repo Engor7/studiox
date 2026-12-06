@@ -47,13 +47,22 @@ export function Toolbar({
     return () => clearTimeout(id)
   }, [notice])
   return (
-    // Три части (просьба 2026-12-06): слева «Медиа», по центру воспроизведение и время, справа инструменты и вид дорожек.
+    // Три части (просьба 2026-12-06): слева «Медиа», выделение и лезвие, по центру воспроизведение и время, справа вид дорожек и масштаб.
     // Кадр вперёд и назад, разрез по плейхеду, склейка, отмена и повтор — только клавишами.
     <div className="relative grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b border-line px-3 py-2">
-      <div className="flex min-w-0 items-center">
+      <div className="flex min-w-0 items-center gap-1">
         <AddBtn onClick={onPickMedia} title="Видео или картинка — новым слоем с текущего момента">
           <MediaIcon size={13} /> Медиа
         </AddBtn>
+        <div className="mx-1 h-5 w-px bg-line" />
+        <div className="flex items-center rounded-lg bg-bg p-0.5 ring-1 ring-line">
+          <ToolBtn active={tool === 'select'} title="Выделение (V): двигать, обрезать за края, ⌥ + перетащить — копия · F — плейхед в начало" onClick={() => useEditor.setState({ tool: 'select' })}>
+            <MousePointer2 size={14} />
+          </ToolBtn>
+          <ToolBtn active={tool === 'blade'} title="Лезвие (B): клик по клипу — разрезать в этом месте, с Shift — все слои · ⌘B — разрезать по плейхеду, ⌘J — склеить" onClick={() => useEditor.setState({ tool: tool === 'blade' ? 'select' : 'blade' })}>
+            <Scissors size={14} />
+          </ToolBtn>
+        </div>
       </div>
 
       <div data-timeline-transport="" className="flex items-center gap-2">
@@ -82,15 +91,6 @@ export function Toolbar({
       )}
 
       <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">
-        <div className="flex items-center rounded-lg bg-bg p-0.5 ring-1 ring-line">
-          <ToolBtn active={tool === 'select'} title="Выделение (V): двигать, обрезать за края, ⌥ + перетащить — копия · F — плейхед в начало" onClick={() => useEditor.setState({ tool: 'select' })}>
-            <MousePointer2 size={14} />
-          </ToolBtn>
-          <ToolBtn active={tool === 'blade'} title="Лезвие (B): клик по клипу — разрезать в этом месте, с Shift — все слои · ⌘B — разрезать по плейхеду, ⌘J — склеить" onClick={() => useEditor.setState({ tool: tool === 'blade' ? 'select' : 'blade' })}>
-            <Scissors size={14} />
-          </ToolBtn>
-        </div>
-        <div className="mx-1 h-5 w-px bg-line" />
         <IconBtn title={motionBlur ? 'Размытие в движении включено во всём проекте: выключить' : 'Размытие в движении выключено во всём проекте: включить'} active={motionBlur} onClick={() => useEditor.getState().setProject({ motionBlur: !motionBlur })}>
           <MotionBlurIcon size={15} />
         </IconBtn>
@@ -103,8 +103,7 @@ export function Toolbar({
         <IconBtn title="Весь ролик (\)" onClick={zoomFit} disabled={!zoomed}>
           <ChevronsLeftRight size={15} />
         </IconBtn>
-        <ZoomSlider pps={pps} fitPps={fitPps} maxPps={maxPps} zoomed={zoomed} />
-        <span className="w-[58px] shrink-0 font-mono text-[10px] whitespace-nowrap text-dim">{frameW >= 6 ? `кадр ${Math.round(frameW)}px` : ''}</span>
+        <ZoomSlider pps={pps} fitPps={fitPps} maxPps={maxPps} zoomed={zoomed} frameW={frameW} />
       </div>
     </div>
   )
@@ -114,12 +113,13 @@ export function Toolbar({
  * Масштаб таймлайна ползунком, как в монтажках: влево — весь ролик, вправо — до отдельных кадров.
  * Шкала логарифмическая — каждый шаг ползунка меняет масштаб в одно и то же число раз.
  */
-function ZoomSlider({ pps, fitPps, maxPps, zoomed }: { pps: number; fitPps: number; maxPps: number; zoomed: boolean }) {
+function ZoomSlider({ pps, fitPps, maxPps, zoomed, frameW }: { pps: number; fitPps: number; maxPps: number; zoomed: boolean; frameW: number }) {
   const span = Math.log(Math.max(1.0001, maxPps / fitPps))
   const value = Math.min(1, Math.max(0, Math.log(pps / fitPps) / span))
   const set = (v: number) => (v <= 0.001 ? zoomFit() : zoomTo(v === 1 ? maxPps : fitPps * Math.exp(v * span)))
   return (
-    <div className="flex min-w-0 shrink items-center gap-0.5" title="Масштаб таймлайна: = / − · ⌘ + колесо или щипок — вокруг курсора · \ — весь ролик">
+    // Ширина кадра — в подсказке, а не подписью: место под подпись оставляло пустоту у правого края (2026-12-06)
+    <div className="flex min-w-0 shrink items-center gap-0.5" title={`Масштаб таймлайна: = / − · ⌘ + колесо или щипок — вокруг курсора · \\ — весь ролик${frameW >= 1 ? ` · кадр ${Math.round(frameW)} px` : ''}`}>
       <IconBtn title="Мельче (−)" onClick={() => zoomStep(-1)} disabled={!zoomed}>
         <ZoomOut size={15} />
       </IconBtn>
