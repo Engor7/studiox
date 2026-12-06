@@ -162,8 +162,9 @@ await smoke(async (h) => {
   await h.shot('v3-side-anim')
   await animCard('exit').locator('[data-anim-library-open]').click()
   const lib = await box('[data-anim-library]')
-  const stageBox = await box('[data-stage-window]')
-  ok(lib && lib.x >= leftBox.x + leftBox.width && lib.x + lib.width <= page.viewportSize().width && lib.x > stageBox.x + stageBox.width / 2, `библиотека у правого края: карточки слева и середина холста открыты, x ${Math.round(lib.x)}`)
+  // С 2026-12-06 библиотека рядом с кнопкой: вплотную справа от левой панели (отступ 8 px), а не у правого края окна
+  const btn = await box('[data-animation="exit"] [data-anim-library-open]')
+  ok(lib && Math.abs(lib.x - (leftBox.x + leftBox.width + 8)) <= 1 && lib.x + lib.width <= page.viewportSize().width && lib.y >= 0 && lib.y + lib.height <= page.viewportSize().height && lib.y <= btn.y + 1, `библиотека вплотную к левой панели и в окне: x ${Math.round(lib.x)} / край панели ${Math.round(leftBox.x + leftBox.width)}, верх ${Math.round(lib.y)} не ниже кнопки ${Math.round(btn.y)}`)
   await h.shot('v3-side-anim-library')
   await page.keyboard.press('Escape')
   await h.undo()

@@ -1,6 +1,6 @@
 /// Шесть быстрых кнопок, полная библиотека и независимые настройки подхода и завершения.
 import { useEffect, useRef, useState } from 'react'
-import { TbLayoutGrid, TbLogin, TbLogout, TbMinus, TbPlus, TbX } from '../ui/icons'
+import { TbLogin, TbLogout, TbMinus, TbPlus, TbTrash } from '../ui/icons'
 import { ANIM_NEUTRAL, TEXT_ANIM_PRESETS, animFrames, drawsLine, findAnimPreset, layerPresets, type AnimEdge, type ClipAnim } from '../../lib/enterExit'
 import { applySelectedAnimation, changeSelectedAnimation, type AnimationPatch } from '../../lib/animationActions'
 import { useEditor } from '../../store/editor'
@@ -53,18 +53,17 @@ function AnimationCard({ clip, edge }: { clip: Clip; edge: AnimEdge }) {
   const fields = (rows: readonly (readonly [keyof ClipAnim['from'], string, number, string, number, number, number])[]) => rows.map(([key,label,mul,unit,min,max,step]) => a && <div key={key} data-anim-param={key} ><FieldRow label={label}><NumberField value={a.from[key] ?? ANIM_NEUTRAL[key]} mul={mul} unit={unit} digits={key==='blur'?1:0} min={min} max={max} step={step} onChange={v=>from(key,v)} /></FieldRow></div>)
   const name = a ? `${a.text ? 'Текст · ' : clip.kind === 'text' ? 'Слой · ' : ''}${preset?.name ?? 'Своя анимация'}` : ''
   const Icon = edge === 'enter' ? TbLogin : TbLogout
-  // Раздел как в правой панели: заголовок с иконкой, выбранная анимация справа, «×» снимает её
+  // Раздел как в правой панели: заголовок с иконкой; справа название применённой и корзина — только когда анимация есть, без «Нет»
   return <div data-animation={edge}>
     <Section title={edge === 'enter' ? 'Появление' : 'Исчезновение'} icon={<Icon size={16} strokeWidth={1.75} />} right={a
-      ? <span className="flex min-w-0 items-center gap-1"><span data-anim-selected className="min-w-0 truncate text-[11px] text-dim">{name}</span>
-          <button type="button" data-anim-none aria-pressed={false} title="Убрать анимацию" aria-label="Убрать анимацию" onClick={() => applySelectedAnimation(clip.id, edge, null)} className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-dim transition-colors hover:bg-hover hover:text-fg"><TbX size={12} /></button></span>
-      : <span data-anim-none aria-pressed={true} className="text-[11px] text-dim">Нет</span>}>
+      && <span className="flex min-w-0 items-center gap-1"><span data-anim-selected className="min-w-0 truncate text-[11px] text-muted">{name}</span>
+          <button type="button" data-anim-none title="Убрать анимацию" aria-label="Убрать анимацию" onClick={() => applySelectedAnimation(clip.id, edge, null)} className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-dim transition-colors hover:bg-hover hover:text-fg"><TbTrash size={14} /></button></span>}>
       {clip.kind === 'text' && <div data-anim-scopes className={cx('flex gap-0.5', SEG)} role="tablist" aria-label="Что анимировать">{([{ id: 'text', name: 'Текст', count: TEXT_ANIM_PRESETS.length }, { id: 'layer', name: 'Весь слой', count: layerPresets(clip, edge).length }] as const).map(v =>
         <button key={v.id} type="button" role="tab" data-anim-scope={v.id} aria-selected={scope === v.id} onClick={() => { useEditor.setState({ animPreview: null }); setScope(v.id); setLibrary(false) }}
           className={cx('flex flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] font-medium transition-colors', scope === v.id ? SEG_ON : SEG_OFF)}>{v.name}<span className="text-[10.5px] font-normal text-dim tabular-nums">{v.count}</span></button>)}</div>}
       <div data-text-presets={scope === 'text' ? '' : undefined} className="grid grid-cols-3 gap-1.5">{source.slice(0, 6).map(p => <AnimationThumb key={p.id} clip={clip} edge={edge} preset={p} active={a?.preset === p.id} onClick={() => applySelectedAnimation(clip.id, edge, p.id)} />)}</div>
       <Button ref={anchor} variant="panel" className="w-full" data-anim-library-open="" aria-expanded={library} onMouseDown={e => e.preventDefault()} onClick={() => setLibrary(!library)}>
-        <TbLayoutGrid size={15} strokeWidth={1.75} />{scope === 'text' ? 'Все анимации текста' : 'Все анимации слоя'}<span className="text-[11px] font-normal text-dim tabular-nums">{source.length}</span>
+        {scope === 'text' ? 'Все анимации текста' : 'Все анимации слоя'}<span className="text-[11px] font-normal text-dim tabular-nums">{source.length}</span>
       </Button>
       {a && <>
         <div data-anim-duration className="border-t border-line pt-2"><FieldRow label="Длительность"><NumberField value={frames / fps} step={1 / fps} min={max > 0 ? 1 / fps : 0} max={max / fps} digits={2} unit=" с" title={`${frames} кадр. · потяни указатель на клипе`} onChange={v => change({ frames: Math.round(v * fps) })} /></FieldRow></div>

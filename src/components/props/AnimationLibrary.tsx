@@ -1,4 +1,5 @@
-/// Библиотека разделяет движение текста и целого слоя, оставляя холст для просмотра.
+/// Библиотека разделяет движение текста и целого слоя. Открывается рядом с кнопкой — вплотную справа от левой панели,
+/// верхом на уровне кнопки (просьба 2026-12-06; раньше стояла у правого края окна).
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { TbSearch, TbX } from '../ui/icons'
@@ -8,7 +9,7 @@ import { applySelectedAnimation } from '../../lib/animationActions'
 import { useEditor } from '../../store/editor'
 import type { Clip } from '../../lib/types'
 import { AnimationThumb } from './AnimationThumb'
-import { cx } from '../ui/controls'
+import { cx, SEG, SEG_OFF, SEG_ON } from '../ui/controls'
 
 const GROUPS = [{ id: 'all', name: 'Все' }, { id: 'basic', name: 'Базовые' }, { id: 'soft', name: 'Мягкие' }, { id: 'accent', name: 'Акцентные' }, { id: 'jelly', name: 'Пластичные' }, { id: '3d', name: '3D' }]
 export type AnimationScope = 'text' | 'layer'
@@ -20,7 +21,11 @@ export function AnimationLibrary({ clip, edge, anchor, onClose, scope = 'layer' 
   const text = scope === 'text', source = text ? TEXT_ANIM_PRESETS : layerPresets(clip, edge)
   const groups = text ? [{ id: 'all', name: 'Все' }, ...TEXT_ANIM_GROUPS] : clip.kind === 'line' ? [GROUPS[0], { id: 'line', name: 'Линия' }, ...GROUPS.slice(1)] : GROUPS
   useLayoutEffect(() => {
-    const place = () => { const width = Math.min(560, innerWidth - 32), height = Math.min(660, innerHeight - 32), b = anchor.current?.getBoundingClientRect(); setPos({ left: innerWidth - width - 16, top: Math.max(16, Math.min((b?.bottom ?? 60) + 6, innerHeight - height - 16)), width, height }) }
+    const place = () => {
+      const b = anchor.current?.getBoundingClientRect(), side = anchor.current?.closest('[data-effects-panel]')?.getBoundingClientRect()
+      const left = Math.round((side?.right ?? 8) + 8), width = Math.min(560, innerWidth - left - 16), height = Math.min(660, innerHeight - 32)
+      setPos({ left, top: Math.max(16, Math.min(b?.top ?? 60, innerHeight - height - 16)), width, height })
+    }
     place()
     window.addEventListener('resize', place)
     return () => window.removeEventListener('resize', place)
@@ -40,9 +45,9 @@ export function AnimationLibrary({ clip, edge, anchor, onClose, scope = 'layer' 
   return createPortal(<div ref={panel} data-anim-library={edge} data-anim-library-scope={scope} role="dialog" aria-modal="false" aria-label={text ? 'Библиотека анимаций текста' : edge === 'enter' ? 'Все анимации появления' : 'Все анимации исчезновения'}
     onPointerDown={e => e.stopPropagation()} className="fixed z-[60] flex flex-col overflow-hidden rounded-xl bg-panel shadow-[0_18px_60px_-12px_#000c] ring-1 ring-line-strong" style={pos}>
     <div className="shrink-0 border-b border-line px-4 pt-3 pb-3">
-      <div className="mb-3 flex items-center gap-2"><div className="flex-1"><span className="text-[13px] font-semibold">{text ? 'Анимации текста' : edge === 'enter' ? 'Анимации появления' : 'Анимации исчезновения'}</span>{text && <span className="ml-2 text-[11px] text-muted">{edge === 'enter' ? 'Появление' : 'Исчезновение'}</span>}</div><span className="font-mono text-[11px] text-dim">{source.length}</span><button type="button" aria-label="Закрыть библиотеку анимаций" onClick={onClose} className="rounded p-1 text-muted hover:bg-hover hover:text-fg"><TbX size={16} /></button></div>
+      <div className="mb-3 flex items-center gap-2"><div className="flex-1"><span className="text-[13px] font-semibold">{text ? 'Анимации текста' : edge === 'enter' ? 'Анимации появления' : 'Анимации исчезновения'}</span>{text && <span className="ml-2 text-[11px] text-muted">{edge === 'enter' ? 'Появление' : 'Исчезновение'}</span>}</div><button type="button" aria-label="Закрыть библиотеку анимаций" onClick={onClose} className="rounded p-1 text-muted hover:bg-hover hover:text-fg"><TbX size={16} /></button></div>
       <label className="mb-3 flex h-8 items-center gap-2 rounded-md bg-bg px-2.5 ring-1 ring-line focus-within:ring-accent/60"><TbSearch size={14} className="text-dim" /><input ref={search} data-anim-search aria-label="Найти анимацию" placeholder="Найти анимацию" value={query} onChange={e => { setQuery(e.target.value); top() }} className="min-w-0 flex-1 bg-transparent text-[12px] outline-none" /><button type="button" aria-label="Очистить поиск" onClick={() => { setQuery(''); top(); search.current?.focus() }} className={cx('text-dim hover:text-fg', !query && 'invisible')}><TbX size={12} /></button></label>
-      <div className="flex gap-1" role="tablist" aria-label="Категории анимаций">{groups.map(g => <button type="button" key={g.id} role="tab" aria-selected={group === g.id} data-anim-category={g.id} onClick={() => { setGroup(g.id); top() }} className={cx('min-w-0 flex-1 rounded-md px-1 py-1.5 text-[11px] transition-colors', group === g.id ? 'bg-accent/15 text-accent' : 'text-muted hover:bg-hover hover:text-fg')}>{g.name}</button>)}</div>
+      <div className={cx('flex gap-0.5', SEG)} role="tablist" aria-label="Категории анимаций">{groups.map(g => <button type="button" key={g.id} role="tab" aria-selected={group === g.id} data-anim-category={g.id} onClick={() => { setGroup(g.id); top() }} className={cx('min-w-0 flex-1 rounded-md px-1 py-1.5 text-[11px] transition-colors', group === g.id ? SEG_ON : SEG_OFF)}>{g.name}</button>)}</div>
     </div>
     <div data-anim-library-grid className="min-h-0 flex-1 overflow-y-auto p-3">
       {presets.length ? <div className="space-y-5">{sections.map(g => <div key={g.id} data-anim-library-section={g.id}>
