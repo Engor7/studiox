@@ -57,6 +57,7 @@ export function Toolbar({
         </AddBtn>
         <div className="mx-1 h-5 w-px bg-line" />
         <ToolGroup>
+          {/* Размеры разные нарочно: курсор плотный и почти во всю клетку 24×24, ножницы лёгкие — так они на вид одного роста и толщины */}
           <ToolBtn active={tool === 'select'} title="Выделение (V): двигать, обрезать за края, ⌥ + перетащить — копия · F — плейхед в начало" onClick={() => useEditor.setState({ tool: 'select' })}>
             <TbPointer size={14} strokeWidth={2.2} />
           </ToolBtn>
