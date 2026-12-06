@@ -6,12 +6,14 @@ import { setSpaceView } from '../../lib/nav'
 import { isObject } from '../../lib/props'
 import { fitStage, scalePercent, zoomStage100 } from '../../lib/stageView'
 import { cx } from '../ui/controls'
+import { CameraViewIcon, FreeViewIcon } from '../ui/ToolIcons'
 
-function Btn({ on, title, onClick, children, testId }: { on?: boolean; title: string; onClick: () => void; children: ReactNode; testId: string }) {
+function Btn({ on, title, onClick, children, testId, label }: { on?: boolean; title: string; onClick: () => void; children: ReactNode; testId: string; label?: string }) {
   return (
     <button
       type="button"
       data-view-btn={testId}
+      aria-label={label}
       title={title}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
@@ -35,11 +37,12 @@ export function ViewPanel() {
   return (
     <div data-view-panel="" className="flex shrink-0 items-center gap-2">
       <div className="flex items-center gap-0.5 rounded-lg bg-raised p-0.5 ring-1 ring-line">
-        <Btn testId="frame" on={!free} title="Через камеру: то, что пойдёт в экспорт (` или ё)" onClick={() => setSpaceView('frame')}>
-          Камера
+        {/* Иконки вместо надписей (просьба 2026-12-06), название — в подписи и подсказке */}
+        <Btn testId="frame" label="Камера" on={!free} title="Камера — то, что пойдёт в экспорт (` или ё)" onClick={() => setSpaceView('frame')}>
+          <CameraViewIcon size={16} />
         </Btn>
-        <Btn testId="free" on={free} title="Со стороны: как всё устроено в пространстве (` или ё). Пробел или ⌥ + тянуть — вращать вид, с ⇧ — двигать, щипок — приблизить, D — показать выделенное" onClick={() => setSpaceView('free')}>
-          Свободный
+        <Btn testId="free" label="Свободный" on={free} title="Свободный — со стороны: как всё устроено в пространстве (` или ё). Пробел или ⌥ + тянуть — вращать вид, с ⇧ — двигать, щипок — приблизить, D — показать выделенное" onClick={() => setSpaceView('free')}>
+          <FreeViewIcon size={16} />
         </Btn>
       </div>
       {free ? (

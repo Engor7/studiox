@@ -1,5 +1,5 @@
 /// Холст: кнопка в шапке слева, перед «Камера / Свободный», и выпадающее окно под ней: кадр, качество, частота, фон,
-/// размытие в движении (2026-12-06 вернули из правой панели по просьбе). Всё применяется сразу и отменяется через ⌘Z.
+/// размытие в движении (2026-12-06 вернули из правой панели по просьбе) — отдельной областью внизу, всегда раскрытой. Всё применяется сразу и отменяется через ⌘Z.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { useEditor } from '../store/editor'
@@ -7,7 +7,7 @@ import { changeFps } from '../lib/edit'
 import { CANVAS_MAX, CANVAS_MIN, FPS_OPTIONS, PROJECT_PRESETS, QUALITY_OPTIONS, customSize, outputSize, videoSize } from '../lib/project'
 import { MAX_SHUTTER, MAX_TRAIL_FRAMES } from '../lib/types'
 import { NumberField } from './props/PropControls'
-import { FieldRow, Segmented, Disclosure, cx } from './ui/controls'
+import { FieldRow, Segmented, cx } from './ui/controls'
 import { ColorValue } from './ui/ColorPopover'
 import { CanvasIcon } from './ui/ToolIcons'
 import { colorToHex, hexToColor } from '../lib/props'
@@ -264,7 +264,9 @@ function MotionBlur() {
   const trailGain = useEditor((s) => s.project.trailGain)
   const setProject = useEditor((s) => s.setProject)
   return (
-    <Disclosure title="Размытие в движении" defaultOpen={false}>
+    // Своя область внизу окна, всегда открыта (просьба 2026-12-06): отделена линией и подложкой до краёв окна
+    <div data-motion-area="" className="-mx-4 -mb-4 border-t border-line bg-raised/50 px-4 pt-3 pb-3">
+      <div className="mb-1 text-[12px] font-medium text-fg">Размытие в движении</div>
       <FieldRow label="Размытие" title="100% — выдержка в один кадр. Включается у слоя на его строке">
         <span data-motion="blur">
           <NumberField value={shutterAngle} mul={100 / 360} min={0} max={MAX_SHUTTER} step={3.6} digits={0} unit="%" onChange={(v) => setProject({ shutterAngle: v })} />
@@ -282,6 +284,6 @@ function MotionBlur() {
           </span>
         </FieldRow>
       )}
-    </Disclosure>
+    </div>
   )
 }

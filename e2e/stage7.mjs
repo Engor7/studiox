@@ -123,10 +123,9 @@ section('Переключатели: у слоя, у группы, на весь
   ok(d2.cnt === 0, `выключен — как без размытия: отличий ${d2.cnt}`)
   await page.locator('button[title^="Размытие в движении выключено во всём проекте"]').click()
   await page.waitForTimeout(80)
-  // Настройки проекта: в окне холста, размытие там свёрнуто
+  // Настройки проекта: в окне холста, размытие там своей областью, всегда открыто
   await ev(() => window.__editor.getState().select(null))
   await page.locator('[data-canvas-btn]').click()
-  await page.locator('[data-subgroup="Размытие в движении"] button').first().click()
   await page.waitForTimeout(100)
   ok((await page.locator('[data-motion="blur"] [data-numfield]').innerText()) === '50%', 'размытие в процентах: 180° это 50%')
   ok((await page.locator('[data-motion="trail"] [data-numfield]').innerText()) === '0 к', 'след в кадрах')

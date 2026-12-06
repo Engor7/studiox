@@ -1,6 +1,6 @@
 /// Панель инструментов в шапке (просьба 2026-12-05): с 2026-12-06 у правого края шапки, а «Камера / Свободный» и масштаб —
-/// слева после названия проекта. Перед ними — кнопка «Настройки холста» (видеокамера): окно под ней с форматом, качеством,
-/// кадрами, фоном и свёрнутым «Размытием в движении». Последняя кнопка — «Вырезать объект»:
+/// слева после названия проекта, иконками (кадр и куб пунктиром). Перед ними — кнопка «Настройки холста» (видеокамера): окно под ней
+/// с форматом, качеством, кадрами, фоном и отдельной, всегда открытой областью «Размытие в движении». Последняя кнопка — «Вырезать объект»:
 /// активна у выделенного видео или фото, без выделения и у слоя без картинки-исходника — нет. Окна инструментов открываются
 /// под кнопкой от её левого края, а где не помещаются — по правому. Панель таймлайна (2026-12-06): слева «Медиа», по центру
 /// воспроизведение и время, выделение и лезвие — слева рядом с «Медиа»; кнопок кадра назад и вперёд, разреза по плейхеду, склейки, отмены и
@@ -33,6 +33,8 @@ await smoke(async (h) => {
   const width = page.viewportSize().width
   const view = await page.locator('header [data-view-panel]').boundingBox()
   const hb = await header.boundingBox()
+  const viewIcon = (id) => page.locator(`header [data-view-btn="${id}"] svg path`).first().getAttribute('d')
+  ok((await viewIcon('frame')).startsWith('M15 8h.01') && (await viewIcon('free')).startsWith('m6 17.6l-2-1.1') && (await page.locator('header [data-view-btn="frame"]').innerText()).trim() === '', '«Камера» и «Свободный» — иконками, без надписей')
   const canvasBtn = page.locator('header [data-canvas-btn]')
   const cb = await canvasBtn.boundingBox()
   ok(cb.x > title.x + title.width && cb.x - (title.x + title.width) < 40, `кнопка холста сразу после названия проекта: ${cb.x.toFixed(0)} / ${(title.x + title.width).toFixed(0)}`)
@@ -48,7 +50,11 @@ await smoke(async (h) => {
   await canvasMenu.waitFor()
   const cm = await canvasMenu.boundingBox()
   ok(under(cm, cb) && Math.abs(cm.y - (cb.y + cb.height + 4)) < 2, `окно под кнопкой от её левого края: ${cm.x.toFixed(0)},${cm.y.toFixed(0)} при кнопке ${cb.x.toFixed(0)},${(cb.y + cb.height).toFixed(0)}`)
-  ok((await canvasMenu.locator('[data-motion]').count()) === 0 && (await canvasMenu.locator('[data-subgroup="Размытие в движении"] button').getAttribute('aria-expanded')) === 'false', '«Размытие в движении» в окне свёрнуто')
+  const area = canvasMenu.locator('[data-motion-area]')
+  const areaBox = await area.boundingBox()
+  ok((await area.locator('[data-motion]').count()) === 3 && (await area.locator('button[aria-expanded]').count()) === 0 && (await canvasMenu.locator('[data-subgroup="Размытие в движении"]').count()) === 0, '«Размытие в движении» — отдельная область, сразу открыта, не сворачивается')
+  ok(Math.abs(areaBox.x - cm.x) < 2 && Math.abs(areaBox.x + areaBox.width - (cm.x + cm.width)) < 2 && Math.abs(areaBox.y + areaBox.height - (cm.y + cm.height)) < 2, 'область во всю ширину окна у его нижнего края')
+  ok(await area.evaluate((el) => getComputedStyle(el).borderTopWidth === '1px' && getComputedStyle(el).backgroundColor !== getComputedStyle(el.parentElement).backgroundColor), 'область выделена линией сверху и своей подложкой')
   await h.shot('v3-header-canvas')
   await canvasMenu.locator('[data-canvas-format]').getByText('16:9', { exact: true }).click()
   let p = await h.ev(() => window.__editor.getState().project)
@@ -57,9 +63,7 @@ await smoke(async (h) => {
   ok((await h.ev(() => window.__editor.getState().project.fps)) === 60, 'частота 60 мышью')
   await canvasMenu.locator('[data-canvas-bg] [aria-label="Фон #ffffff"]').click()
   ok((await h.ev(() => window.__editor.getState().project.background)) === '#ffffff', 'фон белый мышью')
-  await canvasMenu.locator('[data-subgroup="Размытие в движении"] button').first().click()
-  await canvasMenu.locator('[data-motion="blur"] [data-numfield]').waitFor()
-  ok((await canvasMenu.locator('[data-motion="blur"] [data-numfield]').innerText()) === '100%', 'размытие в движении раскрывается: 100%')
+  ok((await canvasMenu.locator('[data-motion="blur"] [data-numfield]').innerText()) === '100%', 'размытие в движении: 100%')
   ok((await canvasMenu.count()) === 1, 'клики внутри окно не закрывают')
   await h.shot('v3-header-canvas-open')
   await page.keyboard.press('Escape')

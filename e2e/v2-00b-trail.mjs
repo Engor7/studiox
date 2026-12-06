@@ -141,7 +141,6 @@ section('Значения по умолчанию и поля в инспект�
   ok(d.shutterAngle === 360 && d.trailFrames === 4 && d.trailGain === 1, `по умолчанию: размытие ${d.shutterAngle}°, след ${d.trailFrames} к, яркость ${d.trailGain}`)
   ok(!('shutterPhase' in d), 'фазы в проекте нет')
   await page.locator('[data-canvas-btn]').click()
-  await page.locator('[data-subgroup="Размытие в движении"] button').first().click()
   await wait(120)
   ok((await field('blur').innerText()) === '100%', 'размытие в процентах: 100%')
   ok((await field('trail').innerText()) === '4 к', 'след в кадрах: 4 к')

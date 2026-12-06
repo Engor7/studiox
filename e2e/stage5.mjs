@@ -286,7 +286,7 @@ section('Виды в верхней шапке: Камера и Свободны
 {
   ok((await page.locator('[data-space-bar]').count()) === 0, 'панели над холстом нет')
   ok((await page.locator('header [data-view-panel]').count()) === 1 && (await page.locator('aside [data-view-panel]').count()) === 0, 'выбор вида — в верхней шапке')
-  ok((await viewBtn('frame').innerText()) === 'Камера' && (await viewBtn('free').innerText()) === 'Свободный', 'два вида: Камера и Свободный')
+  ok((await viewBtn('frame').getAttribute('aria-label')) === 'Камера' && (await viewBtn('free').getAttribute('aria-label')) === 'Свободный' && (await viewBtn('frame').locator('svg').count()) === 1 && (await viewBtn('free').locator('svg').count()) === 1, 'два вида иконками: Камера и Свободный')
   ok((await page.locator('[data-view-btn="front"],[data-view-btn="top"],[data-view-btn="side"]').count()) === 0, 'других нет')
   const stageCam = await page.locator('[data-stage-input]').boundingBox()
   await reset([1080, 1920])

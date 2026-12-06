@@ -111,6 +111,28 @@ export function CanvasIcon({ size = 20, className }: IconProps) {
   )
 }
 
+/** Вид «Камера»: кадр с пейзажем (Tabler photo) */
+export function CameraViewIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className}>
+      <g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2">
+        <path d="M15 8h.01M3 6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z" />
+        <path d="m3 16l5-5c.928-.893 2.072-.893 3 0l5 5" />
+        <path d="m14 14l1-1c.928-.893 2.072-.893 3 0l3 3" />
+      </g>
+    </svg>
+  )
+}
+
+/** Вид «Свободный»: куб пунктиром (Tabler) */
+export function FreeViewIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className}>
+      <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="m6 17.6l-2-1.1V14m0-4V7.5l2-1.1m4-2.3L12 3l2 1.1m4 2.3l2 1.1V10m0 4v2.5l-2 1.12m-4 2.28L12 21l-2-1.1m2-7.9l2-1.1m4-2.3l2-1.1M12 12v2.5m0 4V21m0-9l-2-1.12M6 8.6L4 7.5" />
+    </svg>
+  )
+}
+
 /** Кадрирование: рамка кадра с линиями композиции */
 export function FramingIcon({ size = 20, className }: IconProps) {
   return (
