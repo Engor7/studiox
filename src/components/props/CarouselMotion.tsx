@@ -5,7 +5,7 @@ import { EASE_FAMILIES, EASE_SIDES, EASY_EASE, FAMILY_TITLE, LINEAR, easeName, f
 import { writeProp } from '../../lib/keys'
 import { patchCarousel, setCarouselMotion } from '../../lib/carousel/actions'
 import type { Carousel, Ease, GroupClip } from '../../lib/types'
-import { Button, Disclosure, FieldRow, Segmented, Select, cx } from '../ui/controls'
+import { Button, Disclosure, FieldRow, Segmented, Select, cx, SEG, SEG_ON, SEG_OFF } from '../ui/controls'
 import { Block } from './CarouselPanel'
 import { CurveSvg } from './EaseLibrary'
 import { PropLine } from './PropControls'
@@ -44,9 +44,9 @@ export function CarouselMotion({ clip, locked }: { clip: GroupClip; locked: bool
   const line = (path: string) => <PropLine key={path} clipId={clip.id} path={path} variant="inspector" />
   return <fieldset disabled={locked} data-carousel-motion="">
     <Block title="Движение">
-      <div role="radiogroup" aria-label="Движение" className="mb-1.5 grid grid-cols-4 gap-1 rounded-lg bg-bg p-0.5 ring-1 ring-line">
+      <div role="radiogroup" aria-label="Движение" className={cx('mb-1.5 grid grid-cols-4 gap-0.5', SEG)}>
         {MODES.map(m => <button key={m.value} type="button" role="radio" data-carousel-mode={m.value} aria-checked={car.motion === m.value} title={m.title}
-          className={cx('rounded-md py-1 text-[11px] transition-colors', car.motion === m.value ? 'bg-raised text-fg ring-1 ring-line-strong' : 'text-muted hover:text-fg')}
+          className={cx('rounded-md py-1 text-[11px] transition-colors', car.motion === m.value ? SEG_ON : SEG_OFF)}
           onClick={() => setCarouselMotion(clip.id, m.value)}>{m.label}</button>)}
       </div>
       {(car.motion === 'still' || car.motion === 'keys') && line('car.pos')}

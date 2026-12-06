@@ -10,7 +10,7 @@ import { renderTime } from '../../lib/timecode'
 import { effectiveLocked } from '../../lib/tree'
 import type { BokehShape, Clip, Ease, FocusClip } from '../../lib/types'
 import { NumberField } from '../ui/NumberField'
-import { Button, Disclosure, FieldRow, Select, cx } from '../ui/controls'
+import { Button, Disclosure, FieldRow, Select, cx, SEG_SM, SEG_ON, SEG_OFF } from '../ui/controls'
 import { PropLine } from './PropControls'
 
 const setUi = (patch: Partial<{ pick: boolean; show: boolean }>) => useEditor.setState(s => ({ focusUi: { ...s.focusUi, ...patch } }))
@@ -118,9 +118,9 @@ function Pull({ clip, clips, t, selection }: { clip: FocusClip; clips: Clip[]; t
     <div className="mt-1 flex items-center gap-1.5 text-[11px] text-muted">
       <span>Переход</span>
       <span data-focus-dur=""><NumberField value={dur} min={0.04} max={10} step={0.05} digits={2} unit=" с" className="w-[56px]" onChange={setDur} /></span>
-      <div className="ml-auto flex gap-0.5" data-focus-ease="">
+      <div className={cx('ml-auto flex gap-0.5', SEG_SM)} data-focus-ease="">
         {PULL_EASES.map(e => <button key={e.name} type="button" aria-pressed={sameEase(ease, e.ease)} onClick={() => setEase(e.ease)}
-          className={cx('rounded px-1.5 py-[1px]', sameEase(ease, e.ease) ? 'bg-raised text-fg ring-1 ring-line-strong' : 'hover:text-fg')}>{e.name}</button>)}
+          className={cx('rounded px-1.5 py-[1px]', sameEase(ease, e.ease) ? SEG_ON : SEG_OFF)}>{e.name}</button>)}
       </div>
     </div>
   </div>

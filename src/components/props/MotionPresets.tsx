@@ -7,7 +7,7 @@ import type { Clip, Effect } from '../../lib/types'
 import { effectDef } from '../../render/effects'
 import { MOTION_PARAMS, MOTION_PRESET_KEYS, MOTION_PRESETS } from '../../render/effects/motion'
 import { useEditor } from '../../store/editor'
-import { cx } from '../ui/controls'
+import { cx, SEG_SM, SEG_ON, SEG_OFF } from '../ui/controls'
 import { usePropValue } from './PropControls'
 
 const DEFS = Object.fromEntries(MOTION_PARAMS.map((p) => [p.key, p.def as number]))
@@ -39,7 +39,7 @@ export function MotionPresets({ clip, effect }: { clip: Clip; effect: Effect }) 
   if (row?.when && !row.when(shownFxValues(clip, effect))) return null
   return (
     <div className="mb-1 flex h-[26px] min-w-0 items-center">
-      <div className="flex min-w-0 flex-1 rounded-md bg-bg/60 p-0.5 ring-1 ring-line">
+      <div className={cx('flex min-w-0 flex-1 gap-0.5', SEG_SM)}>
         {presets.map((p, i) => (
           <button
             key={p.label}
@@ -51,9 +51,8 @@ export function MotionPresets({ clip, effect }: { clip: Clip; effect: Effect }) 
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => pick(i)}
             className={cx(
-              'h-[20px] min-w-0 flex-auto truncate rounded-[5px] px-0.5 text-[10px] transition-colors disabled:opacity-40',
-              // Акцентом, как выбранная вкладка библиотеки: серый выбранный вариант терялся на фоне ряда
-              current === i ? 'bg-accent/15 text-accent ring-1 ring-accent/40' : 'text-muted hover:text-fg',
+              'h-[20px] min-w-0 flex-auto truncate rounded px-0.5 text-[10px] transition-colors disabled:opacity-40',
+              current === i ? SEG_ON : SEG_OFF,
             )}
           >
             {p.label}

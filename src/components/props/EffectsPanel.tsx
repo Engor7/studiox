@@ -16,7 +16,7 @@ import { effectiveLocked } from '../../lib/tree'
 import { effectDef } from '../../render/effects'
 import type { Clip, Effect } from '../../lib/types'
 import { ContextMenu, type MenuItem } from '../timeline/menus'
-import { FieldRow, Select, Disclosure, cx } from '../ui/controls'
+import { FieldRow, Select, Disclosure, cx, SEG_SM, SEG_ON, SEG_OFF } from '../ui/controls'
 import { FX_BODY } from './ColorCards'
 import { MaskGlyph, MaskList, MaskTools } from './MasksPanel'
 import { EffectParams, VignetteLink } from './EffectParams'
@@ -231,8 +231,8 @@ export function EffectsPanel({ clip }: { clip: Clip }) {
     <div className="space-y-2">
       {visual.length > 0 && canBackdrop(clip) && (
         <FieldRow label="Применять к">
-          <div className="flex rounded-md bg-bg p-0.5 ring-1 ring-line">
-            {(['self', 'back'] as const).map((target) => <button key={target} type="button" data-fx-target={target} aria-pressed={clip.fxTarget === target} disabled={locked} onMouseDown={(e) => e.preventDefault()} onClick={() => setSelectedFxTarget(clip.id, target)} className={cx('h-[22px] rounded px-3 text-[11.5px] transition-colors disabled:opacity-40', clip.fxTarget === target ? 'bg-hover text-fg' : 'text-dim hover:text-fg')}>{target === 'self' ? 'Слою' : 'Фону'}</button>)}
+          <div className={cx('flex gap-0.5', SEG_SM)}>
+            {(['self', 'back'] as const).map((target) => <button key={target} type="button" data-fx-target={target} aria-pressed={clip.fxTarget === target} disabled={locked} onMouseDown={(e) => e.preventDefault()} onClick={() => setSelectedFxTarget(clip.id, target)} className={cx('h-[22px] rounded px-3 text-[11.5px] transition-colors disabled:opacity-40', clip.fxTarget === target ? SEG_ON : SEG_OFF)}>{target === 'self' ? 'Слою' : 'Фону'}</button>)}
           </div>
         </FieldRow>
       )}

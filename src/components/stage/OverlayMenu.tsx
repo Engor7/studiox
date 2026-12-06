@@ -9,7 +9,7 @@ import { setOverlay, toggleOverlays } from '../../lib/overlayActions'
 import { effectiveZone, gridGeometry, GRID_KINDS, hasOverlay, isVertical, type GridKind, type SafeZone } from '../../lib/overlays'
 import { NumberField } from '../ui/NumberField'
 import { ColorValue } from '../ui/ColorPopover'
-import { cx, FieldRow, Toggle } from '../ui/controls'
+import { cx, FieldRow, Toggle, SEG, SEG_ON } from '../ui/controls'
 import { FramingIcon } from '../ui/ToolIcons'
 import { underButton, useHoldPress } from '../ui/holdPress'
 
@@ -96,8 +96,8 @@ function OverlayPanel({ anchor, onClose }: { anchor: RefObject<HTMLElement | nul
     </section>
     <section data-overlay-section="safe" className="mt-3 space-y-3 border-t border-line pt-3">
       <div title="Безопасные зоны · '"><Toggle label="Безопасные зоны" checked={o.safeOn} onChange={v => visible('safeOn', v)} /></div>
-      <div data-safe-options="" className="flex rounded-lg bg-raised p-0.5 ring-1 ring-line">
-        {ZONES.map(z => <button type="button" key={z.value} data-safe-option={z.value} disabled={z.value !== 'titles' && !isVertical(p)} title={z.value !== 'titles' && !isVertical(p) ? 'Для кадра 9:16' : z.label} aria-pressed={effectiveZone(p, o.zone) === z.value} onClick={() => setOverlay({ zone: z.value, safeOn: true, enabled: true })} className={cx('flex flex-1 items-center justify-center rounded-md px-1 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors disabled:opacity-30', effectiveZone(p, o.zone) === z.value ? 'bg-hover text-fg shadow-sm ring-1 ring-line-strong' : 'text-muted enabled:hover:text-fg')}>{z.label}</button>)}
+      <div data-safe-options="" className={cx('flex gap-0.5', SEG)}>
+        {ZONES.map(z => <button type="button" key={z.value} data-safe-option={z.value} disabled={z.value !== 'titles' && !isVertical(p)} title={z.value !== 'titles' && !isVertical(p) ? 'Для кадра 9:16' : z.label} aria-pressed={effectiveZone(p, o.zone) === z.value} onClick={() => setOverlay({ zone: z.value, safeOn: true, enabled: true })} className={cx('flex flex-1 items-center justify-center rounded-md px-1 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors disabled:opacity-30', effectiveZone(p, o.zone) === z.value ? SEG_ON : 'text-muted enabled:hover:text-fg')}>{z.label}</button>)}
       </div>
     </section>
   </div>, document.body)

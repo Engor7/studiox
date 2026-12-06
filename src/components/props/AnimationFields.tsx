@@ -6,7 +6,7 @@ import { applySelectedAnimation, changeSelectedAnimation, type AnimationPatch } 
 import { useEditor } from '../../store/editor'
 import type { Clip } from '../../lib/types'
 import { NumberField } from './PropControls'
-import { Button, FieldRow, Section, Select, Segmented, Disclosure, Toggle, cx } from '../ui/controls'
+import { Button, FieldRow, Section, Select, Segmented, Disclosure, Toggle, cx, SEG, SEG_ON, SEG_OFF } from '../ui/controls'
 import { AnimationThumb } from './AnimationThumb'
 import { AnimationLibrary, type AnimationScope } from './AnimationLibrary'
 import { AnimationTiming } from './AnimationTiming'
@@ -59,9 +59,9 @@ function AnimationCard({ clip, edge }: { clip: Clip; edge: AnimEdge }) {
       ? <span className="flex min-w-0 items-center gap-1"><span data-anim-selected className="min-w-0 truncate text-[11px] text-dim">{name}</span>
           <button type="button" data-anim-none aria-pressed={false} title="Убрать анимацию" aria-label="Убрать анимацию" onClick={() => applySelectedAnimation(clip.id, edge, null)} className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-dim transition-colors hover:bg-hover hover:text-fg"><TbX size={12} /></button></span>
       : <span data-anim-none aria-pressed={true} className="text-[11px] text-dim">Нет</span>}>
-      {clip.kind === 'text' && <div data-anim-scopes className="flex rounded-lg bg-raised p-0.5 ring-1 ring-line" role="tablist" aria-label="Что анимировать">{([{ id: 'text', name: 'Текст', count: TEXT_ANIM_PRESETS.length }, { id: 'layer', name: 'Весь слой', count: layerPresets(clip, edge).length }] as const).map(v =>
+      {clip.kind === 'text' && <div data-anim-scopes className={cx('flex gap-0.5', SEG)} role="tablist" aria-label="Что анимировать">{([{ id: 'text', name: 'Текст', count: TEXT_ANIM_PRESETS.length }, { id: 'layer', name: 'Весь слой', count: layerPresets(clip, edge).length }] as const).map(v =>
         <button key={v.id} type="button" role="tab" data-anim-scope={v.id} aria-selected={scope === v.id} onClick={() => { useEditor.setState({ animPreview: null }); setScope(v.id); setLibrary(false) }}
-          className={cx('flex flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] font-medium transition-colors', scope === v.id ? 'bg-hover text-fg shadow-sm ring-1 ring-line-strong' : 'text-muted hover:text-fg')}>{v.name}<span className="text-[10.5px] font-normal text-dim tabular-nums">{v.count}</span></button>)}</div>}
+          className={cx('flex flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] font-medium transition-colors', scope === v.id ? SEG_ON : SEG_OFF)}>{v.name}<span className="text-[10.5px] font-normal text-dim tabular-nums">{v.count}</span></button>)}</div>}
       <div data-text-presets={scope === 'text' ? '' : undefined} className="grid grid-cols-3 gap-1.5">{source.slice(0, 6).map(p => <AnimationThumb key={p.id} clip={clip} edge={edge} preset={p} active={a?.preset === p.id} onClick={() => applySelectedAnimation(clip.id, edge, p.id)} />)}</div>
       <Button ref={anchor} variant="panel" className="w-full" data-anim-library-open="" aria-expanded={library} onMouseDown={e => e.preventDefault()} onClick={() => setLibrary(!library)}>
         <TbLayoutGrid size={15} strokeWidth={1.75} />{scope === 'text' ? 'Все анимации текста' : 'Все анимации слоя'}<span className="text-[11px] font-normal text-dim tabular-nums">{source.length}</span>

@@ -12,7 +12,7 @@ import { ASCII_PRESETS } from '../../render/effects/ascii/presets'
 import { PALETTES } from '../../render/effects/ascii/palettes'
 import { reviveAscii, STYLES } from '../../render/effects/ascii/styles'
 import { useEditor } from '../../store/editor'
-import { Disclosure, cx } from '../ui/controls'
+import { Disclosure, cx, SEG_SM, SEG_ON, SEG_OFF } from '../ui/controls'
 import { ParamRows, RevealSweep, VignetteLink } from './EffectParams'
 import { hasMotionPresets, MotionPresets } from './MotionPresets'
 import { usePropValue } from './PropControls'
@@ -34,10 +34,10 @@ function Segments({ clip, effect, param, labels }: { clip: Clip; effect: Effect;
   const path = fxPath('ascii', effect.id, param)
   const value = Math.round(usePropValue(clip, path) as number)
   const locked = useEditor(s => effectiveLocked(s.clips, clip))
-  return <div data-ascii-segments={param} className="my-1 flex min-w-0 gap-0.5 rounded-md bg-bg p-0.5 ring-1 ring-line" role="group" aria-label={param === 'colorMode' ? 'Окраска' : 'Фон'}>
+  return <div data-ascii-segments={param} className={cx('my-1 flex min-w-0 gap-0.5', SEG_SM)} role="group" aria-label={param === 'colorMode' ? 'Окраска' : 'Фон'}>
     {labels.map((label, i) => <button type="button" key={label} data-ascii-option={i} aria-pressed={value === i} disabled={locked} title={label} style={{ flexGrow: label.length }}
       onMouseDown={e => e.preventDefault()} onClick={() => writeSelectedProp(clip.id, path, i)}
-      className={cx('h-[25px] min-w-0 basis-auto truncate rounded px-0.5 text-[10px] transition-colors disabled:opacity-40', value === i ? 'bg-hover text-fg' : 'text-muted hover:text-fg')}>{label}</button>)}
+      className={cx('h-[25px] min-w-0 basis-auto truncate rounded px-0.5 text-[10px] transition-colors disabled:opacity-40', value === i ? SEG_ON : SEG_OFF)}>{label}</button>)}
   </div>
 }
 

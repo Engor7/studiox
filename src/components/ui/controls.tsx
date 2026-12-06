@@ -6,6 +6,15 @@ export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(' ')
 }
 
+// Переключатели и вкладки (просьба 2026-12-06): подложка без обводки, выбранное светлее, тоже без обводки.
+// Скругления по вложенности: у кнопки радиус подложки минус отступ, дуги параллельны.
+/** Подложка: радиус 8, отступ 2 — кнопкам внутри `rounded-md` (6) */
+export const SEG = 'rounded-lg bg-raised p-0.5'
+/** Мелкая подложка: радиус 6, отступ 2 — кнопкам внутри `rounded` (4) */
+export const SEG_SM = 'rounded-md bg-raised p-0.5'
+export const SEG_ON = 'bg-line-strong text-fg'
+export const SEG_OFF = 'text-muted hover:text-fg'
+
 /// Пустые слоты нужны только для выравнивания с соседними анимируемыми параметрами.
 export function FieldRow({ label, children, title, htmlFor, property = false }: { label: string; children: ReactNode; title?: string; htmlFor?: string; property?: boolean }) {
   const Label = htmlFor ? 'label' : 'span'
@@ -226,7 +235,7 @@ export function Segmented<T extends string>({
   size?: 'xs' | 'sm' | 'md'
 }) {
   return (
-    <div className={cx('flex ring-1 ring-line', size === 'xs' ? 'rounded-md bg-bg p-[2px]' : 'rounded-lg bg-raised p-0.5')}>
+    <div className={cx('flex', size === 'xs' ? SEG_SM : SEG)}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -237,9 +246,9 @@ export function Segmented<T extends string>({
           disabled={o.disabled}
           onClick={() => onChange(o.value)}
           className={cx(
-            'flex flex-1 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors disabled:opacity-35',
-            size === 'xs' ? 'rounded-[4px] px-1.5 py-[1px] text-[11px] leading-[18px]' : size === 'sm' ? 'px-2 py-1 text-[11.5px]' : 'px-2.5 py-1.5 text-[12px]',
-            value === o.value ? 'bg-hover text-fg shadow-sm ring-1 ring-line-strong' : 'text-muted enabled:hover:text-fg',
+            'flex flex-1 items-center justify-center gap-1.5 font-medium whitespace-nowrap transition-colors disabled:opacity-35',
+            size === 'xs' ? 'rounded px-1.5 py-[1px] text-[11px] leading-[18px]' : size === 'sm' ? 'rounded-md px-2 py-1 text-[11.5px]' : 'rounded-md px-2.5 py-1.5 text-[12px]',
+            value === o.value ? SEG_ON : 'text-muted enabled:hover:text-fg',
           )}
         >
           {o.label}

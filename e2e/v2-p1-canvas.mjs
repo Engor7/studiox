@@ -126,7 +126,8 @@ const closeMenu = async () => {
 }
 const fpsBtn = (f) => page.locator('[data-canvas-fps]').getByRole('button', { name: String(f), exact: true })
 const formatBtn = (l) => page.locator('[data-canvas-format]').getByRole('button', { name: l, exact: true })
-const active = async (loc) => (await loc.getAttribute('class')).includes('bg-hover')
+// Отмеченная кнопка — по aria-pressed, а не по цвету: вид переключателей менялся (2026-12-06)
+const active = async (loc) => (await loc.getAttribute('aria-pressed')) === 'true'
 const typeInto = async (sel, text) => {
   await page.locator(`${sel} [data-numfield]`).focus()
   await page.keyboard.press('ControlOrMeta+a')

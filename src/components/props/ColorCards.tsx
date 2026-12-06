@@ -15,7 +15,7 @@ import { StabBody } from './StabBody'
 import { HSL_SECTORS, hslKeys } from '../../render/effects/hsl'
 import type { Clip, Effect } from '../../lib/types'
 import { ContextMenu, type MenuItem } from '../timeline/menus'
-import { FieldRow, cx } from '../ui/controls'
+import { FieldRow, cx, SEG_SM, SEG_ON, SEG_OFF } from '../ui/controls'
 import { PropLine } from './PropControls'
 
 interface BodyProps {
@@ -177,7 +177,7 @@ function CurvesBody({ clip, effect }: BodyProps) {
 
   return (
     <>
-      <div className="mb-1.5 flex gap-0.5 rounded-md bg-bg p-0.5 ring-1 ring-line" role="tablist">
+      <div className={cx('mb-1.5 flex gap-0.5', SEG_SM)} role="tablist">
         {CURVE_CHANNELS.map((c) => (
           <button
             key={c}
@@ -189,7 +189,7 @@ function CurvesBody({ clip, effect }: BodyProps) {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setCh(c)}
             onDoubleClick={() => !locked && patchSelectedEffectData(clip.id, effect.id, { [c]: [[0, 0], [1, 1]] })}
-            className={cx('flex h-[20px] flex-1 items-center justify-center gap-1 rounded text-[11px] select-none', ch === c ? 'bg-hover text-fg' : 'text-muted hover:text-fg')}
+            className={cx('flex h-[20px] flex-1 items-center justify-center gap-1 rounded text-[11px] select-none', ch === c ? SEG_ON : SEG_OFF)}
           >
             {CURVE_NAME[c]}
             {!isDiagonal(data[c]) && <span className="h-1 w-1 rounded-full" style={{ background: CURVE_COLOR[c] }} />}

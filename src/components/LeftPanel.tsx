@@ -13,7 +13,7 @@ import { AgentTerminal, TermRestartButton } from './AgentTerminal'
 import { EffectsBrowser } from './EffectsBrowser'
 import { EffectsPanel } from './props/EffectsPanel'
 import { AnimationFields } from './props/AnimationFields'
-import { cx } from './ui/controls'
+import { cx, SEG, SEG_ON, SEG_OFF } from './ui/controls'
 
 const LABELS: Record<LeftTab, string> = { effects: 'Эффекты', anim: 'Анимации', chat: 'Чат' }
 
@@ -27,6 +27,7 @@ export function LeftPanel() {
   return (
     <section data-effects-panel="" style={{ width }} className="relative flex shrink-0 flex-col border-r border-line bg-panel">
       <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line px-2">
+        <div role="tablist" className={cx('flex items-center gap-0.5', SEG)}>
         {tabs.map((t) => (
           <button
             key={t}
@@ -36,11 +37,12 @@ export function LeftPanel() {
             data-side-tab={t}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setLeftTab(t)}
-            className={cx('rounded-md px-2.5 py-1 text-[12.5px] font-medium transition-colors', tab === t ? 'bg-raised text-fg' : 'text-muted hover:text-fg')}
+            className={cx('rounded-md px-2.5 py-1 text-[12.5px] font-medium transition-colors', tab === t ? SEG_ON : SEG_OFF)}
           >
             {LABELS[t]}
           </button>
         ))}
+        </div>
         {tab === 'chat' && <div className="ml-auto"><TermRestartButton /></div>}
       </div>
       {/* У последнего блока линии снизу нет, как в правой панели */}
