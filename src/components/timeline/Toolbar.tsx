@@ -58,10 +58,10 @@ export function Toolbar({
         <div className="mx-1 h-5 w-px bg-line" />
         <ToolGroup>
           <ToolBtn active={tool === 'select'} title="Выделение (V): двигать, обрезать за края, ⌥ + перетащить — копия · F — плейхед в начало" onClick={() => useEditor.setState({ tool: 'select' })}>
-            <TbPointer size={16} />
+            <TbPointer size={14} strokeWidth={2.2} />
           </ToolBtn>
           <ToolBtn active={tool === 'blade'} title="Лезвие (B): клик по клипу — разрезать в этом месте, с Shift — все слои · ⌘B — разрезать по плейхеду, ⌘J — склеить" onClick={() => useEditor.setState({ tool: tool === 'blade' ? 'select' : 'blade' })}>
-            <TbBlade size={16} />
+            <TbBlade size={17} strokeWidth={1.9} />
           </ToolBtn>
         </ToolGroup>
       </div>
