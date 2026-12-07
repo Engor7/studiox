@@ -3,7 +3,7 @@
 import { BehaviorStrip } from '../props/BehaviorButton'
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent as RDragEvent, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { Link2 } from 'lucide-react'
+import { LinkIcon } from '../ui/LayerIcons'
 import { IDLE_RUNTIME, LABEL_W_MAX, LABEL_W_MIN, useEditor } from '../../store/editor'
 import { playback } from '../../lib/playback'
 import { addLibrarySound, SOUND_DRAG, soundDrag } from '../../lib/soundLibrary'
@@ -1664,7 +1664,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                               onPointerDown={(e) => e.stopPropagation()}
                               onClick={() => cuts.joinPair(a.id, b.id)}
                             >
-                              <Link2 size={10} />
+                              <LinkIcon size={10} />
                             </button>
                           )
                         })}

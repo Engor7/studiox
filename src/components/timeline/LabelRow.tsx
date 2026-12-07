@@ -1,6 +1,6 @@
 /// Левая колонка таймлайна: строка объекта, раздел свойств, строка свойства.
 import { useLayoutEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
-import { Box, ChevronRight, Eye, EyeOff, Link2, Lock, LockOpen, Scissors, Sparkles, Volume2, VolumeX } from 'lucide-react'
+import { Box, ChevronRight, Scissors, Sparkles } from 'lucide-react'
 import { canTransform } from '../../lib/transform'
 import { useEditor } from '../../store/editor'
 import { graphData, graphPropColor } from '../../lib/graph'
@@ -22,7 +22,7 @@ import { cx } from '../ui/controls'
 import { KIND_COLOR } from './ClipBlock'
 import { DEPTH_STEP, activeClip } from './layout'
 import { MaskGlyph } from '../props/MasksPanel'
-import { FxIcon, LayerIcon } from '../ui/LayerIcons'
+import { EyeIcon, FxIcon, LayerIcon, LinkIcon, LockIcon, VolumeIcon } from '../ui/LayerIcons'
 
 /** Значок размытия в движении: круг с дугами следа (andrsrxn/icons, выбрал пользователь 2026-12-06). */
 export function MotionBlurIcon({ size = 14, strokeWidth = 1.5 }: { size?: number; strokeWidth?: number }) {
@@ -206,7 +206,7 @@ export function TrackLabel({
         className="ml-1 flex h-[18px] w-[18px] shrink-0 touch-none items-center justify-center rounded-[3px] text-dim transition-colors hover:bg-hover hover:text-fg"
         style={{ color: show.link ? clips.find((c) => c.id === show.link)?.color : undefined }}
         onPointerDown={(e) => { e.stopPropagation(); onLinkDown(e, show) }} onPointerMove={onLinkMove} onPointerUp={(e) => { e.stopPropagation(); onLinkUp() }} onPointerCancel={onLinkUp}
-        onDoubleClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.preventDefault()} onClick={(e) => e.stopPropagation()}><Link2 size={12} /></button> : <span className="ml-1 w-[18px] shrink-0" />}
+        onDoubleClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.preventDefault()} onClick={(e) => e.stopPropagation()}><LinkIcon size={13} /></button> : <span className="ml-1 w-[18px] shrink-0" />}
       {/* Флажки показывают состояние активного объекта строки */}
       {show.effects.length > 0 ? (
         <RowSwitch testId="effects" title={show.fxOn ? 'Эффекты включены: выключить все' : 'Эффекты выключены: включить'} on={show.fxOn} onClick={() => setSelectedFxOn(show.id, !show.fxOn)}>
@@ -230,17 +230,17 @@ export function TrackLabel({
         <span className="w-[18px] shrink-0" />
       )}
       {hasAudio ? (
-        <RowSwitch title={allMuted ? 'Включить звук дорожки' : 'Выключить звук дорожки'} on={allMuted} onClick={() => patchRow((c) => (c.kind === 'group' || (hasSource(c) && hasSound(c, assets)) ? ({ ...c, muted: !allMuted } as Clip) : c))}>
-          {allMuted ? <VolumeX size={12} /> : <Volume2 size={12} />}
+        <RowSwitch testId="mute" title={allMuted ? 'Включить звук дорожки' : 'Выключить звук дорожки'} on={allMuted} onClick={() => patchRow((c) => (c.kind === 'group' || (hasSource(c) && hasSound(c, assets)) ? ({ ...c, muted: !allMuted } as Clip) : c))}>
+          <VolumeIcon muted={allMuted} size={13} />
         </RowSwitch>
       ) : (
         <span className="w-[18px] shrink-0" />
       )}
       <RowSwitch testId="visibility" title={ownHidden ? 'Показать на холсте и в экспорте' : allHidden ? 'Скрыто папкой' : 'Скрыть на холсте и в экспорте'} onClick={toggleHidden}>
-        {allHidden ? <EyeOff size={12} /> : <Eye size={12} />}
+        <EyeIcon closed={allHidden} size={13} />
       </RowSwitch>
-      <RowSwitch title={ownLocked ? 'Снять замок' : allLocked ? 'Заблокировано папкой' : 'Замок: нельзя выделить, сдвинуть или изменить'} on={allLocked} onClick={toggleLock}>
-        {allLocked ? <Lock size={12} /> : <LockOpen size={12} />}
+      <RowSwitch testId="lock" title={ownLocked ? 'Снять замок' : allLocked ? 'Заблокировано папкой' : 'Замок: нельзя выделить, сдвинуть или изменить'} on={allLocked} onClick={toggleLock}>
+        <LockIcon open={!allLocked} size={13} />
       </RowSwitch>
     </div>
   )

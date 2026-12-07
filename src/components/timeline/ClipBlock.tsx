@@ -1,6 +1,6 @@
 /// Клип на дорожке: статусы, кадры, волна звука, линия громкости, края для обрезки.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
-import { Lock, Scissors, Vibrate, VolumeX, Crosshair } from 'lucide-react'
+import { Scissors, Vibrate, Crosshair } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { animFrames, canAnimate, type AnimEdge } from '../../lib/enterExit'
 import { setAnimation } from '../../lib/animationActions'
@@ -25,7 +25,7 @@ import { compoundParts } from '../../lib/compound'
 import type { EditCut } from '../../lib/autoEdit'
 import type { Asset, Clip, SourceClip, VideoClip } from '../../lib/types'
 import { cx } from '../ui/controls'
-import { FxIcon, LayerIcon } from '../ui/LayerIcons'
+import { FxIcon, LayerIcon, LockIcon, VolumeIcon } from '../ui/LayerIcons'
 import { usePointerDrag, type DragPoint } from '../ui/usePointerDrag'
 import { CLIP_PAD, WAVE_H } from './layout'
 
@@ -179,7 +179,7 @@ export function ClipBlock({
           )}
           {/* Цвет объекта: им же нарисованы его ключи */}
           {!shortSound && <span className="h-[7px] w-[7px] shrink-0 rounded-[2px]" style={{ background: c.color }} />}
-          {locked && <Lock size={9} className="shrink-0 text-fg/60" />}
+          {locked && <LockIcon size={10} className="shrink-0 text-fg/60" />}
           {applied && <Scissors size={10} className="shrink-0 text-accent" />}
           {c.follow && <Crosshair size={10} className="shrink-0" aria-label="Едет за точкой" style={{ color: followTint }} />}
           {c.kind === 'video' && stabEffect(c) && <Vibrate size={10} className="shrink-0 text-accent" aria-label="Стабилизация" />}
@@ -214,7 +214,7 @@ export function ClipBlock({
         <>
           {src.muted ? (
             <span className="pointer-events-none absolute z-[3] flex items-center gap-1 text-[9.5px] text-muted" style={{ left: 7 + pad, top: filmH + waveH - 15, height: 14 }}>
-              <VolumeX size={11} /> без звука
+              <VolumeIcon muted size={11} /> без звука
             </span>
           ) : (
             !isDynamic(volumeProp(src)) &&
