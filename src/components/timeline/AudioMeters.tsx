@@ -18,6 +18,8 @@ const BAR_W = 10, BAR_GAP = 4
 /** Колонка слева направо: поле, зона регулятора, щель, столбики, шкала с подписями, поле — px (просьба 2026-12-07: цифры справа от столбиков) */
 /** Зазор до столбиков с обеих сторон одинаковый: от ручки и рисок слева, до цифр справа (просьба 2026-12-07) */
 const EDGE = 12, THUMB_W = 18, BARS_GAP = 8
+/** Ручка заходит правым краем за риски, внахлёст (просьба 2026-12-07) */
+const THUMB_OVER = 3
 /** Высота подписи шкалы: 9 px шрифт, межстрочный 1 */
 const LABEL_H = 9
 /** Где в строке подписи сами цифры, px от верха строки: верх и низ начертания по метрикам шрифта.
@@ -193,7 +195,7 @@ export function AudioMeters() {
 
   const masterDb = toDb(master)
   const marks = scaleMarks(scaleH)
-  const barsLeft = EDGE + THUMB_W + BARS_GAP
+  const barsLeft = EDGE + THUMB_W - THUMB_OVER + BARS_GAP
   const scaleLeft = barsLeft + BAR_W * 2 + BAR_GAP + BARS_GAP
   // Цифры подписи по центру деления, но крайние не выходят за столбики: верхняя вровень с их верхом, нижняя — с низом (просьба 2026-12-07)
   const labelTop = (d: number) => Math.max(PAD_T - ink.top, Math.min(h - PAD_B - ink.bottom, yOf(d) - (ink.top + ink.bottom) / 2))
@@ -230,10 +232,10 @@ export function AudioMeters() {
           {/* Пределы хода ручки: по ним считается положение мыши */}
           <div ref={trackRef} data-fader-track="" className="absolute inset-x-0" style={{ top: PAD_T, bottom: PAD_B }} />
           {rungs.map((r) => (
-            <span key={r.y} data-fader-rung={r.major ? 'major' : 'minor'} className="absolute right-0 h-[0.5px] bg-dim"
-              style={{ top: r.y, width: r.major ? RUNG_MAJOR : RUNG_MINOR }} />
+            <span key={r.y} data-fader-rung={r.major ? 'major' : 'minor'} className="absolute h-[0.5px] bg-dim"
+              style={{ top: r.y, right: THUMB_OVER, width: r.major ? RUNG_MAJOR : RUNG_MINOR }} />
           ))}
-          <div data-master-thumb="" className="pointer-events-none absolute right-0 h-[9px] -translate-y-1/2 rounded-[2.5px] bg-[#d4d4dc] transition-[filter] group-hover:brightness-110 light:bg-[#44444e] light:group-hover:brightness-125"
+          <div data-master-thumb="" className="pointer-events-none absolute right-0 h-[7px] -translate-y-1/2 rounded-[2px] bg-[#d4d4dc] transition-[filter] group-hover:brightness-110 light:bg-[#44444e] light:group-hover:brightness-125"
             style={{ top: PAD_T + (1 - posOfGain(master)) * scaleH, width: THUMB_W }} />
         </div>
         {/* Шкала справа от столбиков, общая для них и регулятора: только подписи, с отступом от столбиков, без рисок (просьбы 2026-12-07) */}

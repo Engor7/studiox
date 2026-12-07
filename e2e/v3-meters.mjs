@@ -99,9 +99,10 @@ const colBox = await page.locator('[data-audio-meters]').boundingBox(), knobBox 
 const labelR = Math.max(...(await page.locator('[data-audio-meters] [data-mark]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().right))))
 const padL = knobBox.x - colBox.x, padR = colBox.x + colBox.width - labelR
 ok(Math.abs(padL - padR) <= 0.5, `поля колонки одинаковые: слева ${padL.toFixed(2)}, справа ${padR.toFixed(2)} px`)
-const gapL = canvasR.x - (knobBox.x + knobBox.width)
-ok(Math.abs(gapL - gapR) <= 0.01, `зазор до столбиков одинаковый: слева от ручки и рисок ${gapL}, справа до цифр ${gapR} px`)
-ok(Math.abs(knobBox.x + knobBox.width - [...rights][0]) <= 0.01, `правый край ручки вровень с рисками: ${knobBox.x + knobBox.width} и ${[...rights][0]}`)
+const gapL = canvasR.x - [...rights][0]
+ok(Math.abs(gapL - gapR) <= 0.01, `зазор до столбиков одинаковый: слева от рисок ${gapL}, справа до цифр ${gapR} px`)
+const over = knobBox.x + knobBox.width - [...rights][0]
+ok(over === 3 && knobBox.height === 7, `ручка 7 px высотой и заходит за риски на ${over} px`)
 const knobStyle = await page.locator('[data-master-thumb]').evaluate((e) => ({ kids: e.children.length, img: getComputedStyle(e).backgroundImage }))
 ok(knobStyle.kids === 0 && knobStyle.img === 'none', `ручка одного цвета: без полоски (${knobStyle.kids}) и градиента (${knobStyle.img})`)
 
