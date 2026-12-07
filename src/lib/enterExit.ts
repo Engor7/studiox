@@ -1,9 +1,9 @@
 /// Появление и исчезновение поверх ключей: шкала от краёв, пространственные позы и отдельное завершение.
 import { evalEase } from './ease'
-import { ANIM_PRESETS, LINE_ANIM_PRESETS, TEXT_ANIM_PRESETS } from './animationPresets'
+import { ANIM_PRESETS, LINE_ANIM_PRESETS, MODEL_ANIM_PRESETS, TEXT_ANIM_PRESETS } from './animationPresets'
 import type { Clip, Ease } from './types'
 import type { TextAnimGroup } from './textAnimationPresets'
-export { ANIM_PRESETS, LINE_ANIM_PRESETS, TEXT_ANIM_PRESETS } from './animationPresets'
+export { ANIM_PRESETS, LINE_ANIM_PRESETS, MODEL_ANIM_PRESETS, TEXT_ANIM_PRESETS } from './animationPresets'
 
 /** drawStart, drawEnd — видимая часть линии в долях её длины: прорисовка без ключей, у других слоёв не действует.
  * squash, sway, twist, liquid — пластичность (эффект «Желе» скрытым шагом): сжатие по высоте и изгиб в долях, закрутка в градусах, волны контура.
@@ -51,18 +51,25 @@ export interface AnimPreset {
   from: Partial<AnimFrom>; ease?: Ease; via?: AnimVia[]; finish?: AnimFinish
   text?: TextAnim
   textGroup?: TextAnimGroup
+  duration?: number
 }
 export type AnimEdge = 'enter' | 'exit'
-export const canAnimate = (c: Pick<Clip, 'kind'>) => ['video', 'image', 'text', 'shape', 'line', 'group'].includes(c.kind)
+export const canAnimate = (c: Pick<Clip, 'kind'>) => ['video', 'image', 'text', 'shape', 'line', 'group', 'model'].includes(c.kind)
 export const ANIM_NEUTRAL: Required<AnimFrom> = { opacity: 1, x: 0, y: 0, z: 0, scale: 1, scaleX: 1, scaleY: 1, rotate: 0, rotateX: 0, rotateY: 0, blur: 0, drawStart: 0, drawEnd: 1, squash: 0, sway: 0, twist: 0, liquid: 0, tint: 0, glow: 0, split: 0, scramble: 0, jitter: 0, skew: 0 }
 const channels = Object.keys(ANIM_NEUTRAL) as (keyof AnimFrom)[]
 
-export const findAnimPreset = (id: string | undefined) => TEXT_ANIM_PRESETS.find(p => p.id === id) ?? LINE_ANIM_PRESETS.find(p => p.id === id) ?? ANIM_PRESETS.find(p => p.id === id)
+export const findAnimPreset = (id: string | undefined) => TEXT_ANIM_PRESETS.find(p => p.id === id) ?? LINE_ANIM_PRESETS.find(p => p.id === id) ?? MODEL_ANIM_PRESETS.find(p => p.id === id) ?? ANIM_PRESETS.find(p => p.id === id)
+export const defaultAnimFrames = (preset: string, fps: number) => Math.max(1, Math.round((findAnimPreset(preset)?.duration ?? 0.4) * fps))
 /** Пресеты слоя: у линии сначала прорисовка, на исчезновении первым — стирание. */
-export const layerPresets = (c: Pick<Clip, 'kind'>, edge: AnimEdge): readonly AnimPreset[] => c.kind !== 'line' ? ANIM_PRESETS
+export const layerPresets = (c: Pick<Clip, 'kind'>, edge: AnimEdge): readonly AnimPreset[] => c.kind === 'model' ? MODEL_ANIM_PRESETS : c.kind !== 'line' ? ANIM_PRESETS
   : [...(edge === 'exit' ? [...LINE_ANIM_PRESETS].reverse() : LINE_ANIM_PRESETS), ...ANIM_PRESETS]
 /** Анимация меняет видимую часть линии: такая нужна только линии. */
 export const drawsLine = (a: Pick<ClipAnim, 'from' | 'via'>) => [a.from, ...(a.via ?? []).map(v => v.pose)].some(p => (p.drawStart ?? 0) !== 0 || (p.drawEnd ?? 1) !== 1)
+
+/** Та же граница, что в библиотеке: смешанное выделение не переносит плоские пресеты на модели и наоборот. */
+export const supportsAnimation = (c: Pick<Clip, 'kind'>, a: ClipAnim) => canAnimate(c)
+  && (c.kind === 'model') === MODEL_ANIM_PRESETS.some(p => p.id === a.preset)
+  && (!a.text || c.kind === 'text') && (!drawsLine(a) || c.kind === 'line')
 
 export function makeAnim(preset: string, frames = 12): ClipAnim {
   const p = findAnimPreset(preset) ?? ANIM_PRESETS[0]

@@ -98,3 +98,4 @@ export const LINE_ANIM_PRESETS: readonly AnimPreset[] = [
 ]
 
 export { TEXT_ANIM_PRESETS } from './textAnimationPresets'
+export { MODEL_ANIM_PRESETS } from './modelAnimationPresets'

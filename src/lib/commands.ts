@@ -16,7 +16,7 @@ import { bindMotionLine, patchFollow, motionTargets } from './motionPathActions'
 import { bindTextLine, runTextPath, stopTextPath } from './textPathActions'
 import { EFFECTS } from '../render/effects'
 import { applyEditPlan, PAUSE_DEFAULTS, pauseSource, planTotal, type CutKind, type EditCut, type PauseMode } from './autoEdit'
-import { ANIM_PRESETS, LINE_ANIM_PRESETS, TEXT_ANIM_PRESETS } from './animationPresets'
+import { ANIM_PRESETS, LINE_ANIM_PRESETS, MODEL_ANIM_PRESETS, TEXT_ANIM_PRESETS } from './animationPresets'
 import { setAnimation } from './animationActions'
 import { clipFrames, keyTime, newKeyId, setPropValue, valueAt, withProp } from './anim'
 import { addBackground, backgroundTypes } from './background'
@@ -28,7 +28,7 @@ import { AUDIO_FX, fxInfo } from './audioFx'
 import { LOOKS } from './audioFx/looks'
 import { decodePeaks, loadSfx, loadSfxCategories, type SfxEntry } from './library'
 import { loadLibraryAsset, placeSound } from './soundLibrary'
-import { TEXT_COLOR_MODES, canAnimate, makeAnim, type TextColorMode } from './enterExit'
+import { TEXT_COLOR_MODES, canAnimate, defaultAnimFrames, makeAnim, supportsAnimation, type TextColorMode } from './enterExit'
 import { batchHistory, redo, undo } from './history'
 import { changeSelectionLayout } from './layoutActions'
 import { playback } from './playback'
@@ -453,7 +453,7 @@ export const COMMANDS: Command[] = [
   {
     name: 'catalog',
     title: 'Что есть в редакторе',
-    description: 'Списки для других команд — всегда те же, что в интерфейсе. what: effects — эффекты картинки для effect_add (type, name, category, params: key, label, type, min, max, def); sound_effects — звуковые эффекты для effect_add; sound_looks — «Готовые звуки» для sound_look (обработка голоса и музыки одним набором); backgrounds — фоны для background_add; animations — появления и исчезновения для clip_animate (id, name, desc; text — только у текста, line — только у линии); fonts — шрифты с кириллицей; eases — плавности ключей. Звуки из библиотеки — sound_list.',
+    description: 'Списки для других команд — всегда те же, что в интерфейсе. what: effects — эффекты картинки для effect_add (type, name, category, params: key, label, type, min, max, def); sound_effects — звуковые эффекты для effect_add; sound_looks — «Готовые звуки» для sound_look (обработка голоса и музыки одним набором); backgrounds — фоны для background_add; animations — появления и исчезновения для clip_animate (id, name, desc; only: text — только у текста, line — только у линии, model — только у 3D-модели; duration — рекомендуемая длительность в секундах); fonts — шрифты с кириллицей; eases — плавности ключей. Звуки из библиотеки — sound_list.',
     params: obj({ what: { type: 'string', enum: ['effects', 'sound_effects', 'sound_looks', 'backgrounds', 'animations', 'fonts', 'eases', 'counter_looks', 'carousel_presets', 'carousel_forms', 'model_shows', 'model_assets'], description: 'какой список; counter_looks, carousel_presets/forms, model_shows/assets — инструменты плана v3' } }, ['what']),
     edits: false,
     run: ({ what }) => {
@@ -472,8 +472,8 @@ export const COMMANDS: Command[] = [
       if (what === 'model_assets') return Object.values(st().assets).filter(a => a.kind === 'model').map(a => ({ id: a.id, name: a.name, animations: modelAnimations(a.id) }))
       if (what === 'fonts') return FONTS.map((f) => ({ family: f.family, weights: f.weights, style: f.style }))
       if (what === 'eases') return [...Object.keys(EASES), ...EASE_FNS]
-      const pick = (list: readonly { id: string; name: string; desc: string }[], only?: string) => list.map((p) => ({ id: p.id, name: p.name, desc: p.desc, ...(only ? { only } : {}) }))
-      return [...pick(ANIM_PRESETS), ...pick(TEXT_ANIM_PRESETS, 'text'), ...pick(LINE_ANIM_PRESETS, 'line')]
+      const pick = (list: readonly { id: string; name: string; desc: string; duration?: number }[], only?: string) => list.map((p) => ({ id: p.id, name: p.name, desc: p.desc, ...(p.duration ? { duration: p.duration } : {}), ...(only ? { only } : {}) }))
+      return [...pick(ANIM_PRESETS), ...pick(TEXT_ANIM_PRESETS, 'text'), ...pick(LINE_ANIM_PRESETS, 'line'), ...pick(MODEL_ANIM_PRESETS, 'model')]
     },
   },
 
@@ -849,21 +849,22 @@ export const COMMANDS: Command[] = [
   {
     name: 'clip_animate',
     title: 'Появление и исчезновение',
-    description: 'Готовая анимация появления (edge: enter) или исчезновения (exit) слоя: preset из catalog animations (fade, rise, slide, spring, blur, zoom-in…; text-* — по буквам и словам, только у текста), duration — секунды. preset: null — убрать. У текстовой анимации colors — свои цвета вместо цветов пресета (1–5 «#rrggbb»), colorMode — как их класть: solid — один цвет, units — по очереди у букв или слов, gradient — градиент через весь текст, flow — переливающийся градиент. Буквы проходят через эти цвета и заканчивают своим цветом. Вернёт сводку слоя.',
-    params: obj({ id: S.id, edge: { type: 'string', enum: ['enter', 'exit'] }, preset: { anyOf: [{ type: 'string' }, { type: 'boolean' }], description: 'id из catalog animations или false — убрать' }, duration: { type: 'number', minimum: 0.04, maximum: 10, description: 'секунды, по умолчанию 0.4' },
+    description: 'Готовая анимация появления (edge: enter) или исчезновения (exit) слоя: preset из catalog animations (fade, rise, slide, spring, blur, zoom-in…; text-* — по буквам и словам, только у текста; model-* — только у 3D-моделей, им подходят исключительно model-*), duration — секунды, без неё длительность пресета. preset: null — убрать. У текстовой анимации colors — свои цвета вместо цветов пресета (1–5 «#rrggbb»), colorMode — как их класть: solid — один цвет, units — по очереди у букв или слов, gradient — градиент через весь текст, flow — переливающийся градиент. Буквы проходят через эти цвета и заканчивают своим цветом. Вернёт сводку слоя.',
+    params: obj({ id: S.id, edge: { type: 'string', enum: ['enter', 'exit'] }, preset: { anyOf: [{ type: 'string' }, { type: 'boolean' }], description: 'id из catalog animations или false — убрать' }, duration: { type: 'number', minimum: 0.04, maximum: 10, description: 'секунды, по умолчанию длительность пресета (обычно 0.4; model-* — 0.6–1.1)' },
       colors: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 5, description: 'только text-*: «#rrggbb»' }, colorMode: { type: 'string', enum: [...TEXT_COLOR_MODES], description: 'только text-*' } }, ['id', 'edge', 'preset']),
     edits: true,
     run: ({ id, edge, preset, duration, colors, colorMode }) => {
       const c = editable(clipOr(id))
-      if (!canAnimate(c)) fail(`У слоя вида ${c.kind} появления нет: только видео, картинка, текст, фигура, линия, папка`)
-      const all = [...ANIM_PRESETS, ...TEXT_ANIM_PRESETS, ...LINE_ANIM_PRESETS]
+      if (!canAnimate(c)) fail(`У слоя вида ${c.kind} появления нет: только видео, картинка, текст, фигура, линия, папка, 3D-модель`)
+      const all = [...ANIM_PRESETS, ...TEXT_ANIM_PRESETS, ...LINE_ANIM_PRESETS, ...MODEL_ANIM_PRESETS]
       if (preset !== false && preset !== null) {
         const p = all.find((x) => x.id === preset) ?? fail(`Нет анимации «${String(preset)}». Есть: ${all.map((x) => x.id).join(', ')}`)
         if (p.text && c.kind !== 'text') fail(`«${p.id}» — только для текста`)
         if (LINE_ANIM_PRESETS.includes(p) && c.kind !== 'line') fail(`«${p.id}» — только для линии`)
       }
-      const frames = Math.max(1, Math.round(((duration as number) ?? 0.4) * fps()))
+      const frames = typeof duration === 'number' ? Math.max(1, Math.round(duration * fps())) : defaultAnimFrames(String(preset), fps())
       const a = typeof preset === 'string' ? makeAnim(preset, frames) : null
+      if (a && !supportsAnimation(c, a)) fail(c.kind === 'model' ? 'Для 3D-модели выбери анимацию model-* из catalog animations (only: model)' : 'Анимации model-* — только для 3D-моделей')
       if ((colors !== undefined || colorMode !== undefined) && !a?.text) fail('colors и colorMode — только у текстовых анимаций text-*')
       if (a?.text && colors !== undefined) {
         const list = colors as string[]
@@ -1141,6 +1142,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 МОУШН-ГРАФИКА
 - text_add, shape_add (плашки, подложки, круги), background_add (фоны во весь кадр), effect_add (свечение, размытие, стекло, тень, глитч, цвет… список — catalog effects). Списки catalog и sound_list всегда полные и свежие — не угадывай имена, смотри их.
 - clip_animate — готовые появления и исчезновения (fade, rise, slide, spring, blur, zoom-in; у текста — по буквам и словам: text-type, text-rise…), длительность в секундах.
+- У 3D-моделей своя библиотека model-* (catalog animations, only: model): model-rise, model-turn, model-pop, model-depth, model-orbit, model-tumble и другие. Они двигают настоящий объём со светом и глубиной; плоские и текстовые пресеты моделям не назначаются, model-* другим слоям тоже. Без duration берётся длительность пресета (0,6–1,1 с), её можно изменить. Появление и исчезновение используют один набор, выход проходит его в обратную сторону.
 - Цветные и трендовые анимации текста: неон, радуга, градиент, перелив, золото (text-neon, text-rainbow, text-gradient, text-flow, text-gold…), расшифровка знаков и глитч с RGB-сдвигом (text-decode, text-glitch, text-rgb…), перевороты и наклон букв (text-flip, text-cards, text-slant…). Цвет — только на время анимации, в конце буквы своего цвета; свои цвета — colors и colorMode в clip_animate. Им нужно 0,6–1,2 с.
 - Пластичные появления (jelly, drop, zero-g, blob, taffy, wobble…) и 3D (jelly-flip, soft-door, portal…) мнут саму форму, как желе или вода в невесомости; им нужно 0,6–1,2 с. То же вручную — эффект «Желе» (jelly): само тянется и колышется, когда слой движется по ключам (Инерция, Упругость, Вязкость, Опора), плюс Сжатие, Изгиб, Закрутка и Волны с ключами.
 - «Блёстки» (glitter) — неподвижные мерцающие искры на поверхности слоя; лучи и ореол выходят за его край. «Только на светлом» выбирает светлые участки фото и видео, а однотонную фигуру или текст покрывает целиком. На почти белом искры серебрятся. Перелив (iris) — голографический цвет у каждой искры.

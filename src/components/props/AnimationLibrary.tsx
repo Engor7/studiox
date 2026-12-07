@@ -18,8 +18,8 @@ export function AnimationLibrary({ clip, edge, anchor, onClose, scope = 'layer' 
   const panel = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState(''), [group, setGroup] = useState('all')
   const [pos, setPos] = useState({ left: 0, top: 16, width: 560, height: 660 })
-  const text = scope === 'text', source = text ? TEXT_ANIM_PRESETS : layerPresets(clip, edge)
-  const groups = text ? [{ id: 'all', name: 'Все' }, ...TEXT_ANIM_GROUPS] : clip.kind === 'line' ? [GROUPS[0], { id: 'line', name: 'Линия' }, ...GROUPS.slice(1)] : GROUPS
+  const text = scope === 'text', model = clip.kind === 'model', source = text ? TEXT_ANIM_PRESETS : layerPresets(clip, edge)
+  const groups = text ? [{ id: 'all', name: 'Все' }, ...TEXT_ANIM_GROUPS] : model ? GROUPS.filter(g => g.id === 'all' || source.some(p => p.group === g.id)) : clip.kind === 'line' ? [GROUPS[0], { id: 'line', name: 'Линия' }, ...GROUPS.slice(1)] : GROUPS
   useLayoutEffect(() => {
     const place = () => {
       const b = anchor.current?.getBoundingClientRect(), side = anchor.current?.closest('[data-effects-panel]')?.getBoundingClientRect()
@@ -42,10 +42,10 @@ export function AnimationLibrary({ clip, edge, anchor, onClose, scope = 'layer' 
   const presets = source.filter(p => (group === 'all' || (text ? p.textGroup : p.group) === group) && (!q || `${p.name} ${p.desc} ${p.text ? TEXT_UNITS[p.text.unit] : ''}`.toLocaleLowerCase('ru').includes(q)))
   const sections = text ? TEXT_ANIM_GROUPS.map(g => ({ ...g, presets: presets.filter(p => p.textGroup === g.id) })).filter(g => g.presets.length) : [{ id: 'layer', name: '', desc: '', presets }]
   const top = () => panel.current?.querySelector('[data-anim-library-grid]')?.scrollTo(0, 0)
-  return createPortal(<div ref={panel} data-anim-library={edge} data-anim-library-scope={scope} role="dialog" aria-modal="false" aria-label={text ? 'Библиотека анимаций текста' : edge === 'enter' ? 'Все анимации появления' : 'Все анимации исчезновения'}
+  return createPortal(<div ref={panel} data-anim-library={edge} data-anim-library-scope={model ? 'model' : scope} role="dialog" aria-modal="false" aria-label={text ? 'Библиотека анимаций текста' : model ? 'Библиотека анимаций 3D-модели' : edge === 'enter' ? 'Все анимации появления' : 'Все анимации исчезновения'}
     onPointerDown={e => e.stopPropagation()} className="fixed z-[60] flex flex-col overflow-hidden rounded-xl bg-panel shadow-[0_18px_60px_-12px_#000c] ring-1 ring-line-strong" style={pos}>
     <div className="shrink-0 border-b border-line px-4 pt-3 pb-3">
-      <div className="mb-3 flex items-center gap-2"><div className="flex-1"><span className="text-[13px] font-semibold">{text ? 'Анимации текста' : edge === 'enter' ? 'Анимации появления' : 'Анимации исчезновения'}</span>{text && <span className="ml-2 text-[11px] text-muted">{edge === 'enter' ? 'Появление' : 'Исчезновение'}</span>}</div><button type="button" aria-label="Закрыть библиотеку анимаций" onClick={onClose} className="rounded p-1 text-muted hover:bg-hover hover:text-fg"><TbX size={16} /></button></div>
+      <div className="mb-3 flex items-center gap-2"><div className="flex-1"><span className="text-[13px] font-semibold">{text ? 'Анимации текста' : model ? 'Анимации 3D-модели' : edge === 'enter' ? 'Анимации появления' : 'Анимации исчезновения'}</span>{(text || model) && <span className="ml-2 text-[11px] text-muted">{edge === 'enter' ? 'Появление' : 'Исчезновение'}</span>}</div><button type="button" aria-label="Закрыть библиотеку анимаций" onClick={onClose} className="rounded p-1 text-muted hover:bg-hover hover:text-fg"><TbX size={16} /></button></div>
       <label className="mb-3 flex h-8 items-center gap-2 rounded-md bg-bg px-2.5 ring-1 ring-line focus-within:ring-accent/60"><TbSearch size={14} className="text-dim" /><input ref={search} data-anim-search aria-label="Найти анимацию" placeholder="Найти анимацию" value={query} onChange={e => { setQuery(e.target.value); top() }} className="min-w-0 flex-1 bg-transparent text-[12px] outline-none" /><button type="button" aria-label="Очистить поиск" onClick={() => { setQuery(''); top(); search.current?.focus() }} className={cx('text-dim hover:text-fg', !query && 'invisible')}><TbX size={12} /></button></label>
       <div className={cx('flex gap-0.5', SEG)} role="tablist" aria-label="Категории анимаций">{groups.map(g => <button type="button" key={g.id} role="tab" aria-selected={group === g.id} data-anim-category={g.id} onClick={() => { setGroup(g.id); top() }} className={cx('min-w-0 flex-1 rounded-md px-1 py-1.5 text-[11px] transition-colors', group === g.id ? SEG_ON : SEG_OFF)}>{g.name}</button>)}</div>
     </div>

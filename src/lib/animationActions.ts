@@ -1,7 +1,7 @@
 /// Правка появления и исчезновения одним действием, без перезаписи ключей и поведений.
 import { useEditor } from '../store/editor'
 import { checkpoint } from './history'
-import { animFrames, canAnimate, drawsLine, makeAnim, type AnimEdge, type ClipAnim } from './enterExit'
+import { animFrames, canAnimate, defaultAnimFrames, makeAnim, supportsAnimation, type AnimEdge, type ClipAnim } from './enterExit'
 import { effectiveLocked } from './tree'
 import { selectedClips } from './selection'
 
@@ -10,7 +10,7 @@ export type AnimationPatch = Omit<Partial<ClipAnim>, 'from' | 'text' | 'origin'>
 export function setAnimation(id: string, edge: AnimEdge, animation: ClipAnim | null) {
   const s = useEditor.getState()
   const c = s.clips.find(c => c.id === id)
-  if (!c || !canAnimate(c) || (animation?.text && c.kind !== 'text') || (animation && drawsLine(animation) && c.kind !== 'line') || effectiveLocked(s.clips, c)) return
+  if (!c || !canAnimate(c) || (animation && !supportsAnimation(c, animation)) || effectiveLocked(s.clips, c)) return
   const fps = s.project.fps || 30
   const other = animFrames(c, fps)[edge === 'enter' ? 1 : 0]
   const max = Math.max(0, Math.round(c.duration * fps) - 1 - other)
@@ -26,14 +26,14 @@ export function applyAnimation(id: string, edge: AnimEdge, preset: string | null
   const c = s.clips.find(c => c.id === id)
   if (!c) return
   checkpoint()
-  setAnimation(id, edge, preset ? { ...makeAnim(preset, frames ?? c[edge]?.frames ?? Math.round((s.project.fps || 30) * 0.4)), origin: c[edge]?.origin, bend: c[edge]?.bend } : null)
+  setAnimation(id, edge, preset ? { ...makeAnim(preset, frames ?? c[edge]?.frames ?? defaultAnimFrames(preset, s.project.fps || 30)), origin: c[edge]?.origin, bend: c[edge]?.bend } : null)
   checkpoint()
 }
 
 export function applySelectedAnimation(id: string, edge: AnimEdge, preset: string | null) {
   const s = useEditor.getState(), source = s.clips.find(c => c.id === id)
   if (!source) return
-  const frames = source[edge]?.frames ?? Math.round((s.project.fps || 30) * 0.4)
+  const frames = source[edge]?.frames ?? defaultAnimFrames(preset ?? '', s.project.fps || 30)
   checkpoint()
   for (const c of selectedClips(id)) {
     const a = preset ? makeAnim(preset, frames) : null

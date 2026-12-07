@@ -49,6 +49,14 @@ export function AnimationThumb({ clip, edge, preset, active, large, onClick }: {
         })
         return
       }
+      if (clip.kind === 'model') {
+        // Как modelMatrix: глубина меняется вместе с масштабом X/Y, объём не превращается в плоскую карточку.
+        const z = v.scale * Math.sqrt(v.scaleX * v.scaleY)
+        ref.current.style.transform = `translate3d(${v.x * 110}px, ${v.y * 100}px, ${v.z * -70}px) rotateZ(${v.rotate}deg) rotateY(${v.rotateY}deg) rotateX(${v.rotateX}deg) scale3d(${v.scale * v.scaleX}, ${v.scale * v.scaleY}, ${z})`
+        // opacity у контейнера сплющивает CSS-объём перед поворотом; прозрачность только у самих граней.
+        ref.current.querySelectorAll<HTMLElement>('[data-anim-model-face]').forEach(face => { face.style.opacity = String(v.opacity) })
+        return
+      }
       // Пластичность на миниатюре — приближение CSS: сжатие с сохранением площади, изгиб скосом, волны скруглением
       const k = Math.max(0.3, 1 + 0.6 * v.squash), wave = (i: number) => 4 + 46 * Math.min(1, v.liquid) * (0.5 + 0.5 * Math.sin(phase * 9 + i * 1.9))
       ref.current.style.transform = `translate3d(${v.x * 110}px, ${v.y * 100}px, ${v.z * -70}px) rotateZ(${v.rotate + v.twist * 0.3}deg) rotateY(${v.rotateY}deg) rotateX(${v.rotateX}deg) skewX(${-v.sway * 22}deg) scale(${v.scale * v.scaleX / k}, ${v.scale * v.scaleY * k})`
@@ -60,7 +68,8 @@ export function AnimationThumb({ clip, edge, preset, active, large, onClick }: {
     const still = preset.text && preset.ease?.kind === 'hold' ? 0.65 : preset.group === 'line' ? 0.6 : large && preset.group === '3d' ? 0.18 : 0.35
     place(edge === 'enter' ? still : 1 - still)
     if (hover) {
-      const tick = (now: number) => { place(Math.min(1, ((now - started) % 1900) / 1350)); raf = requestAnimationFrame(tick) }
+      const duration = clip.kind === 'model' ? (preset.duration ?? 0.8) * 1000 : 1350
+      const tick = (now: number) => { place(Math.min(1, ((now - started) % (duration + 550)) / duration)); raf = requestAnimationFrame(tick) }
       raf = requestAnimationFrame(tick)
     }
     return () => {
@@ -73,10 +82,11 @@ export function AnimationThumb({ clip, edge, preset, active, large, onClick }: {
     onMouseMove={() => { if (!hover) setHover(true) }} onMouseLeave={() => setHover(false)} onFocus={() => setHover(true)} onBlur={() => setHover(false)}
     onClick={() => { setHover(false); useEditor.setState({ animPreview: null }); onClick() }}
     className={cx('relative min-w-0 overflow-hidden rounded-md bg-bg px-1.5 pb-1.5 text-center ring-1 transition-colors', active ? 'text-accent ring-accent/75' : 'text-muted ring-line hover:text-fg hover:ring-line-strong')}>
-    {large && preset.group === '3d' && <span className="absolute top-1 right-1.5 text-[8px] font-semibold tracking-wide text-violet-300/65">3D</span>}
+    {large && (clip.kind === 'model' || preset.group === '3d') && <span className="absolute top-1 right-1.5 text-[8px] font-semibold tracking-wide text-muted">3D</span>}
     {large && preset.text && <span className="absolute top-1.5 right-2 text-[8px] text-dim">{TEXT_UNITS[preset.text.unit]}</span>}
     <div className={cx('flex items-center justify-center overflow-hidden', large ? 'h-[62px]' : 'h-10')} style={{ perspective: 140 }}>
-      {preset.group === 'line' ? <div ref={ref}><svg viewBox="0 0 32 20" className={large ? 'h-[36px] w-[58px]' : 'h-[24px] w-[40px]'} fill="none" stroke="currentColor" strokeLinecap="round">
+      {clip.kind === 'model' ? <div ref={ref} data-anim-model-thumb style={{ transformStyle: 'preserve-3d' }}><ModelCube size={large ? 25 : 19} /></div>
+      : preset.group === 'line' ? <div ref={ref}><svg viewBox="0 0 32 20" className={large ? 'h-[36px] w-[58px]' : 'h-[24px] w-[40px]'} fill="none" stroke="currentColor" strokeLinecap="round">
         <path d={LINE_THUMB} strokeWidth={1.4} opacity={0.22} /><path ref={stroke} d={LINE_THUMB} pathLength={1} strokeWidth={2.4} />
       </svg></div>
       : preset.text ? <div ref={ref} className={cx('flex items-center font-bold', preset.text.unit === 'line' ? 'flex-col' : preset.text.unit === 'word' && 'gap-1')} style={{ fontSize: `${large ? preset.text.unit === 'char' ? 18 : 13 : preset.text.unit === 'char' ? 12 : 9}px`, overflow: preset.text.clip ? 'hidden' : undefined }}>{(preset.text.unit === 'char' ? Array.from('ТЕКСТ') : ['РАЗ', 'ДВА']).map((v,i)=><span key={i} className="inline-block">{v}</span>)}</div> : <div ref={ref} className={cx('relative overflow-hidden rounded-[4px] bg-current shadow-[0_4px_12px_-4px_currentColor]', large ? 'h-[26px] w-[34px]' : 'h-[18px] w-[24px]')}>
@@ -85,4 +95,15 @@ export function AnimationThumb({ clip, edge, preset, active, large, onClick }: {
     </div>
     <span className={cx('block leading-tight', large ? 'min-h-[27px] text-[11px]' : 'truncate text-[10.5px]')}>{preset.name}</span>
   </button>
+}
+
+/** Шесть настоящих граней: читается и обратная сторона во время кувырка, включая светлую тему. */
+function ModelCube({ size }: { size: number }) {
+  return <div style={{ width: size, height: size, transformStyle: 'preserve-3d', transform: 'rotateX(-22deg) rotateY(-32deg)' }}>
+    {['', 'rotateY(180deg)', 'rotateY(90deg)', 'rotateY(-90deg)', 'rotateX(90deg)', 'rotateX(-90deg)'].map((turn, i) => <div key={i} data-anim-model-face style={{
+      position: 'absolute', inset: 0, border: '0.5px solid color-mix(in srgb, currentColor 65%, transparent)', borderRadius: 2,
+      background: `color-mix(in srgb, currentColor ${[85, 55, 62, 70, 100, 45][i]}%, var(--color-panel))`,
+      backfaceVisibility: 'hidden', transform: `${turn} translateZ(${size / 2}px)`,
+    }} />)}
+  </div>
 }

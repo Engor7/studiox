@@ -43,6 +43,7 @@ function AnimationCard({ clip, edge }: { clip: Clip; edge: AnimEdge }) {
   const project = useEditor(s => s.project)
   const [library, setLibrary] = useState(false), anchor = useRef<HTMLButtonElement>(null)
   const a = clip[edge], preset = findAnimPreset(a?.preset)
+  const model = clip.kind === 'model'
   const [scope, setScope] = useState<AnimationScope>(clip.kind === 'text' && (!a || a.text) ? 'text' : 'layer')
   useEffect(() => { setScope(clip.kind === 'text' && (!a || a.text) ? 'text' : 'layer') }, [clip.kind, a?.preset, !!a?.text])
   const source = scope === 'text' ? TEXT_ANIM_PRESETS : layerPresets(clip, edge)
@@ -63,7 +64,7 @@ function AnimationCard({ clip, edge }: { clip: Clip; edge: AnimEdge }) {
           className={cx('flex flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] font-medium transition-colors', scope === v.id ? SEG_ON : SEG_OFF)}>{v.name}<span className="text-[10.5px] font-normal text-dim tabular-nums">{v.count}</span></button>)}</div>}
       <div data-text-presets={scope === 'text' ? '' : undefined} className="grid grid-cols-3 gap-1.5">{source.slice(0, 6).map(p => <AnimationThumb key={p.id} clip={clip} edge={edge} preset={p} active={a?.preset === p.id} onClick={() => applySelectedAnimation(clip.id, edge, p.id)} />)}</div>
       <Button ref={anchor} variant="panel" className="w-full" data-anim-library-open="" aria-expanded={library} onMouseDown={e => e.preventDefault()} onClick={() => setLibrary(!library)}>
-        {scope === 'text' ? 'Все анимации текста' : 'Все анимации слоя'}<span className="text-[11px] font-normal text-dim tabular-nums">{source.length}</span>
+        {scope === 'text' ? 'Все анимации текста' : model ? 'Все анимации 3D-модели' : 'Все анимации слоя'}<span className="text-[11px] font-normal text-dim tabular-nums">{source.length}</span>
       </Button>
       {a && <>
         <div data-anim-duration className="border-t border-line pt-2"><FieldRow label="Длительность"><NumberField value={frames / fps} step={1 / fps} min={max > 0 ? 1 / fps : 0} max={max / fps} digits={2} unit=" с" title={`${frames} кадр. · потяни указатель на клипе`} onChange={v => change({ frames: Math.round(v * fps) })} /></FieldRow></div>
@@ -92,14 +93,16 @@ function AnimationCard({ clip, edge }: { clip: Clip; edge: AnimEdge }) {
         <Disclosure flat title="Параметры" defaultOpen={false}>
           {a.preset === 'slide' && <FieldRow label="Направление"><div className="w-[150px]"><Segmented size="xs" value={Math.abs(a.from.x) >= Math.abs(a.from.y) ? (a.from.x < 0 ? 'left' : 'right') : (a.from.y < 0 ? 'up' : 'down')} options={[{ value: 'left', label: '←' }, { value: 'right', label: '→' }, { value: 'up', label: '↑' }, { value: 'down', label: '↓' }]} onChange={v => { const d = Math.max(0.01, Math.abs(a.from.x), Math.abs(a.from.y)); change({ from: { x: v === 'left' ? -d : v === 'right' ? d : 0, y: v === 'up' ? -d : v === 'down' ? d : 0 } }) }} /></div></FieldRow>}
           {clip.kind === 'line' && drawsLine(a) && fields([['drawStart', 'Начало', 100, '%', 0, 1, 0.01], ['drawEnd', 'Конец', 100, '%', 0, 1, 0.01]])}
-          {fields([['opacity', 'Непрозрачность', 100, '%', 0, 1, 0.01], ['x', 'Сдвиг X', 100, '%', -4, 4, 0.01], ['y', 'Сдвиг Y', 100, '%', -4, 4, 0.01], ['scale', 'Масштаб', 100, '%', 0.001, 10, 0.01], ['rotate', 'Поворот Z', 1, '°', -3600, 3600, 1], ['blur', 'Размытие', 1, '', 0, 500, 0.5]])}
+          {fields([['opacity', 'Непрозрачность', 100, '%', 0, 1, 0.01], ['x', 'Сдвиг X', 100, '%', -4, 4, 0.01], ['y', 'Сдвиг Y', 100, '%', -4, 4, 0.01], ['scale', 'Масштаб', 100, '%', 0.001, 10, 0.01], ['rotate', 'Поворот Z', 1, '°', -3600, 3600, 1]])}
+          {!model && fields([['blur', 'Размытие', 1, '', 0, 500, 0.5]])}
         </Disclosure>
         {a.text && <Disclosure flat title="Объём и форма" defaultOpen={!!a.from.rotateX || !!a.from.rotateY || !!a.from.skew}>{fields([['rotateX', 'Переворот X', 1, '°', -3600, 3600, 1], ['rotateY', 'Переворот Y', 1, '°', -3600, 3600, 1], ['skew', 'Наклон', 1, '°', -80, 80, 1], ['scaleX', 'Ширина', 100, '%', 0.001, 10, 0.01], ['scaleY', 'Высота', 100, '%', 0.001, 10, 0.01]])}</Disclosure>}
         {a.text && <Disclosure flat title="Цвет и глитч" defaultOpen={!!a.from.tint || !!a.from.glow || !!a.from.split || !!a.from.scramble || !!a.from.jitter}>{fields([['tint', 'Доля цвета', 100, '%', 0, 1, 0.01], ['glow', 'Свечение', 100, '%', 0, 4, 0.01], ['split', 'Расслоение', 100, '%', 0, 2, 0.01], ['scramble', 'Перебор знаков', 100, '%', 0, 1, 0.01], ['jitter', 'Рывки', 100, '%', 0, 4, 0.01]])}</Disclosure>}
         {!a.text && <Disclosure flat title="Объём и форма" defaultOpen={preset?.group === '3d' || !!a.from.z || !!a.from.rotateX || !!a.from.rotateY || (a.from.scaleX ?? 1) !== 1 || (a.from.scaleY ?? 1) !== 1}>
-          {fields([['z', 'Глубина Z', 100, '%', -4, 4, 0.01], ['rotateX', 'Поворот X', 1, '°', -3600, 3600, 1], ['rotateY', 'Поворот Y', 1, '°', -3600, 3600, 1], ['scaleX', 'Ширина', 100, '%', 0.001, 10, 0.01], ['scaleY', 'Высота', 100, '%', 0.001, 10, 0.01]])}
+          {fields([['z', 'Глубина Z', 100, '%', -4, 4, 0.01], ['rotateX', 'Поворот X', 1, '°', -3600, 3600, 1], ['rotateY', 'Поворот Y', 1, '°', -3600, 3600, 1]])}
+          {!model && fields([['scaleX', 'Ширина', 100, '%', 0.001, 10, 0.01], ['scaleY', 'Высота', 100, '%', 0.001, 10, 0.01]])}
         </Disclosure>}
-        {!a.text && <Disclosure flat title="Пластичность" defaultOpen={preset?.group === 'jelly' || !!a.from.squash || !!a.from.sway || !!a.from.twist || !!a.from.liquid}>
+        {!a.text && !model && <Disclosure flat title="Пластичность" defaultOpen={preset?.group === 'jelly' || !!a.from.squash || !!a.from.sway || !!a.from.twist || !!a.from.liquid}>
           {fields([['squash', 'Сжатие', 100, '%', -1, 1, 0.01], ['sway', 'Изгиб', 100, '%', -1.5, 1.5, 0.01], ['twist', 'Закрутка', 1, '°', -720, 720, 1], ['liquid', 'Волны', 100, '%', 0, 1.5, 0.01]])}
         </Disclosure>}
       </>}
