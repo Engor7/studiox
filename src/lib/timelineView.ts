@@ -1,4 +1,5 @@
 /// Масштаб таймлайна: сколько пикселей в секунде. null в сторе — «весь ролик в окне».
+import { create } from 'zustand'
 import { useEditor } from '../store/editor'
 
 /** Текущие размеры — их обновляет таймлайн при каждой отрисовке. */
@@ -24,4 +25,23 @@ export const zoomStep = (dir: 1 | -1) => zoomTo(view.pps * (dir > 0 ? 1.6 : 1 / 
 export function zoomFit() {
   view.anchor = null
   useEditor.setState({ zoom: null })
+}
+
+const HOVER_KEY = 'studiox.rowHover'
+
+/** Режим подсветки строки под мышью (кнопка у таймлайна рядом с прилипанием): включён ли, запоминается между запусками */
+export const useRowHover = create<{ on: boolean }>(() => {
+  try {
+    return { on: localStorage.getItem(HOVER_KEY) === '1' }
+  } catch {
+    return { on: false }
+  }
+})
+
+export function toggleRowHover() {
+  const on = !useRowHover.getState().on
+  try {
+    localStorage.setItem(HOVER_KEY, on ? '1' : '0')
+  } catch {}
+  useRowHover.setState({ on })
 }

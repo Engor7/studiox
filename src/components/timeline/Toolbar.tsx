@@ -9,9 +9,9 @@ import { toggleGraph } from '../../lib/keys'
 import { toggleMeters, useMeters } from '../../lib/meters'
 import { clipLabel } from '../../lib/project'
 import { formatSpan, formatTC, frameStart } from '../../lib/timecode'
-import { zoomFit, zoomTo } from '../../lib/timelineView'
+import { toggleRowHover, useRowHover, zoomFit, zoomTo } from '../../lib/timelineView'
 import { TimecodeInput } from '../ui/TimecodeInput'
-import { MediaIcon } from '../ui/ToolIcons'
+import { MediaIcon, RowHoverIcon } from '../ui/ToolIcons'
 import { TbBlade, TbMagnet, TbPause, TbPlay, TbPointer, TbRepeat, TbVolume } from '../ui/icons'
 import { AddBtn, IconBtn, RangeBtn } from './parts'
 import { TOOLBAR_H } from './layout'
@@ -40,6 +40,7 @@ export function Toolbar({
   const loopPlayback = useEditor((s) => s.loopPlayback)
   const tool = useEditor((s) => s.tool)
   const snapping = useEditor((s) => s.snapping)
+  const rowHover = useRowHover((s) => s.on)
   const motionBlur = useEditor((s) => s.project.motionBlur)
   const graphOpen = useEditor((s) => s.graphOpen)
   const metersOpen = useMeters((s) => s.open)
@@ -98,7 +99,7 @@ export function Toolbar({
         </div>
       )}
 
-      {/* Справа два набора: переключатели вида (размытие, прилипание, кривые, индикаторы уровня) и масштаб (весь ролик + ползунок), между ними отступ шире.
+      {/* Справа два набора: переключатели вида (размытие, прилипание, подсветка строки, кривые, индикаторы уровня) и масштаб (весь ролик + ползунок), между ними отступ шире.
           В одну строку: на узком таймлайне (холст справа) ужимается ползунок, а не уезжает под линейку вторая строка */}
       <div className="flex min-w-0 items-center justify-end gap-x-5">
         <div className="flex shrink-0 items-center gap-1.5">
@@ -107,6 +108,10 @@ export function Toolbar({
           </IconBtn>
           <IconBtn title={snapping ? 'Прилипание включено (N)' : 'Прилипание выключено (N)'} active={snapping} onClick={() => useEditor.setState({ snapping: !snapping })}>
             <TbMagnet size={15} />
+          </IconBtn>
+          <IconBtn data-row-hover-button="" aria-pressed={rowHover} active={rowHover} onClick={toggleRowHover}
+            title={rowHover ? 'Подсветка строки под мышью включена: выключить' : 'Подсветка строки под мышью: включить'}>
+            <RowHoverIcon size={15} />
           </IconBtn>
           <IconBtn title={graphOpen ? 'Вернуться к дорожкам (⇧F3)' : 'Редактор кривых (⇧F3): графики значения и скорости выделенных свойств'} active={graphOpen} onClick={toggleGraph}>
             <ChartSpline size={14} strokeWidth={2.15} />

@@ -21,7 +21,7 @@ import { setMatte } from '../../lib/maskEdit'
 import { canTransform } from '../../lib/transform'
 import { formatSpan, formatTC, frameStart, snapToFrame, toFrames } from '../../lib/timecode'
 import * as cuts from '../../lib/cuts'
-import { view, zoomTo } from '../../lib/timelineView'
+import { useRowHover, view, zoomTo } from '../../lib/timelineView'
 import { clearKeySelection, clipPaths, globalFrame, moveKeys, stretchKeys, toggleExpanded } from '../../lib/keys'
 import { matchingSelectedKeys } from '../../lib/selection'
 import { applyLadder, ladderHint, ladderLimits, ladderSteps, regularStep, settleLadder, type LadderEdge } from '../../lib/ladder'
@@ -252,6 +252,7 @@ function hoverRow(root: HTMLElement, key: string | null) {
 }
 
 export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
+  const rowHover = useRowHover((s) => s.on)
   const clips = useEditor((s) => s.clips)
   const assets = useEditor((s) => s.assets)
   const selection = useEditor((s) => s.selection)
@@ -1439,9 +1440,11 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
           <div
             ref={scrollRef}
             data-timeline-scroll=""
+            data-row-hover={rowHover ? '' : undefined}
             // Родная горизонтальная полоса скрыта (она шла бы и под колонкой «Слои») — своя ниже, только под дорожками
             className={cx('tl-scroll relative min-h-0 flex-1 overflow-auto', hbar && 'tl-scroll-hbar')}
-            // Строка под мышью слегка подсвечена целиком — и подпись, и дорожка (просьба 2026-12-07, линии между строками убраны).
+            // Строка под мышью слегка подсвечена целиком — и подпись, и дорожка (просьба 2026-12-07, линии между строками убраны);
+            // видно, только если режим включён кнопкой у прилипания (data-row-hover).
             // Атрибутом на DOM, без состояния: движение мыши не перерисовывает таймлайн
             onPointerOver={(e) => hoverRow(e.currentTarget, (e.target as Element).closest('[data-tl-row]')?.getAttribute('data-tl-row') ?? null)}
             onPointerLeave={(e) => hoverRow(e.currentTarget, null)}

@@ -161,3 +161,12 @@ export function ScissorsIcon({ size = 20, className }: IconProps) {
     </svg>
   )
 }
+
+/** Подсветка строки под мышью на таймлайне: рамка и стрелка курсора (рисунок пользователя, 2026-12-07) */
+export function RowHoverIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden="true" className={className}>
+      <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.66667" d="M24.3333 9.66659V5.99992C24.3333 5.02746 23.9469 4.09483 23.2593 3.40719C22.5717 2.71956 21.639 2.33325 20.6666 2.33325H5.99992C5.02746 2.33325 4.09483 2.71956 3.40719 3.40719C2.71956 4.09483 2.33325 5.02746 2.33325 5.99992V20.6666C2.33325 21.639 2.71956 22.5717 3.40719 23.2593C4.09483 23.9469 5.02746 24.3333 5.99992 24.3333H9.66659M13.3333 13.3333L29.3333 18.6666L22.2221 22.2221L18.6666 29.3333L13.3333 13.3333Z" />
+    </svg>
+  )
+}

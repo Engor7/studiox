@@ -153,7 +153,8 @@ input[data-sound-volume]:focus-visible {
   border-radius: 999px;
 }
 
-/* Строка таймлайна под мышью — едва заметная подсветка во всю ширину, плавно (просьба 2026-12-07), в обеих колонках (Timeline.tsx, hoverRow).
+/* Строка таймлайна под мышью — едва заметная подсветка во всю ширину, плавно (просьба 2026-12-07); только в режиме подсветки —
+   кнопка у прилипания (data-row-hover), в обеих колонках (Timeline.tsx, hoverRow).
    ::before идёт первым: в дорожке клипы и ключи (они позиционированы) лежат поверх подсветки, а не под ней */
 .tl-scroll [data-tl-row]::before {
   content: '';
@@ -163,7 +164,7 @@ input[data-sound-volume]:focus-visible {
   pointer-events: none;
   transition: background-color 140ms ease-out;
 }
-.tl-scroll [data-tl-row][data-hover]::before {
+.tl-scroll[data-row-hover] [data-tl-row][data-hover]::before {
   background: color-mix(in srgb, var(--color-fg) 2.5%, transparent);
 }
 
