@@ -28,28 +28,29 @@ export function LeftPanel() {
   const tabs: LeftTab[] = chat ? ['effects', 'anim', 'chat'] : ['effects', 'anim']
 
   return (
-    <section ref={ref} data-effects-panel="" style={tall ? undefined : { width }} className="relative flex shrink-0 flex-col [grid-area:left]">
+    <section ref={ref} data-effects-panel="" style={tall ? undefined : { width }} className="@container relative flex shrink-0 flex-col [grid-area:left]">
       {/* Отдельный блок (просьба 2026-12-07): скруглены углы у щели справа, слева край окна. Обрезка — у внутреннего, чтобы ручка
           ширины в щели не обрезалась */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-r-md bg-panel">
-      {/* Вкладки, а не переключатель (просьба 2026-12-06): между вкладками линия, под полосой линия; включённая — чуть
-          светлее фоном и текстом, без резкого выделения */}
-      <div role="tablist" className="flex h-9 shrink-0 items-stretch border-b border-line">
-        {tabs.map((t) => (
-          <button
-            key={t}
-            type="button"
-            role="tab"
-            aria-selected={tab === t}
-            data-side-tab={t}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => setLeftTab(t)}
-            className={cx('border-r border-line px-4 text-[12.5px] font-medium transition-colors', tab === t ? 'bg-raised text-fg' : 'text-muted hover:text-fg')}
-          >
-            {LABELS[t]}
-          </button>
-        ))}
-        <div className="flex min-w-0 flex-1 items-center justify-end px-2">{tab === 'chat' && <TermRestartButton />}</div>
+      {/* Текстовые вкладки (просьба 2026-12-08): общий фон панели, выбранная отличается только цветом текста */}
+      <div className="flex h-9 shrink-0 items-stretch border-b border-line pl-4 pr-2">
+        <div role="tablist" className="flex shrink-0 gap-5">
+          {tabs.map((t) => (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              aria-selected={tab === t}
+              data-side-tab={t}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setLeftTab(t)}
+              className={cx('whitespace-nowrap text-[12.5px] font-medium transition-colors', tab === t ? 'text-fg' : 'text-muted hover:text-fg')}
+            >
+              {LABELS[t]}
+            </button>
+          ))}
+        </div>
+        <div className="flex min-w-0 flex-1 items-center justify-end pl-2">{tab === 'chat' && <TermRestartButton />}</div>
       </div>
       {/* У последнего блока линии снизу нет, как в правой панели */}
       {tab === 'chat' ? <AgentTerminal /> : tab === 'anim' ? (

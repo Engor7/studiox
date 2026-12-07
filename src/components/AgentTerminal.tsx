@@ -139,9 +139,9 @@ export function AgentTerminal() {
 export function TermRestartButton() {
   const available = useAgentTerm((s) => s.available)
   return (
-    <button type="button" data-term-restart="" onClick={termRestart} disabled={!available}
+    <button type="button" data-term-restart="" aria-label="Заново" onClick={termRestart} disabled={!available}
       className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-muted hover:bg-hover hover:text-fg disabled:opacity-0" title="Закрыть шелл и открыть новый: запущенный в нём агент остановится, правки в проекте останутся">
-      <RotateCcw size={12} /> Заново
+      <RotateCcw size={12} /><span className="hidden @[290px]:inline">Заново</span>
     </button>
   )
 }
