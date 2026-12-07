@@ -243,6 +243,14 @@ function marksOfRow(r: DisplayRow, all: Clip[], selection: string[], keySelectio
 /** Центр значков сводки: на нижнем краю клипа, чтобы не закрывать его подпись (как в CapCut и Resolve). */
 const trackKeyY = (r: Extract<DisplayRow, { kind: 'track' }>) => r.height - CLIP_PAD - 1
 
+/** Подсвечивает строку `key` в обеих колонках таймлайна (атрибут `data-hover`, вид — в index.css); null — снять подсветку. */
+function hoverRow(root: HTMLElement, key: string | null) {
+  const prev = root.querySelector('[data-tl-row][data-hover]')?.getAttribute('data-tl-row') ?? null
+  if (prev === key) return
+  root.querySelectorAll('[data-tl-row][data-hover]').forEach((el) => el.removeAttribute('data-hover'))
+  if (key) root.querySelectorAll(`[data-tl-row="${CSS.escape(key)}"]`).forEach((el) => el.setAttribute('data-hover', ''))
+}
+
 export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   const clips = useEditor((s) => s.clips)
   const assets = useEditor((s) => s.assets)
@@ -1433,6 +1441,10 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
             data-timeline-scroll=""
             // Родная горизонтальная полоса скрыта (она шла бы и под колонкой «Слои») — своя ниже, только под дорожками
             className={cx('tl-scroll relative min-h-0 flex-1 overflow-auto', hbar && 'tl-scroll-hbar')}
+            // Строка под мышью слегка подсвечена целиком — и подпись, и дорожка (просьба 2026-12-07, линии между строками убраны).
+            // Атрибутом на DOM, без состояния: движение мыши не перерисовывает таймлайн
+            onPointerOver={(e) => hoverRow(e.currentTarget, (e.target as Element).closest('[data-tl-row]')?.getAttribute('data-tl-row') ?? null)}
+            onPointerLeave={(e) => hoverRow(e.currentTarget, null)}
             onScroll={(e) => {
               const x = e.currentTarget.scrollLeft
               scrollXRef.current = x

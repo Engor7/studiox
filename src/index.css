@@ -153,6 +153,16 @@ input[data-sound-volume]:focus-visible {
   border-radius: 999px;
 }
 
+/* Строка таймлайна под мышью — лёгкая подсветка во всю ширину, в обеих колонках (Timeline.tsx, hoverRow).
+   ::before идёт первым: в дорожке клипы и ключи (они позиционированы) лежат поверх подсветки, а не под ней */
+.tl-scroll [data-tl-row][data-hover]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--color-fg) 4%, transparent);
+  pointer-events: none;
+}
+
 /* ---------- scrollbars ---------- */
 .scroll-thin {
   scrollbar-width: thin;
