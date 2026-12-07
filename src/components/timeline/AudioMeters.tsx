@@ -182,15 +182,16 @@ export function AudioMeters() {
         </button>
       </div>
       <div ref={boxRef} className="relative min-h-0 flex-1">
-        {/* Регулятор общей громкости: тонкая линия, метка 0 дБ, светлая ручка с риской посередине */}
+        {/* Регулятор общей громкости: тонкая линия, метка 0 дБ, ручка с риской посередине, без тени (просьба 2026-12-07):
+            в тёмной теме светлая, в светлой — тёмная, иначе сливается с панелью */}
         <div className="group absolute inset-y-0 cursor-ns-resize touch-none" style={{ left: EDGE, width: FADER_W }} data-master-fader="" {...drag}
           onDoubleClick={() => setMaster(1)}
           title={`Общая громкость ролика: ${formatDb(masterDb)} дБ. Тяни вверх-вниз, двойной клик — 0 дБ. Слышна в превью и попадает в экспорт`}>
           <div ref={trackRef} className="absolute left-1/2 w-px -translate-x-1/2 bg-line-strong" style={{ top: PAD_T, bottom: PAD_B }} />
           <div className="absolute left-1/2 h-px w-[14px] -translate-x-1/2 bg-line-strong" style={{ top: Math.round(yOf(0)) }} />
-          <div data-master-thumb="" className="pointer-events-none absolute left-1/2 flex h-[9px] w-[18px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[2.5px] bg-gradient-to-b from-[#e4e4ea] to-[#a9a9b5] shadow-[0_1px_3px_rgba(0,0,0,.7)] transition-[filter] group-hover:brightness-110"
+          <div data-master-thumb="" className="pointer-events-none absolute left-1/2 flex h-[9px] w-[18px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[2.5px] bg-gradient-to-b from-[#e4e4ea] to-[#a9a9b5] transition-[filter] group-hover:brightness-110 light:from-[#5b5b67] light:to-[#33333c] light:group-hover:brightness-125"
             style={{ top: PAD_T + (1 - posOfGain(master)) * scaleH }}>
-            <div className="h-px w-[12px] bg-black/55" />
+            <div className="h-px w-[12px] bg-black/55 light:bg-white/70" />
           </div>
         </div>
         {/* Деления шкалы — общие для регулятора и столбиков: подпись и короткая риска у столбиков */}

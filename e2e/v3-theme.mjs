@@ -9,6 +9,7 @@ const DARK = { bg: [9, 9, 12], panel: [17, 17, 22], stage: [23, 23, 29] }
 const LIGHT = { bg: [213, 213, 221], panel: [247, 247, 250], stage: [232, 232, 238] }
 // Сплошная заливка без сглаживания: снимок отдаёт ровно цвет темы, допуск — только округление
 const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 1)
+const lum = (p) => 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]
 
 await smoke(async (h) => {
   const page = h.page
@@ -107,6 +108,12 @@ await smoke(async (h) => {
   const tlCol = await page.locator('[data-timeline-transport]').evaluate((e) => e.parentElement.getBoundingClientRect().toJSON())
   const [between] = await pixels([[tlCol.right + GAP / 2, meters.y + 100]])
   ok(same(between, LIGHT.bg), `между таймлайном и индикаторами щель цвета фона: ${between}`)
+  // Ручка общей громкости без тени; в светлой теме тёмная — иначе сливается с панелью (просьба 2026-12-07)
+  const knob = await box('[data-master-thumb]')
+  ok((await page.locator('[data-master-thumb]').evaluate((e) => getComputedStyle(e).boxShadow)) === 'none', 'у ручки регулятора нет тени')
+  const [knobPx, besideKnob] = await pixels([[knob.x + 2, knob.y + 2], [knob.x + knob.width / 2, knob.y + knob.height + 3]])
+  ok(lum(besideKnob) - lum(knobPx) >= 100, `светлая: ручка тёмная на светлой панели, яркость ${lum(knobPx).toFixed(0)} против ${lum(besideKnob).toFixed(0)}`)
+  await page.screenshot({ path: 'e2e/out/v3-theme-fader-light.png', clip: { x: meters.x, y: meters.y + 40, width: meters.width, height: 120 } })
   await h.shot('v3-theme-light')
 
   section('перезагрузка оставляет светлую')
@@ -121,6 +128,11 @@ await smoke(async (h) => {
   await pickTheme('Тёмная')
   ok((await h.ev(() => document.documentElement.dataset.theme ?? 'dark')) === 'dark', 'вернулась тёмная')
   check(await probe(), DARK, 'снова тёмная')
+  const knobD = await box('[data-master-thumb]')
+  const [knobDPx, besideD] = await pixels([[knobD.x + 2, knobD.y + 2], [knobD.x + knobD.width / 2, knobD.y + knobD.height + 3]])
+  ok(lum(knobDPx) - lum(besideD) >= 100, `тёмная: ручка светлая на тёмной панели, яркость ${lum(knobDPx).toFixed(0)} против ${lum(besideD).toFixed(0)}`)
+  const metersD = await box('[data-audio-meters]')
+  await page.screenshot({ path: 'e2e/out/v3-theme-fader-dark.png', clip: { x: metersD.x, y: metersD.y + 40, width: metersD.width, height: 120 } })
   await page.locator('[data-meters-button]').click()
   await h.ev(() => localStorage.removeItem('studiox.theme'))
 })
