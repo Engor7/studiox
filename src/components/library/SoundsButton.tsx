@@ -1,13 +1,14 @@
 /// Кнопка «Звуки» в шапке и выпадающая библиотека звуков: потоковое прослушивание отдельно от часов проекта, список с видимыми строками.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { AudioLines, Clock3, Loader2, Search, Star, Trash2, Volume2, X } from 'lucide-react'
+import { AudioLines, Clock3, Loader2, Search, Star, Trash2, X } from 'lucide-react'
 import { notify, useEditor } from '../../store/editor'
 import { sfxUrl, type SfxEntry } from '../../lib/library'
 import { playback } from '../../lib/playback'
 import { addLibrarySound } from '../../lib/soundLibrary'
 import { Select, Toggle, cx } from '../ui/controls'
 import { SoundsIcon } from '../ui/ToolIcons'
+import { VolumeIcon } from '../ui/LayerIcons'
 import { SOUND_ROW_GAP, SOUND_ROW_H, SoundRow, soundSize } from './SoundRow'
 
 import { useSoundManager, type LibraryAction } from './useSoundManager'
@@ -207,7 +208,7 @@ function SoundsMenu({ anchor }: { anchor: RefObject<HTMLButtonElement | null> })
     <audio ref={audio} data-sound-preview="" preload="none" onEnded={() => { current.current.playing = false; setPlaying(false) }} onTimeUpdate={() => { const el = audio.current!; setProgress(el.duration > 0 ? Math.min(1, el.currentTime / el.duration) : 0) }} />
     <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
       <AudioLines size={14} className="text-muted" /><span className="text-[12px] font-semibold">Звуки</span>
-      <Volume2 size={13} className="ml-auto text-dim" /><div className="flex w-20 shrink-0 items-center"><input data-sound-volume="" type="range" aria-label="Громкость прослушивания" min="0" max="1" step="0.01" value={volume} style={{ '--p': `${volume * 100}%` } as CSSProperties} onChange={(e) => useEditor.setState({ sfxVolume: Number(e.target.value) })} className="range" /></div>
+      <VolumeIcon size={13} className="ml-auto text-dim" /><div className="flex w-20 shrink-0 items-center"><input data-sound-volume="" type="range" aria-label="Громкость прослушивания" min="0" max="1" step="0.01" value={volume} style={{ '--p': `${volume * 100}%` } as CSSProperties} onChange={(e) => useEditor.setState({ sfxVolume: Number(e.target.value) })} className="range" /></div>
       <button type="button" data-sounds-close="" title="Закрыть звуки" onClick={close} className="ml-1 rounded p-1 text-muted hover:bg-raised hover:text-fg"><X size={15} /></button>
     </div>
     <div className="flex shrink-0 items-center gap-2 p-3 pb-2">

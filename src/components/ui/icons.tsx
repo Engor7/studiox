@@ -12,8 +12,8 @@ function icon(d: string) {
   }
 }
 
-/** clock */
-export const TbClock = icon('M3 12a9 9 0 1 0 18 0a9 9 0 0 0-18 0 M12 7v5l3 3')
+/** alarm — секундомер анимации свойства (выбрал пользователь 2026-12-08) */
+export const TbStopwatch = icon('M5 13a7 7 0 1 0 14 0a7 7 0 1 0-14 0M12 10v3h2M7 4L4.25 6M17 4l2.75 2')
 /** keyframe */
 export const TbKeyframe = icon('M13.225 18.412A1.6 1.6 0 0 1 12 19c-.468 0-.914-.214-1.225-.588l-4.361-5.248a1.844 1.844 0 0 1 0-2.328l4.361-5.248A1.6 1.6 0 0 1 12 5c.468 0 .914.214 1.225.588l4.361 5.248a1.844 1.844 0 0 1 0 2.328z')
 /** chevron-left */
@@ -149,7 +149,7 @@ export const TbCursorText = icon('M10 12h4M9 4a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3m6-
 /** volume */
 export const TbVolume = icon('M15 8a5 5 0 0 1 0 8m2.7-11a9 9 0 0 1 0 14M6 15H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h2l3.5-4.5A.8.8 0 0 1 11 5v14a.8.8 0 0 1-1.5.5z')
 /** volume-off */
-export const TbVolumeOff = icon('M15 8a5 5 0 0 1 1.912 4.934m-1.377 2.602A5 5 0 0 1 15 16m2.7-11a9 9 0 0 1 2.362 11.086m-1.676 2.299A9 9 0 0 1 17.7 19M9.069 5.054L9.5 4.5A.8.8 0 0 1 11 5v2m0 4v8a.8.8 0 0 1-1.5.5L6 15H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h2l1.294-1.664M3 3l18 18')
+export const TbVolumeOff = icon('M6 15H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h2l3.5-4.5A.8.8 0 0 1 11 5v14a.8.8 0 0 1-1.5.5zm10-5l4 4m0-4l-4 4')
 /** fold */
 export const TbFold = icon('M12 3v6l3-3M9 6l3 3m0 12v-6l3 3m-6 0l3-3m-8-3h1m4 0h1m4 0h1m4 0h1')
 /** selector */

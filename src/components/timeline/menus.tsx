@@ -1,7 +1,8 @@
 /// Контекстные меню таймлайна: само меню и пункты для клипа, дорожки, линейки и ключей.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Brackets, Captions, Check, ChevronRight, Clock, Copy, Crosshair, RotateCcw, FolderMinus, FolderOpen, FolderPlus, FoldHorizontal, GalleryHorizontalEnd, Link2, Scissors, SquareSplitHorizontal, Trash2, Unlink, Volume2, VolumeX, Sparkles } from 'lucide-react'
+import { Brackets, Captions, Check, ChevronRight, Clock, Copy, Crosshair, RotateCcw, FolderMinus, FolderOpen, FolderPlus, FoldHorizontal, GalleryHorizontalEnd, Link2, Scissors, SquareSplitHorizontal, Trash2, Unlink, Sparkles } from 'lucide-react'
+import { VolumeIcon } from '../ui/LayerIcons'
 import { openTimePopover } from './TimePopover'
 import { notify, useEditor } from '../../store/editor'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../../lib/audio'
@@ -83,7 +84,7 @@ function soundMenu(c: Clip, assets: Record<string, Asset>): MenuItem[] {
     return [
       { sep: true },
       { label: 'Отделить звук', icon: <Unlink size={13} />, onClick: () => detachAudio(c.id) },
-      { label: 'Удалить звук', icon: <VolumeX size={13} />, onClick: () => removeAudio(c.id) },
+      { label: 'Удалить звук', icon: <VolumeIcon muted size={13} />, onClick: () => removeAudio(c.id) },
     ]
   }
   const a = assets[c.assetId]
@@ -93,7 +94,7 @@ function soundMenu(c: Clip, assets: Record<string, Asset>): MenuItem[] {
     { sep: true },
     plan
       ? { label: 'Соединить со звуком', icon: <Link2 size={13} />, onClick: () => joinAudio(c.id) }
-      : { label: 'Вернуть звук', icon: <Volume2 size={13} />, onClick: () => restoreAudio(c.id) },
+      : { label: 'Вернуть звук', icon: <VolumeIcon size={13} />, onClick: () => restoreAudio(c.id) },
   ]
 }
 

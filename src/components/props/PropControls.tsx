@@ -1,6 +1,6 @@
 /// Строка свойства — одна на таймлайн и инспектор: значение (тянешь — меняется, клик — ввод), секундомер, ◀ ◆ ▶.
 import { useEffect, type ReactNode } from 'react'
-import { TbChevronLeft, TbChevronRight, TbClock, TbKeyframe, TbLink, TbPaperclip, TbUnlink } from '../ui/icons'
+import { TbChevronLeft, TbChevronRight, TbStopwatch, TbKeyframe, TbLink, TbPaperclip, TbUnlink } from '../ui/icons'
 import { useEditor } from '../../store/editor'
 import { baseAt, editFrame, visibleKeys } from '../../lib/anim'
 import { axisOf, axisPath, parentPath } from '../../lib/propAxes'
@@ -145,7 +145,7 @@ export function Stopwatch({ clip, path, disabled }: { clip: Clip; path: string; 
       disabled={disabled}
       onClick={() => toggleSelectedAnim(clip.id, path)}
     >
-      <TbClock size={13} strokeWidth={on ? 2.4 : 1.8} />
+      <TbStopwatch size={13} strokeWidth={on ? 2.4 : 1.8} />
     </Mini>
   )
 }

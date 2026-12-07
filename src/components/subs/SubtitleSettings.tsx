@@ -1,5 +1,5 @@
 /// Одна карточка показа и подсветки в окне и у папки. В окне значения и ключи остаются в черновике.
-import { TbChevronLeft, TbChevronRight, TbClock, TbKeyframe } from '../ui/icons'
+import { TbChevronLeft, TbChevronRight, TbStopwatch, TbKeyframe } from '../ui/icons'
 import { useEditor } from '../../store/editor'
 import { baseAt, editFrame, keyTime, setPropValue, toggleKeyAt, toggleStopwatch } from '../../lib/anim'
 import { makeAnim, ANIM_PRESETS, TEXT_ANIM_PRESETS } from '../../lib/enterExit'
@@ -71,7 +71,7 @@ export function DraftProp({ clip, d, onChange, children }: { clip: TextClip; d: 
   const keyed = !!p.keys.length
   const button = 'flex h-[18px] w-[15px] shrink-0 items-center justify-center rounded-[3px] text-dim hover:text-fg'
   return <div data-sub-prop={d.path} className="prop-row h-[28px] gap-x-1 text-[12px]">
-    <button type="button" className={cx(button, keyed && 'text-accent')} title="Анимация свойства" onClick={() => onChange(toggleStopwatch(clip, d.path, time, fps))}><TbClock size={13} /></button>
+    <button type="button" className={cx(button, keyed && 'text-accent')} title="Анимация свойства" onClick={() => onChange(toggleStopwatch(clip, d.path, time, fps))}><TbStopwatch size={13} /></button>
     <span className="prop-slot" />
     <span className="min-w-0 flex-1 truncate">{d.label}</span>
     {keyed && <div className="flex">
