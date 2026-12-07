@@ -171,11 +171,11 @@ export function TrackIcon({ size = 20, className }: IconProps) {
   )
 }
 
-/** Речь: микрофон (Tabler microphone) */
+/** Речь (субтитры, паузы, монтаж по тексту): плёнка — рисунок пользователя (Tabler movie) */
 export function SpeechIcon({ size = 20, className }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className}>
-      <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5 10a7 7 0 0 0 14 0M8 21h8m-4-4v4" />
+      <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm4-2v16m8-16v16M4 8h4m-4 8h4m-4-4h16m-4-4h4m-4 8h4" />
     </svg>
   )
 }
