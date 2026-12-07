@@ -70,17 +70,35 @@ const span = await page.locator('[data-meter-canvas]').evaluate((cv) => {
   return { top: r.top + first / dpr, bottom: r.top + (last + 1) / dpr, H: cv.clientHeight, ctop: r.top }
 })
 ok(span.top - span.ctop === 20 && span.ctop + span.H - span.bottom === 14, `деления столбиков ровно по шкале: сверху ${span.top - span.ctop}, снизу ${span.ctop + span.H - span.bottom} px`)
-const ticks = await page.locator('[data-tick]').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.top, r.bottom] }))
-ok(ticks.every(([a, b]) => a >= span.top - 0.01 && b <= span.bottom + 0.01), `риски не выступают за столбики: ${ticks.length} рисок, крайние ${ticks[0][0] - span.top} и ${span.bottom - ticks.at(-1)[1]} px внутри`)
 // Дорожка регулятора — риски, прижатые к правому краю: длинные на делениях шкалы вровень с рисками у столбиков (просьба 2026-12-07)
-const rungs = await page.locator('[data-fader-rung]').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { right: r.right, top: r.top, major: e.dataset.faderRung === 'major' } }))
+const rungs = await page.locator('[data-fader-rung]').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { right: r.right, top: r.top, bottom: r.bottom, major: e.dataset.faderRung === 'major' } }))
+ok(rungs.every((r) => r.top >= span.top - 0.01 && r.bottom <= span.bottom + 0.01), `риски регулятора не выступают за столбики: ${rungs.length} рисок`)
+ok((await page.locator('[data-audio-meters] [data-tick]').count()) === 0, 'у цифр шкалы рисок нет')
 const rights = new Set(rungs.map((r) => r.right))
 ok(rungs.length >= 10 && rights.size === 1, `дорожка регулятора из ${rungs.length} рисок, правые края вровень: ${[...rights].join(', ')}`)
 const majorTops = rungs.filter((r) => r.major).map((r) => r.top).sort((a, b) => a - b)
-ok(JSON.stringify(majorTops) === JSON.stringify(ticks.map(([a]) => a).sort((a, b) => a - b)), `длинные риски регулятора на делениях шкалы: ${majorTops.length}`)
+// Цифры — по начертанию (метрики шрифта), а не по строке: у строки сверху и снизу пустые поля
+const ink = await page.locator('[data-audio-meters] [data-mark]').evaluateAll((els) => els.map((e) => {
+  const cs = getComputedStyle(e), g = document.createElement('canvas').getContext('2d')
+  g.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+  const m = g.measureText(e.textContent), r = e.getBoundingClientRect()
+  const base = r.top + (r.height - m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 + m.fontBoundingBoxAscent
+  return { text: e.textContent, top: base - m.actualBoundingBoxAscent, bottom: base + m.actualBoundingBoxDescent }
+}))
+ink.sort((a, b) => a.top - b.top)
+ok(Math.abs(ink[0].top - span.top) <= 0.3 && Math.abs(ink.at(-1).bottom - span.bottom) <= 0.3, `крайние цифры вровень со столбиками: «${ink[0].text}» сверху ${(ink[0].top - span.top).toFixed(2)}, «${ink.at(-1).text}» снизу ${(span.bottom - ink.at(-1).bottom).toFixed(2)} px`)
+// Средние цифры — напротив длинных рисок регулятора (крайние прижаты к краям столбиков и могут быть сдвинуты)
+const inner = ink.slice(1, -1).map((m) => (m.top + m.bottom) / 2)
+ok(majorTops.length === ink.length && inner.every((y, i) => Math.abs(majorTops[i + 1] + 0.5 - y) <= 1), `длинные риски регулятора напротив цифр шкалы: ${majorTops.length}`)
 // Подписи шкалы справа от столбиков; ручка однотонная, без полоски внутри
 const canvasR = (await page.locator('[data-meter-canvas]').boundingBox()), labelL = Math.min(...(await page.locator('[data-audio-meters] [data-mark]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left))))
 ok(labelL - (canvasR.x + canvasR.width) >= 10, `цифры шкалы справа от столбиков с отступом: ${labelL - canvasR.x - canvasR.width} px`)
+// Поля по краям колонки одинаковые: слева до ручки и справа после самой длинной подписи; ручка не выглядывает за риски (просьба 2026-12-07)
+const colBox = await page.locator('[data-audio-meters]').boundingBox(), knobBox = await page.locator('[data-master-thumb]').boundingBox()
+const labelR = Math.max(...(await page.locator('[data-audio-meters] [data-mark]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().right))))
+const padL = knobBox.x - colBox.x, padR = colBox.x + colBox.width - labelR
+ok(Math.abs(padL - padR) <= 0.5, `поля колонки одинаковые: слева ${padL.toFixed(2)}, справа ${padR.toFixed(2)} px`)
+ok(Math.abs(knobBox.x + knobBox.width - [...rights][0]) <= 0.01, `правый край ручки вровень с рисками: ${knobBox.x + knobBox.width} и ${[...rights][0]}`)
 const knobStyle = await page.locator('[data-master-thumb]').evaluate((e) => ({ kids: e.children.length, img: getComputedStyle(e).backgroundImage }))
 ok(knobStyle.kids === 0 && knobStyle.img === 'none', `ручка одного цвета: без полоски (${knobStyle.kids}) и градиента (${knobStyle.img})`)
 

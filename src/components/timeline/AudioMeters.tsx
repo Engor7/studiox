@@ -16,9 +16,22 @@ import { cx } from '../ui/controls'
 const PAD_T = 20, PAD_B = 14
 const BAR_W = 10, BAR_GAP = 4
 /** Колонка слева направо: поле, зона регулятора, щель, столбики, шкала с подписями, поле — px (просьба 2026-12-07: цифры справа от столбиков) */
-const EDGE = 12, FADER_W = 24, FADER_GAP = 4, SCALE_GAP = 2, SCALE_W = 30
-/** Дорожка регулятора — лесенка рисок, прижатых к правому краю зоны: длинные на делениях шкалы, короткие через ~4 px между ними */
-const RUNG_MAJOR = 10, RUNG_MINOR = 5, RUNG_STEP = 4, RUNG_RIGHT = 2
+const EDGE = 12, THUMB_W = 18, FADER_GAP = 6, SCALE_GAP = 11
+/** Высота подписи шкалы: 9 px шрифт, межстрочный 1 */
+const LABEL_H = 9
+/** Где в строке подписи сами цифры, px от верха строки: верх и низ начертания по метрикам шрифта.
+    Крайние подписи равняются по цифрам, а не по строке — у строки сверху и снизу пустые поля */
+function labelInk(el: HTMLElement) {
+  const cs = getComputedStyle(el)
+  const g = document.createElement('canvas').getContext('2d')!
+  g.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+  const m = g.measureText('−60')
+  const base = (LABEL_H - m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 + m.fontBoundingBoxAscent
+  // Ширина самой длинной подписи («−60», шрифт моноширинный): по ней поле справа от цифр равно полю слева от ручки
+  return { top: base - m.actualBoundingBoxAscent, bottom: base + m.actualBoundingBoxDescent, width: m.width }
+}
+/** Дорожка регулятора — лесенка тонких рисок, прижатых к правому краю ручки: длинные на делениях шкалы, короткие через ~4 px между ними */
+const RUNG_MAJOR = 7, RUNG_MINOR = 4, RUNG_STEP = 4
 /** Цвета по высоте шкалы: от спокойного зелёного к жёлтому около −9 дБ и к красному у нуля */
 const STOPS: [number, string][] = [[FLOOR_DB, '#0f9f6e'], [-30, '#22c55e'], [-15, '#84cc16'], [-9, '#facc15'], [-3, '#fb923c'], [0, '#ef4444'], [TOP_DB, '#ef4444']]
 
@@ -32,6 +45,11 @@ export function AudioMeters() {
   const boxRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const peakRef = useRef<HTMLButtonElement>(null)
+  const markRef = useRef<HTMLSpanElement>(null)
+  const [ink, setInk] = useState({ top: 0, bottom: LABEL_H, width: 16 })
+  useLayoutEffect(() => {
+    if (markRef.current) setInk(labelInk(markRef.current))
+  }, [])
   const [h, setH] = useState(0)
   const theme = useTheme((s) => s.theme)
   /** Рисовать столбики: запускается воспроизведением, гаснет, когда всё опустилось */
@@ -174,8 +192,10 @@ export function AudioMeters() {
 
   const masterDb = toDb(master)
   const marks = scaleMarks(scaleH)
-  const barsLeft = EDGE + FADER_W + FADER_GAP
+  const barsLeft = EDGE + THUMB_W + FADER_GAP
   const scaleLeft = barsLeft + BAR_W * 2 + BAR_GAP + SCALE_GAP
+  // Цифры подписи по центру деления, но крайние не выходят за столбики: верхняя вровень с их верхом, нижняя — с низом (просьба 2026-12-07)
+  const labelTop = (d: number) => Math.max(PAD_T - ink.top, Math.min(h - PAD_B - ink.bottom, yOf(d) - (ink.top + ink.bottom) / 2))
   // Риски дорожки по пикселям сверху вниз; короткие у длинных (ближе 2,5 px) не ставятся
   const majorY = marks.map((d) => Math.round(yOf(d) - 0.5))
   const minorN = Math.max(1, Math.round(scaleH / RUNG_STEP))
@@ -186,7 +206,7 @@ export function AudioMeters() {
       .map((y) => ({ y, major: false })),
   ].map((r) => ({ ...r, y: Math.max(PAD_T, Math.min(h - PAD_B - 1, r.y)) }))
   return (
-    <div data-audio-meters="" className={cx('flex shrink-0 flex-col overflow-hidden bg-panel select-none', tall ? 'rounded-t-md' : 'rounded-tl-md')} style={{ width: scaleLeft + SCALE_W + EDGE }}>
+    <div data-audio-meters="" className={cx('flex shrink-0 flex-col overflow-hidden bg-panel select-none', tall ? 'rounded-t-md' : 'rounded-tl-md')} style={{ width: Math.round(scaleLeft + ink.width + EDGE) }}>
       {/* Полоса вровень с панелью кнопок таймлайна: слева — общая громкость, справа — наибольший пик за проигрывание */}
       <div className="flex shrink-0 items-center justify-between border-b border-line font-mono text-[10.5px] tabular-nums" style={{ height: TOOLBAR_H, paddingInline: EDGE - 2 }}>
         <span data-master-db={masterDb.toFixed(2)} className="px-0.5 text-muted" title="Общая громкость ролика: слышна в превью и попадает в экспорт">
@@ -200,28 +220,24 @@ export function AudioMeters() {
       <div ref={boxRef} className="relative min-h-0 flex-1">
         {/* Регулятор общей громкости: дорожка из рисок по правому краю, однотонная ручка без полоски и без тени (просьбы 2026-12-07):
             в тёмной теме светлая, в светлой — тёмная, иначе сливается с панелью */}
-        <div className="group absolute inset-y-0 cursor-ns-resize touch-none" style={{ left: EDGE, width: FADER_W }} data-master-fader="" {...drag}
+        <div className="group absolute inset-y-0 cursor-ns-resize touch-none" style={{ left: 0, width: EDGE + THUMB_W }} data-master-fader="" {...drag}
           onDoubleClick={() => setMaster(1)}
           title={`Общая громкость ролика: ${formatDb(masterDb)} дБ. Тяни вверх-вниз, двойной клик — 0 дБ. Слышна в превью и попадает в экспорт`}>
           {/* Пределы хода ручки: по ним считается положение мыши */}
           <div ref={trackRef} data-fader-track="" className="absolute inset-x-0" style={{ top: PAD_T, bottom: PAD_B }} />
           {rungs.map((r) => (
-            <span key={r.y} data-fader-rung={r.major ? 'major' : 'minor'} className="absolute h-px bg-line-strong"
-              style={{ top: r.y, right: RUNG_RIGHT, width: r.major ? RUNG_MAJOR : RUNG_MINOR }} />
+            <span key={r.y} data-fader-rung={r.major ? 'major' : 'minor'} className="absolute right-0 h-[0.5px] bg-line-strong"
+              style={{ top: r.y, width: r.major ? RUNG_MAJOR : RUNG_MINOR }} />
           ))}
-          <div data-master-thumb="" className="pointer-events-none absolute left-1/2 h-[9px] w-[18px] -translate-x-1/2 -translate-y-1/2 rounded-[2.5px] bg-[#d4d4dc] transition-[filter] group-hover:brightness-110 light:bg-[#44444e] light:group-hover:brightness-125"
-            style={{ top: PAD_T + (1 - posOfGain(master)) * scaleH }} />
+          <div data-master-thumb="" className="pointer-events-none absolute right-0 h-[9px] -translate-y-1/2 rounded-[2.5px] bg-[#d4d4dc] transition-[filter] group-hover:brightness-110 light:bg-[#44444e] light:group-hover:brightness-125"
+            style={{ top: PAD_T + (1 - posOfGain(master)) * scaleH, width: THUMB_W }} />
         </div>
-        {/* Шкала справа от столбиков, общая для них и регулятора: короткая риска у столбиков, за ней с отступом подпись (просьба 2026-12-07) */}
-        <div className="pointer-events-none absolute inset-y-0" style={{ left: scaleLeft, width: SCALE_W }}>
+        {/* Шкала справа от столбиков, общая для них и регулятора: только подписи, с отступом от столбиков, без рисок (просьбы 2026-12-07) */}
+        <div className="pointer-events-none absolute inset-y-0" style={{ left: scaleLeft, width: ink.width }}>
           {marks.map((d) => (
-            <span key={d} data-mark="" className={`absolute left-[9px] -translate-y-1/2 font-mono text-[9px] leading-none tabular-nums ${d === 0 ? 'text-muted' : 'text-dim'}`} style={{ top: yOf(d) }}>
+            <span key={d} ref={d === marks[0] ? markRef : undefined} data-mark="" className={`absolute left-0 font-mono text-[9px] leading-none tabular-nums ${d === 0 ? 'text-muted' : 'text-dim'}`} style={{ top: labelTop(d) }}>
               {d > 0 ? `+${d}` : d < 0 ? `−${-d}` : '0'}
             </span>
-          ))}
-          {/* Риски — в пределах столбиков: крайние не выступают за верх и низ шкалы */}
-          {marks.map((d) => (
-            <span key={d} data-tick="" className="absolute left-0 h-px w-[3px] bg-line-strong" style={{ top: Math.max(PAD_T, Math.min(h - PAD_B - 1, Math.round(yOf(d) - 0.5))) }} />
           ))}
         </div>
         <canvas ref={canvasRef} data-meter-canvas="" onClick={resetPeak} title="Уровень на выходе: левый и правый канал. Лампочка сверху — был перегруз, клик — погасить"
