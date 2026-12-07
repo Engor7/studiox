@@ -170,7 +170,7 @@ export function AudioMeters() {
   const marks = scaleMarks(scaleH)
   const barsLeft = EDGE + FADER_W + SCALE_W + 2
   return (
-    <div data-audio-meters="" className="flex shrink-0 flex-col overflow-hidden rounded-md bg-panel select-none" style={{ width: barsLeft + BAR_W * 2 + BAR_GAP + EDGE }}>
+    <div data-audio-meters="" className="flex shrink-0 flex-col overflow-hidden rounded-tl-md bg-panel select-none" style={{ width: barsLeft + BAR_W * 2 + BAR_GAP + EDGE }}>
       {/* Полоса вровень с панелью кнопок таймлайна: слева — общая громкость, справа — наибольший пик за проигрывание */}
       <div className="flex shrink-0 items-center justify-between border-b border-line font-mono text-[10.5px] tabular-nums" style={{ height: TOOLBAR_H, paddingInline: EDGE - 2 }}>
         <span data-master-db={masterDb.toFixed(2)} className="px-0.5 text-muted" title="Общая громкость ролика: слышна в превью и попадает в экспорт">

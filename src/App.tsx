@@ -284,9 +284,10 @@ export default function App() {
   const hasWebGPU = typeof navigator !== 'undefined' && 'gpu' in navigator
 
   return (
-    // Области окна — шапка, панели, холст, таймлайн, индикаторы уровня — отдельные блоки со скруглением; между ними щель
-    // цветом фона окна шире тонкой линии (просьба 2026-12-07). Ручки размеров стоят в щелях.
-    <div className="flex h-full flex-col gap-1 p-1">
+    // Области окна — шапка, панели, холст, таймлайн, индикаторы уровня — отдельные блоки; между ними щель цветом фона окна
+    // шире тонкой линии, у края окна щели нет (просьбы 2026-12-07). Скруглены только углы, у которых обе стороны смотрят в щель:
+    // у края окна скругление дало бы вырез. Ручки размеров стоят в щелях.
+    <div className="flex h-full flex-col gap-1">
       <input
         ref={fileRef}
         type="file"
@@ -299,7 +300,7 @@ export default function App() {
         }}
       />
 
-      <header className="flex h-12 shrink-0 items-center gap-3 rounded-md bg-panel px-4">
+      <header className="flex h-12 shrink-0 items-center gap-3 bg-panel px-4">
         <img src="/logo.svg" alt="StudioX" title="StudioX" draggable={false} className="h-6 w-6 shrink-0" />
         <FileMenu />
         <div className="h-5 w-px shrink-0 bg-line" />
@@ -332,7 +333,7 @@ export default function App() {
       </header>
 
       {!hasWebGPU && (
-        <div className="rounded-md bg-warn/10 px-4 py-1.5 text-center text-[12px] text-warn">
+        <div className="bg-warn/10 px-4 py-1.5 text-center text-[12px] text-warn">
           Браузер без WebGPU — нейросети будут работать очень медленно. Лучше всего — свежий Chrome.
         </div>
       )}

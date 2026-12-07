@@ -26,8 +26,9 @@ export function LeftPanel() {
 
   return (
     <section data-effects-panel="" style={{ width }} className="relative flex shrink-0 flex-col">
-      {/* Отдельный блок со скруглением (просьба 2026-12-07): обрезка — у внутреннего, чтобы ручка ширины в щели не обрезалась */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md bg-panel">
+      {/* Отдельный блок (просьба 2026-12-07): скруглены углы у щели справа, слева край окна. Обрезка — у внутреннего, чтобы ручка
+          ширины в щели не обрезалась */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-r-md bg-panel">
       {/* Вкладки, а не переключатель (просьба 2026-12-06): между вкладками линия, под полосой линия; включённая — чуть
           светлее фоном и текстом, без резкого выделения */}
       <div role="tablist" className="flex h-9 shrink-0 items-stretch border-b border-line">

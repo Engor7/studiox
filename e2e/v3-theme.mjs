@@ -1,5 +1,6 @@
 /// Тема и блоки окна (просьба 2026-12-07): «Меню → Тема» переключает тёмную и светлую, выбор переживает перезагрузку.
-/// Шапка, панели, холст, таймлайн и индикаторы уровня — отдельные блоки со скруглением; между ними щель 4 px цветом фона окна.
+/// Шапка, панели, холст, таймлайн и индикаторы уровня — отдельные блоки; между ними щель 4 px цветом фона окна, у края окна щели
+/// нет. Скруглены только углы между щелями: угол у края окна прямой.
 /// Цвета читаются пикселями настоящего снимка окна в CSS-пикселях: что видит пользователь, а не что написано в стилях.
 import { ok, section, smoke } from './smoke.mjs'
 
@@ -35,30 +36,35 @@ await smoke(async (h) => {
     await h.wait(200)
   }
 
-  /** Точки: щель между левой панелью и холстом, щель над таймлайном, пустое место левой панели, угол холста, край окна. */
+  /** Точки: щели между блоками, пустое место левой панели, угол области холста, край окна (шапка сверху, панель слева,
+      таймлайн в левом нижнем углу окна), нижние углы левой панели — у края окна и у щели. */
   const probe = async () => {
     const left = await box('[data-effects-panel]')
     const main = await box('main')
     const tl = await box('[data-timeline-panel]')
-    const [gapV, gapH, panel, stage, edge, corner, inside] = await pixels([
+    const W = page.viewportSize().width, H = page.viewportSize().height
+    const [gapV, gapH, panel, stage, edgeLeft, edgeTop, edgeBottom, cornerEdge, cornerGap] = await pixels([
       [left.x + left.width + GAP / 2, left.y + 200],
       [main.x + main.width / 2, tl.y - GAP / 2],
       [left.x + left.width / 2, left.y + left.height - 30],
       [main.x + 14, main.y + 14],
-      [GAP / 2, left.y + 200],
-      [left.x + 0.5, left.y + 0.5],
-      [left.x + 8, left.y + 60],
+      [0.5, left.y + left.height - 30],
+      [W / 2, 0.5],
+      [0.5, H - 0.5],
+      [left.x + 0.5, left.y + left.height - 0.5],
+      [left.x + left.width - 0.5, left.y + left.height - 0.5],
     ])
-    return { gapV, gapH, panel, stage, edge, corner, inside }
+    return { gapV, gapH, panel, stage, edgeLeft, edgeTop, edgeBottom, cornerEdge, cornerGap }
   }
 
   const check = (p, want, name) => {
     ok(same(p.gapV, want.bg), `${name}: щель между левой панелью и холстом — цвет фона окна ${p.gapV}`)
     ok(same(p.gapH, want.bg), `${name}: щель между холстом и таймлайном — цвет фона окна ${p.gapH}`)
-    ok(same(p.edge, want.bg), `${name}: щель у края окна ${p.edge}`)
+    ok(same(p.edgeLeft, want.panel) && same(p.edgeTop, want.panel) && same(p.edgeBottom, want.panel), `${name}: у края окна щели нет — слева панель, сверху шапка, в нижнем углу таймлайн: ${p.edgeLeft} / ${p.edgeTop} / ${p.edgeBottom}`)
     ok(same(p.panel, want.panel), `${name}: панель ${p.panel}, ждём ${want.panel}`)
     ok(same(p.stage, want.stage), `${name}: вокруг холста ${p.stage}, ждём ${want.stage}`)
-    ok(!same(p.corner, want.panel), `${name}: угол панели скруглён — в самом углу не цвет панели ${p.corner}`)
+    ok(same(p.cornerEdge, want.panel), `${name}: угол панели у края окна прямой ${p.cornerEdge}`)
+    ok(same(p.cornerGap, want.bg), `${name}: угол панели между щелями скруглён — в самом углу цвет фона ${p.cornerGap}`)
   }
 
   await h.ev(() => localStorage.removeItem('studiox.theme'))
@@ -77,6 +83,7 @@ await smoke(async (h) => {
   const tl = await box('[data-timeline-panel]')
   const head = await box('header')
   ok(Math.abs(main.x - (left.x + left.width) - GAP) <= 0.5 && Math.abs(side.x - (main.x + main.width) - GAP) <= 0.5, `между панелями и холстом по ${GAP} px: ${main.x - left.x - left.width} / ${side.x - main.x - main.width}`)
+  ok(head.y === 0 && left.x === 0 && Math.abs(side.x + side.width - page.viewportSize().width) <= 0.5 && Math.abs(tl.y + tl.height - page.viewportSize().height) <= 0.5, 'блоки у края окна встык: шапка сверху, панели по бокам, таймлайн снизу')
   ok(Math.abs(left.y - (head.y + head.height) - GAP) <= 0.5 && Math.abs(tl.y - (main.y + main.height) - GAP) <= 0.5, `под шапкой и над таймлайном по ${GAP} px`)
   check(await probe(), DARK, 'тёмная')
   await h.shot('v3-theme-dark')

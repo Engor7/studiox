@@ -1413,9 +1413,10 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
         title="Потяни — изменить высоту таймлайна · двойной клик — по умолчанию"
         {...panel.handlers}
       />
-      {/* Индикаторы уровня — отдельный блок справа на всю высоту таймлайна, вместе с панелью кнопок; между блоками щель (просьбы 2026-12-07) */}
+      {/* Индикаторы уровня — отдельный блок справа на всю высоту таймлайна, вместе с панелью кнопок; между блоками щель (просьбы
+          2026-12-07). Таймлайн у краёв окна прямой, скруглён лишь угол между щелью сверху и щелью у индикаторов */}
       <div className="flex h-full gap-1">
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-md bg-panel">
+      <div className={cx('flex min-w-0 flex-1 flex-col overflow-hidden bg-panel', metersOpen && 'rounded-tr-md')}>
         <Toolbar onPickMedia={onPickMedia} duration={duration} zoomed={zoomed} frameW={frameW} pps={pps} fitPps={fitPps} maxPps={maxPps} />
         <RangeBar />
 
