@@ -40,6 +40,7 @@ import { HScrollbar, PlayheadHead, PlayheadLine } from './parts'
 import { RangeBar, Toolbar } from './Toolbar'
 import { AudioMeters } from './AudioMeters'
 import { useMeters } from '../../lib/meters'
+import { useSidePanel } from '../../lib/sidePanel'
 
 /** Курсор-ножницы для лезвия (белые с тёмной обводкой — видны на любом фоне) */
 const BLADE_CURSOR = (() => {
@@ -259,6 +260,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   const zoom = useEditor((s) => s.zoom)
   const graphOpen = useEditor((s) => s.graphOpen)
   const metersOpen = useMeters((s) => s.open)
+  const tall = useSidePanel((s) => s.layout === 'tall')
   // Активные объекты раскрытых строк: от плейхеда, но перерисовка — только когда кто-то сменился
   const activeKey = useEditor(activeKeyOf)
   useEditor((s) => s.maskVersion)
@@ -1409,7 +1411,8 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   const keyWidth = Math.min(contentW - keyLeft, viewW + 240)
 
   return (
-    <div ref={panel.boxRef} data-timeline-panel="" className="relative shrink-0" style={{ height: panel.height, maxHeight: `calc(100% - ${STAGE_MIN}px)` }}>
+    // Место в сетке окна (App.tsx); высота ограничена высотой области под шапкой (контейнер запросов), а не процентом от строки сетки
+    <div ref={panel.boxRef} data-timeline-panel="" className="relative shrink-0 [grid-area:tl]" style={{ height: panel.height, maxHeight: `calc(100cqh - ${STAGE_MIN}px)` }}>
       <div
         data-timeline-resize=""
         className="absolute inset-x-0 -top-2 z-30 h-3 cursor-row-resize touch-none"
@@ -1417,9 +1420,9 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
         {...panel.handlers}
       />
       {/* Индикаторы уровня — отдельный блок справа на всю высоту таймлайна, вместе с панелью кнопок; между блоками щель (просьбы
-          2026-12-07). Таймлайн у краёв окна прямой, скруглён лишь угол между щелью сверху и щелью у индикаторов */}
+          2026-12-07). Таймлайн у краёв окна прямой, скруглён лишь угол между щелью сверху и щелью у индикаторов или холста справа */}
       <div className="flex h-full gap-1">
-      <div className={cx('flex min-w-0 flex-1 flex-col overflow-hidden bg-panel', metersOpen && 'rounded-tr-md')}>
+      <div className={cx('flex min-w-0 flex-1 flex-col overflow-hidden bg-panel', (metersOpen || tall) && 'rounded-tr-md')}>
         <Toolbar onPickMedia={onPickMedia} duration={duration} zoomed={zoomed} frameW={frameW} pps={pps} fitPps={fitPps} maxPps={maxPps} />
         <RangeBar />
 

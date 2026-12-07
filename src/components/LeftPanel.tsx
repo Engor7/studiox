@@ -25,7 +25,7 @@ export function LeftPanel() {
   const tabs: LeftTab[] = chat ? ['effects', 'anim', 'chat'] : ['effects', 'anim']
 
   return (
-    <section data-effects-panel="" style={{ width }} className="relative flex shrink-0 flex-col">
+    <section data-effects-panel="" style={{ width }} className="relative flex shrink-0 flex-col [grid-area:left]">
       {/* Отдельный блок (просьба 2026-12-07): скруглены углы у щели справа, слева край окна. Обрезка — у внутреннего, чтобы ручка
           ширины в щели не обрезалась */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-r-md bg-panel">

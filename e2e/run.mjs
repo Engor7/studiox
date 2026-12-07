@@ -96,6 +96,7 @@ const SUITE = [
   'v3-header-tools',
   'v3-meters',
   'v3-theme',
+  'v3-tall-layout',
   'v3-model-animations',
   'v3-model-thumbs',
   'v3-model-depth',

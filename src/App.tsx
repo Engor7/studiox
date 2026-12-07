@@ -10,7 +10,7 @@ import * as cuts from './lib/cuts'
 import { initHistory, redo, undo } from './lib/history'
 import { clearKeySelection, copySelectedKeys, deleteSelectedKeys, hasKeyClipboard, nudgeSelectedKeys, pasteKeys, revealAnimated, revealProps, setKeyType, toggleGraph } from './lib/keys'
 import { fitSelected, navZoom, setSpaceView } from './lib/nav'
-import { armHand, canHand, cancelHand, fitStage, releaseHand, zoomStage100, zoomStageStep } from './lib/stageView'
+import { armHand, canHand, cancelHand, fitStage, PAD_X, PAD_Y, releaseHand, zoomStage100, zoomStageStep } from './lib/stageView'
 import { zoomFit, zoomStep } from './lib/timelineView'
 import { projectDuration } from './lib/project'
 import { toggleOverlaySection } from './lib/overlayActions'
@@ -36,6 +36,7 @@ import { cx } from './components/ui/controls'
 import { HotkeysDialog, useHotkeysDialog } from './components/HotkeysDialog'
 import { EffectPicker, openEffectPicker, useEffectPicker } from './components/EffectPicker'
 import { fxHint } from './components/EffectsBrowser'
+import { dragWidth, SIDE_WIDTH, setStageWidth, STAGE_WIDTH, useSidePanel } from './lib/sidePanel'
 
 // Клавиши забирает только поле текста; ползунок и список с Tab — ещё стрелки. Кнопка в фокусе — ничего
 const isTyping = (el: EventTarget | null, code = '') => el instanceof HTMLElement && el.dataset.hotkeys === undefined && ownsKey(el, code)
@@ -277,6 +278,13 @@ export default function App() {
   const copying = useEditor((s) => s.mediaCopying > 0)
   const saving = useEditor((s) => s.saving)
   const session = useEditor((s) => s.session)
+  const layout = useSidePanel((s) => s.layout)
+  const tall = layout === 'tall'
+  const stageWidth = useSidePanel((s) => s.stageWidth)
+  const leftWidth = useSidePanel((s) => s.leftWidth)
+  const sideWidth = useSidePanel((s) => s.width)
+  const aspect = useEditor((s) => s.project.width / s.project.height)
+  const mainRef = useRef<HTMLElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const dragOver = useFileDrop()
   useHotkeys()
@@ -338,23 +346,47 @@ export default function App() {
         </div>
       )}
 
-      <div key={session} className="flex min-h-0 flex-1 flex-col gap-1" onChange={(e) => {
-        // После выбора возвращаем клавиатуру редактору, чтобы Пробел управлял воспроизведением.
-        if (e.target instanceof HTMLSelectElement) e.target.blur()
-      }}>
-        {/* Слева панель «Эффекты» и «Чат», справа слой или холст — только по бокам холста; таймлайн под ними на всю ширину окна (просьбы 2026-12-05, 2026-12-06) */}
-        <div className="flex min-h-0 flex-1 gap-1">
-          <LeftPanel />
-          <main
-            // Рамка большого слоя выходит за холст, но не на соседние панели: иначе перехватывала бы их клики
-            className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-md bg-stage"
-            onPointerDown={(e) => e.target === e.currentTarget && useEditor.getState().select(null)}
-          >
-            <Stage onPickMedia={pick} />
-          </main>
-          <SidePanel />
-        </div>
+      {/* Сетка областей (места — grid-area у панелей и таймлайна), чтобы смена раскладки не пересоздавала холст и терминал.
+          Обычная: слева панель «Эффекты · Анимации · Чат», справа слой — только по бокам холста, таймлайн под ними на всю ширину окна
+          (просьбы 2026-12-05, 2026-12-06). «Холст справа» (просьба 2026-12-07, для рилсов): холст от шапки до низа окна у правого края,
+          панели рядом слева, таймлайн под ними. Область — контейнер запросов: cqw/cqh у холста и таймлайна */}
+      <div
+        key={session}
+        data-layout={layout}
+        className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[minmax(0,1fr)_auto] gap-1 [container-type:size]"
+        style={{ gridTemplateAreas: tall ? '"left side stage" "tl tl stage"' : '"left stage side" "tl tl tl"' }}
+        onChange={(e) => {
+          // После выбора возвращаем клавиатуру редактору, чтобы Пробел управлял воспроизведением.
+          if (e.target instanceof HTMLSelectElement) e.target.blur()
+        }}
+      >
+        <LeftPanel />
+        <main
+          ref={mainRef}
+          // Рамка большого слоя выходит за холст, но не на соседние панели: иначе перехватывала бы их клики.
+          // «Холст справа»: ширина своя (панели слоя остаётся не меньше её минимума) или по формату кадра во всю высоту, поля как у
+          // вписанного кадра. Широкому кадру по формату не хватит места: тогда панели слоя остаётся её обычная ширина.
+          // Скруглён только угол у щели сверху и слева: справа и снизу край окна
+          className={cx('flex min-w-0 flex-col overflow-hidden bg-stage [grid-area:stage]', tall ? 'rounded-tl-md' : 'rounded-md')}
+          style={tall ? { width: `max(${STAGE_WIDTH.min}px, ${stageWidth ? `min(${stageWidth}px, calc(100cqw - ${leftWidth + SIDE_WIDTH.min + 8}px))` : `min(calc((100cqh - ${PAD_Y * 2}px) * ${aspect} + ${PAD_X * 2}px), calc(100cqw - ${leftWidth + sideWidth + 8}px))`})` } : undefined}
+          onPointerDown={(e) => e.target === e.currentTarget && useEditor.getState().select(null)}
+        >
+          <Stage onPickMedia={pick} />
+        </main>
+        <SidePanel />
+        {/* Таймлайн берёт высоту соседа перед собой как высоту области над ним — он должен идти сразу за панелью слоя */}
         <Timeline onPickMedia={pick} />
+        {tall && (
+          <div className="relative w-0 justify-self-start [grid-area:stage]">
+            <div
+              data-stage-resize=""
+              onPointerDown={(e) => dragWidth(e, mainRef.current?.offsetWidth ?? 0, -1, setStageWidth)}
+              onDoubleClick={() => setStageWidth(null)}
+              className="absolute inset-y-0 -left-1.5 z-10 w-2 cursor-col-resize"
+              title="Ширина холста · двойной клик — по формату кадра"
+            />
+          </div>
+        )}
       </div>
 
       <div className={cx('pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-accent/10 ring-4 ring-accent ring-inset transition-opacity', dragOver ? 'opacity-100' : 'opacity-0')}>

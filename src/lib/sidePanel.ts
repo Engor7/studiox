@@ -1,16 +1,24 @@
 /// Левая панель: вкладки «Эффекты» (применённые к слою и список, откуда их добавляют), «Анимации» (появление и исчезновение слоя)
 /// и «Чат» (терминал агентов), её ширина;
-/// раскрыт ли в ней список всех эффектов; ширина правой панели (слой или холст). Всё это запоминается.
+/// раскрыт ли в ней список всех эффектов; ширина правой панели (слой или холст); раскладка окна и ширина холста в ней.
+/// Всё это запоминается.
 import { create } from 'zustand'
 
 export type LeftTab = 'effects' | 'anim' | 'chat'
+/** normal — холст между панелями, таймлайн на всю ширину; tall — холст справа от шапки до низа окна, панели и таймлайн слева
+ *  (просьба 2026-12-07: для рилсов и предпросмотров) */
+export type Layout = 'normal' | 'tall'
 
 const TAB_KEY = 'studiox.leftTab'
 const WIDTH_KEY = 'studiox.sideWidth'
 const LEFT_KEY = 'studiox.fxWidth'
 const LIST_KEY = 'studiox.fxListOpen'
+const LAYOUT_KEY = 'studiox.layout'
+const STAGE_KEY = 'studiox.stageWidth'
 export const SIDE_WIDTH = { min: 300, max: 900, def: 360 }
 export const LEFT_WIDTH = { min: 260, max: 640, def: 320 }
+/** Холст в раскладке tall; без своей ширины — по формату кадра на всю высоту */
+export const STAGE_WIDTH = { min: 240, max: 3000 }
 const TABS: LeftTab[] = ['effects', 'anim', 'chat']
 
 const read = (key: string) => {
@@ -30,12 +38,26 @@ const storedTab = read(TAB_KEY) as LeftTab | null
 
 const clampTo = (r: { min: number; max: number }, w: number) => Math.round(Math.max(r.min, Math.min(r.max, w)))
 
-export const useSidePanel = create<{ tab: LeftTab; width: number; leftWidth: number; listOpen: boolean }>(() => ({
+export const useSidePanel = create<{ tab: LeftTab; width: number; leftWidth: number; listOpen: boolean; layout: Layout; stageWidth: number | null }>(() => ({
   tab: storedTab && TABS.includes(storedTab) ? storedTab : 'effects',
   width: clampTo(SIDE_WIDTH, Number(read(WIDTH_KEY)) || SIDE_WIDTH.def),
   leftWidth: clampTo(LEFT_WIDTH, Number(read(LEFT_KEY)) || LEFT_WIDTH.def),
   listOpen: read(LIST_KEY) === '1',
+  layout: read(LAYOUT_KEY) === 'tall' ? 'tall' : 'normal',
+  stageWidth: Number(read(STAGE_KEY)) ? clampTo(STAGE_WIDTH, Number(read(STAGE_KEY))) : null,
 }))
+
+export function setLayout(layout: Layout) {
+  write(LAYOUT_KEY, layout)
+  useSidePanel.setState({ layout })
+}
+
+/** null — снова по формату кадра */
+export function setStageWidth(w: number | null) {
+  const stageWidth = w === null ? null : clampTo(STAGE_WIDTH, w)
+  write(STAGE_KEY, stageWidth === null ? '' : String(stageWidth))
+  useSidePanel.setState({ stageWidth })
+}
 
 export function setLeftTab(tab: LeftTab) {
   write(TAB_KEY, tab)

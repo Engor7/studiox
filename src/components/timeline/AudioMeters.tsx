@@ -9,6 +9,8 @@ import { dbToPos, FALL_DB, FLOOR_DB, formatDb, gainAt, HOLD_MS, posOfGain, scale
 import { TOOLBAR_H } from './layout'
 import { usePointerDrag } from '../ui/usePointerDrag'
 import { useTheme } from '../../lib/theme'
+import { useSidePanel } from '../../lib/sidePanel'
+import { cx } from '../ui/controls'
 
 /** Отступы шкалы сверху (там лампочки перегруза) и снизу, px */
 const PAD_T = 20, PAD_B = 14
@@ -21,6 +23,8 @@ const STOPS: [number, string][] = [[FLOOR_DB, '#0f9f6e'], [-30, '#22c55e'], [-15
 type Meter = { level: number; hold: number; at: number }
 
 export function AudioMeters() {
+  // Холст справа во всю высоту: правый край индикаторов смотрит в щель, а не в край окна
+  const tall = useSidePanel((s) => s.layout === 'tall')
   const playing = useEditor((s) => s.playing)
   const master = useEditor((s) => s.project.masterVolume)
   const boxRef = useRef<HTMLDivElement>(null)
@@ -170,7 +174,7 @@ export function AudioMeters() {
   const marks = scaleMarks(scaleH)
   const barsLeft = EDGE + FADER_W + SCALE_W + 2
   return (
-    <div data-audio-meters="" className="flex shrink-0 flex-col overflow-hidden rounded-tl-md bg-panel select-none" style={{ width: barsLeft + BAR_W * 2 + BAR_GAP + EDGE }}>
+    <div data-audio-meters="" className={cx('flex shrink-0 flex-col overflow-hidden bg-panel select-none', tall ? 'rounded-t-md' : 'rounded-tl-md')} style={{ width: barsLeft + BAR_W * 2 + BAR_GAP + EDGE }}>
       {/* Полоса вровень с панелью кнопок таймлайна: слева — общая громкость, справа — наибольший пик за проигрывание */}
       <div className="flex shrink-0 items-center justify-between border-b border-line font-mono text-[10.5px] tabular-nums" style={{ height: TOOLBAR_H, paddingInline: EDGE - 2 }}>
         <span data-master-db={masterDb.toFixed(2)} className="px-0.5 text-muted" title="Общая громкость ролика: слышна в превью и попадает в экспорт">

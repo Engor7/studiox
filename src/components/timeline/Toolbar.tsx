@@ -98,9 +98,10 @@ export function Toolbar({
         </div>
       )}
 
-      {/* Справа два набора: переключатели вида (размытие, прилипание, кривые, индикаторы уровня) и масштаб (весь ролик + ползунок), между ними отступ шире */}
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-5">
-        <div className="flex items-center gap-1.5">
+      {/* Справа два набора: переключатели вида (размытие, прилипание, кривые, индикаторы уровня) и масштаб (весь ролик + ползунок), между ними отступ шире.
+          В одну строку: на узком таймлайне (холст справа) ужимается ползунок, а не уезжает под линейку вторая строка */}
+      <div className="flex min-w-0 items-center justify-end gap-x-5">
+        <div className="flex shrink-0 items-center gap-1.5">
           <IconBtn title={motionBlur ? 'Размытие в движении включено во всём проекте: выключить' : 'Размытие в движении выключено во всём проекте: включить'} active={motionBlur} onClick={() => useEditor.getState().setProject({ motionBlur: !motionBlur })}>
             <MotionBlurIcon size={16} strokeWidth={1.85} />
           </IconBtn>
