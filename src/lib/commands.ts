@@ -192,7 +192,7 @@ function summary(c: Clip): { [k: string]: Json } {
   if (c.kind === 'text') out.text = c.text
   if (c.kind === 'text' && c.counter) out.counter = { mode: c.counter.mode, format: c.counter.format, enabled: c.counter.enabled }
   if (c.kind === 'group' && c.carousel) out.carousel = { form: c.carousel.form, seat: c.carousel.seat, motion: c.carousel.motion, loop: c.carousel.loop }
-  if (c.kind === 'model') out.model = { anim: c.anim, loop: c.animLoop, environment: c.modelEnv, floor: c.floor }
+  if (c.kind === 'model') out.model = { anim: c.anim, loop: c.animLoop, environment: c.modelEnv, floor: c.floor, floorSpace: c.floorSpace }
   if (c.kind === 'video') {
     out.tracks = c.tracks.map(t => ({ id: t.id, name: t.name, samples: t.samples.length, good: t.samples.filter(s => s.q > 0).length, lost: t.samples.filter(s => s.q === 0).length }))
     if (c.reframe) out.reframe = { trackId: c.reframe.trackId, hold: c.reframe.hold, smooth: c.reframe.smooth, zoom: c.reframe.zoom, cover: c.reframe.cover }
@@ -531,8 +531,8 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'model_set', title: 'Настроить 3D-модель',
-    description: 'Подача модели из catalog model_shows, анимация файла (catalog model_assets), повтор, окружение, пол и вращение на месте. Свои размеры, повороты, скорость анимации, свет и глубина (depth.*: затемнение, туман, яркость, размытие и фокус по поверхности объёма) — свойства через clip_set/clip_keys. Файл модели пользователь импортирует мышью.',
-    params: obj({ id: S.id, show: { type: 'string', enum: MODEL_SHOWS.map(p => p.id) }, anim: { type: 'string', description: 'имя анимации файла; пустая строка — выключить' }, animLoop: { type: 'string', enum: MODEL_LOOPS.map(p => p.id) }, modelEnv: { type: 'string', enum: MODEL_ENVS.map(p => p.id) }, floor: { type: 'boolean' }, spin: { type: 'boolean' } }, ['id']), edits: true,
+    description: 'Подача модели из catalog model_shows, анимация файла (catalog model_assets), повтор, окружение, пол и вращение на месте. floorSpace: world (по умолчанию) — горизонтальный пол внизу кадра независимо от вращения модели и её родителей, подъём floorLift идёт вертикально; local — пол и подъём поворачиваются со слоем. Свои размеры, повороты, скорость анимации, свет и глубина (depth.*: затемнение, туман, яркость, размытие и фокус по поверхности объёма) — свойства через clip_set/clip_keys. Файл модели пользователь импортирует мышью.',
+    params: obj({ id: S.id, show: { type: 'string', enum: MODEL_SHOWS.map(p => p.id) }, anim: { type: 'string', description: 'имя анимации файла; пустая строка — выключить' }, animLoop: { type: 'string', enum: MODEL_LOOPS.map(p => p.id) }, modelEnv: { type: 'string', enum: MODEL_ENVS.map(p => p.id) }, floor: { type: 'boolean' }, floorSpace: { type: 'string', enum: ['world', 'local'], description: 'world — внизу кадра, local — с объектом' }, spin: { type: 'boolean' } }, ['id']), edits: true,
     run: ({ id, show, spin, anim, ...fields }) => {
       const c = kindOr(id, 'model')
       if (anim && !modelAnimations(c.assetId).some(a => a.name === anim)) fail(`Нет анимации «${String(anim)}»: ${modelAnimations(c.assetId).map(a => a.name).join(', ') || 'в файле анимаций нет'}`)
@@ -1152,7 +1152,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - layout_arrange — разложить несколько слоёв рядом, столбцом или сеткой.
 - counter_set — включить счётчик у текста: from/to/duration, look из catalog counter_looks, текст и формат; обычные ключи count остаются доступны. Копия и разрез «Перебора» сохраняют рисунок цифр; смена качества не меняет растр при возврате.
 - carousel_create — ids слоёв в папку-карусель; carousel_set — форма, готовый вид из catalog carousel_presets, движение, лента, края, вписать. Радиус, скорость и позиция — car.* через clip_set/clip_keys; глубина — depth.*.
-- model_set — «Витрина», «Герой», «Парит» (catalog model_shows), анимация файла, повтор, окружение, пол, вращение. Импортированные модели и имена анимаций — catalog model_assets. Модель — настоящий объект сцены, свет и глубина общие. clip_set/clip_keys depth.* меняют её затемнение, туман, яркость вблизи и размытие по настоящей Z поверхности; общий «Фокус камеры» действует на модель и без tool3d. clip_set depthFocus: own — своё размытие, camera — общее. Размытие, как и обычные эффекты модели, обрабатывает её отдельно: пересечения с соседними 3D-объектами не сохраняются.
+- model_set — «Витрина», «Герой», «Парит» (catalog model_shows), анимация файла, повтор, окружение, пол, вращение. floorSpace: world (по умолчанию) — пол внизу кадра без вращения модели/родителей, floorLift поднимает вертикально; local — пол и подъём с объектом. Импортированные модели и имена анимаций — catalog model_assets. Модель — настоящий объект сцены, свет и глубина общие. clip_set/clip_keys depth.* меняют её затемнение, туман, яркость вблизи и размытие по настоящей Z поверхности; общий «Фокус камеры» действует на модель и без tool3d. clip_set depthFocus: own — своё размытие, camera — общее. Размытие, как и обычные эффекты модели, обрабатывает её отдельно: пересечения с соседними 3D-объектами не сохраняются.
 - track_point — создать/поправить точку видео в долях исходного кадра; track_run — посчитать её по всему слою. track_follow — прикрепить слой без скачка, отдельно повторять масштаб/поворот и задавать силы; без videoId — отвязать. project_info показывает id точек и ход результата.
 - video_reframe — «Держать в кадре»: trackId, hold [x,y] в долях проекта, smooth 0–1, zoom, cover. Разрез сохраняет сглаживание камеры; трек и камера не видят эффект «Стабилизация».
 - motion_line — движение слоя по видимой линии, pathProgress задаёт обычные ключи, orient поворачивает по ходу.

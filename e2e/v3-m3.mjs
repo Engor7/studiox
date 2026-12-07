@@ -230,6 +230,10 @@ await smoke(async (h) => {
   result = await run('model_set', { id: model, show: 'showcase', spin: false })
   const shown = await h.clip(model)
   ok(!result.error && shown.floor && shown.modelEnv === 'studio' && !shown.props.turn.behaviors?.length, 'model_set: витрина, пол, студия, вращение выключено')
+  result = await run('model_set', { id: model, floorSpace: 'local' })
+  ok(!result.error && result.model.floorSpace === 'local' && (await h.clip(model)).floorSpace === 'local', 'model_set: пол вращается с объектом, режим возвращается в сводке')
+  result = await run('model_set', { id: model, floorSpace: 'world' })
+  ok(!result.error && result.model.floorSpace === 'world' && (await h.clip(model)).floorSpace === 'world', 'model_set: горизонтальный пол внизу кадра')
   const extraCatalogs = await h.ev(async () => {
     const C = window.__commands, co = await import('/src/lib/counterLooks.ts'), ca = await import('/src/lib/carousel/presets.ts'), mo = await import('/src/lib/modelShow.ts')
     return [

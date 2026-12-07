@@ -65,6 +65,13 @@ export function ModelFields({ clip }: { clip: ModelClip }) {
     <div className={cx('mt-2 border-t border-line pt-1')} data-model-floor="">
       <Toggle row checked={clip.floor} onChange={(floor) => patch(clip, { floor })} label="Пол" />
       {clip.floor && <>
+        <FieldRow label="Положение">
+          <Select data-model-floor-space="" aria-label="Положение пола" className="w-[150px]" value={clip.floorSpace}
+            onChange={(e) => patch(clip, { floorSpace: e.target.value as ModelClip['floorSpace'] })}>
+            <option value="world">Внизу кадра</option>
+            <option value="local">С объектом</option>
+          </Select>
+        </FieldRow>
         {line('floorDensity')}
         {line('floorSoft')}
         {line('floorLift')}

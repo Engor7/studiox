@@ -131,15 +131,17 @@ await smoke(async (h) => {
   await h.snap('noAnimB', 20)
   await h.same('noAnimA', 'noAnimB', '«Нет»: модель стоит в позе файла')
 
-  section('Пол: мягкая тень по форме объекта, на любом фоне')
+  section('Пол с объектом: мягкая тень по форме объекта, на любом фоне')
   await fresh()
   id = await add(helmet)
   await h.set(id, 'scale', [0.4, 0.4, 1])
   await h.set(id, 'rotation', [16, 25, 0])
   await h.snap('floorOff', 0)
   await page.locator('[data-model-floor] [role=switch]').click()
+  // Этот сценарий проверяет прежнюю наклонённую плоскость; горизонтальный пол — v3-model-floor.mjs.
+  await page.locator('[data-model-floor-space]').selectOption('local')
   await h.wait()
-  ok((await h.clip(id)).floor, 'переключатель «Пол» включил пол')
+  ok((await h.clip(id)).floor && (await h.clip(id)).floorSpace === 'local', 'мышью включён пол «С объектом»')
   await h.snap('floorOn', 0)
   await h.png('v3-g2-floor', 0)
   const floor = await h.ev(() => {

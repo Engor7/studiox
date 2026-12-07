@@ -2535,14 +2535,23 @@ function collectBoxes(tree: FrameNode[], draws: Map<FrameNode, LayerDraw | null>
 interface Owner { field: DepthField | null; top: number; places: Places | null; edge: EdgeValues | null }
 interface LeafDepth { field: DepthField | null; top: number; edge?: EdgeValues }
 
-/** Поворот на месте вокруг вертикали модели и подъём над полом — внутри рамки слоя: пол и наклон слоя остаются на месте. */
+/** Поворот на месте — внутри рамки слоя; горизонтальный пол и подъём над ним не наследуют вращение слоя и его родителей. */
 function modelPlace(c: ModelClip, asset: string, base: Mat4, t: number, fps: number): ModelPlace {
   const turn = (numAt(c, 'turn', t, fps) * Math.PI) / 180, lift = Math.max(0, numAt(c, 'floorLift', t, fps))
   const co = Math.cos(turn), si = Math.sin(turn)
   const matrix = mulMat4(base, [co, 0, -si, 0, 0, 1, 0, 0, si, 0, co, 0, 0, lift, 0, 1])
+  let floorBase = base
+  if (c.floorSpace === 'world') {
+    const sx = Math.hypot(base[0], base[1], base[2]), sy = Math.hypot(base[4], base[5], base[6]), sz = Math.hypot(base[8], base[9], base[10])
+    // У glTF Y вверх, Z к зрителю; масштаб и место сохраняются, поворот пола — по осям кадра.
+    floorBase = [sx, 0, 0, 0, 0, -sy, 0, 0, 0, 0, -sz, 0, base[12], base[13], base[14], 1]
+    matrix[12] = base[12]
+    matrix[13] = base[13] - sy * lift
+    matrix[14] = base[14]
+  }
   const clip = c.anim ? modelAnimations(asset).find((a) => a.name === c.anim) : undefined
   return {
-    asset, matrix, base,
+    asset, matrix, base: floorBase,
     env: { kind: c.modelEnv, amount: numAt(c, 'envLight', t, fps, 1), turn: numAt(c, 'envTurn', t, fps) },
     anim: clip ? { name: clip.name, time: modelAnimTime(c, t, fps, clip.duration) } : null,
     floor: c.floor ? { density: numAt(c, 'floorDensity', t, fps, 0.75), soft: numAt(c, 'floorSoft', t, fps, 0.4), lift } : null,

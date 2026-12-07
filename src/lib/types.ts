@@ -418,6 +418,8 @@ export interface ModelClip extends ClipCommon {
   modelEnv: ModelEnv
   /** Невидимый пол под моделью с мягкой контактной тенью */
   floor: boolean
+  /** Пол горизонтален в кадре или поворачивается вместе со слоем */
+  floorSpace: 'world' | 'local'
 }
 
 export type ModelLoop = 'repeat' | 'once' | 'pingpong'
