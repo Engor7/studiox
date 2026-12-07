@@ -153,7 +153,7 @@ export function TrackLabel({
       }}
       title="Перетащи вверх или вниз — поменять порядок слоёв · ⌘/Ctrl + потянуть — привязать к родителю"
       className={cx(
-        'group flex h-full cursor-grab touch-none items-center gap-0.5 border-b border-line/60 pr-1.5 pl-1 text-[11.5px] select-none active:cursor-grabbing',
+        'group flex h-full cursor-grab touch-none items-center gap-0.5 pr-1.5 pl-1 text-[11.5px] select-none active:cursor-grabbing',
         lifted ? 'rounded-md bg-raised shadow-[0_10px_30px_-6px_var(--color-shade)] ring-1 ring-accent/70' : into ? 'bg-accent/25 ring-1 ring-accent ring-inset' : selected ? 'bg-accent-soft' : 'bg-panel hover:bg-raised',
       )}
       style={{ paddingLeft: 4 + depth * DEPTH_STEP, background: linkColor ? `${linkColor}26` : undefined, boxShadow: linkColor ? `inset 0 0 0 1px ${linkColor}` : undefined }}
@@ -281,7 +281,7 @@ export function SectionLabel({ track, section, label, open, depth, sub, inactive
   return (
     <button
       type="button"
-      className={cx('flex h-full w-full items-center gap-1 border-b border-line/40 bg-panel pr-2 text-left text-[10px] font-semibold tracking-[0.06em] uppercase hover:text-fg', inactive ? 'text-dim' : 'text-muted')}
+      className={cx('flex h-full w-full items-center gap-1 bg-panel pr-2 text-left text-[10px] font-semibold tracking-[0.06em] uppercase hover:text-fg', inactive ? 'text-dim' : 'text-muted')}
       style={{ paddingLeft: (sub ? 34 : 22) + depth * DEPTH_STEP }}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => toggleSection(track, section, open)}
@@ -339,7 +339,7 @@ function EffectShortcuts({ clipId, depth }: { clipId: string; depth: number }) {
 
 export function AppliedLabel({ clipId, entry, label, detail, depth }: { clipId: string; entry: 'enter' | 'exit' | 'motionBlur' | 'effects'; label: string; detail?: string; depth: number }) {
   if (entry === 'effects') return <EffectShortcuts clipId={clipId} depth={depth} />
-  return <div data-applied={entry} data-applied-clip={clipId} className="flex h-full min-w-0 items-center gap-1.5 border-b border-line/40 bg-panel pr-3 text-[11px] text-muted" style={{ paddingLeft: 36 + depth * DEPTH_STEP }} title={label}>
+  return <div data-applied={entry} data-applied-clip={clipId} className="flex h-full min-w-0 items-center gap-1.5 bg-panel pr-3 text-[11px] text-muted" style={{ paddingLeft: 36 + depth * DEPTH_STEP }} title={label}>
     <span className={cx('shrink-0', entry === 'enter' ? 'text-green-400' : entry === 'exit' ? 'text-red-400' : 'text-accent')}>{entry === 'motionBlur' ? <MotionBlurIcon size={13} /> : <Sparkles size={11} />}</span>
     <span className="min-w-0 flex-1 truncate">{label}</span>
     {detail && <span className="shrink-0 font-mono text-[10px] text-dim">{detail}</span>}
@@ -351,7 +351,7 @@ export function PropLabel({ clipId, path, flat, sub, depth }: { clipId: string; 
   // В редакторе кривых — цвет её графика: видно, какая строка какой линией нарисована
   const graphColor = useEditor((s) => (s.graphOpen ? graphPropColor(graphData(s), clipId, path) : null))
   return (
-    <div className="relative h-full border-b border-line/40 bg-panel" onContextMenu={(e) => e.preventDefault()}>
+    <div className="relative h-full bg-panel" onContextMenu={(e) => e.preventDefault()}>
       {graphColor && <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: graphColor }} />}
       <PropLine clipId={clipId} path={path} variant="timeline" indent={(flat ? 22 : sub ? 46 : 34) + depth * DEPTH_STEP} titled={flat} />
     </div>
