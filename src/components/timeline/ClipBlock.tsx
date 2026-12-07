@@ -1,6 +1,6 @@
 /// Клип на дорожке: статусы, кадры, волна звука, линия громкости, края для обрезки.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
-import { AudioLines, Combine, Contrast, Focus, FolderOpen, GalleryHorizontalEnd, Lightbulb, Lock, Scissors, Spline, Square, Vibrate, VolumeX, Crosshair } from 'lucide-react'
+import { Lock, Scissors, Vibrate, VolumeX, Crosshair } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { animFrames, canAnimate, type AnimEdge } from '../../lib/enterExit'
 import { setAnimation } from '../../lib/animationActions'
@@ -16,7 +16,6 @@ import { fileFrame, trackStatus } from '../../lib/trackData'
 import { frameAt } from '../../lib/frames'
 import { writePropAtFrame } from '../../lib/keys'
 import { VOLUME_MAX, canCut, hasSource, volumeProp } from '../../lib/project'
-import { isPathShape } from '../../lib/vectorShape'
 import { fadeGain, fadeLengths } from '../../lib/audioChain'
 import { selectedClips } from '../../lib/selection'
 import { formatTC } from '../../lib/timecode'
@@ -26,6 +25,7 @@ import { compoundParts } from '../../lib/compound'
 import type { EditCut } from '../../lib/autoEdit'
 import type { Asset, Clip, SourceClip, VideoClip } from '../../lib/types'
 import { cx } from '../ui/controls'
+import { FxIcon, LayerIcon } from '../ui/LayerIcons'
 import { usePointerDrag, type DragPoint } from '../ui/usePointerDrag'
 import { CLIP_PAD, WAVE_H } from './layout'
 
@@ -123,6 +123,10 @@ export function ClipBlock({
   const locked = c.locked
   const handle = Math.max(3, Math.min(8, width / 4))
   const showDur = width > 120
+  // Справа сверху: значок вида слоя и «fx», если есть эффекты. Узкому клипу — только самое нужное
+  const showKind = width >= 40 && !(c.kind === 'audio' && width < 90)
+  const showFx = c.effects.length > 0 && width >= 56
+  const fxActive = c.fxOn && c.effects.some((e) => e.enabled)
   const pad = Math.max(0, Math.min(viewLeft - left, width - 60))
   // Внутри: кадры сверху, волна звука снизу
   // Составной клип рисуется как то, из чего он: кадры и волна частей
@@ -166,7 +170,7 @@ export function ClipBlock({
       {c.kind === 'video' && c.motion && stabEffect(c) && filmH > 24 && x1 > x0 && <StabLine c={c} fps={fps} x0={x0} x1={x1} pps={pps} bottom={filmH - Math.min(3, c.tracks.length) * 3} />}
       {c.kind === 'video' && c.tracks.length > 0 && filmH > 16 && x1 > x0 && <TrackBars c={c} frameTimes={asset?.kind === 'video' ? asset.frameTimes : null} x0={x0} x1={x1} pps={pps} bottom={filmH} />}
       <div className="pointer-events-none absolute inset-y-0 left-0 z-[1] w-[3px]" style={{ background: color }} />
-      <div className="pointer-events-none absolute top-0 z-[3] flex items-center" style={{ left: 7 + pad, height: labelH, maxWidth: Math.max(0, width - 10 - pad - (showDur ? 54 : 0)) }}>
+      <div className="pointer-events-none absolute top-0 z-[3] flex items-center" style={{ left: 7 + pad, height: labelH, maxWidth: Math.max(0, width - 10 - pad - (showDur ? 54 : 0) - (showKind ? 15 : 0) - (showFx ? 15 : 0)) }}>
         <span className={cx('flex min-w-0 items-center gap-1 truncate text-[10.5px] font-medium text-fg/90', chip)}>
           {step !== undefined && (
             <span data-ladder-step={step + 1} className="shrink-0 rounded-[3px] bg-accent px-1 font-mono text-[9.5px] leading-[13px] font-bold text-black">
@@ -179,13 +183,6 @@ export function ClipBlock({
           {applied && <Scissors size={10} className="shrink-0 text-accent" />}
           {c.follow && <Crosshair size={10} className="shrink-0" aria-label="Едет за точкой" style={{ color: followTint }} />}
           {c.kind === 'video' && stabEffect(c) && <Vibrate size={10} className="shrink-0 text-accent" aria-label="Стабилизация" />}
-          {c.kind === 'audio' && !shortSound && <AudioLines size={10} className="shrink-0" style={{ color }} />}
-          {c.kind === 'group' && (compound ? <Combine size={10} className="shrink-0" style={{ color }} /> : c.carousel ? <GalleryHorizontalEnd size={10} className="shrink-0" style={{ color }} /> : <FolderOpen size={10} className="shrink-0" style={{ color }} />)}
-          {c.kind === 'light' && <Lightbulb size={10} className="shrink-0" style={{ color }} />}
-          {c.kind === 'focus' && <Focus size={10} className="shrink-0" style={{ color }} />}
-          {c.kind === 'shape' && <Square size={10} className="shrink-0" style={{ color }} />}
-          {c.kind === 'line' && (isPathShape(c) ? <Square size={10} className="shrink-0" style={{ color }} /> : <Spline size={10} className="shrink-0" style={{ color }} />)}
-          {c.kind === 'adjust' && <Contrast size={10} className="shrink-0" style={{ color }} />}
           {scope && <span data-adjust-target="" className="max-w-[65%] shrink-0 truncate text-[9.5px] text-fg/55">→ {scope}</span>}
           {asset?.kind === 'missing' && <span className="shrink-0 text-warn" title={`Файл «${asset.name}» не найден`}>· файл не найден</span>}
         </span>
@@ -196,7 +193,17 @@ export function ClipBlock({
             !
           </span>
         )}
-        {showDur && <span className={cx('font-mono text-[9.5px]', media ? 'rounded-[4px] bg-black/75 px-1 leading-[15px] text-white/70' : 'text-fg/45')}>{formatTC(c.duration, fps)}</span>}
+        {(showKind || showFx || showDur) && (
+          <span className={cx('flex items-center gap-1', media && 'rounded-[4px] bg-black/75 px-1 leading-[15px]')}>
+            {showKind && <span className="flex shrink-0" style={{ color }}><LayerIcon clip={c} asset={asset} size={11} /></span>}
+            {showFx && (
+              <span data-clip-fx={c.id} className={cx('flex shrink-0', media ? 'text-white/80' : 'text-fg/70', !fxActive && 'opacity-40')} title={fxActive ? 'К слою применены эффекты' : 'Эффекты слоя выключены'}>
+                <FxIcon size={11} />
+              </span>
+            )}
+            {showDur && <span className={cx('font-mono text-[9.5px]', media ? 'text-white/70' : 'text-fg/45')}>{formatTC(c.duration, fps)}</span>}
+          </span>
+        )}
       </div>
       {canAnimate(c) && (['enter', 'exit'] as const).map((edge, i) => c[edge] && <div key={edge} data-anim-zone={edge} className={cx('pointer-events-none absolute inset-y-0 z-[2]', edge === 'enter' ? 'border-green-400/60 bg-green-400/10' : 'border-red-400/60 bg-red-400/10')} style={{ [edge === 'enter' ? 'left' : 'right']: 0, width: lengths[i] * pps / fps, borderRightWidth: edge === 'enter' ? 1 : 0, borderLeftWidth: edge === 'exit' ? 1 : 0 }} />)}
       {!blade && !locked && canAnimate(c) && width >= 44 && (['enter', 'exit'] as const).map((edge, i) => c[edge] && <AnimationHandle key={edge} c={c} edge={edge} frames={lengths[i]} pps={pps} fps={fps} offset={edgePositions[i]} onTip={onTip} />)}

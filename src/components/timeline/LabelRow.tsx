@@ -1,6 +1,6 @@
 /// Левая колонка таймлайна: строка объекта, раздел свойств, строка свойства.
 import { useLayoutEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
-import { AudioLines, Box, ChevronRight, Combine, Contrast, Crosshair, Eye, EyeOff, Film, Focus, FolderOpen, GalleryHorizontalEnd, Image as ImageIcon, Lightbulb, Link2, Lock, LockOpen, Scissors, Sparkles, Spline, Square, Type, Volume2, VolumeX } from 'lucide-react'
+import { Box, ChevronRight, Eye, EyeOff, Link2, Lock, LockOpen, Scissors, Sparkles, Volume2, VolumeX } from 'lucide-react'
 import { canTransform } from '../../lib/transform'
 import { useEditor } from '../../store/editor'
 import { graphData, graphPropColor } from '../../lib/graph'
@@ -22,8 +22,7 @@ import { cx } from '../ui/controls'
 import { KIND_COLOR } from './ClipBlock'
 import { DEPTH_STEP, activeClip } from './layout'
 import { MaskGlyph } from '../props/MasksPanel'
-
-const KIND_ICON = { video: Film, image: ImageIcon, audio: AudioLines, text: Type, shape: Square, line: Spline, group: FolderOpen, light: Lightbulb, adjust: Contrast, null: Crosshair, mask: MaskGlyph, focus: Focus, model: Box } as const
+import { FxIcon, LayerIcon } from '../ui/LayerIcons'
 
 /** Значок размытия в движении: круг с дугами следа (andrsrxn/icons, выбрал пользователь 2026-12-06). */
 export function MotionBlurIcon({ size = 14, strokeWidth = 1.5 }: { size?: number; strokeWidth?: number }) {
@@ -114,7 +113,6 @@ export function TrackLabel({
   const hasAudio = sounding.length > 0 || inner.some((c) => hasSource(c) && hasSound(c, assets))
   const switching = [...sounding, ...groups] as (SourceClip | GroupClip)[]
   const allMuted = hasAudio && switching.every((c) => effectiveMuted(clips, c))
-  const Icon = show.kind === 'group' && show.carousel ? GalleryHorizontalEnd : show.kind === 'group' && show.compound ? Combine : KIND_ICON[isPathShape(show) ? 'shape' : show.kind]
   // Источник маски по слою и слой «Маска» в кадре не видны: имя приглушено, в подсказке — кого они ограничивают
   const matteUsers = clips.filter((c) => c.matteFrom?.track === row.id)
   const matteSource = show.matteFrom ? clips.find((c) => c.track === show.matteFrom!.track) : undefined
@@ -174,8 +172,8 @@ export function TrackLabel({
       </button>
       {/* Цвет объекта: им же рисуются его ключи */}
       <span className="h-[9px] w-[9px] shrink-0 rounded-[2.5px] ring-1 ring-black/40" style={{ background: show.color }} title="Цвет объекта и его ключей" />
-      <span data-track-kind={isPathShape(show) ? 'shape' : show.kind} className="shrink-0" style={{ color: KIND_COLOR[show.kind] }}>
-        <Icon size={13} />
+      <span data-track-kind={isPathShape(show) ? 'shape' : show.kind} className="mr-1 ml-0.5 flex shrink-0" style={{ color: KIND_COLOR[show.kind] }}>
+        <LayerIcon clip={show} asset={'assetId' in show ? assets[show.assetId] : undefined} size={13} />
       </span>
       {renaming ? (
         <RenameInput clip={show} onDone={() => setRenaming(false)} />
@@ -212,7 +210,7 @@ export function TrackLabel({
       {/* Флажки показывают состояние активного объекта строки */}
       {show.effects.length > 0 ? (
         <RowSwitch testId="effects" title={show.fxOn ? 'Эффекты включены: выключить все' : 'Эффекты выключены: включить'} on={show.fxOn} onClick={() => setSelectedFxOn(show.id, !show.fxOn)}>
-          <span className="font-serif text-[11px] leading-none font-semibold italic">fx</span>
+          <FxIcon size={13} />
         </RowSwitch>
       ) : (
         <span className="w-[18px] shrink-0" />

@@ -23,7 +23,7 @@ await smoke(async h => {
   ok((await h.clip(id)).name === 'Своя фигура' && await name().innerText() === 'Своя фигура', 'замыкание сразу даёт слою имя «Своя фигура»')
   ok(await page.locator('aside [data-section="Фигура"]').count() === 1 && await page.locator('aside [data-section="Линия"]').count() === 0, 'основной раздел называется «Фигура»')
   ok(await page.locator('aside [data-clip-name], aside [data-layer-kind], aside button[title="Дублировать"], aside button[title="Удалить клип (Del)"], aside button[title*="на один слой"], aside button[title*="план (⌘"]').count() === 0, 'правая панель без шапки с именем и командами слоя')
-  ok(await page.locator('[data-track-kind="shape"] .lucide-square').count() === 1 && await page.locator('[data-track-kind="line"]').count() === 0, 'строка таймлайна тоже имеет значок фигуры')
+  ok(await page.locator('[data-track-kind="shape"] [data-layer-icon="shape"]').count() === 1 && await page.locator('[data-track-kind="line"]').count() === 0, 'строка таймлайна тоже имеет значок фигуры')
   ok(await page.locator('[data-line-styles], [data-line-head], [data-line-cap]').count() === 0, 'стили линии, концы и наконечники скрыты')
   ok(await shape().locator('[data-paint-row="fill"]').count() === 1 && await shape().locator('[data-paint-row="stroke"] [data-prop-label]').innerText() === 'Обводка' && await shape().locator('[data-paint-width]').count() === 1, 'заливка и обводка устроены как у обычной фигуры')
   const defs = await h.ev(async id => { const {clipDefs}=await import('/src/lib/props.ts');return clipDefs(window.__editor.getState().clips.find(c=>c.id===id)).filter(d=>['linePath','fill','stroke','strokeWidth'].includes(d.path)).map(d=>({path:d.path,section:d.section,label:d.label})) },id)
