@@ -97,6 +97,7 @@ const SUITE = [
   'v3-meters',
   'v3-theme',
   'v3-model-animations',
+  'v3-model-thumbs',
 ]
 
 const args = process.argv.slice(2)
