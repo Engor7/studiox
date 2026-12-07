@@ -14,6 +14,8 @@ import { cx } from '../ui/controls'
 
 /** Отступы шкалы сверху (там лампочки перегруза) и снизу, px */
 const PAD_T = 20, PAD_B = 14
+/** Линейка регулятора и цифры шкалы — внутри столбиков на 3 px сверху и снизу: вровень по краю они кажутся выступающими (просьба 2026-12-07) */
+const RULE_INSET = 3
 const BAR_W = 10, BAR_GAP = 4
 /** Колонка слева направо: поле, зона регулятора, щель, столбики, шкала с подписями, поле — px (просьба 2026-12-07: цифры справа от столбиков) */
 /** Зазор до столбиков с обеих сторон одинаковый: от ручки и рисок слева, до цифр справа (просьба 2026-12-07) */
@@ -68,7 +70,9 @@ export function AudioMeters() {
   }, [])
 
   const scaleH = Math.max(1, h - PAD_T - PAD_B)
-  const yOf = (db: number) => PAD_T + (1 - dbToPos(db)) * scaleH
+  // Линейка (риски, цифры, ход ручки) — та же шкала, сжатая на RULE_INSET с каждого края
+  const ruleT = PAD_T + RULE_INSET, ruleB = PAD_B + RULE_INSET, ruleH = Math.max(1, h - ruleT - ruleB)
+  const yOf = (db: number) => ruleT + (1 - dbToPos(db)) * ruleH
 
   const showPeak = () => {
     const el = peakRef.current
@@ -187,23 +191,23 @@ export function AudioMeters() {
     immediate: true,
     // Взял ручку — тянется от своего места, клик мимо ручки — регулятор встаёт туда
     start: (p) => {
-      const onThumb = Math.abs(p.clientY - (trackRef.current!.getBoundingClientRect().bottom - posOfGain(master) * scaleH)) <= 7
+      const onThumb = Math.abs(p.clientY - (trackRef.current!.getBoundingClientRect().bottom - posOfGain(master) * ruleH)) <= 7
       return { y0: p.clientY, pos0: onThumb ? posOfGain(master) : posAt(p.clientY) }
     },
-    move: (p, d) => setMaster(gainAt(d.pos0 + (d.y0 - p.clientY) / scaleH)),
+    move: (p, d) => setMaster(gainAt(d.pos0 + (d.y0 - p.clientY) / ruleH)),
   })
 
   const masterDb = toDb(master)
   const marks = scaleMarks(scaleH)
   const barsLeft = EDGE + THUMB_W - THUMB_OVER + BARS_GAP
   const scaleLeft = barsLeft + BAR_W * 2 + BAR_GAP + BARS_GAP
-  // Цифры подписи по центру деления, но крайние не выходят за столбики: верхняя вровень с их верхом, нижняя — с низом (просьба 2026-12-07)
-  const labelTop = (d: number) => Math.max(PAD_T - ink.top, Math.min(h - PAD_B - ink.bottom, yOf(d) - (ink.top + ink.bottom) / 2))
+  // Цифры подписи по центру деления, но крайние не выходят за линейку: верхняя вровень с её верхом, нижняя — с низом (просьбы 2026-12-07)
+  const labelTop = (d: number) => Math.max(ruleT - ink.top, Math.min(h - ruleB - ink.bottom, yOf(d) - (ink.top + ink.bottom) / 2))
   // Риски дорожки: длинные на делениях, промежуток между соседними длинными (и до краёв шкалы) делится поровну
   // на части около RUNG_STEP — короткие стоят равномерно в каждом промежутке, без парочек у длинных
-  const clampY = (y: number) => Math.max(PAD_T, Math.min(h - PAD_B - 1, y))
+  const clampY = (y: number) => Math.max(ruleT, Math.min(h - ruleB - 1, y))
   const majorY = marks.map((d) => clampY(Math.round(yOf(d) - 0.5)))
-  const edges = [...new Set([PAD_T, ...majorY, h - PAD_B - 1])].sort((p, q) => p - q)
+  const edges = [...new Set([ruleT, ...majorY, h - ruleB - 1])].sort((p, q) => p - q)
   const rungs = [
     ...majorY.map((y) => ({ y, major: true })),
     ...edges.slice(1).flatMap((b, i) => {
@@ -230,13 +234,13 @@ export function AudioMeters() {
           onDoubleClick={() => setMaster(1)}
           title={`Общая громкость ролика: ${formatDb(masterDb)} дБ. Тяни вверх-вниз, двойной клик — 0 дБ. Слышна в превью и попадает в экспорт`}>
           {/* Пределы хода ручки: по ним считается положение мыши */}
-          <div ref={trackRef} data-fader-track="" className="absolute inset-x-0" style={{ top: PAD_T, bottom: PAD_B }} />
+          <div ref={trackRef} data-fader-track="" className="absolute inset-x-0" style={{ top: ruleT, bottom: ruleB }} />
           {rungs.map((r) => (
             <span key={r.y} data-fader-rung={r.major ? 'major' : 'minor'} className="absolute h-[0.5px] bg-dim"
               style={{ top: r.y, right: THUMB_OVER, width: r.major ? RUNG_MAJOR : RUNG_MINOR }} />
           ))}
           <div data-master-thumb="" className="pointer-events-none absolute right-0 h-[7px] -translate-y-1/2 rounded-[2px] bg-[#d4d4dc] transition-[filter] group-hover:brightness-110 light:bg-[#44444e] light:group-hover:brightness-125"
-            style={{ top: PAD_T + (1 - posOfGain(master)) * scaleH, width: THUMB_W }} />
+            style={{ top: ruleT + (1 - posOfGain(master)) * ruleH, width: THUMB_W }} />
         </div>
         {/* Шкала справа от столбиков, общая для них и регулятора: только подписи, с отступом от столбиков, без рисок (просьбы 2026-12-07) */}
         <div className="pointer-events-none absolute inset-y-0" style={{ left: scaleLeft, width: ink.width }}>

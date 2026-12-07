@@ -72,7 +72,9 @@ const span = await page.locator('[data-meter-canvas]').evaluate((cv) => {
 ok(span.top - span.ctop === 20 && span.ctop + span.H - span.bottom === 14, `деления столбиков ровно по шкале: сверху ${span.top - span.ctop}, снизу ${span.ctop + span.H - span.bottom} px`)
 // Дорожка регулятора — риски, прижатые к правому краю: длинные на делениях шкалы вровень с рисками у столбиков (просьба 2026-12-07)
 const rungs = await page.locator('[data-fader-rung]').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { right: r.right, top: r.top, bottom: r.bottom, major: e.dataset.faderRung === 'major' } }))
-ok(rungs.every((r) => r.top >= span.top - 0.01 && r.bottom <= span.bottom + 0.01), `риски регулятора не выступают за столбики: ${rungs.length} рисок`)
+// Линейка регулятора и цифры — внутри столбиков на 3 px сверху и снизу (просьба 2026-12-07)
+const rungTop = Math.min(...rungs.map((r) => r.top)), rungBottom = Math.max(...rungs.map((r) => r.bottom))
+ok(Math.abs(rungTop - span.top - 3) <= 0.01 && Math.abs(span.bottom - rungBottom - 3.5) <= 0.01, `линейка регулятора внутри столбиков: сверху ${rungTop - span.top}, снизу ${span.bottom - rungBottom} px (риска 0,5 px)`)
 ok((await page.locator('[data-audio-meters] [data-tick]').count()) === 0, 'у цифр шкалы рисок нет')
 const rights = new Set(rungs.map((r) => r.right))
 ok(rungs.length >= 10 && rights.size === 1, `дорожка регулятора из ${rungs.length} рисок, правые края вровень: ${[...rights].join(', ')}`)
@@ -86,7 +88,7 @@ const ink = await page.locator('[data-audio-meters] [data-mark]').evaluateAll((e
   return { text: e.textContent, top: base - m.actualBoundingBoxAscent, bottom: base + m.actualBoundingBoxDescent }
 }))
 ink.sort((a, b) => a.top - b.top)
-ok(Math.abs(ink[0].top - span.top) <= 0.3 && Math.abs(ink.at(-1).bottom - span.bottom) <= 0.3, `крайние цифры вровень со столбиками: «${ink[0].text}» сверху ${(ink[0].top - span.top).toFixed(2)}, «${ink.at(-1).text}» снизу ${(span.bottom - ink.at(-1).bottom).toFixed(2)} px`)
+ok(Math.abs(ink[0].top - span.top - 3) <= 0.3 && Math.abs(span.bottom - ink.at(-1).bottom - 3) <= 0.3, `крайние цифры внутри столбиков на 3 px: «${ink[0].text}» сверху ${(ink[0].top - span.top).toFixed(2)}, «${ink.at(-1).text}» снизу ${(span.bottom - ink.at(-1).bottom).toFixed(2)} px`)
 // Средние цифры — напротив длинных рисок регулятора (крайние прижаты к краям столбиков и могут быть сдвинуты)
 const inner = ink.slice(1, -1).map((m) => (m.top + m.bottom) / 2)
 ok(majorTops.length === ink.length && inner.every((y, i) => Math.abs(majorTops[i + 1] + 0.5 - y) <= 1), `длинные риски регулятора напротив цифр шкалы: ${majorTops.length}`)
@@ -154,7 +156,7 @@ ok(Math.abs((await peakDb()) - DB[0]) <= 0.1, 'пик за проигрыван�
 section('Регулятор общей громкости мышью: −6 дБ, одна отмена')
 const track = await page.locator('[data-master-fader]').boundingBox()
 const thumb = await page.locator('[data-master-thumb]').boundingBox()
-const scaleH = track.height - 34
+const scaleH = (await page.locator('[data-fader-track]').boundingBox()).height
 const pxPerDb = scaleH / (20 * Math.log10(2) + 60)
 const cx = thumb.x + thumb.width / 2, cy = thumb.y + thumb.height / 2
 await page.mouse.move(cx, cy)
