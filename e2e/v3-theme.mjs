@@ -1,4 +1,5 @@
-/// Тема и блоки окна (просьба 2026-12-07): «Меню → Тема» переключает тёмную и светлую, выбор переживает перезагрузку.
+/// Тема и блоки окна (просьбы 2026-12-07): «Меню → Тема» — тёмная, светлая или как в системе; выбор переживает перезагрузку,
+/// «Как в системе» меняет тему сразу вслед за системной (в проверке — emulateMedia у Chrome).
 /// Шапка, панели, холст, таймлайн и индикаторы уровня — отдельные блоки; между ними щель 4 px цветом фона окна, у края окна щели
 /// нет. Скруглены только углы между щелями: угол у края окна прямой.
 /// Цвета читаются пикселями настоящего снимка окна в CSS-пикселях: что видит пользователь, а не что написано в стилях.
@@ -93,8 +94,8 @@ await smoke(async (h) => {
   await page.getByRole('button', { name: 'Меню' }).click()
   await page.getByText('Тема', { exact: true }).hover()
   await page.getByText('Тёмная', { exact: true }).waitFor()
-  const marks = await page.locator('[role="menuitem"], button').filter({ hasText: /^(Тёмная|Светлая)$/ }).evaluateAll((els) => els.map((e) => [e.textContent, !!e.querySelector('svg')]))
-  ok(JSON.stringify(marks) === JSON.stringify([['Тёмная', true], ['Светлая', false]]), `галочка у выбранной: ${JSON.stringify(marks)}`)
+  const marks = await page.locator('[role="menuitem"], button').filter({ hasText: /^(Тёмная|Светлая|Как в системе)$/ }).evaluateAll((els) => els.map((e) => [e.textContent, !!e.querySelector('svg')]))
+  ok(JSON.stringify(marks) === JSON.stringify([['Тёмная', true], ['Светлая', false], ['Как в системе', false]]), `галочка у выбранной: ${JSON.stringify(marks)}`)
   await h.shot('v3-theme-menu')
   await page.keyboard.press('Escape')
   await h.wait(150)
@@ -134,5 +135,35 @@ await smoke(async (h) => {
   const metersD = await box('[data-audio-meters]')
   await page.screenshot({ path: 'e2e/out/v3-theme-fader-dark.png', clip: { x: metersD.x, y: metersD.y + 40, width: metersD.width, height: 120 } })
   await page.locator('[data-meters-button]').click()
+
+  section('как в системе')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await pickTheme('Как в системе')
+  ok((await h.ev(() => localStorage.getItem('studiox.theme'))) === 'system', 'выбор «Как в системе» запомнен')
+  ok((await h.ev(() => document.documentElement.dataset.theme ?? 'dark')) === 'dark', 'система тёмная — тёмная')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await h.wait(200)
+  ok((await h.ev(() => document.documentElement.dataset.theme)) === 'light', 'система стала светлой — сразу светлая, без перезагрузки')
+  check(await probe(), LIGHT, 'как в системе, светлая')
+  await page.getByRole('button', { name: 'Меню' }).click()
+  await page.getByText('Тема', { exact: true }).hover()
+  await page.getByText('Как в системе', { exact: true }).waitFor()
+  const marksSys = await page.locator('button').filter({ hasText: /^(Тёмная|Светлая|Как в системе)$/ }).evaluateAll((els) => els.map((e) => [e.textContent, !!e.querySelector('svg')]))
+  ok(JSON.stringify(marksSys) === JSON.stringify([['Тёмная', false], ['Светлая', false], ['Как в системе', true]]), `галочка у «Как в системе», а не у светлой на экране: ${JSON.stringify(marksSys)}`)
+  await h.shot('v3-theme-system-menu')
+  await page.keyboard.press('Escape')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await h.wait(200)
+  ok((await h.ev(() => document.documentElement.dataset.theme ?? 'dark')) === 'dark', 'система снова тёмная — тёмная')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.reload()
+  await page.waitForFunction(() => !!window.__editor && !!window.__project)
+  await h.wait(400)
+  ok((await h.ev(() => document.documentElement.dataset.theme)) === 'light', 'после перезагрузки при светлой системе — светлая')
+  await pickTheme('Тёмная')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await h.wait(200)
+  ok((await h.ev(() => document.documentElement.dataset.theme ?? 'dark')) === 'dark', 'выбрана тёмная — светлая система её не меняет')
+  await page.emulateMedia({ colorScheme: null })
   await h.ev(() => localStorage.removeItem('studiox.theme'))
 })

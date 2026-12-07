@@ -19,13 +19,13 @@ import { ShapeTool } from './library/LibraryPanel'
 import { LineTool } from './timeline/LineMenu'
 import { cx } from './ui/controls'
 import { openHotkeys } from './HotkeysDialog'
-import { setTheme, useTheme, type Theme } from '../lib/theme'
+import { setTheme, useTheme, type ThemeChoice } from '../lib/theme'
 
 export function FileMenu() {
   const canNew = useEditor((s) => s.clips.length > 0 || !!s.projectFolder)
   const canExport = useEditor((s) => s.clips.length > 0)
-  const theme = useTheme((s) => s.theme)
-  const themeItem = (value: Theme, label: string): MenuItem => ({ label, icon: theme === value ? <Check size={13} /> : null, onClick: () => setTheme(value) })
+  const choice = useTheme((s) => s.choice)
+  const themeItem = (value: ThemeChoice, label: string): MenuItem => ({ label, icon: choice === value ? <Check size={13} /> : null, onClick: () => setTheme(value) })
   const [at, setAt] = useState<{ x: number; y: number } | null>(null)
   // Меню закрывается по нажатию вне его: нажатие на саму кнопку не должно открыть его снова
   const wasOpen = useRef(false)
@@ -39,7 +39,7 @@ export function FileMenu() {
     { sep: true },
     { label: 'Место на диске…', icon: <HardDrive size={13} />, onClick: () => useEditor.setState({ storageOpen: true }) },
     { label: 'Горячие клавиши', icon: <Keyboard size={13} />, onClick: openHotkeys },
-    { label: 'Тема', icon: <SunMoon size={13} />, items: [themeItem('dark', 'Тёмная'), themeItem('light', 'Светлая')] },
+    { label: 'Тема', icon: <SunMoon size={13} />, items: [themeItem('dark', 'Тёмная'), themeItem('light', 'Светлая'), themeItem('system', 'Как в системе')] },
   ]
   return (
     <>

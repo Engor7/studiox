@@ -9,7 +9,10 @@
     <link rel="stylesheet" href="/fonts/fonts.css" />
     <!-- Тема до загрузки модулей (lib/theme.ts): светлая открывается без вспышки тёмного -->
     <script>
-      try { if (localStorage.getItem('studiox.theme') === 'light') document.documentElement.dataset.theme = 'light' } catch {}
+      try {
+        const t = localStorage.getItem('studiox.theme')
+        if (t === 'light' || (t === 'system' && matchMedia('(prefers-color-scheme: light)').matches)) document.documentElement.dataset.theme = 'light'
+      } catch {}
     </script>
     <style>
       body { margin: 0; background: #09090c; }
