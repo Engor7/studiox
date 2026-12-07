@@ -1383,12 +1383,15 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   const { major, minor } = rulerSteps(pps, fps)
   const visA = Math.max(0, (scrollX - 80 - T_PAD) / pps)
   const visB = (scrollX + viewW + 80) / pps
-  const ticks: { t: number; major: boolean }[] = []
+  const ticks: { t: number; level: 0 | 1 | 2 }[] = []
   // Не дальше ширины дорожек — иначе деления растягивают прокрутку
   const tickEnd = Math.min(visB, (contentW - T_PAD) / pps)
+  const on = (t: number, step: number) => Math.abs(t / step - Math.round(t / step)) < 1e-6
+  // Середина между подписями — риска длиннее мелких, если на неё попадает деление
+  const half = major / minor > 2 && on(major / 2, minor)
   for (let i = Math.floor(visA / minor); i * minor <= tickEnd && ticks.length < 600; i++) {
     const t = i * minor
-    ticks.push({ t, major: Math.abs(t / major - Math.round(t / major)) < 1e-6 })
+    ticks.push({ t, level: on(t, major) ? 2 : half && on(t, major / 2) ? 1 : 0 })
   }
   const tickLabel = (t: number) => (major < 1 - 1e-9 ? formatTC(t, fps) : formatTime(t))
 
@@ -1492,9 +1495,10 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                   onContextMenu={openRulerMenu}
                   title="Клик — перейти · Shift + протянуть — отметить отрезок · правый клик — отметки"
                 >
-                  {ticks.map(({ t, major: big }) => (
-                    <div key={t.toFixed(5)} className={cx('absolute bottom-0 border-l', big ? 'h-full border-line-strong/80' : 'h-1.5 border-line-strong/50')} style={{ left: xOf(t) }}>
-                      {big && <span className="absolute top-1 left-1 font-mono text-[9.5px] whitespace-nowrap text-dim">{tickLabel(t)}</span>}
+                  {/* Риски свисают от верхнего края, подпись — справа от крупной, по центру высоты линейки */}
+                  {ticks.map(({ t, level }) => (
+                    <div key={t.toFixed(5)} data-ruler-tick={level} className={cx('absolute top-0 border-l', level === 2 ? 'h-2.5 border-line-strong' : level === 1 ? 'h-[7px] border-line-strong/70' : 'h-1 border-line-strong/50')} style={{ left: xOf(t) }}>
+                      {level === 2 && <span className="absolute top-[7px] left-[5px] font-mono text-[9.5px] leading-3 whitespace-nowrap text-dim">{tickLabel(t)}</span>}
                     </div>
                   ))}
                   <div className="pointer-events-none absolute inset-y-0 bg-black/30 light:bg-black/[0.06]" style={{ left: xOf(duration), right: 0 }} />
@@ -1540,7 +1544,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                       scrollX={scrollX}
                       viewW={viewW}
                       height={Math.max(120, clientH - RULER_H - (hbar ? HBAR_H : 0))}
-                      ticks={ticks.map((t) => ({ x: xOf(t.t), major: t.major }))}
+                      ticks={ticks.map((t) => ({ x: xOf(t.t), major: t.level === 2 }))}
                       duration={duration}
                       onMenu={setMenu}
                       onPopover={(ids, x, y) => setPopover({ ids, x, y })}

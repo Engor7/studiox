@@ -61,8 +61,13 @@ export function PlayheadHead({ pps, frameW, showFrame }: { pps: number; frameW: 
       {showFrame && (
         <div data-playhead-frame="ruler" className="pointer-events-none absolute inset-y-0 z-[5] bg-fg/20" style={{ left: T_PAD + frameStart(time, fps) * pps, width: frameW }} />
       )}
-      <div className="pointer-events-none absolute top-0 bottom-0 z-[15] -ml-px w-0.5 bg-fg" style={{ left: x }}>
-        <div className="absolute -bottom-1 -left-[4px] h-2.5 w-2.5 rotate-45 rounded-[2px] bg-fg" />
+      {/* На 1 px ниже: через нижнюю границу линейки, иначе линия плейхеда прерывается на стыке с дорожками */}
+      <div className="pointer-events-none absolute top-0 -bottom-px z-[15] -ml-px w-0.5 bg-fg" style={{ left: x }}>
+        {/* Головка — закладка у верхнего края линейки, как в монтажках: прямоугольник со скруглённым верхом и остриё вниз,
+            переходящее в линию. Рисунок, а не повёрнутый квадрат: остриё точно на оси плейхеда при любом масштабе экрана */}
+        <svg data-playhead-head="" className="absolute top-0 -left-[5px] text-fg" width="12" height="16" viewBox="0 0 12 16">
+          <path d="M0 2.5A2.5 2.5 0 0 1 2.5 0h7A2.5 2.5 0 0 1 12 2.5V9.2a1.5 1.5 0 0 1-.44 1.06L6.7 15.1a1 1 0 0 1-1.4 0L.44 10.26A1.5 1.5 0 0 1 0 9.2Z" fill="currentColor" />
+        </svg>
       </div>
     </>
   )

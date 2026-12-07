@@ -35,7 +35,7 @@ await smoke(async h => {
     return max
   }, [a.toString('base64'), b.toString('base64')])
 
-  const playBtn = page.locator('button[title="Пробел"]')
+  const playBtn = page.locator('button[title^="Пробел"]')
   const now = () => h.ev(() => Math.round(window.__editor.getState().time * window.__editor.getState().project.fps))
   /** Пробел, смотрим до кадра frame, пробел. Вернёт кадр остановки */
   const playUntil = async frame => {
