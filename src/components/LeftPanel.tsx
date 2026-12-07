@@ -2,13 +2,14 @@
 /// «Эффекты» — сверху применённые к выделенному слою, под ними список всех эффектов, откуда их добавляют;
 /// «Анимации» — появление и исчезновение выделенного слоя (просьба 2026-12-06, раньше раздел правой панели);
 /// «Чат» — терминал агентов (только с dev-сервером). Ширина — правым краем.
+import { useRef } from 'react'
 import { TbFold, TbSelector } from './ui/icons'
 import { selectedClip, useEditor } from '../store/editor'
 import { setFxCollapsed, useFxCollapsed } from '../lib/fxCollapsed'
 import { hasImage, isObject } from '../lib/props'
 import { useAgentTerm } from '../lib/agentTerminal'
 import { isAudioFx } from '../lib/audioFx/types'
-import { dragWidth, setLeftTab, setLeftWidth, useSidePanel, type LeftTab } from '../lib/sidePanel'
+import { dragWidth, LEFT_WIDTH, setLeftTab, setLeftWidth, setSplit, SIDE_WIDTH, SPLIT, useSidePanel, type LeftTab } from '../lib/sidePanel'
 import { AgentTerminal, TermRestartButton } from './AgentTerminal'
 import { EffectsBrowser } from './EffectsBrowser'
 import { EffectsPanel } from './props/EffectsPanel'
@@ -21,11 +22,13 @@ export function LeftPanel() {
   const chat = useAgentTerm((s) => s.available)
   const stored = useSidePanel((s) => s.tab)
   const width = useSidePanel((s) => s.leftWidth)
+  const tall = useSidePanel((s) => s.layout === 'tall')
+  const ref = useRef<HTMLElement>(null)
   const tab = stored === 'chat' && !chat ? 'effects' : stored
   const tabs: LeftTab[] = chat ? ['effects', 'anim', 'chat'] : ['effects', 'anim']
 
   return (
-    <section data-effects-panel="" style={{ width }} className="relative flex shrink-0 flex-col [grid-area:left]">
+    <section ref={ref} data-effects-panel="" style={tall ? undefined : { width }} className="relative flex shrink-0 flex-col [grid-area:left]">
       {/* Отдельный блок (просьба 2026-12-07): скруглены углы у щели справа, слева край окна. Обрезка — у внутреннего, чтобы ручка
           ширины в щели не обрезалась */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-r-md bg-panel">
@@ -60,7 +63,23 @@ export function LeftPanel() {
         </div>
       )}
       </div>
-      <div data-fx-column-resize="" onPointerDown={(e) => dragWidth(e, width, 1, setLeftWidth)} className="absolute inset-y-0 -right-1.5 z-10 w-2 cursor-col-resize" title="Ширина панели" />
+      {tall ? (
+        // «Холст справа»: край между панелями меняет их доли, двойной клик — поровну (просьба 2026-12-07)
+        <div
+          data-fx-column-resize=""
+          onPointerDown={(e) => {
+            const own = ref.current?.offsetWidth ?? 0
+            const both = own + (document.querySelector<HTMLElement>('[data-inspector-panel]')?.offsetWidth ?? 0)
+            // Доля — в пределах минимумов обеих панелей: иначе запомнится то, чего сетка всё равно не покажет
+            if (both) dragWidth(e, own, 1, (w) => setSplit(Math.max(LEFT_WIDTH.min, Math.min(both - SIDE_WIDTH.min, w)) / both))
+          }}
+          onDoubleClick={() => setSplit(SPLIT.def)}
+          className="absolute inset-y-0 -right-1.5 z-10 w-2 cursor-col-resize"
+          title="Ширина панелей · двойной клик — поровну"
+        />
+      ) : (
+        <div data-fx-column-resize="" onPointerDown={(e) => dragWidth(e, width, 1, setLeftWidth)} className="absolute inset-y-0 -right-1.5 z-10 w-2 cursor-col-resize" title="Ширина панели" />
+      )}
     </section>
   )
 }

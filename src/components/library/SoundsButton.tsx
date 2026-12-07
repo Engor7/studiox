@@ -12,7 +12,7 @@ import { SOUND_ROW_GAP, SOUND_ROW_H, SoundRow, soundSize } from './SoundRow'
 
 import { useSoundManager, type LibraryAction } from './useSoundManager'
 import { SoundManagement } from './SoundManagement'
-import { underButton } from '../ui/holdPress'
+import { toolPopup } from '../ui/holdPress'
 
 const close = () => useEditor.setState({ soundsOpen: false })
 const PAGE_SIZE = 12
@@ -61,14 +61,10 @@ function SoundsMenu({ anchor }: { anchor: RefObject<HTMLButtonElement | null> })
   const hoverAfterScroll = useRef(false)
   useLayoutEffect(() => {
     const place = () => {
-      const r = anchor.current?.getBoundingClientRect()
-      if (!r || !panel.current) return
-      // Кнопка в шапке — окно под ней от её левого края, ниже границы шапки
-      const bottom = Math.max(r.bottom, anchor.current?.closest('header')?.getBoundingClientRect().bottom ?? 0)
-      const above = Math.max(0, r.top - 14), below = Math.max(0, window.innerHeight - bottom - 14)
-      const down = below >= 640 || below >= above
-      const height = Math.min(640, down ? below : above)
-      setAt({ left: underButton(r, panel.current.offsetWidth), top: down ? bottom + 6 : r.top - 6 - height, height })
+      if (!anchor.current || !panel.current) return
+      // Кнопка в шапке — окно под ней от её левого края, ниже границы шапки; в колонке инструментов — сбоку
+      const { left, top, height } = toolPopup(anchor.current, panel.current.offsetWidth, 640, true)
+      setAt({ left, top, height })
     }
     place(); window.addEventListener('resize', place)
     return () => window.removeEventListener('resize', place)

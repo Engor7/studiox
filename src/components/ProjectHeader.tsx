@@ -1,5 +1,5 @@
 /// Шапка: «Меню» (проект, экспорт, место на диске, горячие клавиши, тема, раскладка окна), название проекта с точкой несохранённых изменений, напоминание о потерянных файлах.
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AlertTriangle, Check, Download, FilePlus2, FolderOpen, HardDrive, Keyboard, PanelRight, Save, SaveAll, SunMoon } from 'lucide-react'
 import { AdjustIcon, BackgroundIcon, FocusIcon, FolderIcon, LightIcon, MaskIcon, NullIcon, ScissorsIcon, TextIcon } from './ui/ToolIcons'
 import { addEmptyLayer, addNull } from '../lib/groups'
@@ -20,7 +20,8 @@ import { LineTool } from './timeline/LineMenu'
 import { cx } from './ui/controls'
 import { openHotkeys } from './HotkeysDialog'
 import { setTheme, useTheme, type ThemeChoice } from '../lib/theme'
-import { setLayout, useSidePanel, type Layout } from '../lib/sidePanel'
+import { setLayout, setToolsPlace, useSidePanel, type Layout, type ToolsPlace } from '../lib/sidePanel'
+import { toolMenuAt } from './ui/holdPress'
 
 export function FileMenu() {
   const canNew = useEditor((s) => s.clips.length > 0 || !!s.projectFolder)
@@ -29,6 +30,8 @@ export function FileMenu() {
   const themeItem = (value: ThemeChoice, label: string): MenuItem => ({ label, icon: choice === value ? <Check size={13} /> : null, onClick: () => setTheme(value) })
   const layout = useSidePanel((s) => s.layout)
   const layoutItem = (value: Layout, label: string): MenuItem => ({ label, icon: layout === value ? <Check size={13} /> : null, onClick: () => setLayout(value) })
+  const tools = useSidePanel((s) => s.tools)
+  const toolsItem = (value: ToolsPlace, label: string): MenuItem => ({ label, icon: tools === value ? <Check size={13} /> : null, onClick: () => setToolsPlace(value) })
   const [at, setAt] = useState<{ x: number; y: number } | null>(null)
   // Меню закрывается по нажатию вне его: нажатие на саму кнопку не должно открыть его снова
   const wasOpen = useRef(false)
@@ -43,7 +46,7 @@ export function FileMenu() {
     { label: 'Место на диске…', icon: <HardDrive size={13} />, onClick: () => useEditor.setState({ storageOpen: true }) },
     { label: 'Горячие клавиши', icon: <Keyboard size={13} />, onClick: openHotkeys },
     { label: 'Тема', icon: <SunMoon size={13} />, items: [themeItem('dark', 'Тёмная'), themeItem('light', 'Светлая'), themeItem('system', 'Как в системе')] },
-    { label: 'Раскладка', icon: <PanelRight size={13} />, items: [layoutItem('normal', 'Обычная'), layoutItem('tall', 'Холст справа')] },
+    { label: 'Раскладка', icon: <PanelRight size={13} />, items: [layoutItem('normal', 'Обычная'), layoutItem('tall', 'Холст справа'), { sep: true }, toolsItem('header', 'Инструменты в шапке'), toolsItem('rail', 'Инструменты колонкой')] },
   ]
   return (
     <>
@@ -132,7 +135,8 @@ export function ProjectTitle() {
  *  «Фигура», «Линия», «Текст», «Фон» (меню узоров под кнопкой), «Звуки» (библиотека под кнопкой). Служебные слои: «Папка», «Null», «Маска», «Корректирующий слой», «Свет» (меню видов под кнопкой), «Фокус камеры». «Кадрирование» (сетки, направляющие, зоны) — с 2026-12-06 слева, рядом с кнопкой холста (App.tsx).
  *  Последней — «Вырезать объект» у выделенного видео или фото (ничего не выделено или вырезать не из чего — неактивна,
  *  причина в подсказке). */
-export function HeaderTools() {
+/** Инструменты: в шапке — строкой; в колонке (cols) — столбцом в один или два ряда, группы разделены чертой */
+export function HeaderTools({ cols }: { cols?: 1 | 2 } = {}) {
   const clip = useEditor(selectedClip)
   const missing = useEditor((s) => !!clip && canCut(clip) && s.assets[clip.assetId]?.kind !== clip.kind)
   const ready = !!clip && canCut(clip) && !missing
@@ -140,8 +144,8 @@ export function HeaderTools() {
     : !canCut(clip) ? 'Вырезать объект — только из видео или фото'
       : missing ? 'Вырезать объект — файл слоя не найден'
         : clip.cutout?.applied ? 'Изменить вырез' : 'Вырезать объект: людей, предметы, животных — кликами по кадру'
-  return (
-    <div data-header-tools="" role="toolbar" aria-label="Инструменты" className="flex shrink-0 items-center gap-1">
+  const groups = [(
+    <Fragment key="add">
       <ShapeTool />
       <LineTool />
       <button
@@ -156,7 +160,9 @@ export function HeaderTools() {
       </button>
       <BackgroundTool />
       <SoundsButton />
-      <Divider />
+    </Fragment>
+  ), (
+    <Fragment key="layers">
       <button type="button" data-folder-tool="" aria-label="Папка" title="Папка — перетащи в неё слои. Сгруппировать выделенное — ⌘G" onClick={addEmptyLayer} className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-raised hover:text-fg">
         <FolderIcon />
       </button>
@@ -183,7 +189,9 @@ export function HeaderTools() {
       <button type="button" data-add-focus="" aria-label="Фокус камеры" title="Фокус камеры — слой поверх всего: всё 3D размыто по глубине, как у объектива. «На что» и переводы фокуса — ключами" onClick={() => addFocusLayer(stageBoxes())} className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-raised hover:text-fg">
         <FocusIcon />
       </button>
-      <Divider />
+    </Fragment>
+  ), (
+    <Fragment key="ai">
       <button
         type="button"
         data-cut-tool=""
@@ -195,6 +203,57 @@ export function HeaderTools() {
       >
         <ScissorsIcon />
       </button>
+    </Fragment>
+  )]
+  if (cols) {
+    return (
+      <div data-header-tools="" role="toolbar" aria-label="Инструменты" aria-orientation="vertical" className="flex flex-col items-stretch gap-1">
+        {groups.map((g, i) => (
+          <Fragment key={i}>
+            {i > 0 && <div className="mx-1 my-1 h-px shrink-0 bg-line" />}
+            <div className={cx('grid gap-1', cols === 2 ? 'grid-cols-[32px_32px]' : 'grid-cols-[32px]')}>{g}</div>
+          </Fragment>
+        ))}
+      </div>
+    )
+  }
+  return (
+    <div data-header-tools="" role="toolbar" aria-label="Инструменты" className="flex shrink-0 items-center gap-1">
+      {groups.map((g, i) => <Fragment key={i}>{i > 0 && <Divider />}{g}</Fragment>)}
+    </div>
+  )
+}
+
+/** Колонка инструментов справа от панели слоя (просьба 2026-12-07): по высоте не помещается в один ряд — встаёт в два,
+ *  и в два не помещается — листается. Окна инструментов открываются сбоку от кнопки (`toolPopup`, `toolMenuAt`). */
+export function ToolRail() {
+  const tall = useSidePanel((s) => s.layout === 'tall')
+  const cols = useSidePanel((s) => s.railCols)
+  const box = useRef<HTMLDivElement>(null)
+  const inner = useRef<HTMLDivElement>(null)
+  // Высота в один ряд: в двух рядах её не измерить, а она нужна, чтобы понять, что один ряд снова поместится
+  const oneRow = useRef(0)
+  useLayoutEffect(() => {
+    const fit = () => {
+      const b = box.current, i = inner.current
+      if (!b || !i) return
+      const { railCols } = useSidePanel.getState()
+      if (railCols === 1) oneRow.current = i.offsetHeight
+      const room = b.clientHeight - parseFloat(getComputedStyle(b).paddingTop) * 2
+      const want = oneRow.current > room ? 2 : 1
+      if (want !== railCols) useSidePanel.setState({ railCols: want })
+    }
+    const ro = new ResizeObserver(fit)
+    ro.observe(box.current!)
+    ro.observe(inner.current!)
+    return () => ro.disconnect()
+  }, [])
+  return (
+    // Отдельный блок между щелями: в обычной раскладке справа край окна — там углы прямые
+    <div ref={box} data-tool-rail="" data-rail-cols={cols} className={cx('scroll-thin flex min-h-0 justify-center overflow-y-auto bg-panel py-1.5 [grid-area:rail]', tall ? 'rounded-md' : 'rounded-l-md')}>
+      <div ref={inner} className="h-max">
+        <HeaderTools cols={cols} />
+      </div>
     </div>
   )
 }
@@ -215,9 +274,8 @@ function BackgroundTool() {
       aria-expanded={!!menu}
       title="Фон — слой во весь кадр с узором: сетка, точки, рельеф"
       onClick={(e) => {
-        const r = e.currentTarget.getBoundingClientRect()
         // Список — на момент нажатия: реестр эффектов может пополниться после отрисовки шапки
-        setMenu({ x: r.left, y: r.bottom + 4, right: r.right, items: backgroundTypes().map((d) => ({ label: d.name, onClick: () => { addBackground(d.type) } })) })
+        setMenu({ ...toolMenuAt(e.currentTarget), items: backgroundTypes().map((d) => ({ label: d.name, onClick: () => { addBackground(d.type) } })) })
       }}
       className={cx('flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-raised hover:text-fg', menu ? 'bg-raised text-fg' : 'text-muted')}
     >
@@ -245,8 +303,7 @@ function LightTool() {
       aria-expanded={!!menu}
       title="Свет — слой: освещает все объекты"
       onClick={(e) => {
-        const r = e.currentTarget.getBoundingClientRect()
-        setMenu({ x: r.left, y: r.bottom + 4, right: r.right })
+        setMenu(toolMenuAt(e.currentTarget))
       }}
       className={cx('flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-raised hover:text-fg', menu ? 'bg-raised text-fg' : 'text-muted')}
     >

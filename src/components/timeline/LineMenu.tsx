@@ -8,7 +8,7 @@ import { addLine, addLineForm, startLineTool } from '../../lib/lineDraw'
 import { LINE_FORMS, lineForm, pathD, type LineFormId } from '../../lib/lineShapes'
 import { cx } from '../ui/controls'
 import { LineIcon } from '../ui/ToolIcons'
-import { underButton, useHoldPress } from '../ui/holdPress'
+import { toolPopup, underButton, useHoldPress } from '../ui/holdPress'
 
 const W = 300
 
@@ -36,8 +36,11 @@ function LineMenu({ anchor, onClose }: { anchor: RefObject<HTMLButtonElement | n
   const [at, setAt] = useState<{ left: number; top: number } | null>(null)
   useLayoutEffect(() => {
     const place = () => {
-      const r = anchor.current?.getBoundingClientRect(), h = panel.current?.offsetHeight ?? 0
-      if (!r) return
+      const el = anchor.current, h = panel.current?.offsetHeight ?? 0
+      if (!el) return
+      const r = el.getBoundingClientRect()
+      // В колонке инструментов — сбоку от кнопки; в шапке — под ней, а если внизу не помещается — над ней
+      if (el.closest('[data-tool-rail]')) return setAt(toolPopup(el, W, h))
       const down = window.innerHeight - r.bottom - 14 >= h
       setAt({ left: underButton(r, W), top: down ? r.bottom + 6 : Math.max(8, r.top - 6 - h) })
     }

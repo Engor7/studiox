@@ -29,14 +29,14 @@ import { initPauseSync } from './lib/pauseEditor'
 import { initFocusRelease, ownsKey } from './lib/focus'
 import { initSubtitleSync, useSubEditor } from './lib/subtitleEditor'
 import { ExportDialog } from './components/ExportDialog'
-import { FileMenu, HeaderTools, LostFiles, ProjectTitle } from './components/ProjectHeader'
+import { FileMenu, HeaderTools, LostFiles, ProjectTitle, ToolRail } from './components/ProjectHeader'
 import { OverlayTool } from './components/stage/OverlayMenu'
 import { OpeningOverlay, RelinkDialog, SaveAskDialog, StorageDialog } from './components/ProjectDialogs'
 import { cx } from './components/ui/controls'
 import { HotkeysDialog, useHotkeysDialog } from './components/HotkeysDialog'
 import { EffectPicker, openEffectPicker, useEffectPicker } from './components/EffectPicker'
 import { fxHint } from './components/EffectsBrowser'
-import { dragWidth, SIDE_WIDTH, setStageWidth, STAGE_WIDTH, useSidePanel } from './lib/sidePanel'
+import { dragWidth, LEFT_WIDTH, railWidth, SIDE_WIDTH, setStageWidth, STAGE_WIDTH, useSidePanel } from './lib/sidePanel'
 
 // Клавиши забирает только поле текста; ползунок и список с Tab — ещё стрелки. Кнопка в фокусе — ничего
 const isTyping = (el: EventTarget | null, code = '') => el instanceof HTMLElement && el.dataset.hotkeys === undefined && ownsKey(el, code)
@@ -281,9 +281,24 @@ export default function App() {
   const layout = useSidePanel((s) => s.layout)
   const tall = layout === 'tall'
   const stageWidth = useSidePanel((s) => s.stageWidth)
-  const leftWidth = useSidePanel((s) => s.leftWidth)
-  const sideWidth = useSidePanel((s) => s.width)
+  const split = useSidePanel((s) => s.split)
+  const rail = useSidePanel((s) => s.tools === 'rail')
+  const railW = useSidePanel((s) => (s.tools === 'rail' ? railWidth(s.railCols) : 0))
   const aspect = useEditor((s) => s.project.width / s.project.height)
+  // «Холст справа»: холст — дорожка до своей ширины или до ширины кадра во всю высоту (поля как у вписанного кадра); панели
+  // делят остаток долями и не уже своих минимумов. Сетка растит холст раньше долей, поэтому их минимумы его и ограничивают.
+  // Широкому кадру по формату места не хватит: тогда обеим панелям остаётся их обычная ширина вместе
+  // Доли — в процентах: у долей с суммой меньше 1 сетка отдаёт не всё место, когда одна панель упёрлась в минимум
+  const fitW = `min(calc((100cqh - ${PAD_Y * 2}px) * ${aspect} + ${PAD_X * 2}px), calc(100cqw - ${LEFT_WIDTH.def + SIDE_WIDTH.def + (rail ? railW + 12 : 8)}px))`
+  const grid = tall
+    ? {
+        gridTemplateColumns: `minmax(${LEFT_WIDTH.min}px, ${split * 100}fr) minmax(${SIDE_WIDTH.min}px, ${(1 - split) * 100}fr)${rail ? ` ${railW}px` : ''} minmax(${STAGE_WIDTH.min}px, ${stageWidth ? `${stageWidth}px` : fitW})`,
+        gridTemplateAreas: rail ? '"left side rail stage" "tl tl tl stage"' : '"left side stage" "tl tl stage"',
+      }
+    : {
+        gridTemplateColumns: `auto minmax(0, 1fr) auto${rail ? ` ${railW}px` : ''}`,
+        gridTemplateAreas: rail ? '"left stage side rail" "tl tl tl tl"' : '"left stage side" "tl tl tl"',
+      }
   const mainRef = useRef<HTMLElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const dragOver = useFileDrop()
@@ -336,7 +351,7 @@ export default function App() {
         )}
         {importError && <span className="truncate text-[12px] text-accent">{importError}</span>}
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          <HeaderTools />
+          {!rail && <HeaderTools />}
         </div>
       </header>
 
@@ -346,47 +361,47 @@ export default function App() {
         </div>
       )}
 
-      {/* Сетка областей (места — grid-area у панелей и таймлайна), чтобы смена раскладки не пересоздавала холст и терминал.
-          Обычная: слева панель «Эффекты · Анимации · Чат», справа слой — только по бокам холста, таймлайн под ними на всю ширину окна
-          (просьбы 2026-12-05, 2026-12-06). «Холст справа» (просьба 2026-12-07, для рилсов): холст от шапки до низа окна у правого края,
-          панели рядом слева, таймлайн под ними. Область — контейнер запросов: cqw/cqh у холста и таймлайна */}
-      <div
-        key={session}
-        data-layout={layout}
-        className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[minmax(0,1fr)_auto] gap-1 [container-type:size]"
-        style={{ gridTemplateAreas: tall ? '"left side stage" "tl tl stage"' : '"left stage side" "tl tl tl"' }}
-        onChange={(e) => {
-          // После выбора возвращаем клавиатуру редактору, чтобы Пробел управлял воспроизведением.
-          if (e.target instanceof HTMLSelectElement) e.target.blur()
-        }}
-      >
-        <LeftPanel />
-        <main
-          ref={mainRef}
-          // Рамка большого слоя выходит за холст, но не на соседние панели: иначе перехватывала бы их клики.
-          // «Холст справа»: ширина своя (панели слоя остаётся не меньше её минимума) или по формату кадра во всю высоту, поля как у
-          // вписанного кадра. Широкому кадру по формату не хватит места: тогда панели слоя остаётся её обычная ширина.
-          // Скруглён только угол у щели сверху и слева: справа и снизу край окна
-          className={cx('flex min-w-0 flex-col overflow-hidden bg-stage [grid-area:stage]', tall ? 'rounded-tl-md' : 'rounded-md')}
-          style={tall ? { width: `max(${STAGE_WIDTH.min}px, ${stageWidth ? `min(${stageWidth}px, calc(100cqw - ${leftWidth + SIDE_WIDTH.min + 8}px))` : `min(calc((100cqh - ${PAD_Y * 2}px) * ${aspect} + ${PAD_X * 2}px), calc(100cqw - ${leftWidth + sideWidth + 8}px))`})` } : undefined}
-          onPointerDown={(e) => e.target === e.currentTarget && useEditor.getState().select(null)}
+      {/* Сетка областей (места — grid-area у панелей, колонки инструментов и таймлайна), чтобы смена раскладки не пересоздавала
+          холст и терминал. Обычная: слева панель «Эффекты · Анимации · Чат», справа слой — только по бокам холста, таймлайн под ними
+          на всю ширину окна (просьбы 2026-12-05, 2026-12-06). «Холст справа» (просьба 2026-12-07, для рилсов): холст от шапки до низа
+          окна у правого края, панели рядом слева долями (по умолчанию поровну), таймлайн под ними. Колонка инструментов — справа
+          от панели слоя. Внешний блок — контейнер запросов: cqw/cqh в дорожках сетки и в высоте таймлайна */}
+      <div key={session} className="min-h-0 flex-1 [container-type:size]">
+        <div
+          data-layout={layout}
+          className="grid h-full grid-rows-[minmax(0,1fr)_auto] gap-1"
+          style={grid}
+          onChange={(e) => {
+            // После выбора возвращаем клавиатуру редактору, чтобы Пробел управлял воспроизведением.
+            if (e.target instanceof HTMLSelectElement) e.target.blur()
+          }}
         >
-          <Stage onPickMedia={pick} />
-        </main>
-        <SidePanel />
-        {/* Таймлайн берёт высоту соседа перед собой как высоту области над ним — он должен идти сразу за панелью слоя */}
-        <Timeline onPickMedia={pick} />
-        {tall && (
-          <div className="relative w-0 justify-self-start [grid-area:stage]">
-            <div
-              data-stage-resize=""
-              onPointerDown={(e) => dragWidth(e, mainRef.current?.offsetWidth ?? 0, -1, setStageWidth)}
-              onDoubleClick={() => setStageWidth(null)}
-              className="absolute inset-y-0 -left-1.5 z-10 w-2 cursor-col-resize"
-              title="Ширина холста · двойной клик — по формату кадра"
-            />
-          </div>
-        )}
+          <LeftPanel />
+          <main
+            ref={mainRef}
+            // Рамка большого слоя выходит за холст, но не на соседние панели: иначе перехватывала бы их клики.
+            // «Холст справа»: скруглён только угол у щели сверху и слева, справа и снизу край окна
+            className={cx('flex min-w-0 flex-col overflow-hidden bg-stage [grid-area:stage]', tall ? 'rounded-tl-md' : 'rounded-md')}
+            onPointerDown={(e) => e.target === e.currentTarget && useEditor.getState().select(null)}
+          >
+            <Stage onPickMedia={pick} />
+          </main>
+          <SidePanel />
+          {/* Таймлайн берёт высоту соседа перед собой как высоту области над ним — он должен идти сразу за панелью слоя */}
+          <Timeline onPickMedia={pick} />
+          {rail && <ToolRail />}
+          {tall && (
+            <div className="relative w-0 justify-self-start [grid-area:stage]">
+              <div
+                data-stage-resize=""
+                onPointerDown={(e) => dragWidth(e, mainRef.current?.offsetWidth ?? 0, -1, setStageWidth)}
+                onDoubleClick={() => setStageWidth(null)}
+                className="absolute inset-y-0 -left-1.5 z-10 w-2 cursor-col-resize"
+                title="Ширина холста · двойной клик — по формату кадра"
+              />
+            </div>
+          )}
+        </div>
       </div>
 
       <div className={cx('pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-accent/10 ring-4 ring-accent ring-inset transition-opacity', dragOver ? 'opacity-100' : 'opacity-0')}>
