@@ -320,7 +320,7 @@ function HeadMenu({ clip, end, anchor, locked, onClose }: { clip: LineClip; end:
   const preview = (h: LineHead) => { setHovered(h); start({ clipId: clip.id, values: NO_VALUES, patch: { heads: { ...clip.heads, [end]: h } } as Partial<LineClip> }) }
   return createPortal(
     <div ref={panel} data-line-head-menu={end} role="dialog" aria-label={`Наконечник ${end === 'start' ? 'в начале' : 'в конце'}`}
-      className="fixed z-[60] w-[236px] rounded-lg bg-panel p-2 shadow-[0_16px_40px_-8px_#000] ring-1 ring-line-strong"
+      className="fixed z-[60] w-[236px] rounded-lg bg-panel p-2 shadow-[0_16px_40px_-8px_var(--color-shade)] ring-1 ring-line-strong"
       style={{ left: at?.left ?? -9999, top: at?.top ?? -9999 }} onMouseLeave={() => { setHovered(null); stop() }}>
       <div className="grid grid-cols-5 gap-1">
         {LINE_HEADS.map((h) => (
@@ -346,7 +346,7 @@ function SmoothRow({ clip, locked }: { clip: LineClip; locked: boolean }) {
     <span data-line-smooth="" className="flex w-[150px] items-center gap-2" title="Плавность линии, нарисованной от руки: больше — ровнее, меньше — точнее за рукой">
       <input type="range" aria-label="Плавность линии от руки" className="range min-w-0 flex-1 focus:outline-none" min={0} max={1} step={0.05} value={v} disabled={locked}
         style={{ '--p': `${v * 100}%` } as CSSProperties} onChange={(e) => setLineSmooth(clip.id, Number(e.target.value))} onPointerUp={(e) => e.currentTarget.blur()} />
-      <span className="w-[30px] shrink-0 text-right font-mono text-[11px] text-[#7db4ff] tabular-nums">{Math.round(v * 100)}%</span>
+      <span className="w-[30px] shrink-0 text-right font-mono text-[11px] text-num tabular-nums">{Math.round(v * 100)}%</span>
     </span>
   </FieldRow>
 }

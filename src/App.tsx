@@ -284,7 +284,9 @@ export default function App() {
   const hasWebGPU = typeof navigator !== 'undefined' && 'gpu' in navigator
 
   return (
-    <div className="flex h-full flex-col">
+    // Области окна — шапка, панели, холст, таймлайн, индикаторы уровня — отдельные блоки со скруглением; между ними щель
+    // цветом фона окна шире тонкой линии (просьба 2026-12-07). Ручки размеров стоят в щелях.
+    <div className="flex h-full flex-col gap-1 p-1">
       <input
         ref={fileRef}
         type="file"
@@ -297,7 +299,7 @@ export default function App() {
         }}
       />
 
-      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-panel px-4">
+      <header className="flex h-12 shrink-0 items-center gap-3 rounded-md bg-panel px-4">
         <img src="/logo.svg" alt="StudioX" title="StudioX" draggable={false} className="h-6 w-6 shrink-0" />
         <FileMenu />
         <div className="h-5 w-px shrink-0 bg-line" />
@@ -330,21 +332,21 @@ export default function App() {
       </header>
 
       {!hasWebGPU && (
-        <div className="bg-warn/10 px-4 py-1.5 text-center text-[12px] text-warn">
+        <div className="rounded-md bg-warn/10 px-4 py-1.5 text-center text-[12px] text-warn">
           Браузер без WebGPU — нейросети будут работать очень медленно. Лучше всего — свежий Chrome.
         </div>
       )}
 
-      <div key={session} className="flex min-h-0 flex-1 flex-col bg-stage" onChange={(e) => {
+      <div key={session} className="flex min-h-0 flex-1 flex-col gap-1" onChange={(e) => {
         // После выбора возвращаем клавиатуру редактору, чтобы Пробел управлял воспроизведением.
         if (e.target instanceof HTMLSelectElement) e.target.blur()
       }}>
         {/* Слева панель «Эффекты» и «Чат», справа слой или холст — только по бокам холста; таймлайн под ними на всю ширину окна (просьбы 2026-12-05, 2026-12-06) */}
-        <div className="flex min-h-0 flex-1">
+        <div className="flex min-h-0 flex-1 gap-1">
           <LeftPanel />
           <main
             // Рамка большого слоя выходит за холст, но не на соседние панели: иначе перехватывала бы их клики
-            className="flex min-w-0 flex-1 flex-col overflow-hidden"
+            className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-md bg-stage"
             onPointerDown={(e) => e.target === e.currentTarget && useEditor.getState().select(null)}
           >
             <Stage onPickMedia={pick} />

@@ -84,7 +84,7 @@ function CanvasPanel({ anchor, onClose }: { anchor: RefObject<HTMLButtonElement 
       data-canvas-menu=""
       role="dialog"
       aria-label="Настройки холста"
-      className="scroll-thin fixed z-[60] w-[min(440px,calc(100vw-16px))] space-y-3 overflow-y-auto rounded-lg bg-panel p-4 shadow-[0_16px_40px_-8px_#000] ring-1 ring-line-strong"
+      className="scroll-thin fixed z-[60] w-[min(440px,calc(100vw-16px))] space-y-3 overflow-y-auto rounded-lg bg-panel p-4 shadow-[0_16px_40px_-8px_var(--color-shade)] ring-1 ring-line-strong"
       style={{ left: at.left, top: at.top, maxHeight: `calc(100vh - ${at.top + 8}px)` }}
     >
       <FormatRow />
@@ -240,7 +240,7 @@ function BackgroundRow() {
             aria-label={c === 'transparent' ? 'Прозрачный фон' : `Фон ${c}`}
             title={c === 'transparent' ? 'Прозрачный (для экспорта в WebM с альфой)' : c}
             onClick={() => setProject({ background: c })}
-            className="h-6 w-6 rounded-md ring-1 ring-white/15 transition hover:scale-110"
+            className="h-6 w-6 rounded-md ring-1 ring-white/15 light:ring-black/15 transition hover:scale-110"
             style={{
               background: c === 'transparent' ? 'repeating-conic-gradient(#555 0 25%, #222 0 50%) 0 0 / 8px 8px' : c,
               outline: background === c ? '2px solid var(--color-accent)' : undefined,

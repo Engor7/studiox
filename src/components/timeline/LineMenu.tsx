@@ -69,7 +69,7 @@ function LineMenu({ anchor, onClose }: { anchor: RefObject<HTMLButtonElement | n
       <span className="min-w-0"><span className="block text-[11.5px] font-semibold text-fg">{name}</span><span className="block truncate text-[10px] text-dim">{hint}</span></span>
     </button>
   return createPortal(
-    <div ref={panel} data-line-menu="" role="dialog" aria-label="Линия" className="fixed z-[60] rounded-lg bg-panel p-2 shadow-[0_16px_40px_-8px_#000] ring-1 ring-line-strong"
+    <div ref={panel} data-line-menu="" role="dialog" aria-label="Линия" className="fixed z-[60] rounded-lg bg-panel p-2 shadow-[0_16px_40px_-8px_var(--color-shade)] ring-1 ring-line-strong"
       style={{ left: at?.left ?? -9999, top: at?.top ?? -9999, width: W }}>
       <div className="flex gap-1.5">
         {tool('pen', PenTool, 'Перо', 'Точки и изгибы')}

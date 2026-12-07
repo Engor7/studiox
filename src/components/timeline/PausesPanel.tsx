@@ -67,7 +67,7 @@ export function PausesPanel() {
   const ready = phase === 'idle' && !missing && (count > 0 || total.words > 0)
   const something = total.count + total.words > 0
   return (
-    <div data-pauses-panel="" data-tab={tab} className={`fixed top-[64px] right-[356px] z-40 overflow-hidden rounded-xl bg-panel shadow-[0_18px_50px_-12px_#000] ring-1 ring-line ${tab === 'text' ? 'w-[460px]' : 'w-[300px]'}`}>
+    <div data-pauses-panel="" data-tab={tab} className={`fixed top-[64px] right-[356px] z-40 overflow-hidden rounded-xl bg-panel shadow-[0_18px_50px_-12px_var(--color-shade)] ring-1 ring-line ${tab === 'text' ? 'w-[460px]' : 'w-[300px]'}`}>
       <div className="flex h-10 items-center gap-2 border-b border-line px-3">
         <Scissors size={13} className="shrink-0 text-accent" />
         <span className="shrink-0 text-[12.5px] font-semibold">Черновой монтаж</span>

@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import './lib/theme'
 import App from './App'
 import { boot, bootStage, freshStart, persistDebug } from './lib/persist/autosave'
 import { dropOldModelCache } from './lib/modelStore'
@@ -65,6 +66,7 @@ function installDebug() {
   void Promise.all([import('./lib/carousel/place'), import('./lib/carousel/actions'), import('./lib/carousel/path'), import('./lib/carousel/size'), import('./lib/carousel/ribbon'), import('./lib/carousel/handles')]).then(([place, actions, path, size, ribbon, handles]) => Object.assign(window, { __carousel: { ...place, ...actions, ...path, ...size, ...ribbon, ...handles } }))
   void import('./lib/background').then((m) => Object.assign(window, { __background: m }))
   void import('./lib/cameraFocus').then((m) => Object.assign(window, { __cameraFocus: m }))
+  void import('./lib/theme').then((m) => Object.assign(window, { __theme: { set: m.setTheme, get: () => m.useTheme.getState().theme } }))
   // Отладочный доступ из консоли / e2e-тестов
   void Promise.all([
     import('./store/editor'),

@@ -7,8 +7,17 @@
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <!-- Шрифты лежат в программе (public/fonts): без интернета текст рисуется тем же шрифтом -->
     <link rel="stylesheet" href="/fonts/fonts.css" />
+    <!-- Тема до загрузки модулей (lib/theme.ts): светлая открывается без вспышки тёмного -->
+    <script>
+      try { if (localStorage.getItem('studiox.theme') === 'light') document.documentElement.dataset.theme = 'light' } catch {}
+    </script>
+    <style>
+      body { margin: 0; background: #09090c; }
+      html[data-theme='light'] body { background: #d5d5dd; }
+      html[data-theme='light'] #boot { color: #60606e; }
+    </style>
   </head>
-  <body style="margin: 0; background: #09090c">
+  <body>
     <div id="root">
       <!-- Заставка на время восстановления проекта: быстрый запуск её не покажет -->
       <style>

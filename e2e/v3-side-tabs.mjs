@@ -81,12 +81,18 @@ await smoke(async (h) => {
   const sc = await box('[data-effects-scroll]')
   ok(added === 5 && search.y > sc.y && search.y < sc.y + 80, `эффектов ${added}, список прокручен до конца — поиск у верха панели: ${Math.round(search.y - sc.y)} px`)
   await h.shot('v3-side-fx-scrolled')
-  // Прокручено до конца: у последнего блока каждой панели линии нет, у блока над ним — есть, 1 px как под шапкой
+  // Прокручено до конца: у последнего блока каждой панели линии нет, у блока над ним — есть, 1 px цветом линии темы
+  // (под шапкой линии больше нет: с 2026-12-07 шапка — отдельный блок, сравниваем с самим цветом --color-line)
   await page.locator('[data-effects-scroll]').evaluate((el) => { el.scrollTop = el.scrollHeight })
   await page.locator('[data-inspector-scroll]').evaluate((el) => { el.scrollTop = el.scrollHeight })
   await h.wait(100)
   const lines = (scroll) => h.ev((scroll) => [...document.querySelector(scroll).children].map((e) => { const c = getComputedStyle(e); return `${c.borderBottomWidth} ${c.borderBottomColor}` }), scroll)
-  const header = await h.ev(() => { const c = getComputedStyle(document.querySelector('header')); return `${c.borderBottomWidth} ${c.borderBottomColor}` })
+  const header = await h.ev(() => {
+    const el = document.body.appendChild(Object.assign(document.createElement('div'), { style: 'border-bottom: 1px solid var(--color-line)' }))
+    const c = getComputedStyle(el), line = `${c.borderBottomWidth} ${c.borderBottomColor}`
+    el.remove()
+    return line
+  })
   const leftLines = await lines('[data-effects-scroll]'), rightLines = await lines('[data-inspector-scroll]')
   ok(leftLines.length === 2 && leftLines[0] === header && leftLines[1].startsWith('0px'), `слева: применённые с линией, «Все эффекты» без: ${leftLines.join(' / ')}`)
   ok(rightLines.at(-1).startsWith('0px') && rightLines.at(-2) === header, `справа: последний раздел без линии, предпоследний с линией: ${rightLines.slice(-2).join(' / ')}`)

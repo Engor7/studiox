@@ -1,6 +1,6 @@
-/// Шапка: «Меню» (проект, экспорт, место на диске, горячие клавиши), название проекта с точкой несохранённых изменений, напоминание о потерянных файлах.
+/// Шапка: «Меню» (проект, экспорт, место на диске, горячие клавиши, тема), название проекта с точкой несохранённых изменений, напоминание о потерянных файлах.
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Download, FilePlus2, FolderOpen, HardDrive, Keyboard, Save, SaveAll } from 'lucide-react'
+import { AlertTriangle, Check, Download, FilePlus2, FolderOpen, HardDrive, Keyboard, Save, SaveAll, SunMoon } from 'lucide-react'
 import { AdjustIcon, BackgroundIcon, FocusIcon, FolderIcon, LightIcon, MaskIcon, NullIcon, ScissorsIcon, TextIcon } from './ui/ToolIcons'
 import { addEmptyLayer, addNull } from '../lib/groups'
 import { SoundsButton } from './library/SoundsButton'
@@ -19,10 +19,13 @@ import { ShapeTool } from './library/LibraryPanel'
 import { LineTool } from './timeline/LineMenu'
 import { cx } from './ui/controls'
 import { openHotkeys } from './HotkeysDialog'
+import { setTheme, useTheme, type Theme } from '../lib/theme'
 
 export function FileMenu() {
   const canNew = useEditor((s) => s.clips.length > 0 || !!s.projectFolder)
   const canExport = useEditor((s) => s.clips.length > 0)
+  const theme = useTheme((s) => s.theme)
+  const themeItem = (value: Theme, label: string): MenuItem => ({ label, icon: theme === value ? <Check size={13} /> : null, onClick: () => setTheme(value) })
   const [at, setAt] = useState<{ x: number; y: number } | null>(null)
   // Меню закрывается по нажатию вне его: нажатие на саму кнопку не должно открыть его снова
   const wasOpen = useRef(false)
@@ -36,6 +39,7 @@ export function FileMenu() {
     { sep: true },
     { label: 'Место на диске…', icon: <HardDrive size={13} />, onClick: () => useEditor.setState({ storageOpen: true }) },
     { label: 'Горячие клавиши', icon: <Keyboard size={13} />, onClick: openHotkeys },
+    { label: 'Тема', icon: <SunMoon size={13} />, items: [themeItem('dark', 'Тёмная'), themeItem('light', 'Светлая')] },
   ]
   return (
     <>

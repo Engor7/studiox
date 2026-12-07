@@ -154,7 +154,7 @@ export function TrackLabel({
       title="Перетащи вверх или вниз — поменять порядок слоёв · ⌘/Ctrl + потянуть — привязать к родителю"
       className={cx(
         'group flex h-full cursor-grab touch-none items-center gap-0.5 border-b border-line/60 pr-1.5 pl-1 text-[11.5px] select-none active:cursor-grabbing',
-        lifted ? 'rounded-md bg-raised shadow-[0_10px_30px_-6px_#000] ring-1 ring-accent/70' : into ? 'bg-accent/25 ring-1 ring-accent ring-inset' : selected ? 'bg-accent-soft' : 'bg-panel hover:bg-raised',
+        lifted ? 'rounded-md bg-raised shadow-[0_10px_30px_-6px_var(--color-shade)] ring-1 ring-accent/70' : into ? 'bg-accent/25 ring-1 ring-accent ring-inset' : selected ? 'bg-accent-soft' : 'bg-panel hover:bg-raised',
       )}
       style={{ paddingLeft: 4 + depth * DEPTH_STEP, background: linkColor ? `${linkColor}26` : undefined, boxShadow: linkColor ? `inset 0 0 0 1px ${linkColor}` : undefined }}
     >

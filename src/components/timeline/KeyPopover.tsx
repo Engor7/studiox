@@ -18,7 +18,7 @@ export function KeyPopover({ ids, x, y, onClose }: { ids: string[]; x: number; y
   return createPortal(
     <div
       ref={ref}
-      className="fixed z-[60] w-[260px] rounded-lg bg-raised p-2 text-[11.5px] shadow-[0_16px_40px_-8px_#000] ring-1 ring-line-strong"
+      className="fixed z-[60] w-[260px] rounded-lg bg-raised p-2 text-[11.5px] shadow-[0_16px_40px_-8px_var(--color-shade)] ring-1 ring-line-strong"
       style={{ left, top }}
       // Поле ввода не пропускает клавиши наверх, поэтому Enter ловим на пути вниз
       onKeyDownCapture={(e) => {

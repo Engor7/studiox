@@ -615,7 +615,7 @@ function QuickColors({ clip }: { clip: TextClip }) {
           key={c}
           type="button"
           onClick={() => writeSelectedProp(clip.id, 'textColor', hexToColor(c, cur[3]), [0, 1, 2])}
-          className="h-5 w-5 rounded-full ring-1 ring-white/20 transition hover:scale-110"
+          className="h-5 w-5 rounded-full ring-1 ring-white/20 light:ring-black/20 transition hover:scale-110"
           style={{ background: c, outline: colorToHex(cur) === c ? '2px solid var(--color-accent)' : undefined, outlineOffset: 2 }}
         />
       ))}

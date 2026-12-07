@@ -36,6 +36,7 @@ import { formatTC, frameStart } from '../../lib/timecode'
 import type { Clip, Value, Vec3 } from '../../lib/types'
 import { Segmented, cx } from '../ui/controls'
 import { shapePath } from './KeyLayer'
+import { themeColor, useTheme } from '../../lib/theme'
 import { keyMenu, type MenuItem } from './menus'
 import { T_PAD } from './layout'
 
@@ -204,6 +205,8 @@ export function GraphEditor({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const legendRef = useRef<HTMLDivElement>(null)
   const [top, setTop] = useState(TOP_MIN)
+  // Сетка — светлыми линиями по тёмному или тёмными по светлому; смена темы перерисовывает холст
+  const ink = useTheme((s) => s.theme) === 'light' ? '0,0,0' : '255,255,255'
   const [yView, setYView] = useState({ zoom: 1, pan: 0 })
   const [band, setBand] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
   const [, redraw] = useState(0)
@@ -244,7 +247,7 @@ export function GraphEditor({
     // За концом ролика — как на линейке
     const xEnd = view.x0 + duration * pps
     if (xEnd < viewW) {
-      ctx.fillStyle = 'rgba(0,0,0,0.3)'
+      ctx.fillStyle = ink === '0,0,0' ? 'rgba(0,0,0,0.06)' : 'rgba(0,0,0,0.3)'
       ctx.fillRect(Math.max(0, xEnd), 0, viewW - Math.max(0, xEnd), height)
     }
     // Окна объектов: где значения действуют
@@ -270,7 +273,7 @@ export function GraphEditor({
       if (!t.major) continue
       const x = Math.round(t.x - scrollX) + 0.5
       if (x < 0 || x > viewW) continue
-      ctx.fillStyle = 'rgba(255,255,255,0.045)'
+      ctx.fillStyle = `rgba(${ink},0.045)`
       ctx.fillRect(x - 0.5, 0, 1, height)
     }
     // Сетка значений: у общей шкалы — с подписями
@@ -281,14 +284,14 @@ export function GraphEditor({
     if (scales.shared) {
       for (const t of yTicks(scales.shared, view)) {
         const y = Math.round(yOf(scales.shared, t.v, view)) + 0.5
-        ctx.fillStyle = t.v === 0 ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.045)'
+        ctx.fillStyle = t.v === 0 ? `rgba(${ink},0.14)` : `rgba(${ink},0.045)`
         ctx.fillRect(0, y - 0.5, viewW, 1)
         ctx.fillStyle = 'rgba(160,160,178,0.85)'
         ctx.fillText(t.label, viewW - 6, y - 1)
       }
     } else if (data.curves.length) {
       const rows = 4
-      ctx.fillStyle = 'rgba(255,255,255,0.045)'
+      ctx.fillStyle = `rgba(${ink},0.045)`
       for (let i = 0; i <= rows; i++) ctx.fillRect(0, Math.round(top + ((height - top - BOTTOM) * i) / rows), viewW, 1)
     }
     // Кривые — в окне своего объекта
@@ -334,7 +337,7 @@ export function GraphEditor({
       ctx.globalAlpha = 1
       ctx.beginPath()
       ctx.arc(h.x, h.y, HANDLE_R, 0, Math.PI * 2)
-      ctx.fillStyle = '#111116'
+      ctx.fillStyle = themeColor('panel')
       ctx.fill()
       ctx.lineWidth = 1.5
       ctx.stroke()

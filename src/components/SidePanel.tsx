@@ -6,12 +6,12 @@ import { Inspector } from './Inspector'
 export function SidePanel() {
   const width = useSidePanel((s) => s.width)
   return (
-    <aside data-inspector-panel="" style={{ width }} className="relative flex shrink-0 flex-col border-l border-line bg-panel">
-      {/* Разделы отделены линией снизу, у последнего её нет: под ним только пустое место или таймлайн */}
-      <div data-inspector-scroll="" className="scroll-thin min-h-0 flex-1 overflow-y-auto [&>:last-child]:border-b-0">
+    <aside data-inspector-panel="" style={{ width }} className="relative flex shrink-0 flex-col">
+      {/* Отдельный блок со скруглением (просьба 2026-12-07). Разделы отделены линией снизу, у последнего её нет */}
+      <div data-inspector-scroll="" className="scroll-thin min-h-0 flex-1 overflow-y-auto rounded-md bg-panel [&>:last-child]:border-b-0">
         <Inspector />
       </div>
-      <div data-side-resize="" onPointerDown={(e) => dragWidth(e, width, -1, setSideWidth)} className="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize" title="Ширина панели" />
+      <div data-side-resize="" onPointerDown={(e) => dragWidth(e, width, -1, setSideWidth)} className="absolute inset-y-0 -left-1.5 z-10 w-2 cursor-col-resize" title="Ширина панели" />
     </aside>
   )
 }

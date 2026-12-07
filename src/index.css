@@ -1,5 +1,8 @@
 @import 'tailwindcss';
 
+/* `light:` — точечная поправка для светлой темы, где цвет задан не переменной темы (полупрозрачный чёрный или белый) */
+@custom-variant light (&:where([data-theme='light'], [data-theme='light'] *));
+
 @theme {
   --color-bg: #09090c;
   --color-panel: #111116;
@@ -15,11 +18,44 @@
   --color-accent-soft: #ff4d6d26;
   --color-ok: #3ddc97;
   --color-warn: #ffb547;
+  /* Числа свойств (голубые, тянутся мышью) и тень всплывающих окон */
+  --color-num: #7db4ff;
+  --color-shade: #000;
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
 :root {
   color-scheme: dark;
+  /* Ползунок прокрутки таймлайна и блик загрузки: светлое по тёмному */
+  --tl-thumb: #ffffff40;
+  --tl-thumb-hover: #ffffff66;
+  --shimmer: #ffffff22;
+}
+
+/* Светлая тема (просьба 2026-12-07, переключатель в «Меню», lib/theme.ts): те же роли цветов, холодный серый как у тёмной.
+   Щель между областями (bg) темнее панелей, вокруг холста (stage) — между ними; подложки переключателей (raised) чуть темнее
+   панели, выбранная кнопка в них (line-strong) — темнее подложки, как в тёмной она светлее */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --color-bg: #d5d5dd;
+  --color-panel: #f7f7fa;
+  --color-stage: #e8e8ee;
+  --color-raised: #ebebf0;
+  --color-hover: #e1e1e8;
+  --color-line: #dcdce4;
+  --color-line-strong: #c9c9d3;
+  --color-muted: #60606e;
+  --color-dim: #9a9aa7;
+  --color-fg: #17171d;
+  --color-accent: #f43f62;
+  --color-accent-soft: #f43f6224;
+  --color-ok: #14a86c;
+  --color-warn: #d68a00;
+  --color-num: #2563c9;
+  --color-shade: #00000040;
+  --tl-thumb: #00000033;
+  --tl-thumb-hover: #00000055;
+  --shimmer: #00000014;
 }
 
 html,
@@ -141,13 +177,13 @@ input[data-sound-volume]:focus-visible {
   margin-bottom: 12px;
 }
 .tl-scroll::-webkit-scrollbar-thumb {
-  background: #ffffff40;
+  background: var(--tl-thumb);
   border: 2px solid transparent;
   border-radius: 999px;
   background-clip: padding-box;
 }
 .tl-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: #ffffff66;
+  background-color: var(--tl-thumb-hover);
 }
 
 @keyframes shimmer {
@@ -159,7 +195,7 @@ input[data-sound-volume]:focus-visible {
   }
 }
 .shimmer {
-  background-image: linear-gradient(90deg, transparent, #ffffff22, transparent);
+  background-image: linear-gradient(90deg, transparent, var(--shimmer), transparent);
   background-size: 200px 100%;
   background-repeat: no-repeat;
   animation: shimmer 1.4s linear infinite;

@@ -1409,13 +1409,13 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     <div ref={panel.boxRef} data-timeline-panel="" className="relative shrink-0" style={{ height: panel.height, maxHeight: `calc(100% - ${STAGE_MIN}px)` }}>
       <div
         data-timeline-resize=""
-        className="absolute inset-x-0 -top-1.5 z-30 h-3 cursor-row-resize touch-none"
+        className="absolute inset-x-0 -top-2 z-30 h-3 cursor-row-resize touch-none"
         title="Потяни — изменить высоту таймлайна · двойной клик — по умолчанию"
         {...panel.handlers}
       />
-      {/* Индикаторы уровня — отдельный блок справа на всю высоту таймлайна, вместе с панелью кнопок (просьба 2026-12-07) */}
-      <div className="flex h-full overflow-hidden border-t border-line bg-panel">
-      <div className="flex min-w-0 flex-1 flex-col">
+      {/* Индикаторы уровня — отдельный блок справа на всю высоту таймлайна, вместе с панелью кнопок; между блоками щель (просьбы 2026-12-07) */}
+      <div className="flex h-full gap-1">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-md bg-panel">
         <Toolbar onPickMedia={onPickMedia} duration={duration} zoomed={zoomed} frameW={frameW} pps={pps} fitPps={fitPps} maxPps={maxPps} />
         <RangeBar />
 
@@ -1496,7 +1496,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                       {big && <span className="absolute top-1 left-1 font-mono text-[9.5px] whitespace-nowrap text-dim">{tickLabel(t)}</span>}
                     </div>
                   ))}
-                  <div className="pointer-events-none absolute inset-y-0 bg-black/30" style={{ left: xOf(duration), right: 0 }} />
+                  <div className="pointer-events-none absolute inset-y-0 bg-black/30 light:bg-black/[0.06]" style={{ left: xOf(duration), right: 0 }} />
                   <PreviewCacheStrip fps={fps} xOf={xOf} />
                   {range && (
                     <>
@@ -1576,7 +1576,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                       <div
                         key={r.key}
                         data-tl-row={r.key}
-                        className={cx('group/row absolute inset-x-0 top-0 border-b border-line/60', lifted ? 'bg-raised/80 shadow-[0_10px_30px_-6px_#000]' : moveViz?.row === row.id ? 'bg-accent-soft' : 'bg-panel')}
+                        className={cx('group/row absolute inset-x-0 top-0 border-b border-line/60', lifted ? 'bg-raised/80 shadow-[0_10px_30px_-6px_var(--color-shade)]' : moveViz?.row === row.id ? 'bg-accent-soft' : 'bg-panel')}
                         style={rowStyle(r)}
                         onContextMenu={(e) => openTrackMenu(e, row.id)}
                       >
@@ -1670,7 +1670,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                   )}
                   {tool === 'blade' && hover && (hover.all || hover.height > 0) && (
                     <div
-                      className="pointer-events-none absolute z-30 w-px bg-fg shadow-[0_0_6px_#000]"
+                      className="pointer-events-none absolute z-30 w-px bg-fg shadow-[0_0_6px_var(--color-shade)]"
                       style={{ left: xOf(hover.t), top: hover.all ? 0 : hover.top, height: hover.all ? L.total : hover.height }}
                     />
                   )}

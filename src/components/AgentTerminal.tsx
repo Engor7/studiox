@@ -5,8 +5,9 @@ import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import { attachTerm, termInput, termResize, termRestart, useAgentTerm } from '../lib/agentTerminal'
+import { useTheme, type Theme } from '../lib/theme'
 
-const THEME = {
+const DARK = {
   background: '#111116',
   foreground: '#ededf2',
   cursor: '#ededf2',
@@ -15,6 +16,19 @@ const THEME = {
   black: '#26262f', red: '#ff5f73', green: '#3ddc97', yellow: '#ffb547', blue: '#6aa8ff', magenta: '#c792ff', cyan: '#5fd7e0', white: '#c9c9d4',
   brightBlack: '#5d5d6b', brightRed: '#ff8494', brightGreen: '#6ff0b5', brightYellow: '#ffcd7a', brightBlue: '#94c0ff', brightMagenta: '#dab3ff', brightCyan: '#8ce6ec', brightWhite: '#ffffff',
 }
+/** Светлая тема: фон панели, цвета темнее — читаются на светлом; «белый» у светлых терминалов принято делать тёмным */
+const LIGHT = {
+  background: '#f7f7fa',
+  foreground: '#17171d',
+  cursor: '#17171d',
+  cursorAccent: '#f7f7fa',
+  selectionBackground: '#f43f6233',
+  black: '#17171d', red: '#d42f49', green: '#11895a', yellow: '#9a6400', blue: '#2563c9', magenta: '#8743cf', cyan: '#0c7f8a', white: '#5f5f6c',
+  brightBlack: '#8a8a96', brightRed: '#e2475f', brightGreen: '#16a06a', brightYellow: '#b57800', brightBlue: '#3b7be0', brightMagenta: '#9d5ae2', brightCyan: '#139aa6', brightWhite: '#2a2a33',
+}
+const THEMES: Record<Theme, typeof DARK> = { dark: DARK, light: LIGHT }
+/** Свои цвета шелла и агентов (подсказка, 256 цветов) рассчитаны на тёмный фон: на светлом xterm сам затемняет бледные до читаемых */
+const CONTRAST: Record<Theme, number> = { dark: 1, light: 4.5 }
 
 /**
  * «Чат»: вкладка правой панели с терминалом. Обычный шелл, в нём запускают любого агента (claude, codex…) — он монтирует
@@ -25,6 +39,8 @@ export function AgentTerminal() {
   const away = useAgentTerm((s) => s.away)
   const box = useRef<HTMLDivElement>(null)
   const attach = useRef<() => void>(() => {})
+  const term = useRef<Terminal | null>(null)
+  const theme = useTheme((s) => s.theme)
 
   useEffect(() => {
     const el = box.current
@@ -35,8 +51,10 @@ export function AgentTerminal() {
       lineHeight: 1.2,
       cursorBlink: true,
       scrollback: 5000,
-      theme: THEME,
+      theme: THEMES[useTheme.getState().theme],
+      minimumContrastRatio: CONTRAST[useTheme.getState().theme],
     })
+    term.current = t
     const fit = new FitAddon()
     t.loadAddon(fit)
     t.loadAddon(new WebLinksAddon((_e, url) => window.open(url, '_blank', 'noopener')))
@@ -88,8 +106,15 @@ export function AgentTerminal() {
       input.dispose()
       detach()
       t.dispose()
+      term.current = null
     }
   }, [available])
+
+  useEffect(() => {
+    if (!term.current) return
+    term.current.options.theme = THEMES[theme]
+    term.current.options.minimumContrastRatio = CONTRAST[theme]
+  }, [theme])
 
   return (
     <div data-agent-term="" className="flex min-h-0 flex-1 flex-col">

@@ -247,7 +247,7 @@ function MenuPanel({ x, y, right, items, onClose, rootRef }: { x: number; y: num
         own.current = el
         if (rootRef) rootRef.current = el
       }}
-      className="fixed z-[60] max-h-[calc(100vh-16px)] min-w-[236px] overflow-y-auto rounded-lg bg-raised p-1 shadow-[0_16px_40px_-8px_#000] ring-1 ring-line-strong"
+      className="fixed z-[60] max-h-[calc(100vh-16px)] min-w-[236px] overflow-y-auto rounded-lg bg-raised p-1 shadow-[0_16px_40px_-8px_var(--color-shade)] ring-1 ring-line-strong"
       style={{ left: pos.x, top: pos.y }}
       onContextMenu={(e) => e.preventDefault()}
     >

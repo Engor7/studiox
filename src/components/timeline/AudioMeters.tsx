@@ -8,6 +8,7 @@ import { playback } from '../../lib/playback'
 import { dbToPos, FALL_DB, FLOOR_DB, formatDb, gainAt, HOLD_MS, posOfGain, scaleMarks, toDb, TOP_DB } from '../../lib/meters'
 import { TOOLBAR_H } from './layout'
 import { usePointerDrag } from '../ui/usePointerDrag'
+import { useTheme } from '../../lib/theme'
 
 /** Отступы шкалы сверху (там лампочки перегруза) и снизу, px */
 const PAD_T = 20, PAD_B = 14
@@ -26,6 +27,7 @@ export function AudioMeters() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const peakRef = useRef<HTMLButtonElement>(null)
   const [h, setH] = useState(0)
+  const theme = useTheme((s) => s.theme)
   /** Рисовать столбики: запускается воспроизведением, гаснет, когда всё опустилось */
   const [live, setLive] = useState(false)
   const state = useRef({ meters: [{ level: -Infinity, hold: -Infinity, at: 0 }, { level: -Infinity, hold: -Infinity, at: 0 }] as Meter[], clip: [false, false], peak: -Infinity })
@@ -61,6 +63,8 @@ export function AudioMeters() {
     if (cv.height !== hh) cv.height = hh
     const g = cv.getContext('2d')!
     g.clearRect(0, 0, w, hh)
+    // Из стора, а не из замыкания: цикл кадров держит draw первого рендера
+    const light = useTheme.getState().theme === 'light'
     const top = PAD_T * dpr, bottom = hh - PAD_B * dpr
     const grad = g.createLinearGradient(0, bottom, 0, top)
     for (const [db, c] of STOPS) grad.addColorStop(dbToPos(db), c)
@@ -75,7 +79,7 @@ export function AudioMeters() {
     meters.forEach((m, i) => {
       const x = Math.round(i * (BAR_W + BAR_GAP) * dpr), bw = Math.round(BAR_W * dpr)
       // Неосвещённые деления — те же цвета, едва заметно: шкала видна и в тишине
-      g.globalAlpha = 0.13
+      g.globalAlpha = light ? 0.28 : 0.13
       g.fillStyle = grad
       for (const [y0, y1] of segs) g.fillRect(x, y0, bw, y1 - y0)
       g.globalAlpha = 1
@@ -86,7 +90,7 @@ export function AudioMeters() {
         g.fillRect(x, Math.max(top, yh - lit), bw, lit)
       }
       // Лампочка перегруза над каналом
-      g.fillStyle = clip[i] ? '#ef4444' : '#ffffff14'
+      g.fillStyle = clip[i] ? '#ef4444' : light ? '#0000001a' : '#ffffff14'
       g.beginPath()
       g.roundRect(x, 7 * dpr, bw, 5 * dpr, 1.5 * dpr)
       g.fill()
@@ -133,8 +137,8 @@ export function AudioMeters() {
     return () => cancelAnimationFrame(raf)
   }, [live])
 
-  // Перерисовать по новой высоте, даже когда тихо
-  useEffect(() => draw(), [h])
+  // Перерисовать по новой высоте и в другой теме, даже когда тихо
+  useEffect(() => draw(), [h, theme])
 
   const resetPeak = () => {
     const s = state.current
@@ -166,7 +170,7 @@ export function AudioMeters() {
   const marks = scaleMarks(scaleH)
   const barsLeft = EDGE + FADER_W + SCALE_W + 2
   return (
-    <div data-audio-meters="" className="flex shrink-0 flex-col border-l border-line bg-panel select-none" style={{ width: barsLeft + BAR_W * 2 + BAR_GAP + EDGE }}>
+    <div data-audio-meters="" className="flex shrink-0 flex-col overflow-hidden rounded-md bg-panel select-none" style={{ width: barsLeft + BAR_W * 2 + BAR_GAP + EDGE }}>
       {/* Полоса вровень с панелью кнопок таймлайна: слева — общая громкость, справа — наибольший пик за проигрывание */}
       <div className="flex shrink-0 items-center justify-between border-b border-line font-mono text-[10.5px] tabular-nums" style={{ height: TOOLBAR_H, paddingInline: EDGE - 2 }}>
         <span data-master-db={masterDb.toFixed(2)} className="px-0.5 text-muted" title="Общая громкость ролика: слышна в превью и попадает в экспорт">

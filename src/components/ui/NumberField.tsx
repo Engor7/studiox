@@ -93,7 +93,7 @@ export function NumberField({
       title={title ?? 'Тяни — изменить (Shift — быстрее, ⌘ — точнее) · клик — ввести число'}
       className={cx(
         'inline-block touch-none rounded-[3px] px-0.5 text-right font-mono text-[11px] whitespace-nowrap tabular-nums select-none',
-        disabled ? 'cursor-default text-dim' : 'cursor-ew-resize text-[#7db4ff] hover:bg-white/5 focus-visible:outline-1 focus-visible:outline-accent',
+        disabled ? 'cursor-default text-dim' : 'cursor-ew-resize text-num hover:bg-white/5 focus-visible:outline-1 focus-visible:outline-accent',
         className,
       )}
       onMouseDown={(e) => e.preventDefault()}

@@ -1,6 +1,6 @@
 /// Раскладка окна (просьбы 2026-12-05, 2026-12-06): таймлайн внизу на всю ширину окна; над ним слева панель со вкладками
 /// «Эффекты · Анимации · Чат» (терминал — во вкладке «Чат»), холст и правая панель без вкладок. Ширины колонок и высота таймлайна
-/// меняются мышью и не меняют ширину таймлайна; стыки без зазоров.
+/// меняются мышью и не меняют ширину таймлайна. Области — отдельные блоки: между ними и по краю окна щель GAP (просьба 2026-12-07).
 import { ok, section, smoke } from './smoke.mjs'
 
 await smoke(async (h) => {
@@ -9,6 +9,9 @@ await smoke(async (h) => {
   const W = page.viewportSize().width
   // Края в CSS-пикселях: допуск 0.5 px — только округление раскладки
   const near = (a, b) => Math.abs(a - b) <= 0.5
+  // Щель между блоками и от края окна (gap-1 и p-1 в App.tsx)
+  const GAP = 4
+  const H = page.viewportSize().height
 
   await h.reset([1080, 1920], 30)
 
@@ -18,15 +21,15 @@ await smoke(async (h) => {
   ok(tabs.join(' ') === 'Эффекты Анимации Чат', `вкладки левой панели по порядку: ${tabs.join(' · ')}`)
   ok((await page.locator('[data-inspector-panel] [data-side-tab]').count()) === 0, 'у правой панели вкладок нет')
   let tl = await box('[data-timeline-panel]')
-  ok(near(tl.x, 0) && near(tl.width, W), `таймлайн от левого края на всю ширину: x ${tl.x}, ширина ${tl.width} из ${W}`)
-  ok(near(tl.y + tl.height, page.viewportSize().height), `таймлайн до низа окна: ${tl.y + tl.height}`)
+  ok(near(tl.x, GAP) && near(tl.width, W - 2 * GAP), `таймлайн от левого края на всю ширину без щелей по краям: x ${tl.x}, ширина ${tl.width} из ${W}`)
+  ok(near(tl.y + tl.height, H - GAP), `таймлайн до низа окна (щель ${GAP}): ${tl.y + tl.height}`)
   const side = await box('[data-inspector-panel]')
   const left = await box('[data-effects-panel]')
   const main = await box('main')
-  ok(near(left.x, 0) && near(left.y + left.height, tl.y), `левая панель у левого края, до таймлайна: x ${left.x}, низ ${left.y + left.height}`)
-  ok(near(main.x, left.x + left.width) && near(main.x + main.width, side.x), `холст между левой и правой панелями: ${main.x}…${main.x + main.width}`)
-  ok(near(side.x + side.width, W), `правая панель до правого края окна: ${side.x + side.width}`)
-  ok(near(side.y + side.height, tl.y) && near(main.y + main.height, tl.y), `холст и правая панель кончаются на верхней границе таймлайна: ${side.y + side.height} / ${tl.y}`)
+  ok(near(left.x, GAP) && near(left.y + left.height + GAP, tl.y), `левая панель у левого края, до таймлайна через щель: x ${left.x}, низ ${left.y + left.height}`)
+  ok(near(main.x, left.x + left.width + GAP) && near(main.x + main.width + GAP, side.x), `холст между левой и правой панелями через щели: ${main.x}…${main.x + main.width}`)
+  ok(near(side.x + side.width, W - GAP), `правая панель до правого края окна: ${side.x + side.width}`)
+  ok(near(side.y + side.height + GAP, tl.y) && near(main.y + main.height + GAP, tl.y), `холст и правая панель кончаются над таймлайном через щель: ${side.y + side.height} / ${tl.y}`)
   await h.shot('v3-layout-layer')
 
   section('чат во вкладке левой панели — таймлайн тот же')
@@ -35,9 +38,9 @@ await smoke(async (h) => {
   await h.wait(300)
   const term = await box('[data-agent-term]')
   ok(near(term.x, left.x) && term.x + term.width <= left.x + left.width + 0.5, `терминал внутри левой панели: ${term.x}…${term.x + term.width}`)
-  ok(near(term.y + term.height, tl.y), `терминал кончается на верхней границе таймлайна: ${term.y + term.height}`)
+  ok(near(term.y + term.height + GAP, tl.y), `терминал кончается над таймлайном через щель: ${term.y + term.height}`)
   tl = await box('[data-timeline-panel]')
-  ok(near(tl.x, 0) && near(tl.width, W), `открытый чат не сужает таймлайн: ${tl.width}`)
+  ok(near(tl.x, GAP) && near(tl.width, W - 2 * GAP), `открытый чат не сужает таймлайн: ${tl.width}`)
   await h.shot('v3-layout-chat')
 
   section('ширина панели мышью')
@@ -49,9 +52,9 @@ await smoke(async (h) => {
   const side1 = await box('[data-inspector-panel]')
   ok(near(side1.width - side.width, 150), `потянул левый край на 150 px: панель ${side.width} → ${side1.width}`)
   const main1 = await box('main')
-  ok(near(main1.x + main1.width, side1.x), 'холст сузился ровно до панели')
+  ok(near(main1.x + main1.width + GAP, side1.x), 'холст сузился ровно до панели')
   tl = await box('[data-timeline-panel]')
-  ok(near(tl.width, W), `ширина таймлайна та же: ${tl.width}`)
+  ok(near(tl.width, W - 2 * GAP), `ширина таймлайна та же: ${tl.width}`)
 
   section('ширина левой панели мышью')
   const lgrip = await box('[data-fx-column-resize]')
@@ -61,8 +64,8 @@ await smoke(async (h) => {
   await page.mouse.up()
   const left1 = await box('[data-effects-panel]')
   ok(near(left1.width - left.width, 80), `потянул правый край на 80 px: панель ${left.width} → ${left1.width}`)
-  ok(near((await box('main')).x, left1.x + left1.width), 'холст начинается сразу за левой панелью')
-  ok(near((await box('[data-timeline-panel]')).width, W), 'ширина таймлайна та же')
+  ok(near((await box('main')).x, left1.x + left1.width + GAP), 'холст начинается сразу за щелью после левой панели')
+  ok(near((await box('[data-timeline-panel]')).width, W - 2 * GAP), 'ширина таймлайна та же')
 
   section('высота таймлайна мышью')
   const handle = await box('[data-timeline-resize]')
@@ -73,9 +76,9 @@ await smoke(async (h) => {
   await page.mouse.up()
   tl = await box('[data-timeline-panel]')
   ok(near(y0 - tl.y, 120), `потянул край вверх на 120 px: таймлайн выше на ${(y0 - tl.y).toFixed(1)} px`)
-  ok(near(tl.width, W), `ширина таймлайна та же: ${tl.width}`)
+  ok(near(tl.width, W - 2 * GAP), `ширина таймлайна та же: ${tl.width}`)
   const side2 = await box('[data-inspector-panel]')
-  ok(near(side2.y + side2.height, tl.y) && near((await box('[data-effects-panel]')).y + (await box('[data-effects-panel]')).height, tl.y), 'обе панели стали ниже вместе с холстом')
+  ok(near(side2.y + side2.height + GAP, tl.y) && near((await box('[data-effects-panel]')).y + (await box('[data-effects-panel]')).height + GAP, tl.y), 'обе панели стали ниже вместе с холстом')
   await h.shot('v3-layout-tall')
   await page.locator('[data-timeline-resize]').dblclick()
 })

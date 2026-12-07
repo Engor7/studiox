@@ -151,8 +151,8 @@ export function ClipBlock({
       className={cx(
         'group/clip absolute overflow-hidden rounded-md ring-1',
         blade ? '' : ladder ? 'cursor-ew-resize' : 'cursor-grab active:cursor-grabbing',
-        viz ? 'z-30 shadow-[0_10px_24px_-6px_#000]' : 'z-[2]',
-        into ? 'ring-2 ring-accent' : viz?.overlap ? 'ring-2 ring-accent' : selected || viz ? 'ring-2 ring-fg/85' : 'ring-white/10',
+        viz ? 'z-30 shadow-[0_10px_24px_-6px_var(--color-shade)]' : 'z-[2]',
+        into ? 'ring-2 ring-accent' : viz?.overlap ? 'ring-2 ring-accent' : selected || viz ? 'ring-2 ring-fg/85' : 'ring-white/10 light:ring-black/10',
         c.hidden && 'opacity-40',
         // Заблокированный клип не отвечает на мышь: клик проходит сквозь него, как по пустому месту
         locked && 'pointer-events-none',
@@ -196,7 +196,7 @@ export function ClipBlock({
             !
           </span>
         )}
-        {showDur && <span className={cx('font-mono text-[9.5px]', media ? 'rounded-[4px] bg-black/75 px-1 leading-[15px] text-fg/70' : 'text-fg/45')}>{formatTC(c.duration, fps)}</span>}
+        {showDur && <span className={cx('font-mono text-[9.5px]', media ? 'rounded-[4px] bg-black/75 px-1 leading-[15px] text-white/70' : 'text-fg/45')}>{formatTC(c.duration, fps)}</span>}
       </div>
       {canAnimate(c) && (['enter', 'exit'] as const).map((edge, i) => c[edge] && <div key={edge} data-anim-zone={edge} className={cx('pointer-events-none absolute inset-y-0 z-[2]', edge === 'enter' ? 'border-green-400/60 bg-green-400/10' : 'border-red-400/60 bg-red-400/10')} style={{ [edge === 'enter' ? 'left' : 'right']: 0, width: lengths[i] * pps / fps, borderRightWidth: edge === 'enter' ? 1 : 0, borderLeftWidth: edge === 'exit' ? 1 : 0 }} />)}
       {!blade && !locked && canAnimate(c) && width >= 44 && (['enter', 'exit'] as const).map((edge, i) => c[edge] && <AnimationHandle key={edge} c={c} edge={edge} frames={lengths[i]} pps={pps} fps={fps} offset={edgePositions[i]} onTip={onTip} />)}
@@ -214,7 +214,7 @@ export function ClipBlock({
             Math.abs(volumeProp(src).v - 1) > 0.004 &&
             width > 70 && (
               // Левее ручки затухания: значок едет вместе с ней и не закрывает её
-              <span className="pointer-events-none absolute z-[3] rounded-[4px] bg-black/75 px-1 font-mono text-[9px] leading-[14px] text-fg/75" style={{ top: filmH + waveH - 15, right: fadeHandles ? Math.min(width / 2, Math.max(9, fadeLengths(src)[1] * pps)) + 10 : 6 }}>
+              <span className="pointer-events-none absolute z-[3] rounded-[4px] bg-black/75 px-1 font-mono text-[9px] leading-[14px] text-white/75" style={{ top: filmH + waveH - 15, right: fadeHandles ? Math.min(width / 2, Math.max(9, fadeLengths(src)[1] * pps)) + 10 : 6 }}>
                 {Math.round(volumeProp(src).v * 100)}%
               </span>
             )

@@ -1,0 +1,119 @@
+/// Тема и блоки окна (просьба 2026-12-07): «Меню → Тема» переключает тёмную и светлую, выбор переживает перезагрузку.
+/// Шапка, панели, холст, таймлайн и индикаторы уровня — отдельные блоки со скруглением; между ними щель 4 px цветом фона окна.
+/// Цвета читаются пикселями настоящего снимка окна в CSS-пикселях: что видит пользователь, а не что написано в стилях.
+import { ok, section, smoke } from './smoke.mjs'
+
+const GAP = 4
+const DARK = { bg: [9, 9, 12], panel: [17, 17, 22], stage: [23, 23, 29] }
+const LIGHT = { bg: [213, 213, 221], panel: [247, 247, 250], stage: [232, 232, 238] }
+// Сплошная заливка без сглаживания: снимок отдаёт ровно цвет темы, допуск — только округление
+const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 1)
+
+await smoke(async (h) => {
+  const page = h.page
+  const box = (sel) => page.locator(sel).first().boundingBox()
+
+  /** Пиксели снимка окна по точкам в CSS-пикселях. */
+  const pixels = async (points) => {
+    const png = await page.screenshot({ scale: 'css' })
+    return page.evaluate(async ({ b64, points }) => {
+      const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob())
+      const cv = new OffscreenCanvas(bmp.width, bmp.height)
+      const g = cv.getContext('2d')
+      g.drawImage(bmp, 0, 0)
+      return points.map(([x, y]) => [...g.getImageData(Math.floor(x), Math.floor(y), 1, 1).data.slice(0, 3)])
+    }, { b64: png.toString('base64'), points })
+  }
+
+  const pickTheme = async (label) => {
+    await page.getByRole('button', { name: 'Меню' }).click()
+    await page.getByText('Тема', { exact: true }).hover()
+    const item = page.getByText(label, { exact: true })
+    await item.waitFor()
+    await h.wait(150)
+    await item.click()
+    await h.wait(200)
+  }
+
+  /** Точки: щель между левой панелью и холстом, щель над таймлайном, пустое место левой панели, угол холста, край окна. */
+  const probe = async () => {
+    const left = await box('[data-effects-panel]')
+    const main = await box('main')
+    const tl = await box('[data-timeline-panel]')
+    const [gapV, gapH, panel, stage, edge, corner, inside] = await pixels([
+      [left.x + left.width + GAP / 2, left.y + 200],
+      [main.x + main.width / 2, tl.y - GAP / 2],
+      [left.x + left.width / 2, left.y + left.height - 30],
+      [main.x + 14, main.y + 14],
+      [GAP / 2, left.y + 200],
+      [left.x + 0.5, left.y + 0.5],
+      [left.x + 8, left.y + 60],
+    ])
+    return { gapV, gapH, panel, stage, edge, corner, inside }
+  }
+
+  const check = (p, want, name) => {
+    ok(same(p.gapV, want.bg), `${name}: щель между левой панелью и холстом — цвет фона окна ${p.gapV}`)
+    ok(same(p.gapH, want.bg), `${name}: щель между холстом и таймлайном — цвет фона окна ${p.gapH}`)
+    ok(same(p.edge, want.bg), `${name}: щель у края окна ${p.edge}`)
+    ok(same(p.panel, want.panel), `${name}: панель ${p.panel}, ждём ${want.panel}`)
+    ok(same(p.stage, want.stage), `${name}: вокруг холста ${p.stage}, ждём ${want.stage}`)
+    ok(!same(p.corner, want.panel), `${name}: угол панели скруглён — в самом углу не цвет панели ${p.corner}`)
+  }
+
+  await h.ev(() => localStorage.removeItem('studiox.theme'))
+  await page.reload()
+  await page.waitForFunction(() => !!window.__editor && !!window.__project)
+  await h.reset([1080, 1920], 30)
+  await h.shape()
+  await h.ev(() => window.__editor.getState().setSelection([]))
+  await h.wait(400)
+
+  section('по умолчанию тёмная, блоки через щели')
+  ok((await h.ev(() => document.documentElement.dataset.theme ?? 'dark')) === 'dark', 'без выбора — тёмная')
+  const left = await box('[data-effects-panel]')
+  const main = await box('main')
+  const side = await box('[data-inspector-panel]')
+  const tl = await box('[data-timeline-panel]')
+  const head = await box('header')
+  ok(Math.abs(main.x - (left.x + left.width) - GAP) <= 0.5 && Math.abs(side.x - (main.x + main.width) - GAP) <= 0.5, `между панелями и холстом по ${GAP} px: ${main.x - left.x - left.width} / ${side.x - main.x - main.width}`)
+  ok(Math.abs(left.y - (head.y + head.height) - GAP) <= 0.5 && Math.abs(tl.y - (main.y + main.height) - GAP) <= 0.5, `под шапкой и над таймлайном по ${GAP} px`)
+  check(await probe(), DARK, 'тёмная')
+  await h.shot('v3-theme-dark')
+
+  section('Меню → Тема → Светлая')
+  await page.getByRole('button', { name: 'Меню' }).click()
+  await page.getByText('Тема', { exact: true }).hover()
+  await page.getByText('Тёмная', { exact: true }).waitFor()
+  const marks = await page.locator('[role="menuitem"], button').filter({ hasText: /^(Тёмная|Светлая)$/ }).evaluateAll((els) => els.map((e) => [e.textContent, !!e.querySelector('svg')]))
+  ok(JSON.stringify(marks) === JSON.stringify([['Тёмная', true], ['Светлая', false]]), `галочка у выбранной: ${JSON.stringify(marks)}`)
+  await h.shot('v3-theme-menu')
+  await page.keyboard.press('Escape')
+  await h.wait(150)
+  await pickTheme('Светлая')
+  ok((await h.ev(() => document.documentElement.dataset.theme)) === 'light', 'включилась светлая')
+  ok((await h.ev(() => localStorage.getItem('studiox.theme'))) === 'light', 'выбор запомнен')
+  check(await probe(), LIGHT, 'светлая')
+  await page.locator('[data-meters-button]').click()
+  await h.wait(300)
+  const meters = await box('[data-audio-meters]')
+  const tlCol = await page.locator('[data-timeline-transport]').evaluate((e) => e.parentElement.getBoundingClientRect().toJSON())
+  const [between] = await pixels([[tlCol.right + GAP / 2, meters.y + 100]])
+  ok(same(between, LIGHT.bg), `между таймлайном и индикаторами щель цвета фона: ${between}`)
+  await h.shot('v3-theme-light')
+
+  section('перезагрузка оставляет светлую')
+  await h.ev(() => window.__persist.flush())
+  await page.reload()
+  await page.waitForFunction(() => !!window.__editor && !!window.__project)
+  await h.wait(600)
+  ok((await h.ev(() => document.documentElement.dataset.theme)) === 'light', 'после перезагрузки — светлая')
+  check(await probe(), LIGHT, 'светлая после перезагрузки')
+
+  section('обратно тёмная')
+  await pickTheme('Тёмная')
+  ok((await h.ev(() => document.documentElement.dataset.theme ?? 'dark')) === 'dark', 'вернулась тёмная')
+  check(await probe(), DARK, 'снова тёмная')
+  await page.locator('[data-meters-button]').click()
+  await h.ev(() => localStorage.removeItem('studiox.theme'))
+})
