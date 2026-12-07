@@ -180,6 +180,15 @@ export function SpeechIcon({ size = 20, className }: IconProps) {
   )
 }
 
+/** Субтитры: рамка кадра со строками текста — рисунок пользователя (Tabler, 2026-12-08) */
+export function SubtitlesIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className}>
+      <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M18 5a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3zM7 15h5m3 0h2m0-3h-3m-3 0h-1" />
+    </svg>
+  )
+}
+
 /** Подсветка строки под мышью на таймлайне: рамка и стрелка курсора (рисунок пользователя, 2026-12-07) */
 export function RowHoverIcon({ size = 20, className }: IconProps) {
   return (

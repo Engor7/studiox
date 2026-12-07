@@ -1,8 +1,8 @@
 /// Шапка: «Меню» (проект, экспорт, место на диске, горячие клавиши, тема, раскладка окна), название проекта с точкой несохранённых изменений, напоминание о потерянных файлах.
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AlertTriangle, Check, Download, FilePlus2, FolderOpen, HardDrive, Keyboard, PanelRight, Save, SaveAll, SunMoon } from 'lucide-react'
-import { AdjustIcon, BackgroundIcon, FocusIcon, FolderIcon, LightIcon, MaskIcon, NullIcon, ScissorsIcon, SpeechIcon, TextIcon, TrackIcon } from './ui/ToolIcons'
-import { TbBadgeCc, TbCursorText, TbScissors } from './ui/icons'
+import { AdjustIcon, BackgroundIcon, FocusIcon, FolderIcon, LightIcon, MaskIcon, NullIcon, ScissorsIcon, SpeechIcon, SubtitlesIcon, TextIcon, TrackIcon } from './ui/ToolIcons'
+import { TbCursorText, TbScissors } from './ui/icons'
 import { addTrack, useTracking } from '../lib/tracking'
 import { effectiveLocked } from '../lib/tree'
 import { setSectionOpen } from '../lib/sectionsOpen'
@@ -363,7 +363,7 @@ function SpeechTool() {
       : !sound ? 'Речь — у слоя нет звука'
         : 'Речь: субтитры, убрать паузы, монтаж по тексту'
   const items: MenuItem[] = clip ? [
-    { label: 'Субтитры', data: 'make-subtitles', icon: <TbBadgeCc size={13} />, onClick: () => {
+    { label: 'Субтитры', data: 'make-subtitles', icon: <SubtitlesIcon size={13} />, onClick: () => {
       const sel = useEditor.getState().selection
       openSubtitles(sel.includes(clip.id) ? sel : [clip.id])
     } },

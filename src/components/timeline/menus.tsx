@@ -1,8 +1,9 @@
 /// Контекстные меню таймлайна: само меню и пункты для клипа, дорожки, линейки и ключей.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Brackets, Captions, Check, ChevronRight, Clock, Copy, Crosshair, RotateCcw, FolderMinus, FolderOpen, FolderPlus, FoldHorizontal, GalleryHorizontalEnd, Link2, Scissors, SquareSplitHorizontal, Trash2, Unlink, Sparkles } from 'lucide-react'
+import { Brackets, Check, ChevronRight, Clock, Copy, Crosshair, RotateCcw, FolderMinus, FolderOpen, FolderPlus, FoldHorizontal, GalleryHorizontalEnd, Link2, Scissors, SquareSplitHorizontal, Trash2, Unlink, Sparkles } from 'lucide-react'
 import { VolumeIcon } from '../ui/LayerIcons'
+import { SubtitlesIcon } from '../ui/ToolIcons'
 import { openTimePopover } from './TimePopover'
 import { notify, useEditor } from '../../store/editor'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../../lib/audio'
@@ -150,8 +151,8 @@ export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Re
       ? [{ label: 'Соединить в один клип', hint: '⌘J', icon: <Link2 size={13} />, onClick: () => combineClips(many) }]
       : [{ label: 'Склеить с соседним', hint: '⌘J', icon: <Link2 size={13} />, disabled: !partner, onClick: () => partner && cuts.joinPair(partner[0].id, partner[1].id) }]),
     ...soundMenu(c, assets),
-    ...(hasSound(c, assets) ? [{ label: 'Создать субтитры', icon: <Captions size={13} />, onClick: () => openSubtitles(many) }] : []),
-    ...(c.kind === 'group' && c.subtitles ? [{ sep: true } as MenuItem, { label: 'Изменить текст субтитров', icon: <Captions size={13} />, onClick: () => openFolder(c.id) }, { label: 'Скачать субтитры', items: [{ label: 'SRT', onClick: () => downloadSubtitles(c.subtitles!, c.start, fps) }, { label: 'VTT', onClick: () => downloadSubtitles(c.subtitles!, c.start, fps, true) }] }] : []),
+    ...(hasSound(c, assets) ? [{ label: 'Создать субтитры', icon: <SubtitlesIcon size={13} />, onClick: () => openSubtitles(many) }] : []),
+    ...(c.kind === 'group' && c.subtitles ? [{ sep: true } as MenuItem, { label: 'Изменить текст субтитров', icon: <SubtitlesIcon size={13} />, onClick: () => openFolder(c.id) }, { label: 'Скачать субтитры', items: [{ label: 'SRT', onClick: () => downloadSubtitles(c.subtitles!, c.start, fps) }, { label: 'VTT', onClick: () => downloadSubtitles(c.subtitles!, c.start, fps, true) }] }] : []),
     { sep: true },
     { label: 'Копировать', hint: '⌘C', icon: <Copy size={13} />, onClick: () => cuts.copyClips(many) && notify(many.length > 1 ? 'Клипы скопированы — ⌘V вставит их с плейхеда' : 'Клип скопирован — ⌘V вставит его с плейхеда') },
     { label: 'Вырезать', hint: '⌘X', onClick: () => cuts.copyClips(many) && cuts.deleteClips(many, false) },

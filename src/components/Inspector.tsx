@@ -2,8 +2,8 @@ import { axisOf } from '../lib/propAxes'
 import { baseAt } from '../lib/anim'
 import { isDynamic } from '../lib/behaviors'
 import { Fragment, useState, type ReactNode } from 'react'
-import { TbAlignCenter, TbAlignLeft, TbAlignRight, TbArrowsMaximize, TbArrowsMinimize, TbBadgeCc, TbCarousel, TbChevronDown, TbCube, TbCursorText, TbFolderMinus, TbFolderOpen, TbItalic, TbLink, TbSparkles, TbTexture, TbStack, TbTransform, TbTrash, TbUnlink, TbVolume, TbVolumeOff } from './ui/icons'
-import { AdjustIcon, FocusIcon, LightIcon, LineIcon, MaskIcon, ShapesIcon, TextIcon, TrackIcon } from './ui/ToolIcons'
+import { TbAlignCenter, TbAlignLeft, TbAlignRight, TbArrowsMaximize, TbArrowsMinimize, TbCarousel, TbChevronDown, TbCube, TbCursorText, TbFolderMinus, TbFolderOpen, TbItalic, TbLink, TbSparkles, TbTexture, TbStack, TbTransform, TbTrash, TbUnlink, TbVolume, TbVolumeOff } from './ui/icons'
+import { AdjustIcon, FocusIcon, LightIcon, LineIcon, MaskIcon, ShapesIcon, SubtitlesIcon, TextIcon, TrackIcon } from './ui/ToolIcons'
 import { selectedClip, useEditor } from '../store/editor'
 import { FONTS, fontDef } from '../lib/text'
 import { HighlightFields, SubtitleSettings } from './subs/SubtitleSettings'
@@ -70,7 +70,7 @@ function GroupCard({ clip }: { clip: GroupClip }) {
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
   if (clip.compound) return <CompoundCard clip={clip} count={count} />
   if (clip.subtitles) return (
-    <Section title="Субтитры" labels icon={<TbBadgeCc size={16} strokeWidth={1.75} />} right={<Meta>{clip.subtitles.breaks.length} фраз · {clip.subtitles.lang === 'en' ? 'English' : 'русский'}</Meta>}>
+    <Section title="Субтитры" labels icon={<SubtitlesIcon size={16} />} right={<Meta>{clip.subtitles.breaks.length} фраз · {clip.subtitles.lang === 'en' ? 'English' : 'русский'}</Meta>}>
       <Button variant="panel" className="w-full" onClick={() => openFolder(clip.id)}>
         <TbCursorText size={14} strokeWidth={1.75} /> <span data-edit-subtitles>Изменить текст</span>
       </Button>
@@ -121,7 +121,7 @@ function CompoundCard({ clip, count }: { clip: GroupClip; count: number }) {
         </Button>
         {sound > 0 && (
           <Button variant="panel" onClick={() => openSubtitles(compoundParts(useEditor.getState().clips, clip).map((c) => c.id))}>
-            <TbBadgeCc size={14} strokeWidth={1.75} /> Субтитры
+            <SubtitlesIcon size={14} /> Субтитры
           </Button>
         )}
       </div>
