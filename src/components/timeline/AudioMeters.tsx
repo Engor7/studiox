@@ -16,7 +16,7 @@ import { cx } from '../ui/controls'
 const PAD_T = 20, PAD_B = 14
 const BAR_W = 10, BAR_GAP = 4
 /** Колонка слева направо: поле, зона регулятора, щель, столбики, шкала с подписями, поле — px (просьба 2026-12-07: цифры справа от столбиков) */
-const EDGE = 12, FADER_W = 24, FADER_GAP = 4, SCALE_W = 26
+const EDGE = 12, FADER_W = 24, FADER_GAP = 4, SCALE_GAP = 2, SCALE_W = 30
 /** Дорожка регулятора — лесенка рисок, прижатых к правому краю зоны: длинные на делениях шкалы, короткие через ~4 px между ними */
 const RUNG_MAJOR = 10, RUNG_MINOR = 5, RUNG_STEP = 4, RUNG_RIGHT = 2
 /** Цвета по высоте шкалы: от спокойного зелёного к жёлтому около −9 дБ и к красному у нуля */
@@ -175,7 +175,7 @@ export function AudioMeters() {
   const masterDb = toDb(master)
   const marks = scaleMarks(scaleH)
   const barsLeft = EDGE + FADER_W + FADER_GAP
-  const scaleLeft = barsLeft + BAR_W * 2 + BAR_GAP
+  const scaleLeft = barsLeft + BAR_W * 2 + BAR_GAP + SCALE_GAP
   // Риски дорожки по пикселям сверху вниз; короткие у длинных (ближе 2,5 px) не ставятся
   const majorY = marks.map((d) => Math.round(yOf(d) - 0.5))
   const minorN = Math.max(1, Math.round(scaleH / RUNG_STEP))
@@ -212,10 +212,10 @@ export function AudioMeters() {
           <div data-master-thumb="" className="pointer-events-none absolute left-1/2 h-[9px] w-[18px] -translate-x-1/2 -translate-y-1/2 rounded-[2.5px] bg-[#d4d4dc] transition-[filter] group-hover:brightness-110 light:bg-[#44444e] light:group-hover:brightness-125"
             style={{ top: PAD_T + (1 - posOfGain(master)) * scaleH }} />
         </div>
-        {/* Шкала справа от столбиков, общая для них и регулятора: короткая риска у столбиков, за ней подпись */}
+        {/* Шкала справа от столбиков, общая для них и регулятора: короткая риска у столбиков, за ней с отступом подпись (просьба 2026-12-07) */}
         <div className="pointer-events-none absolute inset-y-0" style={{ left: scaleLeft, width: SCALE_W }}>
           {marks.map((d) => (
-            <span key={d} data-mark="" className={`absolute left-[6px] -translate-y-1/2 font-mono text-[9px] leading-none tabular-nums ${d === 0 ? 'text-muted' : 'text-dim'}`} style={{ top: yOf(d) }}>
+            <span key={d} data-mark="" className={`absolute left-[9px] -translate-y-1/2 font-mono text-[9px] leading-none tabular-nums ${d === 0 ? 'text-muted' : 'text-dim'}`} style={{ top: yOf(d) }}>
               {d > 0 ? `+${d}` : d < 0 ? `−${-d}` : '0'}
             </span>
           ))}

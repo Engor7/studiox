@@ -80,7 +80,7 @@ const majorTops = rungs.filter((r) => r.major).map((r) => r.top).sort((a, b) => 
 ok(JSON.stringify(majorTops) === JSON.stringify(ticks.map(([a]) => a).sort((a, b) => a - b)), `длинные риски регулятора на делениях шкалы: ${majorTops.length}`)
 // Подписи шкалы справа от столбиков; ручка однотонная, без полоски внутри
 const canvasR = (await page.locator('[data-meter-canvas]').boundingBox()), labelL = Math.min(...(await page.locator('[data-audio-meters] [data-mark]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left))))
-ok(labelL >= canvasR.x + canvasR.width, `цифры шкалы справа от столбиков: ${labelL} ≥ ${canvasR.x + canvasR.width}`)
+ok(labelL - (canvasR.x + canvasR.width) >= 10, `цифры шкалы справа от столбиков с отступом: ${labelL - canvasR.x - canvasR.width} px`)
 const knobStyle = await page.locator('[data-master-thumb]').evaluate((e) => ({ kids: e.children.length, img: getComputedStyle(e).backgroundImage }))
 ok(knobStyle.kids === 0 && knobStyle.img === 'none', `ручка одного цвета: без полоски (${knobStyle.kids}) и градиента (${knobStyle.img})`)
 
