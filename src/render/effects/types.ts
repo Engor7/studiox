@@ -1,6 +1,7 @@
 /// Эффект — один модуль: описание параметров и реализация шейдером. Инспектор, строки таймлайна, ключи строятся из описания сами.
-/// Здесь нет Three.js: описания нужны и там, где рендера нет.
+/// Three.js здесь только в типе внешней текстуры: описания нужны и там, где рендера нет.
 import type { Color, PathValue } from '../../lib/types'
+import type { Texture } from 'three'
 
 /** Разделы меню «Добавить эффект», в порядке показа. */
 export const EFFECT_CATEGORIES = ['Видео', 'Размытие', 'Цвет', 'Стилизация', 'Свет', 'Фон', 'Переход', 'Частицы'] as const
@@ -47,7 +48,7 @@ export interface FxLut {
   readonly size: number
 }
 
-export type FxUniform = number | boolean | number[] | FxImage | FxLut
+export type FxUniform = number | boolean | number[] | FxImage | FxLut | Texture
 
 export interface FxAnchor {
   x: number

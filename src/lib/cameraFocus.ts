@@ -150,7 +150,7 @@ export function cameraOptics(project: Project, clips: Clip[], t: number, peak = 
 /** Слой в фокусе камеры, если он в 3D: карточка карусели, «3D» у него или у папки над ним, или его плоскость не плоскость кадра. */
 export function inCameraFocus(clip: Clip, chain: Clip[], m4: Mat4, card: boolean): boolean {
   if (clip.kind === 'adjust' || clip.kind === 'mask' || clip.kind === 'light' || clip.kind === 'null' || clip.kind === 'audio' || clip.kind === 'focus') return false
-  if (card || clip.tool3d || chain.some(c => c.tool3d || c.kind === 'group' && !!c.carousel)) return true
+  if (clip.kind === 'model' || card || clip.tool3d || chain.some(c => c.tool3d || c.kind === 'group' && !!c.carousel)) return true
   return Math.abs(m4[2]) > 1e-6 || Math.abs(m4[6]) > 1e-6 || Math.abs(m4[14]) > 1e-3
 }
 

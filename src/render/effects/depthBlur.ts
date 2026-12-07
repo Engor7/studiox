@@ -2,16 +2,10 @@
 /// Сигма — по мировой Z пикселя (плоскость слоя или таблица 49 точек ленты) и по силе края вдоль пути; смесь уровней Гаусса.
 /// У карусели уровни общие (`top`): одна и та же сигма на стыке соседних карточек даёт одну и ту же смесь, ступеней нет.
 import type { DepthField } from '../../lib/depth'
-import type { EffectDef, FxValues } from './types'
+import type { EffectDef, FxUniform, FxValues } from './types'
+import type { Texture } from 'three'
 
-const FIELD = /* glsl */ `
-uniform vec4 uRect;
-uniform vec3 uDepth;
-uniform bool uTab;
-uniform vec2 uZ[49];
-uniform float uFocus, uRange, uAmount, uNear, uFar, uMaxBlur, uSigmaMax, uEdgeBlur, uEdgeZone;
-uniform bool uEdgeOn;
-uniform float uR[9];
+const Z_AT = /* glsl */ `
 float zAt(vec2 q) {
   if (uTab) {
     float x = clamp(q.x, 0.0, 1.0) * 48.0;
@@ -21,6 +15,36 @@ float zAt(vec2 q) {
   }
   return uDepth.x + dot(uDepth.yz, q - 0.5);
 }
+`
+
+const MODEL_Z_AT = /* glsl */ `
+uniform sampler2D uWorldZ, uWorldSpread;
+float zAt(vec2 q) {
+  vec4 d = texture(uWorldZ, vec2(clamp(q.x, 0.0, 1.0), 1.0 - clamp(q.y, 0.0, 1.0)));
+  if (d.a > 0.0 && all(greaterThanEqual(q, vec2(0.0))) && all(lessThanEqual(q, vec2(1.0)))) return d.r;
+  vec4 spread = texture(uWorldSpread, uRect.xy + q * uRect.zw);
+  return spread.a > 1e-6 ? spread.r / spread.a : uDepth.x;
+}
+`
+
+// Вне силуэта нужен Z ближайшей поверхности: иначе размытие скачком сужалось бы на краю модели.
+const MODEL_SPREAD = /* glsl */ `
+uniform sampler2D uWorldZ;
+uniform vec4 uRect;
+void main() {
+  vec2 q = (vUv - uRect.xy) / uRect.zw;
+  o = all(greaterThanEqual(q, vec2(0.0))) && all(lessThanEqual(q, vec2(1.0))) ? texture(uWorldZ, vec2(q.x, 1.0 - q.y)) : vec4(0.0);
+}`
+
+const FIELD = /* glsl */ `
+uniform vec4 uRect;
+uniform vec3 uDepth;
+uniform bool uTab;
+uniform vec2 uZ[49];
+uniform float uFocus, uRange, uAmount, uNear, uFar, uMaxBlur, uSigmaMax, uEdgeBlur, uEdgeZone;
+uniform bool uEdgeOn;
+uniform float uR[9];
+${Z_AT}
 // Место на экране камеры: 0 — центр кадра, 1 — его край; по девяти точкам ширины карточки
 float edgeAt(vec2 q) {
   if (!uEdgeOn) return 0.0;
@@ -193,6 +217,7 @@ export interface DepthStepInput {
   field: DepthField | null
   zc: number; zx: number; zy: number
   table?: number[]
+  bounds?: number[]
   /** Общая наибольшая сигма карусели; 0 — уровни по самому слою */
   top: number
   joined: boolean
@@ -202,10 +227,12 @@ export interface DepthStepInput {
 const smooth = (x: number) => { const q = Math.min(1, Math.max(0, x)); return q * q * (3 - 2 * q) }
 const edgeAt = (e: EdgeAt, r: number) => smooth((r - e.zone) / Math.max(0.05, 1 - e.zone))
 
-/** Числа шага: наибольшие сигма и сила края по углам слоя, всё остальное — как есть. null — шаг ничего не меняет. */
-export function depthStepValues(s: DepthStepInput): { values: FxValues; data: { table: number[] | null; r: number[] | null } } | null {
+export interface DepthStepData { table: number[] | null; r: number[] | null; world?: Texture }
+
+/** Числа шага: наибольшие сигма и сила края по границам слоя, всё остальное — как есть. null — шаг ничего не меняет. */
+export function depthStepValues(s: DepthStepInput): { values: FxValues; data: DepthStepData } | null {
   const f = s.field, e = s.edge
-  const zs = s.table ?? [-1, 1].flatMap(x => [-1, 1].map(y => s.zc + x * s.zx / 2 + y * s.zy / 2))
+  const zs = s.bounds ?? s.table ?? [-1, 1].flatMap(x => [-1, 1].map(y => s.zc + x * s.zx / 2 + y * s.zy / 2))
   const sig = (z: number) => f ? Math.min(f.amount * Math.max(Math.abs(z - f.focus) - f.range / 2, 0) / 1000 * (z < f.focus ? f.nearMul : f.farMul), f.maxBlur) : 0
   const depthMax = f && f.amount > 0 ? Math.max(...zs.map(sig)) : 0
   const edgeMax = e ? Math.max(...e.r.map(r => edgeAt(e, r))) : 0
@@ -230,7 +257,11 @@ export const depthBlur: EffectDef = {
   pad: v => v.sigmaMax * 3 * (1 + Math.abs(v.stretch) * 3) + v.eSmear + v.eFringe * (4 + v.eSmear * 0.05) + 2,
   neutral: v => !(v.sigmaMax > 0) && !(v.eOn > 0) && !(v.peak > 0),
   render(ctx, input, v, data) {
-    const px = ctx.pxPerUnit, d = data as { table: number[] | null; r: number[] | null }
+    const px = ctx.pxPerUnit, d = data as DepthStepData
+    const spread = d.world ? ctx.blur(ctx.pass(MODEL_SPREAD, { uWorldZ: d.world, uRect: ctx.rect }), v.sigmaMax * px) : null
+    // У плоских слоёв остаётся прежняя программа: внешняя карта Z нужна только настоящему объёму.
+    const pass = (fragment: string, uniforms: Record<string, FxUniform>) => d.world
+      ? ctx.pass(fragment.replace(Z_AT, MODEL_Z_AT), { ...uniforms, uWorldZ: d.world, uWorldSpread: spread! }) : ctx.pass(fragment, uniforms)
     const field = {
       uRect: ctx.rect, uDepth: [v.zc, v.zx, v.zy], uTab: v.tab > 0, uZ: d.table ?? ZERO_TAB,
       uFocus: v.focus, uRange: v.range, uAmount: v.amount, uNear: v.near, uFar: v.far, uMaxBlur: v.maxBlur,
@@ -241,26 +272,26 @@ export const depthBlur: EffectDef = {
       // Уровни: свои у слоя (как у прежнего эффекта) или общие у карусели; лишние сверху не считаются
       const S = v.top > 0 ? v.top : v.sigmaMax
       // Боке берёт выборки из уровней мягче своего: нужны все три
-      const tilt = v.tab > 0 || Math.abs(v.zx) + Math.abs(v.zy) >= 1 || v.eOn > 0 && v.eBlur > 0 || v.top > 0 || v.shape > 0
+      const tilt = !!d.world || v.tab > 0 || Math.abs(v.zx) + Math.abs(v.zy) >= 1 || v.eOn > 0 && v.eBlur > 0 || v.top > 0 || v.shape > 0
       const b1 = tilt ? ctx.blur(img, S * px / 4) : null
       const b2 = tilt && v.sigmaMax > S / 4 ? ctx.blur(img, S * px / 2) : b1
       const b3 = !tilt ? ctx.blur(img, v.sigmaC * px) : v.sigmaMax > S / 2 ? ctx.blur(img, S * px) : b2!
       field.uSigmaMax = S
       const base = img
-      img = !tilt && v.chroma === 0 && v.dim === 0 ? b3 : ctx.pass(COMBINE, {
+      img = !tilt && v.chroma === 0 && v.dim === 0 ? b3 : pass(COMBINE, {
         uInput: base, uB1: b1 ?? b3, uB2: b2 ?? b3, uB3: b3, uTilt: tilt, ...field, uChroma: v.chroma, uDim: v.dim, uPx: px, uBokeh: v.bokeh, uShape: Math.round(v.shape),
       })
-      if (v.stretch !== 0) img = ctx.pass(STRETCH, {
+      if (v.stretch !== 0) img = pass(STRETCH, {
         uInput: img, ...field, uAxis: v.stretch > 0 ? [1, 0] : [0, 1], uAxisSigma: S * (2 ** (Math.abs(v.stretch) * 2) - 1), uPx: px,
       })
     }
-    if (v.peak > 0) img = ctx.pass(PEAK, { uInput: img, ...field, uSigmaMax: Math.max(field.uSigmaMax, 1e-6), uPx: px })
+    if (v.peak > 0) img = pass(PEAK, { uInput: img, ...field, uSigmaMax: Math.max(field.uSigmaMax, 1e-6), uPx: px })
     if (v.eOn > 0) {
       const side = v.eSide
-      if (v.eSmear > 0) img = ctx.pass(SMEAR, { uInput: img, ...field, uDir: [side / img.width, 0], uLength: v.eSmear * px })
+      if (v.eSmear > 0) img = pass(SMEAR, { uInput: img, ...field, uDir: [side / img.width, 0], uLength: v.eSmear * px })
       if (v.eFringe > 0 || v.eFlare > 0) {
         const shift = v.eFringe * (4 + v.eSmear * 0.05) * px
-        img = ctx.pass(LIGHT, { uInput: img, ...field, uDir: [side / img.width, 0], uFringe: shift, uFlare: v.eFlare })
+        img = pass(LIGHT, { uInput: img, ...field, uDir: [side / img.width, 0], uFringe: shift, uFlare: v.eFlare })
       }
     }
     return img

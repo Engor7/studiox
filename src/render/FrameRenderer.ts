@@ -59,7 +59,7 @@ import { painted, strokeTrim, trimmed } from '../lib/paint'
 import { trackIndex } from '../lib/tracks'
 import { layerEdgeAt } from '../lib/layout'
 import { layoutEdge } from './effects/layoutEdge'
-import { depthBlur, depthStepValues, type EdgeAt } from './effects/depthBlur'
+import { depthBlur, depthStepValues, type DepthStepData, type EdgeAt } from './effects/depthBlur'
 import { depthAt, depthField, sigmaAtZ, type DepthField } from '../lib/depth'
 import { cameraField, cameraOptics, inCameraFocus } from '../lib/cameraFocus'
 import { carouselPlaces, type Places } from '../lib/carousel/place'
@@ -1527,6 +1527,7 @@ export class FrameRenderer {
     const zs = (n: FrameNode) => {
       const d = draws.get(n)
       if (!d?.tex || n.clip.kind === 'mask') return []
+      if (d.model) return modelCorners(d.model.asset, d.model.matrix).map(p => p[2])
       const m = d.m4 ?? n.m4, b = d.box
       return [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]].map(([x, y]) => applyMat4(m, x, y, 0)[2])
     }
@@ -1572,7 +1573,7 @@ export class FrameRenderer {
         const edge = card?.edge ?? undefined
         let f = field?.field ?? null, top = card?.places ? card.top : field?.places ? field.top : 0
         const d = draws.get(n), m = d?.m4 ?? n.m4
-        if (cam && d?.tex && holder?.clip.depthFocus !== 'own' && inCameraFocus(n.clip, chain.map(c => c.clip), m, !!n.slot)) {
+        if (cam && d?.tex && (holder?.clip ?? n.clip).depthFocus !== 'own' && inCameraFocus(n.clip, chain.map(c => c.clip), m, !!n.slot)) {
           // Карточки карусели: предел и общие уровни — по её середине и краям, иначе на стыках ленты разная смесь
           const span = n.slot && parent ? spanOf(parent) : null, b = d.box
           const zc = span ? (span.near + span.far) / 2 : applyMat4(m, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, 0)[2]
@@ -1591,6 +1592,11 @@ export class FrameRenderer {
   private depthStep(n: FrameNode, d: LayerDraw): FxStep | null {
     const info = this.depthOf.get(n)
     if (!info || !(info.field?.amount || info.field?.peak || info.edge)) return null
+    if (d.model) {
+      const bounds = modelCorners(d.model.asset, d.model.matrix).map(p => p[2])
+      const r = depthStepValues({ field: info.field, zc: d.model.matrix[14], zx: 0, zy: 0, bounds, top: 0, joined: false })
+      return r ? { def: depthBlur, values: r.values, data: r.data } : null
+    }
     const { x0, y0, x1, y1 } = d.box, m = d.m4 ?? n.m4
     const ribbon = n.slot?.ribbon
     let table: number[] | undefined
@@ -2120,7 +2126,8 @@ export class FrameRenderer {
           const item = itemOf(n, d)
           seen.push({ ...item, tex: d.cover ?? d.tex!, opaque: false, clip: { ...item.clip, material: { receivesLight: false, castsShadow: false, receivesShadow: false } } })
           // Модель с эффектами или масками — своим проходом той же камерой, эффекты к её картинке в кадре. Глубины с соседями здесь нет
-          const modelSteps = d.model ? this.fxSteps(n.clip, sc.time, fps) : []
+          const modelDeep = d.model ? this.depthStep(n, d) : null
+          const modelSteps = d.model ? [...this.fxSteps(n.clip, sc.time, fps), ...(modelDeep ? [modelDeep] : [])] : []
           if (d.model && (modelSteps.length || (!editing && n.clip.masks.length))) {
             flush()
             batches.set(n, batchId)
@@ -2131,6 +2138,7 @@ export class FrameRenderer {
             this.clear(blank)
             const flat = this.blendOnto(blank, rt.texture, 'normal', 1, { flip: true })
             this.space.release(rt)
+            if (modelDeep) (modelDeep.data as DepthStepData).world = this.space.modelDepth(n.clip.id, nv.w, nv.h)
             const tex = modelSteps.length ? this.fx.run(`${n.clip.id}:model`, `${this.stats.frames}:${batchId}`, modelSteps, { tex: flat.texture, x0: 0, y0: 0, x1: nv.w, y1: nv.h, box: boxIn(nv), opaque: false, space: fsp(nv) }, 1, px, 0, this.fxTime(sc), { width: nv.w, height: nv.h, real: true }).tex : flat.texture
             let shown = tex
             if (nv !== v) {
