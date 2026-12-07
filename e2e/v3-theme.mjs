@@ -115,6 +115,18 @@ await smoke(async (h) => {
   const [knobPx, besideKnob] = await pixels([[knob.x + 2, knob.y + 2], [knob.x + knob.width / 2, knob.y + knob.height + 3]])
   ok(lum(besideKnob) - lum(knobPx) >= 100, `светлая: ручка тёмная на светлой панели, яркость ${lum(knobPx).toFixed(0)} против ${lum(besideKnob).toFixed(0)}`)
   await page.screenshot({ path: 'e2e/out/v3-theme-fader-light.png', clip: { x: meters.x, y: meters.y + 40, width: meters.width, height: 120 } })
+  // Линейки направляющих у края холста — цветом области холста, а не тёмной полосой (просьба 2026-12-07)
+  await page.locator('[data-overlay-button]').click({ button: 'right' })
+  await page.locator('[data-overlay-section="guides"] [role="switch"]').click()
+  await page.keyboard.press('Escape')
+  await h.wait(250)
+  const rTop = await box('[data-frame-ruler="top"]'), rLeft = await box('[data-frame-ruler="left"]')
+  // Точки в стороне от рисок и подписей: вне кадра — цвет области холста; напротив кадра полоса темнее на 4,5 % чёрного
+  const frame = await box('[data-stage-window] canvas')
+  const [outside, inside] = await pixels([[rTop.x + 30, rTop.y + 16], [rLeft.x + 2, frame.y + frame.height / 2]])
+  const shaded = LIGHT.stage.map((v) => v * (1 - 0.045))
+  ok(same(outside, LIGHT.stage), `светлая: линейка направляющих вне кадра цветом области холста: ${outside}`)
+  ok(same(inside, shaded), `светлая: напротив кадра линейка чуть темнее, ${inside} против ${shaded.map(Math.round)}`)
   await h.shot('v3-theme-light')
 
   section('перезагрузка оставляет светлую')

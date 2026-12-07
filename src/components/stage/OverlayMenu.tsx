@@ -108,9 +108,9 @@ function GridTile({ kind }: { kind: GridKind }) {
   const h = 64, w = h * ratio, geo = gridGeometry(w, h, { ...o, kind })
   const on = o.kind === kind
   return <button type="button" data-grid-kind={kind} aria-pressed={on} title={NAMES[kind]} onClick={() => setOverlay({ kind, gridOn: true, enabled: true })} className={cx('flex min-w-0 flex-col items-center gap-1.5 rounded-md px-1 py-2 transition-colors', on ? 'bg-hover ring-1 ring-line-strong' : 'hover:bg-raised')}>
-    <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} className="max-w-full rounded-[2px] bg-black/25" aria-hidden="true" preserveAspectRatio="xMidYMid meet">
-      <rect x=".5" y=".5" width={w - 1} height={h - 1} fill="none" stroke="white" strokeOpacity=".12" />
-      <g fill="none" stroke={on ? '#e6e6eb' : '#91919e'} strokeWidth=".7">{geo.lines.map((l, i) => <line key={i} x1={l[0]} y1={l[1]} x2={l[2]} y2={l[3]} />)}<g opacity=".25">{geo.squares.map((l, i) => <line key={i} x1={l[0]} y1={l[1]} x2={l[2]} y2={l[3]} />)}</g>{geo.spiral && <path d={geo.spiral} />}{kind === 'center' && <circle cx={w / 2} cy={h / 2} r="2" />}</g>
+    <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} className="max-w-full rounded-[2px] bg-black/25 light:bg-black/[0.05]" aria-hidden="true" preserveAspectRatio="xMidYMid meet">
+      <rect x=".5" y=".5" width={w - 1} height={h - 1} fill="none" className="stroke-white/[0.12] light:stroke-black/[0.12]" />
+      <g fill="none" className={on ? 'stroke-[#e6e6eb] light:stroke-fg' : 'stroke-[#91919e] light:stroke-[#9a9aa7]'} strokeWidth=".7">{geo.lines.map((l, i) => <line key={i} x1={l[0]} y1={l[1]} x2={l[2]} y2={l[3]} />)}<g opacity=".25">{geo.squares.map((l, i) => <line key={i} x1={l[0]} y1={l[1]} x2={l[2]} y2={l[3]} />)}</g>{geo.spiral && <path d={geo.spiral} />}{kind === 'center' && <circle cx={w / 2} cy={h / 2} r="2" />}</g>
     </svg>
     <span className={cx('w-full truncate text-center text-[10px]', on ? 'text-fg' : 'text-muted')}>{NAMES[kind]}</span>
   </button>
