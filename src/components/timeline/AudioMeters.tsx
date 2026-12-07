@@ -16,7 +16,8 @@ import { cx } from '../ui/controls'
 const PAD_T = 20, PAD_B = 14
 const BAR_W = 10, BAR_GAP = 4
 /** Колонка слева направо: поле, зона регулятора, щель, столбики, шкала с подписями, поле — px (просьба 2026-12-07: цифры справа от столбиков) */
-const EDGE = 12, THUMB_W = 18, FADER_GAP = 6, SCALE_GAP = 11
+/** Зазор до столбиков с обеих сторон одинаковый: от ручки и рисок слева, до цифр справа (просьба 2026-12-07) */
+const EDGE = 12, THUMB_W = 18, BARS_GAP = 8
 /** Высота подписи шкалы: 9 px шрифт, межстрочный 1 */
 const LABEL_H = 9
 /** Где в строке подписи сами цифры, px от верха строки: верх и низ начертания по метрикам шрифта.
@@ -30,8 +31,8 @@ function labelInk(el: HTMLElement) {
   // Ширина самой длинной подписи («−60», шрифт моноширинный): по ней поле справа от цифр равно полю слева от ручки
   return { top: base - m.actualBoundingBoxAscent, bottom: base + m.actualBoundingBoxDescent, width: m.width }
 }
-/** Дорожка регулятора — лесенка тонких рисок, прижатых к правому краю ручки: длинные на делениях шкалы, короткие через ~4 px между ними */
-const RUNG_MAJOR = 7, RUNG_MINOR = 4, RUNG_STEP = 4
+/** Дорожка регулятора — лесенка рисок в один физический пиксель, цветом подписей, прижатых к правому краю ручки: длинные на делениях шкалы, короткие через ~7 px между ними (просьбы 2026-12-07) */
+const RUNG_MAJOR = 9, RUNG_MINOR = 6, RUNG_STEP = 7
 /** Цвета по высоте шкалы: от спокойного зелёного к жёлтому около −9 дБ и к красному у нуля */
 const STOPS: [number, string][] = [[FLOOR_DB, '#0f9f6e'], [-30, '#22c55e'], [-15, '#84cc16'], [-9, '#facc15'], [-3, '#fb923c'], [0, '#ef4444'], [TOP_DB, '#ef4444']]
 
@@ -192,19 +193,22 @@ export function AudioMeters() {
 
   const masterDb = toDb(master)
   const marks = scaleMarks(scaleH)
-  const barsLeft = EDGE + THUMB_W + FADER_GAP
-  const scaleLeft = barsLeft + BAR_W * 2 + BAR_GAP + SCALE_GAP
+  const barsLeft = EDGE + THUMB_W + BARS_GAP
+  const scaleLeft = barsLeft + BAR_W * 2 + BAR_GAP + BARS_GAP
   // Цифры подписи по центру деления, но крайние не выходят за столбики: верхняя вровень с их верхом, нижняя — с низом (просьба 2026-12-07)
   const labelTop = (d: number) => Math.max(PAD_T - ink.top, Math.min(h - PAD_B - ink.bottom, yOf(d) - (ink.top + ink.bottom) / 2))
-  // Риски дорожки по пикселям сверху вниз; короткие у длинных (ближе 2,5 px) не ставятся
-  const majorY = marks.map((d) => Math.round(yOf(d) - 0.5))
-  const minorN = Math.max(1, Math.round(scaleH / RUNG_STEP))
+  // Риски дорожки: длинные на делениях, промежуток между соседними длинными (и до краёв шкалы) делится поровну
+  // на части около RUNG_STEP — короткие стоят равномерно в каждом промежутке, без парочек у длинных
+  const clampY = (y: number) => Math.max(PAD_T, Math.min(h - PAD_B - 1, y))
+  const majorY = marks.map((d) => clampY(Math.round(yOf(d) - 0.5)))
+  const edges = [...new Set([PAD_T, ...majorY, h - PAD_B - 1])].sort((p, q) => p - q)
   const rungs = [
     ...majorY.map((y) => ({ y, major: true })),
-    ...Array.from({ length: minorN + 1 }, (_, k) => Math.round(PAD_T + (k * scaleH) / minorN))
-      .filter((y) => majorY.every((m) => Math.abs(m - y) > 2.5))
-      .map((y) => ({ y, major: false })),
-  ].map((r) => ({ ...r, y: Math.max(PAD_T, Math.min(h - PAD_B - 1, r.y)) }))
+    ...edges.slice(1).flatMap((b, i) => {
+      const a = edges[i], n = Math.round((b - a) / RUNG_STEP)
+      return Array.from({ length: Math.max(0, n - 1) }, (_, k) => ({ y: Math.round(a + ((k + 1) * (b - a)) / n), major: false }))
+    }),
+  ]
   return (
     <div data-audio-meters="" className={cx('flex shrink-0 flex-col overflow-hidden bg-panel select-none', tall ? 'rounded-t-md' : 'rounded-tl-md')} style={{ width: Math.round(scaleLeft + ink.width + EDGE) }}>
       {/* Полоса вровень с панелью кнопок таймлайна: слева — общая громкость, справа — наибольший пик за проигрывание */}
@@ -226,7 +230,7 @@ export function AudioMeters() {
           {/* Пределы хода ручки: по ним считается положение мыши */}
           <div ref={trackRef} data-fader-track="" className="absolute inset-x-0" style={{ top: PAD_T, bottom: PAD_B }} />
           {rungs.map((r) => (
-            <span key={r.y} data-fader-rung={r.major ? 'major' : 'minor'} className="absolute right-0 h-[0.5px] bg-line-strong"
+            <span key={r.y} data-fader-rung={r.major ? 'major' : 'minor'} className="absolute right-0 h-[0.5px] bg-dim"
               style={{ top: r.y, width: r.major ? RUNG_MAJOR : RUNG_MINOR }} />
           ))}
           <div data-master-thumb="" className="pointer-events-none absolute right-0 h-[9px] -translate-y-1/2 rounded-[2.5px] bg-[#d4d4dc] transition-[filter] group-hover:brightness-110 light:bg-[#44444e] light:group-hover:brightness-125"
