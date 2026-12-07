@@ -15,8 +15,10 @@ import { cx } from '../ui/controls'
 /** Отступы шкалы сверху (там лампочки перегруза) и снизу, px */
 const PAD_T = 20, PAD_B = 14
 const BAR_W = 10, BAR_GAP = 4
-/** Колонка: поля по краям, зона регулятора, шкала, столбики — px */
-const EDGE = 12, FADER_W = 24, SCALE_W = 30
+/** Колонка слева направо: поле, зона регулятора, щель, столбики, шкала с подписями, поле — px (просьба 2026-12-07: цифры справа от столбиков) */
+const EDGE = 12, FADER_W = 24, FADER_GAP = 4, SCALE_W = 26
+/** Дорожка регулятора — лесенка рисок, прижатых к правому краю зоны: длинные на делениях шкалы, короткие через ~4 px между ними */
+const RUNG_MAJOR = 10, RUNG_MINOR = 5, RUNG_STEP = 4, RUNG_RIGHT = 2
 /** Цвета по высоте шкалы: от спокойного зелёного к жёлтому около −9 дБ и к красному у нуля */
 const STOPS: [number, string][] = [[FLOOR_DB, '#0f9f6e'], [-30, '#22c55e'], [-15, '#84cc16'], [-9, '#facc15'], [-3, '#fb923c'], [0, '#ef4444'], [TOP_DB, '#ef4444']]
 
@@ -172,9 +174,19 @@ export function AudioMeters() {
 
   const masterDb = toDb(master)
   const marks = scaleMarks(scaleH)
-  const barsLeft = EDGE + FADER_W + SCALE_W + 2
+  const barsLeft = EDGE + FADER_W + FADER_GAP
+  const scaleLeft = barsLeft + BAR_W * 2 + BAR_GAP
+  // Риски дорожки по пикселям сверху вниз; короткие у длинных (ближе 2,5 px) не ставятся
+  const majorY = marks.map((d) => Math.round(yOf(d) - 0.5))
+  const minorN = Math.max(1, Math.round(scaleH / RUNG_STEP))
+  const rungs = [
+    ...majorY.map((y) => ({ y, major: true })),
+    ...Array.from({ length: minorN + 1 }, (_, k) => Math.round(PAD_T + (k * scaleH) / minorN))
+      .filter((y) => majorY.every((m) => Math.abs(m - y) > 2.5))
+      .map((y) => ({ y, major: false })),
+  ].map((r) => ({ ...r, y: Math.max(PAD_T, Math.min(h - PAD_B - 1, r.y)) }))
   return (
-    <div data-audio-meters="" className={cx('flex shrink-0 flex-col overflow-hidden bg-panel select-none', tall ? 'rounded-t-md' : 'rounded-tl-md')} style={{ width: barsLeft + BAR_W * 2 + BAR_GAP + EDGE }}>
+    <div data-audio-meters="" className={cx('flex shrink-0 flex-col overflow-hidden bg-panel select-none', tall ? 'rounded-t-md' : 'rounded-tl-md')} style={{ width: scaleLeft + SCALE_W + EDGE }}>
       {/* Полоса вровень с панелью кнопок таймлайна: слева — общая громкость, справа — наибольший пик за проигрывание */}
       <div className="flex shrink-0 items-center justify-between border-b border-line font-mono text-[10.5px] tabular-nums" style={{ height: TOOLBAR_H, paddingInline: EDGE - 2 }}>
         <span data-master-db={masterDb.toFixed(2)} className="px-0.5 text-muted" title="Общая громкость ролика: слышна в превью и попадает в экспорт">
@@ -186,28 +198,30 @@ export function AudioMeters() {
         </button>
       </div>
       <div ref={boxRef} className="relative min-h-0 flex-1">
-        {/* Регулятор общей громкости: тонкая линия, метка 0 дБ, ручка с риской посередине, без тени (просьба 2026-12-07):
+        {/* Регулятор общей громкости: дорожка из рисок по правому краю, однотонная ручка без полоски и без тени (просьбы 2026-12-07):
             в тёмной теме светлая, в светлой — тёмная, иначе сливается с панелью */}
         <div className="group absolute inset-y-0 cursor-ns-resize touch-none" style={{ left: EDGE, width: FADER_W }} data-master-fader="" {...drag}
           onDoubleClick={() => setMaster(1)}
           title={`Общая громкость ролика: ${formatDb(masterDb)} дБ. Тяни вверх-вниз, двойной клик — 0 дБ. Слышна в превью и попадает в экспорт`}>
-          <div ref={trackRef} className="absolute left-1/2 w-px -translate-x-1/2 bg-line-strong" style={{ top: PAD_T, bottom: PAD_B }} />
-          <div className="absolute left-1/2 h-px w-[14px] -translate-x-1/2 bg-line-strong" style={{ top: Math.round(yOf(0)) }} />
-          <div data-master-thumb="" className="pointer-events-none absolute left-1/2 flex h-[9px] w-[18px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[2.5px] bg-gradient-to-b from-[#e4e4ea] to-[#a9a9b5] transition-[filter] group-hover:brightness-110 light:from-[#5b5b67] light:to-[#33333c] light:group-hover:brightness-125"
-            style={{ top: PAD_T + (1 - posOfGain(master)) * scaleH }}>
-            <div className="h-px w-[12px] bg-black/55 light:bg-white/70" />
-          </div>
+          {/* Пределы хода ручки: по ним считается положение мыши */}
+          <div ref={trackRef} data-fader-track="" className="absolute inset-x-0" style={{ top: PAD_T, bottom: PAD_B }} />
+          {rungs.map((r) => (
+            <span key={r.y} data-fader-rung={r.major ? 'major' : 'minor'} className="absolute h-px bg-line-strong"
+              style={{ top: r.y, right: RUNG_RIGHT, width: r.major ? RUNG_MAJOR : RUNG_MINOR }} />
+          ))}
+          <div data-master-thumb="" className="pointer-events-none absolute left-1/2 h-[9px] w-[18px] -translate-x-1/2 -translate-y-1/2 rounded-[2.5px] bg-[#d4d4dc] transition-[filter] group-hover:brightness-110 light:bg-[#44444e] light:group-hover:brightness-125"
+            style={{ top: PAD_T + (1 - posOfGain(master)) * scaleH }} />
         </div>
-        {/* Деления шкалы — общие для регулятора и столбиков: подпись и короткая риска у столбиков */}
-        <div className="pointer-events-none absolute inset-y-0" style={{ left: EDGE + FADER_W, width: SCALE_W }}>
+        {/* Шкала справа от столбиков, общая для них и регулятора: короткая риска у столбиков, за ней подпись */}
+        <div className="pointer-events-none absolute inset-y-0" style={{ left: scaleLeft, width: SCALE_W }}>
           {marks.map((d) => (
-            <span key={d} data-mark="" className={`absolute right-[6px] -translate-y-1/2 font-mono text-[9px] leading-none tabular-nums ${d === 0 ? 'text-muted' : 'text-dim'}`} style={{ top: yOf(d) }}>
+            <span key={d} data-mark="" className={`absolute left-[6px] -translate-y-1/2 font-mono text-[9px] leading-none tabular-nums ${d === 0 ? 'text-muted' : 'text-dim'}`} style={{ top: yOf(d) }}>
               {d > 0 ? `+${d}` : d < 0 ? `−${-d}` : '0'}
             </span>
           ))}
           {/* Риски — в пределах столбиков: крайние не выступают за верх и низ шкалы */}
           {marks.map((d) => (
-            <span key={d} data-tick="" className="absolute right-0 h-px w-[3px] bg-line-strong" style={{ top: Math.max(PAD_T, Math.min(h - PAD_B - 1, Math.round(yOf(d) - 0.5))) }} />
+            <span key={d} data-tick="" className="absolute left-0 h-px w-[3px] bg-line-strong" style={{ top: Math.max(PAD_T, Math.min(h - PAD_B - 1, Math.round(yOf(d) - 0.5))) }} />
           ))}
         </div>
         <canvas ref={canvasRef} data-meter-canvas="" onClick={resetPeak} title="Уровень на выходе: левый и правый канал. Лампочка сверху — был перегруз, клик — погасить"
