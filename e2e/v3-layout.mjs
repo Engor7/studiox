@@ -16,6 +16,11 @@ await smoke(async (h) => {
   await h.reset([1080, 1920], 30)
 
   section('раскладка')
+  // Текст «Меню» в шапке и вкладки «Эффекты» под ним — на одной вертикали (просьба 2026-12-07)
+  const textX = (sel) => page.locator(sel).first().evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().x })
+  const menuX = await textX('header button:text-is("Меню")')
+  const fxX = await textX('[data-side-tab="effects"]')
+  ok(near(menuX, fxX), `«Меню» и «Эффекты» на одной линии: ${menuX} и ${fxX}`)
   ok((await page.locator('[data-agent-toggle]').count()) === 0, 'кнопки «Терминал» в шапке нет')
   const tabs = await page.locator('[data-effects-panel] [data-side-tab]').evaluateAll((els) => els.map((e) => e.textContent))
   ok(tabs.join(' ') === 'Эффекты Анимации Чат', `вкладки левой панели по порядку: ${tabs.join(' · ')}`)

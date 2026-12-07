@@ -323,7 +323,7 @@ export default function App() {
         }}
       />
 
-      <header className="flex h-12 shrink-0 items-center gap-3 bg-panel px-4">
+      <header className="flex h-12 shrink-0 items-center gap-3 bg-panel pr-4 pl-2">
         <FileMenu />
         <div className="h-5 w-px shrink-0 bg-line" />
         <ProjectTitle />
