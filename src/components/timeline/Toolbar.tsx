@@ -14,6 +14,7 @@ import { TimecodeInput } from '../ui/TimecodeInput'
 import { MediaIcon } from '../ui/ToolIcons'
 import { TbBlade, TbMagnet, TbPause, TbPlay, TbPointer, TbRepeat, TbVolume } from '../ui/icons'
 import { AddBtn, IconBtn, RangeBtn } from './parts'
+import { TOOLBAR_H } from './layout'
 import { ToolBtn, ToolGroup } from '../ui/ToolGroup'
 
 export function Toolbar({
@@ -53,7 +54,7 @@ export function Toolbar({
   return (
     // Три части (просьба 2026-12-06): слева «Медиа», выделение и лезвие, по центру воспроизведение и время, справа вид дорожек и масштаб.
     // Кадр вперёд и назад, разрез по плейхеду, склейка, отмена и повтор — только клавишами.
-    <div className="relative grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b border-line px-3 py-2">
+    <div className="relative grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b border-line px-3" style={{ height: TOOLBAR_H }}>
       <div className="flex min-w-0 items-center gap-1">
         <AddBtn onClick={onPickMedia} title="Видео или картинка — новым слоем с текущего момента">
           <MediaIcon size={13} /> Медиа

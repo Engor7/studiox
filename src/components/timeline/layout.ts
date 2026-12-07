@@ -20,6 +20,8 @@ export const ROW_H = 34
 export const SECTION_H = 22
 export const PROP_H = 24
 export const RULER_H = 26
+/** Панель кнопок над дорожками вместе с нижней линией: на этой же высоте линия у колонки индикаторов уровня */
+export const TOOLBAR_H = 49
 /** Отступ клипа от краёв строки */
 export const CLIP_PAD = 5
 /** Кадры внутри видеоклипа */

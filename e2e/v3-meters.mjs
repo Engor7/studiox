@@ -40,7 +40,7 @@ const stop = async () => {
 await importFile(page, file, 1)
 await ev(() => localStorage.removeItem('studiox.meters'))
 
-section('Кнопка рядом с редактором кривых открывает колонку')
+section('Кнопка рядом с редактором кривых открывает колонку справа от всего таймлайна')
 ok((await page.locator('[data-audio-meters]').count()) === 0, 'по умолчанию колонки нет')
 const scrollW0 = await page.locator('[data-timeline-scroll]').evaluate((e) => e.clientWidth)
 await page.locator('[data-meters-button]').click()
@@ -49,6 +49,12 @@ ok((await page.locator('[data-meters-button]').getAttribute('aria-pressed')) ===
 const box = await page.locator('[data-audio-meters]').boundingBox()
 const tl = await page.locator('[data-timeline-panel]').boundingBox()
 ok(box && Math.abs(box.x + box.width - (tl.x + tl.width)) <= 1, `колонка у правого края таймлайна: ${box && Math.round(box.x + box.width)} / ${Math.round(tl.x + tl.width)}`)
+// Отдельный блок справа от всего таймлайна: на всю высоту, рядом с панелью кнопок, а не под ней; линия под полосой — продолжение линии панели
+const tbar = await page.locator('[data-timeline-transport]').evaluate((e) => e.parentElement.getBoundingClientRect().toJSON())
+ok(Math.abs(box.y - tl.y) <= 2 && Math.abs(box.y + box.height - (tl.y + tl.height)) <= 1, `колонка на всю высоту таймлайна: ${Math.round(box.y)}…${Math.round(box.y + box.height)} / ${Math.round(tl.y)}…${Math.round(tl.y + tl.height)}`)
+ok(Math.abs(tbar.right - box.x) <= 1, `панель кнопок кончается у колонки: ${Math.round(tbar.right)} / ${Math.round(box.x)}`)
+const headBottom = await page.locator('[data-audio-meters] > div').first().evaluate((e) => e.getBoundingClientRect().bottom)
+ok(Math.abs(headBottom - tbar.bottom) <= 0.5, `линия под полосой вровень с линией панели: ${headBottom} / ${tbar.bottom}`)
 const scrollW1 = await page.locator('[data-timeline-scroll]').evaluate((e) => e.clientWidth)
 ok(Math.abs(scrollW0 - scrollW1 - box.width) <= 1, `дорожки сузились ровно на колонку: ${scrollW0} → ${scrollW1}, колонка ${box.width}`)
 ok((await page.locator('[data-meter-peak]').textContent()) === '−∞', 'в тишине пик «−∞»')

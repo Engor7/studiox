@@ -1413,7 +1413,9 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
         title="Потяни — изменить высоту таймлайна · двойной клик — по умолчанию"
         {...panel.handlers}
       />
-      <div className="flex h-full flex-col overflow-hidden border-t border-line bg-panel">
+      {/* Индикаторы уровня — отдельный блок справа на всю высоту таймлайна, вместе с панелью кнопок (просьба 2026-12-07) */}
+      <div className="flex h-full overflow-hidden border-t border-line bg-panel">
+      <div className="flex min-w-0 flex-1 flex-col">
         <Toolbar onPickMedia={onPickMedia} duration={duration} zoomed={zoomed} frameW={frameW} pps={pps} fitPps={fitPps} maxPps={maxPps} />
         <RangeBar />
 
@@ -1689,8 +1691,9 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
           {sbW > 0 && <div className="pointer-events-none absolute top-0 right-0 z-40 border-b border-line bg-panel" style={{ width: sbW, height: RULER_H }} />}
           {hbar && <HScrollbar scrollRef={scrollRef} scrollX={scrollX} viewW={viewW} contentW={contentW} labelW={labelW} />}
         </div>
-        {metersOpen && <AudioMeters />}
         </div>
+      </div>
+      {metersOpen && <AudioMeters />}
       </div>
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
       {popover && <KeyPopover ids={popover.ids} x={popover.x} y={popover.y} onClose={() => setPopover(null)} />}

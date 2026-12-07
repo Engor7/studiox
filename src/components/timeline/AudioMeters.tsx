@@ -1,4 +1,4 @@
-/// Колонка индикаторов уровня справа от дорожек, как в монтажках: два столбика (левый и правый канал) на выходе
+/// Колонка индикаторов уровня — отдельный блок справа от всего таймлайна (вместе с панелью кнопок), как в монтажках: два столбика (левый и правый канал) на выходе
 /// и регулятор общей громкости ролика на той же шкале. Столбики идут от зелёного через жёлтый к красному,
 /// выше 0 дБ — перегруз: загорается красная лампочка над каналом, держится до клика. Столбики рисуются на холсте
 /// каждый кадр без перерисовки React, только пока есть что показывать.
@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useEditor } from '../../store/editor'
 import { playback } from '../../lib/playback'
 import { dbToPos, FALL_DB, FLOOR_DB, formatDb, gainAt, HOLD_MS, posOfGain, scaleMarks, toDb, TOP_DB } from '../../lib/meters'
-import { RULER_H } from './layout'
+import { TOOLBAR_H } from './layout'
 import { usePointerDrag } from '../ui/usePointerDrag'
 
 /** Отступы шкалы сверху (там лампочки перегруза) и снизу, px */
@@ -167,8 +167,8 @@ export function AudioMeters() {
   const barsLeft = EDGE + FADER_W + SCALE_W + 2
   return (
     <div data-audio-meters="" className="flex shrink-0 flex-col border-l border-line bg-panel select-none" style={{ width: barsLeft + BAR_W * 2 + BAR_GAP + EDGE }}>
-      {/* Полоса вровень с линейкой дорожек: слева — общая громкость, справа — наибольший пик за проигрывание */}
-      <div className="flex shrink-0 items-center justify-between border-b border-line font-mono text-[10.5px] tabular-nums" style={{ height: RULER_H, paddingInline: EDGE - 2 }}>
+      {/* Полоса вровень с панелью кнопок таймлайна: слева — общая громкость, справа — наибольший пик за проигрывание */}
+      <div className="flex shrink-0 items-center justify-between border-b border-line font-mono text-[10.5px] tabular-nums" style={{ height: TOOLBAR_H, paddingInline: EDGE - 2 }}>
         <span data-master-db={masterDb.toFixed(2)} className="px-0.5 text-muted" title="Общая громкость ролика: слышна в превью и попадает в экспорт">
           {formatDb(masterDb)}
         </span>
