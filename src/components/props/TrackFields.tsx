@@ -1,7 +1,7 @@
-/// «Трекинг» видео: точки слежения (данные видео, не слои) — фишки с цветом, рамка выбранной на холсте; «Назад»,
+/// «Трекинг» видео (раздел есть, когда точки уже есть; первая — кнопкой в шапке): точки слежения (данные видео, не слои) — фишки с цветом, рамка выбранной на холсте; «Назад»,
 /// «Весь слой», «Вперёд», ход со «Стоп», «Сгладить»; кто едет за точкой и «Привязать слой» списком или пипеткой.
 /// Ниже — «Держать в кадре»: видео едет и приближается так, что точка стоит в кольце «Где держать» на холсте.
-import { TbArrowBackUp, TbChevronLeft, TbChevronRight, TbColorPicker, TbCurrentLocation, TbPlus, TbPlayerStop, TbTrash, TbX } from '../ui/icons'
+import { TbArrowBackUp, TbChevronLeft, TbChevronRight, TbColorPicker, TbPlus, TbPlayerStop, TbTrash, TbX } from '../ui/icons'
 import { useEditor } from '../../store/editor'
 import { activeTrackOf, addTrack, followCandidates, followersOf, removeTrack, resetTrack, runTrack, setFollow, setReframe, setTrackSmooth, stopTrack, trackColor, useTracking } from '../../lib/tracking'
 import { trackStatus } from '../../lib/trackData'
@@ -26,10 +26,8 @@ function Points({ video }: { video: VideoClip }) {
   const locked = useEditor((s) => effectiveLocked(s.clips, video))
   const track = activeTrackOf(video, active)
   const busy = !!run
-  if (!track) return <div className="space-y-1.5">
-    <Button variant="panel" data-track-point="" disabled={locked} className="w-full" onClick={() => addTrack(video.id)}><TbCurrentLocation size={14} /> Отследить точку</Button>
-    <p className="text-[11px] leading-snug text-dim">Рамку — на объект, потом «Весь слой». За точкой смогут ехать текст и картинки.</p>
-  </div>
+  // Раздел показывается только у видео с точками (первая — кнопкой «Трекинг» в шапке)
+  if (!track) return null
   const pick = (t: VideoTrack) => useTracking.setState((s) => ({ active: { ...s.active, [video.id]: t.id } }))
   return <div className="space-y-2.5" data-track-card={track.id}>
     <div className="flex flex-wrap items-center gap-1" data-track-list="">
@@ -37,7 +35,7 @@ function Points({ video }: { video: VideoClip }) {
         className={cx(chip, t === track ? 'bg-hover text-fg ring-line-strong' : 'text-muted ring-line hover:text-fg')}>
         <span className="h-[7px] w-[7px] rounded-full" style={{ background: trackColor(i) }} />{t.name}
       </button>)}
-      <button type="button" data-track-point="" disabled={locked || busy} title="Ещё точка" onClick={() => addTrack(video.id)}
+      <button type="button" data-track-more="" disabled={locked || busy} title="Ещё точка" onClick={() => addTrack(video.id)}
         className={cx(chip, 'px-1.5 text-muted ring-line hover:text-fg')}><TbPlus size={12} /></button>
     </div>
     <Run video={video} track={track} locked={locked} />

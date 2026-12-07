@@ -11,7 +11,9 @@
 /// разделителями перед ножницами: нажатие показывает и прячет наложения, зажатие — окно. «Null», «Маска», «Корректирующий слой», «Свет» и
 /// «Фокус камеры» — своя группа после «Фона», первой в ней «Папка»; «Звуки» — последняя в группе «добавить в кадр»,
 /// окно библиотеки под кнопкой. Над таймлайном ничего из этого нет.
-import { ok, OUT, section, smoke } from './smoke.mjs'
+/// «Трекинг» и «Речь» (2026-12-08) — перед ножницами: новая точка у видео (раздел «Трекинг» в правой панели — только у видео с точками),
+/// меню «Субтитры», «Убрать паузы», «Монтаж по тексту» по звуку выделенного; раздела «Речь» в панели нет.
+import { FIX, ok, OUT, section, smoke } from './smoke.mjs'
 
 await smoke(async (h) => {
   const page = h.page
@@ -334,4 +336,67 @@ await smoke(async (h) => {
   ok(bottom.n === bg0 + 1 && bottom.grid && bottom.w, 'пункт «Сетка» добавляет фон во весь кадр внизу стопки')
   // «Сетка» теперь есть и в карточке эффекта нового слоя — закрытие меню видно по другому узору
   ok((await page.getByRole('button', { name: 'Точки', exact: true }).and(page.locator(':not([data-effects-panel] *)')).count()) === 0, 'меню закрылось')
+
+  // 2026-12-08: «Трекинг» и «Речь» переехали из правой панели в шапку, в группу ножниц
+  section('кнопки «Трекинг» и «Речь» — в группе ножниц')
+  const trackTool = page.locator('[data-header-tools] [data-track-point]'), speechTool = page.locator('[data-header-tools] [data-speech-tool]')
+  const aiRow = await page.locator('[data-header-tools] > button').evaluateAll((els) => els.slice(-3).map((e) => e.getAttribute('aria-label')))
+  ok(aiRow.join() === 'Трекинг,Речь,Вырезать объект', `последние три кнопки: ${aiRow.join(', ')}`)
+  const trackBox = await trackTool.boundingBox(), speechBox = await speechTool.boundingBox(), cutNow = await tool.boundingBox()
+  ok(Math.abs(trackBox.y - cutNow.y) < 1 && Math.abs(speechBox.height - cutNow.height) < 1 && cutNow.x - (speechBox.x + speechBox.width) < 8, 'в одном ряду с ножницами, той же высоты, без разделителя')
+  await h.ev(() => window.__editor.getState().setSelection([]))
+  ok(await trackTool.isDisabled() && /выдели видео/.test(await trackTool.getAttribute('title')), 'ничего не выделено — «Трекинг» неактивен, подсказка что выделить')
+  ok(await speechTool.isDisabled() && /выдели видео или звук/.test(await speechTool.getAttribute('title')), 'ничего не выделено — «Речь» неактивна')
+  await h.select(photo)
+  ok(await trackTool.isDisabled() && /только у видео/.test(await trackTool.getAttribute('title')), 'у фото — «Трекинг» неактивен, причина в подсказке')
+  ok(await speechTool.isDisabled() && /только у видео и звука/.test(await speechTool.getAttribute('title')), 'у фото — «Речь» неактивна, причина в подсказке')
+  const silent = await h.media(`${FIX}/c2-car.mp4`)
+  await h.select(silent)
+  ok(await trackTool.isEnabled() && await speechTool.isDisabled() && /нет звука/.test(await speechTool.getAttribute('title')), 'видео без звука: «Трекинг» есть, «Речь» неактивна — нет звука')
+  const panel = page.locator('[data-inspector-panel]')
+  ok((await panel.locator('[data-section="Трекинг"]').count()) === 0 && (await panel.locator('[data-section="Речь"]').count()) === 0, 'видео без точек: в правой панели ни «Трекинга», ни «Речи»')
+  await h.shot('v3-header-tools-ai-silent')
+
+  const trackCount = () => h.ev((id) => window.__editor.getState().clips.find((c) => c.id === id).tracks.length, silent)
+  const trackSection = panel.locator('[data-section="Трекинг"]')
+  await trackTool.click()
+  ok((await trackCount()) === 1, 'нажатие «Трекинг» — у видео точка')
+  // Свёрнутость разделов запоминается: свернул, убрал точку — следующая точка всё равно должна показать раздел раскрытым
+  await trackSection.getByRole('button', { name: 'Трекинг' }).click()
+  ok((await trackSection.locator('[data-track-chip]').count()) === 0, 'раздел свёрнут мышью')
+  await page.keyboard.press('Meta+z')
+  await page.waitForTimeout(150)
+  ok((await trackCount()) === 0 && (await trackSection.count()) === 0, 'отмена убрала точку, раздела нет')
+  await trackTool.click()
+  ok((await trackCount()) === 1, 'снова «Трекинг» — точка')
+  await page.waitForTimeout(150)
+  const ts = await trackSection.boundingBox(), pb = await panel.boundingBox()
+  ok(!!ts && ts.y >= pb.y - 1 && ts.y + 40 <= pb.y + pb.height, 'раздел «Трекинг» появился в панели и виден')
+  ok((await trackSection.locator('[data-track-chip]').count()) === 1 && (await trackSection.getByRole('button', { name: /Весь слой/ }).count()) === 1, 'раздел раскрыт: фишка точки и «Весь слой»')
+  await h.shot('v3-header-tools-track')
+  await trackSection.locator('[data-track-more]').click()
+  ok((await trackSection.locator('[data-track-chip]').count()) === 2, '«Ещё точка» в разделе — вторая')
+  await page.keyboard.press('Meta+z'); await page.keyboard.press('Meta+z')
+  await page.waitForTimeout(150)
+  ok((await panel.locator('[data-section="Трекинг"]').count()) === 0, 'отмена двух точек — раздел снова исчез')
+
+  const voice = await h.media(`${FIX}/speech/words-ru.mp4`)
+  const tone = await h.media(`${FIX}/import-tone.wav`)
+  await h.select(voice)
+  ok(await speechTool.isEnabled() && /субтитры/.test(await speechTool.getAttribute('title')), 'видео с речью — «Речь» активна')
+  await speechTool.click()
+  const items = page.locator('[data-make-subtitles], [data-auto-pauses], [data-text-edit]')
+  ok((await items.evaluateAll((els) => els.map((e) => e.innerText.trim()))).join() === 'Субтитры,Убрать паузы,Монтаж по тексту', 'меню под кнопкой: «Субтитры», «Убрать паузы», «Монтаж по тексту»')
+  const sm = await items.first().boundingBox(), spb = await speechTool.boundingBox()
+  ok(sm.y >= spb.y + spb.height && under({ ...sm, x: sm.x - 4, width: sm.width + 8 }, spb), 'меню под кнопкой от её края')
+  ok((await speechTool.getAttribute('aria-expanded')) === 'true', 'кнопка подсвечена, пока меню открыто')
+  await h.shot('v3-header-tools-speech')
+  await page.keyboard.press('Escape')
+  await h.ev(([a, b]) => window.__editor.getState().setSelection([a, b]), [voice, tone])
+  await speechTool.click()
+  await page.locator('[data-make-subtitles]').click()
+  await page.waitForSelector('[data-subtitles]')
+  const src = await h.ev(() => window.__subEditor.useSubEditor.getState().sources)
+  ok(src.length === 2 && src.includes(voice) && src.includes(tone), `«Субтитры» при двух выделенных — по обоим: ${src.length}`)
+  await page.locator('[data-subtitles] [title="Закрыть (Esc)"]').click()
 }, { viewport: { width: 1512, height: 945 } })

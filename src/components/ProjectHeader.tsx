@@ -1,7 +1,13 @@
 /// Шапка: «Меню» (проект, экспорт, место на диске, горячие клавиши, тема, раскладка окна), название проекта с точкой несохранённых изменений, напоминание о потерянных файлах.
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AlertTriangle, Check, Download, FilePlus2, FolderOpen, HardDrive, Keyboard, PanelRight, Save, SaveAll, SunMoon } from 'lucide-react'
-import { AdjustIcon, BackgroundIcon, FocusIcon, FolderIcon, LightIcon, MaskIcon, NullIcon, ScissorsIcon, TextIcon } from './ui/ToolIcons'
+import { AdjustIcon, BackgroundIcon, FocusIcon, FolderIcon, LightIcon, MaskIcon, NullIcon, ScissorsIcon, SpeechIcon, TextIcon, TrackIcon } from './ui/ToolIcons'
+import { TbBadgeCc, TbCursorText, TbScissors } from './ui/icons'
+import { addTrack, useTracking } from '../lib/tracking'
+import { effectiveLocked } from '../lib/tree'
+import { setSectionOpen } from '../lib/sectionsOpen'
+import { openSubtitles } from '../lib/subtitleEditor'
+import { openPauses, openTextEdit } from '../lib/pauseEditor'
 import { addEmptyLayer, addNull } from '../lib/groups'
 import { SoundsButton } from './library/SoundsButton'
 import { addMaskLayer } from '../lib/maskEdit'
@@ -12,7 +18,7 @@ import { addBackground, backgroundTypes } from '../lib/background'
 import { hasUnsaved, selectedClip, useEditor } from '../store/editor'
 import { openCutout } from '../lib/edit'
 import { openProject, saveProject, saveProjectAs, startNewProject } from '../lib/persist/fileMenu'
-import { canCut, lostAssets, newAdjustClip } from '../lib/project'
+import { canCut, hasSound, lostAssets, newAdjustClip } from '../lib/project'
 import { frameStart } from '../lib/timecode'
 import { ContextMenu, type MenuItem } from './timeline/menus'
 import { ShapeTool } from './library/LibraryPanel'
@@ -133,8 +139,8 @@ export function ProjectTitle() {
 
 /** Панель инструментов шапки (2026-12-05) — с 2026-12-06 у правого края шапки, группами через разделитель. Добавить в кадр:
  *  «Фигура», «Линия», «Текст», «Фон» (меню узоров под кнопкой), «Звуки» (библиотека под кнопкой). Служебные слои: «Папка», «Null», «Маска», «Корректирующий слой», «Свет» (меню видов под кнопкой), «Фокус камеры». «Кадрирование» (сетки, направляющие, зоны) — с 2026-12-06 слева, рядом с кнопкой холста (App.tsx).
- *  Последней — «Вырезать объект» у выделенного видео или фото (ничего не выделено или вырезать не из чего — неактивна,
- *  причина в подсказке). */
+ *  Последняя группа — нейросеть и анализ: «Трекинг» и «Речь» (2026-12-08, раньше разделы правой панели), «Вырезать объект».
+ *  Нечего делать у выделенного — кнопка неактивна, причина в подсказке. */
 /** Инструменты: в шапке — строкой; в колонке (cols) — столбцом в один или два ряда, группы разделены чертой */
 export function HeaderTools({ cols }: { cols?: 1 | 2 } = {}) {
   const clip = useEditor(selectedClip)
@@ -192,6 +198,8 @@ export function HeaderTools({ cols }: { cols?: 1 | 2 } = {}) {
     </Fragment>
   ), (
     <Fragment key="ai">
+      <TrackTool />
+      <SpeechTool />
       <button
         type="button"
         data-cut-tool=""
@@ -308,6 +316,73 @@ function LightTool() {
       className={cx('flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-raised hover:text-fg', menu ? 'bg-raised text-fg' : 'text-muted')}
     >
       <LightIcon />
+    </button>
+    {menu && <ContextMenu x={menu.x} y={menu.y} right={menu.right} items={items} onClose={() => setMenu(null)} />}
+  </>
+}
+
+/** «Трекинг» — новая точка слежения у выделенного видео; сами точки, «Весь слой» и кто едет за точкой — раздел «Трекинг» правой панели. */
+function TrackTool() {
+  const clip = useEditor(selectedClip)
+  const locked = useEditor((s) => !!clip && effectiveLocked(s.clips, clip))
+  const missing = useEditor((s) => clip?.kind === 'video' && s.assets[clip.assetId]?.kind !== 'video')
+  const busy = useTracking((s) => !!s.run)
+  const title = !clip ? 'Трекинг — выдели видео'
+    : clip.kind !== 'video' ? 'Трекинг — только у видео'
+      : missing ? 'Трекинг — файл слоя не найден'
+        : locked ? 'Трекинг — слой заблокирован'
+          : busy ? 'Трекинг — идёт расчёт точки'
+            : 'Трекинг: рамку — на объект, потом «Весь слой». За точкой смогут ехать текст и картинки'
+  return (
+    <button
+      type="button"
+      data-track-point=""
+      aria-label="Трекинг"
+      title={title}
+      disabled={clip?.kind !== 'video' || missing || locked || busy}
+      onClick={() => {
+        if (!clip || !addTrack(clip.id)) return
+        // Раздел может быть свёрнут или ниже края панели: точку надо сразу видеть
+        setSectionOpen('Трекинг', true)
+        requestAnimationFrame(() => document.querySelector('[data-inspector-panel] [data-section="Трекинг"]')?.scrollIntoView({ block: 'nearest' }))
+      }}
+      className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors enabled:hover:bg-raised enabled:hover:text-fg disabled:opacity-40"
+    >
+      <TrackIcon />
+    </button>
+  )
+}
+
+/** «Речь» — по звуку выделенного видео или звука: субтитры (по всем выделенным со звуком), паузы, монтаж по тексту; меню под кнопкой. */
+function SpeechTool() {
+  const clip = useEditor(selectedClip)
+  const sound = useEditor((s) => !!clip && (clip.kind === 'video' || clip.kind === 'audio') && hasSound(clip, s.assets))
+  const [menu, setMenu] = useState<{ x: number; y: number; right: number } | null>(null)
+  const title = !clip ? 'Речь — выдели видео или звук'
+    : clip.kind !== 'video' && clip.kind !== 'audio' ? 'Речь — только у видео и звука'
+      : !sound ? 'Речь — у слоя нет звука'
+        : 'Речь: субтитры, убрать паузы, монтаж по тексту'
+  const items: MenuItem[] = clip ? [
+    { label: 'Субтитры', data: 'make-subtitles', icon: <TbBadgeCc size={13} />, onClick: () => {
+      const sel = useEditor.getState().selection
+      openSubtitles(sel.includes(clip.id) ? sel : [clip.id])
+    } },
+    { label: 'Убрать паузы', data: 'auto-pauses', icon: <TbScissors size={13} />, onClick: () => openPauses(clip.id) },
+    { label: 'Монтаж по тексту', data: 'text-edit', icon: <TbCursorText size={13} />, onClick: () => openTextEdit(clip.id) },
+  ] : []
+  return <>
+    <button
+      type="button"
+      data-speech-tool=""
+      aria-label="Речь"
+      aria-haspopup="menu"
+      aria-expanded={!!menu}
+      title={title}
+      disabled={!sound}
+      onClick={(e) => setMenu(toolMenuAt(e.currentTarget))}
+      className={cx('flex h-8 w-8 items-center justify-center rounded-md transition-colors enabled:hover:bg-raised enabled:hover:text-fg disabled:opacity-40', menu ? 'bg-raised text-fg' : 'text-muted')}
+    >
+      <SpeechIcon />
     </button>
     {menu && <ContextMenu x={menu.x} y={menu.y} right={menu.right} items={items} onClose={() => setMenu(null)} />}
   </>

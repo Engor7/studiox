@@ -17,7 +17,7 @@ await smoke(async (h) => {
   const openText = async (id) => {
     await h.select(id)
     await h.wait(250)
-    await page.locator('[data-text-edit]').click()
+    await page.locator('[data-speech-tool]').click(); await page.locator('[data-text-edit]').click()
     await page.waitForFunction(() => {
       const s = window.__autoEdit.usePauseEditor.getState()
       return (s.words && s.phase !== 'running') || s.textPhase === 'error'

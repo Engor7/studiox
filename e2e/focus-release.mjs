@@ -15,7 +15,7 @@ await smoke(async (h) => {
   await h.wait(300)
 
   section('ползунок')
-  await page.locator('[data-auto-pauses]').click()
+  await page.locator('[data-speech-tool]').click(); await page.locator('[data-auto-pauses]').click()
   await page.waitForFunction(() => window.__autoEdit.usePauseEditor.getState().phase === 'idle', null, { timeout: 60000 })
   const range = page.locator('[data-pause-min] input[type=range]')
   const box = await range.boundingBox()

@@ -162,6 +162,24 @@ export function ScissorsIcon({ size = 20, className }: IconProps) {
   )
 }
 
+/** Трекинг: прицел — точка в круге с засечками (Tabler current-location) */
+export function TrackIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className}>
+      <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0m-5 0a8 8 0 1 0 16 0a8 8 0 1 0-16 0m8-10v2m0 16v2m8-10h2M2 12h2" />
+    </svg>
+  )
+}
+
+/** Речь: микрофон (Tabler microphone) */
+export function SpeechIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className}>
+      <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5 10a7 7 0 0 0 14 0M8 21h8m-4-4v4" />
+    </svg>
+  )
+}
+
 /** Подсветка строки под мышью на таймлайне: рамка и стрелка курсора (рисунок пользователя, 2026-12-07) */
 export function RowHoverIcon({ size = 20, className }: IconProps) {
   return (

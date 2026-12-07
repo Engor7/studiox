@@ -2,8 +2,8 @@ import { axisOf } from '../lib/propAxes'
 import { baseAt } from '../lib/anim'
 import { isDynamic } from '../lib/behaviors'
 import { Fragment, useState, type ReactNode } from 'react'
-import { TbAlignCenter, TbAlignLeft, TbAlignRight, TbArrowsMaximize, TbArrowsMinimize, TbBadgeCc, TbCarousel, TbChevronDown, TbCube, TbCursorText, TbFocusCentered, TbFolderMinus, TbFolderOpen, TbItalic, TbLink, TbMicrophone, TbScissors, TbSparkles, TbTexture, TbStack, TbTransform, TbTrash, TbUnlink, TbVolume, TbVolumeOff } from './ui/icons'
-import { AdjustIcon, FocusIcon, LightIcon, LineIcon, MaskIcon, ShapesIcon, TextIcon } from './ui/ToolIcons'
+import { TbAlignCenter, TbAlignLeft, TbAlignRight, TbArrowsMaximize, TbArrowsMinimize, TbBadgeCc, TbCarousel, TbChevronDown, TbCube, TbCursorText, TbFolderMinus, TbFolderOpen, TbItalic, TbLink, TbSparkles, TbTexture, TbStack, TbTransform, TbTrash, TbUnlink, TbVolume, TbVolumeOff } from './ui/icons'
+import { AdjustIcon, FocusIcon, LightIcon, LineIcon, MaskIcon, ShapesIcon, TextIcon, TrackIcon } from './ui/ToolIcons'
 import { selectedClip, useEditor } from '../store/editor'
 import { FONTS, fontDef } from '../lib/text'
 import { HighlightFields, SubtitleSettings } from './subs/SubtitleSettings'
@@ -12,7 +12,6 @@ import { changeSubtitleDisplay } from '../lib/subtitleEditor'
 import { SUB_MODES } from '../lib/subtitles'
 import { baseSize, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
 import { openFolder, openSubtitles } from '../lib/subtitleEditor'
-import { openPauses, openTextEdit } from '../lib/pauseEditor'
 import { compoundParts } from '../lib/compound'
 import { clipDefs, colorToHex, hasImage, hexToColor, isObject, type SectionName } from '../lib/props'
 import { LineFields } from './props/LineFields'
@@ -59,29 +58,6 @@ export function Inspector() {
       <EaseSection />
       {clip && <ClipInspector key={clip.id} clip={clip} />}
     </>
-  )
-}
-
-/** Субтитры по звуку слоя; при нескольких выделенных — по всем со звуком, одной папкой. */
-function SpeechCard({ clip }: { clip: SourceClip }) {
-  const sound = useEditor((s) => hasSound(clip, s.assets))
-  const selection = useEditor((s) => s.selection)
-  if (!sound) return null
-  const ids = selection.includes(clip.id) ? selection : [clip.id]
-  return (
-    <Section title="Речь" icon={<TbMicrophone size={16} strokeWidth={1.75} />}>
-      <div className="grid grid-cols-2 gap-2">
-        <Button variant="panel" onClick={() => openSubtitles(ids)}>
-          <TbBadgeCc size={14} /> <span data-make-subtitles>Субтитры</span>
-        </Button>
-        <Button variant="panel" onClick={() => openPauses(clip.id)} title="Черновой монтаж: найти паузы, послушать без них и вырезать">
-          <TbScissors size={14} /> <span data-auto-pauses>Убрать паузы</span>
-        </Button>
-        <Button variant="panel" className="col-span-2" onClick={() => openTextEdit(clip.id)} title="Черновой монтаж по тексту: вычеркнуть слова, убрать «э», «мм» и дубли">
-          <TbCursorText size={14} /> <span data-text-edit>Монтаж по тексту</span>
-        </Button>
-      </div>
-    </Section>
   )
 }
 
@@ -191,8 +167,8 @@ function ClipInspector({ clip }: { clip: Clip }) {
           <ModelFields clip={clip} />
         </Section>
       )}
-      {clip.kind === 'video' && <Section title="Трекинг" icon={<TbFocusCentered size={16} strokeWidth={1.75} />}><TrackFields clip={clip} /></Section>}
-      {(clip.kind === 'video' || clip.kind === 'audio') && <SpeechCard clip={clip} />}
+      {/* Новая точка — кнопкой «Трекинг» в шапке; раздел — у видео, где точки уже есть */}
+      {clip.kind === 'video' && clip.tracks.length > 0 && <Section title="Трекинг" icon={<TrackIcon size={16} />}><TrackFields clip={clip} /></Section>}
       {clip.kind === 'text' && (
         <Section title="Текст" labels icon={<TextIcon size={16} />}>
           <TextFields l={clip} />

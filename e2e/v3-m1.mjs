@@ -41,7 +41,7 @@ await smoke(async (h) => {
   const openPauses = async (id) => {
     await h.select(id)
     await h.wait(250)
-    await page.locator('[data-auto-pauses]').click()
+    await page.locator('[data-speech-tool]').click(); await page.locator('[data-auto-pauses]').click()
     await analysed()
   }
   const zoom = (pps) => h.ev((pps) => window.__editor.setState({ zoom: pps }), pps)

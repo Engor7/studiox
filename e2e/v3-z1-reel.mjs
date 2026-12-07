@@ -49,14 +49,14 @@ await smoke(async h => {
   section('Речь: паузы, монтаж по тексту, применение')
   const speech = await h.media(story)
   await h.select(speech)
-  await page.locator('[data-auto-pauses]').click()
+  await page.locator('[data-speech-tool]').click(); await page.locator('[data-auto-pauses]').click()
   await page.waitForFunction(() => window.__autoEdit.usePauseEditor.getState().phase !== 'running', null, { timeout: 90000 })
   await page.locator('[data-pause-min] input').focus()
   for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowLeft')
   await page.locator('[data-pause-min] input').blur()
   const pauseCount = await h.ev(() => window.__autoEdit.usePauseEditor.getState().cuts.filter(c => c.on).length)
   await page.locator('[data-pauses-close]').click()
-  await page.locator('[data-text-edit]').click()
+  await page.locator('[data-speech-tool]').click(); await page.locator('[data-text-edit]').click()
   await page.waitForFunction(() => {
     const s = window.__autoEdit.usePauseEditor.getState()
     return s.words?.length && s.phase !== 'running'

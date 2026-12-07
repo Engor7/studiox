@@ -45,6 +45,8 @@ export interface MenuItem {
   items?: MenuItem[]
   /** Указатель вошёл на пункт или ушёл с него */
   onHover?: (on: boolean) => void
+  /** Метка пункта для проверок: data-<имя> */
+  data?: string
 }
 
 /** «Добавить эффект»: по разделам. */
@@ -263,6 +265,7 @@ function MenuPanel({ x, y, right, items, onClose, rootRef }: { x: number; y: num
           <button
             key={i}
             type="button"
+            {...(it.data && { [`data-${it.data}`]: '' })}
             disabled={it.disabled}
             onMouseLeave={() => it.onHover?.(false)}
             onMouseEnter={(e) => {
