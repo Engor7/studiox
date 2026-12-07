@@ -6,11 +6,12 @@ import { isPathShape } from '../../lib/vectorShape'
 import type { Asset, Clip } from '../../lib/types'
 import { AdjustIcon, FocusIcon, LightIcon, LineIcon, MaskIcon, NullIcon } from './ToolIcons'
 
-type IconProps = { size?: number; className?: string }
+/** strokeWidth — в единицах сетки рисунка (24 или 32) */
+type IconProps = { size?: number; className?: string; strokeWidth?: number }
 
-function Tabler({ size = 14, className, d, children }: IconProps & { d?: string; children?: ReactNode }) {
+function Tabler({ size = 14, className, strokeWidth = 2, d, children }: IconProps & { d?: string; children?: ReactNode }) {
   return (
-    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2">
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth={strokeWidth}>
       {d ? <path d={d} /> : children}
     </svg>
   )
@@ -72,9 +73,9 @@ function SubtitlesIcon({ size = 14, className }: IconProps) {
 }
 
 /** Замок пользователя в сетке 32 × 32: открытый — дужка поднята и открыта справа */
-export function LockIcon({ size = 14, className, open = false }: IconProps & { open?: boolean }) {
+export function LockIcon({ size = 14, className, strokeWidth = 2.66667, open = false }: IconProps & { open?: boolean }) {
   return (
-    <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden="true" className={className} fill="none" stroke="currentColor" strokeWidth="2.66667" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden="true" className={className} fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
       <path d="M6.66675 17.3334C6.66675 16.6262 6.9477 15.9479 7.4478 15.4478C7.94789 14.9477 8.62617 14.6667 9.33341 14.6667H22.6667C23.374 14.6667 24.0523 14.9477 24.5524 15.4478C25.0525 15.9479 25.3334 16.6262 25.3334 17.3334V25.3334C25.3334 26.0407 25.0525 26.7189 24.5524 27.219C24.0523 27.7191 23.374 28.0001 22.6667 28.0001H9.33341C8.62617 28.0001 7.94789 27.7191 7.4478 27.219C6.9477 26.7189 6.66675 26.0407 6.66675 25.3334V17.3334Z" />
       <path d={open ? 'M10.6667 14.6667V8.00008C10.6667 6.58559 11.2287 5.22904 12.2288 4.22885C13.229 3.22865 14.5856 2.66675 16.0001 2.66675C17.4146 2.66675 18.7711 3.22865 19.7713 4.22885C20.7715 5.22904 21.3334 6.58559 21.3334 8.00008' : 'M10.6667 14.6667V9.33333C10.6667 7.91885 11.2287 6.56229 12.2288 5.5621C13.229 4.5619 14.5856 4 16.0001 4C17.4146 4 18.7711 4.5619 19.7713 5.5621C20.7715 6.56229 21.3334 7.91885 21.3334 9.33333V14.6667'} />
     </svg>

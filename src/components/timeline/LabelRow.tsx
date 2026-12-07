@@ -35,6 +35,12 @@ export function MotionBlurIcon({ size = 14, strokeWidth = 1.5 }: { size?: number
 }
 
 /** Кнопка-переключатель строки: фиксированное место, чтобы столбцы совпадали у всех строк. */
+/** Выключатели строки на глаз одного размера (2026-12-08): рисунки разной формы, поэтому размер у каждого свой — так, чтобы
+ *  среднее геометрическое ширины и высоты рисунка было около 9,2 px; у замка меньше: сплошной прямоугольник тела выглядит
+ *  крупнее контура той же площади. Обводка у всех одна, 1,1 px на экране, сетка рисунка — 24 или 32. */
+const ROW_ICON = { link: 13.8, fx: 12.4, tool3d: 11.6, motionBlur: 13.6, mute: 13, eye: 15, lock: 12.6 }
+const rowIcon = (k: keyof typeof ROW_ICON, grid = 24) => ({ size: ROW_ICON[k], strokeWidth: (1.1 * grid) / ROW_ICON[k] })
+
 function RowSwitch({ title, on, children, onClick, testId }: { title: string; on?: boolean; children: React.ReactNode; onClick: () => void; testId?: string }) {
   return (
     <button
@@ -206,41 +212,41 @@ export function TrackLabel({
         className="ml-1 flex h-[18px] w-[18px] shrink-0 touch-none items-center justify-center rounded-[3px] text-dim transition-colors hover:bg-hover hover:text-fg"
         style={{ color: show.link ? clips.find((c) => c.id === show.link)?.color : undefined }}
         onPointerDown={(e) => { e.stopPropagation(); onLinkDown(e, show) }} onPointerMove={onLinkMove} onPointerUp={(e) => { e.stopPropagation(); onLinkUp() }} onPointerCancel={onLinkUp}
-        onDoubleClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.preventDefault()} onClick={(e) => e.stopPropagation()}><LinkIcon size={13} /></button> : <span className="ml-1 w-[18px] shrink-0" />}
+        onDoubleClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.preventDefault()} onClick={(e) => e.stopPropagation()}><LinkIcon {...rowIcon('link')} /></button> : <span className="ml-1 w-[18px] shrink-0" />}
       {/* Флажки показывают состояние активного объекта строки */}
       {show.effects.length > 0 ? (
         <RowSwitch testId="effects" title={show.fxOn ? 'Эффекты включены: выключить все' : 'Эффекты выключены: включить'} on={show.fxOn} onClick={() => setSelectedFxOn(show.id, !show.fxOn)}>
-          <FxIcon size={13} />
+          <FxIcon {...rowIcon('fx')} />
         </RowSwitch>
       ) : (
         <span className="w-[18px] shrink-0" />
       )}
       {isObject(show) ? (
         <RowSwitch testId="tool3d" title={show.tool3d ? 'Инструмент 3D: выключить стрелки и кольца (3)' : 'Инструмент 3D: включить стрелки и кольца (3)'} on={show.tool3d} onClick={() => toggleTool3d([show.id])}>
-          <Box size={12} />
+          <Box {...rowIcon('tool3d')} />
         </RowSwitch>
       ) : (
         <span className="w-[18px] shrink-0" />
       )}
       {isObject(show) && show.kind !== 'null' ? (
         <RowSwitch testId="motionBlur" title={`Размытие в движении — имитирует выдержку затвора: ${show.motionBlur ? 'включено' : 'выключено'}`} on={show.motionBlur} onClick={() => setSelectedMotionBlur(show.id, !show.motionBlur)}>
-          <MotionBlurIcon />
+          <MotionBlurIcon {...rowIcon('motionBlur')} />
         </RowSwitch>
       ) : (
         <span className="w-[18px] shrink-0" />
       )}
       {hasAudio ? (
         <RowSwitch testId="mute" title={allMuted ? 'Включить звук дорожки' : 'Выключить звук дорожки'} on={allMuted} onClick={() => patchRow((c) => (c.kind === 'group' || (hasSource(c) && hasSound(c, assets)) ? ({ ...c, muted: !allMuted } as Clip) : c))}>
-          <VolumeIcon muted={allMuted} size={13} />
+          <VolumeIcon muted={allMuted} {...rowIcon('mute')} />
         </RowSwitch>
       ) : (
         <span className="w-[18px] shrink-0" />
       )}
       <RowSwitch testId="visibility" title={ownHidden ? 'Показать на холсте и в экспорте' : allHidden ? 'Скрыто папкой' : 'Скрыть на холсте и в экспорте'} onClick={toggleHidden}>
-        <EyeIcon closed={allHidden} size={13} />
+        <EyeIcon closed={allHidden} {...rowIcon('eye')} />
       </RowSwitch>
       <RowSwitch testId="lock" title={ownLocked ? 'Снять замок' : allLocked ? 'Заблокировано папкой' : 'Замок: нельзя выделить, сдвинуть или изменить'} on={allLocked} onClick={toggleLock}>
-        <LockIcon open={!allLocked} size={13} />
+        <LockIcon open={!allLocked} {...rowIcon('lock', 32)} />
       </RowSwitch>
     </div>
   )

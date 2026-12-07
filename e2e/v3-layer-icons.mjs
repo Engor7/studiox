@@ -115,6 +115,16 @@ await smoke(async (h) => {
   await h.shot('v3-layer-icons-menu')
   await page.keyboard.press('Escape')
 
+  section('Выключатели строки на глаз одного размера: масса рисунка и толщина линии')
+  const sizes = Object.fromEntries(await page.locator(`[data-layer-name="${ids.speech}"]`).locator('xpath=..').evaluate((el) => [...el.querySelectorAll('[data-row-switch], [data-link]')].map((b) => {
+    const svg = b.querySelector('svg'), bb = svg.getBBox(), k = svg.getBoundingClientRect().width / svg.viewBox.baseVal.width
+    return [b.dataset.rowSwitch ?? 'link', { gm: Math.sqrt(bb.width * bb.height) * k, stroke: parseFloat(getComputedStyle(svg.querySelector('path')).strokeWidth) * k }]
+  })))
+  const list = Object.entries(sizes).map(([k, s]) => `${k} ${s.gm.toFixed(2)}/${s.stroke.toFixed(2)}`).join(', ')
+  // Размеры заданы с шагом 0,1 px, отсюда ±0,1 px вокруг 9,2; замок намеренно меньше (сплошное тело выглядит крупнее)
+  ok(['link', 'tool3d', 'motionBlur', 'mute', 'visibility'].every((k) => Math.abs(sizes[k].gm - 9.2) <= 0.1) && Math.abs(sizes.lock.gm - 8.56) <= 0.1, `масса рисунка (√(ш·в), px) ровная: ${list}`)
+  ok(Object.values(sizes).every((s) => Math.abs(s.stroke - 1.1) <= 0.01), 'линия у всех 1,1 px на экране')
+
   section('Секундомер свойства: рисунок пользователя, клик мышью включает анимацию')
   await h.select(ids.image)
   await h.wait(200)
