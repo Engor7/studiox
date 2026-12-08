@@ -138,11 +138,12 @@ export const FrameOverlay = memo(function FrameOverlay({ width, height, left, to
     }
     return <g data-frame-ruler={horizontal ? 'top' : 'left'} style={{ pointerEvents: blocked ? 'none' : 'all', cursor: horizontal ? 'row-resize' : 'col-resize' }} onPointerDown={e => down(e, horizontal ? 'y' : 'x')}>
       <title>Тяни — направляющая</title>
-      {/* Цвета — классами темы: фон линейки цветом области холста, в светлой теме она светлая (просьба 2026-12-07) */}
-      <rect width={horizontal ? width : 18} height={horizontal ? 18 : height} className="fill-stage" />
-      <rect x={horizontal ? left : 0} y={horizontal ? 0 : top} width={horizontal ? w : 18} height={horizontal ? 18 : h} className="fill-white light:fill-black" fillOpacity=".045" />
+      {/* Цвета — классами темы. Фон линейки — цветом панели, а не области холста: у края холста она сливалась со щелью между
+          блоками и выглядела ошибкой (просьба 2026-12-09); от холста её отделяет линия line-strong, отрезок напротив кадра — лёгкий тон акцента */}
+      <rect width={horizontal ? width : 18} height={horizontal ? 18 : height} className="fill-panel" />
+      <rect x={horizontal ? left : 0} y={horizontal ? 0 : top} width={horizontal ? w : 18} height={horizontal ? 18 : h} className="fill-accent" fillOpacity=".1" />
       <g className="fill-[#91919d] stroke-[#71717c] light:fill-[#7c7c89] light:stroke-[#a9a9b5]" strokeWidth=".5" fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace" fontSize="9">{ticks}</g>
-      <path d={horizontal ? `M18 17.5H${width}` : `M17.5 18V${height}`} className="stroke-white/[0.07] light:stroke-black/[0.09]" />
+      <path d={horizontal ? `M0 17.5H${width}` : `M17.5 0V${height}`} className="stroke-line-strong" />
     </g>
   }
   const guideLines: Line[] = [...guides.x.map(x => [x * w / pw, 0, x * w / pw, h] as Line), ...guides.y.map(y => [0, y * h / ph, w, y * h / ph] as Line)]
@@ -181,7 +182,7 @@ export const FrameOverlay = memo(function FrameOverlay({ width, height, left, to
         </g>}
         {flash && <g data-overlay-snap="" stroke="#4cc9f0" strokeWidth="1.5">{flash.x !== undefined && <line x1={flash.x * w / pw} x2={flash.x * w / pw} y1="0" y2={h} />}{flash.y !== undefined && <line x1="0" x2={w} y1={flash.y * h / ph} y2={flash.y * h / ph} />}</g>}
       </g>
-      {o.guidesOn && <>{ruler('x')}{ruler('y')}<rect width="18" height="18" className="fill-stage" /></>}
+      {o.guidesOn && <>{ruler('x')}{ruler('y')}<rect width="18" height="18" className="fill-panel" /><path d="M17.5 0V18M0 17.5H18" className="stroke-line-strong" /></>}
       {drag && <g transform={`translate(${Math.min(width - 115, Math.max(20, drag.x + 12))} ${Math.min(height - 25, Math.max(20, drag.y + 14))})`} data-guide-readout=""><rect width="105" height="22" rx="4" className="fill-stage stroke-white/[0.12] light:fill-panel light:stroke-black/15" /><text x="8" y="14" className={drag.remove ? 'fill-[#ff8494] light:fill-accent' : 'fill-[#b6eafa] light:fill-[#0b7fa6]'} fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace" fontSize="10">{drag.remove ? 'Убрать' : `${Math.round(drag.value * 10) / 10} px`}</text></g>}
     </svg>
     {edit && <input autoFocus data-guide-exact="" aria-label="Положение направляющей в пикселях" className="absolute z-10 w-24 border border-line-strong bg-panel px-2 py-1 font-mono text-[12px] text-fg outline-none focus:border-accent" style={{ left: Math.min(width - 105, Math.max(20, edit.x)) - left, top: Math.min(height - 30, Math.max(20, edit.y)) - top }} value={edit.value} onFocus={e => e.currentTarget.select()} onChange={e => setEdit({ ...edit, value: e.target.value })} onBlur={commit} onKeyDown={e => { if (e.code === 'Enter' || e.code === 'Escape') { e.stopPropagation(); e.preventDefault(); if (e.code === 'Enter') commit(); else setEdit(null) } }} />}
