@@ -85,7 +85,7 @@ function Body({ clip: l, x, y }: { clip: Clip; x: number; y: number }) {
       onContextMenu={(e) => e.preventDefault()}
     >
       <div className="mb-2 flex items-center gap-1.5 truncate text-[11px] text-muted">
-        <span className="h-[8px] w-[8px] shrink-0 rounded-[2px]" style={{ background: l.color }} />
+        <span className="h-[8px] w-[8px] shrink-0" style={{ background: l.color }} />
         <span className="truncate">{l.name}</span>
         <span className="ml-auto shrink-0 text-dim">Время</span>
       </div>

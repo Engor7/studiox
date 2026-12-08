@@ -90,14 +90,14 @@ export function PausesPanel() {
             <div className="flex items-center gap-2 text-[11.5px]">
               <span className="font-medium">{!p || p.stage === 'audio' ? 'Читаю звук…' : p.stage === 'load' ? 'Загружаю детектор речи…' : 'Ищу паузы…'}</span>
               <span className="ml-auto tabular-nums text-dim">{frac ? `${Math.round(frac * 100)}%` : ''}</span>
-              <button type="button" data-pause-stop="" onClick={stopPauses} className="rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-muted ring-1 ring-line hover:bg-hover hover:text-fg">
+              <button type="button" data-pause-stop="" onClick={stopPauses} className="px-1.5 py-0.5 text-[11px] font-semibold text-muted ring-1 ring-line hover:bg-hover hover:text-fg">
                 Стоп
               </button>
             </div>
             <ProgressBar value={frac} indeterminate={!frac} />
           </div>
         )}
-        {error && <p data-pause-error="" className="rounded-lg bg-raised/60 px-2.5 py-2 text-[11.5px] leading-snug text-warn ring-1 ring-line">{error}</p>}
+        {error && <p data-pause-error="" className="bg-raised/60 px-2.5 py-2 text-[11.5px] leading-snug text-warn ring-1 ring-line">{error}</p>}
         <div data-pause-min=""><Slider label="Пауза длиннее" value={opts.min} min={0.2} max={3} step={0.05} defaultValue={PAUSE_DEFAULTS.min} format={sec2} onChange={(min) => setPauseOptions({ min })} /></div>
         <div data-pause-keep=""><Slider label="Оставлять от паузы" value={opts.keep} min={0} max={0.5} step={0.01} defaultValue={PAUSE_DEFAULTS.keep} format={sec2} onChange={(keep) => setPauseOptions({ keep })} /></div>
         <div data-pause-pad=""><Slider label="Запас вокруг речи" value={opts.pad} min={0} max={0.3} step={0.01} defaultValue={PAUSE_DEFAULTS.pad} format={sec2} onChange={(pad) => setPauseOptions({ pad })} /></div>

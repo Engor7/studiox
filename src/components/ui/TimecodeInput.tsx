@@ -85,7 +85,7 @@ export function TimecodeInput({
       onBlur={commit}
       onKeyDown={onKey}
       className={cx(
-        'rounded-md px-1.5 py-1 text-center font-mono text-[11.5px] tabular-nums ring-1 outline-none transition disabled:opacity-40',
+        'px-1.5 py-1 text-center font-mono text-[11.5px] tabular-nums ring-1 outline-none transition disabled:opacity-40',
         bare ? 'field-sizing-content bg-transparent focus:bg-bg' : 'w-[78px] bg-bg',
         bad ? 'ring-accent' : bare ? 'ring-transparent hover:ring-line focus:ring-accent/70' : 'ring-line hover:ring-line-strong focus:ring-accent/70',
         className,

@@ -39,7 +39,7 @@ export function FocusTarget({ clip, value, disabled, compact }: { clip: FocusCli
       {targets.map(c => <option key={c.id} value={c.id}>{nameOf(c)}</option>)}
     </Select>
     {!compact && <button type="button" data-focus-pick="" aria-pressed={pick} disabled={disabled} title="Выбрать на холсте: кликни по объекту (Esc — отмена)"
-      className={cx('flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-md ring-1', pick ? 'bg-accent/20 text-accent ring-accent/70' : 'bg-bg text-muted ring-line hover:text-fg')}
+      className={cx('flex h-[24px] w-[24px] shrink-0 items-center justify-center ring-1', pick ? 'bg-accent/20 text-accent ring-accent/70' : 'bg-bg text-muted ring-line hover:text-fg')}
       onClick={() => setUi({ pick: !pick })}><TbCurrentLocation size={13} /></button>}
   </span>
 }
@@ -70,7 +70,7 @@ export function FocusFields({ clip }: { clip: FocusClip }) {
   return <fieldset disabled={locked} data-focus-fields="" className="min-w-0">
     <div className="mb-2 grid grid-cols-4 gap-1">
       {FOCUS_LOOKS.map(l => <button key={l.id} type="button" data-focus-look={l.id} aria-pressed={lookOn(l.id)} title={l.title}
-        className={cx('rounded-md py-1 text-[11.5px] ring-1 transition-colors', lookOn(l.id) ? 'bg-raised text-fg ring-accent/70' : 'bg-bg text-muted ring-line hover:text-fg')}
+        className={cx('py-1 text-[11.5px] ring-1 transition-colors', lookOn(l.id) ? 'bg-raised text-fg ring-accent/70' : 'bg-bg text-muted ring-line hover:text-fg')}
         onClick={() => applyFocusLook(clip.id, l.id)}>{l.name}</button>)}
     </div>
     {line('focus.target')}
@@ -81,7 +81,7 @@ export function FocusFields({ clip }: { clip: FocusClip }) {
     <FieldRow label="Боке">
       <div data-bokeh-shapes="" className="flex gap-0.5">
         {BOKEH_SHAPES.map(b => <button key={b.id} type="button" data-bokeh-shape={b.id} aria-pressed={clip.bokehShape === b.id} title={b.name}
-          className={cx('flex h-[24px] w-[24px] items-center justify-center rounded-md ring-1 transition-colors', clip.bokehShape === b.id ? 'bg-raised text-fg ring-accent/70' : 'text-muted ring-transparent hover:text-fg')}
+          className={cx('flex h-[24px] w-[24px] items-center justify-center ring-1 transition-colors', clip.bokehShape === b.id ? 'bg-raised text-fg ring-accent/70' : 'text-muted ring-transparent hover:text-fg')}
           onClick={() => useEditor.getState().updateClip(clip.id, { bokehShape: b.id } as Partial<FocusClip>)}><ShapeIcon shape={b.id} /></button>)}
       </div>
     </FieldRow>
@@ -92,8 +92,8 @@ export function FocusFields({ clip }: { clip: FocusClip }) {
     </Disclosure>
     <FieldRow label="Показать резкое" title="Подсветить на холсте то, что в фокусе. В экспорт не попадает">
       <button type="button" role="switch" data-focus-peak="" aria-checked={show} onClick={() => setUi({ show: !show })}
-        className={cx('relative h-[14px] w-[24px] shrink-0 rounded-full transition-colors', show ? 'bg-accent' : 'bg-hover ring-1 ring-line-strong')}>
-        <span className={cx('absolute top-[2px] left-[2px] h-[10px] w-[10px] rounded-full bg-white transition-transform', show && 'translate-x-[10px]')} />
+        className={cx('relative h-[14px] w-[24px] shrink-0 transition-colors', show ? 'bg-accent' : 'bg-hover ring-1 ring-line-strong')}>
+        <span className={cx('absolute top-[2px] left-[2px] h-[10px] w-[10px] bg-white transition-transform', show && 'translate-x-[10px]')} />
       </button>
     </FieldRow>
   </fieldset>
@@ -107,7 +107,7 @@ function Pull({ clip, clips, t, selection }: { clip: FocusClip; clips: Clip[]; t
   const targets = focusTargets(clips), now = focusAt(useEditor.getState().project, clips, clip, t)
   const own = selection.find(id => id !== clip.id && targets.some(c => c.id === id))
   const to = chosen && targets.some(c => c.id === chosen) ? chosen : own ?? targets.find(c => c.id !== now.target)?.id ?? null
-  return <div data-focus-pulls="" className="my-1 rounded-md bg-bg/60 p-1.5 ring-1 ring-line">
+  return <div data-focus-pulls="" className="my-1 bg-bg/60 p-1.5 ring-1 ring-line">
     <div className="flex items-center gap-1.5">
       <Select data-focus-pull-target="" aria-label="Куда перевести" className="min-w-0 flex-1" value={to ?? ''} onChange={e => setChosen(e.target.value)}>
         {targets.map(c => <option key={c.id} value={c.id}>{nameOf(c)}</option>)}
@@ -120,7 +120,7 @@ function Pull({ clip, clips, t, selection }: { clip: FocusClip; clips: Clip[]; t
       <span data-focus-dur=""><NumberField value={dur} min={0.04} max={10} step={0.05} digits={2} unit=" с" className="w-[56px]" onChange={setDur} /></span>
       <div className={cx('ml-auto flex gap-0.5', SEG_SM)} data-focus-ease="">
         {PULL_EASES.map(e => <button key={e.name} type="button" aria-pressed={sameEase(ease, e.ease)} onClick={() => setEase(e.ease)}
-          className={cx('rounded px-1.5 py-[1px]', sameEase(ease, e.ease) ? SEG_ON : SEG_OFF)}>{e.name}</button>)}
+          className={cx('px-1.5 py-[1px]', sameEase(ease, e.ease) ? SEG_ON : SEG_OFF)}>{e.name}</button>)}
       </div>
     </div>
   </div>

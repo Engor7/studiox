@@ -15,7 +15,7 @@ export function SoundManagement({ categories, category, selected, entries, selec
   const [target, setTarget] = useState('')
   const currentCat = Object.hasOwn(categories, category), ids = selected
   const uploadCat = currentCat ? category : Object.hasOwn(categories, target) ? target : Object.hasOwn(categories, 'imports') ? 'imports' : Object.keys(categories)[0]
-  const button = 'inline-flex h-6 shrink-0 items-center gap-1 rounded px-1.5 text-[10.5px] text-muted hover:bg-raised hover:text-fg disabled:opacity-35'
+  const button = 'inline-flex h-6 shrink-0 items-center gap-1 px-1.5 text-[10.5px] text-muted hover:bg-raised hover:text-fg disabled:opacity-35'
   const run = async (input: LibraryAction) => { if (await action(input)) { setForm(null); setConfirm(null) } }
   return <div data-sound-management="" className="shrink-0 border-t border-line px-3 py-1.5">
     <input ref={file} data-sound-upload="" type="file" multiple accept=".mp3,.wav,audio/mpeg,audio/wav" className="hidden" onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; void upload(files, uploadCat) }} />
@@ -40,10 +40,10 @@ export function SoundManagement({ categories, category, selected, entries, selec
       </>}
     </div>}
     {form && <form data-sound-name-form="" className="mt-2 flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); void run({ type: form.type, name: form.value, ...(form.type === 'rename' ? { ids } : { cat: category }) }) }}>
-      <input autoFocus data-sound-name-input="" aria-label={form.type === 'category-create' ? 'Название категории' : 'Новое название'} placeholder={form.type === 'category-create' ? 'Название категории' : 'Новое название'} value={form.value} maxLength={160} onChange={(e) => setForm({ ...form, value: e.target.value })} className="h-7 min-w-0 flex-1 rounded bg-bg px-2 text-[11px] ring-1 ring-line outline-none focus:ring-accent/60" />
+      <input autoFocus data-sound-name-input="" aria-label={form.type === 'category-create' ? 'Название категории' : 'Новое название'} placeholder={form.type === 'category-create' ? 'Название категории' : 'Новое название'} value={form.value} maxLength={160} onChange={(e) => setForm({ ...form, value: e.target.value })} className="h-7 min-w-0 flex-1 bg-bg px-2 text-[11px] ring-1 ring-line outline-none focus:ring-accent/60" />
       <button type="submit" data-sound-name-save="" disabled={busy || !form.value.trim()} className={button}>Сохранить</button><button type="button" title="Отмена" className={button} onClick={() => setForm(null)}><X size={12} /></button>
     </form>}
-    {confirm && <div data-sound-confirm="" role="alertdialog" aria-label="Удалить звуки навсегда?" className="mt-2 rounded bg-raised p-2.5 text-[11px]">
+    {confirm && <div data-sound-confirm="" role="alertdialog" aria-label="Удалить звуки навсегда?" className="mt-2 bg-raised p-2.5 text-[11px]">
       <div>Удалить звуки навсегда ({confirm === 'empty' ? trashCount : ids.length})? Вернуть их будет нельзя.</div>
       <div className="mt-2 flex gap-2"><button type="button" data-sound-confirm-yes="" disabled={busy} className={cx(button, 'bg-danger/12 text-danger')} onClick={() => void run({ type: confirm, ids })}>Удалить навсегда</button><button type="button" disabled={busy} data-sound-confirm-no="" className={button} onClick={() => setConfirm(null)}>Отмена</button></div>
     </div>}

@@ -36,12 +36,12 @@ export function TextPathFields({ clip }: { clip: TextClip }) {
         <Select data-text-path-source="" aria-label="Линия для текста" className="w-[140px]" value={clip.pathLine ?? ''} onChange={e => bindTextLine(clip.id, e.target.value || null)}>
           <option value="">Выбрать…</option>{clips.filter(c => c.kind === 'line').map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </Select>
-        <button type="button" data-text-path-pick="" title="Выбрать линию на холсте" disabled={!clips.some(c => c.kind === 'line')} className="flex h-6 w-6 items-center justify-center rounded text-muted enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-30" onClick={() => useEditor.setState({ textCurveTool: { clipId: clip.id, mode: 'pick' } })}><TbCurrentLocation size={13} /></button>
+        <button type="button" data-text-path-pick="" title="Выбрать линию на холсте" disabled={!clips.some(c => c.kind === 'line')} className="flex h-6 w-6 items-center justify-center text-muted enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-30" onClick={() => useEditor.setState({ textCurveTool: { clipId: clip.id, mode: 'pick' } })}><TbCurrentLocation size={13} /></button>
       </FieldRow>}
       {kind === 'own' && <>
         <div className="flex gap-1 pb-1">
-          <button type="button" data-text-path-pen="" className="flex h-7 flex-1 items-center justify-center gap-1 rounded bg-raised px-2 text-[11px] text-fg ring-1 ring-line hover:bg-hover" onClick={() => drawTextPath(clip.id)}><TbVectorBezier size={12} />Нарисовать линию</button>
-          <button type="button" data-text-path-edit="" disabled={!ready} className="flex h-7 items-center gap-1 rounded px-2 text-[11px] text-muted enabled:hover:bg-hover disabled:opacity-30" onClick={() => useEditor.setState({ textCurveTool: { clipId: clip.id, mode: 'edit' }, lineEdit: null })}><TbVectorSpline size={12} />Точки</button>
+          <button type="button" data-text-path-pen="" className="flex h-7 flex-1 items-center justify-center gap-1 bg-raised px-2 text-[11px] text-fg ring-1 ring-line hover:bg-hover" onClick={() => drawTextPath(clip.id)}><TbVectorBezier size={12} />Нарисовать линию</button>
+          <button type="button" data-text-path-edit="" disabled={!ready} className="flex h-7 items-center gap-1 px-2 text-[11px] text-muted enabled:hover:bg-hover disabled:opacity-30" onClick={() => useEditor.setState({ textCurveTool: { clipId: clip.id, mode: 'edit' }, lineEdit: null })}><TbVectorSpline size={12} />Точки</button>
         </div>
       </>}
       {kind === 'arc' && prop('tpBend')}
@@ -51,7 +51,7 @@ export function TextPathFields({ clip }: { clip: TextClip }) {
       <FieldRow label="Линия проходит"><Select data-text-path-anchor="" aria-label="Привязка букв к линии" className="w-[168px]" value={clip.pathAnchor} onChange={e => set({ pathAnchor: e.target.value as TextClip['pathAnchor'] })}><option value="baseline">По основанию</option><option value="center">По центру</option><option value="top">По верху</option><option value="bottom">По низу</option></Select></FieldRow>
       <FieldRow label="Ориентация"><Select data-text-path-orient="" aria-label="Ориентация букв" className="w-[168px]" value={clip.pathReverse ? 'reverse' : clip.pathUpright ? 'upright' : 'tangent'} onChange={e => set({ pathUpright: e.target.value === 'upright', pathReverse: e.target.value === 'reverse' })}><option value="tangent">Вдоль линии</option>{kind !== 'ring' && <option value="upright">{deep ? 'Стоят прямо' : 'Вертикально'}</option>}<option value="reverse">Наоборот</option></Select></FieldRow>
       {deep && <p data-text-deep="" className="pb-1 text-[10.5px] leading-snug text-dim">{`Линия в пространстве: буквы стоят на ней в 3D.${deepSubject ? ` Вырезанный объект «${deepSubject.name}» закрывает буквы за ним.` : ''}`}</p>}
-      {curve && <button type="button" data-text-path-run="" disabled={!ready} className="my-2 flex h-7 w-full items-center justify-center rounded bg-raised px-2 text-[11px] text-fg ring-1 ring-line enabled:hover:bg-hover disabled:opacity-30" onClick={() => moving ? stopTextPath(clip.id) : runTextPath(clip.id)}>{moving ? 'Убрать движение' : 'Запустить по линии'}</button>}
+      {curve && <button type="button" data-text-path-run="" disabled={!ready} className="my-2 flex h-7 w-full items-center justify-center bg-raised px-2 text-[11px] text-fg ring-1 ring-line enabled:hover:bg-hover disabled:opacity-30" onClick={() => moving ? stopTextPath(clip.id) : runTextPath(clip.id)}>{moving ? 'Убрать движение' : 'Запустить по линии'}</button>}
       <Disclosure title="Расположение" defaultOpen={false}>
         {prop('tpOffset')}
         {kind === 'layer' && prop('tpTwist')}

@@ -62,15 +62,15 @@ export function CutScrubber({ clip, asset }: { clip: VideoClip; asset: VideoAsse
   }
 
   return (
-    <div className="mt-3 shrink-0 overflow-hidden rounded-xl bg-panel ring-1 ring-line">
+    <div className="mt-3 shrink-0 overflow-hidden bg-panel ring-1 ring-line">
       <div className="flex items-center gap-3 border-b border-line px-3 py-1.5">
-        <button type="button" title="Кадр назад (←)" onClick={() => cutPlayer.step(-1)} className="flex h-7 w-7 items-center justify-center rounded-lg text-muted hover:bg-raised hover:text-fg">
+        <button type="button" title="Кадр назад (←)" onClick={() => cutPlayer.step(-1)} className="flex h-7 w-7 items-center justify-center text-muted hover:bg-raised hover:text-fg">
           <StepBack size={14} />
         </button>
-        <button type="button" title="Воспроизвести / пауза" onClick={() => cutPlayer.toggle()} className="flex h-7 w-7 items-center justify-center rounded-full bg-fg text-bg">
+        <button type="button" title="Воспроизвести / пауза" onClick={() => cutPlayer.toggle()} className="flex h-7 w-7 items-center justify-center bg-fg text-bg">
           {playing ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" className="ml-0.5" />}
         </button>
-        <button type="button" title="Кадр вперёд (→)" onClick={() => cutPlayer.step(1)} className="flex h-7 w-7 items-center justify-center rounded-lg text-muted hover:bg-raised hover:text-fg">
+        <button type="button" title="Кадр вперёд (→)" onClick={() => cutPlayer.step(1)} className="flex h-7 w-7 items-center justify-center text-muted hover:bg-raised hover:text-fg">
           <StepForward size={14} />
         </button>
         <span className="font-mono text-[11px] tabular-nums text-muted">

@@ -116,7 +116,7 @@ function RelinkBody() {
     <Dialog label="Не найдены файлы" width={480} onCancel={close}>
       <h2 className="text-[15px] font-semibold">Не найдены файлы</h2>
       <p className="mt-2 text-[12.5px] leading-snug text-muted">{locked ? `Файлы лежат в папке «${folder}», но браузер не даёт к ней доступа. Открой доступ или покажи файлы вручную.` : 'Слои на месте, вместо кадра заглушка. Покажи, где лежат файлы, и слои привяжутся заново.'}</p>
-      <ul className="scroll-thin mt-4 max-h-[42vh] overflow-y-auto rounded-lg bg-raised ring-1 ring-line">
+      <ul className="scroll-thin mt-4 max-h-[42vh] overflow-y-auto bg-raised ring-1 ring-line">
         {lost.map((a) => (
           <LostRow key={a.id} asset={a} />
         ))}
@@ -177,7 +177,7 @@ function SizeRow({ row, label, hint, bytes, icon }: { row: string; label: string
 }
 
 const fileIcon = (f: StoredFile) => (f.kind === 'video' ? <Film size={14} /> : f.kind === 'audio' ? <AudioLines size={14} /> : <ImageIcon size={14} />)
-const list = 'mt-2 divide-y divide-line rounded-lg bg-raised ring-1 ring-line'
+const list = 'mt-2 divide-y divide-line bg-raised ring-1 ring-line'
 
 function StorageBody() {
   const [report, setReport] = useState<StorageReport | null>(null)

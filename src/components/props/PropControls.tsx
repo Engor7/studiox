@@ -57,9 +57,9 @@ export function ValueFields({ d, clip, value, onChange, disabled, showHex, autoE
         onPointerDown={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => onChange(on ? 0 : 1)}
-        className={cx('relative h-[14px] w-[24px] shrink-0 rounded-full transition-colors', on ? 'bg-accent' : 'bg-hover ring-1 ring-line-strong')}
+        className={cx('relative h-[14px] w-[24px] shrink-0 transition-colors', on ? 'bg-accent' : 'bg-hover ring-1 ring-line-strong')}
       >
-        <span className={cx('absolute top-[2px] left-[2px] h-[10px] w-[10px] rounded-full bg-white transition-transform', on && 'translate-x-[10px]')} />
+        <span className={cx('absolute top-[2px] left-[2px] h-[10px] w-[10px] bg-white transition-transform', on && 'translate-x-[10px]')} />
       </button>
     )
   }
@@ -128,7 +128,7 @@ function Mini({ children, title, onClick, disabled, active, narrow }: { children
       onClick={onClick}
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.preventDefault()}
-      className={cx('flex h-[18px] shrink-0 items-center justify-center rounded-[3px] transition-colors disabled:cursor-default disabled:opacity-25', narrow ? 'w-[12px]' : 'w-[15px]', active ? 'text-accent' : 'text-dim enabled:hover:text-fg')}
+      className={cx('flex h-[18px] shrink-0 items-center justify-center transition-colors disabled:cursor-default disabled:opacity-25', narrow ? 'w-[12px]' : 'w-[15px]', active ? 'text-accent' : 'text-dim enabled:hover:text-fg')}
     >
       {children}
     </button>
@@ -235,7 +235,7 @@ function PropLineBody({ clip, path, variant, indent, titled, label, compact, chi
         {/* Скрепка перед числами, а не после: правый край чисел у всех строк панели один */}
         {d.type === 'vec3' && <button type="button" data-split-axes={path} aria-pressed={split} aria-label={split ? 'Соединить оси' : 'Разделить по осям'} title={split ? 'Соединить оси' : 'Оси вместе — разделить по осям'} disabled={locked}
           onPointerDown={e => e.stopPropagation()} onMouseDown={e => e.preventDefault()} onClick={() => toggleSelectedAxes(clip.id, path)}
-          className={cx('flex h-[18px] w-[15px] shrink-0 items-center justify-center rounded-[3px] disabled:opacity-25', split ? 'text-accent' : 'text-dim opacity-0 group-hover/prop:opacity-100 focus-visible:opacity-100 hover:text-fg')}><TbPaperclip size={12} /></button>}
+          className={cx('flex h-[18px] w-[15px] shrink-0 items-center justify-center disabled:opacity-25', split ? 'text-accent' : 'text-dim opacity-0 group-hover/prop:opacity-100 focus-visible:opacity-100 hover:text-fg')}><TbPaperclip size={12} /></button>}
         {children ?? <ValueFields d={d} clip={clip} value={value} disabled={locked} showHex={variant === 'inspector'} onChange={(v, components) => writeSelectedProp(clip.id, path, v, components)} />}
       </div>
       {variant === 'timeline' && (fixed ? <span className="w-[45px] shrink-0" /> : <KeyNav clip={clip} path={path} disabled={locked} compact={compact} />)}

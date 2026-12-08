@@ -189,7 +189,7 @@ export function RoughText() {
         disabled={!sel}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => sel && strikeWords(lo(sel), hi(sel))}
-        className="ml-auto inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] font-semibold text-fg ring-1 ring-line hover:bg-hover disabled:cursor-default disabled:text-dim disabled:hover:bg-transparent"
+        className="ml-auto inline-flex items-center gap-1 px-2 py-1 text-[11.5px] font-semibold text-fg ring-1 ring-line hover:bg-hover disabled:cursor-default disabled:text-dim disabled:hover:bg-transparent"
         title="Вычеркнуть выделенные слова (Delete). Вычеркнутое — вернуть"
       >
         {selAllStruck ? <Undo2 size={12} /> : <Scissors size={12} />} {selAllStruck ? 'Вернуть' : 'Вырезать'}
@@ -206,13 +206,13 @@ export function RoughText() {
             <span className="font-medium">{!p || p.stage === 'audio' ? 'Читаю звук…' : p.stage === 'load' ? 'Загружаю распознавание…' : p.stage === 'detect' ? 'Ищу речь…' : 'Распознаю речь…'}</span>
             <span className="ml-auto tabular-nums text-dim">{frac ? `${Math.round(frac * 100)}%` : ''}</span>
             {phase === 'running' && (
-              <button type="button" onClick={stopText} className="rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-muted ring-1 ring-line hover:bg-hover hover:text-fg">Стоп</button>
+              <button type="button" onClick={stopText} className="px-1.5 py-0.5 text-[11px] font-semibold text-muted ring-1 ring-line hover:bg-hover hover:text-fg">Стоп</button>
             )}
           </div>
           <ProgressBar value={frac} indeterminate={!frac} />
         </div>
       )}
-      {error && <p data-rough-error="" className="rounded-lg bg-raised/60 px-2.5 py-2 text-[11.5px] leading-snug text-warn ring-1 ring-line">{error}</p>}
+      {error && <p data-rough-error="" className="bg-raised/60 px-2.5 py-2 text-[11.5px] leading-snug text-warn ring-1 ring-line">{error}</p>}
       {!running && !words && (phase === 'stopped' || phase === 'error' || missing) && (
         <Button className="w-full !py-1.5 !text-[11.5px]" disabled={!!missing && phase !== 'error'} onClick={() => (pausePhase === 'idle' ? recognizeAgain() : restartPauses())}>Распознать</Button>
       )}
@@ -227,7 +227,7 @@ export function RoughText() {
           onPointerUp={up}
           onPointerCancel={() => (drag.current = null)}
           onKeyDown={key}
-          className="roughtext max-h-[44vh] min-h-[120px] overflow-y-auto rounded-lg bg-bg/60 px-3 py-2.5 text-[14px] leading-[26px] text-fg/90 ring-1 ring-line outline-none focus-visible:ring-line-strong"
+          className="roughtext max-h-[44vh] min-h-[120px] overflow-y-auto bg-bg/60 px-3 py-2.5 text-[14px] leading-[26px] text-fg/90 ring-1 ring-line outline-none focus-visible:ring-line-strong"
         >
           {paras.map((s, pi) => {
             const e = paras[pi + 1] ?? words.length
@@ -304,7 +304,7 @@ function Chip({ on, disabled, onClick, title, children, ...attrs }: { on: boolea
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
       className={cx(
-        'rounded-md px-2 py-1 text-[11.5px] font-semibold ring-1 transition-colors disabled:cursor-default',
+        'px-2 py-1 text-[11.5px] font-semibold ring-1 transition-colors disabled:cursor-default',
         disabled ? 'text-dim ring-line' : on ? 'bg-[#ff3b5222] text-[#ff8a9a] ring-[#ff3b5255] hover:bg-[#ff3b5233]' : 'bg-raised text-fg ring-line hover:bg-hover',
       )}
     >

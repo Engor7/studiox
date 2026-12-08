@@ -32,7 +32,7 @@ export function SquareHandle({ x, y, size = 8, children, ...rest }: { x: number;
 /** Подпись у ручки во время наведения и тяги — одна на все рамки */
 export function HandleLabel({ text }: { text: string }) {
   return <g pointerEvents="none" transform="translate(12 -28)">
-    <rect width={text.length * 6.3 + 16} height={22} rx={5} fill="#14161e" fillOpacity={0.95} stroke="white" strokeOpacity={0.08} />
+    <rect width={text.length * 6.3 + 16} height={22} fill="#14161e" fillOpacity={0.95} stroke="white" strokeOpacity={0.08} />
     <text x={8} y={15} fill="white" fontSize={11} style={{ fontVariantNumeric: 'tabular-nums' }}>{text}</text>
   </g>
 }

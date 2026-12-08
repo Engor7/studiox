@@ -79,7 +79,7 @@ export function AnimationThumb({ clip, edge, preset, active, large, onClick }: {
   return <button type="button" data-anim-preset={preset.id} aria-pressed={active} title={preset.desc} onMouseDown={e => e.preventDefault()}
     onMouseMove={() => { if (!hover) setHover(true) }} onMouseLeave={() => setHover(false)} onFocus={() => setHover(true)} onBlur={() => setHover(false)}
     onClick={() => { setHover(false); useEditor.setState({ animPreview: null }); onClick() }}
-    className={cx('relative min-w-0 overflow-hidden rounded-md bg-bg px-1.5 pb-1.5 text-center ring-1 transition-colors', active ? 'text-accent ring-accent/75' : 'text-muted ring-line hover:text-fg hover:ring-line-strong')}>
+    className={cx('relative min-w-0 overflow-hidden bg-bg px-1.5 pb-1.5 text-center ring-1 transition-colors', active ? 'text-accent ring-accent/75' : 'text-muted ring-line hover:text-fg hover:ring-line-strong')}>
     {large && (clip.kind === 'model' || preset.group === '3d') && <span className="absolute top-1 right-1.5 text-[8px] font-semibold tracking-wide text-muted">3D</span>}
     {large && preset.text && <span className="absolute top-1.5 right-2 text-[8px] text-dim">{TEXT_UNITS[preset.text.unit]}</span>}
     <div className={cx('flex items-center justify-center overflow-hidden', large ? 'h-[62px]' : 'h-10')} style={clip.kind === 'model' ? undefined : { perspective: 140 }}>
@@ -87,8 +87,8 @@ export function AnimationThumb({ clip, edge, preset, active, large, onClick }: {
       : preset.group === 'line' ? <div ref={ref}><svg viewBox="0 0 32 20" className={large ? 'h-[36px] w-[58px]' : 'h-[24px] w-[40px]'} fill="none" stroke="currentColor" strokeLinecap="round">
         <path d={LINE_THUMB} strokeWidth={1.4} opacity={0.22} /><path ref={stroke} d={LINE_THUMB} pathLength={1} strokeWidth={2.4} />
       </svg></div>
-      : preset.text ? <div ref={ref} className={cx('flex items-center font-bold', preset.text.unit === 'line' ? 'flex-col' : preset.text.unit === 'word' && 'gap-1')} style={{ fontSize: `${large ? preset.text.unit === 'char' ? 18 : 13 : preset.text.unit === 'char' ? 12 : 9}px`, overflow: preset.text.clip ? 'hidden' : undefined }}>{(preset.text.unit === 'char' ? Array.from('ТЕКСТ') : ['РАЗ', 'ДВА']).map((v,i)=><span key={i} className="inline-block">{v}</span>)}</div> : <div ref={ref} className={cx('relative overflow-hidden rounded-[4px] bg-current shadow-[0_4px_12px_-4px_currentColor]', large ? 'h-[26px] w-[34px]' : 'h-[18px] w-[24px]')}>
-        <div className="absolute inset-x-1 top-1 h-[3px] rounded bg-black/20" /><div className="absolute top-2.5 bottom-1 left-1 w-1.5 rounded-sm bg-black/15" />
+      : preset.text ? <div ref={ref} className={cx('flex items-center font-bold', preset.text.unit === 'line' ? 'flex-col' : preset.text.unit === 'word' && 'gap-1')} style={{ fontSize: `${large ? preset.text.unit === 'char' ? 18 : 13 : preset.text.unit === 'char' ? 12 : 9}px`, overflow: preset.text.clip ? 'hidden' : undefined }}>{(preset.text.unit === 'char' ? Array.from('ТЕКСТ') : ['РАЗ', 'ДВА']).map((v,i)=><span key={i} className="inline-block">{v}</span>)}</div> : <div ref={ref} className={cx('relative overflow-hidden bg-current shadow-[0_4px_12px_-4px_currentColor]', large ? 'h-[26px] w-[34px]' : 'h-[18px] w-[24px]')}>
+        <div className="absolute inset-x-1 top-1 h-[3px] bg-black/20" /><div className="absolute top-2.5 bottom-1 left-1 w-1.5 bg-black/15" />
       </div>}
     </div>
     <span className={cx('block leading-tight', large ? 'min-h-[27px] text-[11px]' : 'truncate text-[10.5px]')}>{preset.name}</span>

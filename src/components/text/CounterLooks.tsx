@@ -13,7 +13,7 @@ const TILE_H = 64
 
 function LookTile({ look, name, active, canvas, hover, onClick }: { look: CounterLookId; name: string; active: boolean; canvas: (node: HTMLCanvasElement | null) => void; hover: (on: boolean) => void; onClick: () => void }) {
   return <button type="button" data-counter-look={look} aria-pressed={active} onMouseMove={() => hover(true)} onMouseLeave={() => hover(false)} onFocus={() => hover(true)} onBlur={() => hover(false)} onClick={onClick}
-    className={`overflow-hidden rounded-lg bg-bg p-1.5 text-muted ring-1 transition-colors hover:text-fg focus-visible:outline-accent ${active ? 'text-fg ring-accent' : 'ring-line hover:ring-accent/60'}`}>
+    className={`overflow-hidden bg-bg p-1.5 text-muted ring-1 transition-colors hover:text-fg focus-visible:outline-accent ${active ? 'text-fg ring-accent' : 'ring-line hover:ring-accent/60'}`}>
     <canvas ref={canvas} className="block w-full" style={{ height: TILE_H }} aria-hidden />
     <span className="block pb-0.5 pt-1 text-[11.5px]">{name}</span>
   </button>
@@ -63,7 +63,7 @@ export function CounterLooks({ clip, anchor, onClose }: { clip: TextClip; anchor
 
   return createPortal(<div ref={panel} data-counter-looks role="dialog" aria-label="Анимация счётчика" onPointerDown={e => e.stopPropagation()}
     className="pop fixed right-4 z-[60] flex max-h-[calc(100vh-32px)] w-[540px] max-w-[calc(100vw-32px)] flex-col overflow-hidden" style={{ top: Math.max(16, Math.min((anchor.current?.getBoundingClientRect().top ?? 100) - 120, innerHeight - 520)) }}>
-    <div className="flex items-center border-b border-line px-4 py-3"><span className="flex-1 text-[13px] font-semibold">Анимация счётчика</span><button type="button" aria-label="Закрыть" onClick={onClose} className="rounded p-1 text-muted hover:bg-hover"><TbX size={16} /></button></div>
+    <div className="flex items-center border-b border-line px-4 py-3"><span className="flex-1 text-[13px] font-semibold">Анимация счётчика</span><button type="button" aria-label="Закрыть" onClick={onClose} className="p-1 text-muted hover:bg-hover"><TbX size={16} /></button></div>
     <div className="overflow-y-auto p-3">
       <div data-counter-looks-group className="mb-2"><Segmented size="sm" value={group} onChange={setGroup} options={COUNTER_LOOK_GROUPS.map(g => ({ value: g.id, label: g.name }))} /></div>
       <div className="mb-2 px-0.5 text-[11px] text-dim">{info.hint}</div>

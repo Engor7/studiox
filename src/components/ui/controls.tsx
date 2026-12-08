@@ -6,14 +6,15 @@ export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(' ')
 }
 
-// Переключатели и вкладки (просьба 2026-12-06): подложка без обводки, выбранное светлее, тоже без обводки.
-// Скругления по вложенности: у кнопки радиус подложки минус отступ, дуги параллельны.
-/** Подложка: радиус 8, отступ 2 — кнопкам внутри `rounded-md` (6) */
-export const SEG = 'rounded-lg bg-raised p-0.5'
-/** Мелкая подложка: радиус 6, отступ 2 — кнопкам внутри `rounded` (4) */
-export const SEG_SM = 'rounded-md bg-raised p-0.5'
-export const SEG_ON = 'bg-line-strong text-fg'
-export const SEG_OFF = 'text-muted hover:text-fg'
+// Переключатели и вкладки (просьбы 2026-12-06, 2026-12-08): подложка без обводки, углы прямые. Выбранное — сплошная
+// светлая плашка с тёмным текстом (в светлой теме наоборот): видно сразу, без цвета. Невыбранное — приглушённый текст,
+// под мышью светлеет и получает подложку.
+/** Подложка ряда: отступ 2 px вокруг кнопок */
+export const SEG = 'bg-raised p-0.5'
+/** Подложка в строке свойства: тот же вид */
+export const SEG_SM = 'bg-raised p-0.5'
+export const SEG_ON = 'bg-fg text-bg'
+export const SEG_OFF = 'text-muted enabled:hover:bg-hover enabled:hover:text-fg disabled:text-dim'
 
 /// Пустые слоты нужны только для выравнивания с соседними анимируемыми параметрами.
 export function FieldRow({ label, children, title, htmlFor, property = false }: { label: string; children: ReactNode; title?: string; htmlFor?: string; property?: boolean }) {
@@ -35,7 +36,7 @@ export function FieldHeading({ children }: { children: ReactNode }) {
 
 export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return <span data-select="" className={cx('relative inline-flex min-w-0 shrink-0', className)}>
-    <select {...props} className="h-[24px] w-full min-w-0 appearance-none truncate rounded-md bg-bg pr-6 pl-1.5 text-[11.5px] text-fg ring-1 ring-line outline-none hover:ring-line-strong focus-visible:ring-accent/60 disabled:opacity-40" />
+    <select {...props} className="h-[24px] w-full min-w-0 appearance-none truncate bg-bg pr-6 pl-1.5 text-[11.5px] text-fg ring-1 ring-line outline-none hover:ring-line-strong focus-visible:ring-accent/60 disabled:opacity-40" />
     <TbChevronDown size={12} className="pointer-events-none absolute top-1/2 right-[6px] -translate-y-1/2 text-dim" />
   </span>
 }
@@ -113,7 +114,7 @@ export function Section({
         </button>
         {/* Кнопки раздела — между названием и стрелкой: стрелка у всех разделов на одном месте */}
         {right}
-        <button type="button" onClick={() => setOpen(!open)} aria-label={open ? 'Свернуть' : 'Развернуть'} className="-mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-dim transition-colors hover:text-fg">
+        <button type="button" onClick={() => setOpen(!open)} aria-label={open ? 'Свернуть' : 'Развернуть'} className="-mr-1 flex h-6 w-6 shrink-0 items-center justify-center text-dim transition-colors hover:text-fg">
           <TbChevronDown size={14} className={cx('transition-transform', !open && '-rotate-90')} />
         </button>
       </div>
@@ -203,13 +204,13 @@ export function Toggle({
         aria-checked={checked}
         onClick={() => onChange(!checked)}
         className={cx(
-          'relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors disabled:cursor-default disabled:opacity-35',
+          'relative mt-0.5 h-5 w-9 shrink-0 transition-colors disabled:cursor-default disabled:opacity-35',
           checked ? 'bg-accent' : 'bg-line-strong',
         )}
       >
         <span
           className={cx(
-            'absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform',
+            'absolute top-0.5 left-0.5 h-4 w-4 bg-white shadow transition-transform',
             checked && 'translate-x-4',
           )}
         />
@@ -250,9 +251,9 @@ export function Segmented<T extends string>({
           disabled={o.disabled}
           onClick={() => onChange(o.value)}
           className={cx(
-            'flex flex-1 items-center justify-center gap-1.5 font-medium whitespace-nowrap transition-colors disabled:opacity-35',
-            size === 'xs' ? 'rounded px-1.5 py-[1px] text-[11px] leading-[18px]' : size === 'sm' ? 'rounded-md px-2 py-1 text-[11.5px]' : 'rounded-md px-2.5 py-1.5 text-[12px]',
-            value === o.value ? SEG_ON : 'text-muted enabled:hover:text-fg',
+            'flex flex-1 items-center justify-center gap-1.5 font-medium whitespace-nowrap transition-colors disabled:cursor-default',
+            size === 'xs' ? 'px-1.5 py-[1px] text-[11px] leading-[18px]' : size === 'sm' ? 'px-2 py-1 text-[11.5px]' : 'px-2.5 py-1.5 text-[12px]',
+            value === o.value ? SEG_ON : SEG_OFF,
           )}
         >
           {o.label}
@@ -291,7 +292,7 @@ export function Button({
       disabled={disabled}
       onClick={onClick}
       className={cx(
-        'inline-flex items-center justify-center rounded-lg transition-all disabled:cursor-not-allowed disabled:opacity-40',
+        'inline-flex items-center justify-center transition-all disabled:cursor-not-allowed disabled:opacity-40',
         // panel — действие в боковой панели: тонкая рамка, приглушённый текст, одна высота у всех (2026-12-06)
         variant === 'panel' ? 'h-8 gap-1.5 px-3 text-[12px] font-medium text-muted ring-1 ring-line enabled:hover:bg-hover enabled:hover:text-fg' : 'gap-2 px-3 py-2 text-[12.5px] font-semibold',
         variant === 'primary' && 'bg-accent text-white hover:brightness-110 active:brightness-95',
@@ -318,9 +319,9 @@ export function Dots({ value, max = 4, color = 'bg-accent' }: { value: number; m
 
 export function ProgressBar({ value, indeterminate }: { value: number; indeterminate?: boolean }) {
   return (
-    <div className="relative h-1.5 overflow-hidden rounded-full bg-line">
+    <div className="relative h-1.5 overflow-hidden bg-line">
       <div
-        className="absolute inset-y-0 left-0 rounded-full bg-accent transition-[width] duration-200"
+        className="absolute inset-y-0 left-0 bg-accent transition-[width] duration-200"
         style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%` }}
       />
       {indeterminate && <div className="shimmer absolute inset-0" />}

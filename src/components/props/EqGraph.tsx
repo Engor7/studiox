@@ -44,7 +44,7 @@ export function EqGraph({ clip, effect }: { clip: Clip; effect: Effect }) {
     return `M${Array.from(r, (db, i) => `${xOf(FREQS[i]).toFixed(1)},${yOf(db).toFixed(1)}`).join('L')}`
   }, [sig])
   return (
-    <div data-eq-graph="" className="mt-1 mb-1.5 overflow-hidden rounded-md bg-bg/50 ring-1 ring-line">
+    <div data-eq-graph="" className="mt-1 mb-1.5 overflow-hidden bg-bg/50 ring-1 ring-line">
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="block h-[56px] w-full">
         {[100, 1000, 10000].map((f) => <line key={f} x1={xOf(f)} x2={xOf(f)} y1={0} y2={H} stroke="var(--color-line)" strokeWidth={1} vectorEffect="non-scaling-stroke" />)}
         <line x1={0} x2={W} y1={H / 2} y2={H / 2} stroke="var(--color-line-strong)" strokeWidth={1} vectorEffect="non-scaling-stroke" />

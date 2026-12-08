@@ -22,7 +22,7 @@ const EDGES = [{ value: 'none', label: 'Нет' }, { value: 'fade', label: 'Пр
 function StepEase({ clip }: { clip: GroupClip }) {
   const presets = useEditor(s => s.easePresets), ease = clip.carousel!.stepEase ?? EASY_EASE
   const button = (e: Ease, label: string, id: string) => <button type="button" key={id} data-carousel-ease={id} title={label} aria-label={label} aria-pressed={sameEase(ease, e)}
-    className={cx('min-w-0 rounded-md bg-bg p-1 ring-1', sameEase(ease, e) ? 'text-accent ring-accent/70' : 'text-muted ring-line hover:text-fg')}
+    className={cx('min-w-0 bg-bg p-1 ring-1', sameEase(ease, e) ? 'text-accent ring-accent/70' : 'text-muted ring-line hover:text-fg')}
     onClick={() => patchCarousel(clip.id, { stepEase: e })}>
     <CurveSvg ease={e} h={23} /><span className="block truncate text-[9px]">{label}</span>
   </button>
@@ -46,7 +46,7 @@ export function CarouselMotion({ clip, locked }: { clip: GroupClip; locked: bool
     <Block title="Движение">
       <div role="radiogroup" aria-label="Движение" className={cx('mb-1.5 grid grid-cols-4 gap-0.5', SEG)}>
         {MODES.map(m => <button key={m.value} type="button" role="radio" data-carousel-mode={m.value} aria-checked={car.motion === m.value} title={m.title}
-          className={cx('rounded-md py-1 text-[11px] transition-colors', car.motion === m.value ? SEG_ON : SEG_OFF)}
+          className={cx('py-1 text-[11px] transition-colors', car.motion === m.value ? SEG_ON : SEG_OFF)}
           onClick={() => setCarouselMotion(clip.id, m.value)}>{m.label}</button>)}
       </div>
       {(car.motion === 'still' || car.motion === 'keys') && line('car.pos')}

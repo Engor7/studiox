@@ -29,17 +29,17 @@ export const SoundRow = memo(function SoundRow({ entry, active, playing, progres
     onDragStart={(e) => { soundDrag.entry = entry; e.dataTransfer.setData(SOUND_DRAG, entry.id); e.dataTransfer.effectAllowed = 'copy' }} onDragEnd={() => { soundDrag.entry = null }}
     onPointerEnter={(e) => { if (e.pointerType === 'mouse' && !selecting) onEnter(entry) }} onPointerLeave={() => onLeave(entry.id)}
     onClick={(e) => { if (selecting || e.shiftKey || e.metaKey || e.ctrlKey) onSelect?.(entry.id, e); else onPreview(entry) }}
-    className={cx('group flex min-w-0 cursor-pointer flex-col select-none justify-between rounded-md border px-2.5 py-2 text-[11px] transition-colors', selecting && selected ? 'border-accent/60 bg-accent-soft' : active ? 'border-line-strong bg-raised' : 'border-line/70 bg-bg/50 hover:border-line-strong hover:bg-raised/50')} style={{ height: SOUND_ROW_H }}>
+    className={cx('group flex min-w-0 cursor-pointer flex-col select-none justify-between border px-2.5 py-2 text-[11px] transition-colors', selecting && selected ? 'border-accent/60 bg-accent-soft' : active ? 'border-line-strong bg-raised' : 'border-line/70 bg-bg/50 hover:border-line-strong hover:bg-raised/50')} style={{ height: SOUND_ROW_H }}>
     <div className="flex min-w-0 items-center gap-1.5">
       {selecting && <span data-sound-selected={selected ? 'true' : 'false'} className={selected ? 'text-accent' : 'text-dim'}>{selected ? <Check size={12} /> : <Square size={12} />}</span>}
       <span data-sound-name="" title={entry.name} className={cx('min-w-0 flex-1 truncate font-medium', playing ? 'text-fg' : 'text-muted group-hover:text-fg')}>{entry.name}</span>
       <span data-sound-duration="" className="shrink-0 font-mono text-[10px] text-dim tabular-nums">{soundDuration(entry.dur)}</span>
       <button type="button" data-sound-favorite={entry.id} aria-label={`${favorite ? 'Убрать из' : 'Добавить в'} избранное: ${entry.name}`} aria-pressed={favorite}
         onClick={(e) => { e.stopPropagation(); onFavorite(entry.id) }} onDoubleClick={(e) => e.stopPropagation()}
-        className={cx('shrink-0 rounded p-1 hover:bg-panel', favorite ? 'text-accent' : 'text-dim hover:text-fg')}><Star size={12} fill={favorite ? 'currentColor' : 'none'} /></button>
+        className={cx('shrink-0 p-1 hover:bg-panel', favorite ? 'text-accent' : 'text-dim hover:text-fg')}><Star size={12} fill={favorite ? 'currentColor' : 'none'} /></button>
       {!deleted && <button type="button" data-sound-add={entry.id} aria-label={`Добавить звук: ${entry.name}`} title="Добавить на таймлайн"
         onClick={(e) => { e.stopPropagation(); onAdd(entry.id) }} onDoubleClick={(e) => e.stopPropagation()}
-        className="-mr-1 shrink-0 rounded p-1 text-muted hover:bg-panel hover:text-fg"><Plus size={12} /></button>}
+        className="-mr-1 shrink-0 p-1 text-muted hover:bg-panel hover:text-fg"><Plus size={12} /></button>}
     </div>
     <svg data-sound-wave="" viewBox="0 0 128 28" preserveAspectRatio="none" aria-label="Слушать с этого места" role="button"
       onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); onPreview(entry, Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))) }}

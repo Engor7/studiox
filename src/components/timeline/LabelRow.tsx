@@ -48,7 +48,7 @@ function RowSwitch({ title, on, children, onClick, testId }: { title: string; on
       title={title}
       data-row-switch={testId}
       aria-pressed={on}
-      className={cx('flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[3px] transition-colors', on ? 'text-accent hover:text-fg' : 'text-dim hover:text-fg')}
+      className={cx('flex h-[18px] w-[18px] shrink-0 items-center justify-center transition-colors', on ? 'text-accent hover:text-fg' : 'text-dim hover:text-fg')}
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
       // Кнопка не берёт фокус: Пробел дальше — воспроизведение, а не повторное нажатие
@@ -159,7 +159,7 @@ export function TrackLabel({
       className={cx(
         'group flex h-full cursor-grab touch-none items-center gap-0.5 pr-1.5 pl-1 text-[11.5px] select-none active:cursor-grabbing',
         // Выделенная строка — светлее панели и белое имя, без цветной заливки
-        lifted ? 'rounded-[3px] bg-raised shadow-[0_10px_30px_-6px_var(--color-shade)]' : into ? 'bg-accent/15 ring-1 ring-accent/60 ring-inset' : selected ? 'bg-[color-mix(in_srgb,var(--color-fg)_7%,var(--color-panel))] text-fg' : 'bg-panel',
+        lifted ? 'bg-raised shadow-[0_10px_30px_-6px_var(--color-shade)]' : into ? 'bg-accent/15 ring-1 ring-accent/60 ring-inset' : selected ? 'bg-[color-mix(in_srgb,var(--color-fg)_7%,var(--color-panel))] text-fg' : 'bg-panel',
       )}
       style={{ paddingLeft: 4 + depth * DEPTH_STEP, background: linkColor ? `${linkColor}26` : undefined, boxShadow: linkColor ? `inset 0 0 0 1px ${linkColor}` : undefined }}
     >
@@ -197,7 +197,7 @@ export function TrackLabel({
         </span>
       )}
       {row.clips.length > 1 && (
-        <span className="rounded-[3px] bg-raised px-1 font-mono text-[9.5px] text-muted" title={`${row.clips.length} клипа на дорожке`}>
+        <span className="bg-raised px-1 font-mono text-[9.5px] text-muted" title={`${row.clips.length} клипа на дорожке`}>
           {row.clips.length}
         </span>
       )}
@@ -208,7 +208,7 @@ export function TrackLabel({
         </span>
       )}
       {canTransform(show) ? <button type="button" data-link={show.id} title={show.link ? `Следует за: ${clips.find((c) => c.id === show.link)?.name ?? 'Нет'}` : 'Привязка: потяни на родителя или нажми для выбора'}
-        className={cx('ml-1 flex h-[18px] w-[18px] shrink-0 touch-none items-center justify-center rounded-[3px] transition-colors hover:bg-hover hover:text-fg', show.link ? 'text-accent' : 'text-dim')}
+        className={cx('ml-1 flex h-[18px] w-[18px] shrink-0 touch-none items-center justify-center transition-colors hover:bg-hover hover:text-fg', show.link ? 'text-accent' : 'text-dim')}
         onPointerDown={(e) => { e.stopPropagation(); onLinkDown(e, show) }} onPointerMove={onLinkMove} onPointerUp={(e) => { e.stopPropagation(); onLinkUp() }} onPointerCancel={onLinkUp}
         onDoubleClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.preventDefault()} onClick={(e) => e.stopPropagation()}><LinkIcon {...rowIcon('link')} /></button> : <span className="ml-1 w-[18px] shrink-0" />}
       {/* Флажки показывают состояние активного объекта строки */}
@@ -273,7 +273,7 @@ function RenameInput({ clip, onDone }: { clip: Clip; onDone: () => void }) {
         if (e.code === 'Enter') ref.current?.blur()
         if (e.code === 'Escape') onDone()
       }}
-      className="min-w-0 flex-1 rounded-[3px] bg-bg px-1 text-[11.5px] text-fg ring-1 ring-accent/60 outline-none"
+      className="min-w-0 flex-1 bg-bg px-1 text-[11.5px] text-fg ring-1 ring-accent/60 outline-none"
     />
   )
 }
@@ -328,7 +328,7 @@ function EffectShortcuts({ clipId, depth }: { clipId: string; depth: number }) {
             onMouseDown={(event) => event.preventDefault()}
             onKeyDown={(event) => { if (event.code === 'Enter') event.stopPropagation() }}
             onClick={() => revealEffect(clipId, effect.id)}
-            className={cx('group flex h-[22px] max-w-full min-w-0 items-center gap-1 rounded-[4px] bg-raised px-1.5 text-left text-[11px] transition-colors hover:bg-hover hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-line-strong disabled:cursor-not-allowed disabled:opacity-40', inactive ? 'text-dim' : 'text-muted')}
+            className={cx('group flex h-[22px] max-w-full min-w-0 items-center gap-1 bg-raised px-1.5 text-left text-[11px] transition-colors hover:bg-hover hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-line-strong disabled:cursor-not-allowed disabled:opacity-40', inactive ? 'text-dim' : 'text-muted')}
           >
             <span className="shrink-0 font-mono text-[9px] font-semibold text-dim group-hover:text-muted">fx</span>
             <span className="min-w-0 truncate">{label}{inactive && ' · выкл.'}</span>

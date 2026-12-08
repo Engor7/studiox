@@ -25,7 +25,7 @@ import { CounterCard } from '../text/CounterFields'
 
 function Tool({ title, onClick, children }: { title: string; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" title={title} onMouseDown={(e) => e.preventDefault()} onClick={onClick} className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[4px] text-dim transition-colors hover:bg-hover hover:text-fg">
+    <button type="button" title={title} onMouseDown={(e) => e.preventDefault()} onClick={onClick} className="flex h-[22px] w-[22px] shrink-0 items-center justify-center text-dim transition-colors hover:bg-hover hover:text-fg">
       {children}
     </button>
   )
@@ -63,8 +63,8 @@ function FxPresetGallery({ clip, effect, current, locked }: { clip: Clip; effect
         title={`${p.label} · наведи для просмотра, нажми для применения`} onMouseDown={(e) => e.preventDefault()}
         onMouseEnter={() => preview(i)} onMouseLeave={() => setFxPreview(null)} onFocus={() => preview(i)} onBlur={() => setFxPreview(null)}
         onClick={() => { setFxPreview(null); applySelectedFxPreset(clip.id, effect.id, i) }}
-        className={cx('flex w-[76px] shrink-0 flex-col items-center gap-1 rounded-md p-1 transition-colors disabled:opacity-40', current === i ? 'bg-accent/15 text-fg ring-1 ring-accent/60 ring-inset' : 'text-muted hover:bg-hover hover:text-fg')}>
-        <img src={`/fx-presets/${effect.type}/${p.id}.webp`} width={56} height={56} alt="" draggable={false} className="h-14 w-14 rounded bg-bg object-cover" />
+        className={cx('flex w-[76px] shrink-0 flex-col items-center gap-1 p-1 transition-colors disabled:opacity-40', current === i ? 'bg-accent/15 text-fg ring-1 ring-accent/60 ring-inset' : 'text-muted hover:bg-hover hover:text-fg')}>
+        <img src={`/fx-presets/${effect.type}/${p.id}.webp`} width={56} height={56} alt="" draggable={false} className="h-14 w-14 bg-bg object-cover" />
         <span className="w-full truncate text-center text-[10px] leading-4">{p.label}</span>
       </button>)}
     </div>
@@ -108,7 +108,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
   const canvas = (def?.canvas?.vignette && vignette >= 0.5) || !!def?.canvas?.center || !!def?.canvas?.dial || !!def?.canvas?.zones
   const Body = FX_BODY[effect.type]
   return (
-    <div ref={cardRef} data-effect={effect.id} data-effect-focused={highlighted ? '' : undefined} className={cx('rounded-lg bg-raised/60 ring-1 ring-line', dragging && 'ring-accent/70', !effect.enabled && 'opacity-60')}>
+    <div ref={cardRef} data-effect={effect.id} data-effect-focused={highlighted ? '' : undefined} className={cx('bg-raised/60 ring-1 ring-line', dragging && 'ring-accent/70', !effect.enabled && 'opacity-60')}>
       <div className="flex h-[30px] items-center gap-0.5 pr-1 pl-0.5">
         <span data-effect-grip="" title="Тяни — порядок в стеке" className="flex h-full w-[18px] shrink-0 cursor-grab touch-none items-center justify-center text-dim hover:text-fg active:cursor-grabbing" onPointerDown={onGrip}>
           <TbGripVertical size={13} />
@@ -123,7 +123,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
           </Tool>
           {masked && <span data-effect-mask-dot="" className="pointer-events-none absolute top-[3px] right-[3px] h-[5px] w-[5px] rounded-full bg-accent" />}
         </span>}
-        {canvas && <button type="button" data-fx-canvas={effect.id} aria-pressed={onCanvas} title={onCanvas ? 'Скрыть форму на холсте (Esc)' : 'Править форму на холсте'} onMouseDown={(e) => e.preventDefault()} onClick={() => setFxEdit(clip.id, onCanvas ? null : effect.id)} className={cx('flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[4px] transition-colors hover:bg-hover', onCanvas ? 'bg-accent/15 text-accent' : 'text-dim hover:text-fg')}><TbScan size={13} /></button>}
+        {canvas && <button type="button" data-fx-canvas={effect.id} aria-pressed={onCanvas} title={onCanvas ? 'Скрыть форму на холсте (Esc)' : 'Править форму на холсте'} onMouseDown={(e) => e.preventDefault()} onClick={() => setFxEdit(clip.id, onCanvas ? null : effect.id)} className={cx('flex h-[22px] w-[22px] shrink-0 items-center justify-center transition-colors hover:bg-hover', onCanvas ? 'bg-accent/15 text-accent' : 'text-dim hover:text-fg')}><TbScan size={13} /></button>}
         <Tool title={effect.enabled ? 'Выключить эффект' : 'Включить эффект'} onClick={() => setSelectedEffectEnabled(clip.id, effect.id, !effect.enabled)}>
           {effect.enabled ? <TbEye size={13} /> : <TbEyeOff size={13} />}
         </Tool>
@@ -135,7 +135,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
         </Tool>
       </div>
       {masksOpen && !audio && (
-        <div className="mx-2 mb-1.5 space-y-1 rounded-md bg-bg/40 p-1.5 ring-1 ring-line" data-effect-mask-panel="">
+        <div className="mx-2 mb-1.5 space-y-1 bg-bg/40 p-1.5 ring-1 ring-line" data-effect-mask-panel="">
           <div className="flex h-[22px] items-center gap-1 pl-1 text-[11px] text-muted select-none">
             <span className="flex-1">Где действует</span>
             <MaskTools clip={clip} effectId={effect.id} />
@@ -215,7 +215,7 @@ function AddButton({ label, title, items, data }: { label: string; title: string
           const r = e.currentTarget.getBoundingClientRect()
           setMenu({ x: r.left, y: r.bottom + 4, items: items() })
         }}
-        className="flex h-[30px] w-full items-center justify-center gap-1.5 rounded-lg text-[12px] font-medium text-muted ring-1 ring-line transition-colors hover:bg-hover hover:text-fg"
+        className="flex h-[30px] w-full items-center justify-center gap-1.5 text-[12px] font-medium text-muted ring-1 ring-line transition-colors hover:bg-hover hover:text-fg"
       >
         <TbPlus size={13} /> {label}
       </button>
@@ -232,7 +232,7 @@ export function EffectsPanel({ clip }: { clip: Clip }) {
       {visual.length > 0 && canBackdrop(clip) && (
         <FieldRow label="Применять к">
           <div className={cx('flex gap-0.5', SEG_SM)}>
-            {(['self', 'back'] as const).map((target) => <button key={target} type="button" data-fx-target={target} aria-pressed={clip.fxTarget === target} disabled={locked} onMouseDown={(e) => e.preventDefault()} onClick={() => setSelectedFxTarget(clip.id, target)} className={cx('h-[22px] rounded px-3 text-[11.5px] transition-colors disabled:opacity-40', clip.fxTarget === target ? SEG_ON : SEG_OFF)}>{target === 'self' ? 'Слою' : 'Фону'}</button>)}
+            {(['self', 'back'] as const).map((target) => <button key={target} type="button" data-fx-target={target} aria-pressed={clip.fxTarget === target} disabled={locked} onMouseDown={(e) => e.preventDefault()} onClick={() => setSelectedFxTarget(clip.id, target)} className={cx('h-[22px] px-3 text-[11.5px] transition-colors disabled:opacity-40', clip.fxTarget === target ? SEG_ON : SEG_OFF)}>{target === 'self' ? 'Слою' : 'Фону'}</button>)}
           </div>
         </FieldRow>
       )}

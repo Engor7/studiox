@@ -77,7 +77,7 @@ function Tool({ title, onClick, children, active, disabled, data }: { title: str
       onPointerDown={(e) => e.stopPropagation()}
       onClick={onClick}
       {...data}
-      className={cx('flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[4px] transition-colors disabled:opacity-30', active ? 'text-accent' : 'text-dim enabled:hover:bg-hover enabled:hover:text-fg')}
+      className={cx('flex h-[22px] w-[22px] shrink-0 items-center justify-center transition-colors disabled:opacity-30', active ? 'text-accent' : 'text-dim enabled:hover:bg-hover enabled:hover:text-fg')}
     >
       {children}
     </button>
@@ -107,7 +107,7 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
   const path = maskPath(mask.id, 'path')
   const drawing = mask.kind === 'path' && !mask.closed
   return (
-    <div data-mask={mask.id} className={cx('rounded-md ring-1 transition-colors', selected ? 'bg-accent/[0.07] ring-accent/50' : 'ring-line', dragging && 'ring-accent/70', !mask.enabled && 'opacity-60')}>
+    <div data-mask={mask.id} className={cx('ring-1 transition-colors', selected ? 'bg-accent/[0.07] ring-accent/50' : 'ring-line', dragging && 'ring-accent/70', !mask.enabled && 'opacity-60')}>
       <Disclosure title={maskName(clip, mask)} open={open} onOpenChange={setOpen} header={() => <div className="flex h-[28px] items-center gap-0.5 pr-0.5">
         {/* Выбор на холсте и числа — одним кликом: правишь маску — видишь её числа */}
         <button

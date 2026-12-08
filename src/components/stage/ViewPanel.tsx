@@ -17,7 +17,7 @@ function Btn({ on, title, onClick, children, testId, label }: { on?: boolean; ti
       title={title}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
-      className={cx('flex h-[26px] items-center justify-center gap-1.5 rounded-md px-2 text-[11.5px] font-medium whitespace-nowrap transition-colors', on ? 'bg-raised text-fg' : 'text-muted hover:text-fg')}
+      className={cx('flex h-[26px] items-center justify-center gap-1.5 px-2 text-[11.5px] font-medium whitespace-nowrap transition-colors', on ? 'bg-raised text-fg' : 'text-muted hover:text-fg')}
     >
       {children}
     </button>

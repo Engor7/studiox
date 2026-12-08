@@ -639,7 +639,7 @@ export function GraphEditor({
                 data-chip={p.id}
                 title="Клик — только это свойство, ещё раз — все · Shift — добавить или убрать"
                 className={cx(
-                  'pointer-events-auto flex h-[20px] items-center gap-1 rounded-[5px] bg-panel/85 px-1.5 text-[10.5px] whitespace-nowrap ring-1 backdrop-blur-sm transition-colors',
+                  'pointer-events-auto flex h-[20px] items-center gap-1 bg-panel/85 px-1.5 text-[10.5px] whitespace-nowrap ring-1 backdrop-blur-sm transition-colors',
                   on ? 'text-fg/90 ring-line-strong' : 'text-dim ring-line hover:text-fg',
                 )}
                 onPointerDown={(e) => e.stopPropagation()}
@@ -652,7 +652,7 @@ export function GraphEditor({
                         {c.axis}
                       </span>
                     ))
-                  : <span className="h-[7px] w-[7px] rounded-[2px]" style={{ background: on ? list[0]?.color : 'var(--color-line-strong)' }} />}
+                  : <span className="h-[7px] w-[7px]" style={{ background: on ? list[0]?.color : 'var(--color-line-strong)' }} />}
                 <span>{p.label}</span>
               </button>
             )
@@ -664,7 +664,7 @@ export function GraphEditor({
             type="button"
             title="Вписать графики по высоте. ⌥ + колесо — масштаб значений, двойной клик по пустому месту — вписать"
             disabled={fitted}
-            className="flex h-[26px] w-[26px] items-center justify-center rounded-md bg-panel/85 text-muted ring-1 ring-line transition-colors enabled:hover:text-fg disabled:opacity-40"
+            className="flex h-[26px] w-[26px] items-center justify-center bg-panel/85 text-muted ring-1 ring-line transition-colors enabled:hover:text-fg disabled:opacity-40"
             onClick={() => setYView({ zoom: 1, pan: 0 })}
           >
             <ScanLine size={13} />

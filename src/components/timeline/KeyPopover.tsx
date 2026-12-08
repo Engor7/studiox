@@ -27,7 +27,7 @@ export function KeyPopover({ ids, x, y, onClose }: { ids: string[]; x: number; y
       onContextMenu={(e) => e.preventDefault()}
     >
       <div className="mb-1 flex items-center gap-1.5 truncate text-[10.5px] text-muted">
-        <span className="h-[8px] w-[8px] shrink-0 rounded-[2px]" style={{ background: items[0].clip.color }} />
+        <span className="h-[8px] w-[8px] shrink-0" style={{ background: items[0].clip.color }} />
         <span className="truncate">{items[0].clip.name}</span>
       </div>
       {items.map(({ clip, path, key }, i) => {

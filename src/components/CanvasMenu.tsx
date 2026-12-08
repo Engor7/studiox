@@ -29,7 +29,7 @@ export function CanvasButton() {
         aria-label="Настройки холста"
         title="Настройки холста"
         onClick={() => setOpen(!open)}
-        className={cx('flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}
+        className={cx('flex h-8 w-8 shrink-0 items-center justify-center transition-colors hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}
       >
         <CanvasIcon />
       </button>
@@ -240,7 +240,7 @@ function BackgroundRow() {
             aria-label={c === 'transparent' ? 'Прозрачный фон' : `Фон ${c}`}
             title={c === 'transparent' ? 'Прозрачный (для экспорта в WebM с альфой)' : c}
             onClick={() => setProject({ background: c })}
-            className="h-6 w-6 rounded-md ring-1 ring-white/15 light:ring-black/15 transition hover:scale-110"
+            className="h-6 w-6 ring-1 ring-white/15 light:ring-black/15 transition hover:scale-110"
             style={{
               background: c === 'transparent' ? 'repeating-conic-gradient(#555 0 25%, #222 0 50%) 0 0 / 8px 8px' : c,
               outline: background === c ? '2px solid var(--color-accent)' : undefined,

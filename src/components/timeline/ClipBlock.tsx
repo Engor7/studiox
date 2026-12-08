@@ -149,7 +149,7 @@ export function ClipBlock({
   // У папки значки сверху, под ними — дорожки содержимого
   const lanes = c.kind === 'group' && !compound
   const labelH = (c.kind === 'video' && (framed || waveH > 0)) || c.kind === 'audio' ? LABEL_H : c.kind === 'video' ? filmH : lanes ? FOLDER_LABEL_H : height
-  const chip = overlay ? 'rounded-[3px] bg-black/55 px-1 leading-[15px]' : ''
+  const chip = overlay ? 'bg-black/55 px-1 leading-[15px]' : ''
   const src = hasSource(c) ? c : null
   const fadeHandles = !!src && !blade && !src.muted && !locked && width >= 44
   // Разметка «Убрать паузы» — только у слоя, открытого в окне
@@ -187,7 +187,7 @@ export function ClipBlock({
       {badges && <div className="pointer-events-none absolute top-0 z-[3] flex items-center" style={{ left: 6 + pad, height: labelH, maxWidth: Math.max(0, width - 10 - pad - (showKind ? 15 : 0) - (showFx ? 15 : 0)) }}>
         <span className={cx('flex min-w-0 items-center gap-1 truncate text-[10.5px] font-medium text-fg/90', chip)}>
           {step !== undefined && (
-            <span data-ladder-step={step + 1} className="shrink-0 rounded-[3px] bg-accent px-1 font-mono text-[9.5px] leading-[13px] font-bold text-white">
+            <span data-ladder-step={step + 1} className="shrink-0 bg-accent px-1 font-mono text-[9.5px] leading-[13px] font-bold text-white">
               {step + 1}
             </span>
           )}
@@ -201,12 +201,12 @@ export function ClipBlock({
       </div>}
       <div className="pointer-events-none absolute top-0 right-1.5 z-[3] flex items-center gap-1" style={{ height: labelH }}>
         {status && !status.busy && status.pending && applied && (
-          <span className="rounded bg-warn px-1 text-[8.5px] font-bold text-black" title="Вырез досчитан не на всём слое">
+          <span className="bg-warn px-1 text-[8.5px] font-bold text-black" title="Вырез досчитан не на всём слое">
             !
           </span>
         )}
         {(showKind || showFx) && (
-          <span className={cx('flex items-center gap-1', overlay && 'rounded-[3px] bg-black/55 px-[3px] py-[2px]')}>
+          <span className={cx('flex items-center gap-1', overlay && 'bg-black/55 px-[3px] py-[2px]')}>
             {showKind && <span className={cx('flex shrink-0', overlay ? '' : 'text-white/90 light:text-black/70')} style={overlay ? { color } : undefined}><LayerIcon clip={c} asset={asset} size={11} /></span>}
             {showFx && (
               <span data-clip-fx={c.id} className={cx('flex shrink-0', overlay ? 'text-white/80' : 'text-fg/70', !fxActive && 'opacity-40')} title={fxActive ? 'К слою применены эффекты' : 'Эффекты слоя выключены'}>
@@ -234,7 +234,7 @@ export function ClipBlock({
             Math.abs(volumeProp(src).v - 1) > 0.004 &&
             width > 70 && (
               // Левее ручки затухания: значок едет вместе с ней и не закрывает её
-              <span className="pointer-events-none absolute z-[3] rounded-[3px] bg-black/55 px-1 font-mono text-[9px] leading-[14px] text-white/75" style={{ top: filmH + waveH - 15, right: fadeHandles ? Math.min(width / 2, Math.max(9, fadeLengths(src)[1] * pps)) + 10 : 6 }}>
+              <span className="pointer-events-none absolute z-[3] bg-black/55 px-1 font-mono text-[9px] leading-[14px] text-white/75" style={{ top: filmH + waveH - 15, right: fadeHandles ? Math.min(width / 2, Math.max(9, fadeLengths(src)[1] * pps)) + 10 : 6 }}>
                 {Math.round(volumeProp(src).v * 100)}%
               </span>
             )
@@ -249,10 +249,10 @@ export function ClipBlock({
         <>
           {/* Край для обрезки: при наведении — тонкая светлая черта у края, а не заливка */}
           <div className="group/trim absolute inset-y-0 left-0 z-[4] cursor-ew-resize" style={{ width: handle }} title="Потяни — обрезать начало" onPointerDown={(e) => onTrimDown(e, 'start')}>
-            <span className="absolute inset-y-[3px] left-[2px] w-[2px] rounded-full bg-white/0 transition-colors group-hover/trim:bg-white/80" />
+            <span className="absolute inset-y-[3px] left-[2px] w-[2px] bg-white/0 transition-colors group-hover/trim:bg-white/80" />
           </div>
           <div className="group/trim absolute inset-y-0 right-0 z-[4] cursor-ew-resize" style={{ width: handle }} title="Потяни — обрезать конец" onPointerDown={(e) => onTrimDown(e, 'end')}>
-            <span className="absolute inset-y-[3px] right-[2px] w-[2px] rounded-full bg-white/0 transition-colors group-hover/trim:bg-white/80" />
+            <span className="absolute inset-y-[3px] right-[2px] w-[2px] bg-white/0 transition-colors group-hover/trim:bg-white/80" />
           </div>
         </>
       )}
@@ -640,7 +640,7 @@ function FadeHandle({ c, side, top, h, width, pps, fps, selected, onTip }: { c: 
         checkpoint()
       }}
     >
-      <span className="h-[7px] w-[7px] rounded-[2px] bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.7)]" />
+      <span className="h-[7px] w-[7px] bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.7)]" />
     </div>
   )
 }

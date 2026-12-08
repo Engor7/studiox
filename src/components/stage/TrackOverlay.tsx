@@ -140,10 +140,10 @@ export function TrackOverlay({ boxes, k, toProject, view, hidden }: { boxes: Cli
         <title>Тяни на объект · отсюда считают «Вперёд» и «Назад»</title>
       </polygon>
       <circle cx={center[0]} cy={center[1]} r={2.2} fill={color} />
-      {!busy && corners.map((q, j) => q && <rect key={j} data-track-corner={j} x={q[0] - 3.5} y={q[1] - 3.5} width={7} height={7} rx={1.5} fill={color} pointerEvents="all"
+      {!busy && corners.map((q, j) => q && <rect key={j} data-track-corner={j} x={q[0] - 3.5} y={q[1] - 3.5} width={7} height={7} fill={color} pointerEvents="all"
         style={{ cursor: 'nwse-resize' }} onPointerDown={(e) => down(e, 'size')} {...handlers}><title>Размер рамки</title></rect>)}
       {top && <g data-track-label="" transform={`translate(${top[0]} ${top[1] - 10})`}>
-        <rect x={-4} y={-11} width={(run?.trackId === track.id ? 92 : track.name.length * 6.4 + 8)} height={15} rx={4} fill={color} />
+        <rect x={-4} y={-11} width={(run?.trackId === track.id ? 92 : track.name.length * 6.4 + 8)} height={15} fill={color} />
         <text x={0} y={0} fill="#111" fontSize={10.5} fontWeight={600}>{run?.trackId === track.id ? `Кадр ${run.frame} из ${run.total}` : track.name}</text>
       </g>}
     </g>}

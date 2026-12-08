@@ -24,7 +24,7 @@ export function MotionPathFields({ clip, title }: { clip: Clip; title: string })
       <Select data-motion-line="" aria-label="По линии" className="w-[140px]" value={following ? clip.link! : ''} onChange={e => bindMotionLine(clip.id, e.target.value || null)}>
         <option value="">Нет</option>{targets.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
       </Select>
-      <button type="button" data-motion-pick="" disabled={free || !targets.length} title="Выбрать линию на холсте" className="flex h-6 w-6 items-center justify-center rounded text-muted enabled:hover:bg-hover disabled:opacity-40" onClick={() => startMotionPath(clip.id, 'pick')}><TbCurrentLocation size={13} /></button>
+      <button type="button" data-motion-pick="" disabled={free || !targets.length} title="Выбрать линию на холсте" className="flex h-6 w-6 items-center justify-center text-muted enabled:hover:bg-hover disabled:opacity-40" onClick={() => startMotionPath(clip.id, 'pick')}><TbCurrentLocation size={13} /></button>
     </FieldRow>
     {following && <>
       {!f.end && <PropLine clipId={clip.id} path="pathProgress" variant="inspector" />}

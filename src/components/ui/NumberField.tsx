@@ -80,7 +80,7 @@ export function NumberField({
           if (e.code === 'Enter') e.currentTarget.blur()
           if (e.code === 'Escape') setEditing(null)
         }}
-        className={cx('min-w-0 rounded-[3px] bg-bg px-0.5 text-right font-mono text-[11px] text-fg tabular-nums ring-1 outline-none', strict && parseNumber(editing) === null ? 'ring-red-400' : 'ring-accent/70', className)}
+        className={cx('min-w-0 bg-bg px-0.5 text-right font-mono text-[11px] text-fg tabular-nums ring-1 outline-none', strict && parseNumber(editing) === null ? 'ring-red-400' : 'ring-accent/70', className)}
         style={{ width: `${Math.max(5, editing.length + 1)}ch` }}
       />
     )
@@ -92,7 +92,7 @@ export function NumberField({
       data-numfield=""
       title={title ?? 'Тяни — изменить (Shift — быстрее, ⌘ — точнее) · клик — ввести число'}
       className={cx(
-        'inline-block touch-none rounded-[3px] px-0.5 text-right font-mono text-[11px] whitespace-nowrap tabular-nums select-none',
+        'inline-block touch-none px-0.5 text-right font-mono text-[11px] whitespace-nowrap tabular-nums select-none',
         disabled ? 'cursor-default text-dim' : 'cursor-ew-resize text-num hover:bg-white/5 focus-visible:outline-1 focus-visible:outline-accent',
         className,
       )}

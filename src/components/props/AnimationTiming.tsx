@@ -15,7 +15,7 @@ function ProgressGraph({ a }: { a: ClipAnim }) {
   const lo = Math.min(-0.05, ...values), hi = Math.max(1.1, ...values) + 0.05
   const y = (v: number) => 43 - (v - lo) / (hi - lo) * 39
   const path = (v: number[]) => v.map((v, i) => `${i ? 'L' : 'M'}${34 + i / 120 * 220},${y(v)}`).join('')
-  return <svg data-anim-progress viewBox="0 0 260 46" className="block w-full rounded-lg bg-bg px-1 py-1.5 ring-1 ring-line" aria-label="График движения: линия цели показывает перелёт и отскоки">
+  return <svg data-anim-progress viewBox="0 0 260 46" className="block w-full bg-bg px-1 py-1.5 ring-1 ring-line" aria-label="График движения: линия цели показывает перелёт и отскоки">
     <path d={`M34 ${y(1)}H256`} stroke="currentColor" strokeWidth="0.7" className="text-muted/25" /><text x="0" y={y(1)+3} fontSize="8" className="fill-muted">Цель</text>
     <path d={path(base)} stroke="currentColor" strokeWidth="1" fill="none" className="text-muted/30" strokeDasharray="2 2" />
     <path d={path(values)} stroke="currentColor" strokeWidth="1.5" fill="none" className="text-accent" strokeLinejoin="round" />

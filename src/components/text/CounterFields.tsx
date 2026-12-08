@@ -38,7 +38,7 @@ function CounterText({ clip, s }: { clip: TextClip; s: CounterSettings }) {
     onFocus={() => setDraft(shown)} onBlur={() => setDraft(null)}
     onChange={e => { setDraft(e.target.value); setCounterText(clip.id, e.target.value.replace(/\n/g, ' ')) }}
     title="Число в тексте — то, до которого считает счётчик; слова вокруг остаются"
-    className="w-full resize-none rounded-lg bg-bg px-2.5 py-2 text-[14px] ring-1 ring-line outline-none focus:ring-accent/60"
+    className="w-full resize-none bg-bg px-2.5 py-2 text-[14px] ring-1 ring-line outline-none focus:ring-accent/60"
     style={{ fontFamily: `"${clip.fontFamily}"`, fontWeight: clip.fontWeight, fontStyle: clip.italic ? 'italic' : 'normal' }} />
 }
 
@@ -77,12 +77,12 @@ function LookSettings({ clip, s }: { clip: TextClip; s: CounterSettings }) {
 }
 
 const Tool = ({ title, onClick, children, data }: { title: string; onClick: () => void; children: ReactNode; data?: string }) =>
-  <button type="button" title={title} {...(data ? { [data]: '' } : {})} onMouseDown={e => e.preventDefault()} onClick={onClick} className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[4px] text-dim transition-colors hover:bg-hover hover:text-fg">{children}</button>
+  <button type="button" title={title} {...(data ? { [data]: '' } : {})} onMouseDown={e => e.preventDefault()} onClick={onClick} className="flex h-[22px] w-[22px] shrink-0 items-center justify-center text-dim transition-colors hover:bg-hover hover:text-fg">{children}</button>
 
 /** Счётчик в стеке эффектов текста: та же шапка, что у эффекта, — свернуть, глаз, сброс, удалить. Стоит первым: меняет сами буквы до остальных эффектов. */
 export function CounterCard({ clip }: { clip: TextClip }) {
   const [open, setOpen] = useState(true), on = clip.counter!.enabled !== false
-  return <div data-effect-counter className={cx('rounded-lg bg-raised/60 ring-1 ring-line', !on && 'opacity-60')}>
+  return <div data-effect-counter className={cx('bg-raised/60 ring-1 ring-line', !on && 'opacity-60')}>
     <div className="flex h-[30px] items-center gap-0.5 pr-1 pl-2">
       <button type="button" title={open ? 'Свернуть параметры' : 'Показать параметры'} onMouseDown={e => e.preventDefault()} onClick={() => setOpen(!open)} className="flex min-w-0 flex-1 items-center gap-1 text-left text-[12px] font-medium select-none">
         <TbChevronRight size={12} className={cx('shrink-0 text-dim transition-transform duration-100', open && 'rotate-90')} />
@@ -116,7 +116,7 @@ function CounterFields({ clip }: { clip: TextClip }) {
         options={[{ value: 'count', label: 'Все числа', title: 'Число пробегает все значения' }, { value: 'change', label: 'Сразу', title: 'Число одним переходом перетекает из «От» в «До»' }]} /></span></FieldRow>
       <FieldRow label="Анимация">
         <button type="button" ref={anchor} data-counter-looks-open aria-expanded={looks} onClick={() => showLooks(v => !v)}
-          className="flex w-[168px] items-center justify-between rounded-md bg-raised px-2.5 py-1 text-[11.5px] text-fg ring-1 ring-line hover:bg-hover">
+          className="flex w-[168px] items-center justify-between bg-raised px-2.5 py-1 text-[11.5px] text-fg ring-1 ring-line hover:bg-hover">
           <span data-counter-look-name>{currentLook(clip).name}</span><TbChevronRight size={13} className="text-muted" />
         </button>
       </FieldRow>

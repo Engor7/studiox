@@ -32,7 +32,7 @@ export function OverlayTool() {
         if (e.code === 'Enter' || e.code === 'Space') e.stopPropagation()
         if (e.code === 'ArrowDown') { e.preventDefault(); setOpen(true) }
       }}
-      className={cx('flex h-8 w-8 items-center justify-center rounded-md transition-colors disabled:opacity-40', open ? 'bg-raised text-fg' : on ? 'bg-hover text-fg' : 'text-muted enabled:hover:bg-raised enabled:hover:text-fg')}>
+      className={cx('flex h-8 w-8 items-center justify-center transition-colors disabled:opacity-40', open ? 'bg-raised text-fg' : on ? 'bg-hover text-fg' : 'text-muted enabled:hover:bg-raised enabled:hover:text-fg')}>
       <FramingIcon />
     </button>
     {open && !free && <OverlayPanel anchor={anchor} onClose={() => setOpen(false)} />}
@@ -80,8 +80,8 @@ function OverlayPanel({ anchor, onClose }: { anchor: RefObject<HTMLElement | nul
         <FieldRow label="Строки"><span data-overlay-rows=""><NumberField value={o.rows} min={2} max={24} step={1} digits={0} onChange={v => setOverlay({ rows: Math.round(v) })} /></span></FieldRow>
       </div>}
       {(o.kind === 'spiral' || o.kind === 'triangles') && <div className="flex gap-1">
-        <button type="button" data-overlay-rotate="" title="Повернуть на 90°" aria-label="Повернуть на 90°" onClick={() => setOverlay({ rotation: (o.rotation + 1) % 4 })} className="rounded p-1.5 text-muted hover:bg-hover hover:text-fg"><RotateCw size={15} /></button>
-        <button type="button" data-overlay-reflect="" title="Отразить" aria-label="Отразить" aria-pressed={o.reflected} onClick={() => setOverlay({ reflected: !o.reflected })} className={cx('rounded p-1.5 hover:bg-hover hover:text-fg', o.reflected ? 'bg-hover text-fg' : 'text-muted')}><FlipHorizontal2 size={15} /></button>
+        <button type="button" data-overlay-rotate="" title="Повернуть на 90°" aria-label="Повернуть на 90°" onClick={() => setOverlay({ rotation: (o.rotation + 1) % 4 })} className="p-1.5 text-muted hover:bg-hover hover:text-fg"><RotateCw size={15} /></button>
+        <button type="button" data-overlay-reflect="" title="Отразить" aria-label="Отразить" aria-pressed={o.reflected} onClick={() => setOverlay({ reflected: !o.reflected })} className={cx('p-1.5 hover:bg-hover hover:text-fg', o.reflected ? 'bg-hover text-fg' : 'text-muted')}><FlipHorizontal2 size={15} /></button>
       </div>}
       <div className="space-y-1">
         <FieldRow label="Цвет"><span data-overlay-color="grid"><ColorValue alpha value={o.gridColor} onChange={v => setOverlay({ gridColor: v })} /></span></FieldRow>
@@ -92,12 +92,12 @@ function OverlayPanel({ anchor, onClose }: { anchor: RefObject<HTMLElement | nul
       <div title="Направляющие · ⌘;"><Toggle label="Направляющие" checked={o.guidesOn} onChange={v => visible('guidesOn', v)} /></div>
       <FieldRow label="Цвет"><span data-overlay-color="guides"><ColorValue alpha value={o.guideColor} onChange={v => setOverlay({ guideColor: v })} /></span></FieldRow>
       <FieldRow label="Толщина"><span data-overlay-width="guides"><NumberField value={o.guideWidth} min={0.5} max={4} step={0.1} digits={1} unit=" px" onChange={v => setOverlay({ guideWidth: v })} /></span></FieldRow>
-      <div className="flex items-center justify-between gap-2 text-[11px] text-dim"><span>Тяни с линейки у края холста</span><button type="button" data-guides-clear="" disabled={!count} onClick={() => batchHistory(() => useEditor.getState().setProject({ guides: { x: [], y: [] } }))} className="flex items-center gap-1 rounded px-1 py-1 text-muted enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-35"><Trash2 size={12} />Убрать все{count ? ` · ${count}` : ''}</button></div>
+      <div className="flex items-center justify-between gap-2 text-[11px] text-dim"><span>Тяни с линейки у края холста</span><button type="button" data-guides-clear="" disabled={!count} onClick={() => batchHistory(() => useEditor.getState().setProject({ guides: { x: [], y: [] } }))} className="flex items-center gap-1 px-1 py-1 text-muted enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-35"><Trash2 size={12} />Убрать все{count ? ` · ${count}` : ''}</button></div>
     </section>
     <section data-overlay-section="safe" className="mt-3 space-y-3 border-t border-line pt-3">
       <div title="Безопасные зоны · '"><Toggle label="Безопасные зоны" checked={o.safeOn} onChange={v => visible('safeOn', v)} /></div>
       <div data-safe-options="" className={cx('flex gap-0.5', SEG)}>
-        {ZONES.map(z => <button type="button" key={z.value} data-safe-option={z.value} disabled={z.value !== 'titles' && !isVertical(p)} title={z.value !== 'titles' && !isVertical(p) ? 'Для кадра 9:16' : z.label} aria-pressed={effectiveZone(p, o.zone) === z.value} onClick={() => setOverlay({ zone: z.value, safeOn: true, enabled: true })} className={cx('flex flex-1 items-center justify-center rounded-md px-1 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors disabled:opacity-30', effectiveZone(p, o.zone) === z.value ? SEG_ON : 'text-muted enabled:hover:text-fg')}>{z.label}</button>)}
+        {ZONES.map(z => <button type="button" key={z.value} data-safe-option={z.value} disabled={z.value !== 'titles' && !isVertical(p)} title={z.value !== 'titles' && !isVertical(p) ? 'Для кадра 9:16' : z.label} aria-pressed={effectiveZone(p, o.zone) === z.value} onClick={() => setOverlay({ zone: z.value, safeOn: true, enabled: true })} className={cx('flex flex-1 items-center justify-center px-1 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors disabled:opacity-30', effectiveZone(p, o.zone) === z.value ? SEG_ON : 'text-muted enabled:hover:text-fg')}>{z.label}</button>)}
       </div>
     </section>
   </div>, document.body)
@@ -107,8 +107,8 @@ function GridTile({ kind }: { kind: GridKind }) {
   const o = useEditor(s => s.overlay), ratio = useEditor(s => s.project.width / s.project.height)
   const h = 64, w = h * ratio, geo = gridGeometry(w, h, { ...o, kind })
   const on = o.kind === kind
-  return <button type="button" data-grid-kind={kind} aria-pressed={on} title={NAMES[kind]} onClick={() => setOverlay({ kind, gridOn: true, enabled: true })} className={cx('flex min-w-0 flex-col items-center gap-1.5 rounded-md px-1 py-2 transition-colors', on ? 'bg-hover ring-1 ring-line-strong' : 'hover:bg-raised')}>
-    <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} className="max-w-full rounded-[2px] bg-black/25 light:bg-black/[0.05]" aria-hidden="true" preserveAspectRatio="xMidYMid meet">
+  return <button type="button" data-grid-kind={kind} aria-pressed={on} title={NAMES[kind]} onClick={() => setOverlay({ kind, gridOn: true, enabled: true })} className={cx('flex min-w-0 flex-col items-center gap-1.5 px-1 py-2 transition-colors', on ? 'bg-hover ring-1 ring-line-strong' : 'hover:bg-raised')}>
+    <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} className="max-w-full bg-black/25 light:bg-black/[0.05]" aria-hidden="true" preserveAspectRatio="xMidYMid meet">
       <rect x=".5" y=".5" width={w - 1} height={h - 1} fill="none" className="stroke-white/[0.12] light:stroke-black/[0.12]" />
       <g fill="none" className={on ? 'stroke-[#e6e6eb] light:stroke-fg' : 'stroke-[#91919e] light:stroke-[#9a9aa7]'} strokeWidth=".7">{geo.lines.map((l, i) => <line key={i} x1={l[0]} y1={l[1]} x2={l[2]} y2={l[3]} />)}<g opacity=".25">{geo.squares.map((l, i) => <line key={i} x1={l[0]} y1={l[1]} x2={l[2]} y2={l[3]} />)}</g>{geo.spiral && <path d={geo.spiral} />}{kind === 'center' && <circle cx={w / 2} cy={h / 2} r="2" />}</g>
     </svg>

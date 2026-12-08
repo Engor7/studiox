@@ -111,7 +111,7 @@ export function PointGizmo({ m4, value, depth, selected, camera, pose, size, k, 
     <g data-point-gizmo-root="">
       {parts}
       {readout && <g data-point-gizmo-value="" transform={`translate(${readout.x} ${readout.y})`} pointerEvents="none">
-        <rect width={readout.text.length * 7 + 16} height={25} rx={5} fill="#191921" stroke="#4c4c5e" />
+        <rect width={readout.text.length * 7 + 16} height={25} fill="#191921" stroke="#4c4c5e" />
         <text x={8} y={16.5} fill="#f4f4f7" fontSize={12} fontFamily="monospace">{readout.text}</text>
       </g>}
     </g>

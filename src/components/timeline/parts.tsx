@@ -44,7 +44,7 @@ export function HScrollbar({ scrollRef, scrollX, viewW, contentW, labelW }: { sc
         onPointerCancel={() => (drag.current = null)}
       >
         <div
-          className="absolute top-1/2 h-[6px] -translate-y-1/2 rounded-full bg-white/25 transition-colors group-hover/hbar:bg-white/40 group-active/hbar:bg-white/55"
+          className="absolute top-1/2 h-[6px] -translate-y-1/2 bg-white/25 transition-colors group-hover/hbar:bg-white/40 group-active/hbar:bg-white/55"
           style={{ left, width: thumbW }}
         />
       </div>
@@ -107,7 +107,7 @@ export function IconBtn({ children, onClick, title, disabled, active, ...attrs }
       onClick={onClick}
       onMouseDown={(e) => e.preventDefault()}
       className={cx(
-        'flex h-8 w-8 items-center justify-center rounded-lg transition hover:bg-raised hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent',
+        'flex h-8 w-8 items-center justify-center transition hover:bg-raised hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent',
         active ? 'text-accent' : 'text-muted',
       )}
     >
@@ -124,7 +124,7 @@ export function RangeBtn({ children, onClick, title, primary }: { children: Reac
       onClick={onClick}
       onMouseDown={(e) => e.preventDefault()}
       className={cx(
-        'inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11.5px] font-semibold transition',
+        'inline-flex items-center gap-1.5 px-2 py-1 text-[11.5px] font-semibold transition',
         primary ? 'bg-accent text-white hover:brightness-110' : 'bg-raised text-fg ring-1 ring-line hover:bg-hover',
       )}
     >
@@ -141,7 +141,7 @@ export function AddBtn({ children, onClick, title, ...attrs }: { children: React
       title={title}
       onClick={onClick}
       onMouseDown={(e) => e.preventDefault()}
-      className="inline-flex items-center gap-1.5 rounded-md bg-raised px-2.5 py-1.5 text-[11.5px] font-medium text-fg transition hover:bg-hover"
+      className="inline-flex items-center gap-1.5 bg-raised px-2.5 py-1.5 text-[11.5px] font-medium text-fg transition hover:bg-hover"
     >
       {children}
     </button>

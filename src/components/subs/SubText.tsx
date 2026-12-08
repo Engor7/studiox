@@ -188,7 +188,7 @@ export function SubText() {
               contentEditable
               suppressContentEditableWarning
               spellCheck={false}
-              className="min-w-0 flex-1 rounded-md px-1 py-0.5 text-[13px] leading-[1.6] outline-none focus:bg-raised"
+              className="min-w-0 flex-1 px-1 py-0.5 text-[13px] leading-[1.6] outline-none focus:bg-raised"
               onBlur={(e) => commit(i, e.currentTarget)}
               onKeyDown={onKeyDown(i)}
               onClick={onClick(i)}
@@ -206,14 +206,14 @@ function FindBar({ doc }: { doc: SubtitleDoc }) {
   const replace = useSubEditor((s) => s.replace)
   const { count } = findAll(doc, find)
   return (
-    <div data-sub-findbar className="mx-4 mb-2 space-y-1.5 rounded-xl bg-raised/60 p-2.5 ring-1 ring-line">
+    <div data-sub-findbar className="mx-4 mb-2 space-y-1.5 bg-raised/60 p-2.5 ring-1 ring-line">
       <div className="flex items-center gap-2">
         <input
           data-sub-find
           value={find}
           placeholder="Найти"
           onChange={(e) => useSubEditor.setState({ find: e.target.value })}
-          className="min-w-0 flex-1 rounded-md bg-bg px-2 py-1 text-[12px] outline-none ring-1 ring-line focus:ring-accent"
+          className="min-w-0 flex-1 bg-bg px-2 py-1 text-[12px] outline-none ring-1 ring-line focus:ring-accent"
         />
         <span className="w-16 shrink-0 text-right text-[11px] tabular-nums text-dim">{find ? `${count} ${plural(count, 'раз', 'раза', 'раз')}` : ''}</span>
         <button type="button" title="Закрыть (Esc)" onClick={() => useSubEditor.setState({ findOpen: false })} className="text-muted hover:text-fg">
@@ -227,7 +227,7 @@ function FindBar({ doc }: { doc: SubtitleDoc }) {
           placeholder="Заменить на"
           onChange={(e) => useSubEditor.setState({ replace: e.target.value })}
           onKeyDown={(e) => e.code === 'Enter' && count && setDoc(replaceAll(doc, find, replace))}
-          className="min-w-0 flex-1 rounded-md bg-bg px-2 py-1 text-[12px] outline-none ring-1 ring-line focus:ring-accent"
+          className="min-w-0 flex-1 bg-bg px-2 py-1 text-[12px] outline-none ring-1 ring-line focus:ring-accent"
         />
         <Button className="!px-2.5 !py-1 !text-[11.5px]" disabled={!count} onClick={() => setDoc(replaceAll(doc, find, replace))}>
           <span data-sub-replace-all>Заменить все</span>

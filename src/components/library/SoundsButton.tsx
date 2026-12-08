@@ -31,7 +31,7 @@ export function SoundsButton() {
       aria-expanded={open}
       title="Звуки — библиотека: прослушать и положить на таймлайн"
       onClick={() => useEditor.setState({ soundsOpen: !open, libraryOpen: false })}
-      className={cx('flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}
+      className={cx('flex h-8 w-8 shrink-0 items-center justify-center transition-colors hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}
     >
       <SoundsIcon />
     </button>
@@ -209,15 +209,15 @@ function SoundsMenu({ anchor }: { anchor: RefObject<HTMLButtonElement | null> })
     <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
       <AudioLines size={14} className="text-muted" /><span className="text-[12px] font-semibold">Звуки</span>
       <VolumeIcon size={13} className="ml-auto text-dim" /><div className="flex w-20 shrink-0 items-center"><input data-sound-volume="" type="range" aria-label="Громкость прослушивания" min="0" max="1" step="0.01" value={volume} style={{ '--p': `${volume * 100}%` } as CSSProperties} onChange={(e) => useEditor.setState({ sfxVolume: Number(e.target.value) })} className="range" /></div>
-      <button type="button" data-sounds-close="" title="Закрыть звуки" onClick={close} className="ml-1 rounded p-1 text-muted hover:bg-raised hover:text-fg"><X size={15} /></button>
+      <button type="button" data-sounds-close="" title="Закрыть звуки" onClick={close} className="ml-1 p-1 text-muted hover:bg-raised hover:text-fg"><X size={15} /></button>
     </div>
     <div className="flex shrink-0 items-center gap-2 p-3 pb-2">
-      <label className="flex min-w-0 flex-1 items-center gap-2 rounded-md bg-bg px-2 py-1.5 ring-1 ring-line"><Search size={13} className="shrink-0 text-dim" /><input aria-label="Поиск звуков" placeholder="Найти звук" value={query} onChange={(e) => setQuery(e.target.value)} className="min-w-0 flex-1 bg-transparent text-[11px] outline-none" /></label>
+      <label className="flex min-w-0 flex-1 items-center gap-2 bg-bg px-2 py-1.5 ring-1 ring-line"><Search size={13} className="shrink-0 text-dim" /><input aria-label="Поиск звуков" placeholder="Найти звук" value={query} onChange={(e) => setQuery(e.target.value)} className="min-w-0 flex-1 bg-transparent text-[11px] outline-none" /></label>
       <Select aria-label="Порядок звуков" value={sort} onChange={(e) => setSort(e.target.value)}><option value="order">По порядку</option><option value="short">Короткие первыми</option><option value="name">По названию</option><option value="size">По размеру</option><option value="new">Сначала новые</option></Select>
       <Select aria-label="Длительность звуков" value={length} onChange={(e) => setLength(e.target.value)}><option value="all">Любая длина</option><option value="short">До 1 с</option><option value="medium">1–5 с</option><option value="long">Дольше 5 с</option></Select>
     </div>
     <div className="scroll-thin flex max-h-28 shrink-0 flex-wrap gap-1 overflow-y-auto px-3 pb-2" data-sound-categories="">
-      {[['all', 'Все'], ['favorites', 'Избранное'], ['recent', 'Недавние'], ...(writable ? [['trash', 'Корзина']] : []), ...Object.entries(categories)].map(([id, label]) => <button type="button" key={id} data-sound-category={id} aria-pressed={category === id} onClick={() => setCategory(id)} className={cx('flex items-center gap-1 rounded px-2 py-1 text-[10.5px]', category === id ? 'bg-raised text-fg' : 'text-dim hover:bg-raised/60 hover:text-muted')}>{id === 'trash' && <Trash2 size={10} />}{id === 'favorites' && <Star size={10} />}{id === 'recent' && <Clock3 size={10} />}<span data-sound-category-label="">{label}</span>{(id === 'trash' || Object.hasOwn(categories, id)) && <span className="text-dim">{id === 'trash' ? state?.trash.length : state?.entries.filter((e) => e.cat === id).length}</span>}</button>)}
+      {[['all', 'Все'], ['favorites', 'Избранное'], ['recent', 'Недавние'], ...(writable ? [['trash', 'Корзина']] : []), ...Object.entries(categories)].map(([id, label]) => <button type="button" key={id} data-sound-category={id} aria-pressed={category === id} onClick={() => setCategory(id)} className={cx('flex items-center gap-1 px-2 py-1 text-[10.5px]', category === id ? 'bg-raised text-fg' : 'text-dim hover:bg-raised/60 hover:text-muted')}>{id === 'trash' && <Trash2 size={10} />}{id === 'favorites' && <Star size={10} />}{id === 'recent' && <Clock3 size={10} />}<span data-sound-category-label="">{label}</span>{(id === 'trash' || Object.hasOwn(categories, id)) && <span className="text-dim">{id === 'trash' ? state?.trash.length : state?.entries.filter((e) => e.cat === id).length}</span>}</button>)}
     </div>
     <div className="flex shrink-0 items-center justify-between border-y border-line px-3 py-2">
       <span data-sound-count="" className="text-[10px] text-dim">{shown.length} звуков · {soundSize(shown.reduce((sum, e) => sum + e.size, 0))}</span>

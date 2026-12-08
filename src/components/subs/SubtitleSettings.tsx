@@ -69,7 +69,7 @@ export function DraftProp({ clip, d, onChange, children }: { clip: TextClip; d: 
   const time = useSubEditor(s => s.time)
   const p = clip.props[d.path], f = editFrame(clip, time, fps)
   const keyed = !!p.keys.length
-  const button = 'flex h-[18px] w-[15px] shrink-0 items-center justify-center rounded-[3px] text-dim hover:text-fg'
+  const button = 'flex h-[18px] w-[15px] shrink-0 items-center justify-center text-dim hover:text-fg'
   return <div data-sub-prop={d.path} className="prop-row h-[28px] gap-x-1 text-[12px]">
     <button type="button" className={cx(button, keyed && 'text-accent')} title="Анимация свойства" onClick={() => onChange(toggleStopwatch(clip, d.path, time, fps))}><TbStopwatch size={13} /></button>
     <span className="prop-slot" />

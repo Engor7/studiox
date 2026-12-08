@@ -168,7 +168,7 @@ export function LensFxOverlay({ clip, effect, frame, view, k, toProject, time, f
     </g>}
     {sides.map((s) => s.at && <g key={s.key} data-fx-handle={s.kind} data-fx-side={s.key} transform={`translate(${s.at[0]} ${s.at[1]}) rotate(${screenAngle})`} pointerEvents="all" style={{ cursor: cursorOf(s.at) }} onPointerDown={(e) => begin(e, s.kind)} {...handlers}>
       <circle r={10} fill="transparent" />
-      <rect x={-4.5} y={-4.5} width={9} height={9} rx={2} fill="#fff" stroke={HALO} strokeOpacity={0.45} strokeWidth={1.25} />
+      <rect x={-4.5} y={-4.5} width={9} height={9} fill="#fff" stroke={HALO} strokeOpacity={0.45} strokeWidth={1.25} />
       <title>{s.kind === 'width' ? 'Тяни — ширина' : 'Тяни — высота'} · ⇧ — размер целиком</title>
     </g>)}
     {knob && <g data-fx-handle="rotate" transform={`translate(${knob[0]} ${knob[1]})`} pointerEvents="all" style={{ cursor: dragging === 'rotate' ? 'grabbing' : 'grab' }} onPointerDown={(e) => begin(e, 'rotate')} {...handlers}>
@@ -178,7 +178,7 @@ export function LensFxOverlay({ clip, effect, frame, view, k, toProject, time, f
     </g>}
     {center}
     {tag && <g data-fx-readout="" transform={`translate(${tag.x} ${tag.y})`} pointerEvents="none">
-      <rect width={tag.w} height={20} rx={10} fill="#111" fillOpacity={0.78} />
+      <rect width={tag.w} height={20} fill="#111" fillOpacity={0.78} />
       <text x={tag.w / 2} y={14} textAnchor="middle" fill="#fff" fontSize={11} style={{ fontVariantNumeric: 'tabular-nums' }}>{label}</text>
     </g>}
   </svg>

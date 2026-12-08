@@ -64,7 +64,7 @@ function LookBody({ clip, effect }: BodyProps) {
             const r = e.currentTarget.getBoundingClientRect()
             setMenu({ x: r.left, y: r.bottom + 4 })
           }}
-          className="relative flex h-[24px] w-[150px] shrink-0 items-center rounded-md bg-bg pr-6 pl-1.5 text-left text-[11.5px] ring-1 ring-line outline-none hover:ring-line-strong focus-visible:ring-accent/60 disabled:opacity-40"
+          className="relative flex h-[24px] w-[150px] shrink-0 items-center bg-bg pr-6 pl-1.5 text-left text-[11.5px] ring-1 ring-line outline-none hover:ring-line-strong focus-visible:ring-accent/60 disabled:opacity-40"
         >
           <span className="truncate">{LOOKS[current]?.label}</span>
           <TbChevronDown size={12} className="pointer-events-none absolute top-1/2 right-[6px] -translate-y-1/2 text-dim" />
@@ -189,7 +189,7 @@ function CurvesBody({ clip, effect }: BodyProps) {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setCh(c)}
             onDoubleClick={() => !locked && patchSelectedEffectData(clip.id, effect.id, { [c]: [[0, 0], [1, 1]] })}
-            className={cx('flex h-[20px] flex-1 items-center justify-center gap-1 rounded text-[11px] select-none', ch === c ? SEG_ON : SEG_OFF)}
+            className={cx('flex h-[20px] flex-1 items-center justify-center gap-1 text-[11px] select-none', ch === c ? SEG_ON : SEG_OFF)}
           >
             {CURVE_NAME[c]}
             {!isDiagonal(data[c]) && <span className="h-1 w-1 rounded-full" style={{ background: CURVE_COLOR[c] }} />}
@@ -198,7 +198,7 @@ function CurvesBody({ clip, effect }: BodyProps) {
       </div>
       <svg
         data-curve-area=""
-        className={cx('mb-1 block h-[168px] w-full touch-none overflow-visible rounded bg-bg ring-1 ring-line', locked ? 'cursor-default opacity-60' : 'cursor-crosshair')}
+        className={cx('mb-1 block h-[168px] w-full touch-none overflow-visible bg-bg ring-1 ring-line', locked ? 'cursor-default opacity-60' : 'cursor-crosshair')}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
@@ -259,7 +259,7 @@ function HslBody({ clip, effect }: BodyProps) {
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => setSector(i)}
               style={{ background: `hsl(${s.hue} 85% 55%)` }}
-              className={cx('flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full transition-shadow', sector === i ? 'ring-2 ring-fg ring-offset-2 ring-offset-raised' : 'hover:ring-1 hover:ring-fg/60 hover:ring-offset-1 hover:ring-offset-raised')}
+              className={cx('flex h-[18px] w-[18px] shrink-0 items-center justify-center transition-shadow', sector === i ? 'ring-2 ring-fg ring-offset-2 ring-offset-raised' : 'hover:ring-1 hover:ring-fg/60 hover:ring-offset-1 hover:ring-offset-raised')}
             >
               {changed && <span data-hsl-changed="" className="h-[6px] w-[6px] rounded-full bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.55)]" />}
             </button>

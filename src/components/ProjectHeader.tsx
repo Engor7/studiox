@@ -69,7 +69,7 @@ export function FileMenu() {
           const r = e.currentTarget.getBoundingClientRect()
           setAt({ x: r.left, y: r.bottom + 4 })
         }}
-        className={cx('rounded-md px-2 py-0.5 text-[13px] font-medium transition-colors hover:bg-raised hover:text-fg', at ? 'bg-raised text-fg' : 'text-muted')}
+        className={cx('px-2 py-0.5 text-[13px] font-medium transition-colors hover:bg-raised hover:text-fg', at ? 'bg-raised text-fg' : 'text-muted')}
       >
         Меню
       </button>
@@ -119,7 +119,7 @@ export function ProjectTitle() {
             if (e.key === 'Enter') commit()
             if (e.key === 'Escape') setDraft(null)
           }}
-          className="col-start-1 row-start-1 w-full min-w-0 rounded bg-raised px-1.5 py-0.5 text-fg ring-1 ring-accent outline-none"
+          className="col-start-1 row-start-1 w-full min-w-0 bg-raised px-1.5 py-0.5 text-fg ring-1 ring-accent outline-none"
         />
       </span>
     )
@@ -132,7 +132,7 @@ export function ProjectTitle() {
         data-project-name
         onClick={() => setDraft(name)}
         title={`${folder ? `Папка «${folder}». ` : ''}Клик — переименовать`}
-        className="max-w-[320px] truncate rounded px-1.5 py-0.5 text-[13px] font-medium text-fg transition-colors hover:bg-raised"
+        className="max-w-[320px] truncate px-1.5 py-0.5 text-[13px] font-medium text-fg transition-colors hover:bg-raised"
       >
         {name}
       </button>
@@ -166,7 +166,7 @@ export function HeaderTools({ cols }: { cols?: 1 | 2 } = {}) {
         aria-label="Текст"
         title="Текст — новым слоем над выбранным"
         onClick={() => useEditor.getState().addText()}
-        className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-raised hover:text-fg"
+        className="flex h-8 w-8 items-center justify-center text-muted transition-colors hover:bg-raised hover:text-fg"
       >
         <TextIcon />
       </button>
@@ -175,13 +175,13 @@ export function HeaderTools({ cols }: { cols?: 1 | 2 } = {}) {
     </Fragment>
   ), (
     <Fragment key="layers">
-      <button type="button" data-folder-tool="" aria-label="Папка" title="Папка — перетащи в неё слои. Сгруппировать выделенное — ⌘G" onClick={addEmptyLayer} className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-raised hover:text-fg">
+      <button type="button" data-folder-tool="" aria-label="Папка" title="Папка — перетащи в неё слои. Сгруппировать выделенное — ⌘G" onClick={addEmptyLayer} className="flex h-8 w-8 items-center justify-center text-muted transition-colors hover:bg-raised hover:text-fg">
         <FolderIcon />
       </button>
-      <button type="button" data-null-tool="" aria-label="Null" title="Null — общая ось движения: прикрепи слои значком привязки" onClick={addNull} className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-raised hover:text-fg">
+      <button type="button" data-null-tool="" aria-label="Null" title="Null — общая ось движения: прикрепи слои значком привязки" onClick={addNull} className="flex h-8 w-8 items-center justify-center text-muted transition-colors hover:bg-raised hover:text-fg">
         <NullIcon />
       </button>
-      <button type="button" data-mask-tool="" aria-label="Маска" title="Маска — отдельный слой с масками: привяжи к нему слои значком привязки (или ⌘ + потянуть), они будут видны только внутри" onClick={addMaskLayer} className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-raised hover:text-fg">
+      <button type="button" data-mask-tool="" aria-label="Маска" title="Маска — отдельный слой с масками: привяжи к нему слои значком привязки (или ⌘ + потянуть), они будут видны только внутри" onClick={addMaskLayer} className="flex h-8 w-8 items-center justify-center text-muted transition-colors hover:bg-raised hover:text-fg">
         <MaskIcon />
       </button>
       <button
@@ -193,12 +193,12 @@ export function HeaderTools({ cols }: { cols?: 1 | 2 } = {}) {
           const s = useEditor.getState()
           s.addClip(newAdjustClip(s.project, frameStart(s.time, s.project.fps || 30)))
         }}
-        className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-raised hover:text-fg"
+        className="flex h-8 w-8 items-center justify-center text-muted transition-colors hover:bg-raised hover:text-fg"
       >
         <AdjustIcon />
       </button>
       <LightTool />
-      <button type="button" data-add-focus="" aria-label="Фокус камеры" title="Фокус камеры — слой поверх всего: всё 3D размыто по глубине, как у объектива. «На что» и переводы фокуса — ключами" onClick={() => addFocusLayer(stageBoxes())} className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-raised hover:text-fg">
+      <button type="button" data-add-focus="" aria-label="Фокус камеры" title="Фокус камеры — слой поверх всего: всё 3D размыто по глубине, как у объектива. «На что» и переводы фокуса — ключами" onClick={() => addFocusLayer(stageBoxes())} className="flex h-8 w-8 items-center justify-center text-muted transition-colors hover:bg-raised hover:text-fg">
         <FocusIcon />
       </button>
     </Fragment>
@@ -213,7 +213,7 @@ export function HeaderTools({ cols }: { cols?: 1 | 2 } = {}) {
         title={title}
         disabled={!ready}
         onClick={() => clip && openCutout(clip.id)}
-        className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors enabled:hover:bg-raised enabled:hover:text-fg disabled:opacity-40"
+        className="flex h-8 w-8 items-center justify-center text-muted transition-colors enabled:hover:bg-raised enabled:hover:text-fg disabled:opacity-40"
       >
         <ScissorsIcon />
       </button>
@@ -241,7 +241,6 @@ export function HeaderTools({ cols }: { cols?: 1 | 2 } = {}) {
 /** Колонка инструментов справа от панели слоя (просьба 2026-12-07): по высоте не помещается в один ряд — встаёт в два,
  *  и в два не помещается — листается. Окна инструментов открываются сбоку от кнопки (`toolPopup`, `toolMenuAt`). */
 export function ToolRail() {
-  const tall = useSidePanel((s) => s.layout === 'tall')
   const cols = useSidePanel((s) => s.railCols)
   const box = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
@@ -264,7 +263,7 @@ export function ToolRail() {
   }, [])
   return (
     // Отдельный блок между щелями: в обычной раскладке справа край окна — там углы прямые
-    <div ref={box} data-tool-rail="" data-rail-cols={cols} className={cx('scroll-thin flex min-h-0 justify-center overflow-y-auto bg-panel py-1.5 [grid-area:rail]', tall ? 'rounded-md' : 'rounded-l-md')}>
+    <div ref={box} data-tool-rail="" data-rail-cols={cols} className="scroll-thin flex min-h-0 justify-center overflow-y-auto bg-panel py-1.5 [grid-area:rail]">
       <div ref={inner} className="h-max">
         <HeaderTools cols={cols} />
       </div>
@@ -291,7 +290,7 @@ function BackgroundTool() {
         // Список — на момент нажатия: реестр эффектов может пополниться после отрисовки шапки
         setMenu({ ...toolMenuAt(e.currentTarget), items: backgroundTypes().map((d) => ({ label: d.name, onClick: () => { addBackground(d.type) } })) })
       }}
-      className={cx('flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-raised hover:text-fg', menu ? 'bg-raised text-fg' : 'text-muted')}
+      className={cx('flex h-8 w-8 items-center justify-center transition-colors hover:bg-raised hover:text-fg', menu ? 'bg-raised text-fg' : 'text-muted')}
     >
       <BackgroundIcon />
     </button>
@@ -319,7 +318,7 @@ function LightTool() {
       onClick={(e) => {
         setMenu(toolMenuAt(e.currentTarget))
       }}
-      className={cx('flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-raised hover:text-fg', menu ? 'bg-raised text-fg' : 'text-muted')}
+      className={cx('flex h-8 w-8 items-center justify-center transition-colors hover:bg-raised hover:text-fg', menu ? 'bg-raised text-fg' : 'text-muted')}
     >
       <LightIcon />
     </button>
@@ -355,7 +354,7 @@ function TrackTool() {
         setSectionOpen('Трекинг', true)
         requestAnimationFrame(() => document.querySelector('[data-inspector-panel] [data-section="Трекинг"]')?.scrollIntoView({ block: 'nearest' }))
       }}
-      className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors enabled:hover:bg-raised enabled:hover:text-fg disabled:opacity-40"
+      className="flex h-8 w-8 items-center justify-center text-muted transition-colors enabled:hover:bg-raised enabled:hover:text-fg disabled:opacity-40"
     >
       <TrackIcon />
     </button>
@@ -390,7 +389,7 @@ function SpeechTool() {
       title={title}
       disabled={!sound}
       onClick={(e) => setMenu(toolMenuAt(e.currentTarget))}
-      className={cx('flex h-8 w-8 items-center justify-center rounded-md transition-colors enabled:hover:bg-raised enabled:hover:text-fg disabled:opacity-40', menu ? 'bg-raised text-fg' : 'text-muted')}
+      className={cx('flex h-8 w-8 items-center justify-center transition-colors enabled:hover:bg-raised enabled:hover:text-fg disabled:opacity-40', menu ? 'bg-raised text-fg' : 'text-muted')}
     >
       <SpeechIcon />
     </button>
@@ -403,7 +402,7 @@ export function LostFiles() {
   const count = useEditor((s) => lostAssets(s.clips, s.assets).length)
   if (!count) return null
   return (
-    <button type="button" data-lost-files onClick={() => useEditor.setState({ relinkOpen: true })} className="flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[12px] whitespace-nowrap text-warn transition-colors hover:bg-warn/10">
+    <button type="button" data-lost-files onClick={() => useEditor.setState({ relinkOpen: true })} className="flex shrink-0 items-center gap-1.5 px-2 py-1 text-[12px] whitespace-nowrap text-warn transition-colors hover:bg-warn/10">
       <AlertTriangle size={13} /> Не найдено файлов: {count}
     </button>
   )

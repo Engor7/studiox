@@ -51,7 +51,7 @@ export function MotionPresets({ clip, effect }: { clip: Clip; effect: Effect }) 
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => pick(i)}
             className={cx(
-              'h-[20px] min-w-0 flex-auto truncate rounded px-0.5 text-[10px] transition-colors disabled:opacity-40',
+              'h-[20px] min-w-0 flex-auto truncate px-0.5 text-[10px] transition-colors disabled:opacity-40',
               current === i ? SEG_ON : SEG_OFF,
             )}
           >

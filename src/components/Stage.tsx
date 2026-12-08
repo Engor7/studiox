@@ -1154,7 +1154,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
             onClick={onPickMedia}
             className="group absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center"
           >
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-accent transition-transform group-hover:scale-105">
+            <div className="flex h-14 w-14 items-center justify-center bg-accent-soft text-accent transition-transform group-hover:scale-105">
               <Upload size={24} />
             </div>
             <div className="text-[15px] font-semibold">Перетащи видео или картинки</div>

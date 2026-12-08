@@ -83,7 +83,7 @@ await smoke(async (h) => {
   // до целого пикселя, высота идёт за ней: теряется меньше 16/9 px
   ok(b.frame.height <= b.main.height - 28 && b.frame.height > b.main.height - 28 - 16 / 9 && near(b.frame.width, b.frame.height * 9 / 16, 1), `кадр во всю высоту: ${b.frame.width}×${b.frame.height} в области ${b.main.width}×${b.main.height}`)
   ok(near(b.main.width, b.frame.width + 32, 1.5), `ширина холста по формату кадра: ${b.main.width} = ${b.frame.width} + 32`)
-  // Угол холста скруглён только у щели сверху-слева; справа и снизу край окна — прямые. У таймлайна теперь справа щель
+  // Углы прямые везде (просьба 2026-12-08): и у щелей, и у края окна. У таймлайна теперь справа щель
   const [tlCorner, trCorner, blCorner, tlTopRight, sideBR, gapStage] = await pixels([
     [b.main.x + 0.5, b.main.y + 0.5],
     [W - 0.5, b.main.y + 0.5],
@@ -92,10 +92,10 @@ await smoke(async (h) => {
     [b.side.x + b.side.width - 0.5, b.side.y + b.side.height - 0.5],
     [b.main.x - GAP / 2, b.main.y + b.main.height / 2],
   ])
-  ok(same(tlCorner, DARK.bg), `левый верхний угол холста скруглён: ${tlCorner}`)
+  ok(same(tlCorner, DARK.stage), `левый верхний угол холста у щели прямой: ${tlCorner}`)
   ok(same(trCorner, DARK.stage) && same(blCorner, DARK.stage), `углы холста у края окна прямые: ${trCorner} / ${blCorner}`)
-  ok(same(tlTopRight, DARK.bg), `правый верхний угол таймлайна у щели скруглён: ${tlTopRight}`)
-  ok(same(sideBR, DARK.bg), `у панели слоя между щелями скруглены все углы: ${sideBR}`)
+  ok(same(tlTopRight, DARK.panel), `правый верхний угол таймлайна у щели прямой: ${tlTopRight}`)
+  ok(same(sideBR, DARK.panel), `у панели слоя между щелями углы прямые: ${sideBR}`)
   ok(same(gapStage, DARK.bg), `между холстом и таймлайном щель цвета фона: ${gapStage}`)
   await h.ev(() => window.__editor.getState().setSelection([window.__editor.getState().clips[0].id]))
   await h.wait(400)
@@ -180,13 +180,13 @@ await smoke(async (h) => {
   await page.mouse.dblclick(b.tl.x + 200, (await box('[data-timeline-resize]')).y + 6)
   await h.wait(200)
 
-  section('открытые индикаторы уровня: угол у щели к холсту скруглён')
+  section('открытые индикаторы уровня: угол у щели к холсту прямой')
   await page.locator('[data-meters-button]').click()
   await h.wait(300)
   const meters = await box('[data-audio-meters]')
   ok(near(meters.x + meters.width, b.main.x - GAP), 'индикаторы справа от таймлайна, до щели у холста')
   const [mCorner] = await pixels([[meters.x + meters.width - 0.5, meters.y + 0.5]])
-  ok(same(mCorner, DARK.bg), `правый верхний угол индикаторов скруглён: ${mCorner}`)
+  ok(same(mCorner, DARK.panel), `правый верхний угол индикаторов прямой: ${mCorner}`)
   await page.locator('[data-meters-button]').click()
 
   section('перезагрузка оставляет раскладку')
@@ -238,9 +238,9 @@ await smoke(async (h) => {
   ok(near(b.left.width, b.side.width, 1), `панели поровну: ${b.left.width} / ${b.side.width}`)
   let list = await tools()
   ok((await page.locator('[data-tool-rail]').getAttribute('data-rail-cols')) === '1' && near(rail.width, 44), `места хватает — один ряд, ширина ${rail.width}`)
-  ok(list.length === 12 && allInside(list, rail) && new Set(list.map((t) => t.x)).size === 1, `все ${list.length} кнопок в колонке одним рядом`)
+  ok(list.length === 14 && allInside(list, rail) && new Set(list.map((t) => t.x)).size === 1, `все ${list.length} кнопок в колонке одним рядом`)
   const [railCorner] = await pixels([[rail.x + rail.width - 0.5, rail.y + rail.height - 0.5]])
-  ok(same(railCorner, DARK.bg), `у колонки между щелями углы скруглены: ${railCorner}`)
+  ok(same(railCorner, DARK.panel), `у колонки между щелями углы прямые: ${railCorner}`)
   await h.shot('v3-tall-layout-rail')
 
   section('окна инструментов — сбоку от кнопки')
@@ -274,7 +274,7 @@ await smoke(async (h) => {
   const tlTop = await box('[data-timeline-resize]')
   await page.mouse.move(b.tl.x + 200, tlTop.y + tlTop.height / 2)
   await page.mouse.down()
-  await page.mouse.move(b.tl.x + 200, tlTop.y + tlTop.height / 2 - 450, { steps: 8 })
+  await page.mouse.move(b.tl.x + 200, tlTop.y + tlTop.height / 2 - 400, { steps: 8 })
   await page.mouse.up()
   await h.wait(400)
   rail = await box('[data-tool-rail]')
@@ -296,7 +296,7 @@ await smoke(async (h) => {
   ok(near(d.main.x, d.left.x + d.left.width + GAP) && near(d.side.x, d.main.x + d.main.width + GAP) && near(d.tl.width, W), 'холст между панелями, таймлайн на всю ширину')
   ok(allInside(await tools(), rail), 'все кнопки видны')
   const [sideTR, railTR] = await pixels([[d.side.x + d.side.width - 0.5, d.side.y + 0.5], [W - 0.5, rail.y + 0.5]])
-  ok(same(sideTR, DARK.bg) && same(railTR, DARK.panel), `у панели слоя справа щель — угол скруглён, у колонки край окна — прямой: ${sideTR} / ${railTR}`)
+  ok(same(sideTR, DARK.panel) && same(railTR, DARK.panel), `у панели слоя и у колонки углы прямые: ${sideTR} / ${railTR}`)
   await page.locator('[data-tool-rail] [data-shapes-button]').click({ button: 'right' })
   await page.locator('[data-shapes-menu]').waitFor()
   await h.wait(200)
@@ -313,7 +313,7 @@ await smoke(async (h) => {
   await h.wait(600)
   ok((await page.locator('[data-tool-rail]').count()) === 1, 'после перезагрузки — колонка')
   await pickLayout('Инструменты в шапке')
-  ok((await page.locator('[data-tool-rail]').count()) === 0 && (await page.locator('header [data-header-tools] button').count()) === 12, 'инструменты снова в шапке')
+  ok((await page.locator('[data-tool-rail]').count()) === 0 && (await page.locator('header [data-header-tools] button').count()) === 14, 'инструменты снова в шапке')
   const back = await boxes()
   for (const k of ['left', 'main', 'side', 'tl', 'frame']) {
     ok(['x', 'y', 'width', 'height'].every((p) => near(back[k][p], before[k][p])), `${k}: как было`)

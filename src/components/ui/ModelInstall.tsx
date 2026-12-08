@@ -22,7 +22,7 @@ function Row({ pack, s }: { pack: ModelPack; s: PackStatus }) {
   const def = MODEL_PACKS[pack]
   const mb = (b: number) => Math.round(b / 1e6)
   return (
-    <div data-model-install={pack} data-state={s.state} className="flex gap-2.5 rounded-xl bg-raised/60 p-3 ring-1 ring-line">
+    <div data-model-install={pack} data-state={s.state} className="flex gap-2.5 bg-raised/60 p-3 ring-1 ring-line">
       <AlertTriangle size={14} className="mt-px shrink-0 text-warn" />
       <div className="min-w-0 flex-1 space-y-1">
         <div className="text-[12px] font-semibold">

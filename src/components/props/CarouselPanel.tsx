@@ -55,7 +55,7 @@ export function CarouselPanel({ clip, locked }: { clip: GroupClip; locked: boole
   return <div data-carousel-panel="" className="space-y-2">
     <button type="button" data-carousel-presets="" aria-expanded={library} disabled={locked} onMouseDown={e => e.preventDefault()}
       onClick={() => useEditor.setState({ carouselLibrary: library ? null : clip.id })}
-      className={cx('flex h-[30px] w-full items-center justify-center gap-1.5 rounded-lg text-[12px] font-medium ring-1 transition-colors disabled:opacity-40', library ? 'text-fg ring-accent/50 hover:bg-hover' : 'text-muted ring-line hover:bg-hover hover:text-fg')}>
+      className={cx('flex h-[30px] w-full items-center justify-center gap-1.5 text-[12px] font-medium ring-1 transition-colors disabled:opacity-40', library ? 'text-fg ring-accent/50 hover:bg-hover' : 'text-muted ring-line hover:bg-hover hover:text-fg')}>
       <TbSparkles size={13} className={library ? 'text-accent' : undefined} /> Готовые карусели <TbChevronDown size={13} className={cx('transition-transform', library && 'rotate-180')} />
     </button>
     {library && <CarouselLibrary clip={clip} locked={locked} />}

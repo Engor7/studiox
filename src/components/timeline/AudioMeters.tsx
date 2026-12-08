@@ -9,8 +9,6 @@ import { dbToPos, FALL_DB, FLOOR_DB, formatDb, gainAt, HOLD_MS, posOfGain, scale
 import { TOOLBAR_H } from './layout'
 import { usePointerDrag } from '../ui/usePointerDrag'
 import { useTheme } from '../../lib/theme'
-import { useSidePanel } from '../../lib/sidePanel'
-import { cx } from '../ui/controls'
 
 /** Отступы шкалы сверху (там лампочки перегруза) и снизу, px */
 const PAD_T = 20, PAD_B = 14
@@ -43,8 +41,6 @@ const STOPS: [number, string][] = [[FLOOR_DB, '#0f9f6e'], [-30, '#22c55e'], [-15
 type Meter = { level: number; hold: number; at: number }
 
 export function AudioMeters() {
-  // Холст справа во всю высоту: правый край индикаторов смотрит в щель, а не в край окна
-  const tall = useSidePanel((s) => s.layout === 'tall')
   const playing = useEditor((s) => s.playing)
   const master = useEditor((s) => s.project.masterVolume)
   const boxRef = useRef<HTMLDivElement>(null)
@@ -123,7 +119,7 @@ export function AudioMeters() {
       // Лампочка перегруза над каналом
       g.fillStyle = clip[i] ? '#ef4444' : light ? '#0000001a' : '#ffffff14'
       g.beginPath()
-      g.roundRect(x, 7 * dpr, bw, 5 * dpr, 1.5 * dpr)
+      g.rect(x, 7 * dpr, bw, 5 * dpr)
       g.fill()
     })
   }
@@ -216,13 +212,13 @@ export function AudioMeters() {
     }),
   ]
   return (
-    <div data-audio-meters="" className={cx('flex shrink-0 flex-col overflow-hidden bg-panel select-none', tall ? 'rounded-t-md' : 'rounded-tl-md')} style={{ width: Math.round(scaleLeft + ink.width + EDGE) }}>
+    <div data-audio-meters="" className="flex shrink-0 flex-col overflow-hidden bg-panel select-none" style={{ width: Math.round(scaleLeft + ink.width + EDGE) }}>
       {/* Полоса вровень с панелью кнопок таймлайна: слева — общая громкость, справа — наибольший пик за проигрывание */}
       <div className="flex shrink-0 items-center justify-between border-b border-line font-mono text-[10.5px] tabular-nums" style={{ height: TOOLBAR_H, paddingInline: EDGE - 2 }}>
         <span data-master-db={masterDb.toFixed(2)} className="px-0.5 text-muted" title="Общая громкость ролика: слышна в превью и попадает в экспорт">
           {formatDb(masterDb)}
         </span>
-        <button ref={peakRef} type="button" data-meter-peak="" className="rounded px-0.5 text-dim transition-colors hover:text-fg"
+        <button ref={peakRef} type="button" data-meter-peak="" className="px-0.5 text-dim transition-colors hover:text-fg"
           title="Самый громкий пик за проигрывание, дБ: выше 0 — перегруз, в файле будет хрип. Клик — сбросить" onClick={resetPeak}>
           −∞
         </button>
@@ -239,7 +235,7 @@ export function AudioMeters() {
             <span key={r.y} data-fader-rung={r.major ? 'major' : 'minor'} className="absolute h-[0.5px] bg-dim"
               style={{ top: r.y, right: THUMB_OVER, width: r.major ? RUNG_MAJOR : RUNG_MINOR }} />
           ))}
-          <div data-master-thumb="" className="pointer-events-none absolute right-0 h-[7px] -translate-y-1/2 rounded-[2px] bg-[#d4d4dc] transition-[filter] group-hover:brightness-110 light:bg-[#44444e] light:group-hover:brightness-125"
+          <div data-master-thumb="" className="pointer-events-none absolute right-0 h-[7px] -translate-y-1/2 bg-[#d4d4dc] transition-[filter] group-hover:brightness-110 light:bg-[#44444e] light:group-hover:brightness-125"
             style={{ top: ruleT + (1 - posOfGain(master)) * ruleH, width: THUMB_W }} />
         </div>
         {/* Шкала справа от столбиков, общая для них и регулятора: только подписи, с отступом от столбиков, без рисок (просьбы 2026-12-07) */}

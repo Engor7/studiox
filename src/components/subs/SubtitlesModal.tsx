@@ -176,7 +176,7 @@ function RecognizePanel() {
           </Button>
         </div>
       ) : confirm ? (
-        <div data-sub-confirm className="space-y-2 rounded-xl bg-raised/60 p-3 ring-1 ring-line">
+        <div data-sub-confirm className="space-y-2 bg-raised/60 p-3 ring-1 ring-line">
           <p className="text-[11.5px] leading-snug">Текст правили. Распознать заново — правки пропадут.</p>
           <div className="flex gap-1.5">
             <Button variant="primary" className="flex-1 !py-1.5 !text-[11.5px]" onClick={start}>
@@ -192,7 +192,7 @@ function RecognizePanel() {
           <Captions size={14} /> <span data-sub-run>{doc ? 'Распознать заново' : 'Распознать'}</span>
         </Button>
       )}
-      {error && <p data-sub-error className="rounded-lg bg-raised/60 px-3 py-2 text-[11.5px] leading-snug text-warn ring-1 ring-line">{error}</p>}
+      {error && <p data-sub-error className="bg-raised/60 px-3 py-2 text-[11.5px] leading-snug text-warn ring-1 ring-line">{error}</p>}
     </div>
   )
 }
@@ -258,7 +258,7 @@ function SubPreview() {
 
   const aspect = project.width / project.height
   return (
-    <div ref={box} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl bg-stage">
+    <div ref={box} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-stage">
       <div data-sub-frame className="relative max-h-full max-w-full overflow-hidden bg-black" style={{ aspectRatio: `${aspect}`, height: aspect < 1.4 ? '100%' : undefined, width: aspect >= 1.4 ? '100%' : undefined, containerType: 'size' }}>
         {url && <video ref={media} src={url} className="hidden" playsInline preload="auto" />}
         {asset?.kind === 'audio' && <div className="absolute inset-0 flex items-center justify-center text-[12px] text-dim">Звук без картинки</div>}
@@ -285,7 +285,7 @@ function SubScrubber() {
   const x = (t: number) => `${(Math.max(0, Math.min(span, t)) / Math.max(1e-6, span)) * 100}%`
   return (
     <div className="flex shrink-0 items-center gap-3">
-      <button type="button" data-sub-play onClick={togglePlay} title="Пробел" className="flex h-8 w-8 items-center justify-center rounded-lg bg-raised text-fg ring-1 ring-line hover:bg-hover">
+      <button type="button" data-sub-play onClick={togglePlay} title="Пробел" className="flex h-8 w-8 items-center justify-center bg-raised text-fg ring-1 ring-line hover:bg-hover">
         {playing ? <Pause size={14} /> : <Play size={14} />}
       </button>
       <span className="shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums text-muted">
@@ -294,7 +294,7 @@ function SubScrubber() {
       <div
         ref={area}
         data-sub-scrub
-        className="relative h-8 flex-1 cursor-pointer rounded-md bg-raised ring-1 ring-line"
+        className="relative h-8 flex-1 cursor-pointer bg-raised ring-1 ring-line"
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId)
           seekSub(pos(e))
@@ -302,7 +302,7 @@ function SubScrubber() {
         onPointerMove={(e) => e.buttons && seekSub(pos(e))}
       >
         {list.map((s) => (
-          <div key={s.from} className="absolute inset-y-1.5 rounded-[3px] bg-accent/35 ring-1 ring-accent/50" style={{ left: x(s.start), width: `calc(${x(s.end)} - ${x(s.start)})` }} />
+          <div key={s.from} className="absolute inset-y-1.5 bg-accent/35 ring-1 ring-accent/50" style={{ left: x(s.start), width: `calc(${x(s.end)} - ${x(s.start)})` }} />
         ))}
         <div className="pointer-events-none absolute inset-y-0 w-px bg-fg" style={{ left: x(time) }} />
       </div>

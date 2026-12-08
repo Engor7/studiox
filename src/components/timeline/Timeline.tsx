@@ -40,7 +40,6 @@ import { HScrollbar, PlayheadHead, PlayheadLine } from './parts'
 import { RangeBar, Toolbar } from './Toolbar'
 import { AudioMeters } from './AudioMeters'
 import { useMeters } from '../../lib/meters'
-import { useSidePanel } from '../../lib/sidePanel'
 import { useFilmstripOn } from '../../lib/filmstrip'
 import { rowOpen } from '../../store/editor'
 import { KIND_COLOR } from './kindColors'
@@ -272,7 +271,6 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   const zoom = useEditor((s) => s.zoom)
   const graphOpen = useEditor((s) => s.graphOpen)
   const metersOpen = useMeters((s) => s.open)
-  const tall = useSidePanel((s) => s.layout === 'tall')
   // Активные объекты раскрытых строк: от плейхеда, но перерисовка — только когда кто-то сменился
   const activeKey = useEditor(activeKeyOf)
   useEditor((s) => s.maskVersion)
@@ -1461,9 +1459,9 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
         {...panel.handlers}
       />
       {/* Индикаторы уровня — отдельный блок справа на всю высоту таймлайна, вместе с панелью кнопок; между блоками щель (просьбы
-          2026-12-07). Таймлайн у краёв окна прямой, скруглён лишь угол между щелью сверху и щелью у индикаторов или холста справа */}
+          2026-12-07). Углы у всех блоков прямые (просьба 2026-12-08) */}
       <div className="flex h-full gap-1">
-      <div className={cx('flex min-w-0 flex-1 flex-col overflow-hidden bg-panel', (metersOpen || tall) && 'rounded-tr-md')}>
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-panel">
         <Toolbar onPickMedia={onPickMedia} duration={duration} zoomed={zoomed} frameW={frameW} pps={pps} fitPps={fitPps} maxPps={maxPps} />
         <RangeBar />
 
@@ -1496,12 +1494,12 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                 <div className="sticky top-0 z-10 border-b border-line bg-panel" style={{ height: RULER_H }} />
                 <div ref={labelsRef} className="relative" style={{ height: L.total }}>
                   {floating.map((f) => (
-                    <div key={f.id} className="pointer-events-none absolute inset-x-1 rounded-md border border-dashed border-accent/60 bg-accent-soft/40" style={{ top: (L.blocks.get(f.id)?.top ?? 0) + 3, height: (L.blocks.get(f.id)?.height ?? ROW_H) - 6 }} />
+                    <div key={f.id} className="pointer-events-none absolute inset-x-1 border border-dashed border-accent/60 bg-accent-soft/40" style={{ top: (L.blocks.get(f.id)?.top ?? 0) + 3, height: (L.blocks.get(f.id)?.height ?? ROW_H) - 6 }} />
                   ))}
                   {!floating.length && folders.map((f) => (
                     <div key={`guide-${f.key}`} data-folder-guide="" className="pointer-events-none absolute z-[2] w-px bg-line-strong" style={{ left: 4 + f.depth * DEPTH_STEP + 8, top: f.top, height: f.bottom - f.top - 4 }} />
                   ))}
-                  {floating.length > 1 && <div data-drag-count="" className="pointer-events-none absolute right-2 z-40 rounded bg-accent px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white shadow-md" style={{ top: floating[0].y - 16 }}>{floating.length}</div>}
+                  {floating.length > 1 && <div data-drag-count="" className="pointer-events-none absolute right-2 z-40 bg-accent px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white shadow-md" style={{ top: floating[0].y - 16 }}>{floating.length}</div>}
                   {ordered.map((r) => (
                     <div key={r.key} data-tl-row={r.key} className="absolute inset-x-0 top-0" style={rowStyle(r)}>
                       {r.kind === 'track' ? (
@@ -1560,7 +1558,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                     <>
                       <div className="pointer-events-none absolute inset-y-0 bg-accent/30" style={{ left: xOf(range.a), width: Math.max(2, (range.b - range.a) * pps) }} />
                       <div
-                        className="absolute inset-y-0 z-10 w-2.5 cursor-ew-resize rounded-l-sm border-y-[3px] border-l-[3px] border-accent"
+                        className="absolute inset-y-0 z-10 w-2.5 cursor-ew-resize border-y-[3px] border-l-[3px] border-accent"
                         style={{ left: xOf(range.a) - 1 }}
                         title="Начало отрезка (I) — потяни"
                         onPointerDown={(e) => {
@@ -1570,7 +1568,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                         }}
                       />
                       <div
-                        className="absolute inset-y-0 z-10 w-2.5 cursor-ew-resize rounded-r-sm border-y-[3px] border-r-[3px] border-accent"
+                        className="absolute inset-y-0 z-10 w-2.5 cursor-ew-resize border-y-[3px] border-r-[3px] border-accent"
                         style={{ left: xOf(range.b) - 9 }}
                         title="Конец отрезка (O) — потяни"
                         onPointerDown={(e) => {
@@ -1583,7 +1581,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                   )}
                   <PlayheadHead pps={pps} frameW={frameW} showFrame={showFrame} />
                   {tool === 'blade' && hover && (
-                    <span className="pointer-events-none absolute top-0.5 z-20 -translate-x-1/2 rounded bg-fg px-1 font-mono text-[9.5px] font-semibold text-bg" style={{ left: xOf(hover.t) }}>
+                    <span className="pointer-events-none absolute top-0.5 z-20 -translate-x-1/2 bg-fg px-1 font-mono text-[9.5px] font-semibold text-bg" style={{ left: xOf(hover.t) }}>
                       {formatTC(hover.t, fps)}
                     </span>
                   )}
@@ -1695,7 +1693,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                               data-seam={b.id}
                               title="Склеить части обратно (⌘J)"
                               className={cx(
-                                'absolute top-1/2 z-10 flex h-[18px] w-[18px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-raised text-muted ring-1 ring-line-strong transition hover:scale-110 hover:bg-accent hover:text-white',
+                                'absolute top-1/2 z-10 flex h-[18px] w-[18px] -translate-x-1/2 -translate-y-1/2 items-center justify-center bg-raised text-muted ring-1 ring-line-strong transition hover:scale-110 hover:bg-accent hover:text-white',
                                 near ? 'opacity-100' : 'opacity-0 group-hover/row:opacity-100',
                                 tool === 'blade' && 'hidden',
                               )}
@@ -1727,7 +1725,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                     ))}
                   {(moveViz?.line ?? labelLine) != null && (
                     <div className="pointer-events-none absolute inset-x-0 z-30 h-0.5 bg-accent shadow-[0_0_8px_var(--color-accent)]" style={{ top: (moveViz?.line ?? labelLine)! - 1 }}>
-                      <span className="absolute -top-2 left-2 rounded bg-accent px-1 text-[9px] font-semibold text-white">новая дорожка</span>
+                      <span className="absolute -top-2 left-2 bg-accent px-1 text-[9px] font-semibold text-white">новая дорожка</span>
                     </div>
                   )}
                   {tool === 'blade' && hover && (hover.all || hover.height > 0) && (
@@ -1743,7 +1741,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                     />
                   )}
                 </div>}
-                {soundDrop && <div data-sound-drop="" data-sound-drop-time={soundDrop.start} data-sound-drop-track={soundDrop.track ?? ''} className="pointer-events-none absolute z-40 overflow-hidden rounded-md border border-dashed border-orange-300 bg-orange-400/20 px-2 py-1 text-[10px] text-orange-100" style={{ left: xOf(soundDrop.start), top: RULER_H + soundDrop.top + CLIP_PAD, width: Math.max(4, soundDrop.duration * pps), height: 30 }} title={soundDrop.name}>{soundDrop.name}</div>}
+                {soundDrop && <div data-sound-drop="" data-sound-drop-time={soundDrop.start} data-sound-drop-track={soundDrop.track ?? ''} className="pointer-events-none absolute z-40 overflow-hidden border border-dashed border-orange-300 bg-orange-400/20 px-2 py-1 text-[10px] text-orange-100" style={{ left: xOf(soundDrop.start), top: RULER_H + soundDrop.top + CLIP_PAD, width: Math.max(4, soundDrop.duration * pps), height: 30 }} title={soundDrop.name}>{soundDrop.name}</div>}
                 {n === 0 && !graphOpen && <div className="flex h-[68px] items-center px-4 text-[11.5px] text-dim">Добавь видео, картинку, звук или текст — каждый станет слоем.</div>}
                 <PlayheadLine pps={pps} frameW={frameW} showFrame={showFrame} scrollRef={scrollRef} viewW={viewW} />
               </div>
@@ -1760,7 +1758,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
       {popover && <KeyPopover ids={popover.ids} x={popover.x} y={popover.y} onClose={() => setPopover(null)} />}
       <TimePopover />
-      {hint && createPortal(<div data-tl-hint className="pointer-events-none fixed z-[70] -translate-x-1/2 rounded-md bg-pop px-2 py-1 font-mono text-[11px] whitespace-nowrap text-fg shadow-lg ring-1 ring-pop-line" style={{ left: hint.x, top: hint.y - 38 }}>{hint.text}</div>, document.body)}
+      {hint && createPortal(<div data-tl-hint className="pointer-events-none fixed z-[70] -translate-x-1/2 bg-pop px-2 py-1 font-mono text-[11px] whitespace-nowrap text-fg shadow-lg ring-1 ring-pop-line" style={{ left: hint.x, top: hint.y - 38 }}>{hint.text}</div>, document.body)}
       {linkViz && createPortal(<svg data-link-drag="" data-link-target={linkViz.target ?? ''} className="pointer-events-none fixed inset-0 z-[70] h-full w-full overflow-visible"><path d={`M${linkViz.x0} ${linkViz.y0}Q${linkViz.x0 + 50} ${linkViz.y} ${linkViz.x} ${linkViz.y}`} fill="none" stroke={clips.find((c) => c.id === linkViz.target)?.color ?? 'var(--color-accent)'} strokeWidth={1.5} /><circle cx={linkViz.x} cy={linkViz.y} r={3} fill="var(--color-accent)" /></svg>, document.body)}
     </div>
   )

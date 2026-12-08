@@ -89,7 +89,7 @@ export function HotkeysDialog() {
     <Dialog label="Горячие клавиши" width={940} onCancel={close}>
       <div className="flex items-center">
         <h2 className="text-[15px] font-semibold">Горячие клавиши</h2>
-        <button type="button" aria-label="Закрыть" onClick={close} className="ml-auto rounded-md p-1 text-muted transition-colors hover:bg-hover hover:text-fg">
+        <button type="button" aria-label="Закрыть" onClick={close} className="ml-auto p-1 text-muted transition-colors hover:bg-hover hover:text-fg">
           <X size={15} />
         </button>
       </div>

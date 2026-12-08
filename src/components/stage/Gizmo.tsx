@@ -306,7 +306,7 @@ export function Gizmo({ camera, quad, pose, k, unit, size, toProject, pass }: { 
     <svg data-gizmo-root="" data-gizmo-radius={radius} className="pointer-events-none absolute inset-0 touch-none overflow-visible" width="100%" height="100%" onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       {parts}
       {readout && <g data-gizmo-value="" transform={`translate(${readout.x} ${readout.y})`} pointerEvents="none">
-        <rect width={readout.width} height={25} rx={5} fill="#191921" stroke="#4c4c5e" />
+        <rect width={readout.width} height={25} fill="#191921" stroke="#4c4c5e" />
         <text x={8} y={16.5} fill="#f4f4f7" fontSize={12} fontFamily="monospace">{readout.text}</text>
       </g>}
     </svg>

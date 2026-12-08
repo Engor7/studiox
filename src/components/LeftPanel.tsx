@@ -29,9 +29,9 @@ export function LeftPanel() {
 
   return (
     <section ref={ref} data-effects-panel="" style={tall ? undefined : { width }} className="@container relative flex shrink-0 flex-col [grid-area:left]">
-      {/* Отдельный блок (просьба 2026-12-07): скруглены углы у щели справа, слева край окна. Обрезка — у внутреннего, чтобы ручка
+      {/* Отдельный блок (просьба 2026-12-07): углы прямые (просьба 2026-12-08). Обрезка — у внутреннего, чтобы ручка
           ширины в щели не обрезалась */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-r-md bg-panel">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-panel">
       {/* Текстовые вкладки (просьба 2026-12-08): общий фон панели, выбранная отличается только цветом текста */}
       <div className="flex h-9 shrink-0 items-stretch border-b border-line pl-4 pr-2">
         <div role="tablist" className="flex shrink-0 gap-5">
@@ -131,7 +131,7 @@ function CollapseAll({ ids }: { ids: string[] }) {
           title={label}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => setFxCollapsed(ids, anyOpen)}
-          className="-mr-1.5 ml-auto flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-hover hover:text-fg"
+          className="-mr-1.5 ml-auto flex h-7 w-7 items-center justify-center text-muted transition-colors hover:bg-hover hover:text-fg"
         >
           {anyOpen ? <TbFold size={14} /> : <TbSelector size={14} />}
         </button>

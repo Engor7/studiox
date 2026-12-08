@@ -18,7 +18,7 @@ export function TrackFields({ clip }: { clip: Clip }) {
   </div>
 }
 
-const chip = 'flex h-[24px] items-center gap-1.5 rounded-md px-2 text-[11.5px] ring-1 transition-colors disabled:opacity-40'
+const chip = 'flex h-[24px] items-center gap-1.5 px-2 text-[11.5px] ring-1 transition-colors disabled:opacity-40'
 
 function Points({ video }: { video: VideoClip }) {
   const active = useTracking((s) => s.active)
@@ -53,7 +53,7 @@ function Run({ video, track, locked }: { video: VideoClip; track: VideoTrack; lo
   if (run?.trackId === track.id) return <div className="space-y-1.5" data-track-progress="">
     <div className="flex items-center gap-2 text-[11.5px]">
       <span className="tabular-nums text-muted" data-track-frame="">Кадр {run.frame} из {run.total}</span>
-      <button type="button" data-track-stop="" onClick={stopTrack} className="ml-auto flex h-[22px] items-center gap-1 rounded-md px-2 text-[11px] text-muted ring-1 ring-line hover:text-fg"><TbPlayerStop size={9} fill="currentColor" /> Стоп</button>
+      <button type="button" data-track-stop="" onClick={stopTrack} className="ml-auto flex h-[22px] items-center gap-1 px-2 text-[11px] text-muted ring-1 ring-line hover:text-fg"><TbPlayerStop size={9} fill="currentColor" /> Стоп</button>
     </div>
     <ProgressBar value={run.frame / Math.max(1, run.total)} />
   </div>
@@ -71,9 +71,9 @@ function Run({ video, track, locked }: { video: VideoClip; track: VideoTrack; lo
         {good > 1 ? <>Посчитано кадров: {good}{lost > 0 && <span className="text-amber-400/90"> · потеряно {lost}</span>}</> : 'Рамку — на объект и «Весь слой»'}
       </p>
       {track.samples.length > 1 && <button type="button" data-track-reset="" disabled={locked || busy} title="Сбросить посчитанное: рамка останется здесь" onClick={() => resetTrack(video.id, track.id)}
-        className="flex h-[22px] w-[22px] items-center justify-center rounded-md text-dim hover:bg-raised hover:text-fg disabled:opacity-40"><TbArrowBackUp size={12} /></button>}
+        className="flex h-[22px] w-[22px] items-center justify-center text-dim hover:bg-raised hover:text-fg disabled:opacity-40"><TbArrowBackUp size={12} /></button>}
       <button type="button" data-track-remove="" disabled={locked || busy} title={`Удалить «${track.name}»: слои за ней останутся на месте`} onClick={() => removeTrack(video.id, track.id)}
-        className="flex h-[22px] w-[22px] items-center justify-center rounded-md text-dim hover:bg-raised hover:text-danger disabled:opacity-40"><TbTrash size={12} /></button>
+        className="flex h-[22px] w-[22px] items-center justify-center text-dim hover:bg-raised hover:text-danger disabled:opacity-40"><TbTrash size={12} /></button>
     </div>
   </div>
 }
@@ -88,11 +88,11 @@ function Followers({ video, track, locked }: { video: VideoClip; track: VideoTra
   return <div className="space-y-1.5" data-track-followers="">
     {followers.length > 0 && <div className="flex flex-wrap items-center gap-1" data-track-attached="">
       <span className="mr-0.5 text-[11px] text-dim">Едут за точкой</span>
-      {followers.map((c) => <span key={c.id} data-track-follower={c.id} className="flex h-[22px] items-center gap-1 rounded-md bg-bg pr-0.5 pl-1.5 text-[11px] ring-1 ring-line">
-        <span className="h-[7px] w-[7px] rounded-[2px]" style={{ background: c.color }} />
+      {followers.map((c) => <span key={c.id} data-track-follower={c.id} className="flex h-[22px] items-center gap-1 bg-bg pr-0.5 pl-1.5 text-[11px] ring-1 ring-line">
+        <span className="h-[7px] w-[7px]" style={{ background: c.color }} />
         <span className="max-w-[110px] truncate">{c.name}</span>
         <button type="button" data-track-unfollow={c.id} disabled={locked} title="Отвязать: слой останется, где сейчас" onClick={() => setFollow([c.id], null)}
-          className="flex h-[18px] w-[18px] items-center justify-center rounded text-dim hover:text-fg"><TbX size={11} /></button>
+          className="flex h-[18px] w-[18px] items-center justify-center text-dim hover:text-fg"><TbX size={11} /></button>
       </span>)}
     </div>}
     <div className="flex items-center gap-1">
@@ -102,7 +102,7 @@ function Followers({ video, track, locked }: { video: VideoClip; track: VideoTra
         {candidates.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
       </Select>
       <button type="button" data-track-pick="" aria-pressed={picking} disabled={locked} title="Выбрать слой на холсте (Esc — отмена)"
-        className={cx('flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md ring-1', picking ? 'bg-accent/20 text-accent ring-accent/70' : 'bg-bg text-muted ring-line hover:text-fg')}
+        className={cx('flex h-[26px] w-[26px] shrink-0 items-center justify-center ring-1', picking ? 'bg-accent/20 text-accent ring-accent/70' : 'bg-bg text-muted ring-line hover:text-fg')}
         onClick={() => useTracking.setState({ pick: picking ? null : { videoId: video.id, trackId: track.id } })}><TbColorPicker size={13} /></button>
     </div>
   </div>
@@ -133,7 +133,7 @@ function ReframeCard({ video }: { video: VideoClip }) {
           <FieldRow label="Где держать">
             <span className="flex items-center gap-1.5">
               <span data-reframe-hold="" className="tabular-nums text-[11.5px] text-muted">{pct(rf.hold[0])} · {pct(rf.hold[1])}</span>
-              <button type="button" disabled={locked} onClick={() => step({ hold: [0.5, 0.5] })} className="rounded-md px-1.5 text-[11px] text-muted ring-1 ring-line hover:text-fg disabled:opacity-40">Центр</button>
+              <button type="button" disabled={locked} onClick={() => step({ hold: [0.5, 0.5] })} className="px-1.5 text-[11px] text-muted ring-1 ring-line hover:text-fg disabled:opacity-40">Центр</button>
             </span>
           </FieldRow>
         </div>

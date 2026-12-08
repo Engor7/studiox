@@ -132,7 +132,7 @@ export function DialFxOverlay({ clip, effect, frame, view, k, toProject, time, f
       <title>Тяни — размер и поворот · ⇧ — по 15°</title>
     </g>}
     {tag && <g data-fx-readout="" transform={`translate(${tag.x} ${tag.y})`} pointerEvents="none">
-      <rect width={tag.w} height={20} rx={10} fill="#111" fillOpacity={0.78} />
+      <rect width={tag.w} height={20} fill="#111" fillOpacity={0.78} />
       <text x={tag.w / 2} y={14} textAnchor="middle" fill="#fff" fontSize={11} style={{ fontVariantNumeric: 'tabular-nums' }}>{label}</text>
     </g>}
   </svg>

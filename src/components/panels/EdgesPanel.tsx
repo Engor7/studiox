@@ -45,7 +45,7 @@ export function EdgesPanel({ matte: m, onChange }: { matte: MatteSettings; onCha
             title={p.hint}
             onClick={() => set({ ...DEFAULT_MATTE, ...p.values })}
             className={cx(
-              'rounded-lg px-2 py-1.5 text-[12px] font-medium ring-1 transition-colors',
+              'px-2 py-1.5 text-[12px] font-medium ring-1 transition-colors',
               activePreset === p.name ? 'bg-accent-soft text-fg ring-accent/60' : 'bg-raised text-muted ring-line hover:text-fg',
             )}
           >
@@ -65,7 +65,7 @@ export function EdgesPanel({ matte: m, onChange }: { matte: MatteSettings; onCha
         hint="Убирает мерцание краёв между кадрами, не размазывая быстрые движения"
       />
 
-      <div className="space-y-3 rounded-xl bg-raised/60 p-3 ring-1 ring-line">
+      <div className="space-y-3 bg-raised/60 p-3 ring-1 ring-line">
         <Toggle
           checked={m.refine}
           onChange={(refine) => set({ refine })}

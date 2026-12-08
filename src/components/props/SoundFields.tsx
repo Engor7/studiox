@@ -73,7 +73,7 @@ export function LevelMeter() {
     return () => cancelAnimationFrame(raf)
   }, [playing])
   if (!playing) return null
-  return <canvas ref={ref} data-level-meter="" title="Уровень звука на выходе: левый и правый канал" className="h-[9px] w-[56px] rounded-[2px]" />
+  return <canvas ref={ref} data-level-meter="" title="Уровень звука на выходе: левый и правый канал" className="h-[9px] w-[56px]" />
 }
 
 export function SoundFields({ clip }: { clip: SourceClip }) {

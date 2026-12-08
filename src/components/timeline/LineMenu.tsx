@@ -24,7 +24,7 @@ export function LineTool() {
         if (e.code === 'Enter' || e.code === 'Space') e.stopPropagation()
         if (e.code === 'ArrowDown') { e.preventDefault(); setOpen(true) }
       }}
-      className={cx('flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}>
+      className={cx('flex h-8 w-8 items-center justify-center transition-colors hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}>
       <LineIcon />
     </button>
     {open && <LineMenu anchor={anchor} onClose={() => setOpen(false)} />}
@@ -67,7 +67,7 @@ function LineMenu({ anchor, onClose }: { anchor: RefObject<HTMLButtonElement | n
   const run = (fn: () => void) => { onClose(); fn() }
   const tool = (kind: 'pen' | 'free', Icon: typeof PenTool, name: string, hint: string) =>
     <button type="button" data-line-tool={kind} title={hint} onClick={() => run(() => startLineTool(kind))}
-      className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-muted ring-1 ring-line transition hover:bg-raised hover:text-fg">
+      className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-left text-muted ring-1 ring-line transition hover:bg-raised hover:text-fg">
       <Icon size={16} strokeWidth={1.6} className="shrink-0" />
       <span className="min-w-0"><span className="block text-[11.5px] font-semibold text-fg">{name}</span><span className="block truncate text-[10px] text-dim">{hint}</span></span>
     </button>
@@ -87,8 +87,8 @@ function LineMenu({ anchor, onClose }: { anchor: RefObject<HTMLButtonElement | n
       <label data-line-draw-default="" className="mt-1 flex h-6 cursor-pointer items-center gap-2 px-1" title="Новая линия рисуется с плейхеда за секунду. Выключи — появится сразу целиком, без анимации">
         <span className="flex-1 text-[10.5px] text-muted">Появление прорисовкой</span>
         <button type="button" role="switch" aria-checked={drawIn} aria-label="Появление прорисовкой" onClick={() => useEditor.setState({ lineDrawIn: !drawIn })}
-          className={cx('relative h-4 w-7 shrink-0 rounded-full transition-colors', drawIn ? 'bg-accent' : 'bg-line-strong')}>
-          <span className={cx('absolute top-0.5 left-0.5 h-3 w-3 rounded-full bg-white shadow transition-transform', drawIn && 'translate-x-3')} />
+          className={cx('relative h-4 w-7 shrink-0 transition-colors', drawIn ? 'bg-accent' : 'bg-line-strong')}>
+          <span className={cx('absolute top-0.5 left-0.5 h-3 w-3 bg-white shadow transition-transform', drawIn && 'translate-x-3')} />
         </button>
       </label>
       <div className="mt-2.5 mb-1.5 px-0.5 text-[11px] font-medium text-dim">Готовые формы</div>
@@ -114,7 +114,7 @@ function FormTile({ id, name, drawIn, onClick }: { id: LineFormId; name: string;
   }
   const leave = () => { play.current?.cancel(); play.current = null }
   return <button type="button" data-line-form={id} title={`${name}: новая линия${drawIn ? ' с прорисовкой' : ''}`} onClick={onClick} onMouseEnter={enter} onMouseLeave={leave} onFocus={enter} onBlur={leave}
-    className="flex flex-col items-center gap-1 rounded-md bg-bg px-1 pt-1.5 pb-1 text-muted ring-1 ring-line/60 transition hover:text-fg hover:ring-line-strong">
+    className="flex flex-col items-center gap-1 bg-bg px-1 pt-1.5 pb-1 text-muted ring-1 ring-line/60 transition hover:text-fg hover:ring-line-strong">
     <svg viewBox={`-4 -4 ${TW + 8} ${TH + 8}`} className="h-[34px] w-[54px]" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={d} strokeWidth={1.6} opacity={0.2} />
       <path ref={stroke} d={d} pathLength={1} strokeDasharray="1 1" strokeWidth={2.6} />

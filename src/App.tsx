@@ -308,8 +308,8 @@ export default function App() {
 
   return (
     // Области окна — шапка, панели, холст, таймлайн, индикаторы уровня — отдельные блоки; между ними щель цветом фона окна
-    // шире тонкой линии, у края окна щели нет (просьбы 2026-12-07). Скруглены только углы, у которых обе стороны смотрят в щель:
-    // у края окна скругление дало бы вырез. Ручки размеров стоят в щелях.
+    // шире тонкой линии, у края окна щели нет (просьбы 2026-12-07). Скруглений нет нигде в интерфейсе (просьба 2026-12-08).
+    // Ручки размеров стоят в щелях.
     <div className="flex h-full flex-col gap-1">
       <input
         ref={fileRef}
@@ -379,8 +379,7 @@ export default function App() {
           <main
             ref={mainRef}
             // Рамка большого слоя выходит за холст, но не на соседние панели: иначе перехватывала бы их клики.
-            // «Холст справа»: скруглён только угол у щели сверху и слева, справа и снизу край окна
-            className={cx('flex min-w-0 flex-col overflow-hidden bg-stage [grid-area:stage]', tall ? 'rounded-tl-md' : 'rounded-md')}
+            className="flex min-w-0 flex-col overflow-hidden bg-stage [grid-area:stage]"
             onPointerDown={(e) => e.target === e.currentTarget && useEditor.getState().select(null)}
           >
             <Stage onPickMedia={pick} />

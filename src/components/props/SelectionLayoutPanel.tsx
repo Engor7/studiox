@@ -68,7 +68,7 @@ export function SelectionLayoutPanel() {
         onChange={w => resizeSelectionBox(w, lock ? H * w / W : H)} /></span>
       <button type="button" data-selection-size-lock={lock ? 'on' : 'off'} title={lock ? 'Пропорции связаны — разорвать' : 'Связать пропорции'}
         onMouseDown={e => e.preventDefault()} onClick={() => setLock(!lock)}
-        className={`flex h-[18px] w-[15px] items-center justify-center rounded-[3px] transition-colors ${lock ? 'text-accent' : 'text-dim hover:text-fg'}`}>
+        className={`flex h-[18px] w-[15px] items-center justify-center transition-colors ${lock ? 'text-accent' : 'text-dim hover:text-fg'}`}>
         {lock ? <TbLink size={11} /> : <TbUnlink size={11} />}
       </button>
       <span className="text-[10px] text-dim">В</span>

@@ -71,15 +71,13 @@
 }
 
 /* Всплывающие окна и меню (pop) и модальные окна (modal) — один вид везде: свой фон чуть светлее панелей, тонкая
-   граница тенью (не сдвигает раскладку) и мягкая тень под окном */
+   граница тенью (не сдвигает раскладку) и мягкая тень под окном. Углы прямые, как везде в интерфейсе (просьба 2026-12-08) */
 @utility pop {
   background-color: var(--color-pop);
-  border-radius: 10px;
   box-shadow: 0 0 0 1px var(--color-pop-line), 0 18px 48px -12px color-mix(in srgb, var(--color-shade) 75%, transparent);
 }
 @utility modal {
   background-color: var(--color-pop);
-  border-radius: 14px;
   box-shadow: 0 0 0 1px var(--color-pop-line), 0 32px 80px -16px color-mix(in srgb, var(--color-shade) 85%, transparent);
 }
 
@@ -124,15 +122,13 @@ input[type='range'].range {
 }
 input[type='range'].range::-webkit-slider-runnable-track {
   height: 4px;
-  border-radius: 999px;
   background: linear-gradient(to right, var(--color-accent) var(--p), var(--color-line-strong) var(--p));
 }
 input[type='range'].range::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 14px;
+  width: 8px;
   height: 14px;
   margin-top: -5px;
-  border-radius: 999px;
   background: #fff;
   box-shadow: 0 0 0 3px #0006;
   transition: transform 0.1s;
@@ -142,7 +138,7 @@ input[type='range'].range:active::-webkit-slider-thumb {
 }
 /* Тихий ползунок (масштаб таймлайна): точка меньше и не белая — не тянет на себя взгляд (просьба 2026-12-06) */
 input[type='range'].range-quiet::-webkit-slider-thumb {
-  width: 10px;
+  width: 6px;
   height: 10px;
   margin-top: -3px;
   background: #8a8f98;
@@ -175,7 +171,6 @@ input[data-sound-volume].range::-webkit-slider-thumb {
 input[data-sound-volume]:focus-visible {
   outline: 1px solid var(--color-accent);
   outline-offset: 2px;
-  border-radius: 999px;
 }
 
 /* Строка таймлайна под мышью — едва заметная подсветка во всю ширину, плавно (просьба 2026-12-07); только в режиме подсветки —
@@ -256,7 +251,6 @@ input[data-sound-volume]:focus-visible {
 .tl-scroll::-webkit-scrollbar-thumb {
   background: var(--tl-thumb);
   border: 2px solid transparent;
-  border-radius: 999px;
   background-clip: padding-box;
 }
 .tl-scroll::-webkit-scrollbar-thumb:hover {
@@ -293,7 +287,7 @@ input[data-sound-volume]:focus-visible {
 [data-label-column] [data-slider] { padding-left: 39px; }
 
 /* Текст субтитров в окне: слово — кликом, звучащее подсвечено, сомнительное подчёркнуто пунктиром */
-.subtext .sw { border-radius: 4px; padding: 1px 1px; margin: 0 -1px; cursor: pointer; transition: background-color 80ms; }
+.subtext .sw { padding: 1px 1px; margin: 0 -1px; cursor: pointer; transition: background-color 80ms; }
 .subtext .sw:hover { background: var(--color-hover); }
 .subtext .sw-doubt { text-decoration: underline dotted var(--color-warn); text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
 .subtext .sw-hit { background: color-mix(in srgb, var(--color-warn) 28%, transparent); }
@@ -301,7 +295,7 @@ input[data-sound-volume]:focus-visible {
 
 /* Текст речи в «Черновом монтаже»: выделение по словам, паразиты жёлтым, дубль оранжевым, вычеркнутое красным */
 .roughtext { user-select: none; cursor: text; }
-.roughtext .rw { border-radius: 4px; padding: 1px 2px; margin: 0 -1px; transition: background-color 80ms, color 80ms; }
+.roughtext .rw { padding: 1px 2px; margin: 0 -1px; transition: background-color 80ms, color 80ms; }
 .roughtext .rw:hover { background: var(--color-hover); }
 .roughtext .rw-filler { background: color-mix(in srgb, var(--color-warn) 22%, transparent); color: #ffd58a; }
 .roughtext .rw-sound { font-style: italic; }
@@ -310,21 +304,21 @@ input[data-sound-volume]:focus-visible {
 .roughtext .rw-cut { color: var(--color-dim); text-decoration: line-through #ff3b52; text-decoration-thickness: 1.5px; background: #ff3b5214; }
 .roughtext .rw[data-sel] { background: color-mix(in srgb, #4c8dff 38%, transparent); color: var(--color-fg); }
 .roughtext .rw[data-current] { box-shadow: inset 0 -2px 0 var(--color-fg); color: var(--color-fg); }
-.roughtext .rpause { user-select: none; display: inline-flex; align-items: center; gap: 2px; margin: 0 3px; padding: 0 5px; border-radius: 999px; font-size: 10.5px; line-height: 17px; vertical-align: 1px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.roughtext .rpause { user-select: none; display: inline-flex; align-items: center; gap: 2px; margin: 0 3px; padding: 0 5px; font-size: 10.5px; line-height: 17px; vertical-align: 1px; font-variant-numeric: tabular-nums; cursor: pointer; }
 .roughtext .rpause[data-on] { background: #ff3b5233; color: #ff8a9a; }
 .roughtext .rpause:not([data-on]) { color: var(--color-dim); box-shadow: inset 0 0 0 1px var(--color-line-strong); }
-.roughtext .rtake { user-select: none; margin: 0 3px 0 0; padding: 0 5px; border-radius: 4px; font-size: 10px; line-height: 16px; vertical-align: 1px; font-weight: 600; cursor: pointer; letter-spacing: .02em; }
+.roughtext .rtake { user-select: none; margin: 0 3px 0 0; padding: 0 5px; font-size: 10px; line-height: 16px; vertical-align: 1px; font-weight: 600; cursor: pointer; letter-spacing: .02em; }
 .roughtext .rtake { background: #ff8a3d2e; color: #ffb37d; }
 .roughtext .rtake[data-on] { background: #ff3b5233; color: #ff8a9a; text-decoration: line-through; }
 /* Светлая тема: заливка — светлый тон цвета вида на панели, рамка выделенного — тёмный тон */
 :root[data-theme='light'] .tl-clip {
-  background-color: color-mix(in srgb, var(--clip-hi) 32%, var(--color-panel));
+  background-color: color-mix(in srgb, var(--clip-hi) 50%, var(--color-panel));
 }
 :root[data-theme='light'] .tl-clip:hover {
-  background-color: color-mix(in srgb, var(--clip-hi) 42%, var(--color-panel));
+  background-color: color-mix(in srgb, var(--clip-hi) 62%, var(--color-panel));
 }
 :root[data-theme='light'] .tl-clip[data-selected] {
-  background-color: color-mix(in srgb, var(--clip-hi) 55%, var(--color-panel));
+  background-color: color-mix(in srgb, var(--clip-hi) 78%, var(--color-panel));
 }
 :root[data-theme='light'] .tl-clip[data-selected]:not([data-into])::after {
   box-shadow: inset 0 0 0 2px var(--clip);

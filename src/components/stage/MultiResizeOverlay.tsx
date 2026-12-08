@@ -113,7 +113,7 @@ export function MultiResizeOverlay({ boxes, k, toProject, pass, flash }: {
         </SquareHandle>
       })}
     </svg>
-    {cursor && <div ref={readout} data-multi-resize-size className="pointer-events-none absolute whitespace-nowrap rounded border border-white/10 bg-panel/95 px-2 py-1 font-mono text-[11px] tabular-nums text-white shadow-lg"
+    {cursor && <div ref={readout} data-multi-resize-size className="pointer-events-none absolute whitespace-nowrap border border-white/10 bg-panel/95 px-2 py-1 font-mono text-[11px] tabular-nums text-white shadow-lg"
       style={{ left: cursor.x * k + 16, top: cursor.y * k + 18 }}>{Math.round(w / k)} × {Math.round(h / k)} px</div>}
   </>
 }

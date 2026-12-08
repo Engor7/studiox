@@ -200,18 +200,21 @@ export function KeyCanvas({
     const ctx = cv.getContext('2d')!
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, width, height)
+    // Окна клипов на строках свойств (просьба 2026-12-08): заливка тоном вида чуть заметнее, цветных краёв нет — границы
+    // окна, в том числе между соседними клипами, — черта цветом фона окна
     if (bands) {
+      const edge = themeColor('bg')
       for (const b of bands) {
         const a = Math.max(0, b.x0 - left)
         const e = Math.min(width, b.x1 - left)
         if (e <= a) continue
-        ctx.globalAlpha = 0.07
+        ctx.globalAlpha = 0.14
         ctx.fillStyle = b.color
         ctx.fillRect(a, 3, e - a, height - 6)
-        ctx.globalAlpha = 0.28
+        ctx.globalAlpha = 1
+        ctx.fillStyle = edge
         if (b.x0 - left >= 0) ctx.fillRect(a, 3, 1, height - 6)
         if (b.x1 - left <= width) ctx.fillRect(e - 1, 3, 1, height - 6)
-        ctx.globalAlpha = 1
       }
     }
     for (const m of marks) {

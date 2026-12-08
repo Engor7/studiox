@@ -35,7 +35,7 @@ export function SoundLooksButton({ clip }: { clip: Clip }) {
   return <>
     <button ref={button} type="button" data-sound-looks="" aria-expanded={open} disabled={locked} title="Готовые звуки: концовки, пространство, голоса и другое одним кликом"
       onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen(!open)}
-      className={cx('flex h-[30px] w-full items-center justify-center gap-1.5 rounded-lg text-[12px] font-medium ring-1 transition-colors disabled:opacity-40', open || on.size ? 'text-fg ring-accent/50 hover:bg-hover' : 'text-muted ring-line hover:bg-hover hover:text-fg')}>
+      className={cx('flex h-[30px] w-full items-center justify-center gap-1.5 text-[12px] font-medium ring-1 transition-colors disabled:opacity-40', open || on.size ? 'text-fg ring-accent/50 hover:bg-hover' : 'text-muted ring-line hover:bg-hover hover:text-fg')}>
       <TbSparkles size={13} className={on.size ? 'text-accent' : undefined} /> Готовые звуки
     </button>
     {open && createPortal(<div ref={panel} data-sound-looks-panel="" role="dialog" aria-label="Готовые звуки" onPointerDown={(e) => e.stopPropagation()}
@@ -50,7 +50,7 @@ export function SoundLooksButton({ clip }: { clip: Clip }) {
           <div className="grid grid-cols-3 gap-1.5">
             {LOOKS.filter((l) => l.group === group).map((l) => <button key={l.id} type="button" data-sound-look={l.id} aria-pressed={on.has(l.id)} disabled={locked} title={l.hint}
               onMouseDown={(e) => e.preventDefault()} onClick={() => applySelectedSoundLook(clip.id, l.id)}
-              className={cx('flex min-h-[32px] items-center rounded-md px-2 py-1 text-left text-[11.5px] leading-tight ring-1 transition-colors', on.has(l.id) ? 'bg-accent/15 text-fg ring-accent/70' : 'bg-bg text-muted ring-line hover:text-fg hover:ring-accent/40')}>
+              className={cx('flex min-h-[32px] items-center px-2 py-1 text-left text-[11.5px] leading-tight ring-1 transition-colors', on.has(l.id) ? 'bg-accent/15 text-fg ring-accent/70' : 'bg-bg text-muted ring-line hover:text-fg hover:ring-accent/40')}>
               {l.name}
             </button>)}
           </div>

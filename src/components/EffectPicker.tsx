@@ -90,7 +90,7 @@ function Picker() {
                     data-fx-active={i === cur ? '' : undefined}
                     onMouseMove={() => i !== cur && setActive(i)}
                     onClick={() => pick(it)}
-                    className={cx('flex h-7 w-full items-center rounded-md px-2 text-left text-[12.5px] text-fg', i === cur && 'bg-hover')}
+                    className={cx('flex h-7 w-full items-center px-2 text-left text-[12.5px] text-fg', i === cur && 'bg-hover')}
                   >
                     <span className="min-w-0 flex-1 truncate">{it.label}</span>
                     {i === cur && <span className="shrink-0 text-[11px] text-dim">↵</span>}

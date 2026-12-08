@@ -83,7 +83,7 @@ export function Toolbar({
           title="Пробел · ← → — кадр назад и вперёд"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => playback.toggle()}
-          className="flex h-8 w-8 items-center justify-center rounded-lg bg-hover text-fg transition-colors hover:bg-line"
+          className="flex h-8 w-8 items-center justify-center bg-hover text-fg transition-colors hover:bg-line"
         >
           {playing ? <TbPause size={15} /> : <TbPlay size={15} className="translate-x-px" />}
         </button>
@@ -96,7 +96,7 @@ export function Toolbar({
       </div>
 
       {shown && (
-        <div className="pointer-events-none absolute top-full left-1/2 z-40 mt-2 -translate-x-1/2 rounded-md bg-pop px-2.5 py-1 text-[11.5px] whitespace-nowrap text-fg shadow-lg ring-1 ring-pop-line ring-1 ring-white/10">
+        <div className="pointer-events-none absolute top-full left-1/2 z-40 mt-2 -translate-x-1/2 bg-pop px-2.5 py-1 text-[11.5px] whitespace-nowrap text-fg shadow-lg ring-1 ring-pop-line ring-1 ring-white/10">
           {shown}
         </div>
       )}

@@ -17,7 +17,7 @@ type Change = (color: Color, components?: number[]) => void
 const atomic = (fn: () => void) => { checkpoint(); fn(); checkpoint() }
 
 export function ColorSwatch({ value, className }: { value: Color; className?: string }) {
-  return <span data-color-swatch="" className={cx('relative inline-block h-[14px] w-[18px] shrink-0 overflow-hidden rounded-[3px] ring-1 ring-white/20 light:ring-black/20', className)} style={{ background: checker }}>
+  return <span data-color-swatch="" className={cx('relative inline-block h-[14px] w-[18px] shrink-0 overflow-hidden ring-1 ring-white/20 light:ring-black/20', className)} style={{ background: checker }}>
     <span className="absolute inset-0" style={{ background: colorToCss(value) }} />
   </span>
 }
@@ -38,8 +38,8 @@ export function ColorValue({ value, onChange, disabled, showHex = true, alpha = 
         setFocusHex(!!(e.target as HTMLElement).closest('[data-color-hex]'))
         window.dispatchEvent(new CustomEvent('studiox:color-open', { detail: id }))
         setOpen(!open)
-      }} className="flex h-[22px] shrink-0 items-center gap-1.5 rounded px-1.5 hover:bg-hover disabled:opacity-50">
-      {background ? <span data-gradient-swatch="" className="h-[14px] w-[26px] rounded-[3px] ring-1 ring-white/20 light:ring-black/20" style={{ background }} /> : <ColorSwatch value={alpha ? value : [value[0], value[1], value[2], 1]} />}
+      }} className="flex h-[22px] shrink-0 items-center gap-1.5 px-1.5 hover:bg-hover disabled:opacity-50">
+      {background ? <span data-gradient-swatch="" className="h-[14px] w-[26px] ring-1 ring-white/20 light:ring-black/20" style={{ background }} /> : <ColorSwatch value={alpha ? value : [value[0], value[1], value[2], 1]} />}
       {showHex && (label ? <span className="text-[10.5px] text-muted">{label}</span> : <span data-color-hex="" className="font-mono text-[10.5px] text-muted">{formatColor(value)}</span>)}
     </button>
     {alpha && !hideAlpha && <span data-color-alpha=""><NumberField strict value={value[3]} min={0} max={1} step={0.005} mul={100} unit="%" digits={0} disabled={disabled} title="Непрозрачность цвета · тяни или введи процент" onChange={a => onChange([value[0], value[1], value[2], a], [3])} /></span>}
@@ -147,7 +147,7 @@ export function ColorPopover({ anchor, value, onChange, alpha, focusHex, header,
     {header}
     <ColorTrack kind="sv" value={value} hsv={hsv} onHsv={updateHsv} onChange={onChange} />
     <div className="flex items-center gap-2">
-      {EyeDropper && <button type="button" data-color-eyedropper="" aria-label="Пипетка" title="Выбрать цвет с экрана" className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg" onClick={async () => {
+      {EyeDropper && <button type="button" data-color-eyedropper="" aria-label="Пипетка" title="Выбрать цвет с экрана" className="flex h-6 w-6 shrink-0 items-center justify-center text-muted hover:bg-hover hover:text-fg" onClick={async () => {
         eyedropper.current?.abort()
         const controller = new AbortController()
         eyedropper.current = controller
@@ -169,7 +169,7 @@ export function ColorPopover({ anchor, value, onChange, alpha, focusHex, header,
         onFocus={e => e.currentTarget.select()} onChange={e => setDraft(e.target.value)} onBlur={() => { if (draft !== null) applyText(draft) }}
         onPaste={e => { const text = e.clipboardData.getData('text'); if (parseColor(text, value[3])) { e.preventDefault(); applyText(text) } }}
         onKeyDown={e => { e.stopPropagation(); if (e.code === 'Enter' && parseColor(e.currentTarget.value, value[3])) e.currentTarget.blur(); if (e.code === 'Escape') { if (draft !== null) setDraft(null); else { onClose(); anchor.current?.focus() } } }}
-        className={cx('h-6 w-0 min-w-0 flex-1 rounded bg-bg px-1.5 font-mono text-[11px] ring-1 outline-none focus:ring-accent/70', invalid ? 'ring-red-400 focus:ring-red-400' : 'ring-line')} />
+        className={cx('h-6 w-0 min-w-0 flex-1 bg-bg px-1.5 font-mono text-[11px] ring-1 outline-none focus:ring-accent/70', invalid ? 'ring-red-400 focus:ring-red-400' : 'ring-line')} />
         : <div data-color-channels="" className="flex min-w-0 flex-1 justify-between gap-0.5">
           {(format === 'RGB' ? value.slice(0, 3).map(v => v * 255) : [hsl[0], hsl[1] * 100, hsl[2] * 100]).map((v, i) => <span key={`${format}${i}`} className="min-w-0" data-color-channel={i}>
             <NumberField strict value={v} min={0} max={format === 'RGB' ? 255 : i === 0 ? 360 : 100} step={1} digits={0} title={(format === 'RGB' ? ['R', 'G', 'B'] : ['H', 'S', 'L'])[i]} onPaste={paste} onChange={n => atomic(() => {
@@ -188,7 +188,7 @@ export function ColorPopover({ anchor, value, onChange, alpha, focusHex, header,
     </div>
     {colors.length > 0 && <div data-project-colors="" className="flex flex-wrap gap-1.5 border-t border-line pt-2.5" aria-label="Цвета проекта">
       {colors.map(c => <button type="button" key={formatColor(c, 'HEX', true)} title={formatColor(c, 'HEX', alpha)} aria-label={`Цвет проекта ${formatColor(c, 'HEX', alpha)}`} onClick={() => atomic(() => onChange([c[0], c[1], c[2], value[3]], RGB))} className="flex h-[21px] w-[21px] items-center justify-center rounded-full ring-1 ring-transparent hover:ring-accent">
-        <ColorSwatch value={alpha ? c : [c[0], c[1], c[2], 1]} className="h-[17px] w-[17px] rounded-full" />
+        <ColorSwatch value={alpha ? c : [c[0], c[1], c[2], 1]} className="h-[17px] w-[17px]" />
       </button>)}
     </div>}
   </div>, document.body)
@@ -207,7 +207,7 @@ function ColorTrack({ kind, value, hsv, onHsv, onChange }: { kind: 'sv' | 'hue' 
     : kind === 'hue' ? 'linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)'
       : `linear-gradient(to right, transparent, ${colorToCss([value[0], value[1], value[2], 1])}), ${checker}`
   return <div ref={track} data-color-track={kind} role="slider" tabIndex={0} aria-label={kind === 'sv' ? 'Насыщенность и яркость' : kind === 'hue' ? 'Оттенок' : 'Прозрачность'} aria-valuemin={0} aria-valuemax={kind === 'hue' ? 360 : 100} aria-valuenow={kind === 'hue' ? hsv[0] : (kind === 'alpha' ? value[3] : hsv[1]) * 100}
-    className={cx('relative touch-none cursor-crosshair ring-1 ring-white/10 light:ring-black/10 outline-none focus-visible:ring-accent', kind === 'sv' ? 'h-[144px] w-full rounded' : 'h-[18px] w-full rounded-[5px]')}
+    className={cx('relative touch-none cursor-crosshair ring-1 ring-white/10 light:ring-black/10 outline-none focus-visible:ring-accent', kind === 'sv' ? 'h-[144px] w-full' : 'h-[18px] w-full')}
     style={{ background } as CSSProperties} {...drag} onPointerDown={e => { e.currentTarget.focus(); drag.onPointerDown(e) }} onKeyDown={e => {
       if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) return
       e.preventDefault(); e.stopPropagation()

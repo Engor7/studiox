@@ -44,12 +44,12 @@ function PaintRow({ clip, side }: { clip: PaintClip; side: PaintSide }) {
   const row = (path: string, label: string) => <div className="h-[28px]"><PropLine clipId={clip.id} path={path} variant="inspector" label={label} compact /></div>
   const header = <div data-paint-picker={side} className="space-y-2.5 border-b border-line pb-2.5">
     <div className="flex gap-1" role="group" aria-label="Тип окраски">
-      {paintModes(clip, side).map(mode => [mode, icons[mode]] as const).map(([mode, Icon]) => <button key={mode} type="button" data-paint-type={mode} title={names[mode]} aria-label={names[mode]} aria-pressed={p.mode === mode} onClick={() => setPaintMode(clip.id, side, mode)} className={cx('flex h-7 flex-1 items-center justify-center rounded border', p.mode === mode ? 'border-accent/60 bg-accent/15 text-accent' : 'border-transparent text-muted hover:bg-hover')}><Icon size={17} /></button>)}
+      {paintModes(clip, side).map(mode => [mode, icons[mode]] as const).map(([mode, Icon]) => <button key={mode} type="button" data-paint-type={mode} title={names[mode]} aria-label={names[mode]} aria-pressed={p.mode === mode} onClick={() => setPaintMode(clip.id, side, mode)} className={cx('flex h-7 flex-1 items-center justify-center border', p.mode === mode ? 'border-accent/60 bg-accent/15 text-accent' : 'border-transparent text-muted hover:bg-hover')}><Icon size={17} /></button>)}
     </div>
     {gradient && <>
       <GradientBar clip={clip} side={side} selected={stopId!} onSelect={select} disabled={locked} />
       <div className="flex items-center justify-between text-[11px] text-muted">
-        <button type="button" data-gradient-reverse="" title="Развернуть градиент" onClick={() => reversePaintStops(clip.id, side)} className="flex h-6 items-center gap-1.5 rounded px-1 hover:bg-hover"><TbArrowsLeftRight size={13} />Развернуть</button>
+        <button type="button" data-gradient-reverse="" title="Развернуть градиент" onClick={() => reversePaintStops(clip.id, side)} className="flex h-6 items-center gap-1.5 px-1 hover:bg-hover"><TbArrowsLeftRight size={13} />Развернуть</button>
         <span data-gradient-position=""><NumberField value={stopPos} min={0} max={1} mul={100} unit="%" step={0.005} digits={1} title="Позиция выбранной точки" onChange={v => writeSelectedProp(clip.id, paintPath(side, 'pos', stopId), v)} /></span>
       </div>
     </>}
@@ -59,13 +59,13 @@ function PaintRow({ clip, side }: { clip: PaintClip; side: PaintSide }) {
     onChange={(v, components) => writeSelectedProp(clip.id, path, v, components)} />
   return <div data-paint={side} className="pl-[19px]"><Disclosure title={label} open={open} onOpenChange={value => useEditor.setState(s => ({ sectionOpen: { ...s.sectionOpen, [section]: value } }))} header={(toggle, expanded) => <div data-paint-row={side} data-prop={path} className="prop-row relative h-[28px] text-[12px]">
       {!gradient && <span className="absolute top-0 -left-[19px] flex h-[28px] items-center"><Stopwatch clip={clip} path={path} disabled={locked} /></span>}
-      <button type="button" data-paint-expand={side} aria-expanded={expanded} title={`${expanded ? 'Свернуть' : 'Настройки'}: ${label.toLowerCase()}`} onClick={toggle} className="flex h-[22px] w-[15px] shrink-0 items-center justify-center rounded text-dim hover:bg-hover hover:text-fg"><TbChevronRight data-disclosure-arrow="" size={12} className={cx('transition-transform', expanded && 'rotate-90')} /></button>
+      <button type="button" data-paint-expand={side} aria-expanded={expanded} title={`${expanded ? 'Свернуть' : 'Настройки'}: ${label.toLowerCase()}`} onClick={toggle} className="flex h-[22px] w-[15px] shrink-0 items-center justify-center text-dim hover:bg-hover hover:text-fg"><TbChevronRight data-disclosure-arrow="" size={12} className={cx('transition-transform', expanded && 'rotate-90')} /></button>
       <span data-prop-label="" className="prop-label min-w-0 flex-1 truncate text-fg/90">{label}</span>
       {!gradient && <KeyNav clip={clip} path={path} compact disabled={locked} />}
       <div data-prop-value="" className="flex shrink-0 items-center gap-1">
       {picker(true)}
       {side === 'stroke' && !line && <span data-paint-width="" data-prop="strokeWidth"><NumberField value={width} min={0} max={clip.kind === 'text' ? 500 : 2000} step={0.5} digits={1} disabled={locked} title="Толщина обводки" onChange={v => writeSelectedProp(clip.id, 'strokeWidth', v)} /></span>}
-      {(!line || side === 'fill') && <button type="button" data-paint-on={side} aria-pressed={enabled} title={`${enabled ? 'Выключить' : 'Включить'} ${side === 'fill' ? 'заливку' : 'обводку'}`} disabled={locked} onClick={() => setPaintOn(clip.id, side, !enabled)} className={cx('flex h-[22px] w-[20px] shrink-0 items-center justify-center rounded hover:bg-hover disabled:opacity-40', enabled ? 'text-muted' : 'text-dim')}>{enabled ? <TbEye size={13} /> : <TbEyeOff size={13} />}</button>}
+      {(!line || side === 'fill') && <button type="button" data-paint-on={side} aria-pressed={enabled} title={`${enabled ? 'Выключить' : 'Включить'} ${side === 'fill' ? 'заливку' : 'обводку'}`} disabled={locked} onClick={() => setPaintOn(clip.id, side, !enabled)} className={cx('flex h-[22px] w-[20px] shrink-0 items-center justify-center hover:bg-hover disabled:opacity-40', enabled ? 'text-muted' : 'text-dim')}>{enabled ? <TbEye size={13} /> : <TbEyeOff size={13} />}</button>}
       </div>
     </div>} >
     <div data-paint-details={side} className="py-1">
@@ -102,7 +102,7 @@ function GradientBar({ clip, side, selected, onSelect, disabled }: { clip: Paint
   const [removing, setRemoving] = useState(false)
   const position = (x: number) => { const r = track.current!.getBoundingClientRect(); return (x - r.left) / r.width }
   return <div data-gradient-bar="" className="pt-3 pb-8">
-    <div ref={track} data-gradient-track={side} title="Клик — добавить точку · тяни точку — сдвинуть · вытянуть вниз — удалить" className="relative h-[20px] touch-none rounded ring-1 ring-line-strong" style={{ background: gradientCss(at.stops) }} onPointerDown={e => {
+    <div ref={track} data-gradient-track={side} title="Клик — добавить точку · тяни точку — сдвинуть · вытянуть вниз — удалить" className="relative h-[20px] touch-none ring-1 ring-line-strong" style={{ background: gradientCss(at.stops) }} onPointerDown={e => {
       if (disabled || e.button !== 0 || e.target !== e.currentTarget) return
       const id = addPaintStop(clip.id, side, position(e.clientX))
       if (id) onSelect(id)
@@ -129,5 +129,5 @@ function GradientStop({ clip, side, id, selected, removing, disabled, onSelect, 
       onRemoving(false)
     },
   })
-  return <button type="button" data-paint-stop={id} aria-label="Точка градиента" aria-pressed={selected} disabled={disabled} {...drag} onPointerDown={e => { e.currentTarget.focus(); drag.onPointerDown(e) }} onKeyDown={e => { if (e.code === 'Delete' || e.code === 'Backspace') { e.preventDefault(); e.stopPropagation(); removePaintStop(clip.id, side, id) } }} className={cx('absolute top-[24px] h-[18px] w-[14px] -translate-x-1/2 touch-none rounded-[3px] border-2 shadow-[0_0_0_1px_#101014] outline-none focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:ring-offset-2 focus-visible:ring-offset-panel', selected ? 'z-10 border-white' : 'border-white/40', removing && 'opacity-30')} style={{ left: `clamp(7px, ${pos * 100}%, calc(100% - 7px))`, background: colorToCss(color) }} />
+  return <button type="button" data-paint-stop={id} aria-label="Точка градиента" aria-pressed={selected} disabled={disabled} {...drag} onPointerDown={e => { e.currentTarget.focus(); drag.onPointerDown(e) }} onKeyDown={e => { if (e.code === 'Delete' || e.code === 'Backspace') { e.preventDefault(); e.stopPropagation(); removePaintStop(clip.id, side, id) } }} className={cx('absolute top-[24px] h-[18px] w-[14px] -translate-x-1/2 touch-none border-2 shadow-[0_0_0_1px_#101014] outline-none focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:ring-offset-2 focus-visible:ring-offset-panel', selected ? 'z-10 border-white' : 'border-white/40', removing && 'opacity-30')} style={{ left: `clamp(7px, ${pos * 100}%, calc(100% - 7px))`, background: colorToCss(color) }} />
 }

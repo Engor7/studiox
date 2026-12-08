@@ -42,7 +42,7 @@ export function CutPanel({ clip }: { clip: CutClip }) {
         {subjects.map(s => <div key={s.id} className="relative">
           <div data-cut-object={s.id} onPointerEnter={() => showCutMarks(s.id)} onPointerLeave={() => showCutMarks(null)}
             onClick={() => useEditor.getState().setCut({ subjectId: s.id, editing: s.kind === 'tracked' })}
-            className={cx('group flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 ring-1', selectedId === s.id ? 'bg-accent-soft ring-accent/50' : 'bg-raised ring-line')}>
+            className={cx('group flex cursor-pointer items-center gap-2 px-2.5 py-2 ring-1', selectedId === s.id ? 'bg-accent-soft ring-accent/50' : 'bg-raised ring-line')}>
             <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: s.color }} />
             <div className="min-w-0 flex-1">
               <input aria-label="Имя объекта" value={s.name} onChange={e => updateSubject(s.id, { name: e.target.value })} className={cx('w-full bg-transparent text-[12px] outline-none', !s.enabled && 'text-dim line-through')} />
@@ -53,7 +53,7 @@ export function CutPanel({ clip }: { clip: CutClip }) {
             <button title={s.enabled ? 'Не вырезать этот объект' : 'Вырезать этот объект'} className="text-dim hover:text-fg" onClick={e => { e.stopPropagation(); updateSubject(s.id, { enabled: !s.enabled }) }}>{s.enabled ? <Eye size={13} /> : <EyeOff size={13} />}</button>
             <button title="Удалить объект" className="text-dim hover:text-danger" onClick={e => { e.stopPropagation(); deleteCutObject(s.id) }}><Trash2 size={13} /></button>
           </div>
-          {menu === s.id && <div className="mt-1 flex flex-col gap-1 rounded-lg bg-bg p-2 ring-1 ring-line">
+          {menu === s.id && <div className="mt-1 flex flex-col gap-1 bg-bg p-2 ring-1 ring-line">
             <Button disabled={cutBusy(runtime[s.id]) || s.kind === 'tracked' && s.anchor < 0} onClick={() => { recomputeSubject(s.id); setMenu(null) }}><RotateCcw size={12} /> Пересчитать всё</Button>
             {s.kind === 'tracked' && s.detail && <Button disabled={cutBusy(runtime[s.id]) || !cutCount(s)} onClick={() => { refineSubject(s.id, true); setMenu(null) }}><Check size={12} /> Края заново</Button>}
           </div>}
@@ -135,7 +135,7 @@ function ModelSettings() {
   const size = (pack: ModelPack) =>
     files[pack] && files[pack].state !== 'ok' ? <span className="whitespace-nowrap text-warn">не установлена</span> : `${packMB(pack)} МБ`
   return (
-    <div className="rounded-xl ring-1 ring-line">
+    <div className="ring-1 ring-line">
       <button
         type="button"
         onClick={() => setOpen(!open)}
@@ -160,7 +160,7 @@ function ModelSettings() {
                   type="button"
                   onClick={() => setTracker(id)}
                   className={cx(
-                    'w-full rounded-lg p-2.5 text-left ring-1 transition-colors',
+                    'w-full p-2.5 text-left ring-1 transition-colors',
                     tracker === id ? 'bg-accent-soft ring-accent/60' : 'bg-raised ring-line hover:ring-line-strong',
                   )}
                 >
@@ -184,7 +184,7 @@ function ModelSettings() {
                   type="button"
                   onClick={() => setMatting(id)}
                   className={cx(
-                    'w-full rounded-lg p-2.5 text-left ring-1 transition-colors',
+                    'w-full p-2.5 text-left ring-1 transition-colors',
                     matting === id ? 'bg-accent-soft ring-accent/60' : 'bg-raised ring-line hover:ring-line-strong',
                   )}
                 >

@@ -36,7 +36,7 @@ export function FollowField({ clip }: { clip: Clip }) {
       <span className="flex gap-1" data-follow-repeat="">
         {([['scale', 'Масштаб', 'Слой растёт и уменьшается вместе с объектом'], ['rotate', 'Поворот', 'Слой поворачивается вместе с объектом']] as const).map(([key, label, title]) =>
           <button key={key} type="button" data-follow-toggle={key} aria-pressed={f[key]} disabled={locked} title={title} onClick={() => setFollowRepeat(ids(), { [key]: !f[key] })}
-            className={cx('h-[24px] rounded-md px-2.5 text-[11.5px] ring-1 transition-colors disabled:opacity-40', f[key] ? 'bg-accent/15 text-fg ring-accent/60' : 'text-muted ring-line hover:text-fg')}>{label}</button>)}
+            className={cx('h-[24px] px-2.5 text-[11.5px] ring-1 transition-colors disabled:opacity-40', f[key] ? 'bg-accent/15 text-fg ring-accent/60' : 'text-muted ring-line hover:text-fg')}>{label}</button>)}
       </span>
     </FieldRow>}
     {f?.scale && <div data-follow-amount="scale">

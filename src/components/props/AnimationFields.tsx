@@ -32,8 +32,8 @@ function TextColors({ a, change }: { a: ClipAnim; change: (patch: AnimationPatch
     <FieldRow label="Цвет"><Select data-text-color-mode aria-label="Цвет анимации" value={mode} onChange={e=>pick(e.target.value)} className="w-[150px]">{COLOR_MODES.map(m=><option key={m.value} value={m.value}>{m.label}</option>)}</Select></FieldRow>
     {mode !== 'none' && <div data-text-palette className="mt-1 flex flex-wrap items-center justify-end gap-0.5">
       {shown.map((hex,i)=><span key={i} data-text-palette-color={i}><ColorValue value={hexToColor(hex)} showHex={false} onChange={c=>set(colors.map((v,k)=>k===i?colorToHex(c):v))} /></span>)}
-      {mode !== 'solid' && colors.length > 2 && <button type="button" data-text-palette-remove title="Убрать последний цвет" onClick={()=>set(colors.slice(0,-1))} className="rounded p-1 text-muted hover:bg-hover hover:text-fg"><TbMinus size={12} /></button>}
-      {mode !== 'solid' && colors.length < 5 && <button type="button" data-text-palette-add title="Добавить цвет" onClick={()=>set([...colors, DEFAULT_COLORS[colors.length % 3]])} className="rounded p-1 text-muted hover:bg-hover hover:text-fg"><TbPlus size={12} /></button>}
+      {mode !== 'solid' && colors.length > 2 && <button type="button" data-text-palette-remove title="Убрать последний цвет" onClick={()=>set(colors.slice(0,-1))} className="p-1 text-muted hover:bg-hover hover:text-fg"><TbMinus size={12} /></button>}
+      {mode !== 'solid' && colors.length < 5 && <button type="button" data-text-palette-add title="Добавить цвет" onClick={()=>set([...colors, DEFAULT_COLORS[colors.length % 3]])} className="p-1 text-muted hover:bg-hover hover:text-fg"><TbPlus size={12} /></button>}
     </div>}
   </div>
 }
@@ -58,10 +58,10 @@ function AnimationCard({ clip, edge }: { clip: Clip; edge: AnimEdge }) {
   return <div data-animation={edge}>
     <Section title={edge === 'enter' ? 'Появление' : 'Исчезновение'} icon={<Icon size={16} strokeWidth={1.75} />} right={a
       && <span className="flex min-w-0 items-center gap-1"><span data-anim-selected className="min-w-0 truncate text-[11px] text-muted">{name}</span>
-          <button type="button" data-anim-none title="Убрать анимацию" aria-label="Убрать анимацию" onClick={() => applySelectedAnimation(clip.id, edge, null)} className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-dim transition-colors hover:bg-hover hover:text-fg"><TbTrash size={14} /></button></span>}>
+          <button type="button" data-anim-none title="Убрать анимацию" aria-label="Убрать анимацию" onClick={() => applySelectedAnimation(clip.id, edge, null)} className="flex h-6 w-6 shrink-0 items-center justify-center text-dim transition-colors hover:bg-hover hover:text-fg"><TbTrash size={14} /></button></span>}>
       {clip.kind === 'text' && <div data-anim-scopes className={cx('flex gap-0.5', SEG)} role="tablist" aria-label="Что анимировать">{([{ id: 'text', name: 'Текст', count: TEXT_ANIM_PRESETS.length }, { id: 'layer', name: 'Весь слой', count: layerPresets(clip, edge).length }] as const).map(v =>
         <button key={v.id} type="button" role="tab" data-anim-scope={v.id} aria-selected={scope === v.id} onClick={() => { useEditor.setState({ animPreview: null }); setScope(v.id); setLibrary(false) }}
-          className={cx('flex flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] font-medium transition-colors', scope === v.id ? SEG_ON : SEG_OFF)}>{v.name}<span className="text-[10.5px] font-normal text-dim tabular-nums">{v.count}</span></button>)}</div>}
+          className={cx('flex flex-1 items-center justify-center gap-1.5 px-2.5 py-1.5 text-[12px] font-medium transition-colors', scope === v.id ? SEG_ON : SEG_OFF)}>{v.name}<span className="text-[10.5px] font-normal text-dim tabular-nums">{v.count}</span></button>)}</div>}
       <div data-text-presets={scope === 'text' ? '' : undefined} className="grid grid-cols-3 gap-1.5">{source.slice(0, 6).map(p => <AnimationThumb key={p.id} clip={clip} edge={edge} preset={p} active={a?.preset === p.id} onClick={() => applySelectedAnimation(clip.id, edge, p.id)} />)}</div>
       <Button ref={anchor} variant="panel" className="w-full" data-anim-library-open="" aria-expanded={library} onMouseDown={e => e.preventDefault()} onClick={() => setLibrary(!library)}>
         {scope === 'text' ? 'Все анимации текста' : model ? 'Все анимации 3D-модели' : 'Все анимации слоя'}<span className="text-[11px] font-normal text-dim tabular-nums">{source.length}</span>

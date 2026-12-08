@@ -97,7 +97,7 @@ export function EffectsBrowser() {
         </button>
         {open && (
           <div className="px-3 pb-1">
-            <label className="flex h-[30px] items-center gap-2 rounded-lg bg-bg px-2.5 ring-1 ring-line focus-within:ring-accent/60">
+            <label className="flex h-[30px] items-center gap-2 bg-bg px-2.5 ring-1 ring-line focus-within:ring-accent/60">
               <TbSearch size={13} className="shrink-0 text-dim" />
               <input
                 data-fx-search=""
@@ -124,7 +124,7 @@ export function EffectsBrowser() {
                   disabled={it.disabled}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => apply(it)}
-                  className={cx('group flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[12.5px] text-fg transition-colors', it.disabled ? 'opacity-40' : 'hover:bg-hover')}
+                  className={cx('group flex h-7 w-full items-center gap-2 px-2 text-left text-[12.5px] text-fg transition-colors', it.disabled ? 'opacity-40' : 'hover:bg-hover')}
                 >
                   <span className="min-w-0 flex-1 truncate">{it.label}</span>
                   {!it.disabled && <TbPlus size={13} className="shrink-0 text-dim opacity-0 group-hover:opacity-100" />}

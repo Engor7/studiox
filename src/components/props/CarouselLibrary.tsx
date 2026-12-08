@@ -97,7 +97,7 @@ export function CarouselLibrary({ clip, locked }: { clip: GroupClip; locked: boo
       title={p.name} aria-label={p.name}
       onMouseDown={e => e.preventDefault()} onMouseEnter={e => { if (!e.buttons) setHover(p.id) }} onMouseMove={e => { if (!e.buttons && hover !== p.id) setHover(p.id) }} onFocus={() => setHover(p.id)} onBlur={() => setHover(null)}
       onClick={() => { setHover(null); previewCarouselPreset(clip.id, null); applyCarouselPreset(clip.id, p.id); setApplied(p.id) }}
-      className={cx('flex min-w-0 flex-col overflow-hidden rounded-md bg-bg text-left ring-1 transition-colors disabled:opacity-40',
+      className={cx('flex min-w-0 flex-col overflow-hidden bg-bg text-left ring-1 transition-colors disabled:opacity-40',
         applied === p.id ? 'text-accent ring-accent/70' : 'text-muted ring-line enabled:hover:text-fg enabled:hover:ring-line-strong')}>
       <span className="flex w-full justify-center bg-[#0b0b0e]" style={{ height: tileH }}>
         <canvas ref={el => { if (el) refs.current.set(p.id, el); else refs.current.delete(p.id) }} className="block h-full max-w-full" style={{ aspectRatio: `${project.width} / ${project.height}` }} />
