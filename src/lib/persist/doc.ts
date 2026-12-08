@@ -1,6 +1,7 @@
 /// Документ проекта: то, что пишется на диск, и обратно. Снимок — только ссылки на неизменяемое состояние, поэтому дешёвый.
 /// Всё, что читается из документа, идёт через revive*: старый проект открывается, даже если полей тогда ещё не было.
 import { reviveCounter } from '../counter'
+import { subjectColor } from '../subjectColors'
 import { reviveFollow, reviveLinePins, reviveReframe, reviveTracks, TRACK_R } from '../trackData'
 import { reviveMotion } from '../stabPath'
 import { axisPath } from '../propAxes'
@@ -494,7 +495,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
 
 export function reviveSubject(raw: unknown): Subject | null {
   if (!isObj(raw) || typeof raw.id !== 'string' || typeof raw.clipId !== 'string' || typeof raw.assetId !== 'string') return null
-  return { name: 'Объект', color: '#ff4d6d', kind: 'tracked', start: 0, end: 0, keyframes: [], anchor: -1, detail: true, edge: 0.5, enabled: true, ...raw } as unknown as Subject
+  return { name: 'Объект', kind: 'tracked', start: 0, end: 0, keyframes: [], anchor: -1, detail: true, edge: 0.5, enabled: true, ...raw, color: subjectColor(raw.color) } as unknown as Subject
 }
 
 export function reviveProject(raw: unknown): Project {

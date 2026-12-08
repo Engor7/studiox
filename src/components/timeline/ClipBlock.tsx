@@ -29,7 +29,7 @@ import { cx } from '../ui/controls'
 import { FxIcon, LayerIcon, LockIcon, VolumeIcon } from '../ui/LayerIcons'
 import { usePointerDrag, type DragPoint } from '../ui/usePointerDrag'
 import { CLIP_PAD, FILM_OFF_H, WAVE_H } from './layout'
-import { KIND_COLOR, WAVE_BG, WAVE_FG } from './kindColors'
+import { KIND_COLOR, KIND_FILL, WAVE_BG, WAVE_FG } from './kindColors'
 import { trackIndex } from '../../lib/tracks'
 
 
@@ -111,10 +111,11 @@ export function ClipBlock({
   const color = KIND_COLOR[c.kind]
   const lengths = animFrames(c, fps)
   const edgePositions = [Math.max(15, Math.min(width - 15, lengths[0] * pps / fps)), Math.max(15, Math.min(width - 15, width - lengths[1] * pps / fps))]
-  if (c.enter && c.exit && edgePositions[1] - edgePositions[0] < 12) {
-    const middle = Math.max(21, Math.min(width - 21, (edgePositions[0] + edgePositions[1]) / 2))
-    edgePositions[0] = middle - 6
-    edgePositions[1] = middle + 6
+  // Ручки шириной 14 px не наезжают друг на друга: на коротком клипе расходятся от середины
+  if (c.enter && c.exit && edgePositions[1] - edgePositions[0] < 14) {
+    const middle = Math.max(22, Math.min(width - 22, (edgePositions[0] + edgePositions[1]) / 2))
+    edgePositions[0] = middle - 7
+    edgePositions[1] = middle + 7
   }
   const scope = useEditor((s) => c.kind === 'adjust' && c.scope !== 'all' ? adjustLabel(s.clips, c) : null)
   const followTint = useEditor((s) => c.follow ? followColor(s.clips, c.follow) : undefined)
@@ -135,6 +136,8 @@ export function ClipBlock({
   const x0 = Math.max(0, Math.floor(viewLeft - left - 160))
   const x1 = Math.min(width, Math.ceil(viewLeft + viewW - left + 160))
   const media = filmH > 0 || waveH > 0
+  // Диагональ анимации — по кадрам: на волне видео свои ручки появления и затухания звука
+  const rampH = filmH > 0 && waveH > 0 ? filmH : height
   // Кадры на клипах выключены — над волной просто полоса цвета клипа
   const filmOn = useFilmstripOn((s) => s.on)
   const framed = filmH > 0 && filmOn
@@ -159,12 +162,13 @@ export function ClipBlock({
       // Длительность — в подсказке при наведении: внутри клипа только значок (просьба 2026-12-08)
       title={`${c.name} · ${formatTC(c.duration, fps)}`}
       data-link-highlight={linkColor ? '' : undefined}
-      // Вид клипа — .tl-clip в index.css: заливка цветом вида, наведение светлее, выделение ещё светлее и с тонкой рамкой
+      // Вид клипа — .tl-clip в index.css: заливка цветом вида, тёмная обводка цветом фона (видны стыки), наведение светлее,
+      // выделение ещё светлее и с тонкой светлой рамкой
       data-selected={selected || viz ? '' : undefined}
       data-into={into || viz?.overlap ? '' : undefined}
       data-media={framed ? '' : undefined}
       className={cx(
-        'tl-clip group/clip absolute overflow-hidden rounded-[3px]',
+        'tl-clip group/clip absolute overflow-hidden',
         blade ? '' : ladder ? 'cursor-ew-resize' : 'cursor-grab active:cursor-grabbing',
         viz ? 'z-30 shadow-[0_10px_24px_-6px_var(--color-shade)]' : 'z-[2]',
         c.hidden && 'opacity-40',
@@ -172,7 +176,7 @@ export function ClipBlock({
         locked && 'pointer-events-none',
       )}
       // Заливка непрозрачная: поднятый клип не просвечивает чужие клипы под ним
-      style={{ left, width, top: CLIP_PAD, height, ['--clip' as string]: color, background: linkColor ? `color-mix(in srgb, ${linkColor} 30%, var(--color-panel))` : undefined, boxShadow: linkColor ? `0 0 0 2px ${linkColor}` : undefined, transform: viz?.dy ? `translateY(${viz.dy}px)` : undefined }}
+      style={{ left, width, top: CLIP_PAD, height, ['--clip' as string]: KIND_FILL[c.kind], ['--clip-hi' as string]: color, background: linkColor ? `color-mix(in srgb, ${linkColor} 30%, var(--color-panel))` : undefined, boxShadow: linkColor ? `0 0 0 2px ${linkColor}` : undefined, transform: viz?.dy ? `translateY(${viz.dy}px)` : undefined }}
       onPointerDown={onDown}
       onContextMenu={onMenu}
     >
@@ -203,7 +207,7 @@ export function ClipBlock({
         )}
         {(showKind || showFx) && (
           <span className={cx('flex items-center gap-1', overlay && 'rounded-[3px] bg-black/55 px-[3px] py-[2px]')}>
-            {showKind && <span className="flex shrink-0" style={{ color }}><LayerIcon clip={c} asset={asset} size={11} /></span>}
+            {showKind && <span className={cx('flex shrink-0', overlay ? '' : 'text-white/90 light:text-black/70')} style={overlay ? { color } : undefined}><LayerIcon clip={c} asset={asset} size={11} /></span>}
             {showFx && (
               <span data-clip-fx={c.id} className={cx('flex shrink-0', overlay ? 'text-white/80' : 'text-fg/70', !fxActive && 'opacity-40')} title={fxActive ? 'К слою применены эффекты' : 'Эффекты слоя выключены'}>
                 <FxIcon size={11} />
@@ -212,8 +216,10 @@ export function ClipBlock({
           </span>
         )}
       </div>
-      {canAnimate(c) && (['enter', 'exit'] as const).map((edge, i) => c[edge] && <div key={edge} data-anim-zone={edge} className={cx('pointer-events-none absolute inset-y-0 z-[2]', edge === 'enter' ? 'border-green-400/60 bg-green-400/10' : 'border-red-400/60 bg-red-400/10')} style={{ [edge === 'enter' ? 'left' : 'right']: 0, width: lengths[i] * pps / fps, borderRightWidth: edge === 'enter' ? 1 : 0, borderLeftWidth: edge === 'exit' ? 1 : 0 }} />)}
-      {!blade && !locked && canAnimate(c) && width >= 44 && (['enter', 'exit'] as const).map((edge, i) => c[edge] && <AnimationHandle key={edge} c={c} edge={edge} frames={lengths[i]} pps={pps} fps={fps} offset={edgePositions[i]} onTip={onTip} />)}
+      {/* Зона анимации без заливки и границ по краям (просьба 2026-12-08): длительность видна по диагонали нарастания до ручки */}
+      {canAnimate(c) && (['enter', 'exit'] as const).map((edge, i) => c[edge] && <div key={edge} data-anim-zone={edge} className="pointer-events-none absolute inset-y-0" style={{ [edge === 'enter' ? 'left' : 'right']: 0, width: lengths[i] * pps / fps }} />)}
+      {canAnimate(c) && (blade || locked || width < 44) && (['enter', 'exit'] as const).map((edge, i) => c[edge] && <AnimRamp key={edge} edge={edge} x={edgePositions[i]} width={width} height={rampH} />)}
+      {!blade && !locked && canAnimate(c) && width >= 44 && (['enter', 'exit'] as const).map((edge, i) => c[edge] && <AnimationHandle key={edge} c={c} edge={edge} frames={lengths[i]} pps={pps} fps={fps} offset={edgePositions[i]} width={width} height={rampH} onTip={onTip} />)}
       {status?.busy && <div className="shimmer pointer-events-none absolute inset-0 z-[2]" />}
       {hiddenSpan && hiddenSpan.left > 0 && <div className="pointer-events-none absolute inset-y-0 left-0 z-[3] bg-black/60" style={{ width: hiddenSpan.left }} title="За окном папки: не видно" />}
       {hiddenSpan && hiddenSpan.right > 0 && <div className="pointer-events-none absolute inset-y-0 right-0 z-[3] bg-black/60" style={{ width: hiddenSpan.right }} title="За окном папки: не видно" />}
@@ -389,7 +395,7 @@ function FolderLanes({ g, x0, x1, pps, top, height }: { g: Clip; x0: number; x1:
           const a = Math.max(x0, (c.start - g.start) * pps)
           const b = Math.min(x1, (c.start + c.duration - g.start) * pps)
           if (b - a < 0.5) return null
-          return <rect key={c.id} x={a - x0} y={y0 + i * (lane + 1)} width={b - a} height={lane} rx={1} fill={KIND_COLOR[c.kind]} fillOpacity={c.hidden ? 0.3 : 0.8} />
+          return <rect key={c.id} x={a - x0} y={y0 + i * (lane + 1)} width={b - a} height={lane} fill={KIND_COLOR[c.kind]} fillOpacity={c.hidden ? 0.3 : 0.8} />
         }),
       )}
     </svg>
@@ -397,7 +403,24 @@ function FolderLanes({ g, x0, x1, pps, top, height }: { g: Clip; x0: number; x1:
 }
 
 /** Верхняя ручка не пересекает боковой захват обрезки даже при вписанном таймлайне. */
-function AnimationHandle({ c, edge, frames, pps, fps, offset, onTip }: { c: Clip; edge: AnimEdge; frames: number; pps: number; fps: number; offset: number; onTip: (text: string | null, x: number, y: number) => void }) {
+/** Центр ручки анимации от верха клипа, px: кружок целиком внутри клипа */
+const HANDLE_Y = 6
+
+/**
+ * Нарастание анимации: тонкая диагональ от нижнего угла клипа к ручке — появление снизу слева вверх, исчезновение сверху
+ * вниз вправо. Светлая линия на тёмной подложке-обводке: читается и на заливке, и на кадрах видео.
+ */
+function AnimRamp({ edge, x, width, height }: { edge: AnimEdge; x: number; width: number; height: number }) {
+  const d = `M${edge === 'enter' ? 0 : width} ${height}L${x} ${HANDLE_Y}`
+  return (
+    <svg data-anim-ramp={edge} className="pointer-events-none absolute top-0 left-0 z-[2] overflow-visible" width={width} height={height}>
+      <path d={d} stroke="rgb(0 0 0 / 0.45)" strokeWidth={2.5} fill="none" strokeLinecap="round" />
+      <path d={d} stroke="rgb(255 255 255 / 0.8)" strokeWidth={1.1} fill="none" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function AnimationHandle({ c, edge, frames, pps, fps, offset, width, height, onTip }: { c: Clip; edge: AnimEdge; frames: number; pps: number; fps: number; offset: number; width: number; height: number; onTip: (text: string | null, x: number, y: number) => void }) {
   const [dragOffset, setDragOffset] = useState<number | null>(null)
   const tip = (n: number, x: number, y: number) => onTip(`${edge === 'enter' ? 'Появление' : 'Исчезновение'} · ${n} кадр. · ${(n / fps).toFixed(2)} с`, x, y)
   const sign = edge === 'enter' ? 1 : -1
@@ -424,12 +447,17 @@ function AnimationHandle({ c, edge, frames, pps, fps, offset, onTip }: { c: Clip
     },
     end: () => { setDragOffset(null); onTip(null, 0, 0) },
   })
-  return <div data-anim-handle={edge} role="slider" aria-label={edge === 'enter' ? 'Длительность появления' : 'Длительность исчезновения'} aria-valuenow={frames} aria-valuemin={0} aria-valuemax={Math.max(0, Math.round(c.duration * fps) - 1)}
-    className={cx('absolute top-0 z-[5] flex h-3 w-3 -translate-x-1/2 cursor-ew-resize touch-none items-start justify-center', edge === 'enter' ? 'text-green-400 hover:text-green-300' : 'text-red-400 hover:text-red-300')}
-    style={{ left: dragOffset ?? offset }} title="Потяни — изменить длительность анимации"
-    {...handlers} onDoubleClick={e => e.stopPropagation()}>
-    <svg width="10" height="9" viewBox="0 0 10 9" className="drop-shadow"><path d="M1 0H9V4L5 8L1 4Z" fill="currentColor" /></svg>
-  </div>
+  const x = dragOffset ?? offset
+  // Ручка — белый кружок с тёмным краем на конце диагонали: заметна на любой заливке и на кадрах, под мышью чуть крупнее
+  return <>
+    <AnimRamp edge={edge} x={x} width={width} height={height} />
+    <div data-anim-handle={edge} role="slider" aria-label={edge === 'enter' ? 'Длительность появления' : 'Длительность исчезновения'} aria-valuenow={frames} aria-valuemin={0} aria-valuemax={Math.max(0, Math.round(c.duration * fps) - 1)}
+      className="group/anim absolute z-[7] flex h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center"
+      style={{ left: x, top: HANDLE_Y }} title={`${edge === 'enter' ? 'Появление' : 'Исчезновение'} — потяни, чтобы изменить длительность`}
+      {...handlers} onDoubleClick={e => e.stopPropagation()}>
+      <span className={cx('h-[9px] w-[9px] rounded-full bg-white shadow-[0_0_0_1px_rgb(0_0_0/0.55),0_1px_3px_rgb(0_0_0/0.5)] transition-transform', dragOffset !== null ? 'scale-125' : 'group-hover/anim:scale-125')} />
+    </div>
+  </>
 }
 
 /** Блок составного клипа: кадры и волна каждой части на её месте, стыки — тонкой чертой. */

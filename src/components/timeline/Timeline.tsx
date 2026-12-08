@@ -1361,7 +1361,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     }
   }
 
-  /** Подложка содержимого папки на строке: во время папки, скругление только у верхней и нижней строки содержимого. */
+  /** Подложка содержимого папки на строке: во время папки, с отступом сверху у первой строки и снизу у последней. */
   const folderBand = (r: DisplayRow) => {
     const f = folderOf.get(r.key)
     if (!f || floating.length) return null
@@ -1372,7 +1372,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
         key={a}
         data-folder-band=""
         className="pointer-events-none absolute"
-        style={{ left: xOf(a), width: (b - a) * pps, top: first ? 2 : 0, bottom: last ? 2 : 0, background: `color-mix(in srgb, ${KIND_COLOR.group} 7%, transparent)`, borderRadius: `${first ? 3 : 0}px ${first ? 3 : 0}px ${last ? 3 : 0}px ${last ? 3 : 0}px` }}
+        style={{ left: xOf(a), width: (b - a) * pps, top: first ? 2 : 0, bottom: last ? 2 : 0, background: `color-mix(in srgb, ${KIND_COLOR.group} 7%, transparent)` }}
       />
     ))
   }

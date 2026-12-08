@@ -193,36 +193,34 @@ input[data-sound-volume]:focus-visible {
   background: color-mix(in srgb, var(--color-fg) 2.5%, transparent);
 }
 
-/* Клип на таймлайне (просьба 2026-12-08): заливка цветом вида слоя (--clip) поверх панели, без обводки и боковой полосы.
-   Наведение — заливка чуть светлее, выделение — ещё светлее и тонкая рамка светлым тоном того же цвета. Рамка в ::after
-   над кадрами и волной; у клипа с кадрами под ней ещё тёмная линия, чтобы рамка читалась на любой картинке */
+/* Клип на таймлайне (просьбы 2026-12-08): однотонная заливка цветом вида слоя (--clip, kindColors.ts), углы прямые, по краю —
+   тонкая тёмная обводка цветом фона окна: на стыках соседних клипов видна граница. Боковых полос нет. Наведение — заливка
+   светлее, выделение — ещё светлее, без светлой рамки (просьба 2026-12-08); у клипа с кадрами светлеют сами кадры: ::after
+   над кадрами и волной */
 .tl-clip {
-  background-color: color-mix(in srgb, var(--clip) 26%, var(--color-panel));
+  background-color: var(--clip);
   transition: background-color 120ms ease-out;
 }
 .tl-clip:hover {
-  background-color: color-mix(in srgb, var(--clip) 34%, var(--color-panel));
+  background-color: color-mix(in srgb, var(--clip) 90%, white);
 }
 .tl-clip[data-selected] {
-  background-color: color-mix(in srgb, var(--clip) 46%, var(--color-panel));
+  background-color: color-mix(in srgb, var(--clip) 80%, white);
 }
 .tl-clip::after {
   content: '';
   position: absolute;
   inset: 0;
   z-index: 6;
-  border-radius: inherit;
   pointer-events: none;
+  box-shadow: inset 0 0 0 1px var(--color-bg);
   transition: box-shadow 120ms ease-out, background-color 120ms ease-out;
 }
 .tl-clip[data-media]:hover::after {
   background-color: rgb(255 255 255 / 0.06);
 }
-.tl-clip[data-selected]::after {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--clip) 45%, white);
-}
 .tl-clip[data-selected][data-media]::after {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--clip) 45%, white), inset 0 0 0 2px rgb(0 0 0 / 0.45);
+  background-color: rgb(255 255 255 / 0.14);
 }
 .tl-clip[data-into]::after {
   box-shadow: inset 0 0 0 2px var(--color-accent);
@@ -314,6 +312,13 @@ input[data-sound-volume]:focus-visible {
 .roughtext .rtake { user-select: none; margin: 0 3px 0 0; padding: 0 5px; border-radius: 4px; font-size: 10px; line-height: 16px; vertical-align: 1px; font-weight: 600; cursor: pointer; letter-spacing: .02em; }
 .roughtext .rtake { background: #ff8a3d2e; color: #ffb37d; }
 .roughtext .rtake[data-on] { background: #ff3b5233; color: #ff8a9a; text-decoration: line-through; }
-:root[data-theme='light'] .tl-clip[data-selected]::after {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--clip) 70%, black);
+/* Светлая тема: заливка — светлый тон цвета вида на панели, рамка выделенного — тёмный тон */
+:root[data-theme='light'] .tl-clip {
+  background-color: color-mix(in srgb, var(--clip-hi) 32%, var(--color-panel));
+}
+:root[data-theme='light'] .tl-clip:hover {
+  background-color: color-mix(in srgb, var(--clip-hi) 42%, var(--color-panel));
+}
+:root[data-theme='light'] .tl-clip[data-selected] {
+  background-color: color-mix(in srgb, var(--clip-hi) 55%, var(--color-panel));
 }

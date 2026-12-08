@@ -1,6 +1,7 @@
 /// Движок вырезания на главном потоке: объекты внутри видео и фото, подсказки, очередь расчётов в воркере.
 /// Принцип — считать только то, что нужно: объект живёт на отрезке своего слоя, а после правки
 /// пересчитывается только часть от изменённого кадра в сторону от опорного.
+import { SUBJECT_COLORS } from './subjectColors'
 import { useEditor, IDLE_RUNTIME } from '../store/editor'
 import { masks, type Packed } from './masks'
 import { canCut } from './project'
@@ -336,7 +337,6 @@ export function closeAsset(assetId: string) {
   worker?.postMessage({ type: 'close', assetId } satisfies WorkerRequest)
 }
 
-const COLORS = ['#ff4d6d', '#4cc9f0', '#ffd60a', '#3ddc97', '#c77dff', '#f77f00']
 
 const clipOf = (id: string) => st().clips.find((c): c is CutClip => c.id === id && canCut(c))
 const assetOf = (id: string) => {
@@ -357,7 +357,7 @@ export function createSubject(clipId: string, kind: Subject['kind']): Subject | 
     clipId,
     assetId: asset.id,
     name: kind === 'auto' ? 'Главный объект' : `Объект ${siblings.filter((x) => x.kind === 'tracked').length + 1}`,
-    color: COLORS[siblings.length % COLORS.length],
+    color: SUBJECT_COLORS[siblings.length % SUBJECT_COLORS.length],
     kind,
     start,
     end,
