@@ -262,7 +262,7 @@ const KIND_FIELDS: KindFields = {
   group: { muted: false, subtitles: null, carousel: null, compound: null },
   light: { lightType: 'point', castShadow: false },
   adjust: { scope: 'all', scopeTrack: null, area: false },
-  null: {},
+  null: { iconWhenSelected: false },
   mask: {},
   focus: { aims: [], spot: [0.5, 0.5], bokehShape: 'disc' },
   model: { anim: null, animLoop: 'repeat', modelEnv: 'studio', floor: false, floorSpace: 'world' },

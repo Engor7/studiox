@@ -2,7 +2,7 @@ import { axisOf } from '../lib/propAxes'
 import { baseAt } from '../lib/anim'
 import { isDynamic } from '../lib/behaviors'
 import { Fragment, useState, type ReactNode } from 'react'
-import { TbAlignCenter, TbAlignLeft, TbAlignRight, TbArrowsMaximize, TbArrowsMinimize, TbCarousel, TbChevronDown, TbCube, TbCursorText, TbFolderMinus, TbFolderOpen, TbItalic, TbLink, TbSparkles, TbTexture, TbStack, TbTransform, TbTrash, TbUnlink, TbVolume, TbVolumeOff } from './ui/icons'
+import { TbAlignCenter, TbAlignLeft, TbAlignRight, TbArrowsMaximize, TbArrowsMinimize, TbCarousel, TbChevronDown, TbCube, TbCursorText, TbEye, TbEyeOff, TbFolderMinus, TbFolderOpen, TbItalic, TbLink, TbSparkles, TbTexture, TbStack, TbTransform, TbTrash, TbUnlink, TbVolume, TbVolumeOff } from './ui/icons'
 import { AdjustIcon, FocusIcon, LightIcon, LineIcon, MaskIcon, ShapesIcon, SubtitlesIcon, TextIcon, TrackIcon } from './ui/ToolIcons'
 import { selectedClip, useEditor } from '../store/editor'
 import { FONTS, fontDef } from '../lib/text'
@@ -388,6 +388,19 @@ function TransformTools({ clip }: { clip: Clip }) {
         <button type="button" data-fit="contain" aria-label="Вписать" title="Вписать: целиком в кадре" onClick={() => fit(false)} className={cx(tool, 'w-6 text-muted hover:bg-hover hover:text-fg')}><TbArrowsMinimize size={15} strokeWidth={1.75} /></button>
         <button type="button" data-fit="cover" aria-label="Заполнить" title="Заполнить кадр без полей" onClick={() => fit(true)} className={cx(tool, 'w-6 text-muted hover:bg-hover hover:text-fg')}><TbArrowsMaximize size={15} strokeWidth={1.75} /></button>
       </>}
+      {clip.kind === 'null' && (
+        <button
+          type="button"
+          data-null-icon=""
+          aria-pressed={clip.iconWhenSelected}
+          aria-label={clip.iconWhenSelected ? 'Значок на холсте только у выделенного' : 'Значок на холсте виден всегда'}
+          title={clip.iconWhenSelected ? 'Значок Null на холсте виден, только когда Null выделен. Нажми — показывать всегда' : 'Значок Null на холсте виден всегда. Нажми — показывать, только когда Null выделен'}
+          onClick={() => patchSelectedClips(clip.id, (c) => (c.kind === 'null' ? { iconWhenSelected: !clip.iconWhenSelected } as Partial<Clip> : null))}
+          className={cx(tool, 'w-6 text-muted hover:bg-hover hover:text-fg')}
+        >
+          {clip.iconWhenSelected ? <TbEyeOff size={15} strokeWidth={1.75} /> : <TbEye size={15} strokeWidth={1.75} />}
+        </button>
+      )}
       <button
         type="button"
         data-tool3d=""

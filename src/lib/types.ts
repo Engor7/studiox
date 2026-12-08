@@ -653,6 +653,8 @@ export interface MaskLayerClip extends ClipCommon {
 /** Null передаёт движение по привязкам, своей картинки и содержимого нет. */
 export interface NullClip extends ClipCommon {
   kind: 'null'
+  /** Значок на холсте только у выделенного: иначе не мешает смотреть кадр */
+  iconWhenSelected: boolean
 }
 
 /** «Держать в кадре» (бывшая «Камера за объектом»). */
