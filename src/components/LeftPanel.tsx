@@ -10,7 +10,7 @@ import { isObject } from '../lib/props'
 import { useAgentTerm } from '../lib/agentTerminal'
 import { isAudioFx } from '../lib/audioFx/types'
 import { dragWidth, LEFT_WIDTH, setLeftTab, setLeftWidth, setSplit, SIDE_WIDTH, SPLIT, useSidePanel, type LeftTab } from '../lib/sidePanel'
-import { AgentTerminal, TermRestartButton } from './AgentTerminal'
+import { AgentTerminal } from './AgentTerminal'
 import { EffectsBrowser, hasAppliedFx } from './EffectsBrowser'
 import { EffectsPanel } from './props/EffectsPanel'
 import { AnimationFields } from './props/AnimationFields'
@@ -28,7 +28,7 @@ export function LeftPanel() {
   const tabs: LeftTab[] = chat ? ['effects', 'anim', 'chat'] : ['effects', 'anim']
 
   return (
-    <section ref={ref} data-effects-panel="" style={tall ? undefined : { width }} className="@container relative flex shrink-0 flex-col [grid-area:left]">
+    <section ref={ref} data-effects-panel="" style={tall ? undefined : { width }} className="relative flex shrink-0 flex-col [grid-area:left]">
       {/* Отдельный блок (просьба 2026-12-07): углы прямые (просьба 2026-12-08). Обрезка — у внутреннего, чтобы ручка
           ширины в щели не обрезалась */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-panel">
@@ -50,7 +50,6 @@ export function LeftPanel() {
             </button>
           ))}
         </div>
-        <div className="flex min-w-0 flex-1 items-center justify-end pl-2">{tab === 'chat' && <TermRestartButton />}</div>
       </div>
       {/* У последнего блока линии снизу нет, как в правой панели */}
       {tab === 'chat' ? <AgentTerminal /> : tab === 'anim' ? (

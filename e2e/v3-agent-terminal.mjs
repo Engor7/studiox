@@ -3,11 +3,46 @@
 /// после перезагрузки, ширина, выход и «Заново», и вся цепочка команды MCP → dev-сервер → вкладка → правка проекта.
 /// С 2026-12-06 терминал — вкладка «Чат» левой панели рядом с «Эффектами» (2026-12-05 был во вкладке правой панели).
 /// Настоящие claude и codex в терминале — e2e/agent-terminal.mjs (минуты, не в smoke).
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ok, section, smoke } from './smoke.mjs'
 
 const SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../scripts/studiox-mcp.mjs')
+// Подставные claude и codex: разбирают аргументы обёрток шелла так же, как настоящие, запускают сервер MCP из них
+// и ставят текст. Настоящие агенты — e2e/agent-terminal.mjs (минуты, не в smoke)
+const FAKE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../studioX-tmp/fake-agents')
+const FAKE_AGENT = `#!/usr/bin/env node
+const { spawn } = require('node:child_process')
+const path = require('node:path')
+const a = process.argv.slice(2)
+const who = path.basename(process.argv[1])
+let s
+// Без разрешения команд редактора агент спрашивал бы «разрешить?» на каждую
+if (who === 'claude') {
+  if (a[a.indexOf('--allowedTools') + 1] !== 'mcp__studiox') { console.log('claude-mcp-fail нет --allowedTools mcp__studiox'); process.exit() }
+  s = JSON.parse(a[a.indexOf('--mcp-config') + 1]).mcpServers.studiox
+} else {
+  const c = {}
+  a.forEach((v, i) => { if (a[i - 1] === '-c') { const k = v.indexOf('='); c[v.slice(0, k)] = v.slice(k + 1) } })
+  const env = {}
+  if (c['mcp_servers.studiox.default_tools_approval_mode'] !== '"approve"') { console.log('codex-mcp-fail команды требуют подтверждения'); process.exit() }
+  for (const m of c['mcp_servers.studiox.env'].matchAll(/(\\w+)="([^"]*)"/g)) env[m[1]] = m[2]
+  s = { command: JSON.parse(c['mcp_servers.studiox.command']), args: JSON.parse(c['mcp_servers.studiox.args']), env }
+}
+// Codex не передаёт серверу окружение шелла — только своё из конфига
+const env = who === 'claude' ? { ...process.env, ...s.env } : { PATH: process.env.PATH, HOME: process.env.HOME, ...s.env }
+const p = spawn(s.command, s.args, { env, stdio: ['pipe', 'pipe', 'inherit'] })
+p.on('error', (e) => console.log(who + '-mcp-fail ' + e.message))
+p.on('exit', (code) => code && console.log(who + '-mcp-fail exit ' + code))
+p.stdout.once('data', (d) => { const r = JSON.parse(String(d).split('\\n')[0]); console.log(r.result && !r.result.isError ? who + '-mcp-ok' : who + '-mcp-fail ' + JSON.stringify(r).slice(0, 200)); p.kill() })
+p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'text_add', arguments: { text: a[a.length - 1] } } }) + '\\n')
+`
+mkdirSync(FAKE, { recursive: true })
+for (const f of ['claude', 'codex']) {
+  writeFileSync(path.join(FAKE, f), FAKE_AGENT)
+  chmodSync(path.join(FAKE, f), 0o755)
+}
 
 await smoke(async (h) => {
   const page = h.page
@@ -33,6 +68,13 @@ await smoke(async (h) => {
   section('открыть вкладкой «Чат»')
   await page.locator('[data-side-tab="chat"]').click()
   ok(await page.locator('[data-agent-term]').isVisible(), 'терминал во вкладке «Чат» левой панели')
+  const corner = async () => {
+    const b = await page.locator('[data-term-restart]').boundingBox()
+    const t = await page.locator('[data-agent-term]').boundingBox()
+    return t.x + t.width - (b.x + b.width) <= 8 && b.y - t.y <= 8 && b.y >= t.y
+  }
+  ok(await corner(), '«Заново» — значок в правом верхнем углу терминала')
+  ok(!(await page.locator('[role=tablist]').locator('..').locator('[data-term-restart]').count()), 'на строке вкладок «Заново» нет')
   await page.locator('[data-term-restart]').click()
   await until(/→|[$%#❯>]\s*$/m, 'приглашение шелла')
   await h.wait(500)
@@ -64,6 +106,19 @@ await smoke(async (h) => {
   await page.waitForFunction((n) => window.__editor.getState().clips.length > n, n0, { timeout: 10000 })
   const added = await h.ev(() => window.__editor.getState().clips.filter((c) => c.kind === 'text').map((c) => c.text))
   ok(added.includes('ИЗ ТЕРМИНАЛА'), `текст от команды на таймлайне: ${added.join(' | ')}`)
+
+  section('обёртки claude и codex подключают сервер MCP этого dev-сервера')
+  // Раньше путь к серверу MCP лежал в общих файлах шелла: их переписал dev-сервер временной копии проекта, копию
+  // удалили — claude в «Чате» получал «Connection closed» и не видел проект
+  for (const who of ['claude', 'codex']) {
+    const n = await h.ev(() => window.__editor.getState().clips.length)
+    await run(`PATH=${FAKE}:$PATH ${who} 'ОТ ${who.toUpperCase()}'`)
+    ok(await until(new RegExp(`^${who}-mcp-(ok|fail.*)`, 'm'), `ответ ${who}`) && new RegExp(`^${who}-mcp-ok`, 'm').test(await screen()), `${who} из терминала запускает сервер MCP и зовёт команду`)
+    await page.waitForFunction((n) => window.__editor.getState().clips.length > n, n, { timeout: 10000 }).catch(() => {})
+    const texts = await h.ev(() => window.__editor.getState().clips.filter((c) => c.kind === 'text').map((c) => c.text))
+    ok(texts.includes(`ОТ ${who.toUpperCase()}`), `текст от ${who} на таймлайне`)
+  }
+  rmSync(FAKE, { recursive: true, force: true })
   await page.locator('[data-term-screen]').click()
   await h.shot('agent-term-1')
 

@@ -119,8 +119,15 @@ export function AgentTerminal() {
   return (
     <div data-agent-term="" className="flex min-h-0 flex-1 flex-col">
       {available ? (
-        <div className="relative min-h-0 flex-1 py-1.5 pl-2.5">
+        <div className="group relative min-h-0 flex-1 py-1.5 pl-2.5 pr-6">
           <div ref={box} data-term-screen="" className="h-full w-full" />
+          {/* «Заново» — в углу самого терминала (просьба 2026-12-09), а не на строке вкладок; под него полоса
+              справа (pr-6) — буквы терминала до значка не доходят */}
+          <button type="button" data-term-restart="" aria-label="Заново" onClick={termRestart}
+            className="absolute right-0.5 top-1.5 flex size-5 items-center justify-center text-muted opacity-50 transition-opacity hover:bg-hover hover:text-fg group-hover:opacity-100 focus-visible:opacity-100"
+            title="Заново: закрыть шелл и открыть новый. Запущенный в нём агент остановится, правки в проекте останутся">
+            <RotateCcw size={13} />
+          </button>
           {away && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-panel/90 text-[12px] text-muted">
               Терминал открыт в другой вкладке
@@ -132,16 +139,5 @@ export function AgentTerminal() {
         <p className="p-3 text-[12px] leading-relaxed text-dim">Терминал работает, когда редактор запущен через <code className="text-fg/80">pnpm dev</code>.</p>
       )}
     </div>
-  )
-}
-
-/** «Заново» на строке вкладок, пока открыт «Чат» */
-export function TermRestartButton() {
-  const available = useAgentTerm((s) => s.available)
-  return (
-    <button type="button" data-term-restart="" aria-label="Заново" onClick={termRestart} disabled={!available}
-      className="flex items-center gap-1 px-1.5 py-1 text-[11px] text-muted hover:bg-hover hover:text-fg disabled:opacity-0" title="Закрыть шелл и открыть новый: запущенный в нём агент остановится, правки в проекте останутся">
-      <RotateCcw size={12} /><span className="hidden @[290px]:inline">Заново</span>
-    </button>
   )
 }

@@ -2,7 +2,7 @@
 /// В нём запускают любого агента. Команды редактора — сервер MCP studiox (scripts/studiox-mcp.mjs): у claude и codex
 /// он подключён обёртками шелла, другому агенту — строкой `node …/scripts/studiox-mcp.mjs`. Только dev-сервер: у сборки бэкенда нет.
 /// Вкладка с открытым терминалом — «хозяйка»: команды агентов выполняются в ней (src/lib/agentTerminal.ts).
-import { accessSync, chmodSync, constants, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { accessSync, chmodSync, constants, copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -44,13 +44,14 @@ function fixSpawnHelper() {
   }
 }
 
-/** Шелл zsh с обёртками claude и codex: свои .zshenv/.zprofile/.zshrc подключают файлы пользователя и добавляют сервер MCP */
-function writeZsh(dir: string, node: string, script: string) {
+/** Шелл zsh с обёртками claude и codex: свои .zshenv/.zprofile/.zshrc подключают файлы пользователя и добавляют сервер MCP.
+ *  Путей в файлах нет — всё из окружения шелла (env): их пишет любой dev-сервер, и проверочный из временной копии
+ *  проекта, а адрес сервера MCP у каждого шелла свой. Раньше пути были в файлах: копию удалили — агенты без MCP */
+function writeZsh(dir: string) {
   mkdirSync(dir, { recursive: true })
-  const claudeConf = join(WORK, 'claude-mcp.json')
-  writeFileSync(claudeConf, JSON.stringify({ mcpServers: { studiox: { command: node, args: [script] } } }, null, 2) + '\n')
-  // Значения в одинарных кавычках шелла; TOML-строки — как JSON
-  const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
+  // История шелла жила в прежней папке (её перепишет dev-сервер старого коммита — туда больше не смотрим)
+  const oldHistory = join(WORK, 'zsh', '.zsh_history')
+  if (!existsSync(join(dir, '.zsh_history')) && existsSync(oldHistory)) copyFileSync(oldHistory, join(dir, '.zsh_history'))
   const pass = (f: string) => `_studiox=$ZDOTDIR\nZDOTDIR=\${STUDIOX_USER_ZDOTDIR:-$HOME}\n[[ -f $ZDOTDIR/${f} ]] && source $ZDOTDIR/${f}\nZDOTDIR=$_studiox\n`
   writeFileSync(join(dir, '.zshenv'), pass('.zshenv'))
   writeFileSync(join(dir, '.zprofile'), pass('.zprofile'))
@@ -59,9 +60,11 @@ function writeZsh(dir: string, node: string, script: string) {
     'ZDOTDIR=${STUDIOX_USER_ZDOTDIR:-$HOME}',
     '[[ -f $ZDOTDIR/.zshrc ]] && source $ZDOTDIR/.zshrc',
     'unset _studiox STUDIOX_USER_ZDOTDIR',
-    `claude() { command claude --mcp-config ${q(claudeConf)} --allowedTools mcp__studiox "$@" }`,
-    // Codex не передаёт серверу MCP окружение шелла: адрес и ключ своего dev-сервера — явно, в момент запуска
-    `codex() { command codex -c ${q(`mcp_servers.studiox.command=${JSON.stringify(node)}`)} -c ${q(`mcp_servers.studiox.args=[${JSON.stringify(script)}]`)} -c "mcp_servers.studiox.env={STUDIOX_URL=\\"$STUDIOX_URL\\",STUDIOX_TOKEN=\\"$STUDIOX_TOKEN\\"}" "$@" }`,
+    // Claude Code принимает конфиг MCP строкой JSON
+    'claude() { command claude --mcp-config "$STUDIOX_CLAUDE_MCP" --allowedTools mcp__studiox "$@" }',
+    // Codex не передаёт серверу MCP окружение шелла: адрес и ключ своего dev-сервера — явно, в момент запуска.
+    // Команды редактора без вопроса «разрешить?» на каждую, как --allowedTools у claude: правки отменяются ⌘Z
+    'codex() { command codex -c "mcp_servers.studiox.command=$STUDIOX_CODEX_COMMAND" -c "mcp_servers.studiox.args=$STUDIOX_CODEX_ARGS" -c \'mcp_servers.studiox.default_tools_approval_mode="approve"\' -c "mcp_servers.studiox.env={STUDIOX_URL=\\"$STUDIOX_URL\\",STUDIOX_TOKEN=\\"$STUDIOX_TOKEN\\"}" "$@" }',
     '',
   ].join('\n'))
 }
@@ -76,11 +79,11 @@ export function terminalPlugin(): Plugin {
       const node = process.execPath
       const shell = process.env.SHELL || '/bin/zsh'
       const zsh = basename(shell) === 'zsh'
-      const zdot = join(WORK, 'zsh')
+      const zdot = join(WORK, 'shell')
       mkdirSync(WORK, { recursive: true })
       // Codex читает AGENTS.md, Claude Code — CLAUDE.md, Gemini — GEMINI.md из рабочей папки
       for (const f of ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md']) writeFileSync(join(WORK, f), `${PROMPT}\n`)
-      if (zsh) writeZsh(zdot, node, script)
+      if (zsh) writeZsh(zdot)
       const url = () => `http://localhost:${(server.httpServer?.address() as AddressInfo | null)?.port ?? 5174}`
       // Для агентов, запущенных вне терминала: последний запущенный dev-сервер
       server.httpServer?.on('listening', () => writeFileSync(SERVER_FILE, JSON.stringify({ url: url(), token }) + '\n', { mode: 0o600 }))
@@ -117,7 +120,13 @@ export function terminalPlugin(): Plugin {
         fixSpawnHelper()
         const { spawn: start } = await import('node-pty')
         // Адрес и ключ — этого dev-сервера: server.json перепишет другой запущенный (на другом порту)
-        const env: Record<string, string> = { ...(process.env as Record<string, string>), TERM: 'xterm-256color', COLORTERM: 'truecolor', TERM_PROGRAM: 'StudioX', STUDIOX_URL: url(), STUDIOX_TOKEN: token }
+        const env: Record<string, string> = {
+          ...(process.env as Record<string, string>), TERM: 'xterm-256color', COLORTERM: 'truecolor', TERM_PROGRAM: 'StudioX', STUDIOX_URL: url(), STUDIOX_TOKEN: token,
+          // Сервер MCP этого dev-сервера для обёрток claude и codex (TOML-строки пишутся как JSON)
+          STUDIOX_CLAUDE_MCP: JSON.stringify({ mcpServers: { studiox: { command: node, args: [script], env: { STUDIOX_URL: url(), STUDIOX_TOKEN: token } } } }),
+          STUDIOX_CODEX_COMMAND: JSON.stringify(node),
+          STUDIOX_CODEX_ARGS: JSON.stringify([script]),
+        }
         // Не от dev-сервера: если его запустил Claude Code, claude в терминале счёл бы себя вложенным (без истории
         // разговоров); NODE_ENV задаёт Vite. Свои CLAUDE_CODE_* пользователь задаст снова в .zshrc
         for (const k of Object.keys(env)) if (k === 'CLAUDECODE' || k === 'NODE_ENV' || k.startsWith('CLAUDE_CODE_')) delete env[k]

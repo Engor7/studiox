@@ -228,8 +228,9 @@ await smoke(async (h) => {
       })
     })
     ok(fit, `${theme}: все три вкладки и «Заново» целиком видны при ширине 260 px`)
-    const chatTab = await box('[data-side-tab="chat"]'), restart = await box('[data-term-restart]')
-    ok(restart.x >= chatTab.x + chatTab.width + 8, `${theme}: «Заново» отделено от вкладки «Чат» хотя бы на 8 px: ${restart.x - chatTab.x - chatTab.width}`)
+    // «Заново» — значок в углу терминала, а не на строке вкладок (просьба 2026-12-09)
+    const chatTab = await box('[data-side-tab="chat"]'), restart = await box('[data-term-restart]'), screen = await box('[data-agent-term]')
+    ok(restart.y >= chatTab.y + chatTab.height && restart.y >= screen.y && restart.y + restart.height <= screen.y + screen.height, `${theme}: «Заново» внутри терминала, ниже строки вкладок`)
     await h.shot(`v3-side-text-tabs-${theme === 'Тёмная' ? 'dark' : 'light'}-chat`)
   }
 })
