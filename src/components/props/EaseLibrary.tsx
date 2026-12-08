@@ -184,7 +184,8 @@ function Library() {
   }
   return (
     <div className="space-y-2">
-      <div className="flex gap-1">
+      {/* Шесть кнопок одной сеткой: промежуток 4 px и между рядами (просьба 2026-12-08) */}
+      <div className="grid grid-cols-3 gap-1">
         <TypeBtn active={shape === 'diamond'} title="Обе стороны ключа прямые. Значок — ромб" onClick={() => type('linear')}>
           <ShapeIcon shape="diamond" /> Линейная
         </TypeBtn>
@@ -194,8 +195,6 @@ function Library() {
         <TypeBtn active={shape === 'square'} title="Значение держится до следующего ключа. Значок — квадрат" onClick={() => type('hold')}>
           <ShapeIcon shape="square" /> Удержание
         </TypeBtn>
-      </div>
-      <div className="flex gap-1">
         <TypeBtn title="Easy Ease: скорость на ключе 0, влияние 33% (F9)" onClick={() => type('easy')}>
           Easy Ease
         </TypeBtn>

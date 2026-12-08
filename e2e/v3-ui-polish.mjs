@@ -1,6 +1,7 @@
 /// Мелкие правки интерфейса 2026-12-08: уголок у кнопок с окном по зажатию; список эффектов сразу открыт у слоя без
 /// эффектов; значок «Поведения» без поведений — только под мышью; линейка подписывает секунды, кадры — при приближении;
-/// клип на своей строке упирается в соседа и не заходит на него.
+/// клип на своей строке упирается в соседа и не заходит на него. Окно звуков: списки справа от поиска той же высоты;
+/// кривая ключей: у шести кнопок типа одинаковые промежутки по горизонтали и по вертикали.
 import { ok, section, smoke } from './smoke.mjs'
 
 const rows = (h) => h.ev(() => window.__editor.getState().clips.map((c) => ({ id: c.id, track: c.track, start: c.start, end: c.start + c.duration })))
@@ -130,4 +131,33 @@ await smoke(async (h) => {
   // Допуск 0,05 с — прилипание к краям соседних клипов на таймлайне в несколько пикселей
   ok(moved.track !== track0 && Math.abs(moved.start - 2.5) < 0.05 && !overlaps(await rows(h)), `вниз — новая строка, время куда тянули: ${moved.start.toFixed(2)}`)
   await h.shot('v3-ui-polish-newrow')
+
+  section('Окно звуков: списки той же высоты, что поиск')
+  await page.locator('[data-sounds-button]').click()
+  await page.locator('[aria-label="Поиск звуков"]').waitFor()
+  const hs = await h.ev(() => {
+    const search = document.querySelector('[aria-label="Поиск звуков"]').closest('label').getBoundingClientRect()
+    return { search: search.height, top: search.top, lists: ['Порядок звуков', 'Длительность звуков'].map((n) => { const r = document.querySelector(`[aria-label="${n}"]`).getBoundingClientRect(); return { h: r.height, top: r.top } }) }
+  })
+  ok(hs.lists.every((l) => l.h === hs.search && l.top === hs.top), `высота и верх совпадают: поиск ${hs.search}/${hs.top}, списки ${hs.lists.map((l) => `${l.h}/${l.top}`).join(', ')}`)
+  await h.shot('v3-ui-polish-sounds')
+  await page.locator('[data-sounds-close]').click()
+
+  section('Кривая ключей: промежутки между кнопками типа одинаковые')
+  await h.reset([1080, 1920], 30)
+  const k = await h.shape()
+  await h.keys(k, 'opacity', [[0, 0], [30, 1]])
+  await h.select(k)
+  await h.ev((k) => { const c = window.__editor.getState().clips.find((c) => c.id === k); window.__editor.setState({ keySelection: new Set(c.props.opacity.keys.map((x) => x.id)) }) }, k)
+  const types = page.getByRole('button', { name: /^(Линейная|Плавная|Удержание|Easy Ease|Easy In|Easy Out)$/ })
+  await types.first().waitFor()
+  const bx = await types.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, r: r.right, b: r.bottom } }))
+  ok(bx.length === 6, `кнопок типа шесть: ${bx.length}`)
+  const gx = [bx[1].x - bx[0].r, bx[2].x - bx[1].r, bx[4].x - bx[3].r, bx[5].x - bx[4].r]
+  const gy = [0, 1, 2].map((i) => bx[i + 3].y - bx[i].b)
+  // Допуск 0,5 px: дробные ширины колонок округляются до половины пикселя
+  ok([...gx, ...gy].every((g) => Math.abs(g - gx[0]) <= 0.5), `по горизонтали ${gx.map((g) => g.toFixed(1))}, по вертикали ${gy.map((g) => g.toFixed(1))}`)
+  ok([0, 1, 2].every((i) => Math.abs(bx[i].x - bx[i + 3].x) <= 0.5 && Math.abs(bx[i].r - bx[i + 3].r) <= 0.5), 'кнопки двух рядов одна под другой')
+  const panel = await page.locator('[data-inspector-panel]').boundingBox()
+  await page.screenshot({ path: 'e2e/out/v3-ui-polish-ease.png', clip: { x: panel.x, y: Math.max(0, bx[0].y - 120), width: panel.width, height: 320 } })
 })
