@@ -6,7 +6,7 @@ import { useEditor } from '../../store/editor'
 import { loadShapes, SHAPE_CATEGORIES, shapeSvgUrl, type ShapeEntry } from '../../lib/library'
 import { addLibraryShape, QUICK_NAMES, QUICK_SHAPES, shapeColor, shapeNames, SHAPE_COLORS, SHAPE_DRAG, type QuickShape } from '../../lib/shapeLibrary'
 import { Toggle, cx } from '../ui/controls'
-import { ShapesIcon } from '../ui/ToolIcons'
+import { HoldCorner, ShapesIcon } from '../ui/ToolIcons'
 import { toolPopup, useHoldPress } from '../ui/holdPress'
 
 const GLYPHS = { rect: Square, ellipse: Circle, star: Star }
@@ -29,8 +29,9 @@ export function ShapeTool() {
         if (e.code === 'Enter' || e.code === 'Space') e.stopPropagation()
         if (e.code === 'ArrowDown') { e.preventDefault(); show() }
       }}
-      className={cx('flex h-8 w-8 items-center justify-center transition-colors hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}>
+      className={cx('relative flex h-8 w-8 items-center justify-center transition-colors hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}>
       <ShapesIcon />
+      <HoldCorner />
     </button>
     {open && <ShapeMenu anchor={anchor} />}
   </>

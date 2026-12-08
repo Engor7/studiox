@@ -69,16 +69,16 @@ await smoke(async (h) => {
   section('цвет по виду слоя')
   const fill = async (id) => rgb(await style(`[data-clip="${id}"]`, 'background-color'))
   const vFill = await fill(video), tFill = await fill(text), fFill = await fill(folder)
-  ok(JSON.stringify(vFill) === '[27,111,225]', `видео синее #1b6fe1: ${vFill}`)
-  ok(JSON.stringify(tFill) === '[143,77,203]', `текст фиолетовый #8f4dcb: ${tFill}`)
-  // Все заливки одной яркости (OKLCH L 0,56 ± округление): ни один вид не тусклее видео и звука (просьба 2026-12-08)
+  ok(JSON.stringify(vFill) === '[35,101,196]', `видео синее #2365c4: ${vFill}`)
+  ok(JSON.stringify(tFill) === '[127,74,178]', `текст фиолетовый #7f4ab2: ${tFill}`)
+  // Все заливки одной яркости (OKLCH L 0,52 ± округление): ни один вид не тусклее видео и звука; было 0,56, чуть темнее — просьба 2026-12-08
   const Ls = await h.ev(() => [...document.querySelectorAll('[data-clip]')].map((e) => getComputedStyle(e).getPropertyValue('--clip').trim()))
   const okL = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 }); const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), q = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b); return 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * q }
-  ok(Ls.every((c) => Math.abs(okL(c) - 0.56) <= 0.005), `заливки одной яркости L 0,56: ${Ls.map((c) => okL(c).toFixed(3))}`)
+  ok(Ls.every((c) => Math.abs(okL(c) - 0.52) <= 0.005), `заливки одной яркости L 0,52: ${Ls.map((c) => okL(c).toFixed(3))}`)
   // Ни одной жёлто-коричневой заливки: у каждого вида синий канал не меньше красного или зелёный ведёт (зелёные и бирюзовые)
   const fills = await h.ev(() => [...document.querySelectorAll('[data-clip]')].map((e) => getComputedStyle(e).getPropertyValue('--clip').trim()))
   ok(fills.every((c) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return b >= r - 10 || g > r }), `без жёлтых и коричневых заливок: ${fills}`)
-  ok(JSON.stringify(fFill) === '[110,117,129]', `папка серая #6e7581: ${fFill}`)
+  ok(JSON.stringify(fFill) === '[99,105,115]', `папка серая #636973: ${fFill}`)
 
   section('наведение — светлее заливка без рамки; выделение — рамка светлым тоном цвета вида')
   const idle = lum(tFill)

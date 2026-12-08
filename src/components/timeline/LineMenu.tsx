@@ -7,7 +7,7 @@ import { useEditor } from '../../store/editor'
 import { addLine, addLineForm, startLineTool } from '../../lib/lineDraw'
 import { LINE_FORMS, lineForm, pathD, type LineFormId } from '../../lib/lineShapes'
 import { cx } from '../ui/controls'
-import { LineIcon } from '../ui/ToolIcons'
+import { HoldCorner, LineIcon } from '../ui/ToolIcons'
 import { toolPopup, underButton, useHoldPress } from '../ui/holdPress'
 
 const W = 300
@@ -24,8 +24,9 @@ export function LineTool() {
         if (e.code === 'Enter' || e.code === 'Space') e.stopPropagation()
         if (e.code === 'ArrowDown') { e.preventDefault(); setOpen(true) }
       }}
-      className={cx('flex h-8 w-8 items-center justify-center transition-colors hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}>
+      className={cx('relative flex h-8 w-8 items-center justify-center transition-colors hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}>
       <LineIcon />
+      <HoldCorner />
     </button>
     {open && <LineMenu anchor={anchor} onClose={() => setOpen(false)} />}
   </>

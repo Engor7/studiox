@@ -206,3 +206,13 @@ export function RowHoverIcon({ size = 20, className }: IconProps) {
     </svg>
   )
 }
+
+/** Уголок у кнопки с окном по зажатию (Фигура, Линия, Кадрирование), как у групп инструментов в Photoshop:
+ *  треугольник 4 px в правом нижнем углу, цвет — currentColor кнопки. Кнопке нужен `relative`. */
+export function HoldCorner() {
+  return (
+    <svg viewBox="0 0 4 4" width={4} height={4} aria-hidden="true" data-hold-corner="" className="pointer-events-none absolute bottom-[3px] right-[3px] opacity-70">
+      <path fill="currentColor" d="M4 0v4H0z" />
+    </svg>
+  )
+}

@@ -6,12 +6,12 @@ import { useRef } from 'react'
 import { TbFold, TbSelector } from './ui/icons'
 import { selectedClip, useEditor } from '../store/editor'
 import { setFxCollapsed, useFxCollapsed } from '../lib/fxCollapsed'
-import { hasImage, isObject } from '../lib/props'
+import { isObject } from '../lib/props'
 import { useAgentTerm } from '../lib/agentTerminal'
 import { isAudioFx } from '../lib/audioFx/types'
 import { dragWidth, LEFT_WIDTH, setLeftTab, setLeftWidth, setSplit, SIDE_WIDTH, SPLIT, useSidePanel, type LeftTab } from '../lib/sidePanel'
 import { AgentTerminal, TermRestartButton } from './AgentTerminal'
-import { EffectsBrowser } from './EffectsBrowser'
+import { EffectsBrowser, hasAppliedFx } from './EffectsBrowser'
 import { EffectsPanel } from './props/EffectsPanel'
 import { AnimationFields } from './props/AnimationFields'
 import { cx } from './ui/controls'
@@ -100,8 +100,7 @@ function Animations() {
 /** Эффекты выделенного слоя (и карточка счётчика у текста); нет их — ничего, сразу список */
 function Applied() {
   const clip = useEditor(selectedClip)
-  if (!clip || !hasImage(clip)) return null
-  if (!clip.effects.some((e) => !isAudioFx(e.type)) && !(clip.kind === 'text' && clip.counter)) return null
+  if (!clip || !hasAppliedFx(clip)) return null
   return (
     <div key={clip.id} data-section="Эффекты" className="border-b border-line">
       <CollapseAll ids={clip.effects.filter((e) => !isAudioFx(e.type)).map((e) => e.id)} />

@@ -221,6 +221,20 @@ function subjectsStatus(all: Subject[], runtime: Record<string, SubjectRuntime>,
   return subs.length ? cutStatus(subs, runtime) : null
 }
 
+/** Ближайший к want сдвиг клипов tops, при котором ни один не заходит на чужой клип своей строки, в пределах [lo, hi].
+ *  Варианты — встать вплотную к краю задетого клипа; исходное место (0) свободно всегда. */
+function freeDelta(base: Clip[], tops: Clip[], moved: Set<string>, want: number, lo: number, hi: number): number {
+  const others = base.filter((x) => !moved.has(x.id) && tops.some((c) => c.track === x.track))
+  const hits = (dl: number) => tops.flatMap((c) => others.filter((x) => x.track === c.track && x.start < clipEnd(c) + dl - EPS && clipEnd(x) > c.start + dl + EPS).map((x) => [c, x] as const))
+  const hit = hits(want)
+  if (!hit.length) return want
+  const cands = hit.flatMap(([c, x]) => [x.start - clipEnd(c), clipEnd(x) - c.start]).filter((v) => v >= lo - EPS && v <= hi + EPS && !hits(v).length)
+  return cands.reduce((best, v) => (Math.abs(v - want) < Math.abs(best - want) ? v : best), 0)
+}
+
+/** Ширина кадра на линейке, px, с которой между секундами подписываются номера кадров */
+const FRAME_LABEL_PX = 12
+
 /** Шаг подписей и мелких делений линейки. На крупном масштабе — до отдельных кадров. */
 function rulerSteps(pps: number, fps: number) {
   const f = 1 / fps
@@ -1090,20 +1104,19 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
         }
         // Сдвиг общий; ни один объект не уходит за начало ролика и за предел своей группы
         let delta = start - o.start
-        for (const id of d.tops) {
-          const c = d.base.find((x) => x.id === id)
-          if (!c) continue
+        let lo = -Infinity, hi = Infinity
+        const tops = d.tops.map((id) => d.base.find((x) => x.id === id)).filter((c): c is Clip => !!c)
+        for (const c of tops) {
           const lim = childLimits(d.base, c)
-          delta = Math.max(delta, lim.min - c.start)
-          delta = Math.min(delta, lim.max - clipEnd(c))
-          // Фокус камеры упирается в соседний фокус строки: два фокуса внахлёст не бывают, работал бы только один
-          if (c.kind !== 'focus') continue
-          for (const x of d.base) {
-            if (x.track !== c.track || movedSet.has(x.id)) continue
-            if (clipEnd(x) <= c.start + EPS) delta = Math.max(delta, clipEnd(x) - c.start)
-            else if (x.start >= clipEnd(c) - EPS) delta = Math.min(delta, x.start - clipEnd(c))
-          }
+          lo = Math.max(lo, lim.min - c.start, -c.start)
+          hi = Math.min(hi, lim.max - clipEnd(c))
         }
+        delta = Math.min(hi, Math.max(lo, delta))
+        // Клипы одной строки не заходят друг на друга (просьба 2026-12-08): пока клип тянут по своей строке, он упирается
+        // в соседа, а протянутый за середину соседа встаёт на свободное место за ним. Фокус камеры — и при переносе на
+        // другую строку уровня: два фокуса внахлёст не бывают, работал бы только один.
+        const ownRow = !dropTarget(e.clientX, e.clientY, o, d.tops)
+        delta = freeDelta(d.base, tops.filter((c) => ownRow || c.kind === 'focus'), movedSet, delta, lo, hi)
         let next = shiftTrees(d.base, d.tops, delta)
         for (const id of d.tops) next = growParents(next, id, fps)
         useEditor.setState({ clips: next })
@@ -1430,11 +1443,23 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   const on = (t: number, step: number) => Math.abs(t / step - Math.round(t / step)) < 1e-6
   // Середина между подписями — риска длиннее мелких, если на неё попадает деление
   const half = major / minor > 2 && on(major / 2, minor)
+  // Подписи (просьба 2026-12-08, как в AE): целые секунды «0:01»; номера кадров «10к» между ними — только когда кадр шире
+  // FRAME_LABEL_PX, иначе «0:00:10» читалось как минуты. Секундная риска — на первом кадре секунды, отдельно от сетки:
+  // при 25 и 29,97 к/с секунды не попадают на деления. Крупная риска без подписи становится средней.
+  const sub = major < 1 - 1e-9
+  const frameLabels = sub && pps / fps >= FRAME_LABEL_PX
+  const secAt = (n: number) => Math.ceil(n * fps - 1e-3) / fps
+  const secs = sub ? Array.from({ length: Math.max(0, Math.floor(tickEnd) - Math.floor(visA) + 1) }, (_, k) => secAt(Math.floor(visA) + k)).filter((t) => t <= tickEnd) : []
+  const isSec = (t: number) => secs.some((u) => Math.abs(u - t) < 1e-6)
   for (let i = Math.floor(visA / minor); i * minor <= tickEnd && ticks.length < 600; i++) {
     const t = i * minor
-    ticks.push({ t, level: on(t, major) ? 2 : half && on(t, major / 2) ? 1 : 0 })
+    if (isSec(t)) continue
+    const big = on(t, major) && (!sub || frameLabels)
+    ticks.push({ t, level: big ? 2 : on(t, major) || half && on(t, major / 2) ? 1 : 0 })
   }
-  const tickLabel = (t: number) => (major < 1 - 1e-9 ? formatTC(t, fps) : formatTime(t))
+  for (const t of secs) ticks.push({ t, level: 2 })
+  ticks.sort((a, b) => a.t - b.t)
+  const tickLabel = (t: number) => (!sub || isSec(t) ? formatTime(t) : `${Number(formatTC(t, fps).split(':')[2])}к`)
 
   /** Часть клипа за окном его групп, px от начала клипа: там он не виден */
   const hiddenSpan = (c: Clip): { left: number; right: number } | null => {
@@ -1549,7 +1574,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                   {/* Риски свисают от верхнего края, подпись — справа от крупной, по центру высоты линейки */}
                   {ticks.map(({ t, level }) => (
                     <div key={t.toFixed(5)} data-ruler-tick={level} className={cx('absolute top-0 border-l', level === 2 ? 'h-2.5 border-line-strong' : level === 1 ? 'h-[7px] border-line-strong/70' : 'h-1 border-line-strong/50')} style={{ left: xOf(t) }}>
-                      {level === 2 && <span className="absolute top-[7px] left-[5px] font-mono text-[9.5px] leading-3 whitespace-nowrap text-dim">{tickLabel(t)}</span>}
+                      {level === 2 && <span className={cx('absolute top-[7px] left-[5px] font-mono text-[9.5px] leading-3 whitespace-nowrap', !sub || isSec(t) ? 'text-muted' : 'text-dim')}>{tickLabel(t)}</span>}
                     </div>
                   ))}
                   <div className="pointer-events-none absolute inset-y-0 bg-black/30 light:bg-black/[0.06]" style={{ left: xOf(duration), right: 0 }} />

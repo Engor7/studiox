@@ -3,11 +3,13 @@
 import { useState } from 'react'
 import { TbChevronDown, TbPlus, TbSearch } from './ui/icons'
 import { selectedClip, useEditor, type EditorState } from '../store/editor'
+import type { Clip } from '../lib/types'
 import { EFFECTS } from '../render/effects'
 import { EFFECT_CATEGORIES } from '../render/effects/types'
 import { effectiveLocked } from '../lib/tree'
 import { hasSound } from '../lib/project'
 import { hasImage } from '../lib/props'
+import { isAudioFx } from '../lib/audioFx/types'
 import { setFxListOpen, useSidePanel } from '../lib/sidePanel'
 import { effectMenu, type MenuItem } from './timeline/menus'
 import { audioMenu } from './props/EffectsPanel'
@@ -43,6 +45,11 @@ export function fxHint(s: EditorState): string | null {
   return hasImage(clip) || hasSound(clip, s.assets) ? null : 'У этого слоя нет ни картинки, ни звука'
 }
 
+/** Есть ли у слоя что показать в применённых над списком: эффекты картинки или счётчик у текста */
+export function hasAppliedFx(clip: Clip): boolean {
+  return hasImage(clip) && (clip.effects.some((e) => !isAudioFx(e.type)) || (clip.kind === 'text' && !!clip.counter))
+}
+
 /** Список эффектов для выделенного слоя: разделы по запросу, подсказка, если добавлять нельзя, и само добавление.
  *  Общий для левой панели и окна ⌘E. */
 export function useFxList(query: string) {
@@ -73,9 +80,12 @@ export function useFxList(query: string) {
 }
 
 /** Раздел «Все эффекты» под применёнными: кнопка раскрывает поиск и список. Нельзя добавить — названия полупрозрачные,
- *  без поясняющих надписей (просьба 2026-12-06). */
+ *  без поясняющих надписей (просьба 2026-12-06). У выделенного слоя без эффектов панель иначе пустая, поэтому список
+ *  с поиском открыт сразу и не сворачивается (просьба 2026-12-08); с первым эффектом — снова как запомнила кнопка. */
 export function EffectsBrowser() {
-  const open = useSidePanel((s) => s.listOpen)
+  const stored = useSidePanel((s) => s.listOpen)
+  const forced = useEditor((s) => { const c = selectedClip(s); return !!c && !fxHint(s) && !hasAppliedFx(c) })
+  const open = stored || forced
   const [query, setQuery] = useState('')
   const { shown, apply } = useFxList(query)
 
@@ -88,12 +98,13 @@ export function EffectsBrowser() {
           type="button"
           data-fx-list-toggle=""
           aria-expanded={open}
+          disabled={forced}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => setFxListOpen(!open)}
-          className="flex h-10 w-full items-center gap-2 px-4 text-left text-[12.5px] font-medium text-muted transition-colors hover:text-fg"
+          className="flex h-10 w-full items-center gap-2 px-4 text-left text-[12.5px] font-medium text-muted transition-colors enabled:hover:text-fg"
         >
           Все эффекты
-          <TbChevronDown size={14} className={cx('ml-auto transition-transform', !open && '-rotate-90')} />
+          {!forced && <TbChevronDown size={14} className={cx('ml-auto transition-transform', !open && '-rotate-90')} />}
         </button>
         {open && (
           <div className="px-3 pb-1">

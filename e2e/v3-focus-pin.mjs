@@ -83,9 +83,10 @@ await smoke(async (h) => {
   ok(JSON.stringify((await rows()).map((x) => x.id)) === JSON.stringify(rowsBefore.map((x) => x.id)) && await valid(), 'строки те же, наездов нет')
   await h.shot('v3-focus-pin-drag-left')
   const g3 = await mid(block(f2.id))
-  await drag(g3, { x: g3.x + 3 * pps, y: g3.y })
+  // На 1 с, не дальше середины копии: протянутый за середину соседа клип встаёт за ним (2026-12-08, для всех слоёв)
+  await drag(g3, { x: g3.x + 1 * pps, y: g3.y })
   moved = (await focuses()).find((x) => x.id === f2.id)
-  ok(moved.start === 2.5 && moved.end === 4, `вправо на 3 с — упёрся в копию на 4 с, 2,5–4 с: ${JSON.stringify(moved)}`)
+  ok(moved.start === 2.5 && moved.end === 4, `вправо на 1 с — упёрся в копию на 4 с, 2,5–4 с: ${JSON.stringify(moved)}`)
   ok((await rows()).length === rowsBefore.length && await valid(), 'по-прежнему одна строка фокуса')
   await h.select([f1])
 

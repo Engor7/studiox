@@ -10,7 +10,7 @@ import { effectiveZone, gridGeometry, GRID_KINDS, hasOverlay, isVertical, type G
 import { NumberField } from '../ui/NumberField'
 import { ColorValue } from '../ui/ColorPopover'
 import { cx, FieldRow, Toggle, SEG, SEG_ON } from '../ui/controls'
-import { FramingIcon } from '../ui/ToolIcons'
+import { FramingIcon, HoldCorner } from '../ui/ToolIcons'
 import { underButton, useHoldPress } from '../ui/holdPress'
 
 const NAMES: Record<GridKind, string> = { thirds: 'Трети', grid: 'Сетка', golden: 'Золотое сечение', spiral: 'Спираль', diagonals: 'Диагонали', triangles: 'Треугольники', center: 'Центр' }
@@ -32,8 +32,9 @@ export function OverlayTool() {
         if (e.code === 'Enter' || e.code === 'Space') e.stopPropagation()
         if (e.code === 'ArrowDown') { e.preventDefault(); setOpen(true) }
       }}
-      className={cx('flex h-8 w-8 items-center justify-center transition-colors disabled:opacity-40', open ? 'bg-raised text-fg' : on ? 'bg-hover text-fg' : 'text-muted enabled:hover:bg-raised enabled:hover:text-fg')}>
+      className={cx('relative flex h-8 w-8 items-center justify-center transition-colors disabled:opacity-40', open ? 'bg-raised text-fg' : on ? 'bg-hover text-fg' : 'text-muted enabled:hover:bg-raised enabled:hover:text-fg')}>
       <FramingIcon />
+      <HoldCorner />
     </button>
     {open && !free && <OverlayPanel anchor={anchor} onClose={() => setOpen(false)} />}
   </>

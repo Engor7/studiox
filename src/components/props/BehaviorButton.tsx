@@ -78,10 +78,11 @@ export function BehaviorButton({ clip, path, disabled }: { clip: Clip; path: str
   const down = height <= room.below || room.below >= room.above
   const maxHeight = Math.max(120, down ? room.below : room.above)
   const top = down ? (box?.bottom ?? 100) + 6 : (box?.top ?? 100) - 6 - Math.min(height, maxHeight)
+  // Без поведений значок не шумит в каждой строке (просьба 2026-12-08): виден под мышью на строке, с поведениями и открытым окном
   return <>
     <button ref={button} type="button" data-behavior-button={path} aria-label={`Поведения: ${d.label}`} title="Поведения" disabled={disabled} aria-expanded={open}
       onPointerDown={(e) => e.stopPropagation()} onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen(!open)}
-      className={cx('flex h-[18px] w-[15px] shrink-0 items-center justify-center text-[16px] leading-none disabled:opacity-25', behaviors.length ? 'text-accent' : 'text-dim hover:text-fg')}><svg width="11" height="9" viewBox="0 0 13 13" preserveAspectRatio="none" aria-hidden="true"><path d="M.5 6.5C2.5 -1 4 -1 6.5 6.5S10.5 14 12.5 6.5" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg></button>
+      className={cx('flex h-[18px] w-[15px] shrink-0 items-center justify-center text-[16px] leading-none disabled:opacity-25', behaviors.length ? 'text-accent' : open ? 'text-fg' : 'text-dim opacity-0 hover:text-fg focus-visible:opacity-100 group-hover/prop:opacity-100')}><svg width="11" height="9" viewBox="0 0 13 13" preserveAspectRatio="none" aria-hidden="true"><path d="M.5 6.5C2.5 -1 4 -1 6.5 6.5S10.5 14 12.5 6.5" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg></button>
     {open && createPortal(<div ref={panel} data-behavior-panel={path} role="dialog" aria-label={`Поведения: ${d.label}`} onPointerDown={(e) => e.stopPropagation()}
       className="pop fixed z-[95] w-[326px] overflow-y-auto p-3" style={{ top, left: Math.min(window.innerWidth - 334, Math.max(8, (box?.left ?? 0) - 12)), maxHeight, visibility: height ? undefined : 'hidden' }}>
       <div className="mb-2 flex items-center justify-between text-[12px] font-medium"><span>{d.label} · Поведения</span><button aria-label="Закрыть поведения" onClick={() => setOpen(false)} className="text-dim hover:text-fg"><TbX size={14} /></button></div>
