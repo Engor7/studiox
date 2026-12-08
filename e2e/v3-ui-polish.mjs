@@ -177,8 +177,8 @@ await smoke(async (h) => {
     })
     const want = c.groups[0]
     ok(c.groups.every((g) => g === want), `${theme}: подложка обоих переключателей шапки одна: ${c.groups.join(' / ')}`)
-    // Разница яркости с шапкой не меньше 20 уровней из 255: блок читается, а не сливается (было 16 — #181818 на #080808)
-    ok(Math.abs(lum(want) - lum(c.header)) >= 20, `${theme}: подложка заметна на шапке: ${want} на ${c.header}`)
+    // Тёмная — #212121, цвет назвал пользователь; светлая — не меньше 20 уровней из 255 от шапки, чтобы ряд не сливался
+    ok(theme === 'dark' ? want === 'rgb(33, 33, 33)' : Math.abs(lum(want) - lum(c.header)) >= 20, `${theme}: подложка ${want} на шапке ${c.header}`)
     await page.screenshot({ path: `e2e/out/v3-ui-polish-seg-${theme}.png`, clip: { x: 0, y: 0, width: 1512, height: 60 } })
   }
   await h.ev(() => { document.documentElement.dataset.theme = 'dark' })
@@ -186,6 +186,13 @@ await smoke(async (h) => {
   ok(g[0].h === g[1].h && g[0].top === g[1].top, `масштаб той же высоты и на той же линии, что «Камера / Свободный»: ${g.map((x) => `${x.h}/${x.top}`).join(', ')}`)
   const zb = await page.locator('[data-view-btn="zoom-fit"]').boundingBox(), fb = await page.locator('[data-view-btn="frame"]').boundingBox()
   ok(zb.height === fb.height, `кнопки масштаба высотой с кнопки вида: ${zb.height} и ${fb.height}`)
+  // Под мышью у невыбранной кнопки меняется только цвет значка, фон остаётся прозрачным (просьба 2026-12-08)
+  const free = page.locator('[data-view-btn="free"]')
+  const before = await free.evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color])
+  await free.hover(); await h.wait(250)
+  const after = await free.evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color])
+  ok(before[0] === 'rgba(0, 0, 0, 0)' && after[0] === before[0] && after[1] !== before[1], `под мышью фон тот же (${after[0]}), значок светлее: ${before[1]} → ${after[1]}`)
+  await page.mouse.move(5, 5)
   await page.locator('[data-view-btn="zoom-100"]').click()
   ok((await h.ev(() => window.__editor.getState().stageView.scale)) !== null && (await page.locator('[data-view-btn="zoom-100"]').evaluate((e) => e.className.includes('bg-fg'))), '«100%» нажимается и выбирается светлой плашкой')
   await page.locator('[data-view-btn="zoom-fit"]').click()

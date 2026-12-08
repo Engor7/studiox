@@ -8,13 +8,13 @@ export function cx(...c: (string | false | null | undefined)[]) {
 
 // Переключатели и вкладки (просьбы 2026-12-06, 2026-12-08): подложка без обводки, углы прямые. Выбранное — сплошная
 // светлая плашка с тёмным текстом (в светлой теме наоборот): видно сразу, без цвета. Невыбранное — приглушённый текст,
-// под мышью светлеет и получает подложку.
+// под мышью светлеют только значок или текст, фон не меняется (просьба 2026-12-08).
 /** Подложка ряда: отступ 2 px вокруг кнопок */
 export const SEG = 'bg-seg p-0.5'
 /** Подложка в строке свойства: тот же вид */
 export const SEG_SM = 'bg-seg p-0.5'
 export const SEG_ON = 'bg-fg text-bg'
-export const SEG_OFF = 'text-muted enabled:hover:bg-seg-hover enabled:hover:text-fg disabled:text-dim'
+export const SEG_OFF = 'text-muted enabled:hover:text-fg disabled:text-dim'
 
 /// Пустые слоты нужны только для выравнивания с соседними анимируемыми параметрами.
 export function FieldRow({ label, children, title, htmlFor, property = false }: { label: string; children: ReactNode; title?: string; htmlFor?: string; property?: boolean }) {
