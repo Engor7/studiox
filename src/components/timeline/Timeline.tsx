@@ -1682,8 +1682,9 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                             <KeyCanvas marks={marks.map((m) => ({ ...m, parts: m.parts.filter((p) => floatingClips.includes(p.clipId)) })).filter((m) => m.parts.length)} y={trackKeyY(r)} left={keyLeft} width={keyWidth} height={r.height} />
                           </div>
                         )}
-                        {/* Швы между частями одного клипа — можно склеить обратно */}
-                        {row.clips.slice(1).map((b, i) => {
+                        {/* Швы между частями одного клипа — можно склеить обратно. Кнопка-скрепка только при включённых «Кадрах
+                            на клипах»: без них она торчит между ровными клипами (просьба 2026-12-08); склейка остаётся ⌘J и в меню клипа */}
+                        {film && row.clips.slice(1).map((b, i) => {
                           const a = row.clips[i]
                           if (!cuts.canJoin(a, b)) return null
                           const near = selection.includes(a.id) || selection.includes(b.id)
@@ -1691,6 +1692,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                             <button
                               key={`seam-${b.id}`}
                               type="button"
+                              data-seam={b.id}
                               title="Склеить части обратно (⌘J)"
                               className={cx(
                                 'absolute top-1/2 z-10 flex h-[18px] w-[18px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-raised text-muted ring-1 ring-line-strong transition hover:scale-110 hover:bg-accent hover:text-white',

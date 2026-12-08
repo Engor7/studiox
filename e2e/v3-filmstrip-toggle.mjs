@@ -1,6 +1,7 @@
 // Кнопка «Кадры на клипах» в панели таймлайна (рядом с подсветкой строки): выключает миниатюры кадров у видео и картинок,
 // кэш миниатюр освобождается, пока видео раскладывается — ничего не распаковывается и клипы не перерисовываются.
-// Режим запоминается между запусками; включение возвращает кадры.
+// Режим запоминается между запусками; включение возвращает кадры. Кнопка-скрепка на стыке частей разрезанного клипа видна
+// только при включённых кадрах (просьба 2026-12-08), склейка ⌘J работает в обоих режимах.
 import path from 'node:path'
 import { FIX, finish, ok, open, section } from './lib.mjs'
 
@@ -67,6 +68,27 @@ await page.mouse.move(700, 900)
 await shot('v3-filmstrip-toggle-back', true)
 await page.locator('[data-filmstrip-button]').screenshot({ path: 'e2e/out/v3-filmstrip-toggle-btn-on.png' })
 ok((await btn.getAttribute('aria-pressed')) === 'true' && back > 0.9, `кадры вернулись: ${(back * 100).toFixed(0)}%`)
+
+section('Скрепка на стыке частей — только с кадрами')
+const vid = await ev(() => window.__editor.getState().clips.find((c) => c.kind === 'video').id)
+await ev((id) => window.__cuts.splitClip(id, 2), vid)
+await page.waitForTimeout(300)
+const seam = page.locator('[data-seam]')
+const vb = await page.locator(`[data-clip="${vid}"]`).boundingBox()
+await page.mouse.move(vb.x + 20, vb.y + vb.height / 2)
+await page.waitForTimeout(300)
+ok((await seam.count()) === 1 && (await seam.evaluate((e) => getComputedStyle(e).opacity)) === '1', 'кадры включены: под мышью на стыке скрепка')
+await btn.click()
+await page.waitForTimeout(300)
+await page.mouse.move(vb.x + 20, vb.y + vb.height / 2)
+await page.waitForTimeout(300)
+ok((await seam.count()) === 0, 'кадры выключены: скрепки на стыке нет')
+await shot('v3-filmstrip-toggle-seam-off', true)
+await page.keyboard.press('Meta+j')
+await page.waitForTimeout(300)
+ok((await ev(() => window.__editor.getState().clips.filter((c) => c.kind === 'video').length)) === 1, 'без скрепки части склеиваются ⌘J')
+await btn.click()
+await page.waitForTimeout(300)
 
 ok(errors.length === 0, 'нет ошибок в консоли')
 await app.close()
