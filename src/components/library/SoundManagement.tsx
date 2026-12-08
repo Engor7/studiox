@@ -45,7 +45,7 @@ export function SoundManagement({ categories, category, selected, entries, selec
     </form>}
     {confirm && <div data-sound-confirm="" role="alertdialog" aria-label="Удалить звуки навсегда?" className="mt-2 rounded bg-raised p-2.5 text-[11px]">
       <div>Удалить звуки навсегда ({confirm === 'empty' ? trashCount : ids.length})? Вернуть их будет нельзя.</div>
-      <div className="mt-2 flex gap-2"><button type="button" data-sound-confirm-yes="" disabled={busy} className={cx(button, 'bg-accent-soft text-accent')} onClick={() => void run({ type: confirm, ids })}>Удалить навсегда</button><button type="button" disabled={busy} data-sound-confirm-no="" className={button} onClick={() => setConfirm(null)}>Отмена</button></div>
+      <div className="mt-2 flex gap-2"><button type="button" data-sound-confirm-yes="" disabled={busy} className={cx(button, 'bg-danger/12 text-danger')} onClick={() => void run({ type: confirm, ids })}>Удалить навсегда</button><button type="button" disabled={busy} data-sound-confirm-no="" className={button} onClick={() => setConfirm(null)}>Отмена</button></div>
     </div>}
   </div>
 }

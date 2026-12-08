@@ -1,7 +1,9 @@
 /// Ключи на строке таймлайна: собираются из клипов строки, рисуются на canvas (только видимая часть),
 /// попадание считается в JS — тысячи ключей дешевле, чем DOM.
-/// Цвет значка показывает, чей это ключ, форма — тип интерполяции, выделение — обводка.
+/// Значок светло-серый, выделенный — синий с белой обводкой (просьба 2026-12-08: без цветов объектов); форма — тип интерполяции.
 import { useLayoutEffect, useRef } from 'react'
+import { themeColor, useTheme } from '../../lib/theme'
+import { KIND_COLOR } from './kindColors'
 import { keyTime, keyWindow } from '../../lib/anim'
 import { keyShape, type KeyShape } from '../../lib/ease'
 import { clipEnd } from '../../lib/project'
@@ -133,8 +135,8 @@ export function shapePath(ctx: CanvasRenderingContext2D, shape: KeyShape, x: num
   ctx.closePath()
 }
 
-/** Один значок: у каждого объекта своя вертикальная полоска со своим цветом и формой (до 4). */
-function drawMark(ctx: CanvasRenderingContext2D, m: KeyMark, x: number, y: number, r: number) {
+/** Один значок: у каждого объекта своя вертикальная полоска своей формы (до 4). */
+function drawMark(ctx: CanvasRenderingContext2D, m: KeyMark, x: number, y: number, r: number, ink: { key: string; on: string }) {
   const parts = m.parts.slice(0, 4)
   const n = parts.length
   const selected = m.parts.some((p) => p.selected)
@@ -148,13 +150,13 @@ function drawMark(ctx: CanvasRenderingContext2D, m: KeyMark, x: number, y: numbe
     }
     ctx.globalAlpha = p.hidden || p.locked ? 0.45 : 1
     shapePath(ctx, p.shape, x, y, r)
-    ctx.fillStyle = p.color
+    ctx.fillStyle = p.selected ? ink.on : ink.key
     ctx.fill()
     ctx.globalAlpha = 1
     ctx.lineJoin = 'round'
     if (selected) {
       ctx.strokeStyle = '#ffffff'
-      ctx.lineWidth = 1.6
+      ctx.lineWidth = 1.2
     } else {
       ctx.strokeStyle = 'rgba(0,0,0,0.7)'
       ctx.lineWidth = 1
@@ -165,7 +167,7 @@ function drawMark(ctx: CanvasRenderingContext2D, m: KeyMark, x: number, y: numbe
 }
 
 /** Окно клипа на строке свойства: видно, где значения действуют. */
-export const clipBands = (clips: Clip[], pps: number) => clips.map((c) => ({ x0: T_PAD + c.start * pps, x1: T_PAD + clipEnd(c) * pps, color: c.color }))
+export const clipBands = (clips: Clip[], pps: number) => clips.map((c) => ({ x0: T_PAD + c.start * pps, x1: T_PAD + clipEnd(c) * pps, color: KIND_COLOR[c.kind] }))
 
 export function KeyCanvas({
   marks,
@@ -185,9 +187,11 @@ export function KeyCanvas({
   height: number
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const theme = useTheme((s) => s.theme)
   useLayoutEffect(() => {
     const cv = ref.current
     if (!cv) return
+    const ink = { key: themeColor('soft'), on: themeColor('accent') }
     const dpr = Math.min(2, window.devicePixelRatio || 1)
     const W = Math.max(1, Math.round(width * dpr))
     const H = Math.max(1, Math.round(height * dpr))
@@ -214,8 +218,8 @@ export function KeyCanvas({
       const x = m.x - left
       if (x < -KEY_R * 2 || x > width + KEY_R * 2) continue
       // На целый пиксель экрана: ромб остаётся резким
-      drawMark(ctx, m, Math.round(x * dpr) / dpr, y, KEY_R)
+      drawMark(ctx, m, Math.round(x * dpr) / dpr, y, KEY_R, ink)
     }
-  }, [marks, bands, y, left, width, height])
+  }, [marks, bands, y, left, width, height, theme])
   return <canvas ref={ref} className="pointer-events-none absolute top-0 z-[3]" style={{ left, width, height }} />
 }

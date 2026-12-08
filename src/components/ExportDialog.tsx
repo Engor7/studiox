@@ -147,7 +147,7 @@ export function ExportDialog() {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" onMouseDown={close}>
       <div role="dialog" aria-modal="true" aria-label="Экспорт" data-export-dialog data-hotkeys="off"
-        className="flex max-h-[calc(100dvh-32px)] w-full max-w-[600px] flex-col overflow-hidden rounded-2xl bg-panel shadow-2xl ring-1 ring-line"
+        className="modal flex max-h-[calc(100dvh-32px)] w-full max-w-[600px] flex-col overflow-hidden"
         onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex shrink-0 items-center border-b border-line px-6 py-4">
           <h2 className="text-[15px] font-semibold">Экспорт{running ? `: ${settings.alpha ? 'С прозрачностью' : presetOf(settings.preset).title}` : ''}</h2>

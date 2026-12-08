@@ -117,7 +117,7 @@ for (const left of [true, false]) {
   if (!left) to.x = from.x
   await drag(from, to, true)
   const count = left ? await page.locator('[data-drag-count]').textContent() : '3'
-  const into = await ev(() => document.querySelector('[data-layer-name="g"]').parentElement.className.includes('bg-accent/25'))
+  const into = await ev(() => document.querySelector('[data-layer-name="g"]').parentElement.className.includes('bg-accent/15'))
   await shot(`v2-l1-${left ? 'labels' : 'blocks'}-into`, true)
   await page.mouse.up()
   await settle()
@@ -217,10 +217,11 @@ await select(['c4'])
   await page.mouse.move(p.x, p.y)
   await page.mouse.down()
   await page.mouse.move(p.x, p.y + 2.2 * ROW, { steps: 8 })
-  const bg = await ev(() => document.querySelector('[data-clip="c4"]').style.background)
+  // Заливка клипа (класс tl-clip) — смесь цвета вида с панелью: непрозрачна, альфы в вычисленном цвете нет
+  const bg = await ev(() => getComputedStyle(document.querySelector('[data-clip="c4"]')).backgroundColor)
   await page.mouse.up()
   await settle()
-  ok(bg.includes('var(--color-panel)'), `поднятый клип с непрозрачной подложкой: ${bg.slice(0, 60)}`)
+  ok(/^color\(srgb [\d.]+ [\d.]+ [\d.]+\)$|^rgb\(/.test(bg), `поднятый клип с непрозрачной подложкой: ${bg.slice(0, 60)}`)
 }
 
 // Пять клипов на соседних строках вниз на полстроки (снимок пользователя 21:28): ни один не обрезан следующей поднятой строкой,

@@ -6,6 +6,7 @@ import { BEHAVIORS, bhPath } from '../../lib/behaviorDefs'
 import { animFrames, canAnimate, findAnimPreset } from '../../lib/enterExit'
 import { fxInfo, isAudioFx } from '../../lib/audioFx'
 import { rowOpen, type RowView } from '../../store/editor'
+import { useFilmstripOn } from '../../lib/filmstrip'
 import { hasSound } from '../../lib/project'
 import { animatedPaths, clipPaths } from '../../lib/keys'
 import { SECTIONS_OPEN, allMasks, clipDefs, formatNumber, isObject, propDef, propTitle, shownFxDefs, type PropDef } from '../../lib/props'
@@ -26,6 +27,8 @@ export const TOOLBAR_H = 49
 export const CLIP_PAD = 5
 /** Кадры внутри видеоклипа */
 export const FILM_H = 38
+/** Кадры выключены кнопкой у таймлайна: над волной остаётся узкая полоса значков, видео ниже (просьба 2026-12-08) */
+export const FILM_OFF_H = 17
 /** Волна звука под кадрами видео */
 export const WAVE_H = 20
 /** Звуковой клип */
@@ -37,12 +40,16 @@ export const T_PAD = 10
 /** Отступ строки содержимого группы, на уровень */
 export const DEPTH_STEP = 14
 
-/** Высота клипа без отступов: видео — кадры (+ волна, если есть звук), звук — волна. */
-export function clipHeight(c: Clip, assets: Record<string, Asset>) {
-  if (c.kind === 'video') return FILM_H + (hasSound(c, assets) ? WAVE_H : 0)
+/**
+ * Высота клипа без отступов: видео — кадры (+ волна, если есть звук), звук — волна. film — кадры на клипах включены:
+ * без них у видео вместо кадров узкая полоса, видео без звука — как обычная строка.
+ */
+export function clipHeight(c: Clip, assets: Record<string, Asset>, film = true) {
+  const filmH = film ? FILM_H : FILM_OFF_H
+  if (c.kind === 'video') return hasSound(c, assets) ? filmH + WAVE_H : film ? FILM_H : ROW_H - CLIP_PAD * 2
   if (c.kind === 'audio') return AUDIO_H
   // Составной клип выглядит как то, из чего он: кадры и волна частей
-  if (c.kind === 'group' && c.compound) return c.compound === 'video' ? FILM_H + WAVE_H : AUDIO_H
+  if (c.kind === 'group' && c.compound) return c.compound === 'video' ? filmH + WAVE_H : AUDIO_H
   return ROW_H - CLIP_PAD * 2
 }
 
@@ -107,6 +114,8 @@ export interface LayoutOptions {
   fps: number
   /** Активный объект раскрытых строк */
   active: Map<string, string>
+  /** Кадры на клипах включены (кнопка у таймлайна): от этого зависит высота видео */
+  film: boolean
 }
 
 /** У эффекта с большим числом параметров на таймлайне только анимированные: иначе строка раздуется на два десятка рядов. */
@@ -240,7 +249,7 @@ export function layoutRows(rows: TrackRow[], o: LayoutOptions): RowsLayout {
   let total = 0
   const pushTrack = (r: TrackRow, depth: number, root: string) => {
     let h = ROW_H
-    for (const c of r.clips) h = Math.max(h, clipHeight(c, o.assets) + CLIP_PAD * 2)
+    for (const c of r.clips) h = Math.max(h, clipHeight(c, o.assets, o.film) + CLIP_PAD * 2)
     const top = total
     display.push({ kind: 'track', key: `t:${r.id}`, track: r.id, root, depth, top, height: h, row: r })
     total += h
@@ -302,6 +311,7 @@ export function layoutOf(s: LayoutState) {
     selection: s.selection,
     fps: s.project.fps || 30,
     active: parseActiveKey(activeKeyOf(s)),
+    film: useFilmstripOn.getState().on,
   })
   return { rows, L }
 }

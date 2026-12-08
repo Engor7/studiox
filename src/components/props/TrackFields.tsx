@@ -73,7 +73,7 @@ function Run({ video, track, locked }: { video: VideoClip; track: VideoTrack; lo
       {track.samples.length > 1 && <button type="button" data-track-reset="" disabled={locked || busy} title="Сбросить посчитанное: рамка останется здесь" onClick={() => resetTrack(video.id, track.id)}
         className="flex h-[22px] w-[22px] items-center justify-center rounded-md text-dim hover:bg-raised hover:text-fg disabled:opacity-40"><TbArrowBackUp size={12} /></button>}
       <button type="button" data-track-remove="" disabled={locked || busy} title={`Удалить «${track.name}»: слои за ней останутся на месте`} onClick={() => removeTrack(video.id, track.id)}
-        className="flex h-[22px] w-[22px] items-center justify-center rounded-md text-dim hover:bg-raised hover:text-accent disabled:opacity-40"><TbTrash size={12} /></button>
+        className="flex h-[22px] w-[22px] items-center justify-center rounded-md text-dim hover:bg-raised hover:text-danger disabled:opacity-40"><TbTrash size={12} /></button>
     </div>
   </div>
 }

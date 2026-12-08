@@ -203,7 +203,7 @@ function SoundsMenu({ anchor }: { anchor: RefObject<HTMLButtonElement | null> })
     onDragOver={(e) => { if (writable && !deleted && e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = busy ? 'none' : 'copy' } }}
     onDragEnter={(e) => { if (e.dataTransfer.types.includes('Files')) e.stopPropagation() }}
     onDrop={(e) => { if (!e.dataTransfer.types.includes('Files')) return; e.preventDefault(); e.stopPropagation(); if (writable && !deleted && !busy) void upload(Array.from(e.dataTransfer.files), Object.hasOwn(categories, category) ? category : Object.hasOwn(categories, 'imports') ? 'imports' : Object.keys(categories)[0]) }}
-    className="fixed z-[60] flex w-[min(520px,calc(100vw-16px))] flex-col overflow-hidden rounded-lg bg-panel shadow-[0_16px_40px_-8px_var(--color-shade)] ring-1 ring-line-strong outline-none"
+    className="pop fixed z-[60] flex w-[min(520px,calc(100vw-16px))] flex-col overflow-hidden outline-none"
     style={at} onKeyDown={(e) => e.stopPropagation()} onDragEnd={(e) => { if (e.dataTransfer.dropEffect === 'copy') close() }}>
     <audio ref={audio} data-sound-preview="" preload="none" onEnded={() => { current.current.playing = false; setPlaying(false) }} onTimeUpdate={() => { const el = audio.current!; setProgress(el.duration > 0 ? Math.min(1, el.currentTime / el.duration) : 0) }} />
     <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">

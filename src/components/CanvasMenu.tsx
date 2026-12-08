@@ -84,7 +84,7 @@ function CanvasPanel({ anchor, onClose }: { anchor: RefObject<HTMLButtonElement 
       data-canvas-menu=""
       role="dialog"
       aria-label="Настройки холста"
-      className="scroll-thin fixed z-[60] w-[min(440px,calc(100vw-16px))] space-y-3 overflow-y-auto rounded-lg bg-panel p-4 shadow-[0_16px_40px_-8px_var(--color-shade)] ring-1 ring-line-strong"
+      className="pop scroll-thin fixed z-[60] w-[min(440px,calc(100vw-16px))] space-y-3 overflow-y-auto p-4"
       style={{ left: at.left, top: at.top, maxHeight: `calc(100vh - ${at.top + 8}px)` }}
     >
       <FormatRow />

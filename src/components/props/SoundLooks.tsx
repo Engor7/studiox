@@ -39,7 +39,7 @@ export function SoundLooksButton({ clip }: { clip: Clip }) {
       <TbSparkles size={13} className={on.size ? 'text-accent' : undefined} /> Готовые звуки
     </button>
     {open && createPortal(<div ref={panel} data-sound-looks-panel="" role="dialog" aria-label="Готовые звуки" onPointerDown={(e) => e.stopPropagation()}
-      className="fixed z-[95] flex flex-col rounded-xl border border-line-strong bg-panel shadow-2xl" style={{ top, left, width: WIDTH, maxHeight: height }}>
+      className="pop fixed z-[95] flex flex-col" style={{ top, left, width: WIDTH, maxHeight: height }}>
       <div className="flex h-[40px] shrink-0 items-center justify-between border-b border-line px-3 text-[12px] font-medium">
         <span>Готовые звуки</span>
         <button type="button" aria-label="Закрыть готовые звуки" onClick={() => setOpen(false)} className="text-dim hover:text-fg"><TbX size={14} /></button>

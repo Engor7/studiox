@@ -1825,7 +1825,7 @@ export class FrameRenderer {
 
     // Сборка стопки
     let frame = this.acquire()
-    const [r, g, b, a] = editing ? parseColor('#17171d') : parseColor(p.background)
+    const [r, g, b, a] = editing ? parseColor('#0c0c0c') : parseColor(p.background)
     this.clear(frame, r, g, b, a)
     const batches = new Map<FrameNode, number>()
     let batchId = 0

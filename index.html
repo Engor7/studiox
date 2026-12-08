@@ -15,16 +15,16 @@
       } catch {}
     </script>
     <style>
-      body { margin: 0; background: #09090c; }
-      html[data-theme='light'] body { background: #d5d5dd; }
-      html[data-theme='light'] #boot { color: #60606e; }
+      body { margin: 0; background: #080808; }
+      html[data-theme='light'] body { background: #d9d9d9; }
+      html[data-theme='light'] #boot { color: #5f636b; }
     </style>
   </head>
   <body>
     <div id="root">
       <!-- Заставка на время восстановления проекта: быстрый запуск её не покажет -->
       <style>
-        #boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #8b8b9a; font: 13px Inter, system-ui, sans-serif; animation: boot-in 0.3s 0.25s both; }
+        #boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #8a8f98; font: 13px Inter, system-ui, sans-serif; animation: boot-in 0.3s 0.25s both; }
         #boot-mark { width: 40px; height: 40px; display: block; }
         @keyframes boot-in { from { opacity: 0; } to { opacity: 1; } }
       </style>
@@ -46,7 +46,7 @@
           const btn = document.createElement('button')
           btn.id = 'boot-fresh'
           btn.textContent = 'Начать с чистого листа'
-          btn.style.cssText = 'margin-top:6px;padding:7px 14px;border-radius:8px;border:1px solid #2c2c36;background:#17171d;color:#e6e6ee;font:500 13px Inter,system-ui,sans-serif;cursor:pointer'
+          btn.style.cssText = 'margin-top:6px;padding:7px 14px;border-radius:8px;border:1px solid #2a2a2a;background:#141414;color:#d0d6e0;font:500 13px Inter,system-ui,sans-serif;cursor:pointer'
           btn.onclick = () => { localStorage.setItem('studiox-fresh-start', '1'); location.reload() }
           document.getElementById('boot').append(btn)
         }

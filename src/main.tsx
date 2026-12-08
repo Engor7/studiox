@@ -23,7 +23,7 @@ function offerFresh() {
   btn.id = 'boot-fresh'
   btn.textContent = 'Начать с чистого листа'
   btn.title = 'Копия проекта в браузере сотрётся. Папка проекта на диске останется, её можно открыть через «Файл»'
-  btn.style.cssText = 'margin-top:6px;padding:7px 14px;border-radius:8px;border:1px solid #2c2c36;background:#17171d;color:#e6e6ee;font:500 13px Inter,system-ui,sans-serif;cursor:pointer'
+  btn.style.cssText = 'margin-top:6px;padding:7px 14px;border-radius:8px;border:1px solid #2a2a2a;background:#141414;color:#d0d6e0;font:500 13px Inter,system-ui,sans-serif;cursor:pointer'
   btn.onclick = () => { btn.disabled = true; freshStart() }
   box.append(btn)
 }

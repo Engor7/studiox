@@ -94,7 +94,7 @@ export function SubtitleLibrary({ doc, folderId, onChange, onClose }: { doc: Sub
     return () => { cancelled = true; cancelAnimationFrame(raf); media.removeAttribute('src'); media.load() }
   }, [styles, hover, project, clips, assets, doc, frameTime, origin, from, duration])
 
-  return createPortal(<div ref={panel} data-sub-style-library role="dialog" aria-label="Стили субтитров" className="fixed top-4 right-4 bottom-4 z-[80] flex w-[590px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-xl bg-panel shadow-2xl ring-1 ring-line-strong" onPointerDown={e => e.stopPropagation()}>
+  return createPortal(<div ref={panel} data-sub-style-library role="dialog" aria-label="Стили субтитров" className="pop fixed top-4 right-4 bottom-4 z-[80] flex w-[590px] max-w-[calc(100vw-32px)] flex-col overflow-hidden" onPointerDown={e => e.stopPropagation()}>
     <div className="shrink-0 space-y-3 border-b border-line p-4">
       <div className="flex items-center"><span className="text-[14px] font-semibold">Стили субтитров</span><span className="ml-2 text-[11px] text-dim">{all.length}</span><button type="button" aria-label="Закрыть стили" className="ml-auto text-muted hover:text-fg" onClick={onClose}><X size={17} /></button></div>
       <div className="flex flex-wrap gap-1" role="tablist" aria-label="Группы стилей">{['Все', ...SUB_STYLE_GROUPS, ...(own.length ? ['Свои'] : [])].map(g => <button type="button" key={g} data-sub-style-group={g} role="tab" aria-selected={group === g} className={cx('rounded-md px-2 py-1.5 text-[11px]', group === g ? 'bg-accent/15 text-accent' : 'text-muted hover:bg-hover')} onClick={() => { setHover(null); setGroup(g) }}>{g}</button>)}</div>

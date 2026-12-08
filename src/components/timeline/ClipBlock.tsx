@@ -28,12 +28,10 @@ import type { Asset, Clip, SourceClip, VideoClip } from '../../lib/types'
 import { cx } from '../ui/controls'
 import { FxIcon, LayerIcon, LockIcon, VolumeIcon } from '../ui/LayerIcons'
 import { usePointerDrag, type DragPoint } from '../ui/usePointerDrag'
-import { CLIP_PAD, WAVE_H } from './layout'
+import { CLIP_PAD, FILM_OFF_H, WAVE_H } from './layout'
+import { KIND_COLOR, WAVE_BG, WAVE_FG } from './kindColors'
+import { trackIndex } from '../../lib/tracks'
 
-export const KIND_COLOR: Record<Clip['kind'], string> = { video: '#4c8dff', image: '#3ddc97', text: '#a78bfa', audio: '#ff9f43', shape: '#f472b6', line: '#a3e635', group: '#94a3b8', light: '#fde047', adjust: '#22d3ee', null: '#fca5a5', mask: '#ffd23f', focus: '#7cf2a0', model: '#fb923c' }
-/** Волна: фон и столбики */
-const WAVE_BG: Record<'video' | 'audio', string> = { video: '#0d1830', audio: '#2a1a0a' }
-const WAVE_FG: Record<'video' | 'audio', string> = { video: '#8fb6ff', audio: '#ffbf80' }
 
 /** Громкость ↔ высота линии на волне (0..1): 100% — на 70% высоты, выше — усиление до 200%. */
 const UNITY = 0.7
@@ -123,7 +121,6 @@ export function ClipBlock({
   const applied = canCut(c) && c.cutout?.applied
   const locked = c.locked
   const handle = Math.max(3, Math.min(8, width / 4))
-  const showDur = width > 120
   // Справа сверху: значок вида слоя и «fx», если есть эффекты. Узкому клипу — только самое нужное
   const showKind = width >= 40 && !(c.kind === 'audio' && width < 90)
   const showFx = c.effects.length > 0 && width >= 56
@@ -132,16 +129,24 @@ export function ClipBlock({
   // Внутри: кадры сверху, волна звука снизу
   // Составной клип рисуется как то, из чего он: кадры и волна частей
   const compound = c.kind === 'group' ? c.compound : null
-  const waveH = c.kind === 'audio' || compound === 'audio' ? height : (c.kind === 'video' && sound) || compound === 'video' ? Math.min(WAVE_H, Math.round(height / 2)) : 0
+  const waveH = c.kind === 'audio' || compound === 'audio' ? height : (c.kind === 'video' && sound) || compound === 'video' ? Math.min(WAVE_H, Math.max(Math.round(height / 2), height - FILM_OFF_H)) : 0
   const filmH = c.kind === 'video' || c.kind === 'image' || compound === 'video' ? height - waveH : 0
   // Холст — только на видимую часть клипа: на крупном масштабе клип шире любого холста
   const x0 = Math.max(0, Math.floor(viewLeft - left - 160))
   const x1 = Math.min(width, Math.ceil(viewLeft + viewW - left + 160))
   const media = filmH > 0 || waveH > 0
+  // Кадры на клипах выключены — над волной просто полоса цвета клипа
+  const filmOn = useFilmstripOn((s) => s.on)
+  const framed = filmH > 0 && filmOn
+  // Значки поверх кадров или волны — на тёмной плашке; над полосой без кадров — как у текста
+  const overlay = framed || filmH === 0 && waveH > 0
+  // Значки состояния слева сверху — только если есть что показать: пустой плашки нет
+  const badges = step !== undefined || locked || applied || !!c.follow || (c.kind === 'video' && !!stabEffect(c)) || !!scope || asset?.kind === 'missing'
   // Над кадрами и волной значки — на тёмной плашке, у текста — по центру клипа
-  const shortSound = c.kind === 'audio' && width < 90
-  const labelH = c.kind === 'video' || c.kind === 'audio' ? LABEL_H : height
-  const chip = media ? 'rounded-[4px] bg-black/75 px-1 leading-[15px]' : ''
+  // У папки значки сверху, под ними — дорожки содержимого
+  const lanes = c.kind === 'group' && !compound
+  const labelH = (c.kind === 'video' && (framed || waveH > 0)) || c.kind === 'audio' ? LABEL_H : c.kind === 'video' ? filmH : lanes ? FOLDER_LABEL_H : height
+  const chip = overlay ? 'rounded-[3px] bg-black/55 px-1 leading-[15px]' : ''
   const src = hasSource(c) ? c : null
   const fadeHandles = !!src && !blade && !src.muted && !locked && width >= 44
   // Разметка «Убрать паузы» — только у слоя, открытого в окне
@@ -151,58 +156,59 @@ export function ClipBlock({
   return (
     <div
       data-clip={c.id}
+      // Длительность — в подсказке при наведении: внутри клипа только значок (просьба 2026-12-08)
       title={`${c.name} · ${formatTC(c.duration, fps)}`}
       data-link-highlight={linkColor ? '' : undefined}
+      // Вид клипа — .tl-clip в index.css: заливка цветом вида, наведение светлее, выделение ещё светлее и с тонкой рамкой
+      data-selected={selected || viz ? '' : undefined}
+      data-into={into || viz?.overlap ? '' : undefined}
+      data-media={framed ? '' : undefined}
       className={cx(
-        'group/clip absolute overflow-hidden rounded-md ring-1',
+        'tl-clip group/clip absolute overflow-hidden rounded-[3px]',
         blade ? '' : ladder ? 'cursor-ew-resize' : 'cursor-grab active:cursor-grabbing',
         viz ? 'z-30 shadow-[0_10px_24px_-6px_var(--color-shade)]' : 'z-[2]',
-        into ? 'ring-2 ring-accent' : viz?.overlap ? 'ring-2 ring-accent' : selected || viz ? 'ring-2 ring-fg/85' : 'ring-white/10 light:ring-black/10',
         c.hidden && 'opacity-40',
         // Заблокированный клип не отвечает на мышь: клик проходит сквозь него, как по пустому месту
         locked && 'pointer-events-none',
       )}
-      // Поднятый клип непрозрачный: чужие клипы под ним не просвечивают и не кажутся сверху
-      style={{ left, width, top: CLIP_PAD, height, background: linkColor ? `${linkColor}38` : viz?.dy ? `linear-gradient(${color}38, ${color}38), var(--color-panel)` : `${color}38`, boxShadow: linkColor ? `0 0 0 2px ${linkColor}` : undefined, transform: viz?.dy ? `translateY(${viz.dy}px)` : undefined }}
+      // Заливка непрозрачная: поднятый клип не просвечивает чужие клипы под ним
+      style={{ left, width, top: CLIP_PAD, height, ['--clip' as string]: color, background: linkColor ? `color-mix(in srgb, ${linkColor} 30%, var(--color-panel))` : undefined, boxShadow: linkColor ? `0 0 0 2px ${linkColor}` : undefined, transform: viz?.dy ? `translateY(${viz.dy}px)` : undefined }}
       onPointerDown={onDown}
       onContextMenu={onMenu}
     >
       {media && x1 > x0 && (compound ? <CompoundMedia g={c} x0={x0} x1={x1} pps={pps} filmH={filmH} waveH={waveH} /> : <ClipCanvas c={c} asset={asset} x0={x0} x1={x1} pps={pps} filmH={filmH} waveH={waveH} />)}
       {c.kind === 'video' && c.motion && stabEffect(c) && filmH > 24 && x1 > x0 && <StabLine c={c} fps={fps} x0={x0} x1={x1} pps={pps} bottom={filmH - Math.min(3, c.tracks.length) * 3} />}
       {c.kind === 'video' && c.tracks.length > 0 && filmH > 16 && x1 > x0 && <TrackBars c={c} frameTimes={asset?.kind === 'video' ? asset.frameTimes : null} x0={x0} x1={x1} pps={pps} bottom={filmH} />}
-      <div className="pointer-events-none absolute inset-y-0 left-0 z-[1] w-[3px]" style={{ background: color }} />
-      <div className="pointer-events-none absolute top-0 z-[3] flex items-center" style={{ left: 7 + pad, height: labelH, maxWidth: Math.max(0, width - 10 - pad - (showDur ? 54 : 0) - (showKind ? 15 : 0) - (showFx ? 15 : 0)) }}>
+      {lanes && x1 > x0 && <FolderLanes g={c} x0={x0} x1={x1} pps={pps} top={FOLDER_LABEL_H} height={height - FOLDER_LABEL_H - 3} />}
+      {badges && <div className="pointer-events-none absolute top-0 z-[3] flex items-center" style={{ left: 6 + pad, height: labelH, maxWidth: Math.max(0, width - 10 - pad - (showKind ? 15 : 0) - (showFx ? 15 : 0)) }}>
         <span className={cx('flex min-w-0 items-center gap-1 truncate text-[10.5px] font-medium text-fg/90', chip)}>
           {step !== undefined && (
-            <span data-ladder-step={step + 1} className="shrink-0 rounded-[3px] bg-accent px-1 font-mono text-[9.5px] leading-[13px] font-bold text-black">
+            <span data-ladder-step={step + 1} className="shrink-0 rounded-[3px] bg-accent px-1 font-mono text-[9.5px] leading-[13px] font-bold text-white">
               {step + 1}
             </span>
           )}
-          {/* Цвет объекта: им же нарисованы его ключи */}
-          {!shortSound && <span className="h-[7px] w-[7px] shrink-0 rounded-[2px]" style={{ background: c.color }} />}
           {locked && <LockIcon size={10} className="shrink-0 text-fg/60" />}
           {applied && <Scissors size={10} className="shrink-0 text-accent" />}
           {c.follow && <Crosshair size={10} className="shrink-0" aria-label="Едет за точкой" style={{ color: followTint }} />}
           {c.kind === 'video' && stabEffect(c) && <Vibrate size={10} className="shrink-0 text-accent" aria-label="Стабилизация" />}
           {scope && <span data-adjust-target="" className="max-w-[65%] shrink-0 truncate text-[9.5px] text-fg/55">→ {scope}</span>}
-          {asset?.kind === 'missing' && <span className="shrink-0 text-warn" title={`Файл «${asset.name}» не найден`}>· файл не найден</span>}
+          {asset?.kind === 'missing' && <span className="shrink-0 text-warn" title={`Файл «${asset.name}» не найден`}>файл не найден</span>}
         </span>
-      </div>
+      </div>}
       <div className="pointer-events-none absolute top-0 right-1.5 z-[3] flex items-center gap-1" style={{ height: labelH }}>
         {status && !status.busy && status.pending && applied && (
           <span className="rounded bg-warn px-1 text-[8.5px] font-bold text-black" title="Вырез досчитан не на всём слое">
             !
           </span>
         )}
-        {(showKind || showFx || showDur) && (
-          <span className={cx('flex items-center gap-1', media && 'rounded-[4px] bg-black/75 px-1 leading-[15px]')}>
+        {(showKind || showFx) && (
+          <span className={cx('flex items-center gap-1', overlay && 'rounded-[3px] bg-black/55 px-[3px] py-[2px]')}>
             {showKind && <span className="flex shrink-0" style={{ color }}><LayerIcon clip={c} asset={asset} size={11} /></span>}
             {showFx && (
-              <span data-clip-fx={c.id} className={cx('flex shrink-0', media ? 'text-white/80' : 'text-fg/70', !fxActive && 'opacity-40')} title={fxActive ? 'К слою применены эффекты' : 'Эффекты слоя выключены'}>
+              <span data-clip-fx={c.id} className={cx('flex shrink-0', overlay ? 'text-white/80' : 'text-fg/70', !fxActive && 'opacity-40')} title={fxActive ? 'К слою применены эффекты' : 'Эффекты слоя выключены'}>
                 <FxIcon size={11} />
               </span>
             )}
-            {showDur && <span className={cx('font-mono text-[9.5px]', media ? 'text-white/70' : 'text-fg/45')}>{formatTC(c.duration, fps)}</span>}
           </span>
         )}
       </div>
@@ -222,7 +228,7 @@ export function ClipBlock({
             Math.abs(volumeProp(src).v - 1) > 0.004 &&
             width > 70 && (
               // Левее ручки затухания: значок едет вместе с ней и не закрывает её
-              <span className="pointer-events-none absolute z-[3] rounded-[4px] bg-black/75 px-1 font-mono text-[9px] leading-[14px] text-white/75" style={{ top: filmH + waveH - 15, right: fadeHandles ? Math.min(width / 2, Math.max(9, fadeLengths(src)[1] * pps)) + 10 : 6 }}>
+              <span className="pointer-events-none absolute z-[3] rounded-[3px] bg-black/55 px-1 font-mono text-[9px] leading-[14px] text-white/75" style={{ top: filmH + waveH - 15, right: fadeHandles ? Math.min(width / 2, Math.max(9, fadeLengths(src)[1] * pps)) + 10 : 6 }}>
                 {Math.round(volumeProp(src).v * 100)}%
               </span>
             )
@@ -235,18 +241,13 @@ export function ClipBlock({
       {wordCuts && wordCuts.length > 0 && <PauseMarks words c={c} cuts={wordCuts} at={pauseAt} pps={pps} fps={fps} filmH={filmH} waveH={waveH || height} x0={x0} x1={x1} onTip={onTip} />}
       {!blade && !locked && (
         <>
-          <div
-            className="absolute inset-y-0 left-0 z-[4] cursor-ew-resize transition-colors hover:bg-white/25"
-            style={{ width: handle }}
-            title="Потяни — обрезать начало"
-            onPointerDown={(e) => onTrimDown(e, 'start')}
-          />
-          <div
-            className="absolute inset-y-0 right-0 z-[4] cursor-ew-resize transition-colors hover:bg-white/25"
-            style={{ width: handle }}
-            title="Потяни — обрезать конец"
-            onPointerDown={(e) => onTrimDown(e, 'end')}
-          />
+          {/* Край для обрезки: при наведении — тонкая светлая черта у края, а не заливка */}
+          <div className="group/trim absolute inset-y-0 left-0 z-[4] cursor-ew-resize" style={{ width: handle }} title="Потяни — обрезать начало" onPointerDown={(e) => onTrimDown(e, 'start')}>
+            <span className="absolute inset-y-[3px] left-[2px] w-[2px] rounded-full bg-white/0 transition-colors group-hover/trim:bg-white/80" />
+          </div>
+          <div className="group/trim absolute inset-y-0 right-0 z-[4] cursor-ew-resize" style={{ width: handle }} title="Потяни — обрезать конец" onPointerDown={(e) => onTrimDown(e, 'end')}>
+            <span className="absolute inset-y-[3px] right-[2px] w-[2px] rounded-full bg-white/0 transition-colors group-hover/trim:bg-white/80" />
+          </div>
         </>
       )}
     </div>
@@ -367,6 +368,33 @@ function StabLine({ c, fps, x0, x1, pps, bottom }: { c: VideoClip; fps: number; 
 
 /** Полоса подписи у видео и звука, px */
 const LABEL_H = 17
+/** У папки: полоса значков сверху, ниже — дорожки содержимого */
+const FOLDER_LABEL_H = 13
+
+/**
+ * Что внутри папки: под значками по тонкой дорожке на каждую строку содержимого (до трёх верхних), на них — клипы цветом
+ * своего вида и на своём времени. Видно, что папка объединяет, даже когда она закрыта (просьба 2026-12-08).
+ */
+function FolderLanes({ g, x0, x1, pps, top, height }: { g: Clip; x0: number; x1: number; pps: number; top: number; height: number }) {
+  const clips = useEditor((s) => s.clips)
+  const rows = useMemo(() => (trackIndex(clips).rows.get(g.track)?.children ?? []).slice().reverse().slice(0, 3), [clips, g.track])
+  if (!rows.length || height < 3) return null
+  const n = rows.length
+  const lane = Math.max(2, Math.min(3, Math.floor((height - (n - 1)) / n)))
+  const y0 = top + (height - (lane * n + (n - 1))) / 2
+  return (
+    <svg data-folder-lanes={g.id} className="pointer-events-none absolute z-[1]" style={{ left: x0, top: 0, width: x1 - x0, height: top + height }} width={x1 - x0} height={top + height}>
+      {rows.map((r, i) =>
+        r.clips.map((c) => {
+          const a = Math.max(x0, (c.start - g.start) * pps)
+          const b = Math.min(x1, (c.start + c.duration - g.start) * pps)
+          if (b - a < 0.5) return null
+          return <rect key={c.id} x={a - x0} y={y0 + i * (lane + 1)} width={b - a} height={lane} rx={1} fill={KIND_COLOR[c.kind]} fillOpacity={c.hidden ? 0.3 : 0.8} />
+        }),
+      )}
+    </svg>
+  )
+}
 
 /** Верхняя ручка не пересекает боковой захват обрезки даже при вписанном таймлайне. */
 function AnimationHandle({ c, edge, frames, pps, fps, offset, onTip }: { c: Clip; edge: AnimEdge; frames: number; pps: number; fps: number; offset: number; onTip: (text: string | null, x: number, y: number) => void }) {
@@ -520,7 +548,7 @@ function drawWave(
   // Появление и затухание видны на волне так же, как ключи громкости
   const animated = isDynamic(volume) || fi > 0 || fo > 0
   const flat = volToLevel(volume.v) * (hh - 2)
-  ctx.fillStyle = muted ? '#5d5d6b' : WAVE_FG[kind]
+  ctx.fillStyle = muted ? '#5b5f66' : WAVE_FG[kind]
   ctx.beginPath()
   const dt = 1 / (dpr * pps)
   for (let px = 0; px < W; px++) {

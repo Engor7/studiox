@@ -141,7 +141,7 @@ export function AddBtn({ children, onClick, title, ...attrs }: { children: React
       title={title}
       onClick={onClick}
       onMouseDown={(e) => e.preventDefault()}
-      className="inline-flex items-center gap-1.5 rounded-md bg-raised px-2.5 py-1.5 text-[11.5px] font-semibold text-fg ring-1 ring-line transition hover:bg-hover"
+      className="inline-flex items-center gap-1.5 rounded-md bg-raised px-2.5 py-1.5 text-[11.5px] font-medium text-fg transition hover:bg-hover"
     >
       {children}
     </button>

@@ -115,7 +115,7 @@ export function EffectsBrowser() {
         <div className="pb-3">
           {shown.map((g) => (
             <section key={g.title} className="px-2 pt-2">
-              <h3 className="px-2 py-1 text-[10.5px] font-semibold tracking-[0.08em] text-dim uppercase">{g.title}</h3>
+              <h3 className="px-2 py-1 text-[11px] font-medium text-dim">{g.title}</h3>
               {g.items.map((it) => (
                 <button
                   key={it.label}

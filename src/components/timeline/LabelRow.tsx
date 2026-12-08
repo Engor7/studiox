@@ -19,7 +19,7 @@ import { descendants, effectiveHidden, effectiveLocked, effectiveMuted, withDesc
 import type { Clip, GroupClip, SourceClip } from '../../lib/types'
 import { PropLine } from '../props/PropControls'
 import { cx } from '../ui/controls'
-import { KIND_COLOR } from './ClipBlock'
+import { KIND_COLOR } from './kindColors'
 import { DEPTH_STEP, activeClip } from './layout'
 import { MaskGlyph } from '../props/MasksPanel'
 import { EyeIcon, FxIcon, LayerIcon, LinkIcon, LockIcon, VolumeIcon } from '../ui/LayerIcons'
@@ -158,7 +158,8 @@ export function TrackLabel({
       title="Перетащи вверх или вниз — поменять порядок слоёв · ⌘/Ctrl + потянуть — привязать к родителю"
       className={cx(
         'group flex h-full cursor-grab touch-none items-center gap-0.5 pr-1.5 pl-1 text-[11.5px] select-none active:cursor-grabbing',
-        lifted ? 'rounded-md bg-raised shadow-[0_10px_30px_-6px_var(--color-shade)] ring-1 ring-accent/70' : into ? 'bg-accent/25 ring-1 ring-accent ring-inset' : selected ? 'bg-accent-soft' : 'bg-panel',
+        // Выделенная строка — светлее панели и белое имя, без цветной заливки
+        lifted ? 'rounded-[3px] bg-raised shadow-[0_10px_30px_-6px_var(--color-shade)]' : into ? 'bg-accent/15 ring-1 ring-accent/60 ring-inset' : selected ? 'bg-[color-mix(in_srgb,var(--color-fg)_7%,var(--color-panel))] text-fg' : 'bg-panel',
       )}
       style={{ paddingLeft: 4 + depth * DEPTH_STEP, background: linkColor ? `${linkColor}26` : undefined, boxShadow: linkColor ? `inset 0 0 0 1px ${linkColor}` : undefined }}
     >
@@ -176,9 +177,7 @@ export function TrackLabel({
       >
         <ChevronRight size={13} className={cx('transition-transform duration-100', open && 'rotate-90')} />
       </button>
-      {/* Цвет объекта: им же рисуются его ключи */}
-      <span className="h-[9px] w-[9px] shrink-0 rounded-[2.5px] ring-1 ring-black/40" style={{ background: show.color }} title="Цвет объекта и его ключей" />
-      <span data-track-kind={isPathShape(show) ? 'shape' : show.kind} className="mr-1 ml-0.5 flex shrink-0" style={{ color: KIND_COLOR[show.kind] }}>
+      <span data-track-kind={isPathShape(show) ? 'shape' : show.kind} className="mr-1.5 ml-0.5 flex shrink-0" style={{ color: KIND_COLOR[show.kind] }}>
         <LayerIcon clip={show} asset={'assetId' in show ? assets[show.assetId] : undefined} size={13} />
       </span>
       {renaming ? (
@@ -198,19 +197,18 @@ export function TrackLabel({
         </span>
       )}
       {row.clips.length > 1 && (
-        <span className="rounded bg-raised px-1 font-mono text-[9.5px] text-muted ring-1 ring-line" title={`${row.clips.length} клипа на дорожке`}>
+        <span className="rounded-[3px] bg-raised px-1 font-mono text-[9.5px] text-muted" title={`${row.clips.length} клипа на дорожке`}>
           {row.clips.length}
         </span>
       )}
       {cutApplied && <Scissors size={11} className="shrink-0 text-accent" />}
       {show.matteFrom && (
-        <span data-matte-badge={show.id} className="shrink-0" style={{ color: matteSource?.color }} title={matteSource ? `Виден только внутри: ${matteSource.name}` : 'Маска по слою: слой удалён'}>
+        <span data-matte-badge={show.id} className="shrink-0 text-muted" title={matteSource ? `Виден только внутри: ${matteSource.name}` : 'Маска по слою: слой удалён'}>
           <MaskGlyph size={11} />
         </span>
       )}
       {canTransform(show) ? <button type="button" data-link={show.id} title={show.link ? `Следует за: ${clips.find((c) => c.id === show.link)?.name ?? 'Нет'}` : 'Привязка: потяни на родителя или нажми для выбора'}
-        className="ml-1 flex h-[18px] w-[18px] shrink-0 touch-none items-center justify-center rounded-[3px] text-dim transition-colors hover:bg-hover hover:text-fg"
-        style={{ color: show.link ? clips.find((c) => c.id === show.link)?.color : undefined }}
+        className={cx('ml-1 flex h-[18px] w-[18px] shrink-0 touch-none items-center justify-center rounded-[3px] transition-colors hover:bg-hover hover:text-fg', show.link ? 'text-accent' : 'text-dim')}
         onPointerDown={(e) => { e.stopPropagation(); onLinkDown(e, show) }} onPointerMove={onLinkMove} onPointerUp={(e) => { e.stopPropagation(); onLinkUp() }} onPointerCancel={onLinkUp}
         onDoubleClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.preventDefault()} onClick={(e) => e.stopPropagation()}><LinkIcon {...rowIcon('link')} /></button> : <span className="ml-1 w-[18px] shrink-0" />}
       {/* Флажки показывают состояние активного объекта строки */}
@@ -275,7 +273,7 @@ function RenameInput({ clip, onDone }: { clip: Clip; onDone: () => void }) {
         if (e.code === 'Enter') ref.current?.blur()
         if (e.code === 'Escape') onDone()
       }}
-      className="min-w-0 flex-1 rounded-[3px] bg-bg px-1 text-[11.5px] text-fg ring-1 ring-accent/70 outline-none"
+      className="min-w-0 flex-1 rounded-[3px] bg-bg px-1 text-[11.5px] text-fg ring-1 ring-accent/60 outline-none"
     />
   )
 }
@@ -285,7 +283,7 @@ export function SectionLabel({ track, section, label, open, depth, sub, inactive
   return (
     <button
       type="button"
-      className={cx('flex h-full w-full items-center gap-1 bg-panel pr-2 text-left text-[10px] font-semibold tracking-[0.06em] uppercase hover:text-fg', inactive ? 'text-dim' : 'text-muted')}
+      className={cx('flex h-full w-full items-center gap-1 bg-panel pr-2 text-left text-[11px] font-medium hover:text-fg', inactive ? 'text-dim' : 'text-muted')}
       style={{ paddingLeft: (sub ? 34 : 22) + depth * DEPTH_STEP }}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => toggleSection(track, section, open)}
@@ -330,9 +328,9 @@ function EffectShortcuts({ clipId, depth }: { clipId: string; depth: number }) {
             onMouseDown={(event) => event.preventDefault()}
             onKeyDown={(event) => { if (event.code === 'Enter') event.stopPropagation() }}
             onClick={() => revealEffect(clipId, effect.id)}
-            className={cx('group flex h-[22px] max-w-full min-w-0 items-center gap-1 rounded-[5px] bg-raised/80 px-1.5 text-left text-[11px] ring-1 ring-line ring-inset transition-colors hover:bg-accent/10 hover:text-accent hover:ring-accent/40 focus-visible:outline-none focus-visible:ring-line-strong disabled:cursor-not-allowed disabled:opacity-40', inactive ? 'text-dim' : 'text-muted')}
+            className={cx('group flex h-[22px] max-w-full min-w-0 items-center gap-1 rounded-[4px] bg-raised px-1.5 text-left text-[11px] transition-colors hover:bg-hover hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-line-strong disabled:cursor-not-allowed disabled:opacity-40', inactive ? 'text-dim' : 'text-muted')}
           >
-            <span className="shrink-0 font-mono text-[9px] font-semibold text-dim group-hover:text-accent">fx</span>
+            <span className="shrink-0 font-mono text-[9px] font-semibold text-dim group-hover:text-muted">fx</span>
             <span className="min-w-0 truncate">{label}{inactive && ' · выкл.'}</span>
           </button>
         )
@@ -356,7 +354,8 @@ export function PropLabel({ clipId, path, flat, sub, depth }: { clipId: string; 
   const graphColor = useEditor((s) => (s.graphOpen ? graphPropColor(graphData(s), clipId, path) : null))
   return (
     <div className="relative h-full bg-panel" onContextMenu={(e) => e.preventDefault()}>
-      {graphColor && <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: graphColor }} />}
+      {/* В редакторе кривых — точка цвета её линии перед подписью (боковых полос нет, просьба 2026-12-08) */}
+      {graphColor && <span className="absolute top-1/2 h-[6px] w-[6px] -translate-y-1/2 rounded-full" style={{ left: (flat ? 22 : sub ? 46 : 34) + depth * DEPTH_STEP - 10, background: graphColor }} />}
       <PropLine clipId={clipId} path={path} variant="timeline" indent={(flat ? 22 : sub ? 46 : 34) + depth * DEPTH_STEP} titled={flat} />
     </div>
   )

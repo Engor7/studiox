@@ -6,8 +6,8 @@
 import { ok, section, smoke } from './smoke.mjs'
 
 const GAP = 4
-const DARK = { bg: [9, 9, 12], panel: [17, 17, 22], stage: [23, 23, 29] }
-const LIGHT = { bg: [213, 213, 221], panel: [247, 247, 250], stage: [232, 232, 238] }
+const DARK = { bg: [8, 8, 8], panel: [16, 16, 16], stage: [12, 12, 12] }
+const LIGHT = { bg: [217, 217, 217], panel: [248, 248, 248], stage: [236, 236, 236] }
 // Сплошная заливка без сглаживания: снимок отдаёт ровно цвет темы, допуск — только округление
 const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 1)
 const lum = (p) => 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]

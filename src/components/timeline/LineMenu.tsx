@@ -72,7 +72,7 @@ function LineMenu({ anchor, onClose }: { anchor: RefObject<HTMLButtonElement | n
       <span className="min-w-0"><span className="block text-[11.5px] font-semibold text-fg">{name}</span><span className="block truncate text-[10px] text-dim">{hint}</span></span>
     </button>
   return createPortal(
-    <div ref={panel} data-line-menu="" role="dialog" aria-label="Линия" className="fixed z-[60] rounded-lg bg-panel p-2 shadow-[0_16px_40px_-8px_var(--color-shade)] ring-1 ring-line-strong"
+    <div ref={panel} data-line-menu="" role="dialog" aria-label="Линия" className="pop fixed z-[60] p-2"
       style={{ left: at?.left ?? -9999, top: at?.top ?? -9999, width: W }}>
       <div className="flex gap-1.5">
         {tool('pen', PenTool, 'Перо', 'Точки и изгибы')}
@@ -91,7 +91,7 @@ function LineMenu({ anchor, onClose }: { anchor: RefObject<HTMLButtonElement | n
           <span className={cx('absolute top-0.5 left-0.5 h-3 w-3 rounded-full bg-white shadow transition-transform', drawIn && 'translate-x-3')} />
         </button>
       </label>
-      <div className="mt-2.5 mb-1.5 px-0.5 text-[10px] font-semibold tracking-wide text-dim uppercase">Готовые формы</div>
+      <div className="mt-2.5 mb-1.5 px-0.5 text-[11px] font-medium text-dim">Готовые формы</div>
       <div data-line-forms="" className="grid grid-cols-4 gap-1">
         {LINE_FORMS.map((f) => <FormTile key={f.id} id={f.id} name={f.name} drawIn={drawIn} onClick={() => run(() => addLineForm(f.id))} />)}
       </div>

@@ -80,7 +80,7 @@ function Body({ clip: l, x, y }: { clip: Clip; x: number; y: number }) {
       data-time-popover={l.id}
       role="dialog"
       aria-label="Время слоя"
-      className="fixed z-[60] space-y-1.5 rounded-lg bg-raised p-3 text-[12px] shadow-[0_16px_40px_-8px_var(--color-shade)] ring-1 ring-line-strong"
+      className="pop fixed z-[60] space-y-1.5 p-3 text-[12px]"
       style={{ ...pos, width: W }}
       onContextMenu={(e) => e.preventDefault()}
     >

@@ -1,0 +1,129 @@
+/// Вид таймлайна и окон (просьба 2026-12-08): тёмная нейтральная тема #080808 и синий акцент вместо розового; клип — заливка
+/// цветом вида слоя, скругление 3 px, без боковой полосы, без длительности и цветного квадратика; наведение и выделение —
+/// светлее заливка, у выделенного тонкая рамка, у обычного рамки нет. Без кадров на клипах видео ниже. Открытая папка —
+/// подложка под содержимым и линия дерева, на клипе папки — дорожки содержимого. Меню и окна — единый вид pop.
+/// Цвета читаются из настоящего снимка окна и из вычисленных стилей.
+import { fixtures } from './lib.mjs'
+import { ok, section, smoke } from './smoke.mjs'
+
+// Chrome отдаёт color-mix как «color(srgb r g b)» в долях 0..1, обычные цвета — «rgb(r, g, b)» в 0..255
+const rgb = (s) => { const v = (s.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number); return s.startsWith('color(srgb') ? v.map((x) => Math.round(x * 255)) : v }
+const lum = (p) => 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]
+
+await smoke(async (h) => {
+  const page = h.page
+  const box = (sel) => page.locator(sel).first().boundingBox()
+  const style = (sel, prop, pseudo = null) => page.locator(sel).first().evaluate((e, [p, ps]) => getComputedStyle(e, ps).getPropertyValue(p), [prop, pseudo])
+  /** Пиксели настоящего снимка окна в CSS-пикселях. */
+  const pixels = async (points) => {
+    const png = await page.screenshot({ scale: 'css' })
+    return page.evaluate(async ({ b64, points }) => {
+      const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob())
+      const g = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d')
+      g.drawImage(bmp, 0, 0)
+      return points.map(([x, y]) => [...g.getImageData(Math.floor(x), Math.floor(y), 1, 1).data.slice(0, 3)])
+    }, { b64: png.toString('base64'), points })
+  }
+
+  section('тема: нейтральный тёмный фон, синий акцент')
+  ok(JSON.stringify(rgb(await style('body', 'background-color'))) === '[8,8,8]', `фон окна #080808: ${await style('body', 'background-color')}`)
+  const accent = rgb(await page.evaluate(() => { const d = document.createElement('div'); d.style.color = 'var(--color-accent)'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c }))
+  ok(accent[2] > accent[0] + 100 && accent[2] > accent[1], `акцент синий, а не розовый: ${accent}`)
+  const panel = rgb(await style('[data-effects-panel]', 'background-color'))
+  ok(panel[0] === panel[1] && panel[1] === panel[2], `панель серая без оттенка: ${panel}`)
+
+  section('сцена: видео со звуком, текст, папка из двух фигур')
+  await h.reset([1080, 1920], 30)
+  const video = await h.media(fixtures().video)
+  const text = await h.text('Заголовок')
+  const a = await h.shape(), b = await h.shape()
+  await h.patch(text, { start: 0.5, duration: 3 })
+  await h.patch(b, { start: 1, duration: 2 })
+  await h.select([a, b])
+  await page.keyboard.press('Meta+g')
+  await h.wait(300)
+  const folder = await h.ev(() => window.__editor.getState().clips.find((c) => c.kind === 'group').id)
+  await h.select([])
+  await page.mouse.move(5, 5)
+  await h.wait(300)
+
+  section('клип: без полосы, времени и квадратика, скругление 3 px')
+  const tbox = await box(`[data-clip="${text}"]`)
+  ok((await style(`[data-clip="${text}"]`, 'border-radius')) === '3px', `скругление клипа 3 px: ${await style(`[data-clip="${text}"]`, 'border-radius')}`)
+  const [edge, inner] = await pixels([[tbox.x + 1.5, tbox.y + tbox.height / 2], [tbox.x + 30, tbox.y + tbox.height / 2]])
+  ok(edge.every((v, i) => Math.abs(v - inner[i]) <= 2), `у левого края цвет как внутри — боковой полосы нет: ${edge} / ${inner}`)
+  const texts = await page.locator('[data-clip]').evaluateAll((els) => els.map((e) => e.textContent))
+  ok(texts.every((t) => !/\d:\d\d/.test(t)), `внутри клипов нет длительности: ${JSON.stringify(texts)}`)
+  ok(/0:03:00/.test((await page.locator(`[data-clip="${text}"]`).getAttribute('title')) ?? ''), 'длительность — в подсказке при наведении')
+  const squares = await page.locator('[data-clip] span, [data-tl-row] span').evaluateAll((els) => els.filter((e) => e.style.background && e.getBoundingClientRect().width <= 10 && e.getBoundingClientRect().width > 0).length)
+  ok(squares === 0, `цветных квадратиков у названий и в клипах нет: ${squares}`)
+  ok((await style(`[data-clip="${text}"]`, 'box-shadow', '::after')) === 'none', 'у обычного клипа рамки нет')
+
+  section('цвет по виду слоя')
+  const fill = async (id) => rgb(await style(`[data-clip="${id}"]`, 'background-color'))
+  const vFill = await fill(video), tFill = await fill(text), fFill = await fill(folder)
+  ok(vFill[2] > vFill[0] + 15 && vFill[2] > vFill[1], `видео синее: ${vFill}`)
+  ok(tFill[2] > tFill[1] + 15 && tFill[0] > tFill[1], `текст фиолетовый: ${tFill}`)
+  ok(Math.max(...fFill) - Math.min(...fFill) <= 12, `папка серебристая: ${fFill}`)
+
+  section('наведение и выделение — светлее заливка, у выделенного тонкая рамка')
+  const idle = lum(tFill)
+  await page.mouse.move(tbox.x + 40, tbox.y + tbox.height / 2)
+  await h.wait(250)
+  const hover = lum(await fill(text))
+  ok(hover > idle + 3, `под мышью светлее: ${idle.toFixed(1)} → ${hover.toFixed(1)}`)
+  ok((await style(`[data-clip="${text}"]`, 'box-shadow', '::after')) === 'none', 'при наведении рамки нет')
+  await page.mouse.click(tbox.x + 40, tbox.y + tbox.height / 2)
+  await page.mouse.move(5, 5)
+  await h.wait(250)
+  const sel = lum(await fill(text))
+  const ring = await style(`[data-clip="${text}"]`, 'box-shadow', '::after')
+  ok(sel > hover + 3, `выделенный ещё светлее: ${sel.toFixed(1)}`)
+  ok(/0px 0px 0px 1px inset/.test(ring), `у выделенного рамка в 1 px: ${ring}`)
+  const label = await page.locator(`[data-layer-name="${text}"]`).evaluate((e) => getComputedStyle(e.closest('[data-tl-row] > div')).backgroundColor)
+  ok(rgb(label)[0] === rgb(label)[2], `строка выделенного слоя подсвечена серым, без цветной заливки: ${label}`)
+  await h.shot('v3-timeline-look')
+
+  section('без кадров на клипах видео ниже')
+  const tall = (await box(`[data-clip="${video}"]`)).height
+  await page.locator('[data-filmstrip-button]').click()
+  await h.wait(300)
+  const low = (await box(`[data-clip="${video}"]`)).height
+  ok(tall === 58 && low === 37, `видео со звуком: ${tall} → ${low} px (кадры 38 → полоса 17, волна 20)`)
+  await h.shot('v3-timeline-look-nofilm')
+  await page.locator('[data-filmstrip-button]').click()
+  await h.wait(300)
+  ok((await box(`[data-clip="${video}"]`)).height === 58, 'кадры включены — прежняя высота')
+
+  section('папка: дорожки содержимого, подложка и линия дерева')
+  const lanes = await page.locator(`[data-folder-lanes="${folder}"] rect`).count()
+  ok(lanes === 2, `на клипе папки по дорожке на каждую фигуру: ${lanes}`)
+  ok((await page.locator('[data-folder-band]').count()) === 0, 'закрытая папка — подложки нет')
+  const fRow = await h.ev((id) => window.__editor.getState().clips.find((c) => c.id === id).track, folder)
+  await page.locator(`[data-tl-row="t:${fRow}"] button[title="Показать свойства"]`).click()
+  await h.wait(400)
+  const bands = await page.locator('[data-folder-band]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()))
+  const fbox = await box(`[data-clip="${folder}"]`)
+  ok(bands.length === 2, `подложка на двух строках содержимого: ${bands.length}`)
+  ok(bands.every((r) => Math.abs(r.left - fbox.x) <= 0.5 && Math.abs(r.width - fbox.width) <= 0.5), 'подложка — ровно во время папки')
+  ok(Math.abs(bands[1].top - (bands[0].top + bands[0].height)) <= 0.5, 'подложки строк смыкаются без щели')
+  ok((await page.locator('[data-folder-guide]').count()) === 1, 'в колонке названий линия дерева')
+  await h.shot('v3-timeline-look-folder')
+
+  section('меню и окна — единый вид')
+  await page.locator(`[data-clip="${text}"]`).click({ button: 'right', position: { x: 30, y: 8 } })
+  const menu = page.locator('.pop').filter({ hasText: 'Удалить' }).first()
+  await menu.waitFor()
+  ok((await menu.evaluate((e) => getComputedStyle(e).borderRadius)) === '10px', 'меню клипа скруглено как все окна')
+  const del = menu.getByRole('button', { name: /^Удалить\s*Del$/ })
+  await del.hover()
+  await h.wait(200)
+  const red = rgb(await del.evaluate((e) => getComputedStyle(e).color))
+  ok(red[0] > red[2] + 80, `«Удалить» под мышью красный: ${red}`)
+  await h.shot('v3-timeline-look-menu')
+  await page.keyboard.press('Escape')
+  await page.locator('[data-canvas-btn]').click()
+  await h.wait(200)
+  ok((await page.locator('.pop').count()) >= 1, 'окно холста — тот же вид')
+  await page.keyboard.press('Escape')
+})

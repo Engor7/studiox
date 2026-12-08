@@ -294,10 +294,10 @@ export function Button({
         'inline-flex items-center justify-center rounded-lg transition-all disabled:cursor-not-allowed disabled:opacity-40',
         // panel — действие в боковой панели: тонкая рамка, приглушённый текст, одна высота у всех (2026-12-06)
         variant === 'panel' ? 'h-8 gap-1.5 px-3 text-[12px] font-medium text-muted ring-1 ring-line enabled:hover:bg-hover enabled:hover:text-fg' : 'gap-2 px-3 py-2 text-[12.5px] font-semibold',
-        variant === 'primary' && 'bg-accent text-white shadow-[0_6px_24px_-8px_var(--color-accent)] hover:brightness-110 active:brightness-95',
-        variant === 'secondary' && 'bg-raised text-fg ring-1 ring-line hover:bg-hover',
+        variant === 'primary' && 'bg-accent text-white hover:brightness-110 active:brightness-95',
+        variant === 'secondary' && 'bg-raised text-fg hover:bg-hover',
         variant === 'ghost' && 'text-muted hover:bg-raised hover:text-fg',
-        variant === 'danger' && 'bg-raised text-accent ring-1 ring-line hover:bg-accent-soft',
+        variant === 'danger' && 'bg-raised text-danger hover:bg-danger/12',
         className,
       )}
     >

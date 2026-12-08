@@ -404,7 +404,7 @@ export default function App() {
       </div>
 
       <div className={cx('pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-accent/10 ring-4 ring-accent ring-inset transition-opacity', dragOver ? 'opacity-100' : 'opacity-0')}>
-        <div className="rounded-2xl bg-panel px-6 py-4 text-[16px] font-semibold shadow-2xl ring-1 ring-line">Отпусти — файлы станут слоями</div>
+        <div className="modal px-6 py-4 text-[16px] font-semibold">Отпусти — файлы станут слоями</div>
       </div>
       <CutModal />
       <SubtitlesModal />

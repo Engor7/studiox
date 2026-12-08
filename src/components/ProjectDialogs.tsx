@@ -26,7 +26,7 @@ export function Dialog({ label, width, onCancel, children }: { label: string; wi
   }, [onCancel])
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6 backdrop-blur-sm" onMouseDown={onCancel}>
-      <div className="w-full rounded-2xl bg-panel p-5 shadow-2xl ring-1 ring-line" style={{ maxWidth: width }} role="dialog" aria-label={label} onMouseDown={(e) => e.stopPropagation()}>
+      <div className="modal w-full p-5" style={{ maxWidth: width }} role="dialog" aria-label={label} onMouseDown={(e) => e.stopPropagation()}>
         {children}
       </div>
     </div>

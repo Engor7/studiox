@@ -8,22 +8,22 @@ import { attachTerm, termInput, termResize, termRestart, useAgentTerm } from '..
 import { useTheme, type Theme } from '../lib/theme'
 
 const DARK = {
-  background: '#111116',
-  foreground: '#ededf2',
-  cursor: '#ededf2',
-  cursorAccent: '#111116',
-  selectionBackground: '#ff4d6d40',
-  black: '#26262f', red: '#ff5f73', green: '#3ddc97', yellow: '#ffb547', blue: '#6aa8ff', magenta: '#c792ff', cyan: '#5fd7e0', white: '#c9c9d4',
-  brightBlack: '#5d5d6b', brightRed: '#ff8494', brightGreen: '#6ff0b5', brightYellow: '#ffcd7a', brightBlue: '#94c0ff', brightMagenta: '#dab3ff', brightCyan: '#8ce6ec', brightWhite: '#ffffff',
+  background: '#101010',
+  foreground: '#d0d6e0',
+  cursor: '#f4f5f7',
+  cursorAccent: '#101010',
+  selectionBackground: '#3d8bff40',
+  black: '#262626', red: '#ff5f73', green: '#3ddc97', yellow: '#ffb547', blue: '#6aa8ff', magenta: '#c792ff', cyan: '#5fd7e0', white: '#c9c9d4',
+  brightBlack: '#5b5f66', brightRed: '#ff8494', brightGreen: '#6ff0b5', brightYellow: '#ffcd7a', brightBlue: '#94c0ff', brightMagenta: '#dab3ff', brightCyan: '#8ce6ec', brightWhite: '#ffffff',
 }
 /** Светлая тема: фон панели, цвета темнее — читаются на светлом; «белый» у светлых терминалов принято делать тёмным */
 const LIGHT = {
-  background: '#f7f7fa',
-  foreground: '#17171d',
-  cursor: '#17171d',
-  cursorAccent: '#f7f7fa',
-  selectionBackground: '#f43f6233',
-  black: '#17171d', red: '#d42f49', green: '#11895a', yellow: '#9a6400', blue: '#2563c9', magenta: '#8743cf', cyan: '#0c7f8a', white: '#5f5f6c',
+  background: '#f8f8f8',
+  foreground: '#141414',
+  cursor: '#141414',
+  cursorAccent: '#f8f8f8',
+  selectionBackground: '#2f74e833',
+  black: '#141414', red: '#d42f49', green: '#11895a', yellow: '#9a6400', blue: '#2563c9', magenta: '#8743cf', cyan: '#0c7f8a', white: '#5f5f6c',
   brightBlack: '#8a8a96', brightRed: '#e2475f', brightGreen: '#16a06a', brightYellow: '#b57800', brightBlue: '#3b7be0', brightMagenta: '#9d5ae2', brightCyan: '#139aa6', brightWhite: '#2a2a33',
 }
 const THEMES: Record<Theme, typeof DARK> = { dark: DARK, light: LIGHT }

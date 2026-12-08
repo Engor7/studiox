@@ -51,11 +51,11 @@ function Picker() {
 
   let n = -1
   return (
-    <div data-fx-picker="" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6" onMouseDown={close}>
+    <div data-fx-picker="" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6 backdrop-blur-sm" onMouseDown={close}>
       <div
         role="dialog"
         aria-label="Добавить эффект"
-        className="flex h-[min(480px,70vh)] w-full max-w-[420px] flex-col overflow-hidden rounded-xl bg-panel shadow-2xl ring-1 ring-line"
+        className="pop flex h-[min(480px,70vh)] w-full max-w-[420px] flex-col overflow-hidden"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <label className="flex h-11 shrink-0 items-center gap-2.5 border-b border-line px-3.5">
@@ -78,7 +78,7 @@ function Picker() {
         <div ref={listRef} className="scroll-thin min-h-0 flex-1 overflow-y-auto py-1.5" onMouseDown={(e) => e.preventDefault()}>
           {shown.map((g) => (
             <section key={g.title} className="px-1.5 pb-1.5">
-              <h3 className="px-2 py-1.5 text-[10.5px] font-semibold tracking-[0.08em] text-dim uppercase">{g.title}</h3>
+              <h3 className="px-2 py-1.5 text-[11px] font-medium text-dim">{g.title}</h3>
               {g.items.map((it) => {
                 const i = ++n
                 return (

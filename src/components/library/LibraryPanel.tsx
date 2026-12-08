@@ -102,7 +102,7 @@ function ShapeMenu({ anchor }: { anchor: RefObject<HTMLButtonElement | null> }) 
   const favorite = (id: string) => useEditor.setState((s) => ({ shapeFavorites: s.shapeFavorites.includes(id) ? s.shapeFavorites.filter((v) => v !== id) : [...s.shapeFavorites, id] }))
   return createPortal(
     <div ref={panel} data-library="" data-shapes-menu="" data-shape-side={at.side} role="dialog" aria-label="Фигуры"
-      className="fixed z-[60] flex w-[min(360px,calc(100vw-16px))] flex-col overflow-hidden rounded-lg bg-panel shadow-[0_16px_40px_-8px_var(--color-shade)] ring-1 ring-line-strong"
+      className="pop fixed z-[60] flex w-[min(360px,calc(100vw-16px))] flex-col overflow-hidden"
       style={{ left: at.left, top: at.top, height: at.height }}
       onKeyDown={(e) => { if ((e.code === 'Space' || e.code === 'Enter') && (e.target as HTMLElement).closest('button')) e.stopPropagation() }}
       onDragEnd={(e) => { if (e.dataTransfer.dropEffect === 'copy') close() }}>

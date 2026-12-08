@@ -51,7 +51,7 @@ export function CutPanel({ clip }: { clip: CutClip }) {
             {cutBusy(runtime[s.id]) && <Loader2 size={12} className="animate-spin text-muted" />}
             <button title="Дополнительно" onClick={e => { e.stopPropagation(); setMenu(menu === s.id ? null : s.id) }} className="text-dim hover:text-fg"><MoreHorizontal size={14} /></button>
             <button title={s.enabled ? 'Не вырезать этот объект' : 'Вырезать этот объект'} className="text-dim hover:text-fg" onClick={e => { e.stopPropagation(); updateSubject(s.id, { enabled: !s.enabled }) }}>{s.enabled ? <Eye size={13} /> : <EyeOff size={13} />}</button>
-            <button title="Удалить объект" className="text-dim hover:text-accent" onClick={e => { e.stopPropagation(); deleteCutObject(s.id) }}><Trash2 size={13} /></button>
+            <button title="Удалить объект" className="text-dim hover:text-danger" onClick={e => { e.stopPropagation(); deleteCutObject(s.id) }}><Trash2 size={13} /></button>
           </div>
           {menu === s.id && <div className="mt-1 flex flex-col gap-1 rounded-lg bg-bg p-2 ring-1 ring-line">
             <Button disabled={cutBusy(runtime[s.id]) || s.kind === 'tracked' && s.anchor < 0} onClick={() => { recomputeSubject(s.id); setMenu(null) }}><RotateCcw size={12} /> Пересчитать всё</Button>
@@ -89,7 +89,7 @@ function SubjectTools({ s }: { s: Subject }) {
     <div className="flex items-center gap-2 text-[11px] text-dim">
       <p className="flex-1">{tool === 'brush' ? '⌥ — стереть · [ ] — размер' : tool === 'pen' ? 'Enter — замкнуть · Esc — отменить' : 'Обведи или кликни · ⇧/⌥ — добавить/убрать'}</p>
       <button title="Отменить (⌘Z)" onClick={() => undoCut()} className="hover:text-fg"><Undo2 size={14} /></button>
-      <button title="Очистить кадр" disabled={!s.keyframes.some(k => k.frame === frame)} onClick={() => clearCutFrame(s.id, frame)} className="hover:text-accent disabled:opacity-30"><Trash2 size={14} /></button>
+      <button title="Очистить кадр" disabled={!s.keyframes.some(k => k.frame === frame)} onClick={() => clearCutFrame(s.id, frame)} className="hover:text-danger disabled:opacity-30"><Trash2 size={14} /></button>
     </div>
     {tool === 'brush' && <>
       <div data-cut-brush-mode><Segmented size="sm" value={selection.brushMode} onChange={brushMode => useCutSelect.setState({ brushMode })} options={[{ value: 'object', label: 'Объект' }, { value: 'exact', label: 'Точно' }]} /></div>
@@ -151,7 +151,7 @@ function ModelSettings() {
         <div className="space-y-3 border-t border-line p-3">
           <ModelInstall packs={['sam2.1-select', 'cut-objects', 'cut-refine', TRACKERS[tracker].pack, MODELS[matting].pack]} />
           <div className="space-y-1.5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-dim">Ведение по видео (SAM 2.1)</div>
+            <div className="text-[11px] font-medium text-dim">Ведение по видео (SAM 2.1)</div>
             {TRACKER_ORDER.map((id) => {
               const t = TRACKERS[id]
               return (
@@ -175,7 +175,7 @@ function ModelSettings() {
             })}
           </div>
           <div className="space-y-1.5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-dim">Края и «главный объект»</div>
+            <div className="text-[11px] font-medium text-dim">Края и «главный объект»</div>
             {MODEL_ORDER.map((id: ModelId) => {
               const m = MODELS[id]
               return (

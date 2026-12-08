@@ -141,7 +141,7 @@ export function ColorPopover({ anchor, value, onChange, alpha, focusHex, header,
   const EyeDropper = (window as unknown as { EyeDropper?: new () => { open: (options: { signal: AbortSignal }) => Promise<{ sRGBHex: string }> } }).EyeDropper
 
   return createPortal(<div ref={panel} data-color-popover="" data-side={at.side} role="dialog" aria-label="Цвет" tabIndex={-1}
-    className="scroll-thin fixed z-[120] w-[240px] max-w-[calc(100vw-16px)] space-y-2.5 overflow-y-auto rounded-lg border border-line-strong bg-panel p-3 text-fg shadow-2xl outline-none"
+    className="pop scroll-thin fixed z-[120] w-[240px] max-w-[calc(100vw-16px)] space-y-2.5 overflow-y-auto p-3 text-fg outline-none"
     style={{ left: at.left, top: at.top, maxHeight: 'calc(100vh - 16px)' }}
     onPointerDown={e => e.stopPropagation()} onKeyDown={e => { if (!(e.metaKey || e.ctrlKey) || e.code !== 'KeyZ' || e.target instanceof HTMLInputElement) e.stopPropagation() }}>
     {header}

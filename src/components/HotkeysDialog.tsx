@@ -99,7 +99,7 @@ export function HotkeysDialog() {
           <div key={i}>
             {col.map(([title, rows]) => (
               <section key={title} className="mb-5">
-                <h3 className="mb-2 text-[10.5px] font-semibold tracking-[0.08em] text-dim uppercase">{title}</h3>
+                <h3 className="mb-2 text-[11px] font-medium text-dim">{title}</h3>
                 {/* Одна ширина колонки клавиш во всех группах: описания стоят ровно */}
                 <div className="grid grid-cols-[150px_1fr] gap-x-3 gap-y-1.5 text-[12px] leading-snug">
                   {rows.map(([k, v]) => (

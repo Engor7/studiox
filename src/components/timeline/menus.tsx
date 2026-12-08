@@ -253,15 +253,15 @@ function MenuPanel({ x, y, right, items, onClose, rootRef }: { x: number; y: num
         own.current = el
         if (rootRef) rootRef.current = el
       }}
-      className="fixed z-[60] max-h-[calc(100vh-16px)] min-w-[236px] overflow-y-auto rounded-lg bg-raised p-1 shadow-[0_16px_40px_-8px_var(--color-shade)] ring-1 ring-line-strong"
+      className="pop fixed z-[60] max-h-[calc(100vh-16px)] min-w-[236px] overflow-y-auto p-1"
       style={{ left: pos.x, top: pos.y }}
       onContextMenu={(e) => e.preventDefault()}
     >
       {items.map((it, i) =>
         it.sep ? (
-          <div key={i} className="my-1 h-px bg-line" />
+          <div key={i} className="mx-1 my-1 h-px bg-pop-line" />
         ) : it.title ? (
-          <div key={i} className="px-2 pt-2 pb-1 text-[10.5px] font-semibold tracking-[0.06em] text-dim uppercase select-none first:pt-1">
+          <div key={i} className="px-2 pt-2 pb-1 text-[11px] font-medium text-dim select-none first:pt-1">
             {it.title}
           </div>
         ) : (
@@ -287,12 +287,13 @@ function MenuPanel({ x, y, right, items, onClose, rootRef }: { x: number; y: num
               it.onClick?.()
             }}
             className={cx(
-              'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] transition-colors hover:bg-hover disabled:opacity-35 disabled:hover:bg-transparent',
-              it.danger ? 'text-fg hover:text-accent' : 'text-fg',
-              sub?.index === i && 'bg-hover',
+              // Пункт меню: обычный текст — серебристый, под мышью — белый на светлой подложке; удаление — красным под мышью
+              'group/item flex w-full items-center gap-2 rounded-md px-2 py-[5px] text-left text-[12px] text-soft transition-colors disabled:opacity-35 disabled:hover:bg-transparent',
+              it.danger ? 'hover:bg-danger/12 hover:text-danger' : 'hover:bg-hover hover:text-fg',
+              sub?.index === i && 'bg-hover text-fg',
             )}
           >
-            <span className="flex w-4 justify-center text-muted">{it.icon}</span>
+            <span className={cx('flex w-4 justify-center text-muted', it.danger ? 'group-hover/item:text-danger' : 'group-hover/item:text-soft')}>{it.icon}</span>
             <span className="flex-1">{it.label}</span>
             {it.hint && <span className="font-mono text-[10.5px] text-dim">{it.hint}</span>}
             {it.items && <ChevronRight size={12} className="text-dim" />}

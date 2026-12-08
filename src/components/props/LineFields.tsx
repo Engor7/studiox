@@ -320,7 +320,7 @@ function HeadMenu({ clip, end, anchor, locked, onClose }: { clip: LineClip; end:
   const preview = (h: LineHead) => { setHovered(h); start({ clipId: clip.id, values: NO_VALUES, patch: { heads: { ...clip.heads, [end]: h } } as Partial<LineClip> }) }
   return createPortal(
     <div ref={panel} data-line-head-menu={end} role="dialog" aria-label={`Наконечник ${end === 'start' ? 'в начале' : 'в конце'}`}
-      className="fixed z-[60] w-[236px] rounded-lg bg-panel p-2 shadow-[0_16px_40px_-8px_var(--color-shade)] ring-1 ring-line-strong"
+      className="pop fixed z-[60] w-[236px] p-2"
       style={{ left: at?.left ?? -9999, top: at?.top ?? -9999 }} onMouseLeave={() => { setHovered(null); stop() }}>
       <div className="grid grid-cols-5 gap-1">
         {LINE_HEADS.map((h) => (

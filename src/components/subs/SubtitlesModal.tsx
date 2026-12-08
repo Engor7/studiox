@@ -82,8 +82,8 @@ export function SubtitlesModal() {
   if (!open) return null
   const words = doc?.words.length ?? 0
   return (
-    <div data-subtitles className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-      <div className="flex h-full max-h-[980px] w-full max-w-[1680px] flex-col overflow-hidden rounded-2xl bg-bg shadow-2xl ring-1 ring-line">
+    <div data-subtitles className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+      <div className="modal flex h-full max-h-[980px] w-full max-w-[1680px] flex-col overflow-hidden">
         <div className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-panel px-4">
           <Captions size={15} className="text-accent" />
           <span className="text-[14px] font-semibold">Субтитры</span>

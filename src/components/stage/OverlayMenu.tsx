@@ -69,7 +69,7 @@ function OverlayPanel({ anchor, onClose }: { anchor: RefObject<HTMLElement | nul
   }, [anchor, onClose])
   const visible = (key: 'gridOn' | 'guidesOn' | 'safeOn', value: boolean) => setOverlay({ [key]: value, ...(value ? { enabled: true } : {}) })
   const count = p.guides.x.length + p.guides.y.length
-  return createPortal(<div ref={panel} data-overlay-menu="" role="dialog" aria-label="Кадрирование" className="scroll-thin fixed z-[60] w-[min(440px,calc(100vw-16px))] overflow-y-auto rounded-lg bg-panel p-4 shadow-[0_16px_40px_-8px_var(--color-shade)] ring-1 ring-line-strong" style={{ ...at, maxHeight: `calc(100vh - ${at.top + 8}px)` }}>
+  return createPortal(<div ref={panel} data-overlay-menu="" role="dialog" aria-label="Кадрирование" className="pop scroll-thin fixed z-[60] w-[min(440px,calc(100vw-16px))] overflow-y-auto p-4" style={{ ...at, maxHeight: `calc(100vh - ${at.top + 8}px)` }}>
     <section data-overlay-section="grid" className="space-y-3">
       <div title="Сетка · ⌘'"><Toggle label="Сетка" checked={o.gridOn} onChange={v => visible('gridOn', v)} /></div>
       <div className="grid grid-cols-4 gap-1.5">

@@ -34,13 +34,16 @@ import { GraphEditor } from './GraphEditor'
 import { KeyPopover } from './KeyPopover'
 import { TimePopover } from './TimePopover'
 import { AppliedLabel, PropLabel, SectionLabel, TrackLabel } from './LabelRow'
-import { CLIP_PAD, HBAR_H, ROW_H, RULER_H, T_PAD, activeClip, activeKeyOf, displayRowAt, layoutOf, layoutRows, parseActiveKey, shownClips, type DisplayRow, type RowsLayout } from './layout'
+import { CLIP_PAD, DEPTH_STEP, HBAR_H, ROW_H, RULER_H, T_PAD, activeClip, activeKeyOf, displayRowAt, layoutOf, layoutRows, parseActiveKey, shownClips, type DisplayRow, type RowsLayout } from './layout'
 import { ContextMenu, clipMenu, keyMenu, parentMenu, rulerMenu, trackMenu, type MenuItem } from './menus'
 import { HScrollbar, PlayheadHead, PlayheadLine } from './parts'
 import { RangeBar, Toolbar } from './Toolbar'
 import { AudioMeters } from './AudioMeters'
 import { useMeters } from '../../lib/meters'
 import { useSidePanel } from '../../lib/sidePanel'
+import { useFilmstripOn } from '../../lib/filmstrip'
+import { rowOpen } from '../../store/editor'
+import { KIND_COLOR } from './kindColors'
 
 /** Курсор-ножницы для лезвия (белые с тёмной обводкой — видны на любом фоне) */
 const BLADE_CURSOR = (() => {
@@ -402,7 +405,20 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   // ---------- строки ----------
   const rows = tracksOf(clips).reverse()
   const n = rows.length
-  const L: RowsLayout = layoutRows(rows, { assets, rowView, sectionOpen, effectRowHeights, selection, fps, active: parseActiveKey(activeKey) })
+  const film = useFilmstripOn((s) => s.on)
+  const L: RowsLayout = layoutRows(rows, { assets, rowView, sectionOpen, effectRowHeights, selection, fps, active: parseActiveKey(activeKey), film })
+  // Открытая папка: её содержимое под ней лежит на общей подложке во время папки, в колонке названий — линия дерева
+  // от стрелки папки вниз (просьба 2026-12-08: видно, что папка объединяет). У строки — подложка ближайшей папки
+  const folders = L.display.flatMap((r) => {
+    if (r.kind !== 'track' || !r.row.children.length || !rowOpen(rowView[r.track])) return []
+    const b = L.blocks.get(r.track)!
+    const spans = r.row.clips.filter((c) => c.kind === 'group' && !c.compound).map((c) => [c.start, clipEnd(c)] as const)
+    // С первой строки содержимого: свойства самой папки (Трансформ и др.) остаются над подложкой
+    const first = L.display.find((x) => x.kind === 'track' && x.depth === r.depth + 1 && x.top >= b.top + b.main && x.top < b.top + b.height)
+    return first ? [{ key: r.key, depth: r.depth, top: first.top, bottom: b.top + b.height, spans }] : []
+  }).filter((f) => f.bottom > f.top)
+  const folderOf = new Map<string, (typeof folders)[number]>()
+  for (const f of folders) for (const r of L.display) if (r.top >= f.top && r.top < f.bottom) folderOf.set(r.key, f)
   // Порядок в DOM не меняется при перестановке строк: сдвиг идёт через transform и плавно
   {
     const keys = new Set(L.display.map((r) => r.key))
@@ -1345,6 +1361,22 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     }
   }
 
+  /** Подложка содержимого папки на строке: во время папки, скругление только у верхней и нижней строки содержимого. */
+  const folderBand = (r: DisplayRow) => {
+    const f = folderOf.get(r.key)
+    if (!f || floating.length) return null
+    const first = r.top === f.top
+    const last = r.top + r.height >= f.bottom
+    return f.spans.map(([a, b]) => (
+      <div
+        key={a}
+        data-folder-band=""
+        className="pointer-events-none absolute"
+        style={{ left: xOf(a), width: (b - a) * pps, top: first ? 2 : 0, bottom: last ? 2 : 0, background: `color-mix(in srgb, ${KIND_COLOR.group} 7%, transparent)`, borderRadius: `${first ? 3 : 0}px ${first ? 3 : 0}px ${last ? 3 : 0}px ${last ? 3 : 0}px` }}
+      />
+    ))
+  }
+
   const isInsideBlock = (r: DisplayRow, track: string) => {
     const b = L.blocks.get(track)
     return !!b && r.top >= b.top && r.top < b.top + b.height
@@ -1465,6 +1497,9 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                 <div ref={labelsRef} className="relative" style={{ height: L.total }}>
                   {floating.map((f) => (
                     <div key={f.id} className="pointer-events-none absolute inset-x-1 rounded-md border border-dashed border-accent/60 bg-accent-soft/40" style={{ top: (L.blocks.get(f.id)?.top ?? 0) + 3, height: (L.blocks.get(f.id)?.height ?? ROW_H) - 6 }} />
+                  ))}
+                  {!floating.length && folders.map((f) => (
+                    <div key={`guide-${f.key}`} data-folder-guide="" className="pointer-events-none absolute z-[2] w-px bg-line-strong" style={{ left: 4 + f.depth * DEPTH_STEP + 8, top: f.top, height: f.bottom - f.top - 4 }} />
                   ))}
                   {floating.length > 1 && <div data-drag-count="" className="pointer-events-none absolute right-2 z-40 rounded bg-accent px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white shadow-md" style={{ top: floating[0].y - 16 }}>{floating.length}</div>}
                   {ordered.map((r) => (
@@ -1587,6 +1622,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                       const bands = r.kind === 'prop' ? clipBands(r.clips.filter((c) => c.props[r.path]), pps) : undefined
                       return (
                         <div key={r.key} data-tl-row={r.key} className={cx('absolute inset-x-0 top-0', lifted ? 'bg-raised/80' : 'bg-bg/40')} style={rowStyle(r)} onContextMenu={(e) => e.preventDefault()}>
+                          {folderBand(r)}
                           {r.kind === 'prop' && <BehaviorStrip clips={r.clips} path={r.path} fps={fps} pps={pps} left={keyLeft} width={keyWidth} />}
                           <KeyCanvas marks={marks} bands={bands} y={r.height / 2} left={keyLeft} width={keyWidth} height={r.height} />
                         </div>
@@ -1603,6 +1639,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                         style={rowStyle(r)}
                         onContextMenu={(e) => openTrackMenu(e, row.id)}
                       >
+                        {folderBand(r)}
                         {row.clips.map((c) => (
                           <ClipBlock
                             key={c.id}
@@ -1721,7 +1758,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
       {popover && <KeyPopover ids={popover.ids} x={popover.x} y={popover.y} onClose={() => setPopover(null)} />}
       <TimePopover />
-      {hint && createPortal(<div data-tl-hint className="pointer-events-none fixed z-[70] -translate-x-1/2 rounded-md bg-black/90 px-2 py-1 font-mono text-[11px] whitespace-nowrap text-white shadow-lg ring-1 ring-white/10" style={{ left: hint.x, top: hint.y - 38 }}>{hint.text}</div>, document.body)}
+      {hint && createPortal(<div data-tl-hint className="pointer-events-none fixed z-[70] -translate-x-1/2 rounded-md bg-pop px-2 py-1 font-mono text-[11px] whitespace-nowrap text-fg shadow-lg ring-1 ring-pop-line" style={{ left: hint.x, top: hint.y - 38 }}>{hint.text}</div>, document.body)}
       {linkViz && createPortal(<svg data-link-drag="" data-link-target={linkViz.target ?? ''} className="pointer-events-none fixed inset-0 z-[70] h-full w-full overflow-visible"><path d={`M${linkViz.x0} ${linkViz.y0}Q${linkViz.x0 + 50} ${linkViz.y} ${linkViz.x} ${linkViz.y}`} fill="none" stroke={clips.find((c) => c.id === linkViz.target)?.color ?? 'var(--color-accent)'} strokeWidth={1.5} /><circle cx={linkViz.x} cy={linkViz.y} r={3} fill="var(--color-accent)" /></svg>, document.body)}
     </div>
   )
