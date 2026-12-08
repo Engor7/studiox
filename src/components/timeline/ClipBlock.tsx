@@ -162,8 +162,8 @@ export function ClipBlock({
       // Длительность — в подсказке при наведении: внутри клипа только значок (просьба 2026-12-08)
       title={`${c.name} · ${formatTC(c.duration, fps)}`}
       data-link-highlight={linkColor ? '' : undefined}
-      // Вид клипа — .tl-clip в index.css: заливка цветом вида, тёмная обводка цветом фона (видны стыки), наведение светлее,
-      // выделение ещё светлее и с тонкой светлой рамкой
+      // Вид клипа — .tl-clip в index.css: заливка цветом вида, тёмные черты цветом фона слева и справа (видны стыки),
+      // наведение светлее, выделение ещё светлее
       data-selected={selected || viz ? '' : undefined}
       data-into={into || viz?.overlap ? '' : undefined}
       data-media={framed ? '' : undefined}

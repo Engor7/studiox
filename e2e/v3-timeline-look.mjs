@@ -1,5 +1,5 @@
 /// Вид таймлайна и окон (просьбы 2026-12-08): тёмная нейтральная тема #080808 и синий акцент вместо розового; клип — однотонная
-/// заливка цветом вида слоя, углы прямые, тонкая тёмная обводка цветом фона (видны стыки), без боковой полосы, без длительности
+/// заливка цветом вида слоя, углы прямые, тонкие тёмные черты цветом фона слева и справа (видны стыки), сверху и снизу их нет, без боковой полосы, без длительности
 /// и цветного квадратика; наведение и выделение — светлее заливка, светлой рамки нет. Без кадров на клипах видео ниже. Открытая папка —
 /// подложка под содержимым и линия дерева, на клипе папки — дорожки содержимого. Меню и окна — единый вид pop.
 /// Цвета читаются из настоящего снимка окна и из вычисленных стилей.
@@ -47,12 +47,16 @@ await smoke(async (h) => {
   await page.mouse.move(5, 5)
   await h.wait(300)
 
-  section('клип: углы прямые, обводка цветом фона, без полосы, времени и квадратика')
+  section('клип: углы прямые, черты цветом фона по бокам, без полосы, времени и квадратика')
   const tbox = await box(`[data-clip="${text}"]`)
   ok((await style(`[data-clip="${text}"]`, 'border-radius')) === '0px', `углы клипа прямые: ${await style(`[data-clip="${text}"]`, 'border-radius')}`)
-  // Обводка — первый пиксель у края; сразу за ней цвет как внутри: боковой полосы нет. Угол клипа залит, а не фоном (не скруглён)
-  const [outline, edge, inner, corner] = await pixels([[tbox.x + 0.5, tbox.y + tbox.height / 2], [tbox.x + 2.5, tbox.y + tbox.height / 2], [tbox.x + 30, tbox.y + tbox.height / 2], [tbox.x + 1.5, tbox.y + 1.5]])
-  ok(JSON.stringify(outline) === '[8,8,8]', `по краю тёмная обводка цветом фона: ${outline}`)
+  // Черта — первый пиксель у левого и правого края; сразу за ней цвет как внутри: боковой полосы нет. Верхний и нижний пиксели —
+  // заливка, а не тёмная черта (просьба 2026-12-08). Угол клипа залит, а не фоном (не скруглён)
+  const midY = tbox.y + tbox.height / 2
+  const [outline, outlineR, edge, inner, corner, top, bottom] = await pixels([[tbox.x + 0.5, midY], [tbox.x + tbox.width - 0.5, midY], [tbox.x + 2.5, midY], [tbox.x + 30, midY], [tbox.x + 1.5, tbox.y + 1.5], [tbox.x + 30, tbox.y + 0.5], [tbox.x + 30, tbox.y + tbox.height - 0.5]])
+  ok(JSON.stringify(outline) === '[8,8,8]' && JSON.stringify(outlineR) === '[8,8,8]', `слева и справа тёмная черта цветом фона: ${outline} / ${outlineR}`)
+  ok(top.every((v, i) => Math.abs(v - inner[i]) <= 2), `сверху тёмной черты нет — цвет как внутри: ${top} / ${inner}`)
+  ok(bottom.every((v, i) => Math.abs(v - inner[i]) <= 2), `снизу тёмной черты нет — цвет как внутри: ${bottom} / ${inner}`)
   ok(edge.every((v, i) => Math.abs(v - inner[i]) <= 2), `за обводкой цвет как внутри — боковой полосы нет: ${edge} / ${inner}`)
   ok(corner.every((v, i) => Math.abs(v - inner[i]) <= 2), `угол залит — скругления нет: ${corner}`)
   const texts = await page.locator('[data-clip]').evaluateAll((els) => els.map((e) => e.textContent))
@@ -60,7 +64,7 @@ await smoke(async (h) => {
   ok(/0:03:00/.test((await page.locator(`[data-clip="${text}"]`).getAttribute('title')) ?? ''), 'длительность — в подсказке при наведении')
   const squares = await page.locator('[data-clip] span, [data-tl-row] span').evaluateAll((els) => els.filter((e) => e.style.background && e.getBoundingClientRect().width <= 10 && e.getBoundingClientRect().width > 0).length)
   ok(squares === 0, `цветных квадратиков у названий и в клипах нет: ${squares}`)
-  ok(/^rgb\(8, 8, 8\) 0px 0px 0px 1px inset$/.test(await style(`[data-clip="${text}"]`, 'box-shadow', '::after')), 'у обычного клипа только тёмная обводка в 1 px')
+  ok(/^rgb\(8, 8, 8\) 1px 0px 0px 0px inset, rgb\(8, 8, 8\) -1px 0px 0px 0px inset$/.test(await style(`[data-clip="${text}"]`, 'box-shadow', '::after')), 'у обычного клипа только тёмные черты в 1 px по бокам')
 
   section('цвет по виду слоя')
   const fill = async (id) => rgb(await style(`[data-clip="${id}"]`, 'background-color'))
@@ -85,7 +89,7 @@ await smoke(async (h) => {
   const sel = lum(await fill(text))
   const ring = await style(`[data-clip="${text}"]`, 'box-shadow', '::after')
   ok(sel > hover + 3, `выделенный ещё светлее: ${sel.toFixed(1)}`)
-  ok(/^rgb\(8, 8, 8\) 0px 0px 0px 1px inset$/.test(ring), `у выделенного светлой рамки нет — только та же тёмная обводка: ${ring}`)
+  ok(/^rgb\(8, 8, 8\) 1px 0px 0px 0px inset, rgb\(8, 8, 8\) -1px 0px 0px 0px inset$/.test(ring), `у выделенного светлой рамки нет — только те же тёмные черты по бокам: ${ring}`)
   const label = await page.locator(`[data-layer-name="${text}"]`).evaluate((e) => getComputedStyle(e.closest('[data-tl-row] > div')).backgroundColor)
   ok(rgb(label)[0] === rgb(label)[2], `строка выделенного слоя подсвечена серым, без цветной заливки: ${label}`)
   await h.shot('v3-timeline-look')
