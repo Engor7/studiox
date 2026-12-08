@@ -206,7 +206,7 @@ input[data-sound-volume]:focus-visible {
   background-color: color-mix(in srgb, var(--clip) 90%, white);
 }
 .tl-clip[data-selected] {
-  background-color: color-mix(in srgb, var(--clip) 80%, white);
+  background-color: color-mix(in srgb, var(--clip) 70%, white);
 }
 .tl-clip::after {
   content: '';
@@ -221,10 +221,10 @@ input[data-sound-volume]:focus-visible {
   background-color: rgb(255 255 255 / 0.06);
 }
 .tl-clip[data-selected][data-media]::after {
-  background-color: rgb(255 255 255 / 0.14);
+  background-color: rgb(255 255 255 / 0.2);
 }
 .tl-clip[data-selected]::after {
-  box-shadow: inset 0 0 0 1.5px var(--clip-hi);
+  box-shadow: inset 0 0 0 2px var(--clip-hi);
 }
 .tl-clip[data-into]::after {
   box-shadow: inset 0 0 0 2px var(--color-accent);
@@ -327,5 +327,5 @@ input[data-sound-volume]:focus-visible {
   background-color: color-mix(in srgb, var(--clip-hi) 55%, var(--color-panel));
 }
 :root[data-theme='light'] .tl-clip[data-selected]:not([data-into])::after {
-  box-shadow: inset 0 0 0 1.5px var(--clip);
+  box-shadow: inset 0 0 0 2px var(--clip);
 }

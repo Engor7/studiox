@@ -90,10 +90,10 @@ await smoke(async (h) => {
   const ring = await style(`[data-clip="${text}"]`, 'box-shadow', '::after')
   ok(sel > hover + 3, `выделенный ещё светлее: ${sel.toFixed(1)}`)
   // Текст — фиолетовый, его светлый тон #d8aeff (KIND_COLOR): рамка видна на снимке со всех четырёх сторон
-  ok(/^rgb\(216, 174, 255\) 0px 0px 0px 1\.5px inset$/.test(ring), `у выделенного рамка 1,5 px светлым тоном своего цвета: ${ring}`)
+  ok(/^rgb\(216, 174, 255\) 0px 0px 0px 2px inset$/.test(ring), `у выделенного рамка 2 px светлым тоном своего цвета: ${ring}`)
   const sb = await box(`[data-clip="${text}"]`), sy = sb.y + sb.height / 2
   const sides = await pixels([[sb.x + 40, sb.y + 0.5], [sb.x + 40, sb.y + sb.height - 0.5], [sb.x + 0.5, sy], [sb.x + sb.width - 0.5, sy]])
-  // Край рамки в 1,5 px на снимке в CSS-пикселях — первый пиксель целиком цвета рамки, ±2 уровня на сжатие снимка
+  // Край рамки в 2 px на снимке в CSS-пикселях — первый пиксель целиком цвета рамки, ±2 уровня на сжатие снимка
   ok(sides.every((p) => Math.abs(p[0] - 216) <= 2 && Math.abs(p[1] - 174) <= 2 && Math.abs(p[2] - 255) <= 2), `рамка видна сверху, снизу, слева и справа: ${JSON.stringify(sides)}`)
   const label = await page.locator(`[data-layer-name="${text}"]`).evaluate((e) => getComputedStyle(e.closest('[data-tl-row] > div')).backgroundColor)
   ok(rgb(label)[0] === rgb(label)[2], `строка выделенного слоя подсвечена серым, без цветной заливки: ${label}`)
