@@ -9,6 +9,8 @@ const CAPACITY = 900
 const PARALLEL = 4
 /** Очередь — только последние запросы (что видно сейчас) */
 const QUEUE_MAX = 240
+/** Насколько далёкий кадр (в кадрах) показать, пока точный ещё раскладывается: опорные кадры редки */
+const NEAR_LOADING = 600
 
 interface Job {
   key: string
@@ -103,17 +105,27 @@ class Filmstrip {
 
   /**
    * Кадр видео высотой h px. Если точного ещё нет — запрашивается, а пока отдаётся ближайший готовый
-   * (не дальше maxDist кадров) или null.
+   * (не дальше maxDist кадров, а пока видео раскладывается — до NEAR_LOADING) или null.
    */
   frame(assetId: string, frame: number, h: number, maxDist = 0): ImageBitmap | null {
     const key = `${assetId}:${frame}:${h}`
     const hit = this.take(key)
     if (hit) return hit
-    const blob = thumbs.blob(assetId, frame)
-    if (blob) this.want(key, () => createImageBitmap(blob, { resizeHeight: h, resizeQuality: 'medium' }))
-    for (let d = 1; d <= maxDist; d++) {
-      const near = this.cache.get(`${assetId}:${frame - d}:${h}`) ?? this.cache.get(`${assetId}:${frame + d}:${h}`)
-      if (near) return near
+    let blob = thumbs.blob(assetId, frame)
+    const loading = !blob
+    if (blob) this.want(key, () => createImageBitmap(blob!, { resizeHeight: h, resizeQuality: 'medium' }))
+    // Опорные кадры раскладываются первыми и редко: соседняя плитка покажет ближайший из них
+    const far = loading ? Math.max(maxDist, NEAR_LOADING) : maxDist
+    for (let d = 1; d <= far; d++) {
+      for (let f = frame - d; f <= frame + d; f += 2 * d) {
+        const b = thumbs.blob(assetId, f)
+        if (!b) continue
+        const near = this.cache.get(`${assetId}:${f}:${h}`)
+        if (near) return near
+        if (blob) continue
+        blob = b
+        this.want(`${assetId}:${f}:${h}`, () => createImageBitmap(b, { resizeHeight: h, resizeQuality: 'medium' }))
+      }
     }
     return null
   }

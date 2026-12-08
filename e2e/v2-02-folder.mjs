@@ -710,7 +710,7 @@ section('Другой проект на той же странице: от ст�
   const framesOther = await frameHashes(FRAMES)
   ok(framesOther.every((h, i) => h !== framesBefore[i]), 'кадры другие: на месте новых файлов не показаны старые')
   ok((await ev(() => window.__masks.count('sub-a', 'coarse'))) === 0, 'масок прежнего открытия нет: в этой папке их не было')
-  await page.waitForFunction((id) => window.__thumbs.ready(id) > 30, scene.assetV, { timeout: 20000 })
+  await page.waitForFunction((id) => !!window.__thumbs.blob(id, 30), scene.assetV, { timeout: 20000 })
   const thumbHash = () =>
     ev(async (id) => {
       const b = window.__thumbs.blob(id, 30)
@@ -747,7 +747,7 @@ section('Другой проект на той же странице: от ст�
   ok(onDisk === sha(video), 'копия в браузере — файл этого проекта')
   const frames = await frameHashes(FRAMES)
   ok(frames.join() === framesBefore.join(), frames.join() === framesBefore.join() ? 'те же id, другие файлы: кадры своего проекта, попиксельно' : `кадры разные: ${framesBefore} / ${frames}`)
-  await page.waitForFunction((id) => window.__thumbs.ready(id) > 30, scene.assetV, { timeout: 20000 })
+  await page.waitForFunction((id) => !!window.__thumbs.blob(id, 30), scene.assetV, { timeout: 20000 })
   ok((await thumbHash()) !== thumbOther, 'кадры перемотки тоже свои')
 
   // Воспроизведение и экспорт читают файлы своего проекта

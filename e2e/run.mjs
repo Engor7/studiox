@@ -94,6 +94,7 @@ const SUITE = [
   'v3-side-tabs',
   'v3-time-popover',
   'v3-header-tools',
+  'v3-filmstrip',
   'v3-meters',
   'v3-theme',
   'v3-tall-layout',
