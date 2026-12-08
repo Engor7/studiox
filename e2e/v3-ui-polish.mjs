@@ -194,7 +194,7 @@ await smoke(async (h) => {
   ok(before[0] === 'rgba(0, 0, 0, 0)' && after[0] === before[0] && after[1] !== before[1], `под мышью фон тот же (${after[0]}), значок светлее: ${before[1]} → ${after[1]}`)
   await page.mouse.move(5, 5)
   await page.locator('[data-view-btn="zoom-100"]').click()
-  ok((await h.ev(() => window.__editor.getState().stageView.scale)) !== null && (await page.locator('[data-view-btn="zoom-100"]').evaluate((e) => e.className.includes('bg-fg'))), '«100%» нажимается и выбирается светлой плашкой')
+  ok((await h.ev(() => window.__editor.getState().stageView.scale)) !== null && (await page.locator('[data-view-btn="zoom-100"]').evaluate((e) => e.className.includes('bg-seg-on'))), '«100%» нажимается и выбирается плашкой выбранного (bg-seg-on)')
   await page.locator('[data-view-btn="zoom-fit"]').click()
   ok((await h.ev(() => window.__editor.getState().stageView.scale)) === null, 'клик по проценту — снова вписать')
   await h.shot('v3-ui-polish-seg')

@@ -32,6 +32,12 @@
   /* Подложка переключателей (вкладки инструментов и режимов, SEG в ui/controls.tsx) — светлее панелей и шапки, чтобы ряд
      читался блоком (просьба 2026-12-08 «нихера не видно, всё сливается»; цвет #212121 назвал пользователь) */
   --color-seg: #212121;
+  /* Выбранная кнопка переключателя и её текст */
+  --color-seg-on: #f4f5f7;
+  --color-seg-on-fg: #080808;
+  /* Ключи на таймлайне: заливка и обводка (выделенные — акцентом) */
+  --color-key: #d0d6e0;
+  --color-key-line: #000000b3;
   /* Поля ввода, списки и прочие «утопленные» места панелей: в тёмной — цвет фона окна, в светлой — свой светлый (не щель) */
   --color-field: #080808;
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
@@ -71,6 +77,10 @@
   --color-pop: #ffffff;
   --color-pop-line: #e2e2e4;
   --color-seg: #e5e5e6;
+  --color-seg-on: #ffffff;
+  --color-seg-on-fg: #121316;
+  --color-key: #a3a7ae;
+  --color-key-line: #6b7079;
   --color-field: #f3f3f4;
   --tl-thumb: #00000026;
   --tl-thumb-hover: #00000047;
@@ -331,3 +341,7 @@ input[data-sound-volume]:focus-visible {
 :root[data-theme='light'] .roughtext .rpause[data-on],
 :root[data-theme='light'] .roughtext .rtake[data-on] { color: #c42a3f; }
 :root[data-theme='light'] .roughtext .rtake { color: #b4500c; }
+/* Светлая тема: выделенный клип не бледнеет до пастели — заливка чуть светлее своей, рамка тёмным тоном вида (--clip-hi) */
+:root[data-theme='light'] .tl-clip[data-selected] {
+  background-color: color-mix(in srgb, var(--clip) 85%, white);
+}

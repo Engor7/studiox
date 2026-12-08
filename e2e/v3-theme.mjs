@@ -158,6 +158,11 @@ await smoke(async (h) => {
   await h.wait(300)
   const field = await page.locator('[data-inspector-panel] select').first().evaluate((e) => getComputedStyle(e).backgroundColor)
   ok(field === 'rgb(243, 243, 244)', `список в панели слоя светлый #f3f3f4, а не цвет щели: ${field}`)
+  // Выбранная кнопка переключателя в светлой — белая плашка с тёмным текстом, не чёрная (просьба 2026-12-09); ключи серые, не чёрные
+  const segOn = await page.locator('header .bg-seg-on').first().evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color])
+  ok(segOn[0] === 'rgb(255, 255, 255)' && lum(rgb(segOn[1])) < 40, `выбранная кнопка в шапке — белая плашка, тёмный значок: ${segOn}`)
+  const key = await h.ev(() => getComputedStyle(document.documentElement).getPropertyValue('--color-key').trim())
+  ok(key === '#a3a7ae', `ключи на таймлайне серые #a3a7ae: ${key}`)
   await h.ev(() => window.__editor.getState().setSelection([]))
 
   section('перезагрузка оставляет светлую')

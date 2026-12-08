@@ -135,7 +135,7 @@ export function shapePath(ctx: CanvasRenderingContext2D, shape: KeyShape, x: num
 }
 
 /** Один значок: у каждого объекта своя вертикальная полоска своей формы (до 4). */
-function drawMark(ctx: CanvasRenderingContext2D, m: KeyMark, x: number, y: number, r: number, ink: { key: string; on: string }) {
+function drawMark(ctx: CanvasRenderingContext2D, m: KeyMark, x: number, y: number, r: number, ink: { key: string; line: string; on: string }) {
   const parts = m.parts.slice(0, 4)
   const n = parts.length
   const selected = m.parts.some((p) => p.selected)
@@ -157,7 +157,7 @@ function drawMark(ctx: CanvasRenderingContext2D, m: KeyMark, x: number, y: numbe
       ctx.strokeStyle = '#ffffff'
       ctx.lineWidth = 1.2
     } else {
-      ctx.strokeStyle = 'rgba(0,0,0,0.7)'
+      ctx.strokeStyle = ink.line
       ctx.lineWidth = 1
     }
     ctx.stroke()
@@ -190,7 +190,8 @@ export function KeyCanvas({
   useLayoutEffect(() => {
     const cv = ref.current
     if (!cv) return
-    const ink = { key: themeColor('soft'), on: themeColor('accent') }
+    // В светлой теме ключи серые, а не чёрные (просьба 2026-12-09): цвета — токены key и key-line
+    const ink = { key: themeColor('key'), line: themeColor('key-line'), on: themeColor('accent') }
     const dpr = Math.min(2, window.devicePixelRatio || 1)
     const W = Math.max(1, Math.round(width * dpr))
     const H = Math.max(1, Math.round(height * dpr))

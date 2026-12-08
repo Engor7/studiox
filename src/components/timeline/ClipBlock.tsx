@@ -150,7 +150,10 @@ export function ClipBlock({
   // У папки значки сверху, под ними — дорожки содержимого
   const lanes = c.kind === 'group' && !compound
   const labelH = (c.kind === 'video' && (framed || waveH > 0)) || c.kind === 'audio' ? LABEL_H : c.kind === 'video' ? filmH : lanes ? FOLDER_LABEL_H : height
-  const chip = overlay ? 'bg-black/55 px-1 leading-[15px]' : ''
+  // Плашка поверх кадров и волны: в светлой теме — цветом самого клипа с белым значком, как у остальных клипов; чёрный квадрат
+  // там выглядел дырой (просьба 2026-12-09). Без плашки (на заливке) подпись в светлой белая, как значок
+  const light = useTheme((s) => s.theme === 'light')
+  const chip = overlay ? 'bg-black/55 light:bg-(--clip) light:text-white px-1 leading-[15px]' : 'light:text-white'
   const src = hasSource(c) ? c : null
   const fadeHandles = !!src && !blade && !src.muted && !locked && width >= 44
   // Разметка «Убрать паузы» — только у слоя, открытого в окне
@@ -207,10 +210,10 @@ export function ClipBlock({
           </span>
         )}
         {(showKind || showFx) && (
-          <span className={cx('flex items-center gap-1', overlay && 'bg-black/55 px-[3px] py-[2px]')}>
-            {showKind && <span className={cx('flex shrink-0', overlay ? '' : 'text-white/90')} style={overlay ? { color } : undefined}><LayerIcon clip={c} asset={asset} size={11} /></span>}
+          <span className={cx('flex items-center gap-1', overlay && 'bg-black/55 light:bg-(--clip) px-[3px] py-[2px]')}>
+            {showKind && <span className={cx('flex shrink-0', overlay && !light ? '' : 'text-white/90')} style={overlay && !light ? { color } : undefined}><LayerIcon clip={c} asset={asset} size={11} /></span>}
             {showFx && (
-              <span data-clip-fx={c.id} className={cx('flex shrink-0', overlay ? 'text-white/80' : 'text-fg/70', !fxActive && 'opacity-40')} title={fxActive ? 'К слою применены эффекты' : 'Эффекты слоя выключены'}>
+              <span data-clip-fx={c.id} className={cx('flex shrink-0', overlay ? 'text-white/80' : 'text-fg/70 light:text-white/90', !fxActive && 'opacity-40')} title={fxActive ? 'К слою применены эффекты' : 'Эффекты слоя выключены'}>
                 <FxIcon size={11} />
               </span>
             )}
