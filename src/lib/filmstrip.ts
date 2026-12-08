@@ -1,7 +1,10 @@
 /// Миниатюры кадров внутри клипов на таймлайне. Берутся из кадров перемотки (lib/thumbs.ts) —
 /// видео второй раз не декодируется: JPEG ужимается до высоты полоски и держится в небольшом кэше.
+import { create } from 'zustand'
 import { thumbs } from './thumbs'
 import type { ImageAsset } from './types'
+
+const ON_KEY = 'studiox.filmstrip'
 
 /** Сколько миниатюр держать (≈ 15–40 КБ каждая) */
 const CAPACITY = 900
@@ -26,6 +29,22 @@ class Filmstrip {
   private raf = 0
   /** Растёт при сбросе: миниатюра, начатая раньше, в кэш не попадает */
   private gen = 0
+  /** Кадры на клипах выключены кнопкой у таймлайна: ничего не распаковывается и не держится в памяти */
+  private off = (() => {
+    try {
+      return localStorage.getItem(ON_KEY) === '0'
+    } catch {
+      return false
+    }
+  })()
+
+  /** Включить или выключить миниатюры. Выключение сразу отдаёт память кэша. */
+  setEnabled(on: boolean) {
+    if (on === !this.off) return
+    this.off = !on
+    if (!on) this.reset()
+    else this.bump()
+  }
 
   /** Другой проект: те же id могут значить другие файлы. Подписки остаются. */
   reset() {
@@ -52,7 +71,7 @@ class Filmstrip {
   }
 
   private bump() {
-    if (this.raf) return
+    if (this.raf || this.off) return
     this.raf = requestAnimationFrame(() => {
       this.raf = 0
       this.version++
@@ -108,6 +127,7 @@ class Filmstrip {
    * (не дальше maxDist кадров, а пока видео раскладывается — до NEAR_LOADING) или null.
    */
   frame(assetId: string, frame: number, h: number, maxDist = 0): ImageBitmap | null {
+    if (this.off) return null
     const key = `${assetId}:${frame}:${h}`
     const hit = this.take(key)
     if (hit) return hit
@@ -132,6 +152,7 @@ class Filmstrip {
 
   /** Картинка высотой h px (для клипов-картинок). */
   image(asset: ImageAsset, h: number): ImageBitmap | null {
+    if (this.off) return null
     const key = `${asset.id}:img:${h}`
     const hit = this.take(key)
     if (hit) return hit
@@ -151,3 +172,21 @@ class Filmstrip {
 }
 
 export const filmstrip = new Filmstrip()
+
+/** Кадры на клипах видео и картинок (кнопка у таймлайна рядом с прилипанием): включены ли, запоминается между запусками */
+export const useFilmstripOn = create<{ on: boolean }>(() => {
+  try {
+    return { on: localStorage.getItem(ON_KEY) !== '0' }
+  } catch {
+    return { on: true }
+  }
+})
+
+export function toggleFilmstrip() {
+  const on = !useFilmstripOn.getState().on
+  try {
+    localStorage.setItem(ON_KEY, on ? '1' : '0')
+  } catch {}
+  filmstrip.setEnabled(on)
+  useFilmstripOn.setState({ on })
+}

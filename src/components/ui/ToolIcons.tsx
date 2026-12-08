@@ -189,6 +189,15 @@ export function SubtitlesIcon({ size = 20, className }: IconProps) {
   )
 }
 
+/** Кадры на клипах таймлайна: рамка из уголков с кадром внутри (Tabler, выбор пользователя 2026-12-08) */
+export function FilmstripIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className}>
+      <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 5h2a2 2 0 0 1 2 2v2m0 6v2a2 2 0 0 1-2 2h-2M7 19H5a2 2 0 0 1-2-2v-2m0-6V7a2 2 0 0 1 2-2h2m0 5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1z" />
+    </svg>
+  )
+}
+
 /** Подсветка строки под мышью на таймлайне: рамка и стрелка курсора (рисунок пользователя, 2026-12-07) */
 export function RowHoverIcon({ size = 20, className }: IconProps) {
   return (

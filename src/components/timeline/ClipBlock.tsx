@@ -8,7 +8,7 @@ import { checkpoint } from '../../lib/history'
 import { adjustLabel } from '../../lib/adjustScope'
 import { isDynamic } from '../../lib/behaviors'
 import { numAt, clampToWindow, evalProp, visibleKeys } from '../../lib/anim'
-import { filmstrip } from '../../lib/filmstrip'
+import { filmstrip, useFilmstripOn } from '../../lib/filmstrip'
 import { motionFrame } from '../../lib/stabPath'
 import { stabEffect, stabInfo } from '../../lib/stabilize'
 import { trackColor } from '../../lib/tracking'
@@ -433,6 +433,8 @@ function ClipCanvas({ c, asset, x0, x1, pps, filmH, waveH }: { c: Clip; asset: A
   const ref = useRef<HTMLCanvasElement>(null)
   // Дорисовываем по мере готовности миниатюр и волны
   const stripV = useSyncExternalStore(filmstrip.subscribe, filmstrip.getVersion)
+  // Кадры выключены кнопкой у таймлайна: место под ними остаётся цветом клипа
+  const filmOn = useFilmstripOn((s) => s.on)
   const waveV = useSyncExternalStore(waveforms.subscribe, waveforms.getVersion)
   const srcIn = hasSource(c) ? c.srcIn : 0
   const volume = hasSource(c) ? volumeProp(c) : null
@@ -450,9 +452,9 @@ function ClipCanvas({ c, asset, x0, x1, pps, filmH, waveH }: { c: Clip; asset: A
     if (cv.height !== H) cv.height = H
     const ctx = cv.getContext('2d')!
     ctx.clearRect(0, 0, W, H)
-    if (filmH > 0 && asset) drawFilm(ctx, asset, srcIn, x0, x1, pps, filmH, dpr)
+    if (filmH > 0 && asset && filmOn) drawFilm(ctx, asset, srcIn, x0, x1, pps, filmH, dpr)
     if (waveH > 0 && asset && volume && (kind === 'video' || kind === 'audio')) drawWave(ctx, kind, asset.id, srcIn, c, fps, muted, x0, pps, filmH, waveH, dpr, W)
-  }, [stripV, waveV, asset, kind, srcIn, volume, c, fps, muted, x0, x1, pps, filmH, waveH, height])
+  }, [stripV, waveV, filmOn, asset, kind, srcIn, volume, c, fps, muted, x0, x1, pps, filmH, waveH, height])
   return <canvas ref={ref} className="pointer-events-none absolute top-0" style={{ left: x0, width: x1 - x0, height }} />
 }
 
