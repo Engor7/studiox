@@ -139,9 +139,9 @@ export const FrameOverlay = memo(function FrameOverlay({ width, height, left, to
     return <g data-frame-ruler={horizontal ? 'top' : 'left'} style={{ pointerEvents: blocked ? 'none' : 'all', cursor: horizontal ? 'row-resize' : 'col-resize' }} onPointerDown={e => down(e, horizontal ? 'y' : 'x')}>
       <title>Тяни — направляющая</title>
       {/* Цвета — классами темы. Фон линейки — цветом панели, а не области холста: у края холста она сливалась со щелью между
-          блоками и выглядела ошибкой (просьба 2026-12-09); от холста её отделяет линия line-strong, отрезок напротив кадра — лёгкий тон акцента */}
+          блоками и выглядела ошибкой (просьба 2026-12-09); от холста её отделяет линия line-strong, отрезок напротив кадра — чуть темнее, нейтрально: голубой тон акцента пользователь отверг (2026-12-09) */}
       <rect width={horizontal ? width : 18} height={horizontal ? 18 : height} className="fill-panel" />
-      <rect x={horizontal ? left : 0} y={horizontal ? 0 : top} width={horizontal ? w : 18} height={horizontal ? 18 : h} className="fill-accent" fillOpacity=".1" />
+      <rect x={horizontal ? left : 0} y={horizontal ? 0 : top} width={horizontal ? w : 18} height={horizontal ? 18 : h} className="fill-fg" fillOpacity=".045" />
       <g className="fill-[#91919d] stroke-[#71717c] light:fill-[#7c7c89] light:stroke-[#a9a9b5]" strokeWidth=".5" fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace" fontSize="9">{ticks}</g>
       <path d={horizontal ? `M0 17.5H${width}` : `M17.5 0V${height}`} className="stroke-line-strong" />
     </g>

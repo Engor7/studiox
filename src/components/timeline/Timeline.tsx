@@ -1785,7 +1785,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
       {popover && <KeyPopover ids={popover.ids} x={popover.x} y={popover.y} onClose={() => setPopover(null)} />}
       <TimePopover />
-      {hint && createPortal(<div data-tl-hint className="pointer-events-none fixed z-[70] -translate-x-1/2 bg-pop px-2 py-1 font-mono text-[11px] whitespace-nowrap text-fg shadow-lg ring-1 ring-pop-line" style={{ left: hint.x, top: hint.y - 38 }}>{hint.text}</div>, document.body)}
+      {hint && createPortal(<div data-tl-hint className="pointer-events-none fixed z-[70] -translate-x-1/2 rounded-[3px] bg-pop px-2 py-1 font-mono text-[11px] whitespace-nowrap text-fg shadow-lg ring-1 ring-pop-line" style={{ left: hint.x, top: hint.y - 38 }}>{hint.text}</div>, document.body)}
       {linkViz && createPortal(<svg data-link-drag="" data-link-target={linkViz.target ?? ''} className="pointer-events-none fixed inset-0 z-[70] h-full w-full overflow-visible"><path d={`M${linkViz.x0} ${linkViz.y0}Q${linkViz.x0 + 50} ${linkViz.y} ${linkViz.x} ${linkViz.y}`} fill="none" stroke={clips.find((c) => c.id === linkViz.target)?.color ?? 'var(--color-accent)'} strokeWidth={1.5} /><circle cx={linkViz.x} cy={linkViz.y} r={3} fill="var(--color-accent)" /></svg>, document.body)}
     </div>
   )

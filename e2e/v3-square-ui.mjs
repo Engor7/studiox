@@ -1,5 +1,7 @@
-/// Прямые углы и переключатели (просьба 2026-12-08): в интерфейсе нет скруглений — кнопки, блоки, всплывающие и модальные окна,
-/// их содержимое. Круглыми остаются только точки-метки и ручки до 12 px (точка несохранённого, цвет дорожки, ручка появления).
+/// Прямые углы и переключатели (просьба 2026-12-08): в интерфейсе нет скруглений — кнопки, блоки, содержимое окон. Круглыми
+/// остаются только точки-метки и ручки до 12 px (точка несохранённого, цвет дорожки, ручка появления). Исключения просьбы
+/// 2026-12-09: всплывающие и модальные окна (pop, modal) и подсказки скруглены ровно на 3 px, пункты меню на 2 px, тоглы
+/// вкл/выкл (role=switch) и их ручки — круглые до конца.
 /// Переключатели («Камера / Свободный» в шапке, «Кадр · Выделение · Папка» в панели, ряды окна холста): выбранное — сплошная
 /// светлая плашка (цвет fg) с тёмным текстом, невыбранное — без плашки. Строки ключей на таймлайне: окно клипа заливкой тона вида
 /// (альфа 0,14), края окна — чертой цветом фона окна, без цветной полосы.
@@ -20,6 +22,12 @@ await smoke(async (h) => {
     const s = getComputedStyle(e)
     if (s.visibility === 'hidden' || s.display === 'none') return []
     const radius = [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomLeftRadius, s.borderBottomRightRadius].map(parseFloat)
+    // Разрешённые скругления — точным значением: иное скругление тех же элементов тоже провал
+    const exact = (v) => radius.every((x) => x === v)
+    if ((e.matches('.pop, .modal') || e.matches('[data-tl-hint]')) && exact(3)) return []
+    if (e.matches('.pop button') && exact(2)) return []
+    const toggle = e.matches('[role="switch"]') ? e : e.parentElement?.matches('[role="switch"]') ? e : null
+    if (toggle && radius.every((x) => x >= Math.min(r.width, r.height) / 2)) return []
     return radius.some((v) => v > 0) ? [`${e.tagName.toLowerCase()}${[...e.attributes].filter((a) => a.name.startsWith('data-')).map((a) => `[${a.name}]`).join('')} ${Math.round(r.width)}×${Math.round(r.height)} ${s.borderRadius}`] : []
   }))
   /** Пиксели снимка окна в CSS-пикселях. */
@@ -58,6 +66,7 @@ await smoke(async (h) => {
   await page.getByRole('button', { name: 'Меню' }).click()
   await h.wait(200)
   ok((await rounded()).length === 0, `«Меню» без скруглений: ${JSON.stringify((await rounded()).slice(0, 6))}`)
+  ok(await page.locator('.pop').first().evaluate((e) => getComputedStyle(e).borderRadius === '3px'), '«Меню» скруглено на 3 px (просьба 2026-12-09)')
   await page.getByText('Горячие клавиши', { exact: false }).first().click()
   await h.wait(300)
   ok((await rounded()).length === 0, `окно горячих клавиш без скруглений: ${JSON.stringify((await rounded()).slice(0, 6))}`)

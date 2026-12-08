@@ -139,7 +139,7 @@ await smoke(async (h) => {
   await page.locator(`[data-clip="${text}"]`).click({ button: 'right', position: { x: 30, y: 8 } })
   const menu = page.locator('.pop').filter({ hasText: 'Удалить' }).first()
   await menu.waitFor()
-  ok((await menu.evaluate((e) => getComputedStyle(e).borderRadius)) === '0px', 'меню клипа с прямыми углами, как все окна')
+  ok((await menu.evaluate((e) => getComputedStyle(e).borderRadius)) === '3px', 'меню клипа скруглено на 3 px, как все окна (просьба 2026-12-09)')
   const del = menu.getByRole('button', { name: /^Удалить\s*Del$/ })
   await del.hover()
   await h.wait(200)

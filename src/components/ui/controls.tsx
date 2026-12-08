@@ -204,13 +204,13 @@ export function Toggle({
         aria-checked={checked}
         onClick={() => onChange(!checked)}
         className={cx(
-          'relative mt-0.5 h-5 w-9 shrink-0 transition-colors disabled:cursor-default disabled:opacity-35',
+          'relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors disabled:cursor-default disabled:opacity-35',
           checked ? 'bg-accent' : 'bg-line-strong',
         )}
       >
         <span
           className={cx(
-            'absolute top-0.5 left-0.5 h-4 w-4 bg-white shadow transition-transform',
+            'absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform',
             checked && 'translate-x-4',
           )}
         />

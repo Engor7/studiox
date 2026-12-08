@@ -130,19 +130,19 @@ await smoke(async (h) => {
   ok(lum(besideKnob) - lum(knobPx) >= 100, `светлая: ручка тёмная на светлой панели, яркость ${lum(knobPx).toFixed(0)} против ${lum(besideKnob).toFixed(0)}`)
   await page.screenshot({ path: 'e2e/out/v3-theme-fader-light.png', clip: { x: meters.x, y: meters.y + 40, width: meters.width, height: 120 } })
   // Линейки направляющих у края холста — светлые, цветом панели (просьбы 2026-12-07, 2026-12-09: цветом области холста левая
-  // линейка сливалась со щелью между блоками и выглядела ошибкой); отрезок напротив кадра — 10 % акцента
+  // линейка сливалась со щелью между блоками и выглядела ошибкой); отрезок напротив кадра — нейтрально темнее (4,5 % цвета текста), не голубой
   await page.locator('[data-overlay-button]').click({ button: 'right' })
   await page.locator('[data-overlay-section="guides"] [role="switch"]').click()
   await page.keyboard.press('Escape')
   await h.wait(250)
   const rTop = await box('[data-frame-ruler="top"]'), rLeft = await box('[data-frame-ruler="left"]')
-  // Точки в стороне от рисок и подписей: вне кадра — цвет панели; напротив кадра — панель с 10 % акцента #2f74e8;
+  // Точки в стороне от рисок и подписей: вне кадра — цвет панели; напротив кадра — панель с 4,5 % цвета текста #121316, без синевы;
   // щель слева от линейки — своего цвета, заметно темнее линейки
   const frame = await box('[data-stage-window] canvas')
   const [outside, inside, gapLeft] = await pixels([[rTop.x + 30, rTop.y + 16], [rLeft.x + 2, frame.y + frame.height / 2], [rLeft.x - GAP / 2, frame.y + frame.height / 2]])
-  const tinted = LIGHT.panel.map((v, i) => v * 0.9 + [47, 116, 232][i] * 0.1)
+  const tinted = LIGHT.panel.map((v, i) => v * 0.955 + [18, 19, 22][i] * 0.045)
   ok(same(outside, LIGHT.panel), `светлая: линейка направляющих вне кадра цветом панели: ${outside}`)
-  ok(same(inside, tinted), `светлая: напротив кадра линейка с лёгким тоном акцента, ${inside} против ${tinted.map(Math.round)}`)
+  ok(same(inside, tinted), `светлая: напротив кадра линейка чуть темнее и без синевы, ${inside} против ${tinted.map(Math.round)}`)
   ok(same(gapLeft, LIGHT.bg) && lum(outside) - lum(gapLeft) >= 20, `левая линейка не сливается со щелью: щель ${gapLeft}, линейка ${outside}`)
   // Направляющие выключить обратно: дальше точка «вокруг холста» у его угла, где теперь лежала бы линейка
   await page.locator('[data-overlay-button]').click({ button: 'right' })

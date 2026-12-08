@@ -96,7 +96,7 @@ export function Toolbar({
       </div>
 
       {shown && (
-        <div className="pointer-events-none absolute top-full left-1/2 z-40 mt-2 -translate-x-1/2 bg-pop px-2.5 py-1 text-[11.5px] whitespace-nowrap text-fg shadow-lg ring-1 ring-pop-line ring-1 ring-white/10">
+        <div className="pointer-events-none absolute top-full left-1/2 z-40 mt-2 -translate-x-1/2 rounded-[3px] bg-pop px-2.5 py-1 text-[11.5px] whitespace-nowrap text-fg shadow-lg ring-1 ring-pop-line ring-1 ring-white/10">
           {shown}
         </div>
       )}

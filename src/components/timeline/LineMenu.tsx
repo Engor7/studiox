@@ -88,8 +88,8 @@ function LineMenu({ anchor, onClose }: { anchor: RefObject<HTMLButtonElement | n
       <label data-line-draw-default="" className="mt-1 flex h-6 cursor-pointer items-center gap-2 px-1" title="Новая линия рисуется с плейхеда за секунду. Выключи — появится сразу целиком, без анимации">
         <span className="flex-1 text-[10.5px] text-muted">Появление прорисовкой</span>
         <button type="button" role="switch" aria-checked={drawIn} aria-label="Появление прорисовкой" onClick={() => useEditor.setState({ lineDrawIn: !drawIn })}
-          className={cx('relative h-4 w-7 shrink-0 transition-colors', drawIn ? 'bg-accent' : 'bg-line-strong')}>
-          <span className={cx('absolute top-0.5 left-0.5 h-3 w-3 bg-white shadow transition-transform', drawIn && 'translate-x-3')} />
+          className={cx('relative h-4 w-7 shrink-0 rounded-full transition-colors', drawIn ? 'bg-accent' : 'bg-line-strong')}>
+          <span className={cx('absolute top-0.5 left-0.5 h-3 w-3 rounded-full bg-white shadow transition-transform', drawIn && 'translate-x-3')} />
         </button>
       </label>
       <div className="mt-2.5 mb-1.5 px-0.5 text-[11px] font-medium text-dim">Готовые формы</div>

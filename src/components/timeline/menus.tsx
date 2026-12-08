@@ -288,7 +288,7 @@ function MenuPanel({ x, y, right, items, onClose, rootRef }: { x: number; y: num
             }}
             className={cx(
               // Пункт меню: обычный текст — серебристый, под мышью — белый на светлой подложке; удаление — красным под мышью
-              'group/item flex w-full items-center gap-2 px-2 py-[5px] text-left text-[12px] text-soft transition-colors disabled:opacity-35 disabled:hover:bg-transparent',
+              'group/item flex w-full items-center gap-2 rounded-[2px] px-2 py-[5px] text-left text-[12px] text-soft transition-colors disabled:opacity-35 disabled:hover:bg-transparent',
               it.danger ? 'hover:bg-danger/12 hover:text-danger' : 'hover:bg-hover hover:text-fg',
               sub?.index === i && 'bg-hover text-fg',
             )}

@@ -90,12 +90,15 @@
 }
 
 /* Всплывающие окна и меню (pop) и модальные окна (modal) — один вид везде: свой фон чуть светлее панелей, тонкая
-   граница тенью (не сдвигает раскладку) и мягкая тень под окном. Углы прямые, как везде в интерфейсе (просьба 2026-12-08) */
+   граница тенью (не сдвигает раскладку) и мягкая тень под окном. Углы скруглены на 3 px (просьба 2026-12-09, «пока что»;
+   раньше прямые, как всё в интерфейсе) */
 @utility pop {
+  border-radius: 3px;
   background-color: var(--color-pop);
   box-shadow: 0 0 0 1px var(--color-pop-line), 0 18px 48px -12px color-mix(in srgb, var(--color-shade) 75%, transparent);
 }
 @utility modal {
+  border-radius: 3px;
   background-color: var(--color-pop);
   box-shadow: 0 0 0 1px var(--color-pop-line), 0 32px 80px -16px color-mix(in srgb, var(--color-shade) 85%, transparent);
 }
@@ -150,31 +153,39 @@ input[type='range'].range {
 }
 input[type='range'].range::-webkit-slider-runnable-track {
   height: 4px;
+  border-radius: 2px;
   background: linear-gradient(to right, var(--color-accent) var(--p), var(--color-line-strong) var(--p));
 }
+/* Ручка — белый круг с чёткой тонкой обводкой и мягкой тенью (просьба 2026-12-09: полупрозрачная тёмная рамка
+   вокруг прямоугольника выглядела странно, в светлой теме — грязно) */
 input[type='range'].range::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 8px;
+  width: 14px;
   height: 14px;
   margin-top: -5px;
+  border-radius: 50%;
   background: #fff;
-  box-shadow: 0 0 0 3px #0006;
+  box-shadow: 0 0 0 1px #00000059, 0 1px 3px #00000066;
   transition: transform 0.1s;
+}
+:root[data-theme='light'] input[type='range'].range::-webkit-slider-thumb {
+  box-shadow: 0 0 0 1px #0000002e, 0 1px 3px #00000033;
 }
 input[type='range'].range:active::-webkit-slider-thumb {
   transform: scale(1.15);
 }
 /* Тихий ползунок (масштаб таймлайна): точка меньше и не белая — не тянет на себя взгляд (просьба 2026-12-06) */
 input[type='range'].range-quiet::-webkit-slider-thumb {
-  width: 6px;
+  width: 10px;
   height: 10px;
   margin-top: -3px;
+  border-radius: 50%;
   background: #8a8f98;
-  box-shadow: 0 0 0 2px var(--color-panel);
+  box-shadow: none;
   transition: background-color 0.1s, transform 0.1s;
 }
 input[type='range'].range-quiet:hover::-webkit-slider-thumb {
-  background: #d0d6e0;
+  background: var(--color-soft);
 }
 input[type='range'].range:disabled {
   opacity: 0.35;
@@ -191,8 +202,8 @@ input[data-sound-volume] {
   outline: none;
   box-shadow: none;
 }
-input[data-sound-volume].range::-webkit-slider-runnable-track,
-input[data-sound-volume].range::-webkit-slider-thumb {
+/* Ручка громкости — общего вида (белый круг с тонкой обводкой): без неё на светлом окне её не видно */
+input[data-sound-volume].range::-webkit-slider-runnable-track {
   border: 0;
   box-shadow: none;
 }

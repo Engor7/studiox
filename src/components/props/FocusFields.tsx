@@ -92,8 +92,8 @@ export function FocusFields({ clip }: { clip: FocusClip }) {
     </Disclosure>
     <FieldRow label="Показать резкое" title="Подсветить на холсте то, что в фокусе. В экспорт не попадает">
       <button type="button" role="switch" data-focus-peak="" aria-checked={show} onClick={() => setUi({ show: !show })}
-        className={cx('relative h-[14px] w-[24px] shrink-0 transition-colors', show ? 'bg-accent' : 'bg-hover ring-1 ring-line-strong')}>
-        <span className={cx('absolute top-[2px] left-[2px] h-[10px] w-[10px] bg-white transition-transform', show && 'translate-x-[10px]')} />
+        className={cx('relative h-[14px] w-[24px] shrink-0 rounded-full transition-colors', show ? 'bg-accent' : 'bg-hover ring-1 ring-line-strong')}>
+        <span className={cx('absolute top-[2px] left-[2px] h-[10px] w-[10px] rounded-full bg-white transition-transform', show && 'translate-x-[10px]')} />
       </button>
     </FieldRow>
   </fieldset>

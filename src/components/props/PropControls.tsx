@@ -57,9 +57,9 @@ export function ValueFields({ d, clip, value, onChange, disabled, showHex, autoE
         onPointerDown={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => onChange(on ? 0 : 1)}
-        className={cx('relative h-[14px] w-[24px] shrink-0 transition-colors', on ? 'bg-accent' : 'bg-hover ring-1 ring-line-strong')}
+        className={cx('relative h-[14px] w-[24px] shrink-0 rounded-full transition-colors', on ? 'bg-accent' : 'bg-hover ring-1 ring-line-strong')}
       >
-        <span className={cx('absolute top-[2px] left-[2px] h-[10px] w-[10px] bg-white transition-transform', on && 'translate-x-[10px]')} />
+        <span className={cx('absolute top-[2px] left-[2px] h-[10px] w-[10px] rounded-full bg-white transition-transform', on && 'translate-x-[10px]')} />
       </button>
     )
   }
