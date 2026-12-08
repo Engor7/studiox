@@ -163,7 +163,7 @@ export function ClipBlock({
       title={`${c.name} · ${formatTC(c.duration, fps)}`}
       data-link-highlight={linkColor ? '' : undefined}
       // Вид клипа — .tl-clip в index.css: заливка цветом вида, тёмные черты цветом фона слева и справа (видны стыки),
-      // наведение светлее, выделение ещё светлее
+      // наведение светлее, выделение ещё светлее и с рамкой светлым тоном цвета вида
       data-selected={selected || viz ? '' : undefined}
       data-into={into || viz?.overlap ? '' : undefined}
       data-media={framed ? '' : undefined}
