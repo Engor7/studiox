@@ -1,7 +1,8 @@
 /// Мелкие правки интерфейса 2026-12-08: уголок у кнопок с окном по зажатию; список эффектов сразу открыт у слоя без
 /// эффектов; значок «Поведения» без поведений — только под мышью; линейка подписывает секунды, кадры — при приближении;
 /// клип на своей строке упирается в соседа и не заходит на него. Окно звуков: списки справа от поиска той же высоты;
-/// кривая ключей: у шести кнопок типа одинаковые промежутки по горизонтали и по вертикали.
+/// кривая ключей: у шести кнопок типа одинаковые промежутки по горизонтали и по вертикали. Переключатели — заметная
+/// подложка seg; масштаб холста в шапке — таким же переключателем той же высоты, что «Камера / Свободный».
 import { ok, section, smoke } from './smoke.mjs'
 
 const rows = (h) => h.ev(() => window.__editor.getState().clips.map((c) => ({ id: c.id, track: c.track, start: c.start, end: c.start + c.duration })))
@@ -160,4 +161,34 @@ await smoke(async (h) => {
   ok([0, 1, 2].every((i) => Math.abs(bx[i].x - bx[i + 3].x) <= 0.5 && Math.abs(bx[i].r - bx[i + 3].r) <= 0.5), 'кнопки двух рядов одна под другой')
   const panel = await page.locator('[data-inspector-panel]').boundingBox()
   await page.screenshot({ path: 'e2e/out/v3-ui-polish-ease.png', clip: { x: panel.x, y: Math.max(0, bx[0].y - 120), width: panel.width, height: 320 } })
+
+  section('Переключатели: заметная подложка, масштаб той же высоты')
+  await h.reset([1080, 1920], 30)
+  await h.select(await h.shape())
+  await h.wait(200)
+  const lum = (rgb) => { const [r, g, b] = rgb.match(/\d+/g).map(Number); return (r + g + b) / 3 }
+  for (const theme of ['dark', 'light']) {
+    await h.ev((t) => { document.documentElement.dataset.theme = t }, theme)
+    await h.wait(150)
+    const c = await h.ev(() => {
+      const bg = (el) => getComputedStyle(el).backgroundColor
+      const groups = ['[data-view-btn="frame"]', '[data-view-btn="zoom-fit"]'].map((q) => document.querySelector(q).parentElement)
+      return { groups: groups.map(bg), header: bg(document.querySelector('header')) }
+    })
+    const want = c.groups[0]
+    ok(c.groups.every((g) => g === want), `${theme}: подложка обоих переключателей шапки одна: ${c.groups.join(' / ')}`)
+    // Разница яркости с шапкой не меньше 20 уровней из 255: блок читается, а не сливается (было 16 — #181818 на #080808)
+    ok(Math.abs(lum(want) - lum(c.header)) >= 20, `${theme}: подложка заметна на шапке: ${want} на ${c.header}`)
+    await page.screenshot({ path: `e2e/out/v3-ui-polish-seg-${theme}.png`, clip: { x: 0, y: 0, width: 1512, height: 60 } })
+  }
+  await h.ev(() => { document.documentElement.dataset.theme = 'dark' })
+  const g = await h.ev(() => ['[data-view-btn="frame"]', '[data-view-btn="zoom-fit"]'].map((q) => { const r = document.querySelector(q).parentElement.getBoundingClientRect(); return { top: r.top, h: r.height } }))
+  ok(g[0].h === g[1].h && g[0].top === g[1].top, `масштаб той же высоты и на той же линии, что «Камера / Свободный»: ${g.map((x) => `${x.h}/${x.top}`).join(', ')}`)
+  const zb = await page.locator('[data-view-btn="zoom-fit"]').boundingBox(), fb = await page.locator('[data-view-btn="frame"]').boundingBox()
+  ok(zb.height === fb.height, `кнопки масштаба высотой с кнопки вида: ${zb.height} и ${fb.height}`)
+  await page.locator('[data-view-btn="zoom-100"]').click()
+  ok((await h.ev(() => window.__editor.getState().stageView.scale)) !== null && (await page.locator('[data-view-btn="zoom-100"]').evaluate((e) => e.className.includes('bg-fg'))), '«100%» нажимается и выбирается светлой плашкой')
+  await page.locator('[data-view-btn="zoom-fit"]').click()
+  ok((await h.ev(() => window.__editor.getState().stageView.scale)) === null, 'клик по проценту — снова вписать')
+  await h.shot('v3-ui-polish-seg')
 })

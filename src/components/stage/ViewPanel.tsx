@@ -4,7 +4,7 @@ import { Grid3x3, Maximize } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { setSpaceView } from '../../lib/nav'
 import { fitStage, scalePercent, zoomStage100 } from '../../lib/stageView'
-import { cx } from '../ui/controls'
+import { cx, SEG, SEG_OFF, SEG_ON } from '../ui/controls'
 import { CameraViewIcon, FreeViewIcon } from '../ui/ToolIcons'
 import { ToolBtn, ToolGroup } from '../ui/ToolGroup'
 
@@ -17,7 +17,7 @@ function Btn({ on, title, onClick, children, testId, label }: { on?: boolean; ti
       title={title}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
-      className={cx('flex h-[26px] items-center justify-center gap-1.5 px-2 text-[11.5px] font-medium whitespace-nowrap transition-colors', on ? 'bg-raised text-fg' : 'text-muted hover:text-fg')}
+      className={cx('flex h-7 items-center justify-center gap-1.5 px-2 text-[11.5px] font-medium whitespace-nowrap transition-colors', on ? SEG_ON : SEG_OFF)}
     >
       {children}
     </button>
@@ -58,7 +58,8 @@ export function ViewPanel() {
           <Grid3x3 size={18} />
         </button>
       ) : (
-        <div className="flex items-center gap-0.5">
+        // Масштаб — таким же переключателем и той же высоты, что «Камера / Свободный» слева (просьба 2026-12-08)
+        <div data-zoom-group="" className={cx('flex items-center gap-0.5', SEG)}>
           <Btn testId="zoom-fit" on={scale === null} title="Масштаб холста, клик — вписать (⌘0). Щипок или ⌘ + колесо — крупнее и мельче, Пробел + тянуть — двигать. В экспорт не попадает" onClick={fitStage}>
             <Maximize size={12} />
             <span className="tabular-nums">{pct}%</span>
