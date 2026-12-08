@@ -247,9 +247,11 @@ function rulerSteps(pps: number, fps: number) {
 
 /**
  * Значки ключей отображаемой строки. Правило показа: выделенные объекты строки, а если их нет — все.
- * Строка папки показывает только её собственные ключи.
+ * Строка папки показывает только её собственные ключи. У заголовков разделов («Трансформ», «Текст») ключей нет: один ключ
+ * не должен быть виден трижды — на строке слоя, разделе и свойстве (просьба 2026-12-09)
  */
 function marksOfRow(r: DisplayRow, all: Clip[], selection: string[], keySelection: ReadonlySet<string>, assets: Record<string, Asset>, fps: number, pps: number, filter = true): KeyMark[] {
+  if (r.kind === 'section') return []
   const clips = r.kind === 'track' ? r.row.clips : r.clips
   const list = filter ? shownClips(clips, selection) : clips
   const paths = (c: Clip) => (r.kind === 'track' ? clipPaths(c, assets) : r.kind === 'prop' ? [r.path] : r.paths)
@@ -1641,10 +1643,10 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                     const lifted = !!floatingOf(r)
                     const marks = marksOfRow(r, clips, selection, keySelection, assets, fps, pps)
                     if (r.kind !== 'track') {
-                      // Раздел — сводка его свойств; свойство — его ключи и окна клипов строки
+                      // Раздел — без ключей (они видны на строке слоя и у свойств); свойство — его ключи и окна клипов строки
                       const bands = r.kind === 'prop' ? clipBands(r.clips.filter((c) => c.props[r.path]), pps) : undefined
                       return (
-                        <div key={r.key} data-tl-row={r.key} className={cx('absolute inset-x-0 top-0', lifted ? 'bg-raised/80' : 'bg-field/40')} style={rowStyle(r)} onContextMenu={(e) => e.preventDefault()}>
+                        <div key={r.key} data-tl-row={r.key} data-key-marks={marks.length} className={cx('absolute inset-x-0 top-0', lifted ? 'bg-raised/80' : 'bg-field/40')} style={rowStyle(r)} onContextMenu={(e) => e.preventDefault()}>
                           {folderBand(r)}
                           {r.kind === 'prop' && <BehaviorStrip clips={r.clips} path={r.path} fps={fps} pps={pps} left={keyLeft} width={keyWidth} />}
                           <KeyCanvas marks={marks} bands={bands} y={r.height / 2} left={keyLeft} width={keyWidth} height={r.height} />

@@ -151,4 +151,23 @@ await smoke(async (h) => {
   await h.wait(200)
   ok((await page.locator('.pop').count()) >= 1, 'окно холста — тот же вид')
   await page.keyboard.press('Escape')
+
+  section('один ключ — не трижды: у заголовков разделов ключей нет')
+  // Просьба 2026-12-09: ключ прозрачности виден на строке слоя и у свойства, а у заголовка «Трансформ» — нет
+  await h.keys(text, 'opacity', [[0, 1]])
+  await h.select([text])
+  await page.locator('[data-tl-row]', { hasText: 'Заголовок' }).first().locator('button').first().click()
+  await h.wait(300)
+  const track = await h.ev((id) => window.__editor.getState().clips.find((c) => c.id === id).track, text)
+  await h.ev((k) => window.__editor.setState({ sectionOpen: { ...window.__editor.getState().sectionOpen, [k]: true } }), `${track}:Трансформ`)
+  await h.wait(300)
+  // Строка с тем же data-tl-row есть и в колонке названий; значки — у строки в колонке дорожек (data-key-marks)
+  const marks = async (key) => {
+    const row = page.locator(`[data-tl-row="${key}"][data-key-marks]`).first()
+    await row.scrollIntoViewIfNeeded()
+    return Number(await row.getAttribute('data-key-marks'))
+  }
+  ok((await marks(`s:${track}:Трансформ`)) === 0, `у «Трансформ» значков ключей нет: ${await marks(`s:${track}:Трансформ`)}`)
+  ok((await marks(`p:${track}:opacity`)) === 1, `у «Непрозрачности» ключ на месте: ${await marks(`p:${track}:opacity`)}`)
+  await h.shot('v3-timeline-look-section-keys')
 })
