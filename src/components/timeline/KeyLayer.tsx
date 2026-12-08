@@ -1,12 +1,13 @@
 /// Ключи на строке таймлайна: собираются из клипов строки, рисуются на canvas (только видимая часть),
 /// попадание считается в JS — тысячи ключей дешевле, чем DOM.
 /// Значок светло-серый, выделенный — синий с белой обводкой (просьба 2026-12-08: без цветов объектов); форма — тип интерполяции.
+/// На строке свойства между ключами — линия плавности отрезка (просьба 2026-12-09: сразу видно, как ведёт себя анимация).
 import { useLayoutEffect, useRef } from 'react'
 import { themeColor, useTheme } from '../../lib/theme'
 import { keyTime, keyWindow } from '../../lib/anim'
-import { keyShape, type KeyShape } from '../../lib/ease'
+import { evalEase, keyShape, type KeyShape } from '../../lib/ease'
 import { clipEnd } from '../../lib/project'
-import type { Clip } from '../../lib/types'
+import type { Clip, Ease, Value } from '../../lib/types'
 import { T_PAD } from './layout'
 
 /** Часть значка: ключи одного объекта в этой точке */
@@ -164,12 +165,129 @@ function drawMark(ctx: CanvasRenderingContext2D, m: KeyMark, x: number, y: numbe
   })
 }
 
+/** Отрезок между соседними ключами свойства: его плавность рисуется линией на строке. */
+export interface CurveSeg {
+  x0: number
+  x1: number
+  /** Видимое окно клипа: за ним линия обрезается */
+  clipX0: number
+  clipX1: number
+  ease: Ease
+  selected: boolean
+  dim: boolean
+}
+
+/** Меняется ли значение между ключами: без изменения анимации нет и линии тоже. */
+function changes(a: Value, b: Value) {
+  return typeof a === 'number' ? a !== b : a.some((v, i) => v !== (b as number[])[i])
+}
+
+/**
+ * Отрезки плавности строки свойства. У свойства с поведениями линию не рисуем: там уже полоска настоящего значения
+ * (BehaviorStrip).
+ */
+export function rowCurves(
+  clips: Clip[],
+  path: string,
+  keySelection: ReadonlySet<string>,
+  fps: number,
+  pps: number,
+  isLocked: (c: Clip) => boolean = (c) => c.locked,
+  isHidden: (c: Clip) => boolean = (c) => c.hidden,
+): CurveSeg[] {
+  const out: CurveSeg[] = []
+  for (const c of clips) {
+    const p = c.props[path]
+    if (!p || p.keys.length < 2 || p.behaviors?.length) continue
+    const [wa, wb] = keyWindow(c, fps)
+    const clipX0 = T_PAD + c.start * pps
+    const clipX1 = T_PAD + clipEnd(c) * pps
+    const dim = isLocked(c) || isHidden(c)
+    for (let i = 0; i + 1 < p.keys.length; i++) {
+      const a = p.keys[i]
+      const b = p.keys[i + 1]
+      if (b.f < wa || a.f > wb || !changes(a.v, b.v)) continue
+      out.push({
+        x0: T_PAD + keyTime(c, a.f, fps) * pps,
+        x1: T_PAD + keyTime(c, b.f, fps) * pps,
+        clipX0,
+        clipX1,
+        ease: a.ease,
+        selected: keySelection.has(a.id) && keySelection.has(b.id),
+        dim,
+      })
+    }
+  }
+  return out
+}
+
+/** Доля пути с удержанием: значение стоит до следующего ключа и прыгает в нём. */
+const easeAt = (e: Ease, q: number) => (e.kind === 'hold' ? (q >= 1 - 1e-9 ? 1 : 0) : evalEase(e, q))
+
+/** Наибольший изгиб линии, px: самый сильный отход от равномерного движения у отрезка ложится сюда */
+export const CURVE_LIFT = 8
+/** Отход меньше этого не растягивается на весь изгиб: Easy Ease заметен, но не кричит как Expo */
+export const CURVE_MIN_DEV = 0.12
+export const CURVE_SAMPLES = 128
+
+/** px изгиба на единицу отхода. Считается по всему отрезку, а не по видимой части: прокрутка форму не меняет. */
+const lifts = new WeakMap<Ease, number>()
+function liftOf(e: Ease) {
+  let k = lifts.get(e)
+  if (k === undefined) {
+    let dev = 0
+    for (let i = 1; i <= CURVE_SAMPLES; i++) dev = Math.max(dev, Math.abs(easeAt(e, i / CURVE_SAMPLES) - i / CURVE_SAMPLES))
+    k = CURVE_LIFT / Math.max(dev, CURVE_MIN_DEV)
+    lifts.set(e, k)
+  }
+  return k
+}
+
+/**
+ * Линия идёт от середины ключа к середине следующего (просьба 2026-12-09: выходит и заходит сбоку). Высота — отход от
+ * равномерного движения: линейная — прямая, выше — значение впереди равномерного (быстрый старт, перелёт), ниже — отстаёт.
+ */
+function drawCurve(ctx: CanvasRenderingContext2D, s: CurveSeg, left: number, width: number, height: number, mid: number, ink: string) {
+  const a = Math.max(s.x0, s.clipX0, left) - left
+  const b = Math.min(s.x1, s.clipX1, left + width) - left
+  const span = s.x1 - s.x0
+  if (b <= a || span < 4) return
+  const k = liftOf(s.ease)
+  const y = (q: number) => Math.min(height - 1, Math.max(1, mid - (easeAt(s.ease, q) - q) * k))
+  // Шаг ~2 px экрана: у пружины и отскоков видны колебания, а длинный отрезок при большом масштабе не стоит лишнего
+  const n = Math.min(600, Math.max(2, Math.ceil((b - a) / 2)))
+  const pts: [number, number][] = []
+  for (let i = 0; i <= n; i++) {
+    const x = a + ((b - a) * i) / n
+    pts.push([x, y((x + left - s.x0) / span)])
+  }
+  // Удержание: ступенька вертикально в самом ключе
+  if (s.ease.kind === 'hold' && s.x1 - left <= b + 1e-6) pts.splice(pts.length - 1, 0, [b, y(1 - 1e-6)])
+  ctx.globalAlpha = s.dim ? 0.04 : 0.1
+  ctx.beginPath()
+  ctx.moveTo(a, mid)
+  for (const [x, yy] of pts) ctx.lineTo(x, yy)
+  ctx.lineTo(b, mid)
+  ctx.closePath()
+  ctx.fillStyle = ink
+  ctx.fill()
+  ctx.globalAlpha = s.dim ? 0.3 : s.selected ? 0.95 : 0.6
+  ctx.beginPath()
+  pts.forEach(([x, yy], i) => (i ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy)))
+  ctx.strokeStyle = ink
+  ctx.lineWidth = 1
+  ctx.lineJoin = 'round'
+  ctx.stroke()
+  ctx.globalAlpha = 1
+}
+
 /** Окно клипа на строке свойства: видно, где значения действуют. */
 export const clipBands = (clips: Clip[], pps: number) => clips.map((c) => ({ x0: T_PAD + c.start * pps, x1: T_PAD + clipEnd(c) * pps, kind: c.kind }))
 
 export function KeyCanvas({
   marks,
   bands,
+  curves,
   y,
   left,
   width,
@@ -177,6 +295,7 @@ export function KeyCanvas({
 }: {
   marks: KeyMark[]
   bands?: { x0: number; x1: number; kind: Clip['kind'] }[]
+  curves?: CurveSeg[]
   /** Центр значков по вертикали */
   y: number
   /** Видимая часть дорожек: левый край (px от начала дорожек) и ширина */
@@ -216,12 +335,13 @@ export function KeyCanvas({
         if (b.x1 - left <= width) ctx.fillRect(e - 1, 3, 1, height - 6)
       }
     }
+    if (curves) for (const c of curves) drawCurve(ctx, c, left, width, height, y, c.selected ? ink.on : ink.key)
     for (const m of marks) {
       const x = m.x - left
       if (x < -KEY_R * 2 || x > width + KEY_R * 2) continue
       // На целый пиксель экрана: ромб остаётся резким
       drawMark(ctx, m, Math.round(x * dpr) / dpr, y, KEY_R, ink)
     }
-  }, [marks, bands, y, left, width, height, theme])
-  return <canvas ref={ref} className="pointer-events-none absolute top-0 z-[3]" style={{ left, width, height }} />
+  }, [marks, bands, curves, y, left, width, height, theme])
+  return <canvas ref={ref} data-key-curves={curves?.length || undefined} className="pointer-events-none absolute top-0 z-[3]" style={{ left, width, height }} />
 }

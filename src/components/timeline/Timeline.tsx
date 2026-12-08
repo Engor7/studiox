@@ -28,7 +28,7 @@ import { applyLadder, ladderHint, ladderLimits, ladderSteps, regularStep, settle
 import type { Asset, Clip, Subject, SubjectRuntime } from '../../lib/types'
 import { cx } from '../ui/controls'
 import { ClipBlock, type ClipViz } from './ClipBlock'
-import { KeyCanvas, KEY_HIT_PX, clipBands, hitMark, rowMarks, type KeyMark, type KeyPart } from './KeyLayer'
+import { KeyCanvas, KEY_HIT_PX, clipBands, hitMark, rowCurves, rowMarks, type KeyMark, type KeyPart } from './KeyLayer'
 import { PreviewCacheStrip } from './PreviewCacheStrip'
 import { GraphEditor } from './GraphEditor'
 import { KeyPopover } from './KeyPopover'
@@ -1660,11 +1660,12 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                     if (r.kind !== 'track') {
                       // Раздел — без ключей (они видны на строке слоя и у свойств); свойство — его ключи и окна клипов строки
                       const bands = r.kind === 'prop' ? clipBands(r.clips.filter((c) => c.props[r.path]), pps) : undefined
+                      const curves = r.kind === 'prop' ? rowCurves(shownClips(r.clips, selection), r.path, keySelection, fps, pps, (c) => effectiveLocked(clips, c), (c) => effectiveHidden(clips, c)) : undefined
                       return (
                         <div key={r.key} data-tl-row={r.key} data-key-marks={marks.length} className={cx('absolute inset-x-0 top-0', lifted ? 'bg-raised/80' : 'bg-field/40')} style={rowStyle(r)} onContextMenu={(e) => e.preventDefault()}>
                           {folderBand(r)}
                           {r.kind === 'prop' && <BehaviorStrip clips={r.clips} path={r.path} fps={fps} pps={pps} left={keyLeft} width={keyWidth} />}
-                          <KeyCanvas marks={marks} bands={bands} y={r.height / 2} left={keyLeft} width={keyWidth} height={r.height} />
+                          <KeyCanvas marks={marks} bands={bands} curves={curves} y={r.height / 2} left={keyLeft} width={keyWidth} height={r.height} />
                         </div>
                       )
                     }

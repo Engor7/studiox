@@ -97,6 +97,7 @@ const SUITE = [
   'v3-filmstrip',
   'v3-filmstrip-toggle',
   'v3-timeline-look',
+  'v3-key-curves',
   'v3-square-ui',
   'v3-null-icon',
   'v3-meters',
