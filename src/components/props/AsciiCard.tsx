@@ -76,14 +76,14 @@ export function AsciiCard({ clip, effect }: { clip: Clip; effect: Effect; childr
         onMouseEnter={() => preview(i)} onMouseLeave={() => setFxPreview(null)} onFocus={() => preview(i)} onBlur={() => setFxPreview(null)}
         onKeyDown={e => { if (e.code === 'Escape') setFxPreview(null) }} onClick={() => applySelectedAsciiPreset(clip.id, effect.id, i)}
         className={cx('flex w-[76px] shrink-0 flex-col items-center gap-1 p-1 transition-colors disabled:opacity-40', current === i ? 'bg-accent/15 text-fg ring-1 ring-accent/60 ring-inset' : 'text-muted hover:bg-hover hover:text-fg')}>
-        <img src={`/ascii-presets/${p.id}.webp`} width={56} height={56} alt="" draggable={false} className="h-14 w-14 bg-bg" />
+        <img src={`/ascii-presets/${p.id}.webp`} width={56} height={56} alt="" draggable={false} className="h-14 w-14 bg-field" />
         <span className="w-full truncate text-center text-[10px] leading-4">{p.label}</span>
       </button>)}
     </div>
     <div data-ascii-styles="" aria-label="Стиль ASCII" className="grid grid-cols-3 gap-1">
       {STYLE_ORDER.map(i => <button type="button" key={i} data-ascii-style={i} aria-pressed={style === i} disabled={locked} title={STYLES[i].label}
         onMouseDown={e => e.preventDefault()} onClick={() => writeSelectedProp(clip.id, path('style'), i)}
-        className={cx('flex h-[47px] min-w-0 flex-col items-center justify-center gap-0.5 ring-1 ring-inset transition-colors disabled:opacity-40', style === i ? 'bg-fg text-bg ring-fg' : 'bg-bg/50 text-muted ring-line hover:bg-hover hover:text-fg')}>
+        className={cx('flex h-[47px] min-w-0 flex-col items-center justify-center gap-0.5 ring-1 ring-inset transition-colors disabled:opacity-40', style === i ? 'bg-fg text-bg ring-fg' : 'bg-field/50 text-muted ring-line hover:bg-hover hover:text-fg')}>
         <span className="block h-[19px] max-w-full truncate font-mono text-[13px] leading-[19px] tracking-[1px]">{SAMPLES[i]}</span>
         <span className="max-w-full truncate px-1 text-[10px] leading-[14px]">{i === 4 ? 'Свои' : STYLES[i].label}</span>
       </button>)}
@@ -92,7 +92,7 @@ export function AsciiCard({ clip, effect }: { clip: Clip; effect: Effect; childr
     {style === 4 && <label className="my-1 flex flex-col gap-1 text-[11px] text-muted">Свои символы · от редких к плотным
       <input data-ascii-ramp="" aria-label="Свои символы" value={reviveAscii(effect.data).ramp} disabled={locked}
         onChange={e => patchSelectedEffectData(clip.id, effect.id, { ramp: reviveAscii({ ramp: e.target.value }).ramp })}
-        className="h-[26px] w-full bg-bg px-2 font-mono text-[12px] text-fg ring-1 ring-line outline-none focus:ring-accent/60 disabled:opacity-40" />
+        className="h-[26px] w-full bg-field px-2 font-mono text-[12px] text-fg ring-1 ring-line outline-none focus:ring-accent/60 disabled:opacity-40" />
     </label>}
     <ParamRows clip={clip} defs={defs.filter(d => !d.group)} />
     {GROUPS.map(title => {

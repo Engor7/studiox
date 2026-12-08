@@ -18,10 +18,10 @@ const DARK = {
 }
 /** Светлая тема: фон панели, цвета темнее — читаются на светлом; «белый» у светлых терминалов принято делать тёмным */
 const LIGHT = {
-  background: '#f8f8f8',
+  background: '#fcfcfc',
   foreground: '#141414',
   cursor: '#141414',
-  cursorAccent: '#f8f8f8',
+  cursorAccent: '#fcfcfc',
   selectionBackground: '#2f74e833',
   black: '#141414', red: '#d42f49', green: '#11895a', yellow: '#9a6400', blue: '#2563c9', magenta: '#8743cf', cyan: '#0c7f8a', white: '#5f5f6c',
   brightBlack: '#8a8a96', brightRed: '#e2475f', brightGreen: '#16a06a', brightYellow: '#b57800', brightBlue: '#3b7be0', brightMagenta: '#9d5ae2', brightCyan: '#139aa6', brightWhite: '#2a2a33',

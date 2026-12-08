@@ -39,7 +39,7 @@ export function FocusTarget({ clip, value, disabled, compact }: { clip: FocusCli
       {targets.map(c => <option key={c.id} value={c.id}>{nameOf(c)}</option>)}
     </Select>
     {!compact && <button type="button" data-focus-pick="" aria-pressed={pick} disabled={disabled} title="Выбрать на холсте: кликни по объекту (Esc — отмена)"
-      className={cx('flex h-[24px] w-[24px] shrink-0 items-center justify-center ring-1', pick ? 'bg-accent/20 text-accent ring-accent/70' : 'bg-bg text-muted ring-line hover:text-fg')}
+      className={cx('flex h-[24px] w-[24px] shrink-0 items-center justify-center ring-1', pick ? 'bg-accent/20 text-accent ring-accent/70' : 'bg-field text-muted ring-line hover:text-fg')}
       onClick={() => setUi({ pick: !pick })}><TbCurrentLocation size={13} /></button>}
   </span>
 }
@@ -70,7 +70,7 @@ export function FocusFields({ clip }: { clip: FocusClip }) {
   return <fieldset disabled={locked} data-focus-fields="" className="min-w-0">
     <div className="mb-2 grid grid-cols-4 gap-1">
       {FOCUS_LOOKS.map(l => <button key={l.id} type="button" data-focus-look={l.id} aria-pressed={lookOn(l.id)} title={l.title}
-        className={cx('py-1 text-[11.5px] ring-1 transition-colors', lookOn(l.id) ? 'bg-raised text-fg ring-accent/70' : 'bg-bg text-muted ring-line hover:text-fg')}
+        className={cx('py-1 text-[11.5px] ring-1 transition-colors', lookOn(l.id) ? 'bg-raised text-fg ring-accent/70' : 'bg-field text-muted ring-line hover:text-fg')}
         onClick={() => applyFocusLook(clip.id, l.id)}>{l.name}</button>)}
     </div>
     {line('focus.target')}
@@ -107,7 +107,7 @@ function Pull({ clip, clips, t, selection }: { clip: FocusClip; clips: Clip[]; t
   const targets = focusTargets(clips), now = focusAt(useEditor.getState().project, clips, clip, t)
   const own = selection.find(id => id !== clip.id && targets.some(c => c.id === id))
   const to = chosen && targets.some(c => c.id === chosen) ? chosen : own ?? targets.find(c => c.id !== now.target)?.id ?? null
-  return <div data-focus-pulls="" className="my-1 bg-bg/60 p-1.5 ring-1 ring-line">
+  return <div data-focus-pulls="" className="my-1 bg-field/60 p-1.5 ring-1 ring-line">
     <div className="flex items-center gap-1.5">
       <Select data-focus-pull-target="" aria-label="Куда перевести" className="min-w-0 flex-1" value={to ?? ''} onChange={e => setChosen(e.target.value)}>
         {targets.map(c => <option key={c.id} value={c.id}>{nameOf(c)}</option>)}

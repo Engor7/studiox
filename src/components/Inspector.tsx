@@ -355,7 +355,7 @@ function ParentField({ clip }: { clip: Clip }) {
   const parent = useEditor((s) => s.clips.find((c) => c.id === clip.link))
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   return <div data-parent-field=""><FieldRow label="Родитель">
-    <button type="button" data-parent-picker="" className="relative flex h-[24px] min-w-0 max-w-[190px] items-center gap-1.5 bg-bg pr-6 pl-1.5 text-[11.5px] text-fg ring-1 ring-line outline-none hover:ring-line-strong focus-visible:ring-accent/60" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4 }) }}>
+    <button type="button" data-parent-picker="" className="relative flex h-[24px] min-w-0 max-w-[190px] items-center gap-1.5 bg-field pr-6 pl-1.5 text-[11.5px] text-fg ring-1 ring-line outline-none hover:ring-line-strong focus-visible:ring-accent/60" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4 }) }}>
       <TbLink size={12} style={{ color: parent?.color }} /><span className="truncate">{parent?.name ?? 'Нет'}</span><TbChevronDown size={12} className="pointer-events-none absolute top-1/2 right-[6px] -translate-y-1/2 text-dim" />
     </button>
     </FieldRow>{menu && <ContextMenu x={menu.x} y={menu.y} items={parentMenu(selectedClips(clip.id).map(c => c.id))} onClose={() => setMenu(null)} />}
@@ -526,7 +526,7 @@ function TextFields({ l }: { l: TextClip }) {
         // Название следует за текстом, пока его не переименовали вручную
         onChange={(e) => update(l.id, { text: e.target.value, name: l.name === textName(l.text) ? textName(e.target.value) : l.name } as Partial<TextClip>)}
         rows={2}
-        className="w-full resize-y bg-bg px-2.5 py-2 text-[14px] ring-1 ring-line outline-none focus:ring-accent/60"
+        className="w-full resize-y bg-field px-2.5 py-2 text-[14px] ring-1 ring-line outline-none focus:ring-accent/60"
         style={{ fontFamily: `"${l.fontFamily}"`, fontWeight: l.fontWeight, fontStyle: l.italic ? 'italic' : 'normal' }}
         placeholder="Текст"
       />}

@@ -29,7 +29,8 @@ import { cx } from '../ui/controls'
 import { FxIcon, LayerIcon, LockIcon, VolumeIcon } from '../ui/LayerIcons'
 import { usePointerDrag, type DragPoint } from '../ui/usePointerDrag'
 import { CLIP_PAD, FILM_OFF_H, WAVE_H } from './layout'
-import { KIND_COLOR, KIND_FILL, WAVE_BG, WAVE_FG } from './kindColors'
+import { KIND_COLOR, KIND_FILL } from './kindColors'
+import { themeColor, useTheme } from '../../lib/theme'
 import { trackIndex } from '../../lib/tracks'
 
 
@@ -207,7 +208,7 @@ export function ClipBlock({
         )}
         {(showKind || showFx) && (
           <span className={cx('flex items-center gap-1', overlay && 'bg-black/55 px-[3px] py-[2px]')}>
-            {showKind && <span className={cx('flex shrink-0', overlay ? '' : 'text-white/90 light:text-black/70')} style={overlay ? { color } : undefined}><LayerIcon clip={c} asset={asset} size={11} /></span>}
+            {showKind && <span className={cx('flex shrink-0', overlay ? '' : 'text-white/90')} style={overlay ? { color } : undefined}><LayerIcon clip={c} asset={asset} size={11} /></span>}
             {showFx && (
               <span data-clip-fx={c.id} className={cx('flex shrink-0', overlay ? 'text-white/80' : 'text-fg/70', !fxActive && 'opacity-40')} title={fxActive ? 'К слою применены эффекты' : 'Эффекты слоя выключены'}>
                 <FxIcon size={11} />
@@ -221,8 +222,8 @@ export function ClipBlock({
       {canAnimate(c) && (blade || locked || width < 44) && (['enter', 'exit'] as const).map((edge, i) => c[edge] && <AnimRamp key={edge} edge={edge} x={edgePositions[i]} width={width} height={rampH} />)}
       {!blade && !locked && canAnimate(c) && width >= 44 && (['enter', 'exit'] as const).map((edge, i) => c[edge] && <AnimationHandle key={edge} c={c} edge={edge} frames={lengths[i]} pps={pps} fps={fps} offset={edgePositions[i]} width={width} height={rampH} onTip={onTip} />)}
       {status?.busy && <div className="shimmer pointer-events-none absolute inset-0 z-[2]" />}
-      {hiddenSpan && hiddenSpan.left > 0 && <div className="pointer-events-none absolute inset-y-0 left-0 z-[3] bg-black/60" style={{ width: hiddenSpan.left }} title="За окном папки: не видно" />}
-      {hiddenSpan && hiddenSpan.right > 0 && <div className="pointer-events-none absolute inset-y-0 right-0 z-[3] bg-black/60" style={{ width: hiddenSpan.right }} title="За окном папки: не видно" />}
+      {hiddenSpan && hiddenSpan.left > 0 && <div className="pointer-events-none absolute inset-y-0 left-0 z-[3] bg-black/60 light:bg-white/60" style={{ width: hiddenSpan.left }} title="За окном папки: не видно" />}
+      {hiddenSpan && hiddenSpan.right > 0 && <div className="pointer-events-none absolute inset-y-0 right-0 z-[3] bg-black/60 light:bg-white/60" style={{ width: hiddenSpan.right }} title="За окном папки: не видно" />}
       {src && waveH > 0 && (
         <>
           {src.muted ? (
@@ -395,7 +396,7 @@ function FolderLanes({ g, x0, x1, pps, top, height }: { g: Clip; x0: number; x1:
           const a = Math.max(x0, (c.start - g.start) * pps)
           const b = Math.min(x1, (c.start + c.duration - g.start) * pps)
           if (b - a < 0.5) return null
-          return <rect key={c.id} x={a - x0} y={y0 + i * (lane + 1)} width={b - a} height={lane} fill={KIND_COLOR[c.kind]} fillOpacity={c.hidden ? 0.3 : 0.8} />
+          return <rect key={c.id} x={a - x0} y={y0 + i * (lane + 1)} width={b - a} height={lane} style={{ fill: KIND_COLOR[c.kind] }} fillOpacity={c.hidden ? 0.3 : 0.8} />
         }),
       )}
     </svg>
@@ -498,6 +499,8 @@ function ClipCanvas({ c, asset, x0, x1, pps, filmH, waveH }: { c: Clip; asset: A
   const muted = hasSource(c) && c.muted
   const kind = c.kind
   const height = filmH + waveH
+  // Цвета волны — от темы: перерисовать при её смене
+  const theme = useTheme((s) => s.theme)
   useEffect(() => {
     const cv = ref.current
     if (!cv) return
@@ -510,7 +513,7 @@ function ClipCanvas({ c, asset, x0, x1, pps, filmH, waveH }: { c: Clip; asset: A
     ctx.clearRect(0, 0, W, H)
     if (filmH > 0 && asset && filmOn) drawFilm(ctx, asset, srcIn, x0, x1, pps, filmH, dpr)
     if (waveH > 0 && asset && volume && (kind === 'video' || kind === 'audio')) drawWave(ctx, kind, asset.id, srcIn, c, fps, muted, x0, pps, filmH, waveH, dpr, W)
-  }, [stripV, waveV, filmOn, asset, kind, srcIn, volume, c, fps, muted, x0, x1, pps, filmH, waveH, height])
+  }, [stripV, waveV, filmOn, asset, kind, srcIn, volume, c, fps, muted, x0, x1, pps, filmH, waveH, height, theme])
   return <canvas ref={ref} className="pointer-events-none absolute top-0" style={{ left: x0, width: x1 - x0, height }} />
 }
 
@@ -567,7 +570,7 @@ function drawWave(
 ) {
   const y0 = Math.round(top * dpr)
   const hh = Math.round(h * dpr)
-  ctx.fillStyle = WAVE_BG[kind]
+  ctx.fillStyle = themeColor(`wave-${kind}`)
   ctx.fillRect(0, y0, W, hh)
   const w = waveforms.get(assetId)
   if (!w || !w.peaks.length) return
@@ -576,7 +579,7 @@ function drawWave(
   // Появление и затухание видны на волне так же, как ключи громкости
   const animated = isDynamic(volume) || fi > 0 || fo > 0
   const flat = volToLevel(volume.v) * (hh - 2)
-  ctx.fillStyle = muted ? '#5b5f66' : WAVE_FG[kind]
+  ctx.fillStyle = muted ? themeColor('dim') : themeColor(`wave-${kind}-hi`)
   ctx.beginPath()
   const dt = 1 / (dpr * pps)
   for (let px = 0; px < W; px++) {

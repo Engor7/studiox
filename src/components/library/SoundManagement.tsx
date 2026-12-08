@@ -40,7 +40,7 @@ export function SoundManagement({ categories, category, selected, entries, selec
       </>}
     </div>}
     {form && <form data-sound-name-form="" className="mt-2 flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); void run({ type: form.type, name: form.value, ...(form.type === 'rename' ? { ids } : { cat: category }) }) }}>
-      <input autoFocus data-sound-name-input="" aria-label={form.type === 'category-create' ? 'Название категории' : 'Новое название'} placeholder={form.type === 'category-create' ? 'Название категории' : 'Новое название'} value={form.value} maxLength={160} onChange={(e) => setForm({ ...form, value: e.target.value })} className="h-7 min-w-0 flex-1 bg-bg px-2 text-[11px] ring-1 ring-line outline-none focus:ring-accent/60" />
+      <input autoFocus data-sound-name-input="" aria-label={form.type === 'category-create' ? 'Название категории' : 'Новое название'} placeholder={form.type === 'category-create' ? 'Название категории' : 'Новое название'} value={form.value} maxLength={160} onChange={(e) => setForm({ ...form, value: e.target.value })} className="h-7 min-w-0 flex-1 bg-field px-2 text-[11px] ring-1 ring-line outline-none focus:ring-accent/60" />
       <button type="submit" data-sound-name-save="" disabled={busy || !form.value.trim()} className={button}>Сохранить</button><button type="button" title="Отмена" className={button} onClick={() => setForm(null)}><X size={12} /></button>
     </form>}
     {confirm && <div data-sound-confirm="" role="alertdialog" aria-label="Удалить звуки навсегда?" className="mt-2 bg-raised p-2.5 text-[11px]">

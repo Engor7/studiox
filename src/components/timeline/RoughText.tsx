@@ -227,7 +227,7 @@ export function RoughText() {
           onPointerUp={up}
           onPointerCancel={() => (drag.current = null)}
           onKeyDown={key}
-          className="roughtext max-h-[44vh] min-h-[120px] overflow-y-auto bg-bg/60 px-3 py-2.5 text-[14px] leading-[26px] text-fg/90 ring-1 ring-line outline-none focus-visible:ring-line-strong"
+          className="roughtext max-h-[44vh] min-h-[120px] overflow-y-auto bg-field/60 px-3 py-2.5 text-[14px] leading-[26px] text-fg/90 ring-1 ring-line outline-none focus-visible:ring-line-strong"
         >
           {paras.map((s, pi) => {
             const e = paras[pi + 1] ?? words.length

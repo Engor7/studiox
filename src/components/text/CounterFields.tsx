@@ -38,7 +38,7 @@ function CounterText({ clip, s }: { clip: TextClip; s: CounterSettings }) {
     onFocus={() => setDraft(shown)} onBlur={() => setDraft(null)}
     onChange={e => { setDraft(e.target.value); setCounterText(clip.id, e.target.value.replace(/\n/g, ' ')) }}
     title="Число в тексте — то, до которого считает счётчик; слова вокруг остаются"
-    className="w-full resize-none bg-bg px-2.5 py-2 text-[14px] ring-1 ring-line outline-none focus:ring-accent/60"
+    className="w-full resize-none bg-field px-2.5 py-2 text-[14px] ring-1 ring-line outline-none focus:ring-accent/60"
     style={{ fontFamily: `"${clip.fontFamily}"`, fontWeight: clip.fontWeight, fontStyle: clip.italic ? 'italic' : 'normal' }} />
 }
 

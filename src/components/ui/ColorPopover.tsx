@@ -169,7 +169,7 @@ export function ColorPopover({ anchor, value, onChange, alpha, focusHex, header,
         onFocus={e => e.currentTarget.select()} onChange={e => setDraft(e.target.value)} onBlur={() => { if (draft !== null) applyText(draft) }}
         onPaste={e => { const text = e.clipboardData.getData('text'); if (parseColor(text, value[3])) { e.preventDefault(); applyText(text) } }}
         onKeyDown={e => { e.stopPropagation(); if (e.code === 'Enter' && parseColor(e.currentTarget.value, value[3])) e.currentTarget.blur(); if (e.code === 'Escape') { if (draft !== null) setDraft(null); else { onClose(); anchor.current?.focus() } } }}
-        className={cx('h-6 w-0 min-w-0 flex-1 bg-bg px-1.5 font-mono text-[11px] ring-1 outline-none focus:ring-accent/70', invalid ? 'ring-red-400 focus:ring-red-400' : 'ring-line')} />
+        className={cx('h-6 w-0 min-w-0 flex-1 bg-field px-1.5 font-mono text-[11px] ring-1 outline-none focus:ring-accent/70', invalid ? 'ring-red-400 focus:ring-red-400' : 'ring-line')} />
         : <div data-color-channels="" className="flex min-w-0 flex-1 justify-between gap-0.5">
           {(format === 'RGB' ? value.slice(0, 3).map(v => v * 255) : [hsl[0], hsl[1] * 100, hsl[2] * 100]).map((v, i) => <span key={`${format}${i}`} className="min-w-0" data-color-channel={i}>
             <NumberField strict value={v} min={0} max={format === 'RGB' ? 255 : i === 0 ? 360 : 100} step={1} digits={0} title={(format === 'RGB' ? ['R', 'G', 'B'] : ['H', 'S', 'L'])[i]} onPaste={paste} onChange={n => atomic(() => {

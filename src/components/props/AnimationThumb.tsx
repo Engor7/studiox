@@ -79,7 +79,7 @@ export function AnimationThumb({ clip, edge, preset, active, large, onClick }: {
   return <button type="button" data-anim-preset={preset.id} aria-pressed={active} title={preset.desc} onMouseDown={e => e.preventDefault()}
     onMouseMove={() => { if (!hover) setHover(true) }} onMouseLeave={() => setHover(false)} onFocus={() => setHover(true)} onBlur={() => setHover(false)}
     onClick={() => { setHover(false); useEditor.setState({ animPreview: null }); onClick() }}
-    className={cx('relative min-w-0 overflow-hidden bg-bg px-1.5 pb-1.5 text-center ring-1 transition-colors', active ? 'text-accent ring-accent/75' : 'text-muted ring-line hover:text-fg hover:ring-line-strong')}>
+    className={cx('relative min-w-0 overflow-hidden bg-field px-1.5 pb-1.5 text-center ring-1 transition-colors', active ? 'text-accent ring-accent/75' : 'text-muted ring-line hover:text-fg hover:ring-line-strong')}>
     {large && (clip.kind === 'model' || preset.group === '3d') && <span className="absolute top-1 right-1.5 text-[8px] font-semibold tracking-wide text-muted">3D</span>}
     {large && preset.text && <span className="absolute top-1.5 right-2 text-[8px] text-dim">{TEXT_UNITS[preset.text.unit]}</span>}
     <div className={cx('flex items-center justify-center overflow-hidden', large ? 'h-[62px]' : 'h-10')} style={clip.kind === 'model' ? undefined : { perspective: 140 }}>

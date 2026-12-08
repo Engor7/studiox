@@ -7,10 +7,15 @@ import { ok, section, smoke } from './smoke.mjs'
 
 const GAP = 4
 const DARK = { bg: [8, 8, 8], panel: [16, 16, 16], stage: [12, 12, 12] }
-const LIGHT = { bg: [217, 217, 217], panel: [248, 248, 248], stage: [236, 236, 236] }
+// Светлая переделана 2026-12-08 («светлее, красивее»): панели почти белые, щель и область холста светлее прежних
+const LIGHT = { bg: [228, 228, 229], panel: [252, 252, 252], stage: [241, 241, 242] }
 // Сплошная заливка без сглаживания: снимок отдаёт ровно цвет темы, допуск — только округление
 const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 1)
 const lum = (p) => 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]
+const okL = (p) => { const [r, g, b] = p.map((v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 }); const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), q = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b); return 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * q }
+// Chrome отдаёт color-mix как «color(srgb r g b / a)» в долях 0..1, обычные — «rgb(r, g, b)» в 0..255.
+// Белый с прозрачностью Tailwind (text-white/90) приходит как oklab: его проверяем по яркости L
+const rgb = (s) => { const v = (s.match(/[-\d.e]+/g) ?? []).slice(0, 3).map(Number); return s.startsWith('color(srgb') ? v.map((x) => Math.round(x * 255)) : v }
 
 await smoke(async (h) => {
   const page = h.page
@@ -59,6 +64,14 @@ await smoke(async (h) => {
     return { gapV, gapH, panel, stage, edgeLeft, edgeTop, edgeBottom, cornerEdge, cornerGap }
   }
 
+  /** Вид клипа фигуры: заливка, цвет значка в строке слоя и значка внутри клипа (вычисленные стили). */
+  const clipLook = () => page.evaluate(() => {
+    const clip = document.querySelector('[data-clip]')
+    const icon = document.querySelector('[data-track-kind]')
+    const inClip = clip.querySelector('[data-layer-icon]')?.closest('span')
+    return { fill: getComputedStyle(clip).backgroundColor, icon: getComputedStyle(icon).color, clipIcon: inClip ? getComputedStyle(inClip).color : '' }
+  }).then((v) => ({ fill: rgb(v.fill), icon: rgb(v.icon), clipIcon: v.clipIcon }))
+
   const check = (p, want, name) => {
     ok(same(p.gapV, want.bg), `${name}: щель между левой панелью и холстом — цвет фона окна ${p.gapV}`)
     ok(same(p.gapH, want.bg), `${name}: щель между холстом и таймлайном — цвет фона окна ${p.gapH}`)
@@ -99,6 +112,7 @@ await smoke(async (h) => {
   await h.shot('v3-theme-menu')
   await page.keyboard.press('Escape')
   await h.wait(150)
+  const darkShape = await clipLook()
   await pickTheme('Светлая')
   ok((await h.ev(() => document.documentElement.dataset.theme)) === 'light', 'включилась светлая')
   ok((await h.ev(() => localStorage.getItem('studiox.theme'))) === 'light', 'выбор запомнен')
@@ -128,6 +142,23 @@ await smoke(async (h) => {
   ok(same(outside, LIGHT.stage), `светлая: линейка направляющих вне кадра цветом области холста: ${outside}`)
   ok(same(inside, shaded), `светлая: напротив кадра линейка чуть темнее, ${inside} против ${shaded.map(Math.round)}`)
   await h.shot('v3-theme-light')
+
+  section('светлая: яркие цвета слоёв, светлые поля')
+  // Заливка клипа — тот же оттенок, что в тёмной, но ярче (OKLCH L 0,66, просьба 2026-12-08 «тускло»); значок в клипе белый,
+  // значок в строке — тёмный тон того же цвета, читается на белом. Перекраска сразу, без перезагрузки
+  const lightShape = await clipLook()
+  ok(JSON.stringify(darkShape.fill) === '[159,59,139]' && JSON.stringify(lightShape.fill) === '[218,86,192]', `заливка фигуры: тёмная #9f3b8b ${darkShape.fill}, светлая #da56c0 ${lightShape.fill}`)
+  ok(Math.abs(okL(lightShape.fill) - 0.66) <= 0.005, `светлая заливка яркости L 0,66: ${okL(lightShape.fill).toFixed(3)}`)
+  ok(JSON.stringify(lightShape.icon) === '[157,16,135]' && lum(LIGHT.panel) - lum(lightShape.icon) >= 150, `значок в строке тёмным тоном #9d1087: ${lightShape.icon}`)
+  // oklab(L a b / α): белый — L ≈ 1 и a, b ≈ 0
+  const [iL, ia, ib] = (lightShape.clipIcon.match(/[-\d.e]+/g) ?? []).map(Number)
+  ok(lightShape.clipIcon.startsWith('oklab') && iL > 0.999 && Math.abs(ia) < 0.001 && Math.abs(ib) < 0.001, `значок в клипе белый: ${lightShape.clipIcon}`)
+  // Поля ввода — свой светлый цвет чуть темнее панели, а не серый цвет щели (раньше поиск и списки были «грязными» #d9d9d9)
+  await h.select([await h.ev(() => window.__editor.getState().clips[0].id)])
+  await h.wait(300)
+  const field = await page.locator('[data-inspector-panel] select').first().evaluate((e) => getComputedStyle(e).backgroundColor)
+  ok(field === 'rgb(243, 243, 244)', `список в панели слоя светлый #f3f3f4, а не цвет щели: ${field}`)
+  await h.ev(() => window.__editor.getState().setSelection([]))
 
   section('перезагрузка оставляет светлую')
   await h.ev(() => window.__persist.flush())

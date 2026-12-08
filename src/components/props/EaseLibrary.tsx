@@ -66,7 +66,7 @@ function Thumb({ ease, title, active, onHover, onClick, name }: { ease: Ease; ti
       onMouseEnter={() => onHover(ease)}
       onMouseLeave={() => onHover(null)}
       onClick={onClick}
-      className={cx('min-w-0 bg-bg px-[3px] py-[2px] ring-1 transition-colors', active ? 'text-accent ring-accent/70' : 'text-fg/65 ring-line hover:text-fg hover:ring-line-strong')}
+      className={cx('min-w-0 bg-field px-[3px] py-[2px] ring-1 transition-colors', active ? 'text-accent ring-accent/70' : 'text-fg/65 ring-line hover:text-fg hover:ring-line-strong')}
     >
       <CurveSvg ease={ease} />
     </button>
@@ -101,7 +101,7 @@ function Preview({ ease, running }: { ease: Ease | null; running: boolean }) {
     return () => cancelAnimationFrame(raf)
   }, [ease, running, over])
   return (
-    <div className="flex items-center gap-2.5 bg-bg p-2 ring-1 ring-line">
+    <div className="flex items-center gap-2.5 bg-field p-2 ring-1 ring-line">
       <svg data-ease-preview width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="shrink-0 overflow-visible text-fg/85">
         <path d={`M0 ${H - (over / (1 + 2 * over)) * H}H${W}M0 ${H - ((1 + over) / (1 + 2 * over)) * H}H${W}`} stroke="currentColor" strokeOpacity="0.14" fill="none" />
         {ease && <path d={easePath(ease, W, H, over)} stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinejoin="round" />}
@@ -120,7 +120,7 @@ function Preview({ ease, running }: { ease: Ease | null; running: boolean }) {
 function Parameters({ ease }: { ease: Ease }) {
   const p = easeParams(easeBase(ease))
   if (!p) return null
-  return <div data-ease-params={p.family} className="bg-bg/50 px-2 py-1.5 ring-1 ring-line">
+  return <div data-ease-params={p.family} className="bg-field/50 px-2 py-1.5 ring-1 ring-line">
     <div className="mb-1 text-[10px] text-muted">Исходная кривая · {p.family}</div>
     <div className="flex gap-3">
       <div data-ease-amount className="min-w-0 flex-1"><FieldRow label={p.family === 'Back' ? 'Перелёт' : p.family === 'Elastic' ? 'Размах' : 'Высота'}><NumberField value={p.amount} min={0} max={1} step={0.01} mul={100} digits={1} unit="%" onChange={amount => patchEaseParams({ amount })} /></FieldRow></div>
@@ -145,7 +145,7 @@ function ProgressGraph({ ease }: { ease: Ease }) {
 
 function Finish({ ease, finish }: { ease: Ease | null; finish: EaseFinish | null }) {
   const kind = finish?.kind ?? 'mixed'
-  return <div data-ease-finish className="bg-bg/50 px-2 py-2 ring-1 ring-line">
+  return <div data-ease-finish className="bg-field/50 px-2 py-2 ring-1 ring-line">
     <div className="mb-2 text-[11px] font-medium text-muted">Завершение</div>
     <Segmented value={kind} options={[{ value: 'none', label: 'Без' }, { value: 'overshoot', label: 'Перелёт' }, { value: 'spring', label: 'Пружина' }, { value: 'bounce', label: 'Отскок' }]} onChange={kind => patchEaseFinish({ kind: kind as EaseFinish['kind'] })} />
     {finish && kind !== 'none' && <div className="mt-2">
@@ -263,7 +263,7 @@ function Library() {
               if (e.code === 'Enter') e.currentTarget.blur()
               if (e.code === 'Escape') setNaming(null)
             }}
-            className="w-[140px] bg-bg px-1.5 py-0.5 text-[11px] text-fg ring-1 ring-accent/70 outline-none"
+            className="w-[140px] bg-field px-1.5 py-0.5 text-[11px] text-fg ring-1 ring-accent/70 outline-none"
           />
         )}
       </div>

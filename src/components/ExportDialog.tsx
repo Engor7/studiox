@@ -145,7 +145,7 @@ export function ExportDialog() {
   const phaseIndex = PHASES.findIndex((p) => p.id === detail?.phase)
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" onMouseDown={close}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center scrim p-4" onMouseDown={close}>
       <div role="dialog" aria-modal="true" aria-label="Экспорт" data-export-dialog data-hotkeys="off"
         className="modal flex max-h-[calc(100dvh-32px)] w-full max-w-[600px] flex-col overflow-hidden"
         onMouseDown={(e) => e.stopPropagation()}>

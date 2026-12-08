@@ -53,7 +53,7 @@ export function CutPanel({ clip }: { clip: CutClip }) {
             <button title={s.enabled ? 'Не вырезать этот объект' : 'Вырезать этот объект'} className="text-dim hover:text-fg" onClick={e => { e.stopPropagation(); updateSubject(s.id, { enabled: !s.enabled }) }}>{s.enabled ? <Eye size={13} /> : <EyeOff size={13} />}</button>
             <button title="Удалить объект" className="text-dim hover:text-danger" onClick={e => { e.stopPropagation(); deleteCutObject(s.id) }}><Trash2 size={13} /></button>
           </div>
-          {menu === s.id && <div className="mt-1 flex flex-col gap-1 bg-bg p-2 ring-1 ring-line">
+          {menu === s.id && <div className="mt-1 flex flex-col gap-1 bg-field p-2 ring-1 ring-line">
             <Button disabled={cutBusy(runtime[s.id]) || s.kind === 'tracked' && s.anchor < 0} onClick={() => { recomputeSubject(s.id); setMenu(null) }}><RotateCcw size={12} /> Пересчитать всё</Button>
             {s.kind === 'tracked' && s.detail && <Button disabled={cutBusy(runtime[s.id]) || !cutCount(s)} onClick={() => { refineSubject(s.id, true); setMenu(null) }}><Check size={12} /> Края заново</Button>}
           </div>}

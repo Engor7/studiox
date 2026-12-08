@@ -3,11 +3,17 @@
 /// или сколько влезает в sRGB (просьба 2026-12-08 «ярче все и красивее»), затем чуть темнее и спокойнее — L 0,52, C ×0,85
 /// (просьба 2026-12-08 «чуть яркость убери, темнее немножко»);
 /// звук — изумрудный; у служебных слоёв C 0,12, у папки — почти серый. Светлый тон — L 0,85 того же оттенка.
-/// KIND_FILL — заливка клипа, KIND_COLOR — тот же тон светлым: значок в строке и в клипе, рамка выделенного, окна клипов
-/// на строках свойств, дорожки содержимого папки.
+/// Светлая тема (просьба 2026-12-08 «подогнать цвета слоёв под белый, некоторые тусклые»): те же оттенки, заливка ярче —
+/// L 0,66 и насыщенность ×1,25 от тёмной, значок в ней белый; второй тон — тёмный L 0,48 (значки в строках на белом, рамка выделенного).
+/// KIND_FILL — заливка клипа, KIND_COLOR — второй тон: значок в строке и в клипе, рамка выделенного, окна клипов
+/// на строках свойств, дорожки содержимого папки. Значения — переменные CSS, их правила для обеих тем ставит этот модуль:
+/// смена темы перекрашивает клипы без перерисовки React. Холстам (волна, окна клипов) — `themeColor('kind-video-hi')`, `themeColor('wave-audio')`.
 import type { Clip } from '../../lib/types'
 
-const PALETTE: Record<Clip['kind'], [fill: string, light: string]> = {
+type Kind = Clip['kind']
+type Tones = [fill: string, tone: string]
+
+const DARK: Record<Kind, Tones> = {
   video: ['#2365c4', '#b0d0ff'],
   image: ['#1c748c', '#77defe'],
   audio: ['#1d7b55', '#89e4b6'],
@@ -23,10 +29,38 @@ const PALETTE: Record<Clip['kind'], [fill: string, light: string]> = {
   group: ['#636973', '#c6cedb'],
 }
 
-const pick = (i: 0 | 1) => Object.fromEntries(Object.entries(PALETTE).map(([k, v]) => [k, v[i]])) as Record<Clip['kind'], string>
-export const KIND_FILL = pick(0)
-export const KIND_COLOR = pick(1)
+const LIGHT: Record<Kind, Tones> = {
+  video: ['#448fff', '#0157c0'],
+  image: ['#2ea1c1', '#066880'],
+  audio: ['#30aa78', '#056f4a'],
+  text: ['#b06af3', '#792eb6'],
+  shape: ['#da56c0', '#9d1087'],
+  line: ['#7f80fe', '#4f42ca'],
+  model: ['#2fa69f', '#036c67'],
+  mask: ['#52a867', '#0f7033'],
+  focus: ['#309fcc', '#036789'],
+  adjust: ['#9084db', '#5c4ea0'],
+  null: ['#b975be', '#804086'],
+  light: ['#4499db', '#04629c'],
+  group: ['#8b93a0', '#575e6a'],
+}
 
-/** Волна звука: фон полосы и столбики — тёмный и светлый тон цвета клипа */
-export const WAVE_BG: Record<'video' | 'audio', string> = { video: '#0b3a80', audio: '#034a30' }
-export const WAVE_FG: Record<'video' | 'audio', string> = { video: '#b0d0ff', audio: '#89e4b6' }
+/** Волна звука: фон полосы и столбики. В тёмной — тёмный фон и светлые столбики, в светлой наоборот: светлый тон и насыщенные столбики */
+const WAVE = {
+  dark: { video: ['#0b3a80', '#b0d0ff'], audio: ['#034a30', '#89e4b6'] },
+  light: { video: ['#dce9ff', '#1370ec'], audio: ['#d4f5e3', '#078d5f'] },
+}
+
+const kinds = Object.keys(DARK) as Kind[]
+const vars = (pal: Record<Kind, Tones>, wave: typeof WAVE.dark) => [
+  ...kinds.map((k) => `--color-kind-${k}: ${pal[k][0]}; --color-kind-${k}-hi: ${pal[k][1]};`),
+  ...(['video', 'audio'] as const).map((k) => `--color-wave-${k}: ${wave[k][0]}; --color-wave-${k}-hi: ${wave[k][1]};`),
+].join(' ')
+
+const style = document.createElement('style')
+style.dataset.kindColors = ''
+style.textContent = `:root { ${vars(DARK, WAVE.dark)} } :root[data-theme='light'] { ${vars(LIGHT, WAVE.light)} }`
+document.head.append(style)
+
+export const KIND_FILL = Object.fromEntries(kinds.map((k) => [k, `var(--color-kind-${k})`])) as Record<Kind, string>
+export const KIND_COLOR = Object.fromEntries(kinds.map((k) => [k, `var(--color-kind-${k}-hi)`])) as Record<Kind, string>

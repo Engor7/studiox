@@ -606,7 +606,7 @@ export function GraphEditor({
     <div
       ref={rootRef}
       data-graph=""
-      className="relative touch-none overflow-hidden bg-bg/40 select-none"
+      className="relative touch-none overflow-hidden bg-field/40 select-none"
       style={{ width: viewW, height }}
       onPointerDown={onDown}
       onPointerMove={onMove}

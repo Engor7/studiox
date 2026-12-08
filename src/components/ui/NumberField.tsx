@@ -80,7 +80,7 @@ export function NumberField({
           if (e.code === 'Enter') e.currentTarget.blur()
           if (e.code === 'Escape') setEditing(null)
         }}
-        className={cx('min-w-0 bg-bg px-0.5 text-right font-mono text-[11px] text-fg tabular-nums ring-1 outline-none', strict && parseNumber(editing) === null ? 'ring-red-400' : 'ring-accent/70', className)}
+        className={cx('min-w-0 bg-field px-0.5 text-right font-mono text-[11px] text-fg tabular-nums ring-1 outline-none', strict && parseNumber(editing) === null ? 'ring-red-400' : 'ring-accent/70', className)}
         style={{ width: `${Math.max(5, editing.length + 1)}ch` }}
       />
     )

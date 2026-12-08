@@ -88,7 +88,7 @@ function Followers({ video, track, locked }: { video: VideoClip; track: VideoTra
   return <div className="space-y-1.5" data-track-followers="">
     {followers.length > 0 && <div className="flex flex-wrap items-center gap-1" data-track-attached="">
       <span className="mr-0.5 text-[11px] text-dim">Едут за точкой</span>
-      {followers.map((c) => <span key={c.id} data-track-follower={c.id} className="flex h-[22px] items-center gap-1 bg-bg pr-0.5 pl-1.5 text-[11px] ring-1 ring-line">
+      {followers.map((c) => <span key={c.id} data-track-follower={c.id} className="flex h-[22px] items-center gap-1 bg-field pr-0.5 pl-1.5 text-[11px] ring-1 ring-line">
         <span className="h-[7px] w-[7px]" style={{ background: c.color }} />
         <span className="max-w-[110px] truncate">{c.name}</span>
         <button type="button" data-track-unfollow={c.id} disabled={locked} title="Отвязать: слой останется, где сейчас" onClick={() => setFollow([c.id], null)}
@@ -102,7 +102,7 @@ function Followers({ video, track, locked }: { video: VideoClip; track: VideoTra
         {candidates.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
       </Select>
       <button type="button" data-track-pick="" aria-pressed={picking} disabled={locked} title="Выбрать слой на холсте (Esc — отмена)"
-        className={cx('flex h-[26px] w-[26px] shrink-0 items-center justify-center ring-1', picking ? 'bg-accent/20 text-accent ring-accent/70' : 'bg-bg text-muted ring-line hover:text-fg')}
+        className={cx('flex h-[26px] w-[26px] shrink-0 items-center justify-center ring-1', picking ? 'bg-accent/20 text-accent ring-accent/70' : 'bg-field text-muted ring-line hover:text-fg')}
         onClick={() => useTracking.setState({ pick: picking ? null : { videoId: video.id, trackId: track.id } })}><TbColorPicker size={13} /></button>
     </div>
   </div>

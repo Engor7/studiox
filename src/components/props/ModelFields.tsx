@@ -22,7 +22,7 @@ export function ModelFields({ clip }: { clip: ModelClip }) {
     <FieldRow label="Показ">
       <div data-model-shows="" className="flex gap-1">
         {MODEL_SHOWS.map((s) => <button key={s.id} type="button" data-model-show={s.id} title={s.title}
-          className="bg-bg px-2 py-[3px] text-[11.5px] text-muted ring-1 ring-line transition-colors hover:text-fg hover:ring-accent/50"
+          className="bg-field px-2 py-[3px] text-[11.5px] text-muted ring-1 ring-line transition-colors hover:text-fg hover:ring-accent/50"
           onClick={() => applyModelShow(clip.id, s.id, fps)}>{s.name}</button>)}
       </div>
     </FieldRow>

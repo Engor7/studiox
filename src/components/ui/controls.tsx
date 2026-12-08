@@ -36,7 +36,7 @@ export function FieldHeading({ children }: { children: ReactNode }) {
 
 export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return <span data-select="" className={cx('relative inline-flex min-w-0 shrink-0', className)}>
-    <select {...props} className="h-[24px] w-full min-w-0 appearance-none truncate bg-bg pr-6 pl-1.5 text-[11.5px] text-fg ring-1 ring-line outline-none hover:ring-line-strong focus-visible:ring-accent/60 disabled:opacity-40" />
+    <select {...props} className="h-[24px] w-full min-w-0 appearance-none truncate bg-field pr-6 pl-1.5 text-[11.5px] text-fg ring-1 ring-line outline-none hover:ring-line-strong focus-visible:ring-accent/60 disabled:opacity-40" />
     <TbChevronDown size={12} className="pointer-events-none absolute top-1/2 right-[6px] -translate-y-1/2 text-dim" />
   </span>
 }

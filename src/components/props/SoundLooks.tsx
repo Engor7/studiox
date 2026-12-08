@@ -50,7 +50,7 @@ export function SoundLooksButton({ clip }: { clip: Clip }) {
           <div className="grid grid-cols-3 gap-1.5">
             {LOOKS.filter((l) => l.group === group).map((l) => <button key={l.id} type="button" data-sound-look={l.id} aria-pressed={on.has(l.id)} disabled={locked} title={l.hint}
               onMouseDown={(e) => e.preventDefault()} onClick={() => applySelectedSoundLook(clip.id, l.id)}
-              className={cx('flex min-h-[32px] items-center px-2 py-1 text-left text-[11.5px] leading-tight ring-1 transition-colors', on.has(l.id) ? 'bg-accent/15 text-fg ring-accent/70' : 'bg-bg text-muted ring-line hover:text-fg hover:ring-accent/40')}>
+              className={cx('flex min-h-[32px] items-center px-2 py-1 text-left text-[11.5px] leading-tight ring-1 transition-colors', on.has(l.id) ? 'bg-accent/15 text-fg ring-accent/70' : 'bg-field text-muted ring-line hover:text-fg hover:ring-accent/40')}>
               {l.name}
             </button>)}
           </div>

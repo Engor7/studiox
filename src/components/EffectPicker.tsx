@@ -51,7 +51,7 @@ function Picker() {
 
   let n = -1
   return (
-    <div data-fx-picker="" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6 backdrop-blur-sm" onMouseDown={close}>
+    <div data-fx-picker="" className="fixed inset-0 z-50 flex items-center justify-center scrim p-6" onMouseDown={close}>
       <div
         role="dialog"
         aria-label="Добавить эффект"

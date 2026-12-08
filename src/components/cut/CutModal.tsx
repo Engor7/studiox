@@ -100,7 +100,7 @@ export function CutModal() {
   const canApply = coverage.done > 0
 
   return (
-    <div data-cut-modal className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+    <div data-cut-modal className="fixed inset-0 z-50 flex items-center justify-center scrim p-4">
       <div className="modal flex h-full max-h-[980px] w-full max-w-[1680px] flex-col overflow-hidden">
         <div className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-panel px-4">
           <Scissors size={15} className="text-accent" />

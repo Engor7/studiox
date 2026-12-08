@@ -225,7 +225,7 @@ function StyleTile({ id, name, title, active, disabled, onEnter, onLeave, onClic
   const fill = id === 'gradient' ? `url(#${uid}g)` : 'currentColor'
   return (
     <button type="button" data-line-style={id} aria-pressed={active} title={title} disabled={disabled} onClick={onClick} onMouseEnter={enter} onMouseLeave={leave} onFocus={enter} onBlur={leave}
-      className={cx('flex min-w-0 flex-col items-center gap-0.5 bg-bg px-1 pt-1 pb-1 ring-1 transition-colors disabled:opacity-40', active ? 'text-accent ring-accent/75' : 'text-muted ring-line enabled:hover:text-fg enabled:hover:ring-line-strong')}>
+      className={cx('flex min-w-0 flex-col items-center gap-0.5 bg-field px-1 pt-1 pb-1 ring-1 transition-colors disabled:opacity-40', active ? 'text-accent ring-accent/75' : 'text-muted ring-line enabled:hover:text-fg enabled:hover:ring-line-strong')}>
       <svg viewBox="0 0 56 30" className="h-[30px] w-[56px]" aria-hidden="true">
         <defs>
           <linearGradient id={`${uid}g`} x1="0" x2="1" y1="0" y2="0"><stop offset="0" stopColor="#4d8cff" /><stop offset="1" stopColor="#ff4f9e" /></linearGradient>
@@ -290,7 +290,7 @@ function HeadPicker({ clip, end, locked }: { clip: LineClip; end: 'start' | 'end
     <button ref={anchor} type="button" data-line-head={end} data-head={head} disabled={locked} aria-haspopup="dialog" aria-expanded={open}
       title={`Наконечник ${where}: ${nameOf(head).toLowerCase()}`} aria-label={`Наконечник ${where}`}
       onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen(!open)}
-      className={cx('flex h-[24px] w-[52px] items-center justify-center bg-bg ring-1 transition-colors disabled:opacity-40', open ? 'text-fg ring-accent/60' : 'text-muted ring-line enabled:hover:text-fg enabled:hover:ring-line-strong')}>
+      className={cx('flex h-[24px] w-[52px] items-center justify-center bg-field ring-1 transition-colors disabled:opacity-40', open ? 'text-fg ring-accent/60' : 'text-muted ring-line enabled:hover:text-fg enabled:hover:ring-line-strong')}>
       <HeadIcon head={head} flip={end === 'start'} className="h-[16px] w-[30px]" />
     </button>
     {open && <HeadMenu clip={clip} end={end} anchor={anchor} locked={locked} onClose={() => setOpen(false)} />}
@@ -326,7 +326,7 @@ function HeadMenu({ clip, end, anchor, locked, onClose }: { clip: LineClip; end:
         {LINE_HEADS.map((h) => (
           <button key={h.id} type="button" data-line-head-option={h.id} aria-pressed={current === h.id} title={h.name} aria-label={h.name}
             onMouseEnter={() => preview(h.id)} onFocus={() => preview(h.id)} onClick={() => { setHead(clip.id, end, h.id); close() }}
-            className={cx('flex h-[34px] items-center justify-center bg-bg ring-1 transition-colors', current === h.id ? 'text-accent ring-accent/75' : 'text-muted ring-line/60 hover:text-fg hover:ring-line-strong')}>
+            className={cx('flex h-[34px] items-center justify-center bg-field ring-1 transition-colors', current === h.id ? 'text-accent ring-accent/75' : 'text-muted ring-line/60 hover:text-fg hover:ring-line-strong')}>
             <HeadIcon head={h.id} flip={end === 'start'} className="h-[18px] w-[34px]" />
           </button>
         ))}

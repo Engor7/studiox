@@ -115,7 +115,7 @@ function FormTile({ id, name, drawIn, onClick }: { id: LineFormId; name: string;
   }
   const leave = () => { play.current?.cancel(); play.current = null }
   return <button type="button" data-line-form={id} title={`${name}: новая линия${drawIn ? ' с прорисовкой' : ''}`} onClick={onClick} onMouseEnter={enter} onMouseLeave={leave} onFocus={enter} onBlur={leave}
-    className="flex flex-col items-center gap-1 bg-bg px-1 pt-1.5 pb-1 text-muted ring-1 ring-line/60 transition hover:text-fg hover:ring-line-strong">
+    className="flex flex-col items-center gap-1 bg-field px-1 pt-1.5 pb-1 text-muted ring-1 ring-line/60 transition hover:text-fg hover:ring-line-strong">
     <svg viewBox={`-4 -4 ${TW + 8} ${TH + 8}`} className="h-[34px] w-[54px]" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={d} strokeWidth={1.6} opacity={0.2} />
       <path ref={stroke} d={d} pathLength={1} strokeDasharray="1 1" strokeWidth={2.6} />

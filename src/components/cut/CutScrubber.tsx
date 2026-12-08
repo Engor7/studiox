@@ -149,7 +149,7 @@ export function CutScrubber({ clip, asset }: { clip: VideoClip; asset: VideoAsse
           })}
           {subjects.length === 0 && <div style={{ height: ROW_H }} />}
           {gaps.map(([a, b]) => (
-            <div key={a} data-cut-gap="" title="Вырезано из ролика" className="pointer-events-none absolute top-0 bottom-0 bg-bg/70" style={{ left: xOfFrame(a), width: Math.max(1, xOfFrame(b + 1) - xOfFrame(a)) }} />
+            <div key={a} data-cut-gap="" title="Вырезано из ролика" className="pointer-events-none absolute top-0 bottom-0 bg-field/70" style={{ left: xOfFrame(a), width: Math.max(1, xOfFrame(b + 1) - xOfFrame(a)) }} />
           ))}
           <div className="pointer-events-none absolute top-0 bottom-0 -ml-px w-0.5 bg-fg" style={{ left: xOfFrame(frame) }} />
         </div>

@@ -25,7 +25,7 @@ export function Dialog({ label, width, onCancel, children }: { label: string; wi
     return () => window.removeEventListener('keydown', onKey, true)
   }, [onCancel])
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6 backdrop-blur-sm" onMouseDown={onCancel}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center scrim p-6" onMouseDown={onCancel}>
       <div className="modal w-full p-5" style={{ maxWidth: width }} role="dialog" aria-label={label} onMouseDown={(e) => e.stopPropagation()}>
         {children}
       </div>
@@ -148,7 +148,7 @@ export function OpeningOverlay() {
   const opening = useEditor((s) => s.opening)
   if (!opening) return null
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center scrim">
       <span className="boot-quiet flex items-center gap-2 text-[13px] text-muted">
         <Loader2 size={15} className="animate-spin" /> Открываю проект…
       </span>

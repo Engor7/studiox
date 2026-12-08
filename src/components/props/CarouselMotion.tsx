@@ -22,7 +22,7 @@ const EDGES = [{ value: 'none', label: 'Нет' }, { value: 'fade', label: 'Пр
 function StepEase({ clip }: { clip: GroupClip }) {
   const presets = useEditor(s => s.easePresets), ease = clip.carousel!.stepEase ?? EASY_EASE
   const button = (e: Ease, label: string, id: string) => <button type="button" key={id} data-carousel-ease={id} title={label} aria-label={label} aria-pressed={sameEase(ease, e)}
-    className={cx('min-w-0 bg-bg p-1 ring-1', sameEase(ease, e) ? 'text-accent ring-accent/70' : 'text-muted ring-line hover:text-fg')}
+    className={cx('min-w-0 bg-field p-1 ring-1', sameEase(ease, e) ? 'text-accent ring-accent/70' : 'text-muted ring-line hover:text-fg')}
     onClick={() => patchCarousel(clip.id, { stepEase: e })}>
     <CurveSvg ease={e} h={23} /><span className="block truncate text-[9px]">{label}</span>
   </button>

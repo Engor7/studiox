@@ -1644,7 +1644,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                       // Раздел — сводка его свойств; свойство — его ключи и окна клипов строки
                       const bands = r.kind === 'prop' ? clipBands(r.clips.filter((c) => c.props[r.path]), pps) : undefined
                       return (
-                        <div key={r.key} data-tl-row={r.key} className={cx('absolute inset-x-0 top-0', lifted ? 'bg-raised/80' : 'bg-bg/40')} style={rowStyle(r)} onContextMenu={(e) => e.preventDefault()}>
+                        <div key={r.key} data-tl-row={r.key} className={cx('absolute inset-x-0 top-0', lifted ? 'bg-raised/80' : 'bg-field/40')} style={rowStyle(r)} onContextMenu={(e) => e.preventDefault()}>
                           {folderBand(r)}
                           {r.kind === 'prop' && <BehaviorStrip clips={r.clips} path={r.path} fps={fps} pps={pps} left={keyLeft} width={keyWidth} />}
                           <KeyCanvas marks={marks} bands={bands} y={r.height / 2} left={keyLeft} width={keyWidth} height={r.height} />

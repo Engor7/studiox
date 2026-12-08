@@ -13,7 +13,7 @@ const TILE_H = 64
 
 function LookTile({ look, name, active, canvas, hover, onClick }: { look: CounterLookId; name: string; active: boolean; canvas: (node: HTMLCanvasElement | null) => void; hover: (on: boolean) => void; onClick: () => void }) {
   return <button type="button" data-counter-look={look} aria-pressed={active} onMouseMove={() => hover(true)} onMouseLeave={() => hover(false)} onFocus={() => hover(true)} onBlur={() => hover(false)} onClick={onClick}
-    className={`overflow-hidden bg-bg p-1.5 text-muted ring-1 transition-colors hover:text-fg focus-visible:outline-accent ${active ? 'text-fg ring-accent' : 'ring-line hover:ring-accent/60'}`}>
+    className={`overflow-hidden bg-field p-1.5 text-muted ring-1 transition-colors hover:text-fg focus-visible:outline-accent ${active ? 'text-fg ring-accent' : 'ring-line hover:ring-accent/60'}`}>
     <canvas ref={canvas} className="block w-full" style={{ height: TILE_H }} aria-hidden />
     <span className="block pb-0.5 pt-1 text-[11.5px]">{name}</span>
   </button>

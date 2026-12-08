@@ -3,7 +3,6 @@
 /// Значок светло-серый, выделенный — синий с белой обводкой (просьба 2026-12-08: без цветов объектов); форма — тип интерполяции.
 import { useLayoutEffect, useRef } from 'react'
 import { themeColor, useTheme } from '../../lib/theme'
-import { KIND_COLOR } from './kindColors'
 import { keyTime, keyWindow } from '../../lib/anim'
 import { keyShape, type KeyShape } from '../../lib/ease'
 import { clipEnd } from '../../lib/project'
@@ -167,7 +166,7 @@ function drawMark(ctx: CanvasRenderingContext2D, m: KeyMark, x: number, y: numbe
 }
 
 /** Окно клипа на строке свойства: видно, где значения действуют. */
-export const clipBands = (clips: Clip[], pps: number) => clips.map((c) => ({ x0: T_PAD + c.start * pps, x1: T_PAD + clipEnd(c) * pps, color: KIND_COLOR[c.kind] }))
+export const clipBands = (clips: Clip[], pps: number) => clips.map((c) => ({ x0: T_PAD + c.start * pps, x1: T_PAD + clipEnd(c) * pps, kind: c.kind }))
 
 export function KeyCanvas({
   marks,
@@ -178,7 +177,7 @@ export function KeyCanvas({
   height,
 }: {
   marks: KeyMark[]
-  bands?: { x0: number; x1: number; color: string }[]
+  bands?: { x0: number; x1: number; kind: Clip['kind'] }[]
   /** Центр значков по вертикали */
   y: number
   /** Видимая часть дорожек: левый край (px от начала дорожек) и ширина */
@@ -209,7 +208,7 @@ export function KeyCanvas({
         const e = Math.min(width, b.x1 - left)
         if (e <= a) continue
         ctx.globalAlpha = 0.14
-        ctx.fillStyle = b.color
+        ctx.fillStyle = themeColor(`kind-${b.kind}-hi`)
         ctx.fillRect(a, 3, e - a, height - 6)
         ctx.globalAlpha = 1
         ctx.fillStyle = edge

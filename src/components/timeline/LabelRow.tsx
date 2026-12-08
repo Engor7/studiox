@@ -273,7 +273,7 @@ function RenameInput({ clip, onDone }: { clip: Clip; onDone: () => void }) {
         if (e.code === 'Enter') ref.current?.blur()
         if (e.code === 'Escape') onDone()
       }}
-      className="min-w-0 flex-1 bg-bg px-1 text-[11.5px] text-fg ring-1 ring-accent/60 outline-none"
+      className="min-w-0 flex-1 bg-field px-1 text-[11.5px] text-fg ring-1 ring-accent/60 outline-none"
     />
   )
 }
