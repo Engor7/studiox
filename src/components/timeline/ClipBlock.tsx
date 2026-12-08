@@ -147,9 +147,12 @@ export function ClipBlock({
   // Значки состояния слева сверху — только если есть что показать: пустой плашки нет
   const badges = step !== undefined || locked || applied || !!c.follow || (c.kind === 'video' && !!stabEffect(c)) || !!scope || asset?.kind === 'missing'
   // Над кадрами и волной значки — на тёмной плашке, у текста — по центру клипа
-  // У папки значки сверху, под ними — дорожки содержимого
+  // У папки значки состояния сверху, под ними — дорожки содержимого; значок вида — справа по центру
   const lanes = c.kind === 'group' && !compound
   const labelH = (c.kind === 'video' && (framed || waveH > 0)) || c.kind === 'audio' ? LABEL_H : c.kind === 'video' ? filmH : lanes ? FOLDER_LABEL_H : height
+  // Значок папки — по центру высоты клипа справа (сверху у него почти не было места, просьба 2026-12-09); дорожки содержимого
+  // кончаются перед значками, а не уходят под них
+  const laneGap = lanes ? 6 + ((showKind ? 1 : 0) + (showFx ? 1 : 0)) * 15 + 4 : 0
   // Плашка поверх кадров и волны: в светлой теме — цветом самого клипа с белым значком, как у остальных клипов; чёрный квадрат
   // там выглядел дырой (просьба 2026-12-09). Без плашки (на заливке) подпись в светлой белая, как значок
   const light = useTheme((s) => s.theme === 'light')
@@ -187,7 +190,7 @@ export function ClipBlock({
       {media && x1 > x0 && (compound ? <CompoundMedia g={c} x0={x0} x1={x1} pps={pps} filmH={filmH} waveH={waveH} /> : <ClipCanvas c={c} asset={asset} x0={x0} x1={x1} pps={pps} filmH={filmH} waveH={waveH} />)}
       {c.kind === 'video' && c.motion && stabEffect(c) && filmH > 24 && x1 > x0 && <StabLine c={c} fps={fps} x0={x0} x1={x1} pps={pps} bottom={filmH - Math.min(3, c.tracks.length) * 3} />}
       {c.kind === 'video' && c.tracks.length > 0 && filmH > 16 && x1 > x0 && <TrackBars c={c} frameTimes={asset?.kind === 'video' ? asset.frameTimes : null} x0={x0} x1={x1} pps={pps} bottom={filmH} />}
-      {lanes && x1 > x0 && <FolderLanes g={c} x0={x0} x1={x1} pps={pps} top={FOLDER_LABEL_H} height={height - FOLDER_LABEL_H - 3} />}
+      {lanes && x1 > x0 && <FolderLanes g={c} x0={x0} x1={Math.min(x1, width - laneGap)} pps={pps} top={badges ? FOLDER_LABEL_H : 4} height={height - (badges ? FOLDER_LABEL_H : 4) - 4} />}
       {badges && <div className="pointer-events-none absolute top-0 z-[3] flex items-center" style={{ left: 6 + pad, height: labelH, maxWidth: Math.max(0, width - 10 - pad - (showKind ? 15 : 0) - (showFx ? 15 : 0)) }}>
         <span className={cx('flex min-w-0 items-center gap-1 truncate text-[10.5px] font-medium text-fg/90', chip)}>
           {step !== undefined && (
@@ -203,7 +206,7 @@ export function ClipBlock({
           {asset?.kind === 'missing' && <span className="shrink-0 text-warn" title={`Файл «${asset.name}» не найден`}>файл не найден</span>}
         </span>
       </div>}
-      <div className="pointer-events-none absolute top-0 right-1.5 z-[3] flex items-center gap-1" style={{ height: labelH }}>
+      <div className="pointer-events-none absolute top-0 right-1.5 z-[3] flex items-center gap-1" style={{ height: lanes ? height : labelH }}>
         {status && !status.busy && status.pending && applied && (
           <span className="bg-warn px-1 text-[8.5px] font-bold text-black" title="Вырез досчитан не на всём слое">
             !
@@ -378,7 +381,7 @@ function StabLine({ c, fps, x0, x1, pps, bottom }: { c: VideoClip; fps: number; 
 
 /** Полоса подписи у видео и звука, px */
 const LABEL_H = 17
-/** У папки: полоса значков сверху, ниже — дорожки содержимого */
+/** У папки: полоса значков состояния (замок и т. п.) сверху, если они есть; ниже — дорожки содержимого */
 const FOLDER_LABEL_H = 13
 
 /**

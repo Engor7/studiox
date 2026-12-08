@@ -117,6 +117,12 @@ await smoke(async (h) => {
   section('папка: дорожки содержимого, подложка и линия дерева')
   const lanes = await page.locator(`[data-folder-lanes="${folder}"] rect`).count()
   ok(lanes === 2, `на клипе папки по дорожке на каждую фигуру: ${lanes}`)
+  // Значок папки — справа по центру высоты клипа (просьба 2026-12-09: сверху у него почти не было места); дорожки кончаются до значка
+  const fClip = await box(`[data-clip="${folder}"]`)
+  const fIcon = await box(`[data-clip="${folder}"] [data-layer-icon]`)
+  const laneRight = await page.locator(`[data-folder-lanes="${folder}"] rect`).evaluateAll((els) => Math.max(...els.map((e) => e.getBoundingClientRect().right)))
+  ok(Math.abs(fIcon.y + fIcon.height / 2 - (fClip.y + fClip.height / 2)) <= 0.5, `значок папки по центру высоты: отступ сверху ${(fIcon.y - fClip.y).toFixed(1)}, снизу ${(fClip.y + fClip.height - fIcon.y - fIcon.height).toFixed(1)}`)
+  ok(laneRight <= fIcon.x - 2, `дорожки содержимого кончаются до значка: ${laneRight.toFixed(1)} < ${fIcon.x.toFixed(1)}`)
   ok((await page.locator('[data-folder-band]').count()) === 0, 'закрытая папка — подложки нет')
   const fRow = await h.ev((id) => window.__editor.getState().clips.find((c) => c.id === id).track, folder)
   await page.locator(`[data-tl-row="t:${fRow}"] button[title="Показать свойства"]`).click()

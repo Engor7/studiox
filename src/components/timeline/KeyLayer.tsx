@@ -135,7 +135,7 @@ export function shapePath(ctx: CanvasRenderingContext2D, shape: KeyShape, x: num
 }
 
 /** Один значок: у каждого объекта своя вертикальная полоска своей формы (до 4). */
-function drawMark(ctx: CanvasRenderingContext2D, m: KeyMark, x: number, y: number, r: number, ink: { key: string; line: string; on: string }) {
+function drawMark(ctx: CanvasRenderingContext2D, m: KeyMark, x: number, y: number, r: number, ink: { key: string; line: string; on: string; onLine: string }) {
   const parts = m.parts.slice(0, 4)
   const n = parts.length
   const selected = m.parts.some((p) => p.selected)
@@ -153,14 +153,13 @@ function drawMark(ctx: CanvasRenderingContext2D, m: KeyMark, x: number, y: numbe
     ctx.fill()
     ctx.globalAlpha = 1
     ctx.lineJoin = 'round'
-    if (selected) {
-      ctx.strokeStyle = '#ffffff'
-      ctx.lineWidth = 1.2
-    } else {
-      ctx.strokeStyle = ink.line
-      ctx.lineWidth = 1
+    // Обводка — только где она задана темой: в светлой ключи сплошные, без каёмки (просьба 2026-12-09 «не аккуратно»)
+    const line = selected ? ink.onLine : ink.line
+    if (line !== 'transparent') {
+      ctx.strokeStyle = line
+      ctx.lineWidth = selected ? 1.2 : 1
+      ctx.stroke()
     }
-    ctx.stroke()
     ctx.restore()
   })
 }
@@ -190,8 +189,8 @@ export function KeyCanvas({
   useLayoutEffect(() => {
     const cv = ref.current
     if (!cv) return
-    // В светлой теме ключи серые, а не чёрные (просьба 2026-12-09): цвета — токены key и key-line
-    const ink = { key: themeColor('key'), line: themeColor('key-line'), on: themeColor('accent') }
+    // В светлой теме ключи почти чёрные и без обводки (просьбы 2026-12-09): цвета — токены key, key-line, key-on-line
+    const ink = { key: themeColor('key'), line: themeColor('key-line'), on: themeColor('accent'), onLine: themeColor('key-on-line') }
     const dpr = Math.min(2, window.devicePixelRatio || 1)
     const W = Math.max(1, Math.round(width * dpr))
     const H = Math.max(1, Math.round(height * dpr))

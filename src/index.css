@@ -38,6 +38,7 @@
   /* Ключи на таймлайне: заливка и обводка (выделенные — акцентом) */
   --color-key: #d0d6e0;
   --color-key-line: #000000b3;
+  --color-key-on-line: #ffffff;
   /* Поля ввода, списки и прочие «утопленные» места панелей: в тёмной — цвет фона окна, в светлой — свой светлый (не щель) */
   --color-field: #080808;
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
@@ -79,8 +80,9 @@
   --color-seg: #e5e5e6;
   --color-seg-on: #ffffff;
   --color-seg-on-fg: #121316;
-  --color-key: #a3a7ae;
-  --color-key-line: #6b7079;
+  --color-key: #2b2e34;
+  --color-key-line: transparent;
+  --color-key-on-line: transparent;
   --color-field: #f3f3f4;
   --tl-thumb: #00000026;
   --tl-thumb-hover: #00000047;

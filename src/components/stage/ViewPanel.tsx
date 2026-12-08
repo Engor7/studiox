@@ -44,7 +44,7 @@ export function ViewPanel() {
         </ToolBtn>
       </ToolGroup>
       {free ? (
-        // Сетка — просто иконка без подложки (просьба 2026-12-06): включена — белая, выключена — полупрозрачная
+        // Сетка — просто иконка без подложки (просьба 2026-12-06): включена — белая (в светлой теме тёмная), выключена — полупрозрачная
         <button
           type="button"
           data-view-btn="guides"
@@ -53,7 +53,7 @@ export function ViewPanel() {
           title={`Сетка пола и значок осей: ${guides ? 'скрыть' : 'показать'}. В экспорт не попадают`}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => set({ showGuides: !guides })}
-          className={cx('flex h-8 w-8 items-center justify-center transition-[color,opacity] duration-150', guides ? 'text-white' : 'text-white opacity-30 hover:opacity-60')}
+          className={cx('flex h-8 w-8 items-center justify-center transition-[color,opacity] duration-150', guides ? 'text-white light:text-fg' : 'text-white light:text-fg opacity-30 hover:opacity-60')}
         >
           <Grid3x3 size={18} />
         </button>
