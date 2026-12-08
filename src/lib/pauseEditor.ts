@@ -2,7 +2,7 @@
 /// «Прослушать» и «Применить». Разметка — состояние окна, не проекта: в историю не идёт и снимается при закрытии.
 import { create } from 'zustand'
 import { notify, useEditor } from '../store/editor'
-import { analyzeClip, applyEditPlan, JOIN_FADE, mergeCuts, PAUSE_DEFAULTS, pauseCuts, pauseSource, planTotal, planTracks, type EditCut, type PauseOptions } from './autoEdit'
+import { analyzeClip, applyEditPlan, JOIN_FADE, mergeCuts, PAUSE_DEFAULTS, pauseCuts, pauseSource, planTotal, planTracks, spanKey, type EditCut, type PauseOptions } from './autoEdit'
 import { playback } from './playback'
 import { clipEnd } from './project'
 import { clipWords, knownWords, textCuts, type TextMarks } from './roughCut'
@@ -62,7 +62,7 @@ let off: { a: number; b: number }[] = []
 
 const rangeKey = (id: string) => {
   const c = pauseSource(id)
-  return c ? `${c.assetId}|${c.srcIn}|${c.duration}` : ''
+  return c ? spanKey(c) : ''
 }
 
 /** Настройки окна переживают закрытие */

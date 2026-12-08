@@ -20,6 +20,8 @@ import { frameStart, renderTime } from './timecode'
 import { valueAt } from './anim'
 import { captureFrame } from './stillFrame'
 import { shiftAfter, splitClip } from './cuts'
+import { cutSiblings } from './cutRange'
+import { videoPartAt } from './sameFile'
 import { batchHistory, checkpoint } from './history'
 import { resetCutSelection } from './cutSelect'
 import { placeSound } from './soundLibrary'
@@ -292,7 +294,15 @@ export function duplicateClips(ids = st().selection): string[] {
 
 // ---------------- окно «Вырезать объект» ----------------
 
+/** Часть составного клипа, с которой открывается вырез: видео под плейхедом, иначе первое. */
+export function cutPartOf(id: string): VideoClip | null {
+  const { clips, time } = st()
+  return videoPartAt(clips, clips.find((c) => c.id === id), time)
+}
+
+/** Окно выреза: слой видео или фото; составной клип — его часть, вырез посчитается сразу по всем частям того же файла. */
 export function openCutout(clipId: string) {
+  clipId = cutPartOf(clipId)?.id ?? clipId
   const clip = st().clips.find((c): c is CutClip => c.id === clipId && canCut(c))
   if (!clip) return
   if (st().assets[clip.assetId]?.kind !== clip.kind) {
@@ -322,21 +332,47 @@ export function openCutout(clipId: string) {
     view: 'overlay',
     srcTime: clip.kind === 'image' ? 0 : inside ? clip.srcIn + (t - clip.start) : clip.srcIn,
   })
+  // Часть составного клипа: объекты на время окна тянутся на все его кадры этого файла
+  if (clip.kind === 'video' && cutSiblings(st().clips, clip).length > 1) syncClipSubjects(clipId)
   // Первый объект сразу — можно кликать по человеку без лишних шагов
   if (subjects.length === 0) createSubject(clipId, 'tracked')
 }
 
 export function closeCutout() {
   const { clipId } = st().cut
-  if (clipId) {
-    stopClip(clipId)
-    const clip = st().clips.find((c): c is CutClip => c.id === clipId && canCut(c))
-    const hasSubjects = st().subjects.some((s) => s.clipId === clipId)
-    // Пустой неприменённый вырез не храним
-    if (clip?.cutout && !clip.cutout.applied && !hasSubjects) st().updateClip(clipId, { cutout: null })
-  }
-  st().setCut({ clipId: null, subjectId: null, editing: false })
+  const parts = clipId ? shareFrom(clipId) : []
+  batchHistory(() => {
+    if (clipId) {
+      stopClip(clipId)
+      const clip = st().clips.find((c): c is CutClip => c.id === clipId && canCut(c))
+      const hasSubjects = st().subjects.some((s) => s.clipId === clipId)
+      // Пустой неприменённый вырез не храним
+      if (clip?.cutout && !clip.cutout.applied && !hasSubjects) st().updateClip(clipId, { cutout: null })
+      shareCutout(clipId, parts)
+    }
+    st().setCut({ clipId: null, subjectId: null, editing: false })
+    for (const p of parts) syncClipSubjects(p.id)
+  })
   resetCutSelection()
+}
+
+/** Части составного клипа того же файла, что и слой окна выреза (без него самого). */
+function shareFrom(clipId: string): VideoClip[] {
+  const clip = st().clips.find((c): c is VideoClip => c.id === clipId && c.kind === 'video')
+  return clip ? cutSiblings(st().clips, clip).filter((c) => c.id !== clipId) : []
+}
+
+/**
+ * Вырез части составного клипа — во все его части того же файла: копии объектов (маски общие, без пересчёта) и тот же
+ * вырез. Вызывать, пока окно открыто (отрезок объектов — весь клип); после закрытия частям подогнать отрезки.
+ */
+function shareCutout(clipId: string, parts: VideoClip[]) {
+  const cutout = st().clips.find((c): c is CutClip => c.id === clipId && canCut(c))?.cutout ?? null
+  for (const p of parts) {
+    for (const x of st().subjects.filter((x) => x.clipId === p.id)) removeSubject(x.id)
+    if (cutout) copySubjects(clipId, p.id)
+    st().updateClip(p.id, { cutout })
+  }
 }
 
 /**
@@ -348,6 +384,8 @@ export function applyCutout(mode: 'apply' | 'layer') {
   const clip = st().clips.find((c): c is CutClip => c.id === clipId && canCut(c))
   if (!clip || !clip.cutout) return
   stopClip(clip.id)
+  const parts = shareFrom(clip.id)
+  if (parts.length) return applyCompoundCutout(clip as VideoClip, parts, mode)
   let layerId = clip.id
   if (mode === 'apply') {
     st().updateClip(clip.id, { cutout: { ...clip.cutout, applied: true } })
@@ -382,14 +420,57 @@ export function applyCutout(mode: 'apply' | 'layer') {
   playback.syncClips()
 }
 
+/**
+ * Вырез части составного клипа. 'apply' — фон убирается у всех его частей того же файла. 'layer' — составной клип
+ * копируется строкой выше с вырезом (звук копии выключен), у оригинала фон остаётся.
+ */
+function applyCompoundCutout(clip: VideoClip, parts: VideoClip[], mode: 'apply' | 'layer') {
+  batchHistory(() => {
+    st().updateClip(clip.id, { cutout: { ...clip.cutout!, applied: true } })
+    shareCutout(clip.id, parts)
+    st().setCut({ clipId: null, subjectId: null, editing: false })
+    const all = [clip, ...parts]
+    for (const p of all) syncClipSubjects(p.id)
+    if (mode === 'layer') {
+      const g = st().clips.find((c) => c.id === clip.parent)!
+      const copies = new Map<string, string>()
+      const copy = duplicateClip(g.id, false, copies)
+      if (copy) {
+        useEditor.setState((s) => ({ clips: s.clips.map((c) => (c.id === copy ? { ...c, name: `${g.name} · вырез` } : [...copies.values()].includes(c.id) && hasSource(c) ? { ...c, muted: true } : c)) }))
+        for (const p of all) {
+          removeClipSubjects(p.id)
+          st().updateClip(p.id, { cutout: null })
+        }
+        st().select(copy)
+      }
+    }
+  })
+  resetCutSelection()
+  playback.syncClips()
+}
+
 /** Вернуть фон слою. Объекты и маски остаются — вырез можно снова применить. */
 export function restoreBackground(clipId: string) {
-  const clip = st().clips.find((c): c is CutClip => c.id === clipId && canCut(c))
-  if (clip?.cutout) st().updateClip(clipId, { cutout: { ...clip.cutout, applied: false } })
+  batchHistory(() => {
+    for (const id of cutTargets(clipId)) {
+      const clip = st().clips.find((c): c is CutClip => c.id === id && canCut(c))
+      if (clip?.cutout) st().updateClip(id, { cutout: { ...clip.cutout, applied: false } })
+    }
+  })
 }
 
 /** Удалить вырез полностью (вместе с объектами и масками). */
 export function deleteCutout(clipId: string) {
-  for (const s of st().subjects.filter((x) => x.clipId === clipId)) removeSubject(s.id)
-  st().updateClip(clipId, { cutout: null })
+  batchHistory(() => {
+    for (const id of cutTargets(clipId)) {
+      for (const s of st().subjects.filter((x) => x.clipId === id)) removeSubject(s.id)
+      st().updateClip(id, { cutout: null })
+    }
+  })
+}
+
+/** Слои, у которых меняется вырез: сам слой; составной клип или его часть — все его части того же файла. */
+function cutTargets(clipId: string): string[] {
+  const c = cutPartOf(clipId) ?? st().clips.find((x) => x.id === clipId)
+  return c?.kind === 'video' ? cutSiblings(st().clips, c).map((x) => x.id) : c ? [c.id] : []
 }

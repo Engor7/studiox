@@ -8,27 +8,33 @@
 /// Держать в кадре: мир видео = (родители)·R(t)·(видео), R(t) = сдвиг c(t) и увеличение z(t) — путь камеры T2
 /// (`cameraPath`): точка стоит в «Где держать», плавно, без запаздывания, кадр не выезжает за край видео.
 import { cameraPath } from './cameraPath'
+import { partAt, partOfSrc, trackParts } from './sameFile'
 import { trackAt, trackLocal } from './trackData'
 import { evalTransform, invMat4, mulMat4, parentMat4, worldMat4, type Mat4 } from './transform'
 import type { Clip, Follow, Reframe, VideoClip, VideoTrack } from './types'
 
 type Size = { width: number; height: number }
 
-const videoOf = (clips: Clip[], id: string) => clips.find((c): c is VideoClip => c.id === id && c.kind === 'video')
-
-/** Точка слежения: видео и трек. */
+/**
+ * Точка слежения: видео и трек. videoId — видео или составной клип (точка общая у его частей одного файла);
+ * parts — части по времени, video — первая.
+ */
 export function followTarget(clips: Clip[], f: Pick<Follow, 'videoId' | 'trackId'>) {
-  const video = videoOf(clips, f.videoId)
-  const track = video?.tracks.find((t) => t.id === f.trackId)
-  return video && track ? { video, track } : null
+  const parts = trackParts(clips, f.videoId, f.trackId)
+  const track = parts[0]?.tracks.find((t) => t.id === f.trackId)
+  return track ? { video: parts[0], parts, track } : null
 }
 
 /** Слой не может следовать за видео, которое само (через цепочку) едет за ним. */
 let depth = 0
 
-/** Точка в мире в момент t: место и линейная часть (столбцами a, b, c, d). */
-function trackWorld(clips: Clip[], video: VideoClip, track: VideoTrack, t: number, fps: number, size: Size) {
-  const s = trackAt(track, video.srcIn + (t - video.start))
+/**
+ * Точка в мире в момент t: место и линейная часть (столбцами a, b, c, d). Видео — часть, что в кадре в момент t;
+ * src — момент файла (по умолчанию тот, что эта часть показывает в t).
+ */
+function trackWorld(clips: Clip[], parts: VideoClip[], track: VideoTrack, t: number, fps: number, size: Size, src?: number) {
+  const video = partAt(parts, t)
+  const s = trackAt(track, src ?? video.srcIn + (t - video.start))
   if (!s) return null
   const m = worldMat4(clips, video, t, fps, size)
   const [lx, ly] = trackLocal(track, s.x, s.y, size)
@@ -45,13 +51,19 @@ export function trackShift(clips: Clip[], f: Pick<Follow, 'videoId' | 'trackId' 
   if (!target || depth > 4) return null
   depth++
   try {
-    const { video, track } = target
-    const now = trackWorld(clips, video, track, t, fps, size)
-    const ref = trackWorld(clips, video, track, video.start + (f.at - video.srcIn) + 1e-6, fps, size)
+    const { parts, track } = target
+    const now = trackWorld(clips, parts, track, t, fps, size)
+    const ref = refWorld(clips, parts, track, f.at, fps, size)
     return now && ref ? [now.x - ref.x, now.y - ref.y] : null
   } finally {
     depth--
   }
+}
+
+/** Точка в момент привязки at (секунды файла): в той части, что показывает этот момент. */
+function refWorld(clips: Clip[], parts: VideoClip[], track: VideoTrack, at: number, fps: number, size: Size) {
+  const p = partOfSrc(parts, at)
+  return trackWorld(clips, [p], track, p.start + (at - p.srcIn) + 1e-6, fps, size, at)
 }
 
 const affine = (a: number, b: number, c: number, d: number, e: number, f: number): Mat4 => [a, b, 0, 0, c, d, 0, 0, 0, 0, 1, 0, e, f, 0, 1]
@@ -61,12 +73,12 @@ export function followMat4(clips: Clip[], c: Clip, t: number, fps: number, size:
   const f = c.follow
   if (!f || depth > 4) return null
   const target = followTarget(clips, f)
-  if (!target || target.video.id === c.id) return null
+  if (!target || c.id === f.videoId || target.parts.some((p) => p.id === c.id)) return null
   depth++
   try {
-    const { video, track } = target
-    const now = trackWorld(clips, video, track, t, fps, size)
-    const ref = trackWorld(clips, video, track, video.start + (f.at - video.srcIn) + 1e-6, fps, size)
+    const { parts, track } = target
+    const now = trackWorld(clips, parts, track, t, fps, size)
+    const ref = refWorld(clips, parts, track, f.at, fps, size)
     if (!now || !ref) return null
     let [a, b, cc, d] = [1, 0, 0, 1]
     if (f.scale || f.rotate) {

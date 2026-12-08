@@ -23,8 +23,8 @@ export interface SpeechPart {
 
 export type SpeechRequest =
   | { type: 'run'; id: number; lang: SpeechLang; parts: SpeechPart[] }
-  /** Громкость и вероятность речи куска файла — для поиска пауз (vad: false — только громкость, без сети) */
-  | { type: 'levels'; id: number; part: SpeechPart; vad: boolean }
+  /** Громкость и вероятность речи кусков файлов подряд (составной клип — по частям) — для поиска пауз (vad: false — только громкость, без сети) */
+  | { type: 'levels'; id: number; parts: SpeechPart[]; vad: boolean }
   | { type: 'cancel'; id: number }
 
 export type SpeechStage = 'audio' | 'load' | 'detect' | 'recognize'
@@ -163,13 +163,26 @@ async function run(req: Extract<SpeechRequest, { type: 'run' }>) {
 // Тот же шаг — LEVEL_STEP в lib/speech.ts
 const LEVEL_MS = 5
 
-/** Звук куска → громкость и вероятность речи. Стадии хода: чтение звука, затем детектор (done/total — окна 32 мс). */
+/**
+ * Звук кусков → громкость и вероятность речи. Куски ложатся каждый на своё место (offset), между ними тишина.
+ * Стадии хода: чтение звука, затем детектор (done/total — окна 32 мс).
+ */
 async function levels(req: Extract<SpeechRequest, { type: 'levels' }>) {
-  const { id, part } = req
+  const { id, parts } = req
   const cancelled = () => current !== id
-  post({ type: 'progress', id, stage: 'audio', done: 0, total: 1 })
-  const x = await decodeSpeech(part.file, part.from, part.to, cancelled)
-  if (cancelled()) return post({ type: 'canceled', id })
+  post({ type: 'progress', id, stage: 'audio', done: 0, total: parts.length })
+  const got: Float32Array[] = []
+  for (const [i, p] of parts.entries()) {
+    got.push(await decodeSpeech(p.file, p.from, p.to, cancelled))
+    if (cancelled()) return post({ type: 'canceled', id })
+    post({ type: 'progress', id, stage: 'audio', done: i + 1, total: parts.length })
+  }
+  let x = got[0] ?? new Float32Array(0)
+  if (parts.length > 1 || parts[0]?.offset) {
+    const at = parts.map((p) => Math.round(p.offset * SR))
+    x = new Float32Array(Math.max(0, ...got.map((g, i) => at[i] + g.length)))
+    for (const [i, g] of got.entries()) x.set(g, at[i])
+  }
   // Шаг 5 мс: край паузы точнее полукадра
   const energy = energyDb(x, LEVEL_MS)
   let probs: Float32Array | null = null

@@ -123,7 +123,7 @@ function PinField({ clip, sel, locked }: { clip: LineClip; sel: number[]; locked
   const key = (p?: { videoId: string; trackId: string }) => p ? `${p.videoId}|${p.trackId}` : ''
   // Разные привязки у выбранных точек — в списке пусто, выбор ставит одну всем
   const value = pins.every((p) => key(p) === key(pins[0])) ? key(pins[0]) : 'mixed'
-  const on = tracks.find((p) => key({ videoId: p.video.id, trackId: p.track.id }) === value)
+  const on = tracks.find((p) => key({ videoId: p.id, trackId: p.track.id }) === value)
   return <div data-line-pin-field="">
     <FieldRow label="Следовать за">
       <span className="flex min-w-0 items-center gap-1.5">
@@ -136,7 +136,7 @@ function PinField({ clip, sel, locked }: { clip: LineClip; sel: number[]; locked
           }}>
           {value === 'mixed' && <option value="mixed">Разные</option>}
           <option value="">Нет</option>
-          {tracks.map((p) => <option key={key({ videoId: p.video.id, trackId: p.track.id })} value={key({ videoId: p.video.id, trackId: p.track.id })}>{p.track.name} · {p.video.name}</option>)}
+          {tracks.map((p) => <option key={key({ videoId: p.id, trackId: p.track.id })} value={key({ videoId: p.id, trackId: p.track.id })}>{p.track.name} · {p.video.name}</option>)}
         </Select>
       </span>
     </FieldRow>

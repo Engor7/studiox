@@ -1,8 +1,7 @@
 /// Черновой монтаж по тексту: слова слоя и план вырезов (паузы, паразиты, дубли) без окна — для окна и команд MCP.
 /// Слова берутся из папки субтитров по тому же звуку, иначе распознаются; на время сессии — в памяти по файлу и обрезке.
 import { useEditor } from '../store/editor'
-import { analyzeClip, PAUSE_DEFAULTS, pauseCuts, pauseSource, type EditCut, type EditPlan, type PauseOptions } from './autoEdit'
-import { clipEnd } from './project'
+import { analyzeClip, PAUSE_DEFAULTS, pauseCuts, pauseSource, spanKey, spanParts, type EditCut, type EditPlan, type PauseOptions, type SoundSpan } from './autoEdit'
 import { findFillers, findRetakes, withSounds, wordCut, type RoughWord } from './roughText'
 import { recognize, type SoundLevels, type SpeechLang, type SpeechProgress } from './speech'
 import { isSubtitleFolder } from './subtitles'
@@ -20,19 +19,20 @@ export interface ClipWords {
 
 const cache = new Map<string, ClipWords>()
 export const clearWordCache = () => cache.clear()
-const keyOf = (c: SourceClip) => `${c.assetId}|${c.srcIn}|${c.duration}`
 
 /**
- * Слова из готовой папки субтитров, если она по звуку этого слоя: слой среди её источников или на её строке
- * и во времени папки. Импорт SRT не годится — время слов там поделено по длине, а не распознано.
+ * Слова из готовой папки субтитров, если она по звуку этого слоя: слой (или часть составного клипа) среди её
+ * источников или на её строке и во времени папки. Импорт SRT не годится — время слов там поделено по длине, а не распознано.
  */
-export function subtitleWords(c: SourceClip): ClipWords | null {
+export function subtitleWords(c: SoundSpan): ClipWords | null {
   const { clips } = st()
-  const end = clipEnd(c)
+  const end = c.start + c.duration
+  const ids = [c.id, ...c.pieces.map((p) => p.id)]
+  const tracks = [c.track, ...c.pieces.map((p) => p.track)]
   for (const g of clips) {
     if (!isSubtitleFolder(g) || g.subtitles.approximate) continue
     const src = g.subtitles.source
-    if (!src.clipIds.includes(c.id) && !src.tracks.includes(c.track)) continue
+    if (!ids.some((id) => src.clipIds.includes(id)) && !tracks.some((t) => src.tracks.includes(t))) continue
     if (g.start >= end || g.start + g.duration <= c.start) continue
     const words = g.subtitles.words.flatMap((w): RoughWord[] => {
       const t0 = g.start + w.t0 - c.start
@@ -46,18 +46,16 @@ export function subtitleWords(c: SourceClip): ClipWords | null {
 }
 
 /** Слова, уже известные без распознавания: из папки субтитров или из памяти сессии. */
-export const knownWords = (c: SourceClip): ClipWords | null => subtitleWords(c) ?? cache.get(keyOf(c)) ?? null
+export const knownWords = (c: SoundSpan): ClipWords | null => subtitleWords(c) ?? cache.get(spanKey(c)) ?? null
 
 /** Слова слоя: известные или распознанные (lang — язык распознавания). null — отменено. */
-export async function clipWords(c: SourceClip, lang: SpeechLang, progress: (p: SpeechProgress) => void = () => {}, fresh = false): Promise<ClipWords | null> {
+export async function clipWords(c: SoundSpan, lang: SpeechLang, progress: (p: SpeechProgress) => void = () => {}, fresh = false): Promise<ClipWords | null> {
   const known = fresh ? null : knownWords(c)
   if (known) return known
-  const a = st().assets[c.assetId]
-  if (!a || (a.kind !== 'video' && a.kind !== 'audio')) throw new Error('Файл звука не найден')
-  const r = await recognize([{ file: a.file, from: c.srcIn, to: c.srcIn + c.duration, offset: 0 }], lang, progress)
+  const r = await recognize(spanParts(c), lang, progress)
   if (!r) return null
   const out: ClipWords = { words: r.words.map((w) => ({ text: w.text, t0: w.t0, t1: w.t1 })), lang: r.lang, from: 'speech' }
-  cache.set(keyOf(c), out)
+  cache.set(spanKey(c), out)
   return out
 }
 

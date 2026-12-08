@@ -432,6 +432,11 @@ export function layoutFolder(clips: Clip[], folderId: string, doc: SubtitleDoc, 
 
 /** Новая папка субтитров над верхним из исходных клипов, во всю их длину. */
 export function addSubtitleFolder(clips: Clip[], doc: SubtitleDoc, sources: Clip[], project: Project): { clips: Clip[]; id: string } {
+  // Части составного клипа: папка встаёт над самим клипом, а не внутрь него
+  sources = [...new Set(sources.map((c) => {
+    const p = clips.find((x) => x.id === c.parent)
+    return p?.kind === 'group' && p.compound ? p : c
+  }))]
   const order = new Map(clips.map((c, i) => [c.id, i]))
   const top = [...sources].sort((a, b) => order.get(a.id)! - order.get(b.id)!).at(-1)!
   const start = Math.min(...sources.map((c) => c.start))

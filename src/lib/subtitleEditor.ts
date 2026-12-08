@@ -1,6 +1,7 @@
 /// Окно «Субтитры»: черновик документа, распознавание и «Готово». До «Готово» проект не меняется:
 /// вся работа в окне — один шаг отмены.
 import { create } from 'zustand'
+import { compoundParts, isCompound } from './compound'
 import { notify, useEditor } from '../store/editor'
 import { playback } from './playback'
 import { hasSound } from './project'
@@ -52,10 +53,14 @@ const se = () => useSubEditor.getState()
 
 export const packsFor = (lang: SpeechLang): ModelPack[] => (lang === 'ru' ? ['speech-vad', 'speech-ru'] : lang === 'en' ? ['speech-vad', 'speech-en', 'speech-align'] : ['speech-vad', 'speech-ru'])
 
-/** Клипы со звуком, из которых можно сделать субтитры. */
+/** Клипы со звуком, из которых можно сделать субтитры. Составной клип — это его части. */
 export function speechSources(ids: string[]): SourceClip[] {
   const { clips, assets } = ed()
-  return clips.filter((c): c is SourceClip => ids.includes(c.id) && (c.kind === 'video' || c.kind === 'audio') && hasSound(c, assets)).sort((a, b) => a.start - b.start)
+  const parts = new Set(ids.flatMap((id) => {
+    const c = clips.find((x) => x.id === id)
+    return isCompound(c) ? compoundParts(clips, c).map((p) => p.id) : [id]
+  }))
+  return clips.filter((c): c is SourceClip => parts.has(c.id) && (c.kind === 'video' || c.kind === 'audio') && hasSound(c, assets)).sort((a, b) => a.start - b.start)
 }
 
 export function openSubtitles(ids: string[]) {

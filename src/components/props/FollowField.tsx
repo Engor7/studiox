@@ -21,14 +21,14 @@ export function FollowField({ clip }: { clip: Clip }) {
   return <div data-follow-field="" className="space-y-1">
     <FieldRow label="Следовать за">
       <span className="flex min-w-0 items-center gap-1.5">
-        {f && <TbCurrentLocation size={12} className="shrink-0" style={{ color: trackColor(points.find((p) => p.video.id === f.videoId)?.video.tracks.findIndex((t) => t.id === f.trackId) ?? 0) }} />}
+        {f && <TbCurrentLocation size={12} className="shrink-0" style={{ color: trackColor(points.find((p) => p.id === f.videoId)?.video.tracks.findIndex((t) => t.id === f.trackId) ?? 0) }} />}
         <Select data-follow-select="" aria-label="Следовать за точкой" disabled={locked} className="w-[170px]" value={value}
           onChange={(e) => {
             const [videoId, trackId] = e.target.value.split('|')
             setFollow(ids(), e.target.value ? { videoId, trackId } : null)
           }}>
           <option value="">Нет</option>
-          {points.map((p) => <option key={`${p.video.id}|${p.track.id}`} value={`${p.video.id}|${p.track.id}`}>{p.track.name} · {p.video.name}</option>)}
+          {points.map((p) => <option key={`${p.id}|${p.track.id}`} value={`${p.id}|${p.track.id}`}>{p.track.name} · {p.video.name}</option>)}
         </Select>
       </span>
     </FieldRow>

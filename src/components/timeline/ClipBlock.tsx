@@ -12,6 +12,7 @@ import { filmstrip } from '../../lib/filmstrip'
 import { motionFrame } from '../../lib/stabPath'
 import { stabEffect, stabInfo } from '../../lib/stabilize'
 import { trackColor } from '../../lib/tracking'
+import { trackParts } from '../../lib/sameFile'
 import { fileFrame, trackStatus } from '../../lib/trackData'
 import { frameAt } from '../../lib/frames'
 import { writePropAtFrame } from '../../lib/keys'
@@ -334,8 +335,8 @@ function TrackBars({ c, frameTimes, x0, x1, pps, bottom }: { c: VideoClip; frame
 
 /** Цвет точки, за которой едет слой. */
 function followColor(clips: Clip[], f: NonNullable<Clip['follow']>) {
-  const v = clips.find((x) => x.id === f.videoId)
-  return v?.kind === 'video' ? trackColor(v.tracks.findIndex((t) => t.id === f.trackId)) : undefined
+  const v = trackParts(clips, f.videoId, f.trackId)[0]
+  return v ? trackColor(v.tracks.findIndex((t) => t.id === f.trackId)) : undefined
 }
 
 /**

@@ -12,7 +12,8 @@ import { newLineClip } from './project'
 import { playback } from './playback'
 import { frameStart } from './timecode'
 import type { LayerFrame } from './layerOverlay'
-import type { LineClip, LinePin, PathValue, Vec3, VideoClip } from './types'
+import { partAt, trackOwner, trackParts } from './sameFile'
+import type { LineClip, LinePin, PathValue, Vec3 } from './types'
 import { pinShifts, pinsAfterInsert, pinsAfterRemove, shiftFlat } from './linePins'
 import { makeAnim } from './enterExit'
 import { setAnimation } from './animationActions'
@@ -195,11 +196,13 @@ export function setLinePin(id: string, indices: number[], target: { videoId: str
   if (!c || !indices.length) return
   const s = st(), fps = s.project.fps || 30, t = frameStart(s.time, fps) + 1e-6
   const flat = toFlat(linePathAt(c, s.time, fps)), n = flat.length / STRIDE
-  const v = target ? s.clips.find((x): x is VideoClip => x.id === target.videoId && x.kind === 'video') : undefined
-  if (target && (!v || !v.tracks.some((k) => k.id === target.trackId))) return
+  // Видео или составной клип: точка общая у частей одного файла, момент привязки — в части, что сейчас в кадре
+  const parts = target ? trackParts(s.clips, target.videoId, target.trackId) : []
+  const v = parts.length ? partAt(parts, t) : undefined
+  if (target && !v) return
   const shown = shiftFlat(flat, shiftsNow(c, n), 1)
   const keep = c.pins.filter((p) => !indices.includes(p.point))
-  const added: LinePin[] = v && target ? indices.filter((i) => i < n).map((point) => ({ point, videoId: v.id, trackId: target.trackId, at: v.srcIn + (t - v.start) })) : []
+  const added: LinePin[] = v && target ? indices.filter((i) => i < n).map((point) => ({ point, videoId: trackOwner(s.clips, v), trackId: target.trackId, at: v.srcIn + (t - v.start) })) : []
   const pins = [...keep, ...added].sort((a, b) => a.point - b.point)
   const base = shiftFlat(shown, pinShifts(s.clips, { ...c, pins }, s.time, fps, s.project, n), -1)
   batchHistory(() => {

@@ -3,7 +3,7 @@
 /// Ниже — «Держать в кадре»: видео едет и приближается так, что точка стоит в кольце «Где держать» на холсте.
 import { TbArrowBackUp, TbChevronLeft, TbChevronRight, TbColorPicker, TbPlus, TbPlayerStop, TbTrash, TbX } from '../ui/icons'
 import { useEditor } from '../../store/editor'
-import { activeTrackOf, addTrack, followCandidates, followersOf, removeTrack, resetTrack, runTrack, setFollow, setReframe, setTrackSmooth, stopTrack, trackColor, useTracking } from '../../lib/tracking'
+import { activeTrackOf, addTrack, setActiveTrack, followCandidates, followersOf, removeTrack, resetTrack, runTrack, setFollow, setReframe, setTrackSmooth, stopTrack, trackColor, useTracking } from '../../lib/tracking'
 import { trackStatus } from '../../lib/trackData'
 import { checkpoint } from '../../lib/history'
 import { effectiveLocked } from '../../lib/tree'
@@ -28,7 +28,7 @@ function Points({ video }: { video: VideoClip }) {
   const busy = !!run
   // Раздел показывается только у видео с точками (первая — кнопкой «Трекинг» в шапке)
   if (!track) return null
-  const pick = (t: VideoTrack) => useTracking.setState((s) => ({ active: { ...s.active, [video.id]: t.id } }))
+  const pick = (t: VideoTrack) => setActiveTrack(video, t.id)
   return <div className="space-y-2.5" data-track-card={track.id}>
     <div className="flex flex-wrap items-center gap-1" data-track-list="">
       {video.tracks.map((t, i) => <button key={t.id} type="button" data-track-chip={t.id} aria-pressed={t === track} onClick={() => pick(t)}

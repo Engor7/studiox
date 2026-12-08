@@ -43,6 +43,7 @@ import { stageBoxes } from './layerOverlay'
 import { boxBounds } from './align'
 import { effectiveLocked } from './tree'
 import type { SpeechLang } from './speech'
+import { videoPartAt } from './sameFile'
 import type { Clip, Color, Ease, EaseFn, Key, Value, Vec3, Carousel, CarouselForm, CounterSettings, ModelClip, VideoClip } from './types'
 
 // ---------------- типы ----------------
@@ -154,6 +155,13 @@ function editable(c: Clip): Clip {
 function kindOr<K extends Clip['kind']>(id: unknown, kind: K): Extract<Clip, { kind: K }> {
   const c = editable(clipOr(id))
   return c.kind === kind ? c as Extract<Clip, { kind: K }> : fail(`Нужен слой «${KIND_NAMES[kind]}», получен «${KIND_NAMES[c.kind]}»`)
+}
+
+/** Видео для трекинга: само видео или составной клип — его видео под плейхедом (точки у частей одного файла общие). */
+function videoOr(id: unknown): VideoClip {
+  const c = clipOr(id)
+  const part = videoPartAt(st().clips, c, st().time)
+  return part ? editable(part) as VideoClip : kindOr(id, 'video')
 }
 
 /** Действия панели применяются к выделению: команда с явными id не должна задевать соседнее выделение пользователя. */
@@ -549,7 +557,7 @@ export const COMMANDS: Command[] = [
     description: 'Создать или поправить точку видео. x/y — доли кадра исходного файла (0–1), radius — полуразмер рамки в долях меньшей стороны, smooth — сглаживание 0–1. Поправка ставится на кадре под плейхедом. trackId не передан — новая точка; remove true удаляет существующую без скачка прикреплённых слоёв. Возвращает trackId и данные точки.',
     params: obj({ id: S.id, trackId: { type: 'string' }, x: { type: 'number', minimum: 0, maximum: 1 }, y: { type: 'number', minimum: 0, maximum: 1 }, radius: { type: 'number', minimum: 0.012, maximum: 0.25 }, smooth: { type: 'number', minimum: 0, maximum: 1 }, remove: { type: 'boolean' } }, ['id']), edits: true,
     run: ({ id, trackId, x, y, radius, smooth, remove }) => {
-      const v = kindOr(id, 'video')
+      const v = videoOr(id)
       if (trackId !== undefined) trackOr(v, trackId)
       if ((x === undefined) !== (y === undefined)) fail('Передай x и y вместе')
       if (remove && !trackId) fail('Для удаления нужен trackId')
@@ -562,7 +570,7 @@ export const COMMANDS: Command[] = [
         if (radius !== undefined) resizeTrackBox(v.id, target, radius as number)
         if (smooth !== undefined) setTrackSmooth(v.id, target, smooth as number)
       })
-      return { videoId: v.id, trackId: target ?? null, track: remove ? null : JSON.parse(JSON.stringify(trackOr(kindOr(v.id, 'video'), target))) as Json }
+      return { videoId: v.id, trackId: target ?? null, track: remove ? null : JSON.parse(JSON.stringify(trackOr(videoOr(v.id), target))) as Json }
     },
   },
   {
@@ -570,14 +578,14 @@ export const COMMANDS: Command[] = [
     description: 'Настоящий анализ точки видео: all — весь слой от плейхеда, fwd — вперёд, back — назад. Дождётся конца (можно остановить кнопкой в редакторе). Возвращает число хороших/потерянных отсчётов. Точка создаётся track_point.',
     params: obj({ id: S.id, trackId: { type: 'string' }, direction: { type: 'string', enum: ['all', 'fwd', 'back'] } }, ['id', 'trackId']), edits: true,
     run: async ({ id, trackId, direction }) => {
-      const v = kindOr(id, 'video')
+      const v = videoOr(id)
       trackOr(v, trackId)
       if (!runTrack(v.id, trackId as string, (direction as 'all' | 'fwd' | 'back') ?? 'all')) fail('Трекинг не запустился: проверь исходник и не идёт ли другой анализ')
       await new Promise<void>(resolve => {
         const unsubscribe = useTracking.subscribe(s => { if (!s.run) { unsubscribe(); resolve() } })
         if (!useTracking.getState().run) { unsubscribe(); resolve() }
       })
-      const t = trackOr(kindOr(v.id, 'video'), trackId)
+      const t = trackOr(videoOr(v.id), trackId)
       return { videoId: v.id, trackId: t.id, good: t.samples.filter(s => s.q > 0).length, lost: t.samples.filter(s => s.q === 0).length }
     },
   },
@@ -588,8 +596,8 @@ export const COMMANDS: Command[] = [
     run: ({ ids, videoId, trackId, scale, rotate, ...amount }) => {
       const list = (ids as string[]).map(id => editable(clipOr(id)))
       if (videoId) {
-        trackOr(kindOr(videoId, 'video'), trackId)
-        const candidates = followCandidates(st().clips, videoId as string)
+        trackOr(videoOr(videoId), trackId)
+        const candidates = followCandidates(st().clips, videoOr(videoId).id)
         if (list.some(c => !candidates.some(v => v.id === c.id))) fail('Эти слои не могут следовать за данным видео: проверь вид слоя и циклические привязки')
       }
       batchHistory(() => {
@@ -605,7 +613,7 @@ export const COMMANDS: Command[] = [
     description: 'Камера за точкой у самого видео. enabled false выключает; trackId — точка видео (пустая строка — центр), hold — [x,y] доли кадра проекта, smooth 0–1, zoom 1 = 100%, cover — без пустых краёв, horizontal — только по горизонтали. Разрез сохраняет контекст сглаживания.',
     params: obj({ id: S.id, enabled: { type: 'boolean' }, trackId: { type: 'string' }, hold: { type: 'array', items: { type: 'number', minimum: 0, maximum: 1 }, minItems: 2, maxItems: 2 }, smooth: { type: 'number', minimum: 0, maximum: 1 }, zoom: { type: 'number', minimum: 0.1, maximum: 8 }, cover: { type: 'boolean' }, horizontal: { type: 'boolean' } }, ['id']), edits: true,
     run: ({ id, enabled, trackId, ...patch }) => {
-      const v = kindOr(id, 'video')
+      const v = videoOr(id)
       if (trackId) trackOr(v, trackId)
       batchHistory(() => setReframe(v.id, enabled === false ? null : { ...patch, ...(trackId !== undefined ? { trackId: (trackId as string) || null } : {}) }))
       return summary(clipOr(v.id))
@@ -1138,6 +1146,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - roughcut_plan — паузы, «э/эм/мм», дубли (фразу сказали дважды — первый раз вырезается), по желанию связки «ну/типа». Посмотри план, сними лишнее (on: false) и roughcut_apply.
 - Края вырезов в roughcut_plan найдены по громкости и точнее времени слов из transcript_get: у распознавания конец слова, особенно в конце фразы, бывает позже настоящего на 0,1–0,4 с. Края плана не двигай «чтобы не задеть слово» — снимай только куски, которые не нужны по смыслу.
 - cut_ranges и roughcut_apply по умолчанию режут все дорожки: музыка и титры остаются синхронны с речью. Стыки звука сглажены.
+- Составной клип (части после «Убрать паузы», соединённые ⌘J; group с compound) — как одно видео: transcript_get, roughcut_plan и roughcut_apply берут звук его частей подряд, вырезы режут внутри, клип остаётся одним блоком. track_point/track_run/track_follow/video_reframe с id составного клипа работают с его видео под плейхедом: точки у частей одного файла общие, track_run считает весь клип, слой едет за точкой через все части.
 - clip_split, clip_trim, clip_delete (ripple — сомкнуть), clip_move — обычный монтаж.
 
 МОУШН-ГРАФИКА
@@ -1174,7 +1183,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - Появление и исчезновение руками — вкладка «Анимации» левой панели (между «Эффектами» и «Чатом»): разделы «Появление» и «Исчезновение», шесть быстрых миниатюр и «Все анимации» с библиотекой, «×» в заголовке убирает анимацию; ниже длительность, плавность, кривая, завершение и группы «Параметры», «Объём и форма», «Пластичность» / «Цвет и глитч». Ты назначаешь их командой clip_animate.
 - Импорт своих файлов (пользователь перетаскивает видео и музыку; звуки библиотеки — sound_add), экспорт ролика.
 - Тема оформления — тёмная, светлая или как в системе: «Меню» в шапке → «Тема». Раскладка окна — «Меню» → «Раскладка»: «Обычная» или «Холст справа» (холст во всю высоту у правого края, панели и таймлайн слева, панели делят место поровну; удобно для рилсов), ширина холста тянется за его левый край; там же «Инструменты в шапке» или «Инструменты колонкой» — кнопки шапки столбцом справа от панели слоя. Это вид программы, на ролик не влияет; командой не меняется.
-- Кнопки анализа в шапке справа, перед ножницами «Вырезать объект»: «Трекинг» (прицел) — новая точка у выделенного видео, раздел «Трекинг» с точками, «Весь слой», «Сгладить», «Привязать слой» и «Держать в кадре» появляется в правой панели только у видео с точками; «Речь» (плёнка) — меню «Субтитры», «Убрать паузы», «Монтаж по тексту» по звуку выделенного видео или звука. Ты делаешь то же командами track_point/track_run/track_follow, video_reframe, текст речи — transcript_get, вырезать отрезки — cut_ranges.
+- Кнопки анализа в шапке справа, перед ножницами «Вырезать объект»: «Трекинг» (прицел) — новая точка у выделенного видео, раздел «Трекинг» с точками, «Весь слой», «Сгладить», «Привязать слой» и «Держать в кадре» появляется в правой панели только у видео с точками; «Речь» (плёнка) — меню «Субтитры», «Убрать паузы», «Монтаж по тексту» по звуку выделенного видео или звука. У составного клипа все три кнопки (и «Вырезать объект») работают с ним целиком. Ты делаешь то же командами track_point/track_run/track_follow, video_reframe, текст речи — transcript_get, вырезать отрезки — cut_ranges.
 - Вырезание объекта из видео, субтитры со стилями (окно «Субтитры»), ручные кривые пером и кисть масок, прицел фокуса камеры. Файлы 3D-моделей импортирует пользователь; настройки доступны model_set. Стабилизация — effect_add с типом stabilize, анализ идёт сам; настройки — параметры эффекта.`)
 
 /** Список команд в формате инструментов MCP: имя, описание, схема входа */

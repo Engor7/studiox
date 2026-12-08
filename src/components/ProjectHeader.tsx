@@ -8,6 +8,9 @@ import { effectiveLocked } from '../lib/tree'
 import { setSectionOpen } from '../lib/sectionsOpen'
 import { openSubtitles } from '../lib/subtitleEditor'
 import { openPauses, openTextEdit } from '../lib/pauseEditor'
+import { pauseSource } from '../lib/autoEdit'
+import { isCompound } from '../lib/compound'
+import { videoPartAt } from '../lib/sameFile'
 import { addEmptyLayer, addNull } from '../lib/groups'
 import { SoundsButton } from './library/SoundsButton'
 import { addMaskLayer } from '../lib/maskEdit'
@@ -16,9 +19,9 @@ import { addFocusLayer } from '../lib/cameraFocus'
 import { stageBoxes } from '../lib/layerOverlay'
 import { addBackground, backgroundTypes } from '../lib/background'
 import { hasUnsaved, selectedClip, useEditor } from '../store/editor'
-import { openCutout } from '../lib/edit'
+import { cutPartOf, openCutout } from '../lib/edit'
 import { openProject, saveProject, saveProjectAs, startNewProject } from '../lib/persist/fileMenu'
-import { canCut, hasSound, lostAssets, newAdjustClip } from '../lib/project'
+import { canCut, lostAssets, newAdjustClip } from '../lib/project'
 import { frameStart } from '../lib/timecode'
 import { ContextMenu, type MenuItem } from './timeline/menus'
 import { ShapeTool } from './library/LibraryPanel'
@@ -143,7 +146,10 @@ export function ProjectTitle() {
  *  Нечего делать у выделенного — кнопка неактивна, причина в подсказке. */
 /** Инструменты: в шапке — строкой; в колонке (cols) — столбцом в один или два ряда, группы разделены чертой */
 export function HeaderTools({ cols }: { cols?: 1 | 2 } = {}) {
-  const clip = useEditor(selectedClip)
+  const picked = useEditor(selectedClip)
+  // Составной клип — вырез по его видео: окно открывается на части под плейхедом, считает все части
+  const part = useEditor(() => (picked && isCompound(picked) ? cutPartOf(picked.id)?.id ?? null : null))
+  const clip = useEditor((s) => (part ? s.clips.find((c) => c.id === part) : picked))
   const missing = useEditor((s) => !!clip && canCut(clip) && s.assets[clip.assetId]?.kind !== clip.kind)
   const ready = !!clip && canCut(clip) && !missing
   const title = !clip ? 'Вырезать объект — выдели видео или фото'
@@ -323,7 +329,10 @@ function LightTool() {
 
 /** «Трекинг» — новая точка слежения у выделенного видео; сами точки, «Весь слой» и кто едет за точкой — раздел «Трекинг» правой панели. */
 function TrackTool() {
-  const clip = useEditor(selectedClip)
+  const picked = useEditor(selectedClip)
+  // Составной клип — точка у его видео, что под плейхедом; у частей одного файла она общая
+  const part = useEditor((s) => (picked && isCompound(picked) ? videoPartAt(s.clips, picked, s.time)?.id ?? null : null))
+  const clip = useEditor((s) => (part ? s.clips.find((c) => c.id === part) : picked))
   const locked = useEditor((s) => !!clip && effectiveLocked(s.clips, clip))
   const missing = useEditor((s) => clip?.kind === 'video' && s.assets[clip.assetId]?.kind !== 'video')
   const busy = useTracking((s) => !!s.run)
@@ -356,10 +365,11 @@ function TrackTool() {
 /** «Речь» — по звуку выделенного видео или звука: субтитры (по всем выделенным со звуком), паузы, монтаж по тексту; меню под кнопкой. */
 function SpeechTool() {
   const clip = useEditor(selectedClip)
-  const sound = useEditor((s) => !!clip && (clip.kind === 'video' || clip.kind === 'audio') && hasSound(clip, s.assets))
+  // Составной клип — звук его частей подряд
+  const sound = useEditor(() => !!clip && !!pauseSource(clip.id))
   const [menu, setMenu] = useState<{ x: number; y: number; right: number } | null>(null)
   const title = !clip ? 'Речь — выдели видео или звук'
-    : clip.kind !== 'video' && clip.kind !== 'audio' ? 'Речь — только у видео и звука'
+    : clip.kind !== 'video' && clip.kind !== 'audio' && !isCompound(clip) ? 'Речь — только у видео и звука'
       : !sound ? 'Речь — у слоя нет звука'
         : 'Речь: субтитры, убрать паузы, монтаж по тексту'
   const items: MenuItem[] = clip ? [

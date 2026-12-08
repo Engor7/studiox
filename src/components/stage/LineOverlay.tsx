@@ -137,7 +137,7 @@ function Pins({ line, z, toScreen }: { line: LineClip; z: number[]; toScreen: (x
   const tracks = allTracks(clips)
   return <>{line.pins.map((pin) => {
     const q = line.path.points[pin.point], at = q && toScreen(q.p[0], q.p[1], z[pin.point] ?? 0)
-    const k = tracks.findIndex((x) => x.video.id === pin.videoId && x.track.id === pin.trackId)
+    const k = tracks.findIndex((x) => x.id === pin.videoId && x.track.id === pin.trackId)
     if (!at || k < 0) return null
     const color = trackColor(tracks[k].video.tracks.indexOf(tracks[k].track))
     return <circle key={pin.point} data-line-pin={pin.point} cx={at[0]} cy={at[1]} r={9} fill="none" stroke={color} strokeWidth={1.5} pointerEvents="none" />

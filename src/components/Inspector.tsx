@@ -13,6 +13,7 @@ import { SUB_MODES } from '../lib/subtitles'
 import { baseSize, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
 import { openFolder, openSubtitles } from '../lib/subtitleEditor'
 import { compoundParts } from '../lib/compound'
+import { videoPartAt } from '../lib/sameFile'
 import { clipDefs, colorToHex, hasImage, hexToColor, isObject, type SectionName } from '../lib/props'
 import { LineFields } from './props/LineFields'
 import { MotionPathFields } from './props/MotionPathFields'
@@ -129,6 +130,13 @@ function CompoundCard({ clip, count }: { clip: GroupClip; count: number }) {
   )
 }
 
+/** Трекинг составного клипа: точки у его частей одного файла общие — раздел видео, что под плейхедом. */
+function CompoundTrack({ g }: { g: GroupClip }) {
+  const part = useEditor((s) => videoPartAt(s.clips, g, s.time))
+  if (!part?.tracks.length) return null
+  return <Section title="Трекинг" icon={<TrackIcon size={16} />}><TrackFields clip={part} /></Section>
+}
+
 function ClipInspector({ clip }: { clip: Clip }) {
   const inspectorEffect = useEditor((state) => state.inspectorEffect?.clipId === clip.id ? state.inspectorEffect : null)
   // Переход к звуковому эффекту раскрывает «Звук»; визуальные — во вкладке «Эффекты» левой панели
@@ -169,6 +177,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
       )}
       {/* Новая точка — кнопкой «Трекинг» в шапке; раздел — у видео, где точки уже есть */}
       {clip.kind === 'video' && clip.tracks.length > 0 && <Section title="Трекинг" icon={<TrackIcon size={16} />}><TrackFields clip={clip} /></Section>}
+      {clip.kind === 'group' && clip.compound && <CompoundTrack g={clip} />}
       {clip.kind === 'text' && (
         <Section title="Текст" labels icon={<TextIcon size={16} />}>
           <TextFields l={clip} />

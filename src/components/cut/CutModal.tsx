@@ -3,6 +3,7 @@ import { Layers, Scissors, X } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { cutBusy, cutCoverage } from '../../lib/cutStatus'
 import { applyCutout, closeCutout } from '../../lib/edit'
+import { isCompound } from '../../lib/compound'
 import { cutPlayer } from '../../lib/cutPlayer'
 import { stopClip, trackClip } from '../../lib/engine'
 import { undoCut, useCutSelect, newCutObject } from '../../lib/cutSelect'
@@ -29,6 +30,11 @@ export function CutModal() {
   const clipId = useEditor((s) => s.cut.clipId)
   const clip = useEditor((s) => s.clips.find((c): c is CutClip => c.id === clipId && canCut(c)))
   const asset = useEditor((s) => (clip ? s.assets[clip.assetId] : undefined))
+  // Часть составного клипа: вырез считается сразу по всем его частям — в заголовке сам клип
+  const owner = useEditor((s) => {
+    const g = clip && s.clips.find((c) => c.id === clip.parent)
+    return isCompound(g) ? g : null
+  })
   const view = useEditor((s) => s.cut.view)
   const allSubjects = useEditor((s) => s.subjects)
   const runtime = useEditor((s) => s.runtime)
@@ -100,7 +106,7 @@ export function CutModal() {
           <Scissors size={15} className="text-accent" />
           <span className="text-[14px] font-semibold">Вырезать объект</span>
           <span className="truncate text-[12px] text-muted">
-            {clip.name} · {asset.width}×{asset.height}{clip.kind === 'video' && ` · ${clip.duration.toFixed(1)} с`}
+            {owner ? `${owner.name} · составной клип` : clip.name} · {asset.width}×{asset.height}{clip.kind === 'video' && ` · ${(owner ?? clip).duration.toFixed(1)} с`}
           </span>
           <div className="mx-auto w-[400px]">
             <Segmented size="sm" value={view} onChange={(v) => useEditor.getState().setCut({ view: v })} options={VIEWS} />

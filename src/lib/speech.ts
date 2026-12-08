@@ -88,9 +88,9 @@ export function recognize(parts: SpeechPart[], lang: SpeechLang, progress: (p: S
   return job<SpeechResult>((id) => ({ type: 'run', id, lang, parts }), progress)
 }
 
-/** Громкость (и вероятность речи, если vad) куска файла. null — отменено. */
-export const soundLevels = (part: SpeechPart, vad: boolean, progress: (p: SpeechProgress) => void) =>
-  job<SoundLevels>((id) => ({ type: 'levels', id, part, vad }), progress)
+/** Громкость (и вероятность речи, если vad) кусков файлов, каждый на своём месте (offset). null — отменено. */
+export const soundLevels = (parts: SpeechPart[], vad: boolean, progress: (p: SpeechProgress) => void) =>
+  job<SoundLevels>((id) => ({ type: 'levels', id, parts, vad }), progress)
 
 export function cancelRecognition() {
   if (!active || !worker) return

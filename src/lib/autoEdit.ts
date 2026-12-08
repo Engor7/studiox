@@ -1,7 +1,8 @@
 /// Черновой монтаж: паузы в звуке слоя → план вырезов → применение со сглаживанием стыков.
 /// План и применение раздельно: план — простые данные (отрезки таймлайна), им же воспользуется MCP.
 import { useEditor } from '../store/editor'
-import { cutSpan, finishCuts } from './cuts'
+import { compoundParts, isCompound } from './compound'
+import { cutSpan, finishCuts, joinPair } from './cuts'
 import { batchHistory } from './history'
 import { playback } from './playback'
 import { clipEnd, hasSound, hasSource } from './project'
@@ -9,6 +10,7 @@ import { LEVEL_STEP, soundLevels, VAD_STEP, type SoundLevels, type SpeechProgres
 import { afterCuts } from './skips'
 import { EPS } from './tracks'
 import type { Clip, SourceClip } from './types'
+import type { SpeechPart } from '../workers/speech.worker'
 
 export type PauseMode = 'speech' | 'loud'
 
@@ -157,7 +159,7 @@ function levelAt(e: Float32Array, t: number) {
  * пауза в начале и в конце слоя — от края слоя, у речи половина. Края — по кадрам таймлайна; окно выреза сдвигается к самому
  * тихому месту, пока края не подходят к речи ближе pad.
  */
-export function pauseCuts(c: SourceClip, lv: SoundLevels, opts: PauseOptions, fps: number): EditCut[] {
+export function pauseCuts(c: Pick<SourceClip, 'start' | 'duration'>, lv: SoundLevels, opts: PauseOptions, fps: number): EditCut[] {
   const total = Math.min(c.duration, lv.energy.length * LEVEL_STEP)
   const frame = 1 / fps
   const side = Math.max(opts.pad, opts.keep / 2)
@@ -225,21 +227,49 @@ const cache = new Map<string, SoundLevels>()
 /** Другой проект — другой звук под теми же id */
 export const clearLevelCache = () => cache.clear()
 
-/** Слой, у которого можно искать паузы: видео или звук со звуком. */
-export function pauseSource(id: string): SourceClip | null {
-  const { clips, assets } = st()
-  const c = clips.find((x) => x.id === id)
-  return c && (c.kind === 'video' || c.kind === 'audio') && hasSound(c, assets) ? c : null
+/**
+ * Звук, в котором ищут паузы и слова: видео или звук со звуком, либо составной клип — звук его частей подряд.
+ * start, duration — место на таймлайне; pieces — слои со звуком внутри (у обычного слоя — он сам).
+ */
+export interface SoundSpan {
+  id: string
+  start: number
+  duration: number
+  track: string
+  pieces: SourceClip[]
 }
 
-/** Громкость и речь звука слоя (на его обрезке). С сетью — годится и для «По громкости». null — отменено. */
-export async function analyzeClip(c: SourceClip, vad: boolean, progress: (p: SpeechProgress) => void = () => {}): Promise<SoundLevels | null> {
-  const a = st().assets[c.assetId]
-  if (!a || (a.kind !== 'video' && a.kind !== 'audio')) throw new Error('Файл звука не найден')
-  const key = (v: boolean) => `${a.id}|${c.srcIn}|${c.duration}|${v}`
+/** Где искать паузы и речь: видео или звук со звуком, составной клип — если в нём есть звук. */
+export function pauseSource(id: string): SoundSpan | null {
+  const { clips, assets } = st()
+  const c = clips.find((x) => x.id === id)
+  if (!c) return null
+  if (isCompound(c)) {
+    const pieces = compoundParts(clips, c).filter((p) => (p.kind === 'video' || p.kind === 'audio') && hasSound(p, assets))
+    return pieces.length ? { id: c.id, start: c.start, duration: c.duration, track: c.track, pieces } : null
+  }
+  return (c.kind === 'video' || c.kind === 'audio') && hasSound(c, assets) ? { id: c.id, start: c.start, duration: c.duration, track: c.track, pieces: [c] } : null
+}
+
+/** Куски файлов звука со сдвигом от начала: что слушают громкость и распознавание. */
+export function spanParts(c: SoundSpan): SpeechPart[] {
+  return c.pieces.map((p) => {
+    const a = st().assets[p.assetId]
+    if (!a || (a.kind !== 'video' && a.kind !== 'audio')) throw new Error('Файл звука не найден')
+    return { file: a.file, from: p.srcIn, to: p.srcIn + p.duration, offset: p.start - c.start }
+  })
+}
+
+/** Ключ звука: те же куски тех же файлов на тех же местах — тот же анализ. */
+export const spanKey = (c: SoundSpan) => c.pieces.map((p) => `${p.assetId}|${p.srcIn}|${p.duration}|${(p.start - c.start).toFixed(4)}`).join(';')
+
+/** Громкость и речь звука (на обрезке слоя или по частям составного клипа). С сетью — годится и для «По громкости». null — отменено. */
+export async function analyzeClip(c: SoundSpan, vad: boolean, progress: (p: SpeechProgress) => void = () => {}): Promise<SoundLevels | null> {
+  const parts = spanParts(c)
+  const key = (v: boolean) => `${spanKey(c)}|${v}`
   const hit = cache.get(key(true)) ?? (vad ? undefined : cache.get(key(false)))
   if (hit) return hit
-  const lv = await soundLevels({ file: a.file, from: c.srcIn, to: c.srcIn + c.duration, offset: 0 }, vad, progress)
+  const lv = await soundLevels(parts, vad, progress)
   if (lv) cache.set(key(vad), lv)
   return lv
 }
@@ -274,6 +304,8 @@ export function applyEditPlan(plan: EditPlan, options: ApplyOptions): { count: n
   const join = options.join ?? JOIN_FADE
   const time = st().time
   const touched = new Set<string>()
+  // Составной клип остаётся одним блоком: вырез режет его на части, их потом соединяем обратно
+  const compounds = new Set(st().clips.filter(isCompound).map((c) => c.id))
   batchHistory(() => {
     for (const k of cuts) {
       const before = new Map(st().clips.filter(hasSource).map((c) => [c.id, [c.start, clipEnd(c)]] as const))
@@ -290,8 +322,19 @@ export function applyEditPlan(plan: EditPlan, options: ApplyOptions): { count: n
         }),
       }))
     }
+    rejoinCompounds(compounds)
     finishCuts(touched)
   })
   playback.seek(afterCuts([...cuts].reverse(), time) + 1e-4)
   return total
+}
+
+/** Составные клипы, разрезанные планом, — снова одним блоком: правая часть (новый id) прирастает к левой. */
+function rejoinCompounds(before: Set<string>) {
+  for (;;) {
+    const clips = st().clips
+    const right = clips.find((c) => isCompound(c) && !before.has(c.id) && clips.some((l) => isCompound(l) && l.track === c.track && l.parent === c.parent && Math.abs(clipEnd(l) - c.start) < EPS))
+    const left = right && clips.find((l) => isCompound(l) && l.track === right.track && l.parent === right.parent && Math.abs(clipEnd(l) - right.start) < EPS)
+    if (!right || !left || !joinPair(left.id, right.id)) return
+  }
 }

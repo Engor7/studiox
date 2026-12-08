@@ -7,7 +7,8 @@ import { useEditor } from '../../store/editor'
 import { aimUnder } from '../../lib/cameraFocus'
 import { holdHistory } from '../../lib/history'
 import { frameOf, fromStage, toStage, type OverlayView } from '../../lib/layerOverlay'
-import { activeTrackOf, boxAt, currentFrame, followCandidates, moveTrackBox, resizeTrackBox, setFollow, trackColor, useTracking } from '../../lib/tracking'
+import { activeTrackOf, boxAt, currentFrame, followCandidates, moveTrackBox, resizeTrackBox, setActiveTrack, setFollow, trackColor, useTracking } from '../../lib/tracking'
+import { videoPartAt } from '../../lib/sameFile'
 import { trackAt, trackPath } from '../../lib/trackData'
 import type { ClipBox } from '../../lib/project'
 
@@ -27,7 +28,9 @@ export function TrackOverlay({ boxes, k, toProject, view, hidden }: { boxes: Cli
   const pick = useTracking((s) => s.pick)
   const drag = useRef<Drag | null>(null)
   const release = useRef<(() => void) | null>(null)
-  const sel = clips.find((c) => c.id === selection[selection.length - 1])
+  const picked = clips.find((c) => c.id === selection[selection.length - 1])
+  // Составной клип: рамка — у его видео, что сейчас в кадре (точки у частей одного файла общие)
+  const sel = videoPartAt(clips, picked, time) ?? picked
   const video = sel?.kind === 'video' && sel.tracks.length ? sel : undefined
   const track = video && activeTrackOf(video, active)
   useEffect(() => {
@@ -127,7 +130,7 @@ export function TrackOverlay({ boxes, k, toProject, view, hidden }: { boxes: Cli
       {gaps.map((pts, i) => <polyline key={`g${i}`} data-track-gap="" points={pts} fill="none" stroke={color} strokeOpacity={0.7} strokeWidth={1.25} strokeDasharray="3 4" />)}
     </g>
     {others.map(({ t, s, color: c }) => s && <g key={t.id} data-track-other={t.id} style={{ ...SHADOW, cursor: 'pointer' }} pointerEvents="all"
-      onPointerDown={(e) => { e.stopPropagation(); useTracking.setState((x) => ({ active: { ...x.active, [video.id]: t.id } })) }}>
+      onPointerDown={(e) => { e.stopPropagation(); setActiveTrack(video, t.id) }}>
       <circle cx={s[0]} cy={s[1]} r={5} fill="rgba(0,0,0,0.35)" stroke={c} strokeWidth={1.5} />
       <title>{t.name} — выбрать</title>
     </g>)}

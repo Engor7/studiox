@@ -3,7 +3,8 @@
 /// пересчитывается только часть от изменённого кадра в сторону от опорного.
 import { useEditor, IDLE_RUNTIME } from '../store/editor'
 import { masks, type Packed } from './masks'
-import { canCut, clipFrameRange } from './project'
+import { canCut } from './project'
+import { cutFrameRange } from './cutRange'
 import { maskGrid } from './media'
 import { markModel } from './modelStore'
 import { packedCutResult } from './cutEdits'
@@ -348,7 +349,7 @@ export function createSubject(clipId: string, kind: Subject['kind']): Subject | 
   const clip = clipOf(clipId)
   const asset = clip && assetOf(clip.assetId)
   if (!clip || !asset) return null
-  const [start, end] = clip.kind === 'video' && asset.kind === 'video' ? clipFrameRange(clip, asset) : [0, 0]
+  const [start, end] = clip.kind === 'video' && asset.kind === 'video' ? cutFrameRange(clip, asset) : [0, 0]
   if (asset.kind === 'image') send({ type: 'open', video: videoSpec(asset) })
   const siblings = st().subjects.filter((x) => x.clipId === clipId)
   const subject: Subject = {
@@ -647,7 +648,7 @@ export function syncClipSubjects(clipId: string) {
   const clip = clipOf(clipId)
   const asset = clip && assetOf(clip.assetId)
   if (!clip || !asset) return
-  const [a, b] = clip.kind === 'video' && asset.kind === 'video' ? clipFrameRange(clip, asset) : [0, 0]
+  const [a, b] = clip.kind === 'video' && asset.kind === 'video' ? cutFrameRange(clip, asset) : [0, 0]
   for (const s of st().subjects) if (s.clipId === clipId) setSubjectRange(s.id, a, b)
 }
 

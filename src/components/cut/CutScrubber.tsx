@@ -4,7 +4,7 @@ import { IDLE_RUNTIME, useEditor } from '../../store/editor'
 import { masks } from '../../lib/masks'
 import { formatTime } from '../../lib/media'
 import { frameAt } from '../../lib/frames'
-import { clipFrameRange } from '../../lib/project'
+import { cutFrameRange, cutGaps } from '../../lib/cutRange'
 import { cutPlayer } from '../../lib/cutPlayer'
 import type { VideoAsset, VideoClip } from '../../lib/types'
 import { cx } from '../ui/controls'
@@ -39,7 +39,11 @@ export function CutScrubber({ clip, asset }: { clip: VideoClip; asset: VideoAsse
     }
   }, [])
 
-  const [f0, f1] = clipFrameRange(clip, asset)
+  const [f0, f1] = cutFrameRange(clip, asset)
+  // Составной клип: кадры вырезанных пауз в ролик не входят — на шкале притушены
+  const gaps = cutGaps(clip, asset)
+  const t0 = asset.frameTimes[f0] ?? clip.srcIn
+  const span = (asset.frameTimes[f1 + 1] ?? asset.duration) - t0
   const n = f1 - f0 + 1
   const xOfFrame = (f: number) => ((f - f0) / n) * width
   const frame = Math.min(f1, Math.max(f0, frameAt(asset.frameTimes, srcTime)))
@@ -70,7 +74,7 @@ export function CutScrubber({ clip, asset }: { clip: VideoClip; asset: VideoAsse
           <StepForward size={14} />
         </button>
         <span className="font-mono text-[11px] tabular-nums text-muted">
-          <span className="text-fg">{formatTime(Math.max(0, srcTime - clip.srcIn), asset.fps)}</span> / {formatTime(clip.duration, asset.fps)}
+          <span className="text-fg">{formatTime(Math.max(0, srcTime - (gaps.length ? t0 : clip.srcIn)), asset.fps)}</span> / {formatTime(gaps.length ? span : clip.duration, asset.fps)}
           <span className="ml-2 text-dim">
             кадр {frame - f0 + 1}/{n}
           </span>
@@ -144,6 +148,9 @@ export function CutScrubber({ clip, asset }: { clip: VideoClip; asset: VideoAsse
             )
           })}
           {subjects.length === 0 && <div style={{ height: ROW_H }} />}
+          {gaps.map(([a, b]) => (
+            <div key={a} data-cut-gap="" title="Вырезано из ролика" className="pointer-events-none absolute top-0 bottom-0 bg-bg/70" style={{ left: xOfFrame(a), width: Math.max(1, xOfFrame(b + 1) - xOfFrame(a)) }} />
+          ))}
           <div className="pointer-events-none absolute top-0 bottom-0 -ml-px w-0.5 bg-fg" style={{ left: xOfFrame(frame) }} />
         </div>
       </div>

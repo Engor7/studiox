@@ -9,14 +9,14 @@ import { notify, useEditor } from '../../store/editor'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../../lib/audio'
 import { enableCounter } from '../../lib/counterActions'
 import * as cuts from '../../lib/cuts'
-import { canFreezeFrame, deleteCutout, duplicateClips, freezeFrame, openCutout, restoreBackground, toggleTool3d } from '../../lib/edit'
+import { canFreezeFrame, cutPartOf, deleteCutout, duplicateClips, freezeFrame, openCutout, restoreBackground, toggleTool3d } from '../../lib/edit'
 import { cutCoverage } from '../../lib/cutStatus'
 import { addSelectedEffect } from '../../lib/effectSelection'
 import { hasImage, isObject } from '../../lib/props'
 import { EFFECTS } from '../../render/effects'
 import { EFFECT_CATEGORIES } from '../../render/effects/types'
 import { carouselFromSelection, carouselToFolder, makeCarousel } from '../../lib/carousel/actions'
-import { combineClips, isCompound } from '../../lib/compound'
+import { combineClips, compoundParts, isCompound } from '../../lib/compound'
 import { attachToNewNull, groupSelection, linkTargets, setLink, takeOutOfGroup, ungroupSelection } from '../../lib/groups'
 import { canTransform } from '../../lib/transform'
 import { copySelectedKeys, deleteSelectedKeys, findKeys, selectedShape, setKeyType, straightenPaths } from '../../lib/keys'
@@ -120,6 +120,8 @@ function matteMenu(clips: Clip[], ids: string[]): MenuItem[] {
 
 /** Вырез объекта из видео или фото (2026-12-05: раздела в правой панели нет — пункты здесь, а в шапке кнопка «Вырезать»). */
 function cutMenu(c: Clip, assets: Record<string, Asset>): MenuItem[] {
+  // Составной клип — вырез по его видео: пункты как у части под плейхедом, действуют на все части
+  if (isCompound(c)) c = cutPartOf(c.id) ?? c
   if (!canCut(c) || assets[c.assetId]?.kind !== c.kind) return []
   const subjects = useEditor.getState().subjects.filter((x) => x.clipId === c.id)
   if (c.cutout?.applied) {
@@ -151,7 +153,7 @@ export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Re
       ? [{ label: 'Соединить в один клип', hint: '⌘J', icon: <Link2 size={13} />, onClick: () => combineClips(many) }]
       : [{ label: 'Склеить с соседним', hint: '⌘J', icon: <Link2 size={13} />, disabled: !partner, onClick: () => partner && cuts.joinPair(partner[0].id, partner[1].id) }]),
     ...soundMenu(c, assets),
-    ...(hasSound(c, assets) ? [{ label: 'Создать субтитры', icon: <SubtitlesIcon size={13} />, onClick: () => openSubtitles(many) }] : []),
+    ...(hasSound(c, assets) || (isCompound(c) && compoundParts(clips, c).some((x) => hasSound(x, assets))) ? [{ label: 'Создать субтитры', icon: <SubtitlesIcon size={13} />, onClick: () => openSubtitles(many) }] : []),
     ...(c.kind === 'group' && c.subtitles ? [{ sep: true } as MenuItem, { label: 'Изменить текст субтитров', icon: <SubtitlesIcon size={13} />, onClick: () => openFolder(c.id) }, { label: 'Скачать субтитры', items: [{ label: 'SRT', onClick: () => downloadSubtitles(c.subtitles!, c.start, fps) }, { label: 'VTT', onClick: () => downloadSubtitles(c.subtitles!, c.start, fps, true) }] }] : []),
     { sep: true },
     { label: 'Копировать', hint: '⌘C', icon: <Copy size={13} />, onClick: () => cuts.copyClips(many) && notify(many.length > 1 ? 'Клипы скопированы — ⌘V вставит их с плейхеда' : 'Клип скопирован — ⌘V вставит его с плейхеда') },
@@ -159,7 +161,7 @@ export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Re
     { label: 'Вставить с плейхеда', hint: '⌘V', disabled: !cuts.hasClipboard(), onClick: () => cuts.paste() },
     { label: 'Дублировать', hint: '⌘D', onClick: () => duplicateClips(many) },
     { label: 'Переименовать', hint: 'Enter', disabled: effectiveLocked(clips, c), onClick: () => useEditor.setState({ renamingId: c.id }) },
-    ...(hasImage(c) || canCut(c) ? [{ sep: true } as MenuItem] : []),
+    ...(hasImage(c) || canCut(c) || cutPartOf(c.id) ? [{ sep: true } as MenuItem] : []),
     ...cutMenu(c, assets),
     ...(hasImage(c) ? [{ label: 'Добавить эффект', icon: <Sparkles size={13} />, items: effectMenu(c.id) }] : []),
     ...(isObject(c) ? [{ label: 'Инструмент 3D', hint: '3', icon: clips.filter((x) => many.includes(x.id) && isObject(x)).every((x) => x.tool3d) ? <Check size={13} /> : undefined, onClick: () => toggleTool3d(many) }] : []),

@@ -1,7 +1,8 @@
 /// Плеер окна «Вырезать объект»: один исходник, только в пределах слоя.
 import { useEditor } from '../store/editor'
 import { frameAt, seekTime } from './frames'
-import { canCut, clipFrameRange } from './project'
+import { canCut } from './project'
+import { cutFrameRange } from './cutRange'
 import type { CutClip } from './types'
 
 const st = () => useEditor.getState()
@@ -11,7 +12,7 @@ export function cutContext() {
   const clip = s.clips.find((c): c is CutClip => c.id === s.cut.clipId && canCut(c))
   const asset = clip ? s.assets[clip.assetId] : undefined
   if (!clip || !asset || asset.kind === 'missing' || asset.kind === 'audio') return null
-  const [f0, f1] = clip.kind === 'video' && asset.kind === 'video' ? clipFrameRange(clip, asset) : [0, 0]
+  const [f0, f1] = clip.kind === 'video' && asset.kind === 'video' ? cutFrameRange(clip, asset) : [0, 0]
   return { clip, asset, f0, f1 }
 }
 
