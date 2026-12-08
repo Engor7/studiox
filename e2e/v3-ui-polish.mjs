@@ -224,4 +224,28 @@ await smoke(async (h) => {
   await page.locator('[data-view-btn="zoom-fit"]').click()
   ok((await h.ev(() => window.__editor.getState().stageView.scale)) === null, 'клик по проценту — снова вписать')
   await h.shot('v3-ui-polish-seg')
+
+  section('звуки встык при малом масштабе не рисуются внахлёст (жалоба 2026-12-09)')
+  await h.reset([1080, 1920], 30)
+  // «Интерфейс 4» из библиотеки, 2,16 с, через 2,2 с: по времени встык с зазором, при 20 px/с короче 64 px
+  for (let i = 0; i < 8; i++) await h.ev(async (t) => window.__commands.runCommand('sound_add', { id: '03570f2b895436c86f64', start: t }), i * 2.2)
+  const lone = await h.ev(async () => window.__commands.runCommand('sound_add', { id: '03570f2b895436c86f64', start: 30 }))
+  const long = await h.shape()
+  await h.patch(long, { start: 0, duration: 120 })
+  await h.ev(() => window.__editor.setState({ zoom: 20 }))
+  await h.select([])
+  await h.wait(400)
+  const snd = await h.ev(() => {
+    const s = window.__editor.getState(), cs = s.clips.filter((c) => c.kind === 'audio').sort((a, b) => a.start - b.start)
+    return { pps: window.__view.view.pps, rows: new Set(cs.slice(0, 8).map((c) => c.track)).size, boxes: cs.map((c) => { const r = document.querySelector(`[data-clip="${c.id}"]`).getBoundingClientRect(); return { l: r.left, r: r.right, w: r.width } }) }
+  })
+  const eight = snd.boxes.slice(0, 8)
+  ok(snd.pps === 20 && snd.rows === 1, `восемь звуков на одной строке при 20 px/с: ${snd.pps}, строк ${snd.rows}`)
+  const gaps = eight.slice(1).map((b, i) => b.l - eight[i].r)
+  ok(gaps.every((g) => g >= -0.5), `ни один не заходит на следующий: зазоры ${gaps.map((g) => g.toFixed(1)).join(', ')} px`)
+  // Шаг 2,2 с × 20 px = 44 px: клип занимает весь шаг до соседа (меньше 64 px по необходимости)
+  ok(eight.slice(0, 7).every((b) => Math.abs(b.w - 44) <= 1), `ширина ограничена началом соседа (44 px): ${eight.slice(0, 7).map((b) => b.w.toFixed(1)).join(', ')}`)
+  ok(snd.boxes[7].w >= 64 && snd.boxes[8].w >= 64, `последний на строке и отдельный звук — не уже 64 px: ${snd.boxes[7].w.toFixed(1)}, ${snd.boxes[8].w.toFixed(1)}`)
+  ok(!!lone, 'отдельный звук поставлен')
+  await h.shot('v3-ui-polish-sounds')
 })

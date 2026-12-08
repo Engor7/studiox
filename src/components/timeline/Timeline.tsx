@@ -261,6 +261,16 @@ function marksOfRow(r: DisplayRow, all: Clip[], selection: string[], keySelectio
   return rowMarks(list, paths, keySelection, fps, pps, (c) => effectiveLocked(all, c), (c) => effectiveHidden(all, c))
 }
 
+/**
+ * Ширина клипа на строке. Короткий звук не уже 64 px, чтобы читалось имя, но не дальше начала следующего клипа строки:
+ * звуки встык при малом масштабе иначе рисовались внахлёст, хотя по времени не пересекаются (жалоба 2026-12-09).
+ */
+const clipWidth = (c: Clip, next: Clip | undefined, pps: number) => {
+  const w = c.duration * pps
+  if (c.kind !== 'audio') return Math.max(4, w)
+  return Math.max(4, Math.min(Math.max(64, w), next ? (next.start - c.start) * pps : Infinity))
+}
+
 /** Центр значков сводки: на нижнем краю клипа, чтобы не закрывать его подпись (как в CapCut и Resolve). */
 const trackKeyY = (r: Extract<DisplayRow, { kind: 'track' }>) => r.height - CLIP_PAD - 1
 
@@ -1681,14 +1691,14 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                         onContextMenu={(e) => openTrackMenu(e, row.id)}
                       >
                         {folderBand(r)}
-                        {row.clips.map((c) => (
+                        {row.clips.map((c, i) => (
                           <ClipBlock
                             key={c.id}
                             c={c}
                             asset={'assetId' in c ? assets[c.assetId] : undefined}
                             sound={hasSound(c, assets)}
                             left={xOf(c.start)}
-                            width={Math.max(c.kind === 'audio' ? 64 : 4, c.duration * pps)}
+                            width={clipWidth(c, row.clips[i + 1], pps)}
                             height={r.height - CLIP_PAD * 2}
                             viewLeft={scrollX}
                             viewW={viewW}
