@@ -111,4 +111,39 @@ await smoke(async (h) => {
   // Сглаженный край: пиксель либо почти прозрачный (заливка окна или пусто), либо тёмный — смесь черты цвета фона и заливки
   ok([...band.left, ...band.right].every((p) => p[3] < 60 || Math.max(...p.slice(0, 3)) <= 40), `у краёв нет цветной полосы: ${JSON.stringify(band.left)} / ${JSON.stringify(band.right)}`)
   await h.shot('v3-square-ui-keys')
+
+  section('подсветка строки под мышью: у строк свойств и разделов — в обеих колонках')
+  const hoverBtn = page.locator('[data-row-hover-button]')
+  if ((await hoverBtn.getAttribute('aria-pressed')) !== 'true') await hoverBtn.click()
+  await page.mouse.move(5, 5)
+  await h.wait(250)
+  const labels = await page.locator('.sticky.left-0').first().boundingBox()
+  for (const key of [':position', ':opacity']) {
+    const rows = page.locator(`[data-tl-row$="${key}"]`)
+    await rows.last().scrollIntoViewIfNeeded()
+    await page.mouse.move(5, 5)
+    await h.wait(300)
+    const lr = await rows.first().boundingBox(), tr = await rows.last().boundingBox()
+    const y = lr.y + lr.height / 2
+    // Слева — пустое место у правого края колонки подписей, справа — дорожка за концом клипа (без окна клипа и ключей)
+    const pts = [[labels.x + labels.width - 6, y], [tr.x + tr.width - 20, y]]
+    const before = await pixels(pts)
+    await page.mouse.move(tr.x + tr.width - 40, y)
+    await h.wait(300)
+    const after = await pixels(pts)
+    // Подсветка — 2,5 % цвета текста поверх панели: (244 − 16) · 0,025 ≈ 5,7 уровня; плавное появление 140 мс уже прошло
+    ok(after.every((p, i) => p[0] - before[i][0] >= 4 && p[0] - before[i][0] <= 8), `строка «${key.slice(1)}» под мышью подсвечена слева и справа: ${JSON.stringify(before)} → ${JSON.stringify(after)}`)
+  }
+  const sec = page.locator('[data-tl-row^="s:"]')
+  const sr = await sec.last().boundingBox()
+  const sy = sr.y + sr.height / 2
+  const sPts = [[labels.x + labels.width - 6, sy]]
+  await page.mouse.move(5, 5)
+  await h.wait(300)
+  const sBefore = await pixels(sPts)
+  await page.mouse.move(sr.x + sr.width - 40, sy)
+  await h.wait(300)
+  const sAfter = await pixels(sPts)
+  ok(sAfter[0][0] - sBefore[0][0] >= 4, `раздел под мышью подсвечен и слева: ${sBefore} → ${sAfter}`)
+  await h.shot('v3-square-ui-hover')
 })

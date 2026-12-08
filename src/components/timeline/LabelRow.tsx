@@ -353,7 +353,8 @@ export function PropLabel({ clipId, path, flat, sub, depth }: { clipId: string; 
   // В редакторе кривых — цвет её графика: видно, какая строка какой линией нарисована
   const graphColor = useEditor((s) => (s.graphOpen ? graphPropColor(graphData(s), clipId, path) : null))
   return (
-    <div className="relative h-full bg-panel" onContextMenu={(e) => e.preventDefault()}>
+    // Без своего фона: под строкой видна подсветка строки под мышью (::before строки, index.css), колонка и так цвета панели
+    <div className="relative h-full" onContextMenu={(e) => e.preventDefault()}>
       {/* В редакторе кривых — точка цвета её линии перед подписью (боковых полос нет, просьба 2026-12-08) */}
       {graphColor && <span className="absolute top-1/2 h-[6px] w-[6px] -translate-y-1/2 rounded-full" style={{ left: (flat ? 22 : sub ? 46 : 34) + depth * DEPTH_STEP - 10, background: graphColor }} />}
       <PropLine clipId={clipId} path={path} variant="timeline" indent={(flat ? 22 : sub ? 46 : 34) + depth * DEPTH_STEP} titled={flat} />
