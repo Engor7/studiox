@@ -1,6 +1,6 @@
 /// Мелкие правки интерфейса 2026-12-08: уголок у кнопок с окном по зажатию; список эффектов сразу открыт у слоя без
 /// эффектов; значок «Поведения» без поведений — только под мышью; линейка подписывает секунды, кадры — при приближении;
-/// клип на своей строке упирается в соседа и не заходит на него. Окно звуков: списки справа от поиска той же высоты;
+/// клип на своей строке упирается в соседа и не заходит на него; над чужой занятой строкой — тоже, встаёт в свободное место. Окно звуков: списки справа от поиска той же высоты;
 /// кривая ключей: у шести кнопок типа одинаковые промежутки по горизонтали и по вертикали. Переключатели — заметная
 /// подложка seg; масштаб холста в шапке — таким же переключателем той же высоты, что «Камера / Свободный».
 import { ok, section, smoke } from './smoke.mjs'
@@ -132,6 +132,32 @@ await smoke(async (h) => {
   // Допуск 0,05 с — прилипание к краям соседних клипов на таймлайне в несколько пикселей
   ok(moved.track !== track0 && Math.abs(moved.start - 2.5) < 0.05 && !overlaps(await rows(h)), `вниз — новая строка, время куда тянули: ${moved.start.toFixed(2)}`)
   await h.shot('v3-ui-polish-newrow')
+
+  section('Клип над чужой занятой строкой тоже упирается (просьба 2026-12-09)')
+  // Раньше над чужой строкой клип ложился поверх её клипа, а после отпускания уезжал на новую строку
+  await h.reset([1080, 1920], 30)
+  const u = await h.shape([0.2, 0.5, 0.9, 1], [300, 300]), v = await h.shape([0.9, 0.5, 0.2, 1], [300, 300])
+  await h.ev(({ u, v }) => {
+    const S = window.__editor.getState()
+    window.__editor.setState({ clips: S.clips.map((c) => c.id === u ? { ...c, start: 0, duration: 2 } : c.id === v ? { ...c, start: 3, duration: 3 } : c), selection: [] })
+  }, { u, v })
+  await h.ev(() => window.__editor.setState({ zoom: null }))
+  await h.wait(250)
+  pps = Number(await page.locator('[data-timeline-ruler]').getAttribute('data-timeline-ruler'))
+  const bu = await page.locator(`[data-clip="${u}"]`).boundingBox(), bv = await page.locator(`[data-clip="${v}"]`).boundingBox()
+  const vTrack = (await rows(h)).find((c) => c.id === v).track
+  await page.mouse.move(bu.x + bu.width / 2, bu.y + bu.height / 2)
+  await page.mouse.down()
+  // Хотели на 2,5–4,5 с строки соседа (3–6): ближайшее свободное место — вплотную перед ним, 1–3
+  await page.mouse.move(bu.x + bu.width / 2 + 2.5 * pps, bv.y + bv.height / 2, { steps: 14 })
+  await h.wait(150)
+  const midRow = await rows(h)
+  ok(!overlaps(midRow.map((c) => (c.id === u ? { ...c, track: vTrack } : c))), 'пока тянешь над чужой строкой, клип не лежит поверх её клипа')
+  await h.shot('v3-ui-polish-other-row')
+  await page.mouse.up()
+  await h.wait(200)
+  const landed = (await rows(h)).find((c) => c.id === u)
+  ok(landed.track === vTrack && Math.abs(landed.start - 1) < 1e-6 && !overlaps(await rows(h)), `встал на ту строку вплотную перед соседом: ${landed.start}, ${landed.track === vTrack ? 'та строка' : 'другая строка'}`)
 
   section('Окно звуков: списки той же высоты, что поиск')
   await page.locator('[data-sounds-button]').click()

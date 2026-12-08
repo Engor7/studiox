@@ -20,7 +20,7 @@ import { ANIM_PRESETS, LINE_ANIM_PRESETS, MODEL_ANIM_PRESETS, TEXT_ANIM_PRESETS 
 import { setAnimation } from './animationActions'
 import { clipFrames, keyTime, newKeyId, setPropValue, valueAt, withProp } from './anim'
 import { addBackground, backgroundTypes } from './background'
-import { deleteClips, moveClipTime, splitClip } from './cuts'
+import { deleteClips, moveClipTime, settleClip, splitClip } from './cuts'
 import { framePixels } from './debugFrame'
 import { EASY_EASE, HOLD, LINEAR } from './ease'
 import { addEffect, applySoundLook, removeEffect } from './effects'
@@ -682,7 +682,7 @@ export const COMMANDS: Command[] = [
   {
     name: 'clip_move',
     title: 'Сдвинуть слой',
-    description: 'start — новое начало слоя, с таймлайна (до кадра); layer — номер дорожки среди соседей (0 — нижняя, больше — выше в стопке, рисуется поверх). Вернёт сводку слоя.',
+    description: 'start — новое начало слоя, с таймлайна (до кадра); layer — номер дорожки среди соседей (0 — нижняя, больше — выше в стопке, рисуется поверх). Наехавший на соседа по строке уходит на новую дорожку над своей: внахлёст клипы не лежат. Вернёт сводку слоя.',
     params: obj({ id: S.id, start: S.time, layer: { type: 'integer', minimum: 0, description: 'место в стопке: 0 — самый нижний' } }, ['id']),
     edits: true,
     run: ({ id, start, layer }) => {
@@ -695,6 +695,8 @@ export const COMMANDS: Command[] = [
       batchHistory(() => {
         if (start !== undefined) moveClipTime(c.id, snap(start as number))
         if (layer !== undefined) st().moveClipTo(c.id, layer as number)
+        // Клипы одной строки внахлёст не лежат: наехавший уходит на новую строку над своей, как в окне времени клипа
+        settleClip(c.id)
       })
       return summary(clipOr(c.id))
     },

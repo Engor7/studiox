@@ -222,14 +222,17 @@ function subjectsStatus(all: Subject[], runtime: Record<string, SubjectRuntime>,
 }
 
 /** Ближайший к want сдвиг клипов tops, при котором ни один не заходит на чужой клип своей строки, в пределах [lo, hi].
- *  Варианты — встать вплотную к краю задетого клипа; исходное место (0) свободно всегда. */
-function freeDelta(base: Clip[], tops: Clip[], moved: Set<string>, want: number, lo: number, hi: number): number {
+ *  Варианты — встать вплотную к краю задетого клипа. На своей строке исходное место (0) свободно всегда; на чужой
+ *  (tops с подменённой строкой) свободного места может не быть — тогда null. */
+function freeDelta(base: Clip[], tops: Clip[], moved: Set<string>, want: number, lo: number, hi: number): number | null {
   const others = base.filter((x) => !moved.has(x.id) && tops.some((c) => c.track === x.track))
   const hits = (dl: number) => tops.flatMap((c) => others.filter((x) => x.track === c.track && x.start < clipEnd(c) + dl - EPS && clipEnd(x) > c.start + dl + EPS).map((x) => [c, x] as const))
   const hit = hits(want)
   if (!hit.length) return want
-  const cands = hit.flatMap(([c, x]) => [x.start - clipEnd(c), clipEnd(x) - c.start]).filter((v) => v >= lo - EPS && v <= hi + EPS && !hits(v).length)
-  return cands.reduce((best, v) => (Math.abs(v - want) < Math.abs(best - want) ? v : best), 0)
+  const cands = hit.flatMap(([c, x]) => [x.start - clipEnd(c), clipEnd(x) - c.start, ...others.filter((y) => y.track === c.track).flatMap((y) => [y.start - clipEnd(c), clipEnd(y) - c.start])])
+    .filter((v) => v >= lo - EPS && v <= hi + EPS && !hits(v).length)
+  if (!hits(0).length) cands.push(0)
+  return cands.length ? cands.reduce((best, v) => (Math.abs(v - want) < Math.abs(best - want) ? v : best)) : null
 }
 
 /** Ширина кадра на линейке, px, с которой между секундами подписываются номера кадров */
@@ -876,6 +879,12 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     return best?.id ?? null
   }
 
+  /** Строка track примет переносимые клипы, если хватит места: фокус камеры и другие слои строку не делят. */
+  const rowAccepts = (track: string, moving: Clip[], set: Set<string>) => {
+    const others = trackIndex(useEditor.getState().clips).rows.get(track)?.clips.filter((c) => !set.has(c.id)) ?? []
+    return moving.every((c) => !others.length || others.every((x) => x.kind === 'focus') === (c.kind === 'focus'))
+  }
+
   /** Итог перетаскивания по вертикали: что подсветить и что сделать при отпускании. */
   const resolveDrop = (ids: string[], target: DropTarget | null) => {
     const all = useEditor.getState().clips
@@ -1117,8 +1126,14 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
         // Клипы одной строки не заходят друг на друга (просьба 2026-12-08): пока клип тянут по своей строке, он упирается
         // в соседа, а протянутый за середину соседа встаёт на свободное место за ним. Фокус камеры — и при переносе на
         // другую строку уровня: два фокуса внахлёст не бывают, работал бы только один.
-        const ownRow = !dropTarget(e.clientX, e.clientY, o, d.tops)
-        delta = freeDelta(d.base, tops.filter((c) => ownRow || c.kind === 'focus'), movedSet, delta, lo, hi)
+        const aim = dropTarget(e.clientX, e.clientY, o, d.tops)
+        delta = freeDelta(d.base, tops.filter((c) => !aim || c.kind === 'focus'), movedSet, delta, lo, hi) ?? delta
+        // Над чужой строкой — так же (просьба 2026-12-09: клип ложился поверх её клипа, а после отпускания уезжал на
+        // новую строку): упирается в её клипы и встаёт в ближайшее свободное место. Нет места — останется новая строка.
+        if (aim?.kind === 'row' && rowAccepts(aim.track, tops, movedSet)) {
+          const there = freeDelta(d.base, tops.map((c) => ({ ...c, track: aim.track }) as Clip), movedSet, delta, lo, hi)
+          if (there !== null) delta = there
+        }
         let next = shiftTrees(d.base, d.tops, delta)
         for (const id of d.tops) next = growParents(next, id, fps)
         useEditor.setState({ clips: next })
