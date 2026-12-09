@@ -1,16 +1,17 @@
-/// «Генерация»: слой проступает сквозь текущее поле RGB-точек. Волнующиеся кольца и сетка считаются из фаз,
-/// без памяти прошлых кадров. Ориентир — Image Generation у UImaxxing; шейдер и устройство перехода свои.
+/// «Генерация»: текущее поле RGB-точек с ручной примесью изображения. Волнующиеся кольца и сетка считаются из фаз,
+/// без памяти прошлых кадров. По умолчанию — свободный эффект, отдельно — появление/исчезновение с длительностью.
+/// Ориентир — Image Generation у UImaxxing; шейдер свой.
 import { MOTION_GLSL, MOTION_PARAMS, motionAnimated, motionOffset, motionUniforms } from './motion'
 import { HASH_GLSL, hash01, pcg } from './noiseGlsl'
 import type { EffectDef, FxValues } from './types'
 
+const transition = (v: FxValues) => Math.round(v.mode) === 1
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
-
-function progress(v: FxValues) {
-  if (v.auto < 0.5) return Math.round(v.mode) === 1 ? 1 - v.p : v.p
+const smooth = (x: number) => { const t = clamp(x); return t * t * (3 - 2 * t) }
+function imageAt(v: FxValues) {
+  if (!transition(v)) return v.p
   const duration = Math.max(0.05, v.duration)
-  // Шкала слоя сохраняется при разрезе; исчезновение привязано к последнему кадру клипа.
-  return clamp((Math.round(v.mode) === 1 ? v.cd - v.ct : v.t) / duration)
+  return clamp((v.dir >= 0.5 ? v.cd - v.ct : v.t) / duration)
 }
 
 const FRAGMENT = /* glsl */ `
@@ -19,8 +20,8 @@ ${MOTION_GLSL}
 uniform sampler2D uInput;
 uniform vec4 uRect, uColor;
 uniform vec2 uBox;
-uniform float uPx, uStep, uDot, uGlow, uBright, uPhase, uAmount, uProgress;
-uniform bool uField, uTint;
+uniform float uPx, uStep, uDot, uGlow, uBright, uPhase, uAmount, uImage, uBlack, uVisibility;
+uniform bool uTint;
 
 float disc(vec2 p, vec2 center, float radius) {
   return clamp((radius - length(p - center)) * uStep * uPx + 0.5, 0.0, 1.0);
@@ -35,7 +36,6 @@ vec3 spectrum(vec2 p) {
 }
 void main() {
   vec4 base = texture(uInput, vUv);
-  if (!uField && uProgress <= 0.0) { o = base * (1.0 - uAmount); return; }
   vec2 q = (vUv - uRect.xy) / uRect.zw;
   float unit = min(uBox.x, uBox.y);
   vec2 p = (q - 0.5) * uBox / unit;
@@ -60,35 +60,33 @@ void main() {
   if (uTint) field = uColor.rgb * uColor.a * max(field.r, max(field.g, field.b));
   field *= mix(1.0, cellFlicker(cell, 17u), uMFlicker);
 
-  float show = 0.0, envelope = 1.0;
-  if (!uField) {
-    // Проявление из середины с неровным краем; в начале только поле, в конце точный исходник.
-    float reach = max(length(uBox * 0.5) / unit, 0.001);
-    float r = length(p) / reach;
-    float order = clamp(r * 0.82 + 0.07 * sin(p.x * 9.0 + p.y * 5.0) * sin(p.y * 8.0), 0.0, 0.95);
-    show = smoothstep(order - 0.12, order + 0.12, (uProgress - 0.22) / 0.78 * 1.3 - 0.15);
-    envelope = smoothstep(0.0, 0.08, uProgress) * (1.0 - smoothstep(0.70, 1.0, uProgress));
-  }
-  vec3 light = clamp(field, 0.0, 1.0) * base.a * envelope;
-  float alpha = max(light.r, max(light.g, light.b));
-  vec4 image = base * show;
+  // Смешение с исходником не зависит от фазы движения рисунка.
+  float reach = max(length(uBox * 0.5) / unit, 0.001);
+  float r = length(p) / reach;
+  float order = clamp(r * 0.82 + 0.07 * sin(p.x * 9.0 + p.y * 5.0) * sin(p.y * 8.0), 0.0, 0.95);
+  float show = smoothstep(order - 0.12, order + 0.12, uImage * 1.24 - 0.12);
+  float envelope = 1.0 - uImage;
+  vec3 light = clamp(field, 0.0, 1.0) * envelope;
+  float glowAlpha = max(light.r, max(light.g, light.b));
+  // Тёмная подложка растворяется отдельно от света; вместе с изображением она тоже уходит плавно.
+  float backing = uBlack * envelope;
+  float alpha = backing + glowAlpha * (1.0 - backing);
+  vec3 image = base.a > 0.0 ? base.rgb / base.a * show : vec3(0.0);
   // Экран в премультиплированном виде: прозрачные места слоя остаются прозрачными.
-  vec4 result = vec4(image.rgb + light - image.rgb * light, image.a + alpha - image.a * alpha);
-  o = mix(base, result, uAmount);
+  vec4 result = vec4((image + light - image * light) * base.a, (show + alpha - show * alpha) * base.a);
+  o = mix(base, result * uVisibility, uAmount);
 }`
 
 const detail = { group: 'Вид поля', closed: true }
-const transitioning = (v: FxValues) => Math.round(v.mode) !== 2
-const automatic = (v: FxValues) => transitioning(v) && v.auto >= 0.5
-
 export const generation: EffectDef = {
-  type: 'generation', name: 'Генерация', category: 'Переход', layerTime: true, clipTime: true, frameBounds: true,
+  type: 'generation', name: 'Генерация', category: 'Стилизация', frameBounds: true, layerTime: true, clipTime: true,
   params: [
-    { key: 'mode', label: 'Что делает', type: 'select', def: 0, options: ['Появляется', 'Исчезает', 'Только поле'].map((label, value) => ({ value, label })) },
-    { key: 'auto', label: 'Автоматически', type: 'toggle', def: 1, when: transitioning },
-    { key: 'duration', label: 'Длительность', type: 'number', min: 0.05, max: 30, step: 0.05, digits: 2, unit: 'с', def: 3, when: automatic },
-    { key: 'p', label: 'Ход', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0, when: v => transitioning(v) && v.auto < 0.5 },
+    { key: 'mode', label: 'Режим', type: 'select', def: 0, options: [{ value: 0, label: 'Эффект' }, { value: 1, label: 'Переход' }] },
+    { key: 'dir', label: 'Что делает', type: 'select', def: 0, options: [{ value: 0, label: 'Появляется' }, { value: 1, label: 'Исчезает' }], when: transition, strictWhen: true },
+    { key: 'duration', label: 'Длительность', type: 'number', min: 0.05, max: 30, step: 0.05, digits: 2, unit: 'с', def: 3, when: transition, strictWhen: true },
     { key: 'amount', label: 'Сила', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1 },
+    { key: 'p', label: 'Изображение', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0, when: v => !transition(v), strictWhen: true },
+    { key: 'black', label: 'Чёрный фон', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1 },
     { key: 'palette', label: 'Цвета', type: 'select', def: 0, options: [{ value: 0, label: 'Спектр RGB' }, { value: 1, label: 'Свой цвет' }] },
     { key: 'color', label: 'Цвет', type: 'color', def: [0.25, 0.65, 1, 1], when: v => v.palette >= 0.5 },
     { key: 'step', label: 'Шаг точек', type: 'number', min: 3, max: 80, step: 1, digits: 0, def: 8, ...detail },
@@ -105,13 +103,13 @@ export const generation: EffectDef = {
     { label: 'Крупные точки', values: { step: 24, dot: 1.1, glow: 0.3 } },
     { label: 'Лёд', values: { palette: 1, color: [0.25, 0.65, 1, 1], glow: 1 } },
     { label: 'Пламя', values: { palette: 1, color: [1, 0.3, 0.06, 1], speed: 0.35 } },
-    { label: 'Световое поле', values: { mode: 2 } },
+    { label: 'Мягкое свечение', values: { dot: 0.9, glow: 1.2, bright: 1.6 } },
   ],
-  neutral: v => v.amount <= 0 || (transitioning(v) && progress(v) >= 1),
-  animated: v => v.amount > 0 && (v.speed !== 0 || motionAnimated(v)) && (!transitioning(v) || (progress(v) > 0 && progress(v) < 1)),
+  neutral: v => v.amount <= 0 || imageAt(v) >= 1,
+  animated: v => v.amount > 0 && imageAt(v) < 1 && (transition(v) || v.speed !== 0 || motionAnimated(v)),
   render(ctx, input, v) {
-    const p = progress(v), field = !transitioning(v)
-    if (v.amount <= 0 || (!field && p >= 1)) return input
+    const image = imageAt(v)
+    if (v.amount <= 0 || image >= 1) return input
     const rect = ctx.visibleRect ?? ctx.rect
     const box = [rect[2] * input.width / ctx.pxPerUnit, rect[3] * input.height / ctx.pxPerUnit]
     const [dx, dy] = motionOffset(v)
@@ -122,7 +120,7 @@ export const generation: EffectDef = {
       uInput: input, uRect: rect, uBox: box, uPx: ctx.pxPerUnit,
       uStep: v.step, uDot: v.dot, uGlow: v.glow, uBright: v.bright,
       uPhase: phase * Math.PI * 2 + offset,
-      uAmount: v.amount, uProgress: p, uField: field, uTint: v.palette >= 0.5,
+      uAmount: v.amount, uImage: image, uBlack: v.black, uVisibility: transition(v) ? smooth(image / 0.12) : 1, uTint: v.palette >= 0.5,
       uColor: v.color,
       ...motionUniforms(v, [dx / v.step, dy / (v.step * 0.8660254)]),
     })

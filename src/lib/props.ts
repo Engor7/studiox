@@ -51,6 +51,7 @@ export interface PropDef {
   closed?: boolean
   /** Показывать, только если */
   when?: EffectParam['when']
+  strictWhen?: EffectParam['strictWhen']
   /** Редкое: на таймлайне строка только при ключах, в инспекторе своё место */
   rare?: boolean
   /** Число маски: какой */
@@ -285,7 +286,7 @@ function fxDef(path: string): PropDef | undefined {
     const param = def?.params.find((p) => p.key === m![3])
     // Без шага поле берёт 1: у процентов это сразу 100 процентных пунктов на пиксель.
     const step = param?.step ?? (param?.type === 'percent' ? 0.005 : undefined)
-    d = def && param ? { path, label: param.label, section: def.audio ? 'Звук' : 'Эффекты', type: param.type, min: param.min, max: param.max, step, digits: param.digits, unit: param.unit, def: param.def, fx: { id: m![2], type: m![1], name: def.name }, options: param.options, group: param.group, closed: param.closed, when: param.when, log: param.log, fixed: param.fixed } : null
+    d = def && param ? { path, label: param.label, section: def.audio ? 'Звук' : 'Эффекты', type: param.type, min: param.min, max: param.max, step, digits: param.digits, unit: param.unit, def: param.def, fx: { id: m![2], type: m![1], name: def.name }, options: param.options, group: param.group, closed: param.closed, when: param.when, strictWhen: param.strictWhen, log: param.log, fixed: param.fixed } : null
     fxDefs.set(path, d)
   }
   return d ?? undefined
@@ -310,11 +311,12 @@ export function shownFxValues(c: Clip, e: Effect): FxValues {
 
 /**
  * Параметры эффекта, которые сейчас показываются. Условия смотрят не на кадр, а на всё сразу: у анимированного берётся
- * наибольшее из ключей, поэтому строки не прыгают при перемотке. Параметр с ключами виден всегда: иначе ключи не убрать.
+ * наибольшее из ключей, поэтому строки не прыгают при перемотке. Параметр с ключами виден всегда, кроме strictWhen:
+ * там он принадлежит другому режиму, в который можно вернуться, чтобы править ключи.
  */
 export function shownFxDefs(c: Clip, e: Effect): PropDef[] {
   const defs = effectDefs(e.type, e.id), values = shownFxValues(c, e)
-  return defs.filter((d) => !linkedFxShape(c, d.path) && (!d.when || d.when(values as FxValues) || isDynamic(c.props[d.path])))
+  return defs.filter((d) => !linkedFxShape(c, d.path) && (!d.when || d.when(values as FxValues) || (!d.strictWhen && isDynamic(c.props[d.path]))))
 }
 
 /** Свои ключи формы сохраняются, но не правятся, пока форма взята у другого эффекта. */
