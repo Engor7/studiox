@@ -1,7 +1,6 @@
-/// Прямые углы и переключатели (просьба 2026-12-08): в интерфейсе нет скруглений — кнопки, блоки, содержимое окон. Круглыми
-/// остаются только точки-метки и ручки до 12 px (точка несохранённого, цвет дорожки, ручка появления). Исключения просьбы
-/// 2026-12-09: всплывающие и модальные окна (pop, modal) и подсказки скруглены ровно на 3 px, пункты меню на 2 px, тоглы
-/// вкл/выкл (role=switch) и их ручки — круглые до конца.
+/// Небольшие скругления (просьба 2026-12-09): кнопки и поля 3 px, подложка переключателя 5 px при вложенной кнопке 3 px,
+/// карточка эффекта 4 px. Панели, холст, строки и цветные клипы таймлайна остаются прямоугольными.
+/// Окна и подсказки 3 px, пункты меню 2 px, тоглы вкл/выкл и их ручки — круглые до конца.
 /// Переключатели («Камера / Свободный» в шапке, «Кадр · Выделение · Папка» в панели, ряды окна холста): выбранное — сплошная
 /// светлая плашка (цвет fg) с тёмным текстом, невыбранное — без плашки. Строки ключей на таймлайне: окно клипа заливкой тона вида
 /// (альфа 0,14), края окна — чертой цветом фона окна, без цветной полосы.
@@ -15,21 +14,25 @@ const same = (a, b, d = 1) => a.every((v, i) => Math.abs(v - b[i]) <= d)
 
 await smoke(async (h) => {
   const page = h.page
-  /** Видимые элементы со скруглением, кроме мелких точек и ручек (обе стороны ≤ 12 px). */
-  const rounded = () => page.evaluate(() => [...document.querySelectorAll('body *')].flatMap((e) => {
+  /** Все видимые поверхности: проверяем точный радиус, включая отсутствие скругления у панелей и клипов. */
+  const radiusIssues = () => page.evaluate(() => [...document.querySelectorAll('body *')].flatMap((e) => {
     const r = e.getBoundingClientRect()
     if (!r.width || !r.height || (r.width <= 12 && r.height <= 12)) return []
     const s = getComputedStyle(e)
     if (s.visibility === 'hidden' || s.display === 'none') return []
     const radius = [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomLeftRadius, s.borderBottomRightRadius].map(parseFloat)
-    // Разрешённые скругления — точным значением: иное скругление тех же элементов тоже провал
     const exact = (v) => radius.every((x) => x === v)
-    if ((e.matches('.pop, .modal') || e.matches('[data-tl-hint]')) && exact(3)) return []
-    if (e.matches('.pop button') && exact(2)) return []
-    const toggle = e.matches('[role="switch"]') ? e : e.parentElement?.matches('[role="switch"]') ? e : null
-    if (toggle && radius.every((x) => x >= Math.min(r.width, r.height) / 2)) return []
-    return radius.some((v) => v > 0) ? [`${e.tagName.toLowerCase()}${[...e.attributes].filter((a) => a.name.startsWith('data-')).map((a) => `[${a.name}]`).join('')} ${Math.round(r.width)}×${Math.round(r.height)} ${s.borderRadius}`] : []
+    const circle = e.classList.contains('rounded-full')
+    const expected = e.matches('.bg-seg') ? 5 : e.matches('[data-effect]') ? 4
+      : e.classList.contains('rounded-[2px]') ? 2
+      : e.matches('button, input:not([type="range"], [type="checkbox"], [type="radio"], [type="file"]), select, textarea, [data-numfield], .pop, .modal, [data-tl-hint]') || e.classList.contains('rounded-[3px]') ? 3 : 0
+    const valid = circle ? radius.every((x) => x >= Math.min(r.width, r.height) / 2) : exact(expected)
+    return valid ? [] : [`${e.tagName.toLowerCase()}${[...e.attributes].filter((a) => a.name.startsWith('data-')).map((a) => `[${a.name}]`).join('')} ${Math.round(r.width)}×${Math.round(r.height)} ${s.borderRadius}, нужно ${circle ? 'круг' : expected}`]
   }))
+  const checkRadii = async (name) => {
+    const issues = await radiusIssues()
+    ok(issues.length === 0, `${name}: радиусы контролов точные, панели и клипы прямые: ${JSON.stringify(issues.slice(0, 6))}`)
+  }
   /** Пиксели снимка окна в CSS-пикселях. */
   const pixels = async (points) => {
     const png = await page.screenshot({ scale: 'css' })
@@ -42,6 +45,10 @@ await smoke(async (h) => {
   }
   const center = (b) => [b.x + b.width / 2, b.y + b.height / 2]
 
+  section('пустой редактор')
+  await checkRadii('пустое окно')
+  await h.shot('v3-rounded-ui-empty')
+
   section('сцена: текст и фигура с ключами позиции, фигура выделена')
   await h.reset()
   await h.text('Привет')
@@ -50,31 +57,48 @@ await smoke(async (h) => {
   await h.select([id])
   await h.wait(300)
 
-  section('нет скруглений: окно, панель слоя, анимации')
-  ok((await rounded()).length === 0, `в окне со слоем скруглений нет: ${JSON.stringify((await rounded()).slice(0, 6))}`)
+  section('скруглённые контролы, прямые панели и клипы')
+  await checkRadii('окно со слоем')
+  await h.shot('v3-rounded-ui-layer')
+  await page.locator('[data-view-panel]').screenshot({ path: 'e2e/out/v3-rounded-ui-controls-detail.png' })
+  await page.locator('[data-inspector-panel] [data-prop="fill"] [data-color-trigger]').first().click()
+  await h.wait(200)
+  await checkRadii('палитра цвета')
+  await page.locator('[data-color-popover]').screenshot({ path: 'e2e/out/v3-rounded-ui-color-detail.png' })
+  await page.keyboard.press('Escape')
+  await page.locator('[data-fx-add="Размытие по Гауссу"]').click()
+  await h.wait(200)
+  await checkRadii('карточка применённого эффекта')
+  await page.locator('[data-effects-panel]').screenshot({ path: 'e2e/out/v3-rounded-ui-effect-detail.png' })
+  const opacity = page.locator('[data-inspector-panel] [data-prop="opacity"] [data-numfield]').first()
+  await opacity.click()
+  const number = page.locator('[data-inspector-panel] [data-prop="opacity"] input').first()
+  ok(await number.evaluate((e) => getComputedStyle(e).borderRadius === '3px'), 'поле числа при вводе скруглено на 3 px')
+  await page.keyboard.press('Escape')
   await page.locator('[data-side-tab="anim"]').click()
   await h.wait(200)
-  ok((await rounded()).length === 0, `вкладка «Анимации» без скруглений: ${JSON.stringify((await rounded()).slice(0, 6))}`)
+  await checkRadii('вкладка «Анимации»')
+  await h.shot('v3-rounded-ui-animation')
   await page.locator('[data-side-tab]').first().click()
 
-  section('нет скруглений: окно холста, меню, горячие клавиши, меню клипа')
+  section('окно холста, меню, горячие клавиши, меню клипа')
   await page.locator('[data-canvas-btn]').click()
   await h.wait(250)
-  ok((await rounded()).length === 0, `окно холста без скруглений: ${JSON.stringify((await rounded()).slice(0, 6))}`)
-  await h.shot('v3-square-ui-canvas')
+  await checkRadii('окно холста')
+  await h.shot('v3-rounded-ui-canvas')
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Меню' }).click()
   await h.wait(200)
-  ok((await rounded()).length === 0, `«Меню» без скруглений: ${JSON.stringify((await rounded()).slice(0, 6))}`)
+  await checkRadii('«Меню»')
   ok(await page.locator('.pop').first().evaluate((e) => getComputedStyle(e).borderRadius === '3px'), '«Меню» скруглено на 3 px (просьба 2026-12-09)')
   await page.getByText('Горячие клавиши', { exact: false }).first().click()
   await h.wait(300)
-  ok((await rounded()).length === 0, `окно горячих клавиш без скруглений: ${JSON.stringify((await rounded()).slice(0, 6))}`)
+  await checkRadii('окно горячих клавиш')
   await page.keyboard.press('Escape')
   await h.wait(150)
   await page.locator(`[data-clip="${id}"]`).click({ button: 'right', position: { x: 30, y: 8 } })
   await h.wait(200)
-  ok((await rounded()).length === 0, `меню клипа без скруглений: ${JSON.stringify((await rounded()).slice(0, 6))}`)
+  await checkRadii('меню клипа')
   await page.keyboard.press('Escape')
   await h.wait(150)
 
@@ -95,7 +119,7 @@ await smoke(async (h) => {
   await h.wait(250)
   const [freeOn, camOff] = await pixels([[(await freeBtn.boundingBox()).x + 3, (await freeBtn.boundingBox()).y + 3], [(await camBtn.boundingBox()).x + 3, (await camBtn.boundingBox()).y + 3]])
   ok(same(freeOn, FG) && Math.max(...camOff) < 40, `кликом «Свободный» плашка переехала: ${freeOn} / ${camOff}`)
-  await h.shot('v3-square-ui-free')
+  await h.shot('v3-rounded-ui-free')
   await camBtn.click()
   await h.wait(250)
 
@@ -119,7 +143,7 @@ await smoke(async (h) => {
   ok(band.right.some(isEdge) && band.left.some(isEdge), `края окна — черта цветом фона: ${JSON.stringify(band.left)} / ${JSON.stringify(band.right)}`)
   // Сглаженный край: пиксель либо почти прозрачный (заливка окна или пусто), либо тёмный — смесь черты цвета фона и заливки
   ok([...band.left, ...band.right].every((p) => p[3] < 60 || Math.max(...p.slice(0, 3)) <= 40), `у краёв нет цветной полосы: ${JSON.stringify(band.left)} / ${JSON.stringify(band.right)}`)
-  await h.shot('v3-square-ui-keys')
+  await h.shot('v3-rounded-ui-keys')
 
   section('подсветка строки под мышью: у строк свойств и разделов — в обеих колонках')
   const hoverBtn = page.locator('[data-row-hover-button]')
@@ -154,5 +178,30 @@ await smoke(async (h) => {
   await h.wait(300)
   const sAfter = await pixels(sPts)
   ok(sAfter[0][0] - sBefore[0][0] >= 4, `раздел под мышью подсвечен и слева: ${sBefore} → ${sAfter}`)
-  await h.shot('v3-square-ui-hover')
+  await h.shot('v3-rounded-ui-hover')
+
+  section('светлая тема: те же радиусы, прокрученные панели и много слоёв')
+  await page.getByRole('button', { name: 'Меню', exact: true }).click()
+  await page.getByText('Тема', { exact: true }).hover()
+  await page.getByText('Светлая', { exact: true }).click()
+  await h.wait(250)
+  await checkRadii('светлая тема')
+  await h.shot('v3-rounded-ui-light')
+  await row.locator('button').first().click()
+  for (let i = 0; i < 12; i++) await h.shape()
+  await h.wait(200)
+  await page.locator('[data-inspector-scroll]').evaluate(e => { e.scrollTop = e.scrollHeight })
+  const scrolled = await page.locator('[data-timeline-scroll]').last().evaluate(e => {
+    e.scrollTop = e.scrollHeight
+    return e.scrollTop > 0 && e.scrollHeight > e.clientHeight
+  })
+  ok(scrolled, 'много слоёв: таймлайн прокручен, видна полоса прокрутки')
+  await h.wait(250)
+  await checkRadii('светлая тема, панели прокручены')
+  await h.shot('v3-rounded-ui-scrolled')
+  await page.locator('[data-canvas-btn]').click()
+  await h.wait(250)
+  await checkRadii('окно холста в светлой теме')
+  await h.shot('v3-rounded-ui-light-canvas')
+  await page.keyboard.press('Escape')
 })

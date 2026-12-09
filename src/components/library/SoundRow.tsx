@@ -29,7 +29,7 @@ export const SoundRow = memo(function SoundRow({ entry, active, playing, progres
     onDragStart={(e) => { soundDrag.entry = entry; e.dataTransfer.setData(SOUND_DRAG, entry.id); e.dataTransfer.effectAllowed = 'copy' }} onDragEnd={() => { soundDrag.entry = null }}
     onPointerEnter={(e) => { if (e.pointerType === 'mouse' && !selecting) onEnter(entry) }} onPointerLeave={() => onLeave(entry.id)}
     onClick={(e) => { if (selecting || e.shiftKey || e.metaKey || e.ctrlKey) onSelect?.(entry.id, e); else onPreview(entry) }}
-    className={cx('group flex min-w-0 cursor-pointer flex-col select-none justify-between border px-2.5 py-2 text-[11px] transition-colors', selecting && selected ? 'border-accent/60 bg-accent-soft' : active ? 'border-line-strong bg-raised' : 'border-line/70 bg-field/50 hover:border-line-strong hover:bg-raised/50')} style={{ height: SOUND_ROW_H }}>
+    className={cx('group flex min-w-0 cursor-pointer flex-col select-none justify-between rounded-[3px] border px-2.5 py-2 text-[11px] transition-colors', selecting && selected ? 'border-accent/60 bg-accent-soft' : active ? 'border-line-strong bg-raised' : 'border-line/70 bg-field/50 hover:border-line-strong hover:bg-raised/50')} style={{ height: SOUND_ROW_H }}>
     <div className="flex min-w-0 items-center gap-1.5">
       {selecting && <span data-sound-selected={selected ? 'true' : 'false'} className={selected ? 'text-accent' : 'text-dim'}>{selected ? <Check size={12} /> : <Square size={12} />}</span>}
       <span data-sound-name="" title={entry.name} className={cx('min-w-0 flex-1 truncate font-medium', playing ? 'text-fg' : 'text-muted group-hover:text-fg')}>{entry.name}</span>

@@ -128,6 +128,18 @@ body {
   overflow: hidden;
 }
 
+/* Небольшие скругления у контролов (просьба 2026-12-09). Базовый слой оставляет приоритет явным радиусам:
+   круглым тоглам и меткам, пунктам меню и вложенным кнопкам переключателей. Панели и клипы сюда не входят. */
+@layer base {
+  button,
+  input:where(:not([type='range'], [type='checkbox'], [type='radio'], [type='file'])),
+  select,
+  textarea,
+  [data-numfield] {
+    border-radius: 3px;
+  }
+}
+
 /* Короткая запись не мелькает: индикатор появляется, только если она затянулась */
 .boot-quiet {
   animation: quiet-in 0.2s 0.8s both;

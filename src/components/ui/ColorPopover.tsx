@@ -17,7 +17,7 @@ type Change = (color: Color, components?: number[]) => void
 const atomic = (fn: () => void) => { checkpoint(); fn(); checkpoint() }
 
 export function ColorSwatch({ value, className }: { value: Color; className?: string }) {
-  return <span data-color-swatch="" className={cx('relative inline-block h-[14px] w-[18px] shrink-0 overflow-hidden ring-1 ring-white/20 light:ring-black/20', className)} style={{ background: checker }}>
+  return <span data-color-swatch="" className={cx('relative inline-block h-[14px] w-[18px] shrink-0 overflow-hidden rounded-[2px] ring-1 ring-white/20 light:ring-black/20', className)} style={{ background: checker }}>
     <span className="absolute inset-0" style={{ background: colorToCss(value) }} />
   </span>
 }
@@ -39,7 +39,7 @@ export function ColorValue({ value, onChange, disabled, showHex = true, alpha = 
         window.dispatchEvent(new CustomEvent('studiox:color-open', { detail: id }))
         setOpen(!open)
       }} className="flex h-[22px] shrink-0 items-center gap-1.5 px-1.5 hover:bg-hover disabled:opacity-50">
-      {background ? <span data-gradient-swatch="" className="h-[14px] w-[26px] ring-1 ring-white/20 light:ring-black/20" style={{ background }} /> : <ColorSwatch value={alpha ? value : [value[0], value[1], value[2], 1]} />}
+      {background ? <span data-gradient-swatch="" className="h-[14px] w-[26px] rounded-[2px] ring-1 ring-white/20 light:ring-black/20" style={{ background }} /> : <ColorSwatch value={alpha ? value : [value[0], value[1], value[2], 1]} />}
       {showHex && (label ? <span className="text-[10.5px] text-muted">{label}</span> : <span data-color-hex="" className="font-mono text-[10.5px] text-muted">{formatColor(value)}</span>)}
     </button>
     {alpha && !hideAlpha && <span data-color-alpha=""><NumberField strict value={value[3]} min={0} max={1} step={0.005} mul={100} unit="%" digits={0} disabled={disabled} title="Непрозрачность цвета · тяни или введи процент" onChange={a => onChange([value[0], value[1], value[2], a], [3])} /></span>}
@@ -207,7 +207,7 @@ function ColorTrack({ kind, value, hsv, onHsv, onChange }: { kind: 'sv' | 'hue' 
     : kind === 'hue' ? 'linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)'
       : `linear-gradient(to right, transparent, ${colorToCss([value[0], value[1], value[2], 1])}), ${checker}`
   return <div ref={track} data-color-track={kind} role="slider" tabIndex={0} aria-label={kind === 'sv' ? 'Насыщенность и яркость' : kind === 'hue' ? 'Оттенок' : 'Прозрачность'} aria-valuemin={0} aria-valuemax={kind === 'hue' ? 360 : 100} aria-valuenow={kind === 'hue' ? hsv[0] : (kind === 'alpha' ? value[3] : hsv[1]) * 100}
-    className={cx('relative touch-none cursor-crosshair ring-1 ring-white/10 light:ring-black/10 outline-none focus-visible:ring-accent', kind === 'sv' ? 'h-[144px] w-full' : 'h-[18px] w-full')}
+    className={cx('relative touch-none cursor-crosshair rounded-[3px] ring-1 ring-white/10 light:ring-black/10 outline-none focus-visible:ring-accent', kind === 'sv' ? 'h-[144px] w-full' : 'h-[18px] w-full')}
     style={{ background } as CSSProperties} {...drag} onPointerDown={e => { e.currentTarget.focus(); drag.onPointerDown(e) }} onKeyDown={e => {
       if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) return
       e.preventDefault(); e.stopPropagation()

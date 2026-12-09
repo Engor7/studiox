@@ -108,7 +108,7 @@ export function EffectsBrowser() {
         </button>
         {open && (
           <div className="px-3 pb-1">
-            <label className="flex h-[30px] items-center gap-2 bg-field px-2.5 ring-1 ring-line focus-within:ring-accent/60">
+            <label className="flex h-[30px] items-center gap-2 rounded-[3px] bg-field px-2.5 ring-1 ring-line focus-within:ring-accent/60">
               <TbSearch size={13} className="shrink-0 text-dim" />
               <input
                 data-fx-search=""

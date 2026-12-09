@@ -6,13 +6,13 @@ export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(' ')
 }
 
-// Переключатели и вкладки (просьбы 2026-12-06, 2026-12-08): подложка без обводки, углы прямые. Выбранное — сплошная
+// Переключатели и вкладки (просьбы 2026-12-06, 2026-12-08): подложка без обводки. Выбранное — сплошная
 // светлая плашка с тёмным текстом; в светлой теме — белая плашка на серой подложке (чёрная там «лютая хуйня», просьба 2026-12-09). Невыбранное — приглушённый текст,
 // под мышью светлеют только значок или текст, фон не меняется (просьба 2026-12-08).
-/** Подложка ряда: отступ 2 px вокруг кнопок */
-export const SEG = 'bg-seg p-0.5'
+/** Подложка ряда: радиус 5 px, кнопки 3 px при отступе 2 px (просьба 2026-12-09). */
+export const SEG = 'rounded-[5px] bg-seg p-0.5 [&>button]:rounded-[3px]'
 /** Подложка в строке свойства: тот же вид */
-export const SEG_SM = 'bg-seg p-0.5'
+export const SEG_SM = SEG
 export const SEG_ON = 'bg-seg-on text-seg-on-fg'
 export const SEG_OFF = 'text-muted enabled:hover:text-fg disabled:text-dim'
 
@@ -319,7 +319,7 @@ export function Dots({ value, max = 4, color = 'bg-accent' }: { value: number; m
 
 export function ProgressBar({ value, indeterminate }: { value: number; indeterminate?: boolean }) {
   return (
-    <div className="relative h-1.5 overflow-hidden bg-line">
+    <div className="relative h-1.5 overflow-hidden rounded-[3px] bg-line">
       <div
         className="absolute inset-y-0 left-0 bg-accent transition-[width] duration-200"
         style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%` }}

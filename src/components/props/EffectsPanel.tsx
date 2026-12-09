@@ -64,7 +64,7 @@ function FxPresetGallery({ clip, effect, current, locked }: { clip: Clip; effect
         onMouseEnter={() => preview(i)} onMouseLeave={() => setFxPreview(null)} onFocus={() => preview(i)} onBlur={() => setFxPreview(null)}
         onClick={() => { setFxPreview(null); applySelectedFxPreset(clip.id, effect.id, i) }}
         className={cx('flex w-[76px] shrink-0 flex-col items-center gap-1 p-1 transition-colors disabled:opacity-40', current === i ? 'bg-accent/15 text-fg ring-1 ring-accent/60 ring-inset' : 'text-muted hover:bg-hover hover:text-fg')}>
-        <img src={`/fx-presets/${effect.type}/${p.id}.webp`} width={56} height={56} alt="" draggable={false} className="h-14 w-14 bg-field object-cover" />
+        <img src={`/fx-presets/${effect.type}/${p.id}.webp`} width={56} height={56} alt="" draggable={false} className="h-14 w-14 rounded-[2px] bg-field object-cover" />
         <span className="w-full truncate text-center text-[10px] leading-4">{p.label}</span>
       </button>)}
     </div>
@@ -108,7 +108,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
   const canvas = (def?.canvas?.vignette && vignette >= 0.5) || !!def?.canvas?.center || !!def?.canvas?.dial || !!def?.canvas?.zones
   const Body = FX_BODY[effect.type]
   return (
-    <div ref={cardRef} data-effect={effect.id} data-effect-focused={highlighted ? '' : undefined} className={cx('bg-raised/60 ring-1 ring-line', dragging && 'ring-accent/70', !effect.enabled && 'opacity-60')}>
+    <div ref={cardRef} data-effect={effect.id} data-effect-focused={highlighted ? '' : undefined} className={cx('rounded-[4px] bg-raised/60 ring-1 ring-line', dragging && 'ring-accent/70', !effect.enabled && 'opacity-60')}>
       <div className="flex h-[30px] items-center gap-0.5 pr-1 pl-0.5">
         <span data-effect-grip="" title="Тяни — порядок в стеке" className="flex h-full w-[18px] shrink-0 cursor-grab touch-none items-center justify-center text-dim hover:text-fg active:cursor-grabbing" onPointerDown={onGrip}>
           <TbGripVertical size={13} />
@@ -135,7 +135,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
         </Tool>
       </div>
       {masksOpen && !audio && (
-        <div className="mx-2 mb-1.5 space-y-1 bg-field/40 p-1.5 ring-1 ring-line" data-effect-mask-panel="">
+        <div className="mx-2 mb-1.5 space-y-1 rounded-[3px] bg-field/40 p-1.5 ring-1 ring-line" data-effect-mask-panel="">
           <div className="flex h-[22px] items-center gap-1 pl-1 text-[11px] text-muted select-none">
             <span className="flex-1">Где действует</span>
             <MaskTools clip={clip} effectId={effect.id} />
