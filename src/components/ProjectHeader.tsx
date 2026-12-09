@@ -126,7 +126,7 @@ export function ProjectTitle() {
   }
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      {dirty && <span data-unsaved-dot title={folder ? 'Есть несохранённые изменения: ⌘S' : 'Проект ещё не сохранён в папку: ⌘S'} className="h-[7px] w-[7px] shrink-0 rounded-full bg-accent" />}
+      {dirty && <span data-unsaved-dot title={folder ? 'Есть несохранённые изменения: ⌘S' : 'Проект ещё не сохранён в папку: ⌘S'} className="h-[7px] w-[7px] shrink-0 rounded-full bg-pending" />}
       <button
         type="button"
         data-project-name

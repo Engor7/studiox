@@ -68,6 +68,7 @@ await smoke(async (h) => {
   await h.wait(200)
   let st = await status(car)
   ok(st.length === 20 && st.every((x) => x === 'good'), `все 20 кадров посчитаны: ${st.filter((x) => x === 'good').length}`)
+  ok(await page.locator('[data-track-status]').evaluate(e => getComputedStyle(e).color === 'rgb(100, 198, 154)'), 'полностью посчитанный трекинг — мятная отметка успеха')
   const keys = await h.ev(() => window.__editor.getState().clips.reduce((n, c) => n + Object.values(c.props).reduce((m, p) => m + p.keys.length, 0), 0))
   ok(keys === 0, `ключей в проекте нет: ${keys}`)
   ok(await page.locator('[data-track-bars] rect').count() >= 1, 'на блоке видео — полоска «посчитано»')
@@ -141,9 +142,10 @@ await smoke(async (h) => {
   const t0 = Date.now()
   await page.locator('[data-track-run="all"]').click()
   await h.wait(450)
-  const mid = await h.ev(() => ({ run: window.__tracking.useTracking.getState().run, time: window.__editor.getState().time, stop: !!document.querySelector('[data-track-stop]') }))
+  const mid = await h.ev(() => ({ run: window.__tracking.useTracking.getState().run, time: window.__editor.getState().time, stop: !!document.querySelector('[data-track-stop]'), fill: getComputedStyle(document.querySelector('[data-track-progress] [data-progress-fill]')).backgroundColor, label: getComputedStyle(document.querySelector('[data-track-frame]')).color }))
   await h.shot('v3-t1-running')
   ok(!!mid.run && mid.stop && mid.time > 0.1, `во время расчёта: «Кадр ${mid.run?.frame} из ${mid.run?.total}», «Стоп», плейхед на ${mid.time.toFixed(2)} с`)
+  ok(mid.fill === 'rgb(240, 163, 90)' && mid.label === mid.fill, 'общая полоса прогресса и номер кадра при трекинге — мягкие оранжевые')
   await waitRun()
   const took = (Date.now() - t0) / 1000
   ok(took < 3, `120 кадров 1280×720 посчитаны за ${took.toFixed(2)} с`)
@@ -252,6 +254,7 @@ await smoke(async (h) => {
   const got = Object.keys(pl).length
   await h.wait(300)
   ok(stopMs <= 200 && got > 2 && got < 120 && Object.keys(await places(vid, W, H)).length === got, `«Стоп» через ${stopMs} мс: посчитано ${got} кадров, дальше не считается`)
+  ok(await page.locator('[data-track-status]').evaluate(e => getComputedStyle(e).color === 'rgb(91, 95, 102)'), 'частично посчитанный трекинг — нейтральный статус, без отметки успеха')
 
   section('Потеря и правка: проход стоит на кадре 50, рамку на кадре 62 мышью, «Вперёд»')
   await h.reset([W, H])

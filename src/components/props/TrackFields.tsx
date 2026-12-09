@@ -52,7 +52,7 @@ function Run({ video, track, locked }: { video: VideoClip; track: VideoTrack; lo
   const busy = !!run
   if (run?.trackId === track.id) return <div className="space-y-1.5" data-track-progress="">
     <div className="flex items-center gap-2 text-[11.5px]">
-      <span className="tabular-nums text-muted" data-track-frame="">Кадр {run.frame} из {run.total}</span>
+      <span className="tabular-nums text-pending" data-track-frame="">Кадр {run.frame} из {run.total}</span>
       <button type="button" data-track-stop="" onClick={stopTrack} className="ml-auto flex h-[22px] items-center gap-1 px-2 text-[11px] text-muted ring-1 ring-line hover:text-fg"><TbPlayerStop size={9} fill="currentColor" /> Стоп</button>
     </div>
     <ProgressBar value={run.frame / Math.max(1, run.total)} />
@@ -67,8 +67,8 @@ function Run({ video, track, locked }: { video: VideoClip; track: VideoTrack; lo
       <Button variant="panel" data-track-run="fwd" disabled={locked || busy} className={side} title="От этого кадра к концу слоя" onClick={() => runTrack(video.id, track.id, 'fwd')}>Вперёд <TbChevronRight size={13} /></Button>
     </div>
     <div className="flex items-center gap-1">
-      <p data-track-status="" className="min-w-0 flex-1 text-[11px] text-dim">
-        {good > 1 ? <>Посчитано кадров: {good}{lost > 0 && <span className="text-amber-400/90"> · потеряно {lost}</span>}</> : 'Рамку — на объект и «Весь слой»'}
+      <p data-track-status="" className={cx('min-w-0 flex-1 text-[11px]', good > 1 && good === status.length ? 'text-ok' : 'text-dim')}>
+        {good > 1 ? <>Посчитано кадров: {good}{lost > 0 && <span className="text-warn"> · потеряно {lost}</span>}</> : 'Рамку — на объект и «Весь слой»'}
       </p>
       {track.samples.length > 1 && <button type="button" data-track-reset="" disabled={locked || busy} title="Сбросить посчитанное: рамка останется здесь" onClick={() => resetTrack(video.id, track.id)}
         className="flex h-[22px] w-[22px] items-center justify-center text-dim hover:bg-raised hover:text-fg disabled:opacity-40"><TbArrowBackUp size={12} /></button>}

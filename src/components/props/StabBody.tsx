@@ -14,7 +14,7 @@ export function StabBody({ clip, children }: { clip: Clip; effect: Effect; child
   if (clip.kind !== 'video') return null
   if (run?.videoId === clip.id) return <div className="space-y-1.5 py-0.5" data-stab-progress="">
     <div className="flex items-center gap-2 text-[11.5px]">
-      <span className="tabular-nums text-muted" data-stab-frame="">Анализ движения · {run.frame} из {run.total}</span>
+      <span className="tabular-nums text-pending" data-stab-frame="">Анализ движения · {run.frame} из {run.total}</span>
       <button type="button" data-stab-stop="" onClick={stopStab} className="ml-auto flex h-[22px] items-center gap-1 px-2 text-[11px] text-muted ring-1 ring-line hover:text-fg"><TbPlayerStop size={9} fill="currentColor" /> Стоп</button>
     </div>
     <ProgressBar value={run.frame / Math.max(1, run.total)} />

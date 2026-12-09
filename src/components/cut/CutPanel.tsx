@@ -96,7 +96,7 @@ function SubjectTools({ s }: { s: Subject }) {
       <Slider label="Размер кисти" value={selection.brushSize} min={1} max={600} defaultValue={40} format={v => `${Math.round(v)} px`} onChange={brushSize => useCutSelect.setState({ brushSize })} />
       {selection.brushMode === 'exact' && <Slider label="Мягкость" value={selection.softness} min={0} max={1} defaultValue={0} format={v => `${Math.round(v * 100)}%`} onChange={softness => useCutSelect.setState({ softness })} />}
     </>}
-    {selection.error && <p data-cut-error className="text-[11px] text-accent">{selection.error}</p>}
+    {selection.error && <p data-cut-error className="text-[11px] text-danger">{selection.error}</p>}
   </div>
 }
 
@@ -113,16 +113,16 @@ function CutRun({ clip, subjects }: { clip: CutClip; subjects: Subject[] }) {
   const rt = active ? runtime[active.id] : null, remaining = active ? remainingSeconds(active.id) : null
   return <div data-cut-run className="space-y-2">
     {active && rt ? <>
-      <p className="text-[11.5px] text-muted">{rt.phase === 'queued' ? 'Подготовка…' : `${rt.phase === 'refining' || active.kind === 'auto' ? 'Края' : 'Ведение'} ${rt.done} / ${rt.total}${remaining === null ? '' : ` · осталось ~${remaining} с`}`}</p>
+      <p className="text-[11.5px] text-pending">{rt.phase === 'queued' ? 'Подготовка…' : `${rt.phase === 'refining' || active.kind === 'auto' ? 'Края' : 'Ведение'} ${rt.done} / ${rt.total}${remaining === null ? '' : ` · осталось ~${remaining} с`}`}</p>
       <ProgressBar value={rt.total ? rt.done / rt.total : 0} indeterminate />
       <Button variant="danger" className="w-full" onClick={() => stopClip(clip.id)} title="Enter или Esc"><Square size={12} fill="currentColor" /> Стоп</Button>
     </> : <>
       {coverage.done > 0 && coverage.done < coverage.total && <p data-cut-stopped className="text-[11.5px] text-muted">Остановлено на {coverage.done} из {coverage.total}</p>}
-      <Button variant="primary" className="w-full" disabled={ready || !enabled.some(s => s.kind === 'auto' || s.anchor >= 0)} onClick={() => trackClip(clip.id)} title="Enter">
+      <Button variant="primary" data-cut-ready={ready ? '' : undefined} className={cx('w-full', ready && '!bg-ok/10 !text-ok disabled:opacity-100')} disabled={ready || !enabled.some(s => s.kind === 'auto' || s.anchor >= 0)} onClick={() => trackClip(clip.id)} title="Enter">
         {!ready && <Play size={13} fill="currentColor" />}{ready ? 'Готово' : clip.kind === 'image' ? 'Уточнить края' : dirty.length ? `Обновить с кадра ${Math.min(...dirty) + 1}` : coverage.done <= enabled.length ? 'Прогнать по видео' : 'Досчитать'}
       </Button>
     </>}
-    {subjects.map(s => runtime[s.id]?.error && <p key={s.id} className="text-[11px] text-accent">{runtime[s.id].error}</p>)}
+    {subjects.map(s => runtime[s.id]?.error && <p key={s.id} className="text-[11px] text-danger">{runtime[s.id].error}</p>)}
   </div>
 }
 

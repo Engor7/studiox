@@ -48,7 +48,7 @@ function Row({ pack, s }: { pack: ModelPack; s: PackStatus }) {
             </Button>
           </div>
         )}
-        {s.error && <p className="text-[11px] leading-snug text-accent">{s.error}</p>}
+        {s.error && <p className="text-[11px] leading-snug text-danger">{s.error}</p>}
       </div>
     </div>
   )

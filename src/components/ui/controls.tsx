@@ -319,9 +319,10 @@ export function Dots({ value, max = 4, color = 'bg-accent' }: { value: number; m
 
 export function ProgressBar({ value, indeterminate }: { value: number; indeterminate?: boolean }) {
   return (
-    <div className="relative h-1.5 overflow-hidden rounded-[3px] bg-line">
+    <div data-progress-bar="" className="relative h-1.5 overflow-hidden rounded-[3px] bg-line">
       <div
-        className="absolute inset-y-0 left-0 bg-accent transition-[width] duration-200"
+        data-progress-fill=""
+        className="absolute inset-y-0 left-0 bg-pending transition-[width] duration-200"
         style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%` }}
       />
       {indeterminate && <div className="shimmer absolute inset-0" />}

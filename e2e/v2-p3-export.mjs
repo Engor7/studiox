@@ -310,6 +310,7 @@ await page.locator('[data-export-supersample]').uncheck()
 await page.getByRole('button', { name: 'Экспортировать', exact: true }).click()
 await page.waitForFunction(() => window.__editor.getState().exportState.detail?.frame > 10)
 await shot('v2-p3-ui-progress')
+ok(await page.locator('[data-export-progress-fill]').evaluate(e => getComputedStyle(e).backgroundColor === 'rgb(240, 163, 90)'), 'ход настоящего экспорта — мягкий оранжевый')
 const dom = await ev(() => ({ title: document.title, detail: window.__editor.getState().exportState.detail, mini: document.querySelector('[data-export-thumbnail]').width, frame: document.querySelector('[data-export-frame]').textContent, bytes: document.querySelector('[data-export-bytes]').textContent }))
 ok(dom.title.includes('% · Экспорт') && dom.frame.includes('Кадр') && dom.bytes.includes('МБ') && dom.mini <= 240 && dom.detail.frame > 10, `ход в DOM, title и мини-кадр: ${JSON.stringify(dom)}`)
 await page.getByRole('button', { name: 'Отменить', exact: true }).click()
@@ -319,6 +320,7 @@ await page.getByLabel('Отрезок', { exact: true }).selectOption('marked')
 await page.getByRole('button', { name: 'Экспортировать', exact: true }).click()
 await page.waitForFunction(() => window.__editor.getState().exportState.status === 'done', { timeout: 60000 })
 await shot('v2-p3-ui-done')
+ok(await page.locator('[data-export-success]').evaluate(e => getComputedStyle(e).color === 'rgb(100, 198, 154)'), 'успешный экспорт — мятная отметка')
 const uiResult = await ev(async () => {
   const s = window.__editor.getState().exportState
   const file = await (await window.__p3Root.getFileHandle(s.fileName)).getFile()
@@ -336,6 +338,7 @@ await ev(() => {
 await page.getByRole('button', { name: 'Экспортировать', exact: true }).click()
 await page.waitForFunction(() => window.__editor.getState().exportState.status === 'error')
 await shot('v2-p3-ui-error')
+ok(await page.locator('[data-export-error]').evaluate(e => getComputedStyle(e).color === 'rgb(255, 92, 92)'), 'ошибка кодировщика — красная')
 ok((await page.locator('[data-export-error]').innerText()).includes('Кодировщик не справился') && await page.getByRole('button', { name: 'Экспортировать', exact: true }).isEnabled(), 'ошибка первого кадра: понятное сообщение, повторный запуск доступен')
 await ev(() => { VideoEncoder.prototype.encode = window.__p3Encode })
 await ev(() => {

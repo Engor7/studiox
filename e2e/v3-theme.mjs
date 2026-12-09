@@ -222,5 +222,48 @@ await smoke(async (h) => {
   await h.wait(200)
   ok((await h.ev(() => document.documentElement.dataset.theme ?? 'dark')) === 'dark', 'выбрана тёмная — светлая система её не меняет')
   await page.emulateMedia({ colorScheme: null })
+
+  section('акценты: ожидание и работа — оранжевые, успех — мятный, ошибки — красные')
+  // Только цвет интерфейса: состояния задачи подготовлены через стор. Настоящий экспорт и отмена — v2-p3-export.
+  const originalExport = await h.ev(() => window.__editor.getState().exportState)
+  const css = (sel, prop) => page.locator(sel).first().evaluate((e, prop) => getComputedStyle(e)[prop], prop)
+  const relativeLum = p => p.map(v => v / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0)
+  const contrast = (a, b) => (Math.max(relativeLum(a), relativeLum(b)) + 0.05) / (Math.min(relativeLum(a), relativeLum(b)) + 0.05)
+  for (const [label, name, pending, success, accent, danger] of [
+    ['Тёмная', 'dark', [240, 163, 90], [100, 198, 154], [61, 139, 255], [255, 92, 92]],
+    ['Светлая', 'light', [162, 90, 34], [36, 121, 83], [47, 116, 232], [224, 59, 59]],
+  ]) {
+    await pickTheme(label)
+    ok(same(rgb(await css('[data-unsaved-dot]', 'backgroundColor')), pending), `${label}: несохранённые изменения — оранжевая точка`)
+    const clipBefore = await css('[data-clip]', 'backgroundColor')
+    await page.locator('header').screenshot({ path: `e2e/out/v3-theme-accents-${name}-header.png` })
+    await page.getByRole('button', { name: 'Меню', exact: true }).click()
+    await page.getByText('Экспорт…', { exact: true }).click()
+    ok(same(rgb(await css('[data-export-preset][aria-pressed="true"] svg', 'color')), accent), `${label}: выбранный пресет остаётся синим`)
+    await h.ev(() => window.__editor.setState({ exportState: {
+      ...window.__editor.getState().exportState, status: 'running', progress: 0.37,
+      detail: { phase: 'frames', frame: 37, frames: 100, fps: 30, elapsed: 5, eta: 9, bytes: 1000000 },
+    } }))
+    await h.wait(250)
+    const fill = await box('[data-export-progress-fill]')
+    const [barPixel] = await pixels([[fill.x + fill.width / 2, fill.y + fill.height / 2]])
+    ok(same(barPixel, pending), `${label}: полоса хода экспорта на снимке оранжевая: ${barPixel}`)
+    ok(same(rgb(await css('[data-export-phase="frames"]', 'color')), pending) && same(rgb(await css('[data-export-phase="prepare"]', 'color')), success), `${label}: текущий этап оранжевый, завершённый мятный`)
+    await h.shot(`v3-theme-accents-${name}-progress`)
+    await h.ev(() => window.__editor.setState({ exportState: {
+      ...window.__editor.getState().exportState, status: 'done', progress: 1, fileName: 'Проверка.mp4', inMemory: false,
+      result: { width: 1080, height: 1920, bytes: 1000000, codec: 'avc', bitrate: 8000000, elapsed: 5, frames: 100 },
+    } }))
+    ok(same(rgb(await css('[data-export-success]', 'color')), success), `${label}: отметка успешного экспорта мятная`)
+    await h.shot(`v3-theme-accents-${name}-done`)
+    await page.getByRole('button', { name: 'Ещё экспорт', exact: true }).click()
+    await h.ev(() => window.__editor.setState({ exportState: { ...window.__editor.getState().exportState, status: 'error', error: 'Не удалось записать файл' } }))
+    ok(same(rgb(await css('[data-export-error]', 'color')), danger), `${label}: ошибка красная`)
+    await page.getByRole('button', { name: 'Закрыть экспорт', exact: true }).click()
+    await h.ev(originalExport => window.__editor.setState({ exportState: originalExport }), originalExport)
+    ok(await css('[data-clip]', 'backgroundColor') === clipBefore && await css('[data-clip]', 'borderRadius') === '0px', `${label}: заливка и прямые углы клипов сохранены`)
+    const background = name === 'light' ? [241, 241, 242] : [24, 24, 24]
+    ok([pending, success].every(color => contrast(color, background) >= 4.5), `${label}: контраст мелких цветных надписей на поднятой панели не ниже 4,5:1`)
+  }
   await h.ev(() => localStorage.removeItem('studiox.theme'))
 })

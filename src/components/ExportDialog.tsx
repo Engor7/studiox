@@ -155,10 +155,10 @@ export function ExportDialog() {
         </div>
         <div className="overflow-y-auto px-6 py-5">
           {running ? <div data-export-progress className="space-y-5" aria-live="polite">
-            <div className="flex items-end justify-between"><span className="text-[13px] text-muted">{PHASES[phaseIndex]?.title ?? 'Подготовка'}…</span><span className="text-[24px] leading-none font-semibold tabular-nums">{Math.floor(ex.progress * 100)}<span className="ml-0.5 text-[13px] text-muted">%</span></span></div>
-            <div className="flex flex-wrap gap-x-4 gap-y-2 text-[11px]">{PHASES.map((p, i) => <span key={p.id} className={cx('flex items-center gap-1', i === phaseIndex ? 'text-fg' : i < phaseIndex ? 'text-ok' : 'text-dim')}>{i < phaseIndex ? <Check size={12} /> : <span className={cx('h-1.5 w-1.5 rounded-full', i === phaseIndex ? 'animate-pulse bg-accent' : 'bg-line-strong')} />}{p.title}</span>)}</div>
-            <div role="progressbar" aria-label="Ход экспорта" aria-valuemin={0} aria-valuemax={100} aria-valuenow={detail?.phase === 'audio' ? undefined : Math.floor(ex.progress * 100)} className="h-1.5 w-full overflow-hidden bg-line">
-              <div className={cx('h-full bg-accent transition-[width] duration-150', detail?.phase === 'audio' && 'animate-pulse')} style={{ width: detail?.phase === 'audio' ? '35%' : `${ex.progress * 100}%` }} />
+            <div className="flex items-end justify-between"><span className="text-[13px] text-muted">{PHASES[phaseIndex]?.title ?? 'Подготовка'}…</span><span className="text-[24px] leading-none font-semibold tabular-nums text-pending">{Math.floor(ex.progress * 100)}<span className="ml-0.5 text-[13px] text-muted">%</span></span></div>
+            <div className="flex flex-wrap gap-x-4 gap-y-2 text-[11px]">{PHASES.map((p, i) => <span key={p.id} data-export-phase={p.id} className={cx('flex items-center gap-1', i === phaseIndex ? 'text-pending' : i < phaseIndex ? 'text-ok' : 'text-dim')}>{i < phaseIndex ? <Check size={12} /> : <span className={cx('h-1.5 w-1.5 rounded-full', i === phaseIndex ? 'animate-pulse bg-pending' : 'bg-line-strong')} />}{p.title}</span>)}</div>
+            <div role="progressbar" aria-label="Ход экспорта" aria-valuemin={0} aria-valuemax={100} aria-valuenow={detail?.phase === 'audio' ? undefined : Math.floor(ex.progress * 100)} className="h-1.5 w-full overflow-hidden rounded-[3px] bg-line">
+              <div data-export-progress-fill className={cx('h-full bg-pending transition-[width] duration-150', detail?.phase === 'audio' && 'animate-pulse')} style={{ width: detail?.phase === 'audio' ? '35%' : `${ex.progress * 100}%` }} />
             </div>
             <div className="grid grid-cols-[1fr_136px] items-start gap-4">
               <div className="space-y-2 text-[12px] tabular-nums">
@@ -171,7 +171,7 @@ export function ExportDialog() {
               <div className="flex h-[100px] items-center justify-center overflow-hidden bg-black ring-1 ring-line"><canvas ref={mini} data-export-thumbnail className="max-h-full max-w-full object-contain" /></div>
             </div>
           </div> : ex.status === 'done' && ex.result ? <div data-export-result className="space-y-4">
-            <div className="flex items-center gap-3"><span className="bg-ok/10 p-2 text-ok"><CheckCircle2 size={20} /></span><div className="min-w-0"><p className="text-[14px] font-semibold">Готово</p><p className="truncate text-[12px] text-muted" title={ex.fileName ?? ''}>{ex.fileName}</p></div></div>
+            <div className="flex items-center gap-3"><span data-export-success className="rounded-[3px] bg-ok/10 p-2 text-ok"><CheckCircle2 size={20} /></span><div className="min-w-0"><p className="text-[14px] font-semibold text-ok">Готово</p><p className="truncate text-[12px] text-muted" title={ex.fileName ?? ''}>{ex.fileName}</p></div></div>
             <p className="text-[12px] leading-6 text-muted">{megabytes(ex.result.bytes)} · {ex.result.width}×{ex.result.height} · {codecTitle(ex.result.codec)} · {number(ex.result.bitrate / 1e6)} Мбит/с<br />Заняло {clock(ex.result.elapsed)}{ex.inMemory ? ' · Файл скачан' : ' · Файл сохранён на диск'}</p>
             <div className="flex flex-wrap gap-4 text-[12px] font-medium">
               <a href={ex.url ?? undefined} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-accent"><ExternalLink size={14} />Открыть</a>
@@ -212,7 +212,7 @@ export function ExportDialog() {
             {support[codec] === false && <p className="mt-3 text-[12px] text-warn">{codecTitle(codec)} недоступен для {size.width}×{size.height} при {project.fps} к/с. Выбери другой кодек или меньше размер в настройках</p>}
             {pending.length > 0 && <p className="mt-3 flex items-start gap-2 bg-warn/10 p-2.5 text-[12px] text-warn"><AlertTriangle size={14} className="mt-0.5 shrink-0" />Вырез досчитан не везде ({pending.map((x) => x.name).join(', ')}). Где маски нет, вырезанный слой будет пустым</p>}
             {lost > 0 && <p className="mt-3 flex items-start gap-2 bg-warn/10 p-2.5 text-[12px] text-warn"><AlertTriangle size={14} className="mt-0.5 shrink-0" />Не найдено файлов: {lost}. Вместо них в ролик попадёт заглушка</p>}
-            {ex.status === 'error' && <p role="alert" data-export-error className="mt-3 bg-warn/10 p-3 text-[12px] leading-relaxed text-warn">{ex.error}</p>}
+            {ex.status === 'error' && <p role="alert" data-export-error className="mt-3 rounded-[3px] bg-danger/10 p-3 text-[12px] leading-relaxed text-danger">{ex.error}</p>}
           </>}
         </div>
         <div className="flex shrink-0 justify-end gap-2 border-t border-line px-6 py-4">
