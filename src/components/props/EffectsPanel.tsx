@@ -100,6 +100,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
     }
   }, [reveal])
   const masked = !!effect.masks?.length
+  const maskActive = clip.fxOn && effect.enabled && !!effect.masks?.some(m => m.enabled)
   const [masksOpen, setMasksOpen] = useState(masked)
   const def = effectDef(effect.type)
   const audio = isAudioFx(effect.type)
@@ -118,12 +119,14 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
           <span className="truncate">{fxInfo(effect.type)?.name ?? effect.type}</span>
         </button>
         {!audio && effect.type !== 'stabilize' && <span className="relative" data-effect-masks="">
-          <Tool title={masked ? 'Маски эффекта: действует только внутри' : 'Маска эффекта: действовать только в части слоя'} onClick={() => setMasksOpen(!masksOpen)}>
+          <button type="button" data-effect-mask-button="" data-tone="cyan" data-active={maskActive} aria-expanded={masksOpen}
+            title={masked ? 'Маски эффекта: действует только внутри' : 'Маска эффекта: действовать только в части слоя'} onMouseDown={e => e.preventDefault()} onClick={() => setMasksOpen(!masksOpen)}
+            className="state-icon relative flex h-[22px] w-[22px] shrink-0 items-center justify-center text-dim transition-colors">
             <MaskGlyph size={13} />
-          </Tool>
-          {masked && <span data-effect-mask-dot="" className="pointer-events-none absolute top-[3px] right-[3px] h-[5px] w-[5px] rounded-full bg-accent" />}
+            {masked && <span data-effect-mask-dot="" className="pointer-events-none absolute top-[3px] right-[3px] h-[5px] w-[5px] rounded-full bg-current" />}
+          </button>
         </span>}
-        {canvas && <button type="button" data-fx-canvas={effect.id} aria-pressed={onCanvas} title={onCanvas ? 'Скрыть форму на холсте (Esc)' : 'Править форму на холсте'} onMouseDown={(e) => e.preventDefault()} onClick={() => setFxEdit(clip.id, onCanvas ? null : effect.id)} className={cx('flex h-[22px] w-[22px] shrink-0 items-center justify-center transition-colors hover:bg-hover', onCanvas ? 'bg-accent/15 text-accent' : 'text-dim hover:text-fg')}><TbScan size={13} /></button>}
+        {canvas && <button type="button" data-fx-canvas={effect.id} data-tone="orange" aria-pressed={onCanvas} title={onCanvas ? 'Скрыть форму на холсте (Esc)' : 'Править форму на холсте'} onMouseDown={(e) => e.preventDefault()} onClick={() => setFxEdit(clip.id, onCanvas ? null : effect.id)} className="state-icon flex h-[22px] w-[22px] shrink-0 items-center justify-center text-dim transition-colors"><TbScan size={13} /></button>}
         <Tool title={effect.enabled ? 'Выключить эффект' : 'Включить эффект'} onClick={() => setSelectedEffectEnabled(clip.id, effect.id, !effect.enabled)}>
           {effect.enabled ? <TbEye size={13} /> : <TbEyeOff size={13} />}
         </Tool>

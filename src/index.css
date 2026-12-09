@@ -228,24 +228,22 @@ input[data-sound-volume]:focus-visible {
   outline-offset: 2px;
 }
 
-/* Шесть переключателей справа над таймлайном: цвет только у иконок, без подложки и при наведении (2026-12-09).
-   Выключенные — прежние серые; свой цвет появляется только при включении. */
-.tl-tool-color[data-tone='violet'] { --tool-color: #b49aff; }
-.tl-tool-color[data-tone='orange'] { --tool-color: var(--color-pending); }
-.tl-tool-color[data-tone='gold'] { --tool-color: #e9bd64; }
-.tl-tool-color[data-tone='cyan'] { --tool-color: #64cddf; }
-.tl-tool-color[data-tone='blue'] { --tool-color: var(--color-accent); }
-.tl-tool-color[data-tone='mint'] { --tool-color: var(--color-ok); }
-:root[data-theme='light'] .tl-tool-color[data-tone='violet'] { --tool-color: #7954c9; }
-:root[data-theme='light'] .tl-tool-color[data-tone='gold'] { --tool-color: #967210; }
-:root[data-theme='light'] .tl-tool-color[data-tone='cyan'] { --tool-color: #237b91; }
-.tl-tool-color {
-  color: var(--color-muted);
+/* Цвет активного значка без подложки, в том числе при наведении (2026-12-09).
+   У переключателя состояние — aria-pressed, у кнопки настроек — data-active: открытое окно ещё не включает возможность. */
+.state-icon[data-tone='violet'] { --state-color: #b49aff; }
+.state-icon[data-tone='orange'] { --state-color: var(--color-pending); }
+.state-icon[data-tone='gold'] { --state-color: #e9bd64; }
+.state-icon[data-tone='cyan'] { --state-color: #64cddf; }
+.state-icon[data-tone='blue'] { --state-color: var(--color-accent); }
+.state-icon[data-tone='mint'] { --state-color: var(--color-ok); }
+:root[data-theme='light'] .state-icon[data-tone='violet'] { --state-color: #7954c9; }
+:root[data-theme='light'] .state-icon[data-tone='gold'] { --state-color: #967210; }
+:root[data-theme='light'] .state-icon[data-tone='cyan'] { --state-color: #237b91; }
+.state-icon[aria-pressed='true'],
+.state-icon[data-active='true'] {
+  color: var(--state-color);
 }
-.tl-tool-color[aria-pressed='true'] {
-  color: var(--tool-color);
-}
-.tl-tool-color[aria-pressed='false']:enabled:hover {
+.state-icon:not([aria-pressed='true']):not([data-active='true']):enabled:hover {
   color: var(--color-fg);
 }
 

@@ -110,7 +110,7 @@ export function IconBtn({ children, onClick, title, disabled, active, tone, ...a
       onMouseDown={(e) => e.preventDefault()}
       className={cx(
         'flex h-8 w-8 items-center justify-center transition disabled:opacity-30 disabled:hover:bg-transparent',
-        tone ? 'tl-tool-color' : cx('hover:bg-raised hover:text-fg', active ? 'text-accent' : 'text-muted'),
+        tone ? 'state-icon text-muted' : cx('hover:bg-raised hover:text-fg', active ? 'text-accent' : 'text-muted'),
       )}
     >
       {children}

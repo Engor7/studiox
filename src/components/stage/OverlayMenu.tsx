@@ -22,17 +22,17 @@ export function OverlayTool() {
   const free = useEditor(s => s.space.mode === 'free')
   const [open, setOpen] = useState(false)
   const anchor = useRef<HTMLButtonElement>(null)
-  const on = o.enabled && hasOverlay(o)
+  const on = !free && o.enabled && hasOverlay(o)
   const press = useHoldPress(() => { setOpen(false); toggleOverlays() }, () => setOpen(true))
   return <>
-    <button ref={anchor} type="button" data-overlay-button="" data-overlay-toggle="" aria-label="Кадрирование" aria-pressed={on} aria-haspopup="dialog" aria-expanded={open} disabled={free}
+    <button ref={anchor} type="button" data-overlay-button="" data-overlay-toggle="" data-tone="gold" aria-label="Кадрирование" aria-pressed={on} aria-haspopup="dialog" aria-expanded={open} disabled={free}
       title={free ? 'Кадрирование — только в виде «Камера»' : "Кадрирование — нажми: показать / скрыть; зажми: сетка, направляющие и безопасные зоны · Сетка ⌘' · Направляющие ⌘; · Безопасные зоны '"}
       {...press} onMouseDown={e => e.preventDefault()}
       onKeyDown={e => {
         if (e.code === 'Enter' || e.code === 'Space') e.stopPropagation()
         if (e.code === 'ArrowDown') { e.preventDefault(); setOpen(true) }
       }}
-      className={cx('relative flex h-8 w-8 items-center justify-center transition-colors disabled:opacity-40', open ? 'bg-raised text-fg' : on ? 'bg-hover text-fg' : 'text-muted enabled:hover:bg-raised enabled:hover:text-fg')}>
+      className="state-icon relative flex h-8 w-8 items-center justify-center text-muted transition-colors disabled:opacity-40">
       <FramingIcon />
       <HoldCorner />
     </button>
