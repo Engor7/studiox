@@ -228,6 +228,27 @@ input[data-sound-volume]:focus-visible {
   outline-offset: 2px;
 }
 
+/* Шесть переключателей справа над таймлайном: цвет только у иконок, без подложки и при наведении (2026-12-09).
+   Выключенные — прежние серые; свой цвет появляется только при включении. */
+.tl-tool-color[data-tone='violet'] { --tool-color: #b49aff; }
+.tl-tool-color[data-tone='orange'] { --tool-color: var(--color-pending); }
+.tl-tool-color[data-tone='gold'] { --tool-color: #e9bd64; }
+.tl-tool-color[data-tone='cyan'] { --tool-color: #64cddf; }
+.tl-tool-color[data-tone='blue'] { --tool-color: var(--color-accent); }
+.tl-tool-color[data-tone='mint'] { --tool-color: var(--color-ok); }
+:root[data-theme='light'] .tl-tool-color[data-tone='violet'] { --tool-color: #7954c9; }
+:root[data-theme='light'] .tl-tool-color[data-tone='gold'] { --tool-color: #967210; }
+:root[data-theme='light'] .tl-tool-color[data-tone='cyan'] { --tool-color: #237b91; }
+.tl-tool-color {
+  color: var(--color-muted);
+}
+.tl-tool-color[aria-pressed='true'] {
+  color: var(--tool-color);
+}
+.tl-tool-color[aria-pressed='false']:enabled:hover {
+  color: var(--color-fg);
+}
+
 /* Строка таймлайна под мышью — едва заметная подсветка во всю ширину, плавно (просьба 2026-12-07); только в режиме подсветки —
    кнопка у прилипания (data-row-hover), в обеих колонках (Timeline.tsx, hoverRow).
    ::before идёт первым: в дорожке клипы и ключи (они позиционированы) лежат поверх подсветки, а не под ней */

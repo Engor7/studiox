@@ -97,18 +97,20 @@ export function PlayheadLine({ pps, frameW, showFrame, scrollRef, viewW }: { pps
   )
 }
 
-export function IconBtn({ children, onClick, title, disabled, active, ...attrs }: { children: ReactNode; onClick: () => void; title: string; disabled?: boolean; active?: boolean }) {
+export function IconBtn({ children, onClick, title, disabled, active, tone, ...attrs }: { children: ReactNode; onClick: () => void; title: string; disabled?: boolean; active?: boolean; tone?: 'violet' | 'orange' | 'gold' | 'cyan' | 'blue' | 'mint' }) {
   return (
     <button
       {...attrs}
       type="button"
       title={title}
       disabled={disabled}
+      aria-pressed={active}
+      data-tone={tone}
       onClick={onClick}
       onMouseDown={(e) => e.preventDefault()}
       className={cx(
-        'flex h-8 w-8 items-center justify-center transition hover:bg-raised hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent',
-        active ? 'text-accent' : 'text-muted',
+        'flex h-8 w-8 items-center justify-center transition disabled:opacity-30 disabled:hover:bg-transparent',
+        tone ? 'tl-tool-color' : cx('hover:bg-raised hover:text-fg', active ? 'text-accent' : 'text-muted'),
       )}
     >
       {children}

@@ -104,25 +104,25 @@ export function Toolbar({
       {/* Справа два набора: переключатели вида (размытие, прилипание, подсветка строки, кадры на клипах, кривые, индикаторы уровня) и масштаб (весь ролик + ползунок), между ними отступ шире.
           В одну строку: на узком таймлайне (холст справа) ужимается ползунок, а не уезжает под линейку вторая строка */}
       <div className="flex min-w-0 items-center justify-end gap-x-5">
-        <div className="flex shrink-0 items-center gap-1.5">
-          <IconBtn title={motionBlur ? 'Размытие в движении включено во всём проекте: выключить' : 'Размытие в движении выключено во всём проекте: включить'} active={motionBlur} onClick={() => useEditor.getState().setProject({ motionBlur: !motionBlur })}>
+        <div data-timeline-tools="" className="flex shrink-0 items-center gap-1.5">
+          <IconBtn tone="violet" title={motionBlur ? 'Размытие в движении включено во всём проекте: выключить' : 'Размытие в движении выключено во всём проекте: включить'} active={motionBlur} onClick={() => useEditor.getState().setProject({ motionBlur: !motionBlur })}>
             <MotionBlurIcon size={16} strokeWidth={1.85} />
           </IconBtn>
-          <IconBtn title={snapping ? 'Прилипание включено (N)' : 'Прилипание выключено (N)'} active={snapping} onClick={() => useEditor.setState({ snapping: !snapping })}>
+          <IconBtn tone="orange" title={snapping ? 'Прилипание включено (N)' : 'Прилипание выключено (N)'} active={snapping} onClick={() => useEditor.setState({ snapping: !snapping })}>
             <TbMagnet size={15} />
           </IconBtn>
-          <IconBtn data-row-hover-button="" aria-pressed={rowHover} active={rowHover} onClick={toggleRowHover}
+          <IconBtn tone="gold" data-row-hover-button="" aria-pressed={rowHover} active={rowHover} onClick={toggleRowHover}
             title={rowHover ? 'Подсветка строки под мышью включена: выключить' : 'Подсветка строки под мышью: включить'}>
             <RowHoverIcon size={15} />
           </IconBtn>
-          <IconBtn data-filmstrip-button="" aria-pressed={filmOn} active={filmOn} onClick={toggleFilmstrip}
+          <IconBtn tone="cyan" data-filmstrip-button="" aria-pressed={filmOn} active={filmOn} onClick={toggleFilmstrip}
             title={filmOn ? 'Кадры на клипах видео и картинок показаны: скрыть (меньше работы и памяти)' : 'Кадры на клипах скрыты: показать'}>
             <FilmstripIcon size={16} />
           </IconBtn>
-          <IconBtn title={graphOpen ? 'Вернуться к дорожкам (⇧F3)' : 'Редактор кривых (⇧F3): графики значения и скорости выделенных свойств'} active={graphOpen} onClick={toggleGraph}>
+          <IconBtn tone="blue" title={graphOpen ? 'Вернуться к дорожкам (⇧F3)' : 'Редактор кривых (⇧F3): графики значения и скорости выделенных свойств'} active={graphOpen} onClick={toggleGraph}>
             <ChartSpline size={14} strokeWidth={2.15} />
           </IconBtn>
-          <IconBtn data-meters-button="" aria-pressed={metersOpen} active={metersOpen} onClick={toggleMeters}
+          <IconBtn tone="mint" data-meters-button="" aria-pressed={metersOpen} active={metersOpen} onClick={toggleMeters}
             title={metersOpen ? 'Скрыть индикаторы уровня' : 'Индикаторы уровня и общая громкость ролика: видно перегруз звука'}>
             <TbVolume size={17} strokeWidth={1.8} />
           </IconBtn>
