@@ -2,7 +2,7 @@
 import { counterNeedsRaster } from '../lib/counter'
 import { numberText } from './textNumbers'
 import { drawCounterUnit } from './counter'
-import { fontSpec } from '../lib/text'
+import { fontSpec, fontState } from '../lib/text'
 import { SPLIT_COLORS, hexRgb, jitterAt, mixRgb, randomStep, scrambleText, textPaletteAt, textRanks, textUnitPose, textUnitProgress, type Rgb, type TextAnimationState } from '../lib/textAnimation'
 import { ANIM_NEUTRAL } from '../lib/enterExit'
 import type { TextClip } from '../lib/types'
@@ -54,7 +54,7 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
   for (let attempt = 0; attempt < 8; attempt++) {
     // Первый показ может идти запасным шрифтом: после загрузки раскладку нужно измерить заново.
     const unit = counterNeedsRaster(p.counter) || path || state?.tail?.animation.text?.unit === 'char' ? 'char' : words && tx?.unit !== 'char' ? 'word' : tx?.unit ?? 'word'
-    const sig = `${textSig(l, p, b)}|${unit}|${document.fonts.check(fontSpec(l, p.px), l.text)}`
+    const sig = `${textSig(l, p, b)}|${unit}|${fontState(l, p.px)}`
     let hit = layouts.get(l)
     if (hit?.sig !== sig) {
       hit = { sig, layout: layoutText(c, l, p, b, unit) }

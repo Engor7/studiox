@@ -37,7 +37,8 @@ import { clipDefs, colorToHex, hexToColor, propDef } from './props'
 import { clipWords, planRoughCut } from './roughCut'
 import { withSounds } from './roughText'
 import { analyzeClip } from './autoEdit'
-import { ensureFonts, FONTS } from './text'
+import { ensureFonts } from './text'
+import { FONTS, fontDef, installGoogleFont, isInstalled, loadFontLibrary, loadGoogleCatalog, useFonts } from './fonts'
 import { trackIndexOf } from './tracks'
 import { stageBoxes } from './layerOverlay'
 import { boxBounds } from './align'
@@ -278,12 +279,19 @@ const FIELDS: Record<string, { kinds?: Clip['kind'][]; type: 'string' | 'number'
   muted: { kinds: ['video', 'audio'], type: 'boolean', about: 'без звука' },
   depthFocus: { kinds: ['video', 'image', 'text', 'shape', 'line', 'group', 'model'], type: 'string', values: ['camera', 'own'], about: 'размытие глубины: camera — общий фокус камеры, own — свой фокус depth.* (ноль размытия оставляет слой резким)' },
   text: { kinds: ['text'], type: 'string', about: 'текст; \\n — новая строка' },
-  fontFamily: { kinds: ['text'], type: 'string', values: FONTS.map((f) => f.family), about: 'шрифт' },
-  fontWeight: { kinds: ['text'], type: 'number', values: [400, 500, 600, 700, 800, 900], about: 'насыщенность' },
+  fontFamily: { kinds: ['text'], type: 'string', about: 'шрифт: имя из catalog fonts или font_search (шрифт Google — сначала font_install)' },
+  fontWeight: { kinds: ['text'], type: 'number', about: 'насыщенность: одна из weights шрифта (font_search, catalog fonts)' },
   italic: { kinds: ['text'], type: 'boolean', about: 'курсив' },
   uppercase: { kinds: ['text'], type: 'boolean', about: 'прописными' },
   align: { kinds: ['text'], type: 'string', values: ['left', 'center', 'right'], about: 'выравнивание' },
   textPath: { kinds: ['text'], type: 'string', values: ['none', 'arc', 'circle', 'wave', 'ring'], about: 'линия текста: дуга, круг, волна, кольцо в 3D; её числа — свойства tp* (tpBend, tpRadius, tpSpin…)' },
+}
+
+/** Шрифт есть в программе. Шрифт Google без font_install нарисовался бы запасным */
+function checkFont(family: string) {
+  if (isInstalled(family)) return
+  const d = fontDef(family)
+  fail(d.source === 'google' ? `«${family}» — из Google Fonts, ещё не в программе: сначала font_install { family: "${d.family}" }` : `нет шрифта «${family}»: имена — catalog fonts или font_search`)
 }
 
 function setField(c: Clip, path: string, v: unknown) {
@@ -291,6 +299,8 @@ function setField(c: Clip, path: string, v: unknown) {
   if (f.kinds && !f.kinds.includes(c.kind)) fail(`«${path}» есть только у: ${f.kinds.join(', ')}`)
   if (typeof v !== f.type) fail(`«${path}»: нужно ${f.type}`)
   if (f.values && !f.values.includes(v as Json)) fail(`«${path}»: одно из ${f.values.join(', ')}`)
+  if (path === 'fontFamily') checkFont(v as string)
+  if (path === 'fontWeight' && c.kind === 'text' && !fontDef(c.fontFamily).weights.includes(v as number)) fail(`«fontWeight» у «${c.fontFamily}»: одна из ${fontDef(c.fontFamily).weights.join(', ')}`)
   const patch: Record<string, unknown> = { [path]: v }
   if (path === 'text' && c.kind === 'text' && c.name === c.text.slice(0, 40)) patch.name = String(v).slice(0, 40)
   st().updateClip(c.id, patch as Partial<Clip>)
@@ -463,7 +473,7 @@ export const COMMANDS: Command[] = [
   {
     name: 'catalog',
     title: 'Что есть в редакторе',
-    description: 'Списки для других команд — всегда те же, что в интерфейсе. what: effects — эффекты картинки для effect_add (type, name, category, params: key, label, type, min, max, def); sound_effects — звуковые эффекты для effect_add; sound_looks — «Готовые звуки» для sound_look (обработка голоса и музыки одним набором); backgrounds — фоны для background_add; animations — появления и исчезновения для clip_animate (id, name, desc; only: text — только у текста, line — только у линии, model — только у 3D-модели; duration — рекомендуемая длительность в секундах); fonts — шрифты с кириллицей; eases — плавности ключей. Звуки из библиотеки — sound_list.',
+    description: 'Списки для других команд — всегда те же, что в интерфейсе. what: effects — эффекты картинки для effect_add (type, name, category, params: key, label, type, min, max, def); sound_effects — звуковые эффекты для effect_add; sound_looks — «Готовые звуки» для sound_look (обработка голоса и музыки одним набором); backgrounds — фоны для background_add; animations — появления и исчезновения для clip_animate (id, name, desc; only: text — только у текста, line — только у линии, model — только у 3D-модели; duration — рекомендуемая длительность в секундах); fonts — встроенные шрифты с кириллицей (есть всегда; шрифты пользователя и Google — font_search); eases — плавности ключей. Звуки из библиотеки — sound_list.',
     params: obj({ what: { type: 'string', enum: ['effects', 'sound_effects', 'sound_looks', 'backgrounds', 'animations', 'fonts', 'eases', 'counter_looks', 'carousel_presets', 'carousel_forms', 'model_shows', 'model_assets'], description: 'какой список; counter_looks, carousel_presets/forms, model_shows/assets — инструменты плана v3' } }, ['what']),
     edits: false,
     run: ({ what }) => {
@@ -484,6 +494,45 @@ export const COMMANDS: Command[] = [
       if (what === 'eases') return [...Object.keys(EASES), ...EASE_FNS]
       const pick = (list: readonly { id: string; name: string; desc: string; duration?: number }[], only?: string) => list.map((p) => ({ id: p.id, name: p.name, desc: p.desc, ...(p.duration ? { duration: p.duration } : {}), ...(only ? { only } : {}) }))
       return [...pick(ANIM_PRESETS), ...pick(TEXT_ANIM_PRESETS, 'text'), ...pick(LINE_ANIM_PRESETS, 'line'), ...pick(MODEL_ANIM_PRESETS, 'model')]
+    },
+  },
+
+  {
+    name: 'font_search',
+    title: 'Найти шрифт',
+    description: 'Шрифты программы и каталога Google Fonts по имени и категории. source: installed — в программе (встроенные, свои файлы пользователя, уже скачанные из Google, системные, если пользователь открывал их в окне шрифтов), google — каталог Google Fonts (перед использованием — font_install), favorites — избранное пользователя, recent — недавние. style: sans, serif, display, hand, mono. cyr: true — только с кириллицей (по умолчанию true). Вернёт до limit записей: family, weights, italic, style, cyr, source (builtin, library, system, google), installed.',
+    params: obj({
+      query: { type: 'string', description: 'часть имени, без учёта регистра' },
+      source: { type: 'string', enum: ['installed', 'google', 'favorites', 'recent'] },
+      style: { type: 'string', enum: ['sans', 'serif', 'display', 'hand', 'mono'] },
+      cyr: { type: 'boolean' },
+      limit: { type: 'integer', minimum: 1, maximum: 200 },
+    }),
+    edits: false,
+    run: async ({ query, source = 'installed', style, cyr = true, limit = 40 }) => {
+      await loadFontLibrary()
+      if (source === 'google') await loadGoogleCatalog()
+      const s = useFonts.getState(), q = String(query ?? '').toLowerCase()
+      const list = source === 'google' ? (s.google ?? []).map((g) => fontDef(g.family))
+        : source === 'favorites' ? s.favorites.map(fontDef) : source === 'recent' ? s.recent.map(fontDef)
+        : [...FONTS.map((f) => fontDef(f.family)), ...s.library, ...(s.system ?? [])]
+      return list.filter((d) => d.source && (!q || d.family.toLowerCase().includes(q)) && (!style || d.style === style) && (!cyr || d.cyr))
+        .slice(0, limit as number)
+        .map((d) => ({ family: d.family, weights: d.weights, italic: !!d.italic, style: d.style, cyr: !!d.cyr, source: d.source!, installed: isInstalled(d.family) }))
+    },
+  },
+  {
+    name: 'font_install',
+    title: 'Скачать шрифт Google',
+    description: 'Скачивает семейство из каталога Google Fonts (font_search source google) в программу: дальше оно работает без интернета и доступно в fontFamily. Уже установленное возвращается сразу. Вернёт family, weights, italic.',
+    params: obj({ family: { type: 'string', description: 'точное имя из font_search' } }, ['family']),
+    edits: false,
+    run: async ({ family }) => {
+      await Promise.all([loadFontLibrary(), loadGoogleCatalog()])
+      const d = fontDef(family as string)
+      if (!d.source) fail(`нет «${family}» ни в программе, ни в каталоге Google: font_search source google`)
+      const def = await installGoogleFont(d.family)
+      return { family: def.family, weights: def.weights, italic: !!def.italic }
     },
   },
 
@@ -894,17 +943,18 @@ export const COMMANDS: Command[] = [
   {
     name: 'text_add',
     title: 'Добавить текст',
-    description: 'Новый текстовый слой поверх остальных. text (\\n — строка), start и duration в секундах (по умолчанию от плейхеда, 3 с), position [x, y] px кадра (по умолчанию по центру по X, на 30% высоты), fontSize px, color «#rrggbb», fontFamily (catalog fonts), fontWeight, uppercase (по умолчанию true — прописными, как в редакторе). Вернёт сводку слоя с id и box — рамкой текста: проверь, что ширина влезает в кадр и в подложку.',
+    description: 'Новый текстовый слой поверх остальных. text (\\n — строка), start и duration в секундах (по умолчанию от плейхеда, 3 с), position [x, y] px кадра (по умолчанию по центру по X, на 30% высоты), fontSize px, color «#rrggbb», fontFamily (catalog fonts или font_search), fontWeight (из weights шрифта), uppercase (по умолчанию true — прописными, как в редакторе). Вернёт сводку слоя с id и box — рамкой текста: проверь, что ширина влезает в кадр и в подложку.',
     params: obj({
       text: { type: 'string', description: 'текст' },
       start: S.time, duration: { type: 'number', minimum: 0.04, description: 'секунды' },
       position: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 3, description: '[x, y] px кадра' },
       fontSize: { type: 'number', minimum: 1, maximum: 4000 }, color: { type: 'string', description: '#rrggbb' },
-      fontFamily: { type: 'string', enum: FONTS.map((f) => f.family) }, fontWeight: { type: 'integer', minimum: 100, maximum: 900 },
+      fontFamily: { type: 'string', description: 'имя из catalog fonts или font_search' }, fontWeight: { type: 'integer', minimum: 100, maximum: 900 },
       uppercase: { type: 'boolean' }, align: { type: 'string', enum: ['left', 'center', 'right'] },
     }, ['text']),
     edits: true,
     run: (a) => {
+      if (a.fontFamily) checkFont(a.fontFamily as string)
       const { project, time } = st()
       const start = snap(a.start !== undefined ? (a.start as number) : time)
       const values: Record<string, Value> = {}
@@ -1163,7 +1213,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - Пластичные появления (jelly, drop, zero-g, blob, taffy, wobble…) и 3D (jelly-flip, soft-door, portal…) мнут саму форму, как желе или вода в невесомости; им нужно 0,6–1,2 с. То же вручную — эффект «Желе» (jelly): само тянется и колышется, когда слой движется по ключам (Инерция, Упругость, Вязкость, Опора), плюс Сжатие, Изгиб, Закрутка и Волны с ключами.
 - «Блёстки» (glitter) — неподвижные мерцающие искры на поверхности слоя; лучи и ореол выходят за его край. «Только на светлом» выбирает светлые участки фото и видео, а однотонную фигуру или текст покрывает целиком. На почти белом искры серебрятся. Перелив (iris) — голографический цвет у каждой искры.
 - clip_keys — своя анимация любого свойства по ключам: позиция, масштаб, поворот, непрозрачность, цвет, параметры эффектов (пути «fx:…» из effect_add). Плавности: ease, easeOut, outBack (с перелётом), outElastic, outBounce, linear, hold.
-- clip_set — значение или один ключ; поля текста: text, fontFamily (catalog fonts), fontWeight, uppercase, align, textPath (arc — дуга, circle — по кругу, wave — волна, ring — кольцо в 3D; изгиб, радиус, вращение — свойства tp*).
+- clip_set — значение или один ключ; поля текста: text, fontFamily (catalog fonts или font_search), fontWeight (одна из weights шрифта), uppercase, align, textPath (arc — дуга, circle — по кругу, wave — волна, ring — кольцо в 3D; изгиб, радиус, вращение — свойства tp*).
 - layout_arrange — разложить несколько слоёв рядом, столбцом или сеткой.
 - counter_set — включить счётчик у текста: from/to/duration, look из catalog counter_looks, текст и формат; обычные ключи count остаются доступны. Копия и разрез «Перебора» сохраняют рисунок цифр; смена качества не меняет растр при возврате.
 - carousel_create — ids слоёв в папку-карусель; carousel_set — форма, готовый вид из catalog carousel_presets, движение, лента, края, вписать. Радиус, скорость и позиция — car.* через clip_set/clip_keys; глубина — depth.*.
@@ -1173,6 +1223,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - motion_line — движение слоя по видимой линии, pathProgress задаёт обычные ключи, orient поворачивает по ходу.
 - text_line — текст по слою «Линия» и запуск/остановка проезда (run, duration). Папка сохраняет положение текста относительно внешней линии. Рисование своего контура — мышью.
 - Сводка слоя после правки содержит box (рамку на кадре под плейхедом) и outside: true, если слой вылез за кадр: уменьши fontSize или перенеси строку (\n).
+- Шрифты: catalog fonts — встроенные (есть всегда); у пользователя в программе ещё сотни своих (font_search, source installed; избранное — favorites, недавние — recent). Каталог Google Fonts — font_search source google, затем font_install: семейство скачивается в программу и дальше работает без интернета. Системные шрифты Mac видны только после того, как пользователь откроет их в окне шрифтов (Система).
 - Хороший вкус: сдержанно, 1–2 шрифта, крупный читаемый текст (на 1080×1920 — 80–160 px), отступ от краёв ≥ 6% кадра, появления 0,3–0,6 с, плавность easeOut/outBack. Текст не закрывает лицо — смотри кадр.
 
 ЗВУК
@@ -1211,6 +1262,8 @@ export async function runCommand(name: string, args: Record<string, unknown> = {
   if (typeof args !== 'object' || args === null || Array.isArray(args)) fail('Параметры — объект { имя: значение }')
   const e = check(args, c!.params, 'args')
   if (e) fail(`${name}: ${e}`)
+  // Имена шрифтов проверяются по библиотеке программы: она должна быть прочитана до правки
+  if (c!.edits) await loadFontLibrary()
   let out = JSON.parse(JSON.stringify((await c!.run(args)) ?? null)) as Json
   if (c!.edits) out = await refreshSummaries(out)
   return out

@@ -140,7 +140,7 @@ async function maskRun(page, points) {
 /** Кадры текста всеми семействами и начертаниями FONTS; заодно какие начертания реально загружены. */
 async function fontRun(page) {
   return page.evaluate(async () => {
-    const { FONTS } = await import('/src/lib/text.ts')
+    const { FONTS } = await import('/src/lib/fonts.ts')
     const S = window.__editor
     window.__playback.pause()
     S.setState({ clips: [], subjects: [], selection: [] })
@@ -389,9 +389,10 @@ try {
 
   section('Шрифты без интернета')
   const fontsNew = await fontRun(page)
-  const families = new Set(log.fonts.filter((p) => p.endsWith('.woff2')).map((p) => p.split('/')[2]))
-  ok(fontsNew.faces === 65 && fontsNew.missing.length === 0, `все 64 начертания FONTS и Geist Mono у ASCII загружены из своих файлов, не запасной шрифт: ${JSON.stringify(fontsNew.missing.slice(0, 3))}`)
-  ok(families.size === 15 && log.fonts.every((p) => /^\/fonts\/[a-z-]+\/[a-z0-9-]+\.woff2$|^\/fonts\/fonts\.css$/.test(p)), `файлы всех 15 семейств — из /fonts/: ${[...families].join(', ')}`)
+  const families = new Set(log.fonts.filter((p) => /\.(woff2|ttf)$/.test(p)).map((p) => p.split('/')[2]))
+  // 41 встроенное семейство (14 первых и 27 добавленных 2026-12-10): 293 начертания и Geist Mono у ASCII
+  ok(fontsNew.faces === 294 && fontsNew.missing.length === 0, `все 293 начертания FONTS и Geist Mono у ASCII загружены из своих файлов, не запасной шрифт: ${JSON.stringify(fontsNew.missing.slice(0, 3))}`)
+  ok(families.size === 42 && log.fonts.every((p) => /^\/fonts\/[a-z0-9-]+\/[a-z0-9-]+\.(woff2|ttf)$|^\/fonts\/fonts\.css$/.test(p)), `файлы всех 42 семейств — из /fonts/: ${families.size}`)
   ok(log.external.length === 0, 'Google Fonts не запрашивается')
   await page.screenshot({ path: path.join(OUT, 'v2-c0-fonts.png') })
 

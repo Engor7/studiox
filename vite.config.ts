@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
+import { fontsPlugin } from './scripts/fonts-plugin'
 import { libraryPlugin } from './scripts/library-plugin'
 import { modelsPlugin } from './scripts/models-plugin'
 import { terminalPlugin } from './scripts/terminal-plugin'
@@ -13,7 +14,7 @@ const isolationHeaders = {
 }
 
 export default defineConfig({
-  plugins: [libraryPlugin(), modelsPlugin(), terminalPlugin(), react(), babel({ presets: [reactCompilerPreset()] }), tailwindcss()],
+  plugins: [libraryPlugin(), fontsPlugin(), modelsPlugin(), terminalPlugin(), react(), babel({ presets: [reactCompilerPreset()] }), tailwindcss()],
   worker: { format: 'es' },
   // Загрузчики FBX/OBJ/STL берутся лениво при первом импорте: без include Vite находит их только тогда и перезагружает страницу посреди импорта
   optimizeDeps: {

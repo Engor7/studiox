@@ -5,6 +5,7 @@ import './lib/theme'
 import App from './App'
 import { boot, bootStage, freshStart, persistDebug } from './lib/persist/autosave'
 import { dropOldModelCache } from './lib/modelStore'
+import { loadFontLibrary } from './lib/fonts'
 
 /** Через сколько заставка говорит, чем занят запуск */
 const SLOW_BOOT_MS = 4000
@@ -31,6 +32,8 @@ function offerFresh() {
 /** Проект восстанавливается до первого показа: пока идёт запуск, на экране заставка из index.html. */
 async function start() {
   dropOldModelCache()
+  // Шрифты программы регистрируются сразу: панель и холст знают их насыщенности с первого показа
+  void loadFontLibrary()
   let waiting = false
   const slow = setInterval(() => {
     if (waiting) return

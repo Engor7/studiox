@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "library": "node scripts/build-library.mjs",
     "models": "node scripts/models.mjs",
+    "fonts": "node scripts/fonts.mjs",
     "e2e": "node e2e/run.mjs",
     "smoke": "node e2e/run.mjs --v3"
   },

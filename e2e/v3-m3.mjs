@@ -196,7 +196,7 @@ await smoke(async (h) => {
     const au = await import('/src/lib/audioFx/index.ts')
     const lk = await import('/src/lib/audioFx/looks.ts')
     const an = await import('/src/lib/animationPresets.ts')
-    const tx = await import('/src/lib/text.ts')
+    const tx = await import('/src/lib/fonts.ts')
     return {
       fx: [fx.length + bgs.length, fxMod.EFFECTS.length], sfx: [sfx.length, au.AUDIO_FX.length], looks: [looks.length, lk.LOOKS.length],
       anims: [anims.length, an.ANIM_PRESETS.length + an.TEXT_ANIM_PRESETS.length + an.LINE_ANIM_PRESETS.length + an.MODEL_ANIM_PRESETS.length], fonts: [fonts.length, tx.FONTS.length],

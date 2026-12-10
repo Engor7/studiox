@@ -5,7 +5,8 @@ import { useSubEditor } from '../../lib/subtitleEditor'
 import { useEditor } from '../../store/editor'
 import { displayOf, layoutOf, phraseStyle, placementOf } from '../../lib/subtitles'
 import { appearanceOf } from '../../lib/subtitleStyles'
-import { FONTS, fontDef } from '../../lib/text'
+import { fontDef } from '../../lib/fonts'
+import { FontPicker } from '../text/FontPicker'
 import { newTextClip } from '../../lib/project'
 import { propDef } from '../../lib/props'
 import { effectDef } from '../../render/effects'
@@ -56,7 +57,7 @@ export function SubtitleDesign({ doc, onChange, clip }: { doc: SubtitleDoc; onCh
     </Disclosure>
     <Disclosure title="Вид" defaultOpen={false}>
       <div data-sub-appearance>
-        <FieldRow label="Шрифт"><Select data-sub-font className="w-[170px]" value={a.fontFamily} onChange={e => { const f = fontDef(e.target.value); onChange({ appearance: { ...a, fontFamily: f.family, fontWeight: f.weights.includes(a.fontWeight) ? a.fontWeight : f.weights.at(-1)! } }) }}>{FONTS.map(f => <option key={f.family}>{f.family}</option>)}</Select></FieldRow>
+        <FieldRow label="Шрифт"><div data-sub-font className="w-[170px]"><FontPicker className="w-full" value={a.fontFamily} onPick={f => onChange({ appearance: { ...a, fontFamily: f.family, fontWeight: f.weights.includes(a.fontWeight) ? a.fontWeight : f.weights.at(-1)! } })} /></div></FieldRow>
         <FieldRow label="Начертание"><Select data-sub-weight className="w-[130px]" value={a.fontWeight} onChange={e => onChange({ appearance: { ...a, fontWeight: Number(e.target.value) } })}>{fontDef(a.fontFamily).weights.map(w => <option key={w} value={w}>{w}</option>)}</Select></FieldRow>
         <DraftProp clip={draft} d={{ ...propDef('fontSize', 'text')!, mul: 100 / project.height, unit: '%', step: project.height * 0.0005, digits: 2 }} onChange={c => onChange({ props: { ...d.props, fontSize: c.props.fontSize } })} />
         {prop('letterSpacing')}{prop('lineHeight')}

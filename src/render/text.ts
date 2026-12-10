@@ -5,7 +5,7 @@ import { counterAt, counterNeedsRaster, type CounterState } from '../lib/counter
 import { counterLayout, rasterCounter, type CounterCell } from './counter'
 import { colorAt, numAt } from '../lib/anim'
 import { colorToCss } from '../lib/props'
-import { fontSpec } from '../lib/text'
+import { fontSpec, fontState } from '../lib/text'
 import type { Clip, TextClip } from '../lib/types'
 import { textCurve, textCurve3 } from '../lib/textCurve'
 import { strokeDash } from './shape'
@@ -180,7 +180,7 @@ const contourLengths = new Map<string, number>()
 /** Canvas не отдаёт контуры шрифта. Префикс пунктира измеряет самый длинный контур без разбора файла шрифта. */
 export function textContourLength(l: TextClip, p: TextParams) {
   if (p.counter) { l = { ...l, text: p.counter.text }; p = { ...p, counter: undefined } }
-  const key = `${textSig(l, { ...p, fill: '', stroke: '', coverage: false, dash: undefined, strokeW: 0 }, 1)}|${document.fonts.check(fontSpec(l, p.px), l.text)}`
+  const key = `${textSig(l, { ...p, fill: '', stroke: '', coverage: false, dash: undefined, strokeW: 0 }, 1)}|${fontState(l, p.px)}`
   const hit = contourLengths.get(key)
   if (hit !== undefined) return hit
   const k = Math.min(1, 128 / p.px)

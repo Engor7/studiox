@@ -5,7 +5,8 @@ import { Fragment, useState, type ReactNode } from 'react'
 import { TbAlignCenter, TbAlignLeft, TbAlignRight, TbArrowsMaximize, TbArrowsMinimize, TbCarousel, TbChevronDown, TbCube, TbCursorText, TbEye, TbEyeOff, TbFolderMinus, TbFolderOpen, TbItalic, TbLink, TbSparkles, TbTexture, TbStack, TbTransform, TbTrash, TbUnlink, TbVolume, TbVolumeOff } from './ui/icons'
 import { AdjustIcon, FocusIcon, LightIcon, LineIcon, MaskIcon, ShapesIcon, SubtitlesIcon, TextIcon, TrackIcon } from './ui/ToolIcons'
 import { selectedClip, useEditor } from '../store/editor'
-import { FONTS, fontDef } from '../lib/text'
+import { fontDef, nearestWeight, useFonts } from '../lib/fonts'
+import { FontPicker } from './text/FontPicker'
 import { HighlightFields, SubtitleSettings } from './subs/SubtitleSettings'
 import { TextPathFields } from './text/TextPathFields'
 import { changeSubtitleDisplay } from '../lib/subtitleEditor'
@@ -518,6 +519,9 @@ function AudioFields({ clip }: { clip: SourceClip }) {
 function TextFields({ l }: { l: TextClip }) {
   const update = useEditor((s) => s.updateClip)
   const set = (p: Partial<TextClip> | ((c: TextClip) => Partial<TextClip>)) => patchSelectedClips(l.id, c => c.kind === 'text' ? typeof p === 'function' ? p(c) : p : null)
+  // Библиотека грузится после первого показа: насыщенности её семейств появляются, когда она пришла
+  useFonts((s) => s.library)
+  useFonts((s) => s.extra)
   const def = fontDef(l.fontFamily)
   return (
     <>
@@ -531,24 +535,10 @@ function TextFields({ l }: { l: TextClip }) {
         placeholder="Текст"
       />}
       <div className="grid grid-cols-[1fr_auto] gap-1.5">
-        <Select
-          aria-label="Шрифт"
+        <FontPicker
           value={l.fontFamily}
-          onChange={(e) => {
-            const nd = fontDef(e.target.value)
-            set(c => {
-              const w = nd.weights.includes(c.fontWeight) ? c.fontWeight : nd.weights.reduce((a, b) => Math.abs(b - c.fontWeight) < Math.abs(a - c.fontWeight) ? b : a)
-              return { fontFamily: nd.family, fontWeight: w, italic: nd.italic ? c.italic : false }
-            })
-          }}
-          className="w-full"
-        >
-          {FONTS.map((f) => (
-            <option key={f.family} value={f.family}>
-              {f.family}
-            </option>
-          ))}
-        </Select>
+          onPick={(nd) => set(c => ({ fontFamily: nd.family, fontWeight: nearestWeight(nd, c.fontWeight), italic: nd.italic ? c.italic : false }))}
+        />
         <Select
           aria-label="Начертание"
           value={l.fontWeight}
