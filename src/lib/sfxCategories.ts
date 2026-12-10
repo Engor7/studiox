@@ -17,6 +17,4 @@ export const SFX_CATEGORIES: Record<string, string> = {
   fight: 'Fight',
   foley: 'Foley',
   drums: 'Drums',
-  ambience: 'Ambience',
-  music: 'Music',
 }

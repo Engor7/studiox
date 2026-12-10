@@ -32,7 +32,7 @@ await ev(() => {
   window.__playback.seek(2)
 })
 const catalog = await ev(async () => (await import('/src/lib/library.ts')).loadSfx())
-const a = catalog.find((e) => e.cat === 'ambience' && e.dur >= 30), b = catalog.find((e) => e.cat === 'click' && e.dur > 5 && e.dur < 10)
+const a = catalog.find((e) => e.cat === 'typing' && e.dur >= 30), b = catalog.find((e) => e.cat === 'click' && e.dur > 5 && e.dur < 10)
 
 section('Две колонки, лёгкие волны и подгрузка при прокрутке')
 await page.locator('[data-sounds-button]').click()
@@ -50,7 +50,7 @@ await page.locator('[data-sounds-scroll]').evaluate((el) => { el.scrollTop = el.
 await page.waitForFunction(() => Number(document.querySelector('[data-sounds-scroll]').dataset.soundsShown) === 24)
 ok(await row(catalog.at(-1).id).count() === 0 && await page.locator('[data-sound-row]').count() <= bound && requests.size === 0, 'прокрутка открывает только следующую порцию, DOM ограничен, аудиофайлы не скачиваются')
 await shot('sound-preview-bottom')
-await cat('ambience')
+await cat('typing')
 const before = await ev(() => { const s = window.__editor.getState(); return JSON.stringify([s.clips, s.time, s.assets]) })
 
 section('Клик: играть, остановить, начать с начала')
@@ -76,7 +76,7 @@ await ev((id) => {
   window.__inactiveChanges = 0
   window.__inactiveObserver = new MutationObserver((records) => { window.__inactiveChanges += records.length })
   window.__inactiveObserver.observe(el, { subtree: true, attributes: true, childList: true, characterData: true })
-}, catalog.find((e) => e.cat === 'ambience' && e.id !== a.id).id)
+}, catalog[catalog.indexOf(a) - 1].id)
 await page.waitForTimeout(650)
 ok(await ev(() => { window.__inactiveObserver.disconnect(); return window.__inactiveChanges }) === 0, 'ход прослушивания не перерисовывает соседние карточки')
 await shot('sound-preview-playing')

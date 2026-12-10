@@ -17,7 +17,7 @@ const PEAK_RATE = 2000
 const SFX_SINGULAR = {
   whoosh: 'Whoosh', impact: 'Impact', riser: 'Riser', click: 'Click', ui: 'UI', notification: 'Notification',
   success: 'Success', error: 'Error', glitch: 'Glitch', typing: 'Typing', intro: 'Intro', meme: 'Meme', game: 'Game',
-  scifi: 'Sci-Fi', fight: 'Fight', foley: 'Foley', drums: 'Drum', ambience: 'Ambience', music: 'Music',
+  scifi: 'Sci-Fi', fight: 'Fight', foley: 'Foley', drums: 'Drum',
 }
 
 const readJson = (path, fallback) => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback)

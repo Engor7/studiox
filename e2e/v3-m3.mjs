@@ -155,7 +155,7 @@ await smoke(async (h) => {
   const hits = await run('sound_list', { category: 'impact', shape: 'hit', maxDuration: 2, limit: 5 })
   const shapes = await h.ev(async () => {
     const out = {}
-    for (const c of ['impact', 'whoosh', 'music']) {
+    for (const c of ['impact', 'whoosh', 'riser']) {
       const r = await window.__commands.runCommand('sound_list', { category: c, limit: 200 })
       out[c] = r.sounds.reduce((m, x) => ({ ...m, [x.shape]: (m[x.shape] ?? 0) + 1 }), {})
     }
@@ -163,15 +163,15 @@ await smoke(async (h) => {
   })
   ok(hits.sounds?.length > 0 && hits.sounds.every((x) => x.shape === 'hit' && x.duration <= 2), `удары «hit» до 2 с: ${hits.total}; характер по категориям ${JSON.stringify(shapes)}`)
   const beats = await run('sound_list', { query: 'HEART' })
-  const inCat = await run('sound_list', { category: 'ambience', query: 'heart' })
-  ok(beats.total > 0 && beats.sounds.every((x) => /heart/i.test(x.name) && x.category) && inCat.total > 0 && inCat.total <= beats.total && inCat.sounds.every((x) => /heart/i.test(x.name)), `sound_list query: «heart» ${beats.total} по библиотеке, ${inCat.total} в ambience`)
+  const inCat = await run('sound_list', { category: 'foley', query: 'heart' })
+  ok(beats.total > 0 && beats.sounds.every((x) => /heart/i.test(x.name) && x.category) && inCat.total > 0 && inCat.total <= beats.total && inCat.sounds.every((x) => /heart/i.test(x.name)), `sound_list query: «heart» ${beats.total} по библиотеке, ${inCat.total} в foley`)
   const whoosh = (await run('sound_list', { category: 'whoosh', limit: 1 })).sounds[0]
-  const music = (await run('sound_list', { category: 'music', minDuration: 10, limit: 1 })).sounds[0]
+  const long = (await run('sound_list', { category: 'riser', minDuration: 10, limit: 1 })).sounds[0]
   const s1 = await run('sound_add', { id: whoosh.id, start: 1.5 })
-  const s2 = music ? await run('sound_add', { id: music.id, start: 0, volume: 0.2, duration: 8, fadeOut: 1.5 }) : null
+  const s2 = long ? await run('sound_add', { id: long.id, start: 0, volume: 0.2, duration: 8, fadeOut: 1.5 }) : null
   ok(s1.kind === 'audio' && Math.abs(s1.start - 1.5) < 1e-6 && Math.abs(s1.duration - whoosh.duration) < 0.05, `sound_add: «${s1.name}» с 1,5 с, ${s1.duration} с`)
   const mg = s2 && (await run('clip_get', { id: s2.id }))
-  ok(!music || (Math.abs(s2.duration - 8) < 1e-6 && mg.props.volume.value === 0.2 && mg.fields !== undefined), `музыка: обрезана до ${s2?.duration} с, громкость ${mg?.props.volume.value}`)
+  ok(!long || (Math.abs(s2.duration - 8) < 1e-6 && mg.props.volume.value === 0.2 && mg.fields !== undefined), `длинный звук: обрезан до ${s2?.duration} с, громкость ${mg?.props.volume.value}`)
   const look = await run('catalog', { what: 'sound_looks' })
   const lk = await run('sound_look', { clipId: sv.id, look: look[0].id })
   const rv = await run('effect_add', { clipId: sv.id, type: 'a-reverb', values: { mix: 0.3 } })
