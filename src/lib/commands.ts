@@ -1023,28 +1023,30 @@ export const COMMANDS: Command[] = [
   {
     name: 'sound_list',
     title: 'Звуки библиотеки',
-    description: 'Библиотека звуков редактора (свисты-переходы, удары, клики, уведомления, интро, музыка, атмосфера, мемы…). Без category — категории с числом звуков. С category — звуки: { id, name, duration (с), shape } — shape по волне: hit (резкий удар и спад — склейка, акцент), rise (нарастание к концу — перед переходом, раскрытием), swell (нарастает и спадает — пролёт, свист через склейку: середину ставь на склейку), steady (ровный — фон, музыка), pulses (несколько ударов), fade (затухает от начала). Названия служебные («Удар 12»): выбирай по категории, длине и shape. Фильтры: shape, minDuration, maxDuration; limit (40), offset. Добавить — sound_add.',
+    description: 'Библиотека звуков редактора (whoosh — переходы, impact — удары, riser — нарастания, click, ui, notification, success, error, glitch, typing, intro, meme, game, scifi, fight, foley — предметы, drums, ambience — атмосфера, music). Без category и query — категории с числом звуков. С category и/или query — звуки: { id, name, duration (с), shape } — shape по волне: hit (резкий удар и спад — склейка, акцент), rise (нарастание к концу — перед переходом, раскрытием), swell (нарастает и спадает — пролёт, свист через склейку: середину ставь на склейку), steady (ровный — фон, музыка), pulses (несколько ударов), fade (затухает от начала). Название — имя исходного файла: часто говорящее (Shutter, Heartbeat, Cash Register, Rewind, Пиип), бывает служебным («Вжух 089») — тогда выбирай по категории, длине и shape. query — поиск по названию (часть слова, без регистра; английские и русские названия), с category или по всей библиотеке. Фильтры: shape, minDuration, maxDuration; limit (40), offset. Добавить — sound_add.',
     params: obj({
       category: { type: 'string', description: 'id категории из списка категорий' },
+      query: { type: 'string', description: 'часть названия: shutter, heartbeat, rewind, cash, пиип…' },
       shape: { type: 'string', enum: ['hit', 'rise', 'swell', 'steady', 'pulses', 'fade'] },
       minDuration: { type: 'number', minimum: 0 }, maxDuration: { type: 'number', minimum: 0 },
       limit: { type: 'integer', minimum: 1, maximum: 200 }, offset: { type: 'integer', minimum: 0 },
     }),
     edits: false,
-    run: async ({ category, shape, minDuration, maxDuration, limit, offset }): Promise<Json> => {
+    run: async ({ category, query, shape, minDuration, maxDuration, limit, offset }): Promise<Json> => {
       const all = await loadSfx().catch(() => fail('Библиотека звуков не загрузилась: её нет в этой копии редактора (public/library)'))
       const names = await loadSfxCategories()
-      if (category === undefined) {
+      if (category === undefined && !query) {
         const count = new Map<string, number>()
         for (const e of all) count.set(e.cat, (count.get(e.cat) ?? 0) + 1)
         return { categories: [...count].map(([id, n]) => ({ id, name: names[id] ?? id, count: n })) }
       }
-      if (!all.some((e) => e.cat === category)) fail(`Нет категории «${String(category)}». Есть: ${[...new Set(all.map((e) => e.cat))].join(', ')}`)
-      const list = all.filter((e) => e.cat === category && (minDuration === undefined || e.dur >= (minDuration as number)) && (maxDuration === undefined || e.dur <= (maxDuration as number)))
-        .map((e) => ({ id: e.id, name: e.name, duration: r3(e.dur), shape: soundShape(e) }))
+      if (category !== undefined && !all.some((e) => e.cat === category)) fail(`Нет категории «${String(category)}». Есть: ${[...new Set(all.map((e) => e.cat))].join(', ')}`)
+      const q = typeof query === 'string' ? query.trim().toLowerCase() : ''
+      const list = all.filter((e) => (category === undefined || e.cat === category) && (!q || e.name.toLowerCase().includes(q)) && (minDuration === undefined || e.dur >= (minDuration as number)) && (maxDuration === undefined || e.dur <= (maxDuration as number)))
+        .map((e) => ({ id: e.id, name: e.name, ...(category === undefined ? { category: e.cat } : {}), duration: r3(e.dur), shape: soundShape(e) }))
         .filter((e) => !shape || e.shape === shape)
       const from = (offset as number) ?? 0
-      return { category: category as string, total: list.length, sounds: list.slice(from, from + ((limit as number) ?? 40)) }
+      return { ...(category !== undefined ? { category: category as string } : { query: q }), total: list.length, sounds: list.slice(from, from + ((limit as number) ?? 40)) }
     },
   },
   {
@@ -1174,7 +1176,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - Хороший вкус: сдержанно, 1–2 шрифта, крупный читаемый текст (на 1080×1920 — 80–160 px), отступ от краёв ≥ 6% кадра, появления 0,3–0,6 с, плавность easeOut/outBack. Текст не закрывает лицо — смотри кадр.
 
 ЗВУК
-- sound_list — библиотека звуков по категориям (whooshes — свисты на переходах, impacts — удары, pops, clicks, notifications, success, intros, music, ambience, memes…), у каждого длина и shape (hit, rise, swell, steady, pulses, fade). sound_add — поставить в момент, с громкостью, обрезкой и затуханием.
+- sound_list — библиотека звуков по категориям (whoosh — вжухи на переходах, перемотка, растяжка; impact — удары, басы, взрывы; riser — нарастания; click — клики и pop; ui; notification; success; error; glitch — глитчи, ТВ, электричество; typing — клавиатура, печать текста, карандаш; intro; meme — мемы, мультяшное, крики, цензура-пиип; game; scifi — роботы; fight — бой и оружие; foley — предметы, бумага, деньги, вода, стекло, часы, камера; drums; ambience — атмосфера, сердцебиение; music), у каждого длина и shape (hit, rise, swell, steady, pulses, fade); query — поиск по названию («shutter», «heartbeat», «cash»). sound_add — поставить в момент, с громкостью, обрезкой и затуханием.
 - Звук под монтаж: свист (swell — серединой на склейку, rise — концом на событие) — на склейку или появление текста, удар (hit) — на смену кадра или акцент, щелчок/pop — на появление плашки; ставь на 1–2 кадра раньше события. Музыка под речь — громкость 0.15–0.3, обрезать по длине ролика, fadeOut 1–2 с. Не перегружай: 1 звук на событие.
 - sound_look — «Готовые звуки» (catalog sound_looks): голос по телефону, в зале, робот, вступление и концовка музыки. effect_add с типами a-* — отдельные звуковые эффекты. clip_set volume / clip_keys volume — громкость и её изменение во времени (приглушить музыку под фразой).
 - master_volume — общая громкость всего ролика (дБ, слышна и в экспорте). Сведение громче 0 дБ хрипит в файле: если слоёв много и звук громкий, убавь общую громкость. Пользователь видит уровень на индикаторах у таймлайна (кнопка рядом с редактором кривых): два столбика от зелёного к красному, лампочка перегруза, регулятор общей громкости.

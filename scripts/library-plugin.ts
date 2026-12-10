@@ -52,7 +52,7 @@ export function libraryPlugin(options: { root?: string } = {}): Plugin {
   const readState = async (): Promise<State> => {
     for (const p of [join(lib, 'sfx.json'), join(lib, 'sfx-categories.json'), join(trash, 'sfx.json')]) await safe(p)
     const entries = await json<SfxEntry[]>(join(lib, 'sfx.json'), [])
-    const categories = await json<Record<string, string>>(join(lib, 'sfx-categories.json'), { ...SFX_CATEGORIES, imports: 'Мои звуки' })
+    const categories = await json<Record<string, string>>(join(lib, 'sfx-categories.json'), { ...SFX_CATEGORIES, imports: 'My sounds' })
     for (const e of entries) if (!categories[e.cat]) categories[e.cat] = SFX_CATEGORIES[e.cat] ?? e.cat
     return { entries, categories, trash: await json<SfxEntry[]>(join(trash, 'sfx.json'), []) }
   }

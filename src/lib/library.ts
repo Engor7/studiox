@@ -7,7 +7,7 @@ export type SfxEntry = {
   id: string
   cat: string
   ext: string
-  /** Название создаётся один раз и хранится в каталоге: «Клик 12». */
+  /** Название создаётся один раз и хранится в каталоге: имя исходного файла или «Click 12». */
   name: string
   dur: number
   size: number

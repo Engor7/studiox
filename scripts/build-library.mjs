@@ -13,13 +13,11 @@ const WORKERS = 8
 const PEAKS = 64
 const PEAK_RATE = 2000
 
-/** Единственное число для названия: «Клик 12». Порядок ключей — порядок категорий в интерфейсе. */
+/** Единственное число для названия: «Click 12». Порядок ключей — порядок категорий в интерфейсе. */
 const SFX_SINGULAR = {
-  ambience: 'Атмосфера', clicks: 'Клик', clocks: 'Часы', creatures: 'Существо', errors: 'Ошибка',
-  foley: 'Шум', glass: 'Стекло', glitches: 'Глитч', impacts: 'Удар', interface: 'Интерфейс',
-  intros: 'Интро', magic: 'Магия', memes: 'Мем', music: 'Музыка', notifications: 'Уведомление',
-  percussion: 'Перкуссия', pops: 'Хлопок', robots: 'Робот', success: 'Успех', text: 'Печать',
-  voices: 'Голос', whooshes: 'Свист',
+  whoosh: 'Whoosh', impact: 'Impact', riser: 'Riser', click: 'Click', ui: 'UI', notification: 'Notification',
+  success: 'Success', error: 'Error', glitch: 'Glitch', typing: 'Typing', intro: 'Intro', meme: 'Meme', game: 'Game',
+  scifi: 'Sci-Fi', fight: 'Fight', foley: 'Foley', drums: 'Drum', ambience: 'Ambience', music: 'Music',
 }
 
 const readJson = (path, fallback) => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback)
@@ -134,6 +132,10 @@ async function buildSfx() {
     if (++done % 100 === 0 || done === todo.length) process.stdout.write(`\r  звуки: ${done}/${todo.length}`)
   })
   if (todo.length) process.stdout.write('\n')
+
+  // «По порядку» в окне звуков — порядок каталога: категории как в SFX_SINGULAR, внутри — по названию.
+  const order = Object.keys(SFX_SINGULAR), rank = (cat) => (order.includes(cat) ? order.indexOf(cat) : order.length)
+  entries.sort((a, b) => rank(a.cat) - rank(b.cat) || a.name.localeCompare(b.name, 'ru', { numeric: true }))
 
   // По записи на строку: каталог лежит в git, а названия правятся по одному.
   const temp = `${path}.${process.pid}.tmp`
