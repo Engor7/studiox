@@ -78,16 +78,18 @@ interface FontsState {
   recent: string[]
   /** Названия в списке своим шрифтом */
   preview: boolean
+  /** Примерка: строка под мышью или выбранная стрелками сразу видна на холсте */
+  tryOn: boolean
   cyrOnly: boolean
 }
 
 export const useFonts = create<FontsState>()(persist((): FontsState => ({
   library: [], extra: {}, google: null, system: null, systemError: '',
-  favorites: [], recent: [], preview: true, cyrOnly: true,
+  favorites: [], recent: [], preview: true, tryOn: true, cyrOnly: true,
 }), {
   name: 'studiox-fonts',
   storage: createJSONStorage(() => localStorage),
-  partialize: (s) => ({ favorites: s.favorites, recent: s.recent, preview: s.preview, cyrOnly: s.cyrOnly }),
+  partialize: (s) => ({ favorites: s.favorites, recent: s.recent, preview: s.preview, tryOn: s.tryOn, cyrOnly: s.cyrOnly }),
 }))
 
 const weightsOf = (faces: LibFace[]) => {

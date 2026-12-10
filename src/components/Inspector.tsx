@@ -6,7 +6,7 @@ import { TbAlignCenter, TbAlignLeft, TbAlignRight, TbArrowsMaximize, TbArrowsMin
 import { AdjustIcon, FocusIcon, LightIcon, LineIcon, MaskIcon, ShapesIcon, SubtitlesIcon, TextIcon, TrackIcon } from './ui/ToolIcons'
 import { selectedClip, useEditor } from '../store/editor'
 import { fontDef, nearestWeight, useFonts } from '../lib/fonts'
-import { FontPicker } from './text/FontPicker'
+import { FontPicker, tryFontOn } from './text/FontPicker'
 import { HighlightFields, SubtitleSettings } from './subs/SubtitleSettings'
 import { TextPathFields } from './text/TextPathFields'
 import { changeSubtitleDisplay } from '../lib/subtitleEditor'
@@ -538,6 +538,7 @@ function TextFields({ l }: { l: TextClip }) {
         <FontPicker
           value={l.fontFamily}
           onPick={(nd) => set(c => ({ fontFamily: nd.family, fontWeight: nearestWeight(nd, c.fontWeight), italic: nd.italic ? c.italic : false }))}
+          onTry={(t) => tryFontOn(l, t)}
         />
         <Select
           aria-label="Начертание"

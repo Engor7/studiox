@@ -1,13 +1,17 @@
 /// Выбор шрифта: одна кнопка с именем, по клику — окно со списком всех источников.
 /// Поиск, источники (Мои, Встроенные, Google, Система), категории, кириллица, избранное и недавние.
 /// Названия можно показывать своим шрифтом или простым текстом. Шрифт Google по клику скачивается в программу.
+/// «Примерка»: строка под мышью или выбранная стрелками сразу видна на холсте; Enter или клик — применить, Esc или клик мимо — вернуть.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ChevronDown, Download, Loader2, Plus, Search, Star, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, Download, Eye, Loader2, Plus, Search, Star, Trash2 } from 'lucide-react'
 import {
   addFontFiles, FONTS, fontDef, googlePreviewFamily, installGoogleFont, isInstalled, loadFontLibrary, loadGoogleCatalog,
-  loadSystemFonts, previewGoogleFont, pushRecent, removeLibraryFont, toggleFavorite, useFonts, type FontDef, type FontStyle,
+  loadSystemFonts, nearestWeight, previewGoogleFont, pushRecent, removeLibraryFont, toggleFavorite, useFonts, type FontDef, type FontStyle,
 } from '../../lib/fonts'
+import { setFxPreview } from '../../lib/effects'
+import type { TextClip } from '../../lib/types'
+import { useEditor } from '../../store/editor'
 import { cx, Select } from '../ui/controls'
 
 type Source = 'all' | 'fav' | 'library' | 'builtin' | 'google' | 'system'
@@ -30,9 +34,30 @@ const STYLES: { value: FontStyle | 'all'; label: string }[] = [
   { value: 'display', label: 'Акцидентные' }, { value: 'hand', label: 'Рукописные' }, { value: 'mono', label: 'Моноширинные' },
 ]
 const ROW = 30
+
+let trying = 0
+/**
+ * Примерка шрифта на текстовом слое: подмена на холсте, в проект и отмену не попадает (как наведение на пресет).
+ * Шрифт сначала загружается: иначе растр текста закэшировался бы запасным шрифтом.
+ */
+export function tryFontOn(clip: TextClip, t: FontTry) {
+  const token = ++trying
+  if (!t) {
+    const cur = useEditor.getState().fxPreview
+    if (cur?.clipId === clip.id && cur.patch && 'fontFamily' in cur.patch) setFxPreview(null)
+    return
+  }
+  const fontWeight = nearestWeight(t.def, clip.fontWeight), italic = t.def.italic ? clip.italic : false
+  void document.fonts.load(`${italic ? 'italic ' : ''}${fontWeight} 48px "${t.family}"`, clip.text || 'A').then(() => {
+    if (token === trying) setFxPreview({ clipId: clip.id, values: {}, patch: { fontFamily: t.family, fontWeight, italic } as Partial<TextClip> })
+  })
+}
 const sampleWeight = (d: FontDef) => d.weights.reduce((a, b) => (Math.abs(b - 400) < Math.abs(a - 400) ? b : a))
 
-export function FontPicker({ value, onPick, className }: { value: string; onPick: (def: FontDef) => void; className?: string }) {
+/** Примерка: def — шрифт строки, family — имя для рисования (у ещё не скачанного Google — образец), null — вернуть свой */
+export type FontTry = { def: FontDef; family: string } | null
+
+export function FontPicker({ value, onPick, onTry, className }: { value: string; onPick: (def: FontDef) => void; onTry?: (t: FontTry) => void; className?: string }) {
   const [open, setOpen] = useState(false)
   const anchor = useRef<HTMLButtonElement>(null)
   const preview = useFonts((s) => s.preview)
@@ -53,12 +78,12 @@ export function FontPicker({ value, onPick, className }: { value: string; onPick
         <span className="min-w-0 flex-1 truncate" style={preview ? { fontFamily: `"${value}", var(--font-sans)` } : undefined}>{value}</span>
         <ChevronDown size={13} className="shrink-0 text-dim" />
       </button>
-      {open && <FontPanel anchor={anchor} value={value} onClose={() => setOpen(false)} onPick={(d) => { onPick(d); pushRecent(d.family); setOpen(false) }} />}
+      {open && <FontPanel anchor={anchor} value={value} onTry={onTry} onClose={() => setOpen(false)} onPick={(d) => { onTry?.(null); onPick(d); pushRecent(d.family); setOpen(false) }} />}
     </>
   )
 }
 
-function FontPanel({ anchor, value, onPick, onClose }: { anchor: RefObject<HTMLElement | null>; value: string; onPick: (d: FontDef) => void; onClose: () => void }) {
+function FontPanel({ anchor, value, onPick, onTry, onClose }: { anchor: RefObject<HTMLElement | null>; value: string; onPick: (d: FontDef) => void; onTry?: (t: FontTry) => void; onClose: () => void }) {
   const panel = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null), fileInput = useRef<HTMLInputElement>(null)
   const [at, setAt] = useState({ left: 8, top: 8, height: 560 })
   const [query, setQuery] = useState('')
@@ -138,6 +163,23 @@ function FontPanel({ anchor, value, onPick, onClose }: { anchor: RefObject<HTMLE
     }, 120)
     return () => clearTimeout(t)
   }, [rows, scroll, height, s.preview])
+
+  // Примерка идёт за активной строкой: и под мышью, и по стрелкам. Закрытие окна без выбора возвращает свой шрифт
+  const tryRef = useRef(onTry)
+  useLayoutEffect(() => { tryRef.current = onTry })
+  const tryRow = rows[active]
+  const tryDef = s.tryOn && onTry && tryRow?.kind === 'font' ? tryRow.def : null
+  const tryFamily = tryDef?.family ?? ''
+  useEffect(() => {
+    const send = tryRef.current
+    if (!send) return
+    if (!tryDef) return send(null)
+    let live = true
+    if (tryDef.source !== 'google' || isInstalled(tryDef.family)) send({ def: fontDef(tryDef.family), family: tryDef.family })
+    else void previewGoogleFont(tryDef.family).then((ok) => { if (live && ok) tryRef.current?.({ def: tryDef, family: googlePreviewFamily(tryDef.family) }) })
+    return () => { live = false }
+  }, [tryFamily]) // tryDef пересоздаётся при каждой сборке строк, примерка меняется только со шрифтом
+  useEffect(() => () => tryRef.current?.(null), [])
 
   // При открытии список стоит на текущем шрифте
   const opened = useRef(false)
@@ -227,6 +269,16 @@ function FontPanel({ anchor, value, onPick, onClose }: { anchor: RefObject<HTMLE
           spellCheck={false}
           className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-dim"
         />
+        {onTry && <button
+          type="button"
+          data-font-try=""
+          aria-pressed={s.tryOn}
+          title={s.tryOn ? 'Примерка на холсте включена: шрифт под мышью и по стрелкам ↑↓ сразу виден на тексте. Нажми, чтобы выключить' : 'Примерять шрифт на холсте при наведении и стрелками ↑↓'}
+          onClick={() => useFonts.setState({ tryOn: !s.tryOn })}
+          className={cx('flex h-6 w-7 shrink-0 items-center justify-center rounded-[3px]', s.tryOn ? 'bg-accent-soft text-accent' : 'text-muted hover:bg-hover hover:text-fg')}
+        >
+          <Eye size={14} />
+        </button>}
         <button
           type="button"
           data-font-preview=""
