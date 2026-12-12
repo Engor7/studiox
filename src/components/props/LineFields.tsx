@@ -13,6 +13,7 @@ import { pathD } from '../../lib/lineShapes'
 import { applyLineStyle, LINE_STYLES, lineStyleActive, lineStylePreview, styleValues, type LineStyleId } from '../../lib/lineStyles'
 import { patchSelectedClips } from '../../lib/selectionActions'
 import { batchHistory } from '../../lib/history'
+import { PENS } from '../../lib/inkHeads'
 import { LINE_HEADS, type LineHead } from '../../lib/lineHeads'
 import { setLineClosed, setLineDrawIn, setLinePin, setLinePoints, setLineSmooth } from '../../lib/lineDraw'
 import { pinnedPathAt } from '../../lib/linePins'
@@ -68,7 +69,7 @@ export function LineFields({ clip }: { clip: LineClip }) {
         {clip.heads.start !== 'none' && rows(['headStartSize'])}
         {clip.heads.end !== 'none' && rows(['headEndSize'])}
         {(clip.heads.start !== 'none' || clip.heads.end !== 'none') && <FieldRow property label="Появление">
-          <Select data-line-heads-reveal="" aria-label="Когда появляются наконечники" title="Наконечники едут на кончике прорисовки или выскакивают, когда линия дорисована" value={clip.headsReveal} disabled={locked}
+          <Select data-line-heads-reveal="" aria-label="Когда появляются наконечники" title="Вместе с линией наконечник движется за её концом. В конце прорисовки рукописные стрелки рисуются штрихом, остальные выскакивают" value={clip.headsReveal} disabled={locked}
             onChange={(e) => { const v = e.target.value as LineClip['headsReveal']; batchHistory(() => patchSelectedClips(clip.id, (c) => c.kind === 'line' && c.headsReveal !== v ? { headsReveal: v } as Partial<LineClip> : null)) }} className="w-[150px]">
             <option value="ride">Вместе с линией</option><option value="end">В конце прорисовки</option>
           </Select>
@@ -259,6 +260,16 @@ function swapHeads(clipId: string) {
 }
 
 /** Миниатюра наконечника: линия и наконечник справа; у начала — зеркально. */
+// Миниатюра из того же штриха, включая зазор между линией и наконечником.
+const penIcons = Object.fromEntries(Object.entries(PENS).map(([id, model]) => {
+  const scale = Math.min(18 / model.along, 6.6 / Math.max(...model.points.map(p => Math.abs(p[1]))))
+  const points = model.points.map(([x, y]) => `${28 + x * scale},${8 + y * scale}`).join(' ')
+  return [id, <g strokeWidth={1.2} strokeLinecap="round" fill="none">
+    <line x1={2} y1={8} x2={28 - model.cut * scale} y2={8} />
+    <polyline points={points} strokeLinejoin="round" />
+  </g>]
+})) as Record<keyof typeof PENS, React.ReactNode>
+
 export function HeadIcon({ head, flip = false, className }: { head: LineHead; flip?: boolean; className?: string }) {
   const line = (x: number) => <line x1={3} y1={8} x2={x} y2={8} strokeWidth={2} strokeLinecap="round" />
   const glyph: Record<LineHead, React.ReactNode> = {
@@ -268,9 +279,8 @@ export function HeadIcon({ head, flip = false, className }: { head: LineHead; fl
     open: <>{line(27)}<polyline points="20.5,1.8 27,8 20.5,14.2" fill="none" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" /></>,
     flick: <>{line(26)}<path stroke="none" d="M14 1Q21 2 27 7Q29 8 26 9Q21 11 17 15Q18 11 24 8Q21 5 14 1" /></>,
     brush: <>{line(26)}<path stroke="none" d="M19 1Q23 4 27 6.5Q30 9 25 10Q19 12 15 12Q18 10 23 8Q19 5 19 1" /></>,
-    sketch: <>{line(26)}<path fill="none" strokeWidth="1.5" strokeLinejoin="round" d="M16 1Q23 4 27 8L15 15M18 13Q21 8 19 2Q21 1 28 8" /></>,
     loop: <>{line(26)}<path stroke="none" fillRule="evenodd" d="M14 3Q23 1 28 8C17 22 11 13 22 7C15 14 19 16 25 8Q22 4 14 3" /></>,
-    double: <>{line(26)}<path stroke="none" d="M19 1Q20 5 25 8Q20 11 19 15L28 8ZM13 2L17 8L13 13L20 8Z" /></>,
+    ...penIcons,
     bar: <>{line(25.5)}<line x1={25.5} y1={2} x2={25.5} y2={14} strokeWidth={2} strokeLinecap="round" /></>,
     dot: <>{line(22)}<circle cx={23} cy={8} r={4.6} stroke="none" /></>,
     ring: <>{line(18.5)}<circle cx={23.2} cy={8} r={4.4} fill="none" strokeWidth={1.7} /></>,

@@ -21,7 +21,7 @@ import { Target, createImageTexture, formats } from '../gl/core'
 import { colorAt, keyTime, keyWindow, lfAt, numAt, valueAt, vecAt } from '../lib/anim'
 import { phaseAt } from '../lib/fxClock'
 import { dashSpans, lineDraw, lineHitPoints, lineShape, lineSpans, type LineShape } from '../lib/linePath'
-import { headPreview, placeHeads, type HeadOptions } from '../lib/lineHeads'
+import { headPreview, headWindow, placeHeads, type HeadOptions } from '../lib/lineHeads'
 import { LineRaster, sized } from './line'
 import { isOpaque } from '../lib/opaque'
 import { adjustTrack, canAdjust } from '../lib/adjustScope'
@@ -1318,10 +1318,12 @@ export class FrameRenderer {
     const { r, shape, b, box, heads, limit, bx0, by0, bx1, by1 } = this.lineGeometry(n, c, sc, kx, ky)
     // Видимая часть: «Начало» и «Конец», внутри них — прорисовка появления и исчезновения; наконечники — на её концах
     const trim = strokeTrim(c, t, fps), anim = animAt(c, t, fps)
-    // «В конце прорисовки»: сколько пути ещё не дорисовано появлением или уже стёрто исчезновением
-    const left = c.headsReveal !== 'end' ? undefined : (headPreview.get(c) ?? (clamp(anim.drawStart, 0, 1) + 1 - clamp(anim.drawEnd, 0, 1)) * Math.abs(trim.end - trim.start)) * shape.length
+    const from = clamp(anim.drawStart, 0, 1), to = clamp(anim.drawEnd, 0, 1)
+    const reveal = c.headsReveal === 'end' ? headPreview.get(c) ?? headWindow(heads.heads, trim.start, trim.end, from, to) : undefined
     const placed = placeHeads(shape, heads,
-      trim.start + (trim.end - trim.start) * clamp(anim.drawStart, 0, 1), trim.start + (trim.end - trim.start) * clamp(anim.drawEnd, 0, 1), trim.offset, true, left)
+      reveal?.start ?? trim.start + (trim.end - trim.start) * from,
+      reveal?.end ?? trim.start + (trim.end - trim.start) * to,
+      trim.offset, true, reveal && reveal.remaining * shape.length, reveal?.progress)
     const spans = dashSpans(lineSpans(placed.s0, placed.s1, trim.offset, shape.closed), shape.length, numAt(c, 'dashLength', t, fps), numAt(c, 'dashGap', t, fps, 12))
     if (!shape.n || (!spans.length && !placed.heads.length)) return { tex: null, x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1, opaque: false, box, key: '', hit: r.hit }
     // Растр симметричен вокруг рамки: точка градиента в долях рамки совпадает с ручками на холсте.

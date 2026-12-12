@@ -190,7 +190,7 @@ await wait(200)
 ok(await page.locator('[data-line-head="start"][data-head="none"]').count() === 1 && await page.locator('[data-line-head="end"][data-head="none"]').count() === 1 && await page.locator('[data-prop="headEndSize"]').count() === 0, 'новая линия без наконечников, строк размера нет')
 await page.locator('[data-line-head="end"]').click()
 await wait(100)
-ok(await page.locator('[data-line-head-menu="end"] [data-line-head-option]').count() === 15, 'в выборе пятнадцать вариантов')
+ok(await page.locator('[data-line-head-menu="end"] [data-line-head-option]').count() === 19, 'в выборе девятнадцать вариантов')
 await ev(() => (window.__clipsRef = window.__editor.getState().clips, true))
 await page.locator('[data-line-head-option="target"]').hover()
 await wait(400)
@@ -258,8 +258,10 @@ const old = await ev(async () => {
   delete c.heads; delete c.props.headStartSize; delete c.props.headEndSize
   const r = reviveClip(c, s.project)
   const bad = reviveClip({ ...structuredClone(s.clips.find((c) => c.kind === 'line')), heads: { start: 'rocket', end: 7 } }, s.project)
-  return { heads: r.heads, size: r.props.headEndSize.v, bad: bad.heads }
+  const retired = reviveClip({ ...structuredClone(c), heads: { start: 'sketch', end: 'double' } }, s.project)
+  return { heads: r.heads, size: r.props.headEndSize.v, bad: bad.heads, retired: retired.heads }
 })
+ok(old.retired.start === 'flick' && old.retired.end === 'flick', 'убранные стрелки в старом проекте заменяются Росчерком')
 ok(old.heads.start === 'none' && old.heads.end === 'none' && old.size === 1 && old.bad.start === 'none' && old.bad.end === 'none', `старый проект и неизвестные значения — без наконечников: ${JSON.stringify(old)}`)
 const lid = await ev(() => window.__editor.getState().clips.find((c) => c.kind === 'line').id)
 const right = await ev((id) => window.__cuts.splitClip(id, 2), lid)
@@ -267,21 +269,28 @@ const joined = await ev(({ a, b }) => window.__cuts.joinPair(a, b), { a: lid, b:
 ok(!!right && joined && await hash(45) === h60, 'разрез и склейка с наконечниками — кадр тот же')
 
 section('Стрелки от руки')
-await reset([1000, 900], 1.5)
-const ink = ['flick', 'brush', 'sketch', 'loop', 'double']
+await reset([1000, 720], 1.5)
+const ink = ['flick', 'brush', 'loop', 'pen']
 for (const [i, end] of ink.entries()) {
   const y = 90 + 180 * i
   const key = await ev(({ y, path }) => {
     const s = window.__editor.getState()
-    const c = window.__project.newLineClip(s.project, 0, { path, cap: 'flat' }, { position: [500, y, 0], widthStart: 0.12, strokeWidth: 20 })
+    const c = window.__project.newLineClip(s.project, 0, { path, cap: 'flat' }, { position: [500, y, 0], widthStart: y === 630 ? 1 : 0.12, strokeWidth: y === 630 ? 4 : 20 })
     s.addClip(c)
     return c.id
   }, { y, path: STRAIGHT })
   await page.locator('[data-line-head="end"]').click()
   await page.locator('[data-line-head-option="' + end + '"]').click()
   ok((await clipOf(key)).heads.end === end, 'выбор мышью — ' + end)
+  if (end === 'pen') {
+    // Масштаб образца 200/103. Концы крыльев, сгиб, остриё, стык и просвет внутри пера.
+    const pts = [[701, 562], [701, 695], [841, 625], [900, 608], [830, 630], [830, 605]]
+    const values = (await pixels(45, pts)).map(p => p[0])
+    ok(values.slice(0, 5).every(v => v >= 240) && values[5] === 0, 'Перо — опорные точки SVG с учётом сглаживания ' + values)
+    continue
+  }
   // Центры опорных точек пера при толщине 20 и центр стыка с плоским концом.
-  const [dx, dy] = [[-3,-1.85], [-2,-1.48], [-1.7,-1.96], [-3.95,2.38], [-3.15,-.13]][i]
+  const [dx, dy] = [[-3,-1.85], [-2,-1.48], [-3.95,2.38]][i]
   const samples = await pixels(45, [[900 + Math.round(20 * dx), y + Math.round(20 * dy)], [901, y]])
   ok(samples.every(p => p[0] === 255), end + ' — штрих и стык полностью покрыты ' + JSON.stringify(samples))
   if (!i) {
@@ -299,6 +308,58 @@ const inkPng = path.join(OUT, 'v2-15b-ink-export.png')
 exportFrame(inkFile, 15, inkPng)
 const quality = psnrOf(inkPng, path.join(OUT, 'v2-15b-ink-15.png'))
 ok(quality > 40, 'стрелки от руки в экспорте и на холсте — ' + quality.toFixed(1) + ' дБ')
+
+section('В конце прорисовки перо проходит по контуру')
+const penId = await ev(() => window.__editor.getState().clips.find(c => c.heads.end === 'pen').id)
+await ev(id => window.__editor.getState().setSelection([id]), penId)
+const complete = await hash(45)
+await page.locator('select[data-line-heads-reveal]').selectOption('end')
+await wait()
+ok((await clipOf(penId)).headsReveal === 'end', 'выбрана прорисовка наконечника в конце')
+const penPoints = [[820, 630], [841, 625], [701, 562], [900, 608], [701, 695]]
+for (const n of [15, 19, 21, 24, 27, 30]) {
+  const values = (await pixels(n, penPoints)).map(p => p[0])
+  const expected = [19, 19, 21, 24, 30].map(frame => frame <= n ? 255 : 0)
+  ok(values.every((v, i) => Math.abs(v - expected[i]) <= 15), 'кадр ' + n + ' — ход пера, сглаживание края как у готовой стрелки ' + values)
+  await hookPng(page, n, path.join(OUT, 'v2-15b-pen-' + n + '.png'))
+}
+ok(await hash(30) === complete, 'после прорисовки тот же кадр до байта')
+
+const drawnFile = await exportTo(page, 'v2-15b-drawn')
+const drawnPng = path.join(OUT, 'v2-15b-drawn-export.png')
+exportFrame(drawnFile, 21, drawnPng)
+const drawnQuality = psnrOf(drawnPng, path.join(OUT, 'v2-15b-pen-21.png'))
+ok(drawnQuality > 40, 'промежуточный штрих пера в экспорте и на холсте — ' + drawnQuality.toFixed(1) + ' дБ')
+
+section('Стрелки пером по образцам')
+await reset([1000, 1200], 1.5)
+// Ордината, длина образца и две точки крыльев относительно конца пути.
+for (const [end, y, length, upper, lower] of [
+  ['pen', 100, 412, [-102.25, -35.06], [-102.08, 33.65]],
+  ['needle', 260, 380, [-55.805, -14.022], [-64.218, 16.266]],
+  ['wing', 420, 623, [-108.102, -34.775], [-87.91, 44.872]],
+  ['dart', 600, 404, [-142.684, -18.372], [-158.891, 21.777]],
+  ['bow', 770, 368, [-42.683, -16.266], [-47.731, 20.192]],
+  ['sweep', 1010, 366, [-181.467, -57.446], [-134.894, 68.429]],
+]) {
+  const key = await ev(({ y, path }) => {
+    const s = window.__editor.getState()
+    const c = window.__project.newLineClip(s.project, 0, { path }, { position: [500, y, 0], strokeWidth: 5 })
+    s.addClip(c)
+    return c.id
+  }, { y, path: STRAIGHT })
+  await page.locator('[data-line-head="end"]').click()
+  await page.locator('[data-line-head-option="' + end + '"]').click()
+  await ev(id => window.__commands.runCommand('line_heads', { id, reveal: 'end' }), key)
+  const c = await clipOf(key)
+  ok(c.heads.end === end && c.headsReveal === 'end', end + ' — выбор в меню и прорисовка командой')
+  const pts = [upper, lower].map(([x, dy]) => [Math.floor(900 + x * 800 / length), Math.floor(y + dy * 800 / length)])
+  const full = await pixels(30, pts), partial = await pixels(24, pts)
+  ok(full.every(p => p[0] === 255) && partial[0][0] === 255 && partial[1][0] === 0, end + ' — сначала верхнее крыло, затем нижнее в точках образца ' + JSON.stringify([partial, full]))
+}
+await ev(() => window.__editor.getState().setSelection([]))
+for (const n of [19, 24, 30]) await hookPng(page, n, path.join(OUT, 'v2-15b-pens-' + n + '.png'))
+await exportTo(page, 'v2-15b-pens')
 
 section('Красивые примеры')
 await reset([1080, 1350], 0)

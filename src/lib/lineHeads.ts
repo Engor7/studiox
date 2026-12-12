@@ -2,6 +2,7 @@
 /// Наконечник стоит на видимом конце и едет за прорисовкой; на коротком видимом участке вырастает с нуля.
 /// Остриё — точно в конце пути, линия под наконечником укорочена на «врез». Покрытие наконечника объединяется
 /// с линией (MAX), поэтому стык без двойной прозрачности, а цвет — цвет линии на этом конце.
+import { PENS, type InkPoint } from './inkHeads'
 import { linePoint, type LineShape } from './linePath'
 
 export type LineHead = keyof typeof INK | 'none' | 'arrow' | 'sharp' | 'open' | 'dot' | 'ring' | 'target' | 'diamond' | 'square' | 'bar'
@@ -19,15 +20,18 @@ export const LINE_HEADS: { id: LineHead; name: string }[] = [
   { id: 'square', name: 'Квадрат' },
   { id: 'flick', name: 'Росчерк' },
   { id: 'brush', name: 'Кисть' },
-  { id: 'sketch', name: 'Набросок' },
   { id: 'loop', name: 'Петля' },
-  { id: 'double', name: 'Двойной штрих' },
+  { id: 'pen', name: 'Перо' },
+  { id: 'needle', name: 'Игла' },
+  { id: 'wing', name: 'Крыло' },
+  { id: 'dart', name: 'Стрела' },
+  { id: 'bow', name: 'Дуга' },
+  { id: 'sweep', name: 'Размах' },
 ]
 
 export const isLineHead = (v: unknown): v is LineHead => LINE_HEADS.some((h) => h.id === v)
 
 // x, y и радиус пера в толщинах линии. Между опорными точками сглаживаем и путь, и нажим один раз.
-type InkPoint = [number, number, number]
 function stroke(...points: InkPoint[]) {
   const out = [points[0]]
   for (let i = 1; i < points.length; i++) {
@@ -45,22 +49,34 @@ function stroke(...points: InkPoint[]) {
   return out
 }
 
+const isPen = (head: LineHead): head is keyof typeof PENS => head in PENS
+
 const INK = {
-  flick: [stroke([-4.9, -2.5, 0.06], [-3, -1.85, 0.35], [-0.25, -0.28, 0.51], [0, 0, 0.49], [-1.9, 1.05, 0.43], [-3.6, 2.95, 0.05])],
-  brush: [stroke([-3.1, -3, 0.09], [-2, -1.48, 0.63], [-0.28, -0.35, 0.76], [0, 0, 0.52], [-1.8, 0.89, 0.53], [-4.6, 1.62, 0.08])],
-  sketch: [
-    stroke([-4, -2.55, 0.09], [-1.65, -1.22, 0.39], [0, 0, 0.44], [-2.7, 1.56, 0.36], [-4.5, 2.75, 0.07]),
-    stroke([-3.3, 1.75, 0.06], [-2.78, -0.33, 0.25], [-3.04, -2.32, 0.19], [-1.7, -1.96, 0.14], [0.25, -0.08, 0.04]),
-  ],
-  loop: [stroke([-4.8, -1.95, 0.07], [-2.2, -1.73, 0.35], [0, 0, 0.5], [-2.3, 2.28, 0.39], [-3.95, 2.38, 0.26], [-3.46, 0.86, 0.21], [-1.25, -0.67, 0.04])],
-  double: [
-    stroke([-3, -2.9, 0.05], [-1.78, -1.39, 0.38], [0, 0, 0.5], [-2.05, 1.39, 0.37], [-3.3, 2.65, 0.05]),
-    stroke([-5.6, -2.28, 0.06], [-3.15, -0.13, 0.37], [-4.15, 0.88, 0.31], [-5.2, 2, 0.07]),
-  ],
+  flick: { points: stroke([-4.9, -2.5, 0.06], [-3, -1.85, 0.35], [-0.25, -0.28, 0.51], [0, 0, 0.49], [-1.9, 1.05, 0.43], [-3.6, 2.95, 0.05]) },
+  brush: { points: stroke([-3.1, -3, 0.09], [-2, -1.48, 0.63], [-0.28, -0.35, 0.76], [0, 0, 0.52], [-1.8, 0.89, 0.53], [-4.6, 1.62, 0.08]) },
+  loop: { points: stroke([-4.8, -1.95, 0.07], [-2.2, -1.73, 0.35], [0, 0, 0.5], [-2.3, 2.28, 0.39], [-3.95, 2.38, 0.26], [-3.46, 0.86, 0.21], [-1.25, -0.67, 0.04]) },
+  ...PENS,
 }
 
-export function inkStrokes(h: HeadDraw) {
-  return h.ink ? INK[h.ink] : []
+// Равномерный ход пера по длине штриха, включая участки с частыми точками на поворотах.
+export function inkStrokes(h: HeadDraw): InkPoint[][] {
+  if (!h.ink) return []
+  const { points } = INK[h.ink]
+  if (h.progress === undefined || h.progress >= 1) return [points]
+  const distance = (i: number) => Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1])
+  let length = 0
+  for (let i = 1; i < points.length; i++) length += distance(i)
+  let left = length * h.progress
+  for (let i = 1; i < points.length; i++) {
+    const d = distance(i)
+    if (left < d) {
+      const a = points[i - 1], b = points[i]
+      const at = (k: number) => a[k] + (b[k] - a[k]) * left / d
+      return [[...points.slice(0, i), [at(0), at(1), at(2)]]]
+    }
+    left -= d
+  }
+  return [points]
 }
 
 /** Номер вида в шейдере */
@@ -86,11 +102,18 @@ export interface HeadGeom {
  * Форма наконечника. width — толщина линии, size — размер в долях толщины, r — полутолщина линии у самого конца
  * (после сужения), round — круглый конец линии: от него зависит, насколько её укоротить, чтобы конец не торчал.
  */
-export function headGeom(head: LineHead, width: number, size: number, r: number, round: boolean): HeadGeom | null {
+export function headGeom(head: LineHead, width: number, size: number, r: number, round: boolean, length = 0): HeadGeom | null {
   if (head === 'none' || !(size > 0) || !(width > 0)) return null
   const U = width, B = width * size
-  if (head === 'flick' || head === 'brush' || head === 'sketch' || head === 'loop' || head === 'double') {
-    return { kind: 10, ink: head, a: B, b: 0, c: 0, d: 0, cut: 0, ext: 6.3 * B, along: 4 * B }
+  if (isPen(head)) {
+    const model = PENS[head]
+    // Храним пропорции образца, но на очень коротких и длинных путях ограничиваем масштаб толщиной.
+    const a = Math.min(width / 2, Math.max(10 * width / model.along, length / model.length)) * size
+    const b = Math.min(width / 2, 2.6 * a)
+    return { kind: 10, ink: head, a, b, c: 0, d: 0, cut: model.cut * a, ext: model.ext * a + b, along: model.along * a }
+  }
+  if (head === 'flick' || head === 'brush' || head === 'loop') {
+    return { kind: 10, ink: head, a: B, b: B, c: 0, d: 0, cut: 0, ext: 6.3 * B, along: 4 * B }
   }
   const kind = KIND[head]
   switch (head) {
@@ -136,6 +159,7 @@ export function headGeom(head: LineHead, width: number, size: number, r: number,
 
 /** Наконечник к рисованию: место (единицы слоя), направление наружу, доля длины для окраски. */
 export interface HeadDraw extends HeadGeom {
+  progress?: number
   x: number
   y: number
   dx: number
@@ -163,8 +187,24 @@ const smooth = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t 
 /** Выскок с лёгким перелётом размера (easeOutBack): от 0 до 1 через ~1,1 */
 const pop = (x: number) => { const t = Math.min(1, Math.max(0, x)) - 1, c = 1.70158; return 1 + (c + 1) * t * t * t + c * t * t }
 
-/** Сколько пути ещё не дорисовано, доля длины, у просмотра анимации: в его копии прорисовка уже переведена в «Начало» и «Конец». */
-export const headPreview = new WeakMap<object, number>()
+/** Для рукописных наконечников последняя часть движения отдана штриху на неподвижном конце. */
+export function headWindow(heads: HeadOptions['heads'], start: number, end: number, from: number, to: number) {
+  const missing = from + 1 - to
+  let progress = 1
+  if (missing > 0 && (heads.start in INK || heads.end in INK)) {
+    const fraction = Math.max(0, (1 - missing) / 0.7)
+    const rest = Math.max(0, 1 - fraction) / missing
+    from *= rest
+    to = 1 - (1 - to) * rest
+    // У прорисовки уже есть торможение. Корень растягивает последние миллиметры штриха во времени.
+    progress = 1 - Math.sqrt(Math.min(1, missing / 0.3))
+  }
+  const span = end - start
+  return { start: start + span * from, end: start + span * to, remaining: (from + 1 - to) * Math.abs(span), progress }
+}
+
+// У копии просмотра прорисовка уже перенесена в свойства «Начало» и «Конец».
+export const headPreview = new WeakMap<object, ReturnType<typeof headWindow>>()
 
 export interface HeadOptions {
   heads: { start: LineHead; end: LineHead }
@@ -179,7 +219,7 @@ export interface HeadOptions {
  * У замкнутого пути целиком концов нет. grow — наконечник вырастает, пока видимая часть короче двух его длин.
  * remaining — «в конце прорисовки»: сколько пути ещё не дорисовано (единицы слоя); наконечник выскакивает на последних полутора своих длинах.
  */
-export function placeHeads(sh: LineShape, o: HeadOptions, s0: number, s1: number, offset: number, grow = true, remaining?: number): { heads: HeadDraw[]; s0: number; s1: number } {
+export function placeHeads(sh: LineShape, o: HeadOptions, s0: number, s1: number, offset: number, grow = true, remaining?: number, progress = 1): { heads: HeadDraw[]; s0: number; s1: number } {
   const a0 = Math.min(1, Math.max(0, s0)), b0 = Math.min(1, Math.max(0, s1))
   const none = { heads: [], s0, s1 }
   if (sh.n < 2 || b0 <= a0 || (sh.closed && b0 - a0 >= 1) || (o.heads.start === 'none' && o.heads.end === 'none')) return none
@@ -189,13 +229,23 @@ export function placeHeads(sh: LineShape, o: HeadOptions, s0: number, s1: number
   const heads: HeadDraw[] = [], cut = [0, 0]
   const ends = [[o.heads.start, o.sizes[0], ua, -1], [o.heads.end, o.sizes[1], ub, 1]] as const
   ends.forEach(([head, size, u, sign], i) => {
-    const r = linePoint(sh, u)[2], full = headGeom(head, o.width, size, r, o.round)
+    const r = linePoint(sh, u)[2], full = headGeom(head, o.width, size, r, o.round, L)
     if (!full) return
-    const g = (grow ? smooth(vis / (2 * full.along)) : 1) * (remaining === undefined ? 1 : pop(1 - remaining / (1.5 * full.along)))
-    const geo = g !== 1 ? headGeom(head, o.width, size * g, r, o.round) : full
+    const g = (grow ? smooth(vis / (2 * full.along)) : 1) * (full.ink || remaining === undefined ? 1 : pop(1 - remaining / (1.5 * full.along)))
+    const geo = g !== 1 ? headGeom(head, o.width, size * g, r, o.round, L) : full
     if (!geo) return
-    heads.push({ ...geo, ...headPlace(sh, u, sign, geo.along * 0.5), u })
     cut[i] = geo.cut
+    if (geo.ink && progress <= 0) return
+    const pen = isPen(head)
+    const place = headPlace(sh, u, sign, pen ? geo.cut : geo.along * 0.5)
+    if (pen) {
+      // На дуге длина хорды меньше вреза. Совмещаем начало штриха с фактическим срезом.
+      const t = u - sign * geo.cut / L
+      const [x, y] = linePoint(sh, sh.closed ? t - Math.floor(t) : t)
+      place.x = x + place.dx * geo.cut
+      place.y = y + place.dy * geo.cut
+    }
+    heads.push({ ...geo, ...place, u, progress: geo.ink ? progress : undefined })
   })
   return { heads, s0: a0 + cut[0] / L, s1: b0 - cut[1] / L }
 }

@@ -305,7 +305,8 @@ export class LineRaster {
   /** Отрезки в буфер, уже в пикселях цели. */
   private upload(d: LineDraw, p: LinePass) {
     let count = d.count
-    for (const h of p.heads ?? []) for (const stroke of inkStrokes(h)) count += stroke.length - 1
+    const ink = p.heads?.flatMap(h => inkStrokes(h).map(stroke => ({ h, stroke }))) ?? []
+    for (const { stroke } of ink) count += stroke.length - 1
     if (count * 8 > this.buf.array.length) {
       this.geo.dispose()
       this.geo = this.makeGeometry(Math.max(1024, 2 ** Math.ceil(Math.log2(count))))
@@ -320,16 +321,14 @@ export class LineRaster {
     }
     // Обеим точкам штриха даём долю самого конца, чтобы сохранить его цвет и единое покрытие.
     let offset = d.count * 8
-    for (const h of p.heads ?? []) {
-      for (const stroke of inkStrokes(h)) {
-        for (let i = 1; i < stroke.length; i++) {
-          for (let j = i - 1; j <= i; j++) {
-            const [x, y, r] = stroke[j]
-            a[offset++] = (h.x - p.x0 + (x * h.dx - y * h.dy) * h.a) * k
-            a[offset++] = (h.y - p.y0 + (x * h.dy + y * h.dx) * h.a) * k
-            a[offset++] = r * h.a * k
-            a[offset++] = h.u
-          }
+    for (const { h, stroke } of ink) {
+      for (let i = 1; i < stroke.length; i++) {
+        for (let j = i - 1; j <= i; j++) {
+          const [x, y, r] = stroke[j]
+          a[offset++] = (h.x - p.x0 + (x * h.dx - y * h.dy) * h.a) * k
+          a[offset++] = (h.y - p.y0 + (x * h.dy + y * h.dx) * h.a) * k
+          a[offset++] = r * h.b * k
+          a[offset++] = h.u
         }
       }
     }

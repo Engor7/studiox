@@ -3,7 +3,7 @@ import { animAt, type AnimEdge, type ClipAnim } from './enterExit'
 import { evalTransform, parentMat4 } from './transform'
 import { valueAt } from './anim'
 import { textAnimationPreviews } from './textAnimation'
-import { headPreview } from './lineHeads'
+import { headPreview, headWindow } from './lineHeads'
 import type { Clip, Project, Prop } from './types'
 
 export interface AnimationPreview { clipId: string; edge: AnimEdge; animation: ClipAnim; progress: number }
@@ -50,7 +50,7 @@ export function previewAnimation(clips: Clip[], p: AnimationPreview | null, time
       ...(v.blur > 0 ? [{ id: 'anim-preview', type: 'gaussBlur', enabled: true, masks: [] }] : []), ...effects] }
     // Наконечники «в конце прорисовки» должны знать, сколько осталось дорисовать: в копии прорисовка уже в «Начале» и «Конце»
     if (c.kind === 'line') {
-      headPreview.set(copy, (v.drawStart + 1 - v.drawEnd) * Math.abs(valueAt<number>(c, 'strokeEnd', time, fps, 1) - valueAt<number>(c, 'strokeStart', time, fps, 0)))
+      headPreview.set(copy, headWindow(c.heads, valueAt<number>(c, 'strokeStart', time, fps, 0), valueAt<number>(c, 'strokeEnd', time, fps, 1), v.drawStart, v.drawEnd))
       lineFillPreviews.set(copy, Math.min(v.drawEnd, 1 - v.drawStart))
     }
     return copy

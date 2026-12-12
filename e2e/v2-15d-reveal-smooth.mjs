@@ -76,9 +76,12 @@ const pv = await ev(async ({ id, urls }) => {
   const { previewAnimation } = await import(urls.preview), { headPreview } = await import(urls.heads), { makeAnim } = await import(urls.enter)
   const s = window.__editor.getState()
   const out = previewAnimation(s.clips, { clipId: id, edge: 'enter', animation: makeAnim('draw', 30), progress: 0.5 }, 0, s.project)
-  return headPreview.get(out.find((c) => c.id === id))
+  const pen = previewAnimation(s.clips.map(c => c.id === id ? { ...c, heads: { start: 'none', end: 'pen' } } : c),
+    { clipId: id, edge: 'enter', animation: makeAnim('draw', 30), progress: 0.7 }, 0, s.project)
+  return { remaining: headPreview.get(out.find(c => c.id === id)).remaining, pen: headPreview.get(pen.find(c => c.id === id)) }
 }, { id, urls: { preview: await appUrl('animationPreview'), heads: await appUrl('lineHeads'), enter: await appUrl('enterExit') } })
-ok(Math.abs(pv - 0.5) < 1e-9, `просмотр анимации передаёт, сколько осталось дорисовать: ${pv}`)
+ok(Math.abs(pv.remaining - 0.5) < 1e-9, `просмотр анимации передаёт, сколько осталось дорисовать: ${pv.remaining}`)
+ok(pv.pen.remaining === 0 && Math.abs(pv.pen.progress - 0.4) < 1e-9, 'просмотр на 70% — линия готова, прорисовано 40% пера')
 
 section('Выбор «Появление» в инспекторе')
 await ev((id) => window.__editor.getState().setSelection([id]), id)
