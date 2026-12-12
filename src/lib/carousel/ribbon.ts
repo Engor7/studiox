@@ -12,9 +12,10 @@ export function makeRibbon(path: CarPath, s: number, w: number, scale: number, j
   const convert = (v: Vec3): Vec3 => axes.map(a => dot(a, v)) as Vec3
   const points: Vec3[] = [], bins: Vec3[] = []
   for (let j = 0; j <= 48; j++) {
-    const p = path.at(s + (j / 48 - 0.5) * w)
+    const at = s + (j / 48 - 0.5) * w, p = path.at(at)
     points.push(convert(p.p.map((x, k) => (x - c.p[k]) / scale) as Vec3))
-    bins.push(convert(p.B))
+    const bin = convert(p.B), height = path.heightAt?.(at)
+    bins.push(height === undefined ? bin : bin.map(v => v * height) as Vec3)
   }
   return { width: w / scale, points, bins, joined }
 }

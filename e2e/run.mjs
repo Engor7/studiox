@@ -110,6 +110,7 @@ const SUITE = [
   'v3-model-floor',
   'compound-tools',
   'v3-carousel-motion',
+  'v3-carousel-edges',
 ]
 
 const args = process.argv.slice(2)

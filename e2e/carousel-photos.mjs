@@ -22,3 +22,29 @@ export async function cards(h, count = 9, size = [1920, 1080]) {
   }
   return ids
 }
+
+/** Сверка кадров превью с настоящим экспортом MP4 до кодирования. */
+export function exportMatches(h, frames) {
+  return h.ev(async frames => {
+    const s = window.__editor.getState(), proto = Object.getPrototypeOf(window.__comp), original = proto.render, got = new Map()
+    proto.render = function (sc) {
+      const result = original.call(this, sc), f = Math.round(sc.time * sc.project.fps)
+      if (this !== window.__comp && frames.includes(f)) {
+        const gl = this.gl, pixels = new Uint8Array(sc.W * sc.H * 4)
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+        gl.readPixels(0, 0, sc.W, sc.H, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+        this.three.resetState()
+        got.set(f, pixels)
+      }
+      return result
+    }
+    try {
+      await window.__exporter.startExport({ project: s.project, clips: s.clips, assets: s.assets, subjects: s.subjects, format: 'mp4', quality: 'max', onProgress() {} }).promise
+    } finally { proto.render = original }
+    for (const f of frames) {
+      const data = (await window.__frame.framePixels(f)).data, other = got.get(f)
+      if (!other || data.length !== other.length || data.some((v, i) => v !== other[i])) return false
+    }
+    return true
+  }, frames)
+}

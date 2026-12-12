@@ -55,12 +55,13 @@ export function handlesOf(clips: Clip[], group: GroupClip, t: number, fps: numbe
   const turn = Math.hypot(2 * Math.PI * R, rise)
   const lo = Math.min(...cards.map(c => c.s - c.half)), hi = Math.max(...cards.map(c => c.s + c.half))
   if (pth) {
-    if (['ring', 'circle', 'arc', 'helix'].includes(car.form)) {
+    if (['ring', 'circle', 'arc', 'helix', 'lens'].includes(car.form)) {
       const s = car.form === 'helix' ? turn / 4 : car.form === 'arc' ? Math.min(Math.PI * R / 3, Math.max(places.pitch / 2, hi * 0.75)) : Math.PI * R / 2
       add('radius', view(pth.at(s).p))
     }
-    if (['ring', 'helix', 'twist'].includes(car.form)) {
-      const mid = car.form === 'helix' ? -turn / 8 : -Math.PI * R / 4
+    if (['ring', 'helix', 'twist', 'lens'].includes(car.form)) {
+      // У вершины линзы глубина мала: короткая тяга сразу доводила наклон до ограничителя.
+      const mid = car.form === 'helix' ? -turn / 8 : car.form === 'lens' ? -Math.PI * R / 2 : -Math.PI * R / 4
       add('tilt', view(pth.at(mid).p))
       if (guides) for (let i = 0; i <= 24; i++) tiltArc.push(view(pth.at(mid + (i / 24 - 0.5) * R * 0.5).p))
     }

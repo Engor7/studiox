@@ -111,6 +111,7 @@ await smoke(async h => {
     await undo()
     ok(await read() === before, `${id}: одна отмена возвращает весь жест`)
     if (keep) { await redo(); ok(await read() === after, `${id}: повтор возвращает результат`) }
+    return b
   }
 
   section('Проба опасного места: радиус из замыкания и обратная проекция под перспективой')
@@ -178,6 +179,12 @@ await smoke(async h => {
     await form(f)
     await gesture(f === 'line' ? 'direction' : 'radius', f === 'line' ? 'car.dir' : 'car.radius')
   }
+  section('Линза: радиус и наклон')
+  await form('lens')
+  await gesture('radius', 'car.radius')
+  const tilt = await gesture('tilt', 'car.tilt')
+  ok(tilt < 89, 'короткая тяга наклона не упирается в ограничитель')
+  await h.shot('v3-k4-lens-window')
   section('Ключи, собственный поворот карточки, вход в папку')
   await form('ring')
   await h.keys(group, 'car.radius', [[0, 600], [60, 800]])

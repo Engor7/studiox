@@ -45,6 +45,15 @@ export const CAROUSEL_PRESETS: CarouselPreset[] = [
     values: m => ({ 'car.radius': 7 * (m.avg + m.gap) / (2 * Math.PI), 'car.rise': m.ch * 1.2, 'car.tilt': 6, 'car.speed': 0.3, 'depth.dark': 0.9, 'depth.blur': 4 }) },
   { id: 'ringTop', name: 'Кольцо сверху', ref: 'agenciex', form: 'ring', seat: 'ribbon', motion: 'drive', close: true, gap: 0.05,
     values: () => ({ 'car.tilt': 18, 'car.speed': 0.4, 'depth.dark': 0.35 }) },
+  { id: 'dial', name: 'Циферблат', form: 'circle', seat: 'face', motion: 'drive',
+    values: m => {
+      // Прямые карточки проходят диагональ круга углами. Для малого числа карточек учитываем разницу хорды и дуги.
+      const step = Math.PI / Math.max(2, m.n)
+      const gap = Math.ceil(1.09 * Math.hypot(m.avg, m.ch) * step / Math.sin(step) - m.avg)
+      return { 'car.gap': gap, 'car.radius': m.n * (m.avg + gap) / (2 * Math.PI), 'car.speed': -0.75, 'car.mainDim': 0.24, 'car.mainScale': 1.12 }
+    } },
+  { id: 'lens', name: 'Линза', form: 'lens', seat: 'ribbon', motion: 'steps', loop: true, frameCards: 3, gap: 0.045, stepEase: SMOOTH,
+    values: m => ({ 'car.radius': m.avg * 0.9, 'car.stand': 1.05, 'car.travel': 0.85, 'depth.dark': 0.34 }) },
   { id: 'inside', name: 'Изнутри', ref: 'tunnel-fold-slider', form: 'inside', seat: 'ribbon', motion: 'still', gap: 0.02,
     values: () => ({ 'car.coverage': 150, 'depth.dark': 0.3 }) },
   { id: 'fold', name: 'Складка', ref: 'fold-carousel', form: 'line', seat: 'face', motion: 'steps', loop: true, frameCards: 3, edges: true, gap: 0.02, stepEase: SMOOTH,

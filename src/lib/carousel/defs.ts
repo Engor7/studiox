@@ -2,20 +2,27 @@
 import type { PropDef } from '../props'
 import type { Carousel, CarouselEdge, CarouselForm, CarouselOrder, CarouselSwipe, Clip } from '../types'
 
-export const PATH_FORMS: CarouselForm[] = ['line', 'arc', 'circle', 'ring', 'helix', 'wave', 'inside', 'sCurve', 'twist', 'custom']
+export const PATH_FORMS: CarouselForm[] = ['line', 'arc', 'circle', 'ring', 'helix', 'wave', 'inside', 'lens', 'sCurve', 'twist', 'custom']
 export const isPathForm = (f: CarouselForm) => PATH_FORMS.includes(f)
 /** Замкнутые пути: «По кругу» у них всегда */
 export const CLOSED_FORMS: CarouselForm[] = ['circle', 'ring', 'twist']
 
 export const CAR_EDGES: Record<CarouselEdge, string> = {
   none: 'Нет', fade: 'Проявление', rise: 'Подъём', assemble: 'Сборка', pop: 'Пружина', turn: 'Разворот', depth: 'Из глубины', spin: 'Раскрутка',
+  orbit: 'По кругу', wave: 'Волна', shutter: 'Жалюзи',
 }
-export const CAR_ORDERS: Record<CarouselOrder, string> = { main: 'От главной', forward: 'По порядку', reverse: 'В обратном' }
+export const CAR_ORDERS: Record<CarouselOrder, string> = { main: 'От главной', forward: 'По порядку', reverse: 'В обратном', cw: 'По часовой', ccw: 'Против часовой' }
+export function edgeOrder(car: Carousel, edge: 'enter' | 'exit'): CarouselOrder {
+  const order = edge === 'enter' ? car.enterOrder : car.exitOrder
+  const closed = CLOSED_FORMS.includes(car.form)
+  if (order === 'cw' || order === 'ccw') return closed ? order : 'main'
+  return closed && car[edge] === 'orbit' ? 'cw' : order ?? 'main'
+}
 export const CAR_SWIPES: Record<CarouselSwipe, string> = { side: 'Вбок', up: 'Вверх', diagonal: 'По диагонали' }
 
 type CarDef = PropDef & { forms?: CarouselForm[]; motion?: Carousel['motion'] }
 const S = 'Карусель' as const
-const ROUND: CarouselForm[] = ['arc', 'circle', 'ring', 'helix', 'sphere']
+const ROUND: CarouselForm[] = ['arc', 'circle', 'ring', 'helix', 'sphere', 'lens']
 
 const DEFS: CarDef[] = [
   { path: 'car.cell', label: 'Размер карточки', section: S, type: 'vec3', dims: 2, letters: 'ШВ', min: 1, step: 1, digits: 0, def: [300, 400, 0] },
@@ -26,6 +33,7 @@ const DEFS: CarDef[] = [
   { path: 'car.amp', label: 'Высота', section: S, type: 'number', min: -4000, max: 4000, step: 1, digits: 0, def: 120, forms: ['wave', 'sCurve'] },
   { path: 'car.waveLen', label: 'Длина волны', section: S, type: 'number', min: 20, max: 40000, step: 1, digits: 0, def: 1600, forms: ['wave', 'sCurve'] },
   { path: 'car.coverage', label: 'Охват', section: S, type: 'angle', min: 10, max: 175, step: 0.5, digits: 1, def: 140, forms: ['inside'] },
+  { path: 'car.taper', label: 'Сужение краёв', section: S, type: 'percent', min: 0, max: 0.9, step: 0.01, digits: 0, def: 0.45, forms: ['lens'] },
   { path: 'car.twists', label: 'Оборотов скрутки', section: S, type: 'number', min: -8, max: 8, step: 0.05, digits: 2, def: 0.5, forms: ['twist'] },
   { path: 'car.ribbonWidth', label: 'Ширина ленты', section: S, type: 'number', min: 1, max: 20000, step: 1, digits: 0, def: 400, forms: ['twist', 'helix'] },
   { path: 'car.settle', label: 'Успокоение', section: S, type: 'number', min: 0.05, max: 4, step: 0.05, digits: 2, unit: 'с', def: 0.5, forms: ['line', 'wave'] },

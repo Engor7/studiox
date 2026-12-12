@@ -590,10 +590,10 @@ export interface LineClip extends ClipCommon {
  * Группа — обычный слой: свой трансформ, ключи, глаз, замок. Пустой слой — это группа без содержимого.
  * Своей картинки нет: содержимое наследует трансформ, а окно времени группы — окно на содержимое.
  */
-export type CarouselEdge = 'none' | 'fade' | 'spin' | 'assemble' | 'depth' | 'rise' | 'pop' | 'turn'
-export type CarouselOrder = 'main' | 'forward' | 'reverse'
+export type CarouselEdge = 'none' | 'fade' | 'spin' | 'assemble' | 'depth' | 'rise' | 'pop' | 'turn' | 'orbit' | 'wave' | 'shutter'
+export type CarouselOrder = 'main' | 'forward' | 'reverse' | 'cw' | 'ccw'
 export type CarouselSwipe = 'side' | 'up' | 'diagonal'
-export type CarouselForm = 'line' | 'arc' | 'circle' | 'ring' | 'helix' | 'wave' | 'stack' | 'sphere' | 'inside' | 'sCurve' | 'twist' | 'custom'
+export type CarouselForm = 'line' | 'arc' | 'circle' | 'ring' | 'helix' | 'wave' | 'stack' | 'sphere' | 'inside' | 'lens' | 'sCurve' | 'twist' | 'custom'
 /** Карусель — особая папка: карточки (строки содержимого сверху вниз) на пути. Числа — свойства `car.*`. */
 export interface Carousel {
   form: CarouselForm

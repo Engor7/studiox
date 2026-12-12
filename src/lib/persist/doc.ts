@@ -242,7 +242,7 @@ function reviveEffect(e: Effect): Effect {
 }
 
 /** Слой из документа: значения по умолчанию для всего, чего нет. null — слой не прочитать. */
-const FORMS = ['line', 'arc', 'circle', 'ring', 'helix', 'wave', 'stack', 'sphere', 'inside', 'sCurve', 'twist', 'custom'] as const
+const FORMS = ['line', 'arc', 'circle', 'ring', 'helix', 'wave', 'stack', 'sphere', 'inside', 'lens', 'sCurve', 'twist', 'custom'] as const
 
 const option = <T extends string>(labels: Record<T, string>, value: unknown, fallback: T): T =>
   typeof value === 'string' && Object.hasOwn(labels, value) ? value as T : fallback

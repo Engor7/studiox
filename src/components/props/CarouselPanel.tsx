@@ -17,7 +17,7 @@ import { CarouselLibrary } from './CarouselLibrary'
 
 export const FORMS: { form: CarouselForm; label: string }[] = [
   { form: 'line', label: 'Прямая' }, { form: 'arc', label: 'Дуга' }, { form: 'circle', label: 'Круг' }, { form: 'wave', label: 'Волна' }, { form: 'sCurve', label: 'S-изгиб' },
-  { form: 'ring', label: 'Кольцо 3D' }, { form: 'helix', label: 'Спираль 3D' }, { form: 'inside', label: 'Изнутри' }, { form: 'twist', label: 'Скрутка' },
+  { form: 'ring', label: 'Кольцо 3D' }, { form: 'helix', label: 'Спираль 3D' }, { form: 'inside', label: 'Изнутри' }, { form: 'lens', label: 'Линза' }, { form: 'twist', label: 'Скрутка' },
   { form: 'stack', label: 'Стопка' }, { form: 'sphere', label: 'Сфера' }, { form: 'custom', label: 'Своя линия' },
 ]
 
@@ -86,6 +86,7 @@ export function CarouselPanel({ clip, locked }: { clip: GroupClip; locked: boole
         {car.form === 'custom' && <FieldRow label="Линия"><span data-carousel-line=""><Select value={car.lineId ?? ''} onChange={e => patchCarousel(clip.id, { lineId: e.target.value || null })}><option value="">Выбрать линию</option>{clips.filter(c => c.kind === 'line' && c.parent !== clip.id).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></span></FieldRow>}
         {car.form === 'ring' && <span data-carousel-close=""><Toggle row label="Сомкнуть" checked={car.close} onChange={close => patchCarousel(clip.id, { close })} /></span>}
         {defs.filter(d => FORM_PARAMS.includes(d.path) && !(d.path === 'car.radius' && car.form === 'ring' && car.close)).map(d => line(d.path))}
+        {car.form === 'lens' && car.seat === 'ribbon' && line('car.taper')}
         {hint && <FieldRow label={hint}>
           <span data-carousel-hint={car.form}><NumberField value={radiusHint(clip)} step={car.form === 'arc' ? 0.5 : 0.05} digits={1} min={car.form === 'arc' ? 1 : 0.5} max={car.form === 'arc' ? 3600 : 200}
             unit={car.form === 'arc' ? '°' : ''} disabled={locked} onChange={v => setRadiusHint(clip.id, v)} /></span>

@@ -25,7 +25,7 @@ const groupOf = (id: string) => {
 }
 
 export const FORM_SEAT: Record<CarouselForm, Carousel['seat']> = {
-  line: 'face', arc: 'path', circle: 'path', ring: 'path', helix: 'path', wave: 'path', stack: 'face', sphere: 'path', inside: 'ribbon', sCurve: 'ribbon', twist: 'ribbon', custom: 'ribbon',
+  line: 'face', arc: 'path', circle: 'path', ring: 'path', helix: 'path', wave: 'path', stack: 'face', sphere: 'path', inside: 'ribbon', lens: 'ribbon', sCurve: 'ribbon', twist: 'ribbon', custom: 'ribbon',
 }
 /** Взгляд чуть сверху у объёмных форм: иначе кольцо и спираль — плоская полоса */
 const FORM_TILT: Partial<Record<CarouselForm, number>> = { ring: 14, helix: 16, sphere: 8, twist: 20 }
@@ -71,7 +71,7 @@ export function makeCarousel(groupId: string, form: CarouselForm = 'line') {
 
 /** Числа вида, которые у каждой формы свои: при смене формы и «Сбросить вид» они возвращаются к своим значениям. */
 export const VIEW_PATHS = ['car.dir', 'car.radius', 'car.rise', 'car.amp', 'car.waveLen', 'car.coverage', 'car.twists', 'car.ribbonWidth', 'car.offset', 'car.fan', 'car.fanCurve',
-  'car.fanPivot', 'car.shrink', 'car.tilt', 'car.turn', 'car.mainStraight', 'car.mainRotation', 'car.mainScale', 'car.mainNear', 'car.mainTilt', 'car.mainDim', 'car.visible']
+  'car.fanPivot', 'car.shrink', 'car.taper', 'car.tilt', 'car.turn', 'car.mainStraight', 'car.mainRotation', 'car.mainScale', 'car.mainNear', 'car.mainTilt', 'car.mainDim', 'car.visible']
 
 /** Кадр, в котором считается вид: слои, проект и время. Чистые функции ниже не трогают хранилище. */
 export interface CarWorld { clips: Clip[]; project: Project; time: number; fps: number }
@@ -129,6 +129,7 @@ export function formValuesOf(w: CarWorld, group: GroupClip, form: CarouselForm):
     case 'arc': return { 'car.radius': Math.max(cw, total / (2 * Math.PI / 3)) }
     case 'circle': case 'ring': return { 'car.radius': closingRadius(ws.length ? ws : [cw], gap) }
     case 'helix': return { 'car.radius': 6 * (avg + gap) / (2 * Math.PI), 'car.rise': Math.round(ch * 1.6), 'car.ribbonWidth': ch }
+    case 'lens': return { 'car.radius': Math.round(avg * 1.15) }
     case 'inside': return { 'car.coverage': 140 }
     // Скрутка — сплошная лента: со щелями полуоборот читается как россыпь перевёрнутых карточек
     case 'twist': return { 'car.twists': 0.5, 'car.ribbonWidth': ch, 'car.gap': 0 }

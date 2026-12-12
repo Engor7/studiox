@@ -5,6 +5,8 @@ import type { CarouselForm, Vec3 } from '../types'
 
 export interface PathPoint { p: Vec3; T: Vec3; B: Vec3; N: Vec3 }
 export interface CarPath {
+  /** Относительная высота ленты в точке пути. */
+  heightAt?: (s: number) => number
   /** Длина замкнутого пути; у незамкнутых — Infinity */
   length: number
   closed: boolean
@@ -13,7 +15,7 @@ export interface CarPath {
   half(w: number): number
 }
 
-export interface PathParams { dir: number; radius: number; rise: number; amp: number; waveLen: number; twists?: number; span?: number; coverage?: number }
+export interface PathParams { dir: number; radius: number; rise: number; amp: number; waveLen: number; twists?: number; span?: number; coverage?: number; taper?: number }
 
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 const point = (p: Vec3, T: Vec3, B: Vec3): PathPoint => ({ p, T, B, N: cross(T, B) })
@@ -120,6 +122,19 @@ function inside(span: number, coverage: number): CarPath {
   } }
 }
 
+/** Выпуклая лента. Участок задан длиной дуги: производная (1,u)/hypot(1,u)
+ * единичная. Зеркальная половина возвращает края к плоской ленте без излома. */
+function lens(R: number, taper: number): CarPath {
+  const half = 1.5, width = 2 * R * Math.asinh(half), depth = 2 * R * (Math.hypot(1, half) - 1)
+  const heightAt = (s: number) => 1 - taper * (1 - 1 / (1 + (s / R) ** 2))
+  return { length: Infinity, closed: false, half: w => w / 2, heightAt, at: s => {
+    const v = Math.abs(s) / R, u = Math.max(0, half - Math.abs(v - half))
+    const k = Math.hypot(1, u), x = R * Math.asinh(u), z = R * (k - 1), sign = Math.sign(s)
+    const p: Vec3 = v <= half ? [sign * x, 0, z] : [sign * (width - x + R * Math.max(0, v - 2 * half)), 0, depth - z]
+    return point(p, [1 / k, 0, sign * u / k], [0, 1, 0])
+  } }
+}
+
 export function makePath(form: CarouselForm, P: PathParams): CarPath | null {
   const R = Math.max(1, P.radius)
   switch (form) {
@@ -129,6 +144,7 @@ export function makePath(form: CarouselForm, P: PathParams): CarPath | null {
     case 'ring': return ring(R)
     case 'helix': return helix(R, P.rise)
     case 'inside': return inside(P.span ?? 4000, P.coverage ?? 140)
+    case 'lens': return lens(R, Math.max(0, Math.min(0.9, P.taper ?? 0.45)))
     case 'sCurve': return wave(P.dir, P.amp, P.waveLen)
     case 'twist': {
       // Угол от главного места (s = 0) в обе стороны: спереди карточки стоят прямо, стык полуоборота (B и −B) — сзади.

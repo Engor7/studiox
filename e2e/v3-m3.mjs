@@ -232,6 +232,10 @@ await smoke(async (h) => {
   result = await run('carousel_set', { id: carousel, form: 'stack', enter: 'rise', exit: 'turn', enterOrder: 'main', exitOrder: 'reverse', fitSteps: true, swipe: 'up', stepEase: 'inOutSine' })
   const anim = (await h.clip(carousel)).carousel
   ok(!result.error && anim.enter === 'rise' && anim.exit === 'turn' && anim.enterOrder === 'main' && anim.exitOrder === 'reverse' && anim.fitSteps && anim.swipe === 'up' && anim.stepEase.fn === 'inOutSine', 'carousel_set: появление и уход, порядок, все за клип, направление и кривая перелистывания')
+  result = await run('carousel_set', { id: carousel, preset: 'dial', enter: 'orbit', exit: 'shutter', exitOrder: 'ccw' })
+  ok(!result.error && result.carousel.enterOrder === 'cw' && result.carousel.exitOrder === 'ccw' && result.carousel.form === 'circle', 'carousel_set: «Циферблат», появление по часовой, жалюзи против часовой')
+  result = await run('carousel_set', { id: carousel, preset: 'lens', enter: 'wave' })
+  ok(!result.error && result.carousel.form === 'lens' && result.carousel.enter === 'wave', 'carousel_set: «Линза» и волна')
   const model = await h.media(path.join(FIX, 'models/DamagedHelmet.glb'))
   result = await run('model_set', { id: model, show: 'showcase', spin: false })
   const shown = await h.clip(model)

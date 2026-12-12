@@ -4,6 +4,7 @@ import { animFrames } from '../enterExit'
 import { isDynamic } from '../behaviors'
 import { EASY_EASE, evalEase } from '../ease'
 import { phaseAt } from '../fxClock'
+import { edgeOrder } from './defs'
 import type { Ease, GroupClip } from '../types'
 
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v))
@@ -177,21 +178,23 @@ export function edgeAt(g: GroupClip, t: number, fps: number) {
   if (!enter && (!clock.cardOut || x <= clock.end - clock.cardOut + 1e-9)) return null
   const kind = enter ? car.enter : car.exit
   const time = clamp(enter ? x / clock.cardIn : (clock.end - x) / clock.cardOut)
-  const order = enter ? car.enterOrder : car.exitOrder
+  const order = edgeOrder(car, enter ? 'enter' : 'exit')
   const amount = clamp(numAt(g, enter ? 'car.inAmount' : 'car.outAmount', t, fps, 1), 0, 1.5)
   const stagger = clamp(numAt(g, enter || !g.props['car.outStagger'] ? 'car.stagger' : 'car.outStagger', t, fps, 0.5), 0, 0.95)
   // «От главной» раскрывается наружу и собирается обратно. У линейных порядков
   // первая в очереди уходит первой, хотя время ухода здесь отсчитывается с конца.
-  const reverse = order === 'forward' ? !enter : order === 'reverse' && enter
+  const reverse = order === 'reverse' ? enter : order !== 'main' && !enter
   return { kind, time, order, stagger, amount, reverse, sign: enter ? 1 : -1 }
 }
 
 export function appearanceAt(g: GroupClip, t: number, fps: number, index: number, count: number, edge = edgeAt(g, t, fps)) {
-  const out = { shift: 0, depth: 0, lift: 0, scale: 1, opacity: 1, spin: 0, turn: 0 }
+  const out = { shift: 0, depth: 0, lift: 0, scale: 1, opacity: 1, spin: 0, turn: 0, flip: 0 }
   if (!edge) return out
   const { kind, time, stagger, sign, reverse, amount } = edge
   const rank = count > 1 ? (reverse ? count - 1 - index : index) / (count - 1) : 0
-  const u = clamp((time - rank * stagger) / (1 - stagger))
+  // При отсчёте с конца разность секунд на точной границе кадра может быть +2e-16.
+  const phase = (time - rank * stagger) / (1 - stagger)
+  const u = phase < 1e-9 ? 0 : phase > 1 - 1e-9 ? 1 : phase
   const left = (1 - u) ** 3, together = (1 - time) ** 3
   out.opacity = smooth(u / (kind === 'fade' ? 1 : 0.62))
   switch (kind) {
@@ -202,11 +205,15 @@ export function appearanceAt(g: GroupClip, t: number, fps: number, index: number
     case 'depth': out.depth = 2.4 * together; out.scale = 1 - 0.6 * left; break
     case 'turn': out.turn = sign * 82 * (g.carousel?.form === 'stack' ? together : left); out.scale = 1 - 0.22 * left; break
     case 'pop': out.scale = 1 - left * (0.8 - 1.04 * Math.sin(u * Math.PI)); break
+    case 'orbit': out.scale = 1 - 0.92 * left; out.lift = -0.32 * left; break
+    case 'wave': out.lift = sign * 0.72 * (1 - u) ** 2 * Math.cos(u * Math.PI * 2); out.scale = 1 - 0.35 * left; break
+    case 'shutter': out.flip = sign * 88 * (g.carousel?.form === 'stack' ? together : left); break
   }
   out.lift *= amount
   out.depth *= amount
   out.spin *= amount
   out.turn = clamp(out.turn * amount, -89, 89)
+  out.flip = clamp(out.flip * amount, -89, 89)
   out.scale = Math.max(0.08, 1 + (out.scale - 1) * amount)
   return out
 }

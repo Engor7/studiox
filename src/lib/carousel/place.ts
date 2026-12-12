@@ -140,7 +140,7 @@ function compute(clips: Clip[], group: GroupClip, car: Carousel, t: number, fps:
     if ((car.form === 'ring' && car.close || car.form === 'twist') && n) radius = closingRadius(cards.map(c => c.w), gap, car.seat === 'path')
     const span = cards.reduce((a, c) => a + c.w + gap, 0)
     const flex = car.flex && ['line', 'wave'].includes(car.form) ? flexAt(group, t, fps, n) * num('car.flex', 0.6) * ch : 0
-    path = (car.form === 'custom' ? customPath(clips, group, t, fps, size) : null) ?? makePath(car.form === 'line' && flex ? 'wave' : car.form, { span, coverage: num('car.coverage', 140), twists: num('car.twists', 0.5), dir: num('car.dir'), radius, rise: num('car.rise', 500), amp: (car.form === 'line' ? 0 : num('car.amp', 120)) + flex, waveLen: num('car.waveLen', 1600) }) ?? makePath('line', { dir: 0, radius: 1, rise: 0, amp: 0, waveLen: 1 })!
+    path = (car.form === 'custom' ? customPath(clips, group, t, fps, size) : null) ?? makePath(car.form === 'line' && flex ? 'wave' : car.form, { span, taper: car.form === 'lens' ? num('car.taper', 0.45) : undefined, coverage: num('car.coverage', 140), twists: num('car.twists', 0.5), dir: num('car.dir'), radius, rise: num('car.rise', 500), amp: (car.form === 'line' ? 0 : num('car.amp', 120)) + flex, waveLen: num('car.waveLen', 1600) }) ?? makePath('line', { dir: 0, radius: 1, rise: 0, amp: 0, waveLen: 1 })!
     const T0 = path.at(0).T
     const half = (c: { w: number; h: number }) => ribbon ? c.w / 2
       : car.seat === 'face' ? (car.form === 'line' || car.form === 'wave' ? (c.w * Math.abs(T0[0]) + c.h * Math.abs(T0[1])) / 2 : c.w / 2)
@@ -235,16 +235,31 @@ function compute(clips: Clip[], group: GroupClip, car: Carousel, t: number, fps:
   const edge = edgeAt(group, t, fps)
   if (edge) {
     const order = places.filter(c => c.shown)
-    if (!edge.order || edge.order === 'main') order.sort((a, b) => Math.abs(a.d) - Math.abs(b.d))
+    if (edge.order === 'main') order.sort((a, b) => Math.abs(a.d) - Math.abs(b.d))
+    if ((edge.order === 'cw' || edge.order === 'ccw') && path?.closed && order.length) {
+      // Знак обхода в кадре меняется, если смотреть с другой стороны кольца.
+      // Начинаем с нынешней главной, не с первой строки таймлайна.
+      const world = worldMat4(clips, group, t, fps, size), pose = framePose(size), loop = path
+      const [a, b, c] = [0, 0.25, 0.5].map(f => {
+        const p = applyMat4(base, ...loop.at(f * loop.length).p)
+        return toScreen(pose, applyMat4(world, ...p), size)
+      })
+      const cw = (b.x - a.x) * (c.y - a.y) > (b.y - a.y) * (c.x - a.x)
+      const sign = cw === (edge.order === 'cw') ? 1 : -1
+      const start = order.reduce((m, p) => Math.abs(p.d) < Math.abs(m.d) ? p : m).s
+      const distance = (p: CardPlace) => mod(sign * (p.s - start), loop.length)
+      order.sort((a, b) => distance(a) - distance(b))
+    }
     const ranks = new Map(order.map((c, i) => [c, i]))
     for (const c of places) {
       const a = appearanceAt(group, t, fps, ranks.get(c) ?? 0, order.length, edge)
-      const rotation = a.spin ? rotZ(a.spin) : a.turn && car.form === 'stack' ? rotY(a.turn) : null
+      const tilt = a.turn ? rotY(a.turn) : a.flip ? rotX(a.flip) : null
+      const rotation = a.spin ? rotZ(a.spin) : car.form === 'stack' ? tilt : null
       if (rotation) {
         const p = mv(rotation, [c.p[0] - anchor[0], c.p[1] - anchor[1], c.p[2] - anchor[2]])
         c.p = [anchor[0] + p[0], anchor[1] + p[1], anchor[2] + p[2]]
         c.axes = mm(rotation, c.axes)
-      } else if (a.turn) c.axes = mm(c.axes, rotY(a.turn))
+      } else if (tilt) c.axes = mm(c.axes, tilt)
       if (a.lift) {
         // У вертикального ряда сборка вдоль Y бросила бы карточку прямо на соседку.
         // Подъём идёт поперёк пути, в стопке все карточки едут параллельно.

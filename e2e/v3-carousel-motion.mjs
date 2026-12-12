@@ -1,7 +1,7 @@
 /// Анимация карусели из 24 настоящих слоёв. Исходный сбой — 23-я карточка становилась
 /// главной на первой секунде двухсекундной раскрутки, хотя показ ещё не начался.
 import { smoke, ok, section } from './smoke.mjs'
-import { cards } from './carousel-photos.mjs'
+import { cards, exportMatches } from './carousel-photos.mjs'
 
 await smoke(async h => {
   const page = h.page
@@ -204,28 +204,7 @@ await smoke(async h => {
   ok((await page.locator('[data-carousel-folder-edge]').innerText()).includes('2,5 с') &&
     (await page.locator('[data-carousel-phase=show]').innerText()).includes('4 с'), 'панель показывает время папки и оставшиеся четыре секунды')
   await panel('folder')
-  const exported = await h.ev(async frames => {
-    const s = window.__editor.getState(), proto = Object.getPrototypeOf(window.__comp), original = proto.render, got = new Map()
-    proto.render = function (sc) {
-      const result = original.call(this, sc), f = Math.round(sc.time * sc.project.fps)
-      if (this !== window.__comp && frames.includes(f)) {
-        const gl = this.gl, pixels = new Uint8Array(sc.W * sc.H * 4)
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-        gl.readPixels(0, 0, sc.W, sc.H, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
-        this.three.resetState()
-        got.set(f, pixels)
-      }
-      return result
-    }
-    try {
-      await window.__exporter.startExport({ project: s.project, clips: s.clips, assets: s.assets, subjects: s.subjects, format: 'mp4', quality: 'max', onProgress() {} }).promise
-    } finally { proto.render = original }
-    for (const f of frames) {
-      const data = (await window.__frame.framePixels(f)).data, other = got.get(f)
-      if (!other || data.length !== other.length || data.some((v, i) => v !== other[i])) return false
-    }
-    return true
-  }, [11, 75, 79, 139, 227])
+  const exported = await exportMatches(h, [11, 75, 79, 139, 227])
   ok(exported, 'появление, пауза, смена и уход совпадают с экспортом до байта')
   await cut(90, 'разрез внутри показа с анимацией папки')
   const lengths = await page.locator('[data-carousel-phase] span').allInnerTexts()

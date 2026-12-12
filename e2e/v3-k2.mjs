@@ -99,6 +99,7 @@ await smoke(async h => {
   await h.ev(v => { const s = window.__editor.getState(); window.__keys.writeProp(s.selection[0], 'car.gap', v) }, 9)
   await form('helix'); await fit(); await lengthCheck(group, 'Спираль'); await h.png('v3-k2-helix')
   await form('inside'); await fit(); await lengthCheck(group, 'Изнутри'); await h.png('v3-k2-inside')
+  await form('lens'); await fit(); await lengthCheck(group, 'Линза'); await h.png('v3-k2-lens')
   await form('twist'); await number('car.twists', 0.5); await fit(); await lengthCheck(group, 'Скрутка'); await h.png('v3-k2-twist')
   await form('sCurve'); await fit(); await lengthCheck(group, 'S-изгиб'); await h.png('v3-k2-s')
 

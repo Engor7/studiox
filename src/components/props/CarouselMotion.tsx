@@ -4,7 +4,8 @@ import { TbChevronLeft, TbChevronRight, TbPlayerPlay, TbPlayerStop } from '../ui
 import { playback } from '../../lib/playback'
 import { carouselRows } from '../../lib/carousel/place'
 import { carouselTiming, fittedSteps } from '../../lib/carousel/motion'
-import { CAR_EDGES, CAR_ORDERS, CAR_SWIPES, CLOSED_FORMS } from '../../lib/carousel/defs'
+import { CAR_EDGES, CAR_ORDERS, CAR_SWIPES, CLOSED_FORMS, edgeOrder } from '../../lib/carousel/defs'
+import { batchHistory } from '../../lib/history'
 import { useEditor } from '../../store/editor'
 import { numAt } from '../../lib/anim'
 import { animFrames } from '../../lib/enterExit'
@@ -173,26 +174,37 @@ function Edge({ clip, edge }: { clip: GroupClip; edge: 'enter' | 'exit' }) {
   const kind = car[edge] ?? 'none', order = edge === 'enter' ? 'enterOrder' : 'exitOrder'
   const path = edge === 'enter' ? 'car.stagger' : 'car.outStagger'
   const stagger = numAt(clip, path, time, fps, 0.5)
+  const closed = CLOSED_FORMS.includes(car.form), orbit = closed && kind === 'orbit'
+  const sequence = edgeOrder(car, edge)
+  const change = (value: string) => batchHistory(() => {
+    patchCarousel(clip.id, { [edge]: value })
+    if (value === 'orbit' && stagger === 0) writeProp(clip.id, path, 0.7)
+  })
   const folder = animFrames(clip, fps)[edge === 'enter' ? 0 : 1] / fps
   return <div data-carousel-edge={edge}>
     {folder > 0 && <div data-carousel-folder-edge="" className="mb-1 text-[11px] text-muted">
       {edge === 'enter' ? 'Появление' : 'Исчезновение'} папки длится {seconds(folder)}. Меняется во вкладке «Анимации».
     </div>}
-    <FieldRow label="Эффект"><Select data-carousel-effect={edge} className="w-[136px]" value={kind} onChange={e => patchCarousel(clip.id, { [edge]: e.target.value })}>
-      {Object.entries(CAR_EDGES).map(([v, label]) => <option key={v} value={v}>{edge === 'exit' ? EXIT_NAMES[v] ?? label : label}</option>)}
+    <FieldRow label="Эффект"><Select data-carousel-effect={edge} className="w-[136px]" value={kind} onChange={e => change(e.target.value)}>
+      {Object.entries(CAR_EDGES).map(([v, label]) => v === 'orbit' && !closed
+        ? kind === v && <option key={v} value={v}>Раскрытие</option>
+        : <option key={v} value={v}>{edge === 'exit' ? EXIT_NAMES[v] ?? label : label}</option>)}
     </Select></FieldRow>
     {kind !== 'none' && <>
       <PropLine clipId={clip.id} path={edge === 'enter' ? 'car.inDur' : 'car.outDur'} variant="inspector" />
       <PropLine clipId={clip.id} path={edge === 'enter' ? 'car.inAmount' : 'car.outAmount'} variant="inspector" />
-      <FieldRow label="Карточки"><span data-carousel-order={edge}><Segmented size="xs" value={stagger > 0 ? 'one' : 'all'}
+      {orbit ? <FieldRow label="Обход"><span data-carousel-orbit={edge}><Segmented size="xs" value={sequence}
+        options={[{ value: 'cw', label: '↻ По часовой' }, { value: 'ccw', label: '↺ Против' }]}
+        onChange={v => patchCarousel(clip.id, { [order]: v })} /></span></FieldRow>
+      : <FieldRow label="Карточки"><span data-carousel-order={edge}><Segmented size="xs" value={stagger > 0 ? 'one' : 'all'}
         onChange={v => { if ((v === 'one') !== (stagger > 0)) writeProp(clip.id, path, v === 'one' ? 0.6 : 0) }}
-        options={[{ value: 'all', label: 'Все сразу' }, { value: 'one', label: 'По очереди' }]} /></span></FieldRow>
-      {stagger > 0 && <>
-        <FieldRow label="Порядок"><Select className="w-[136px]" data-carousel-sequence={edge} value={car[order] ?? 'main'} onChange={e => patchCarousel(clip.id, { [order]: e.target.value })}>
-          {Object.entries(CAR_ORDERS).map(([v, label]) => <option key={v} value={v}>{v === 'main' && edge === 'exit' ? 'К главной' : label}</option>)}
+        options={[{ value: 'all', label: 'Все сразу' }, { value: 'one', label: 'По очереди' }]} /></span></FieldRow>}
+      {stagger > 0 && !orbit &&
+        <FieldRow label="Порядок"><Select className="w-[152px]" data-carousel-sequence={edge} value={sequence} onChange={e => patchCarousel(clip.id, { [order]: e.target.value })}>
+          {Object.entries(CAR_ORDERS).map(([v, label]) => (closed || v !== 'cw' && v !== 'ccw') && <option key={v} value={v}>{v === 'main' && edge === 'exit' ? 'К главной' : label}</option>)}
         </Select></FieldRow>
-        <PropLine clipId={clip.id} path={path} variant="inspector" />
-      </>}
+      }
+      {(orbit || stagger > 0) && <PropLine clipId={clip.id} path={path} variant="inspector" />}
     </>}
   </div>
 }

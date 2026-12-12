@@ -1605,16 +1605,28 @@ export class FrameRenderer {
       table = []
       for (let j = 0; j <= 48; j++) for (const y of [y0, y1]) table.push(applyMat4(m, ...ribbonLocal(ribbon, frame, x0 + j / 48 * (x1 - x0), y))[2])
     }
-    // Края — по месту на экране камеры: 0 в центре кадра, 1 у его края. Девять точек по ширине карточки, у соседей на стыке общая
+    // Направление наружу в осях карточки меняется и внутри неё. Сравнение двух концов
+    // разворачивало смаз всей картинки на 180° при малейшем сдвиге через центр.
     let edge: EdgeAt | undefined
     if (info.edge) {
       const P = this.edgeFrame!, pose = framePose(P), frame = ribbon ? ribbonFrame(n.tf, this.projectSize) : null, yc = (y0 + y1) / 2
-      const r = Array.from({ length: 9 }, (_, j) => {
-        const x = x0 + j / 8 * (x1 - x0), l = ribbon ? ribbonLocal(ribbon, frame!, x, yc) : [x, yc, 0] as const
-        const q = toScreen(pose, applyMat4(m, l[0], l[1], l[2]), P)
-        return q.depth > 0 ? Math.max(Math.abs(q.x / P.width - 0.5), Math.abs(q.y / P.height - 0.5)) * 2 : 2
+      const project = (x: number, y: number) => {
+        const l = ribbon ? ribbonLocal(ribbon, frame!, x, y) : [x, y, 0] as const
+        return toScreen(pose, applyMat4(m, l[0], l[1], l[2]), P)
+      }
+      const points = Array.from({ length: 9 }, (_, j) => project(x0 + j / 8 * (x1 - x0), yc))
+      const dir: number[] = []
+      const r = points.map((q, j) => {
+        const x = 2 * q.x / P.width - 1, y = 2 * q.y / P.height - 1
+        const a = points[Math.max(0, j - 1)], b = points[Math.min(8, j + 1)]
+        const bottom = project(x0 + j / 8 * (x1 - x0), y1)
+        const along = (dx: number, dy: number) => (x * dx + y * dy) / Math.max(1, Math.hypot(dx, dy))
+        const u = along(b.x - a.x, b.y - a.y), v = along(bottom.x - q.x, bottom.y - q.y)
+        const length = Math.max(0.1, Math.hypot(u, v))
+        dir.push(u / length, v / length)
+        return q.depth > 0 ? Math.max(Math.abs(x), Math.abs(y)) : 2
       })
-      edge = { ...info.edge, r }
+      edge = { ...info.edge, r, dir }
     }
     const r = depthStepValues({
       field: info.field, zc: m[14] + m[2] * (x0 + x1) / 2 + m[6] * (y0 + y1) / 2, zx: m[2] * (x1 - x0), zy: m[6] * (y1 - y0),
