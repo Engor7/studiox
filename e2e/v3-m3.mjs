@@ -140,7 +140,10 @@ await smoke(async (h) => {
     savePng(name, s.png)
   }
   console.log('  кадры: e2e/out/v3-m3-motion-0.png, v3-m3-motion-1.png, v3-m3-frame.png')
-  const edits = 9
+  const grade = await run('effect_add', { clipId: card.id, type: 'colorCorrect', values: { look: 31 } })
+  const auto = await run('color_auto', { clipId: card.id, effectId: grade.effectId })
+  ok(grade.params.some(x => x.endsWith('.lookAmount')) && Math.abs(auto.exposure) <= 1.25, 'color_auto и встроенный LUT')
+  const edits = 11
   await run('history_undo', { steps: edits })
   ok((await h.ev(() => window.__editor.getState().clips.length)) === 0, `history_undo ${edits} раз — пусто: каждая правка — один шаг`)
   void bg

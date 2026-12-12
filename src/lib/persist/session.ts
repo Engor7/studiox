@@ -42,7 +42,7 @@ export function detachProject() {
     animPreview: null,
     counterPreview: null,
     fxPreview: null, subtitlePreview: null, carouselPreview: null, carouselLibrary: null,
-    fxEdit: null,
+    gradeEdit: null, fxEdit: null,
     paintEdit: null,
     maskSel: null,
     lineTool: null,

@@ -24,6 +24,7 @@ import { setAnimation } from './animationActions'
 import { clipFrames, keyTime, newKeyId, setPropValue, valueAt, withProp } from './anim'
 import { addBackground, backgroundTypes } from './background'
 import { deleteClips, moveClipTime, settleClip, splitClip } from './cuts'
+import { autoGrade } from './grade'
 import { framePixels } from './debugFrame'
 import { EASY_EASE, HOLD, LINEAR } from './ease'
 import { addEffect, applySoundLook, removeEffect } from './effects'
@@ -1054,6 +1055,18 @@ export const COMMANDS: Command[] = [
     },
   },
   {
+    name: 'color_auto',
+    title: 'Автокоррекция цвета',
+    description: 'По текущему кадру слоя с эффектом colorCorrect. whiteOnly — только баланс белого. Вернёт выставленные параметры. Для слоя без медиа анализируется композиция без этой коррекции.',
+    params: obj({ clipId: S.id, effectId: { type: 'string' }, whiteOnly: { type: 'boolean' } }, ['clipId', 'effectId']),
+    edits: true,
+    run: ({ clipId, effectId, whiteOnly }) => {
+      const c = editable(clipOr(clipId))
+      const e = c.effects.find(e => e.id === effectId && e.type === 'colorCorrect') ?? fail('Нужен effectId цветокоррекции слоя из effect_add')
+      return autoGrade(c, e.id, whiteOnly === true) ?? fail('Нет образца. Перейди на видимый кадр слоя со светлыми нейтральными участками')
+    },
+  },
+  {
     name: 'effect_remove',
     title: 'Убрать эффект',
     description: 'Убрать эффект effectId со слоя (id — из effect_add или project_info).',
@@ -1234,6 +1247,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 
 МОУШН-ГРАФИКА
 - text_add, shape_add (плашки, подложки, круги), background_add (фоны во весь кадр), effect_add (свечение, размытие, стекло, тень, глитч, цвет… список — catalog effects). Списки catalog и sound_list всегда полные и свежие — не угадывай имена, смотри их.
+- Цветокоррекция — effect_add colorCorrect, color_auto по текущему кадру (whiteOnly для баланса белого), затем clip_set или clip_keys. temperature и tint от −1 до 1, exposure в стопах, shadows/mids/highlights — яркость, colorShadows/Mids/Highs и tintShadows/Mids/Highs — цвет и сила колёс. LUT поверх правок: look=0 без LUT, с 1 — варианты catalog effects, lookAmount 0…1. У отдельного lut нумерация с 0 и сила amount. В карточке «Панель цвета» открывает колёса вместо таймлайна.
 - «Генерация» (effect_add generation, «Стилизация») — RGB-поле точек в двух режимах. mode=0 (по умолчанию «Эффект») работает постоянно: p («Изображение») 0…1: 0 — поле, 1 — исходник; промежуточное значение открывает изображение из центра и само не меняется. black («Чёрный фон») 0…1: 0 — прозрачные тёмные области, видно нижние слои; 1 — чёрная подложка, RGB-точки сохраняются. amount — сила смешения с исходником, 0 нейтрален; speed — скорость колец, 0 останавливает. В режиме «Эффект» вид и движение задаются значениями и ключами. mode=1 («Переход»): dir=0 — появление у начала, dir=1 — исчезновение у конца; duration — секунды, по умолчанию 3. При этом уходит и чёрная подложка; p используется только в режиме «Эффект». Пути настроек — из effect_add, правка через clip_set / clip_keys.
 - clip_animate — готовые появления и исчезновения (fade, rise, slide, spring, blur, zoom-in; у текста — по буквам и словам: text-type, text-rise…), длительность в секундах.
 - У 3D-моделей своя библиотека model-* (catalog animations, only: model): model-rise, model-turn, model-pop, model-depth, model-orbit, model-tumble и другие. Они двигают настоящий объём со светом и глубиной; плоские и текстовые пресеты моделям не назначаются, model-* другим слоям тоже. Без duration берётся длительность пресета (0,6–1,1 с), её можно изменить. Появление и исчезновение используют один набор, выход проходит его в обратную сторону.

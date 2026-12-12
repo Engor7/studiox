@@ -1,7 +1,7 @@
 /// Lut: готовый цветовой образ из lib/looks.ts и его сила. Таблица применяется к цвету без премультипликации, в кодировке sRGB.
 import { bakeLook, LOOK_SIZE, LOOKS } from '../../lib/looks'
 import { COLOR_GLSL } from './colorMath'
-import type { EffectDef } from './types'
+import type { EffectDef, FxContext, FxImage } from './types'
 
 const FRAGMENT = /* glsl */ `
 uniform sampler2D uInput;
@@ -25,8 +25,12 @@ export const lut: EffectDef = {
     { key: 'amount', label: 'Сила', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1 },
   ],
   render(ctx, input, v) {
-    if (v.amount <= 0) return input
-    const look = Math.round(v.look)
-    return ctx.pass(FRAGMENT, { uInput: input, uLut: ctx.lut3d(`look:${look}`, LOOK_SIZE, () => bakeLook(look)), uSize: LOOK_SIZE, uAmount: v.amount })
+    return applyLook(ctx, input, v.look, v.amount)
   },
+}
+
+export function applyLook(ctx: FxContext, input: FxImage, index: number, amount: number) {
+  if (amount <= 0) return input
+  const look = Math.round(index)
+  return ctx.pass(FRAGMENT, { uInput: input, uLut: ctx.lut3d(`look:${look}`, LOOK_SIZE, () => bakeLook(look)), uSize: LOOK_SIZE, uAmount: amount })
 }

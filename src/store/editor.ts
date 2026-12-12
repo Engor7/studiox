@@ -148,6 +148,7 @@ export interface EditorState {
   counterPreview: CounterPreview | null
   fxPreview: FxPreview | null
   /** Эффект, который правится на холсте: только интерфейс */
+  gradeEdit: string | null
   fxEdit: { clipId: string; effectId: string } | null
   paintEdit: { clipId: string; side: 'fill' | 'stroke' } | null
   inspectorEffect: { clipId: string; effectId: string } | null
@@ -306,6 +307,7 @@ export const useEditor = create<EditorState>()(
       animPreview: null,
       counterPreview: null,
       fxPreview: null,
+      gradeEdit: null,
       fxEdit: null,
       paintEdit: null,
       inspectorEffect: null,

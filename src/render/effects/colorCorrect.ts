@@ -1,5 +1,7 @@
 /// «Цветокоррекция»: тон, цвет, тонирование. Цвет без премультипликации → линейный свет → правки → sRGB → премультипликация, альфа не меняется.
 /// Тон — маски по яркости из многочленов: они гладкие на всём отрезке, изломов на границах нет.
+import { LOOKS } from '../../lib/looks'
+import { applyLook } from './lut'
 import type { Color } from '../../lib/types'
 import { COLOR_GLSL, unitTint } from './colorMath'
 import type { EffectDef, EffectParam, FxValues } from './types'
@@ -7,7 +9,7 @@ import type { EffectDef, EffectParam, FxValues } from './types'
 const FRAGMENT = /* glsl */ `
 uniform sampler2D uInput;
 uniform vec3 uGain;
-uniform float uContrast, uShadows, uHighlights, uWhites, uBlacks, uVibrance, uSaturation;
+uniform float uContrast, uMids, uShadows, uHighlights, uWhites, uBlacks, uVibrance, uSaturation;
 uniform vec3 uTintS, uTintM, uTintH, uTintAmount;
 ${COLOR_GLSL}
 const float TAU = 6.2831853;
@@ -42,7 +44,7 @@ void main() {
   float yy = enc1(L);
   float y = clamp(yy, 0.0, 1.0);
   float i = 1.0 - y;
-  float dy = uShadows * 9.48 * y * i * i * i + uHighlights * 9.48 * y * y * y * i + uWhites * y * y * y * y;
+  float dy = uMids * 16.0 * y * y * i * i + uShadows * 9.48 * y * i * i * i + uHighlights * 9.48 * y * y * y * i + uWhites * y * y * y * y;
   c = mix(c * lin1(max(yy + dy, 0.0)) / max(L, 1e-6), toLin(toEnc(c) + dy), 0.5);
 
   // Чёрные двигают саму чёрную точку: умножением её с нуля не сдвинуть
@@ -76,7 +78,7 @@ const color = (key: string, label: string) => bipolar(key, label, 'Цвет')
 const TINT = { group: 'Тонирование', closed: true }
 const amount = (key: string, label: string): EffectParam => ({ key, label, type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0, ...TINT })
 
-const NEUTRAL = ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'temperature', 'tint', 'vibrance', 'saturation', 'tintShadows', 'tintMids', 'tintHighs']
+const NEUTRAL = ['mids', 'exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'temperature', 'tint', 'vibrance', 'saturation', 'tintShadows', 'tintMids', 'tintHighs']
 const isNeutral = (v: FxValues) => NEUTRAL.every((k) => v[k] === 0)
 
 /** Множители каналов: баланс белого при неизменной яркости белого, потом экспозиция. */
@@ -101,6 +103,7 @@ export const colorCorrect: EffectDef = {
     tone('contrast', 'Контраст'),
     tone('highlights', 'Света'),
     tone('shadows', 'Тени'),
+    tone('mids', 'Средние'),
     tone('whites', 'Белые'),
     tone('blacks', 'Чёрные'),
     color('temperature', 'Температура'),
@@ -113,12 +116,14 @@ export const colorCorrect: EffectDef = {
     amount('tintMids', 'Сила в средних'),
     { key: 'colorHighs', label: 'Цвет светов', type: 'color', def: [1, 0.8, 0.55, 1], ...TINT },
     amount('tintHighs', 'Сила в светах'),
+    { key: 'look', label: 'Пресет', type: 'select', def: 0, group: 'LUT', options: [{ value: 0, label: 'Без LUT' }, ...LOOKS.map((l, i) => ({ value: i + 1, label: l.label }))] },
+    { ...amount('lookAmount', 'Сила LUT'), group: 'LUT', def: 1, closed: false },
   ],
   render(ctx, input, v) {
-    if (isNeutral(v)) return input
-    return ctx.pass(FRAGMENT, {
+    const corrected = isNeutral(v) ? input : ctx.pass(FRAGMENT, {
       uInput: input,
       uGain: gains(v),
+      uMids: v.mids * 0.18,
       uContrast: v.contrast * 0.8,
       uShadows: shadowsGain(v.shadows),
       uHighlights: highlightsGain(v.highlights),
@@ -131,5 +136,7 @@ export const colorCorrect: EffectDef = {
       uTintH: unitTint(v.colorHighs as Color),
       uTintAmount: [v.tintShadows, v.tintMids, v.tintHighs],
     })
+    const look = Math.round(v.look)
+    return look > 0 ? applyLook(ctx, corrected, look - 1, v.lookAmount) : corrected
   },
 }

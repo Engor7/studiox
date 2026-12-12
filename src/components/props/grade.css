@@ -1,0 +1,115 @@
+[data-grade-panel] button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 9px;
+  background: var(--color-raised);
+  border-radius: 4px;
+  white-space: nowrap;
+}
+[data-grade-panel] button:hover { background: var(--color-line-strong) }
+[data-grade-panel] button.primary { color: var(--color-num); background: var(--color-accent-soft) }
+[data-grade-panel] button.primary:hover { background: var(--color-accent); color: white }
+[data-grade-panel] button:disabled, .grade-body[inert] { opacity: .5 }
+.grade-body {
+  display: grid;
+  height: 100%;
+  min-height: 255px;
+  min-width: 965px;
+  grid-template-columns: minmax(280px, 28%) 1fr minmax(285px, 25%);
+  container-type: size;
+}
+.grade-body > div { padding: 10px clamp(12px, 1.4vw, 36px) }
+.grade-tiles {
+  min-height: 0;
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(98px, 1fr));
+  grid-auto-rows: clamp(68px, 28cqh, 100px);
+  align-content: start;
+  gap: 6px;
+  overflow-y: auto;
+}
+.grade-tiles button[data-grade-look] {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+  min-width: 0;
+}
+.grade-tiles button span {
+  position: absolute;
+  inset: auto 0 0;
+  background: linear-gradient(transparent, #000d);
+  padding: 16px 5px 5px;
+  text-align: left;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-size: 10px;
+  color: white;
+}
+.grade-tiles button:hover { outline: 1px solid white; outline-offset: -1px }
+.grade-tiles button[aria-pressed=true] { outline: 2px solid var(--color-accent); outline-offset: -2px }
+.grade-spectrum {
+  background: radial-gradient(circle, #aaa 0%, #5555 48%, transparent 72%),
+    conic-gradient(#fa5353, #ffc359, #e4e659, #98df53, #55d865, #3dd99d, #39d6dd, #459bf7, #6565ff, #af62f5, #e261dd, #fc5b9b, #fa5353);
+}
+.grade-wheel {
+  position: relative;
+  width: min(94%, calc(100cqh - 118px), 275px);
+  aspect-ratio: 1;
+  margin: 11px auto;
+  border-radius: 50%;
+  cursor: crosshair;
+  touch-action: none;
+  box-shadow: 0 0 0 4px var(--color-panel), 0 0 0 5px var(--color-line-strong);
+}
+.grade-wheel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(circle, transparent 34%, #fff3 35%, transparent 36%, transparent 54%, #fff3 55%, transparent 56%),
+    linear-gradient(#fff3,#fff3) center/1px 100% no-repeat, linear-gradient(#fff3,#fff3) center/100% 1px no-repeat;
+}
+.grade-wheel span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid white;
+  box-shadow: 0 1px 4px #000b, inset 0 0 2px #0009;
+}
+.grade-slider {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) 49px;
+  gap: 5px;
+  height: 22px;
+}
+.grade-body > div:last-child .grade-slider { grid-template-columns: 90px minmax(0, 1fr) 49px }
+.grade-slider input[type=range] {
+  appearance: none;
+  height: 16px;
+  width: 100%;
+  cursor: ew-resize;
+  background: transparent;
+}
+.grade-slider input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 4px;
+  background: var(--track, var(--color-line-strong));
+}
+.grade-slider input::-webkit-slider-thumb {
+  appearance: none;
+  width: 10px;
+  height: 10px;
+  margin-top: -3px;
+  background: var(--color-num);
+  box-shadow: 0 0 0 1px #0006;
+  border-radius: 100%;
+}
+[data-grade-slider=temperature] { --track: linear-gradient(90deg,#478afa,#aaa,#ffc458) }
+[data-grade-slider=tint] { --track: linear-gradient(90deg,#52c893,#aaa,#e067c1) }
+[data-grade-slider=saturation] { --track: linear-gradient(90deg,#888,#fb7979,#f2cf66,#57dabf,#8c7fff) }

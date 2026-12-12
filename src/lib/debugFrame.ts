@@ -77,3 +77,14 @@ export async function framePng(n: number) {
   for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000))
   return btoa(bin)
 }
+
+/** Миниатюра композиции для коррекции на слое без своего медиа. Не двигает курсор. */
+export function gradeFrame(clipId: string, effectId: string, W: number, H: number) {
+  const s = useEditor.getState()
+  const clips = s.clips.map(c => c.id !== clipId ? c : {
+    ...c, effects: c.effects.filter(e => e.id !== effectId),
+  })
+  const comp = renderer(W, H)
+  comp.render({ project: s.project, clips, assets: s.assets, subjects: s.subjects, time: renderTime(s.time, s.project.fps), W, H, video: c => playback.source(c) })
+  return rig!.canvas
+}

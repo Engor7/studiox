@@ -148,6 +148,12 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
       )}
       {open && (
         <div className="pr-2 pb-1.5 pl-4">
+          {effect.type === 'colorCorrect' && (
+            <button data-grade-open="" className="my-1 flex h-7 w-full items-center justify-center gap-2 bg-accent-soft text-xs text-num hover:bg-accent/25"
+              onClick={() => useEditor.setState(s => ({ gradeEdit: s.gradeEdit === effect.id ? null : effect.id }))}>
+              <span className="grade-spectrum size-4 rounded-full" /> Панель цвета
+            </button>
+          )}
           <FxPresets clip={clip} effect={effect} />
           {effect.type === 'a-eq' && <EqGraph clip={clip} effect={effect} />}
           {Body ? <Body clip={clip} effect={effect}><EffectParams clip={clip} effect={effect} /></Body> : <EffectParams clip={clip} effect={effect} />}

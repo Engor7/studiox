@@ -148,7 +148,7 @@ section('Основа: таблицы, меню')
     return { types, look: window.__fx.effectDef('lut').params[0].options.length }
   })
   ok(['colorCorrect', 'lut', 'curves', 'hsl'].every((t) => r.types.includes(t)), `все четыре в разделе «Цвет»: ${r.types}`)
-  ok(r.look === 5, `пять луков: ${r.look}`)
+  ok(r.look === 31, `31 LUT: ${r.look}`)
   const baked = await ev(() => {
     const t0 = performance.now()
     const a = window.__looks.bakeLook(0)
@@ -332,7 +332,7 @@ section('Лук')
   const id = await rampScene()
   const f = await addFx(id, 'lut')
   await select(null)
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < names.length; i++) {
     await setFx(id, 'lut', f, { look: i, amount: 1 })
     const c = (await row(32)).map((p) => 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2])
     let drop = 0
@@ -343,7 +343,7 @@ section('Лук')
   const rb = await rainbowScene()
   const fr = await addFx(rb, 'lut')
   await select(null)
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < names.length; i++) {
     await setFx(rb, 'lut', fr, { look: i, amount: 1 })
     const c = await row(32)
     let jump = 0
@@ -784,7 +784,7 @@ section('Карточки в инспекторе')
   const fx = (await clipOf(id)).effects[0].id
   const card = page.locator(`[data-effect="${fx}"]`)
   const titles = await card.locator('[data-subgroup]').evaluateAll((els) => els.map((e) => e.getAttribute('data-subgroup')))
-  ok(JSON.stringify(titles) === JSON.stringify(['Тон', 'Цвет', 'Тонирование', 'Переход']), `группы: ${titles}`)
+  ok(JSON.stringify(titles) === JSON.stringify(['Тон', 'Цвет', 'Тонирование', 'LUT', 'Переход']), `группы: ${titles}`)
   ok((await card.locator(`[data-prop="${fxp('colorCorrect', fx, 'tintShadows')}"]`).count()) === 0, 'тонирование свёрнуто')
   ok((await card.locator(`[data-prop="${fxp('colorCorrect', fx, 'exposure')}"]`).count()) === 1, 'тон открыт')
   await card.scrollIntoViewIfNeeded()
@@ -821,8 +821,8 @@ section('Карточки в инспекторе')
     const c = window.__editor.getState().clips.find((x) => x.id === id)
     return Object.keys(c.props).filter((p) => p.startsWith('fx:')).length
   }, id)
-  // 16 своих и 6 общего «Перехода»
-  ok(rows === 16 + 6, `у эффекта 16 + 6 параметров: ${rows}`)
+  // 19 своих и 6 общего «Перехода»
+  ok(rows === 19 + 6, `у эффекта 19 + 6 параметров: ${rows}`)
 
   // Лук: просмотр при наведении
   await ev(({ id, fx }) => window.__effects.removeEffect(id, fx), { id, fx })
@@ -837,7 +837,7 @@ section('Карточки в инспекторе')
   await open.click()
   await wait(120)
   const list = page.locator('div.fixed.z-\\[60\\]')
-  ok((await list.locator('button').count()) === 5, 'в списке пять луков')
+  ok((await list.locator('button').count()) === 31, 'в списке 31 LUT')
   await shot('v2-05-look-menu')
   const canUndo0 = await ev(() => window.__history?.undoDepth?.() ?? null)
   await list.getByRole('button', { name: 'Контрастный ч/б' }).hover()

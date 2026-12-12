@@ -1,5 +1,6 @@
 /// Таймлайн: колонка названий и свойств слева, линейка и дорожки справа. Отображаемые строки — плоский список
 /// (layout.ts): строка объекта, раздел, свойство. Ключи рисуются на canvas (KeyLayer.tsx), попадание считается здесь.
+import { GradePanel } from '../props/GradePanel'
 import { BehaviorStrip } from '../props/BehaviorButton'
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent as RDragEvent, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -334,6 +335,11 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   const [linkViz, setLinkViz] = useState<{ x0: number; y0: number; x: number; y: number; target: string | null } | null>(null)
   const stableRef = useRef<string[]>([])
   const panel = useResizableHeight()
+  const grade = useEditor(s => s.gradeEdit)
+  const target = grade ? clips.find(c => selection.includes(c.id) && c.effects.some(e => e.id === grade && e.type === 'colorCorrect')) : null
+  useEffect(() => {
+    if (grade && !target) useEditor.setState({ gradeEdit: null })
+  }, [grade, target])
   const fr = 1 / fps
 
   // ---------- масштаб ----------
@@ -1503,7 +1509,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
 
   return (
     // Место в сетке окна (App.tsx); высота ограничена высотой области под шапкой (контейнер запросов), а не процентом от строки сетки
-    <div ref={panel.boxRef} data-timeline-panel="" className="relative shrink-0 [grid-area:tl]" style={{ height: panel.height, maxHeight: `calc(100cqh - ${STAGE_MIN}px)` }}>
+    <div ref={panel.boxRef} data-timeline-panel="" className="relative shrink-0 [grid-area:tl]" style={{ height: target ? Math.max(300, panel.height) : panel.height, maxHeight: `calc(100cqh - ${STAGE_MIN}px)` }}>
       <div
         data-timeline-resize=""
         className="absolute inset-x-0 -top-2 z-30 h-3 cursor-row-resize touch-none"
@@ -1512,7 +1518,8 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
       />
       {/* Индикаторы уровня — отдельный блок справа на всю высоту таймлайна, вместе с панелью кнопок; между блоками щель (просьбы
           2026-12-07). Углы у всех блоков прямые (просьба 2026-12-08) */}
-      <div className="flex h-full gap-1">
+      {grade && target && <GradePanel key={grade} clip={target} id={grade} />}
+      <div inert={!!target} className="flex h-full gap-1" style={{ visibility: target ? 'hidden' : undefined }}>
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-panel">
         <Toolbar onPickMedia={onPickMedia} duration={duration} zoomed={zoomed} frameW={frameW} pps={pps} fitPps={fitPps} maxPps={maxPps} />
         <RangeBar />
