@@ -4,7 +4,7 @@ import { previewCounter } from '../lib/counterLooks'
 import type { EditorState } from '../store/editor'
 import { addLibraryShape, SHAPE_DRAG } from '../lib/shapeLibrary'
 import { useEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
-import { Film, Upload } from 'lucide-react'
+import { Upload } from 'lucide-react'
 import { FrameRenderer, type ViewInfo } from '../render/FrameRenderer'
 import type { Scene } from '../render/types'
 import { MAX_SAMPLES } from '../render/motionBlur'
@@ -21,7 +21,7 @@ import { ensureFonts } from '../lib/text'
 import { baseSize, boxQuad, isActive, outputSize, projectDuration, type ClipBox } from '../lib/project'
 import { renderTime } from '../lib/timecode'
 import { navOrbit, navPan, navZoom, setViewport } from '../lib/nav'
-import { isObject } from '../lib/props'
+import { hexToColor, isObject } from '../lib/props'
 import { rayAt, rayPlane, toScreen, v3 } from '../lib/space'
 import { FIT_VIEW, PIXELATED_FROM, fitScale, frameBox, markHandUsed, panStage, scalePercent, scrollStage, setStageHover, setStageWindow, zoomStageAt } from '../lib/stageView'
 import { applyDir, applyMat4, evalTransform, invMat4, localMat4, parentMat4, transformAncestors, type Mat4 } from '../lib/transform'
@@ -129,6 +129,13 @@ const CORNERS = ['-1,-1', '1,-1', '1,1', '-1,1']
 /** Холст проекта: все слои, выделение и перетаскивание мышью. */
 /** Примерка готовой карусели: на холсте папка в готовом виде, в слоях проекта — прежняя. */
 const previewCarousel = (clips: Clip[], p: EditorState['carouselPreview']) => p ? clips.map(c => c.id === p.group.id ? p.group : c) : clips
+
+// Для прозрачного холста берём светлую клетку шахматки.
+function canvasLuminance(background: string) {
+  const [r, g, b] = hexToColor(background === 'transparent' ? '#2b2b33' : background)
+    .map(x => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
 
 export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   const project = useEditor((s) => s.project)
@@ -977,6 +984,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     return () => el.removeEventListener('wheel', onWheel)
   }, [])
 
+  const luminance = hasClips ? 0 : canvasLuminance(project.background)
   const checker = project.background === 'transparent'
   const moveHandlers = { onPointerMove, onPointerUp, onPointerCancel: onPointerUp }
   // Рамки выделенных слоёв — в экранных пикселях холста
@@ -1152,16 +1160,24 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
           <button
             type="button"
             onClick={onPickMedia}
-            className="group absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center"
+            data-empty-stage=""
+            aria-label="Выбрать файлы"
+            title="Каждый файл станет отдельным слоем"
+            className="group absolute inset-0 flex cursor-pointer flex-col items-center justify-center gap-2 overflow-hidden text-center"
+            style={{ color: luminance > 0.179 ? 'black' : 'white' }}
           >
-            <div className="flex h-14 w-14 items-center justify-center bg-accent-soft text-accent transition-transform group-hover:scale-105">
-              <Upload size={24} />
-            </div>
-            <div className="text-[15px] font-semibold">Перетащи видео или картинки</div>
-            <div className="text-[12px] text-muted">или нажми, чтобы выбрать файлы · каждый файл станет слоем</div>
-            <div className="mt-2 flex items-center gap-1.5 text-[11px] text-dim">
-              <Film size={12} /> Холст {output.width}×{output.height}
-            </div>
+            <span className="flex items-center gap-2 rounded-md border border-current/40 px-4 py-2 text-[13px] font-semibold transition-colors group-hover:border-current">
+              <Upload size={16} />
+              {stage.w >= 180 && 'Выбрать файлы'}
+            </span>
+            {stage.w >= 180 && stage.h >= 90 && (
+              <span className={cx('text-[12px]', (luminance < 0.09 || luminance > 0.32) && 'opacity-80')}>
+                или перетащи их сюда
+              </span>
+            )}
+            {stage.w >= 140 && stage.h >= 140 && (
+              <span className="mt-2 text-[11px] tabular-nums">Холст {output.width} × {output.height}</span>
+            )}
           </button>
         )}
         {error && <div className="absolute inset-0 flex items-center justify-center bg-black/80 p-6 text-center text-accent">{error}</div>}
