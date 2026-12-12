@@ -164,7 +164,7 @@ export function cameraField(o: CameraOptics, m4: Mat4, zc: number): DepthField {
   return {
     near: o.focus - 1, far: o.focus + 1, focus: o.focus, range: o.R, amount: o.A * 1000 / unit,
     nearMul: o.nearMul, farMul: o.farMul, maxBlur: Math.max(1, o.cap * Math.max(1, zc + o.zoom) / unit),
-    chroma: o.chroma, stretch: 0, dim: 0, dark: 0, fog: 0, fogColor: [0, 0, 0, 0], bright: 0, bokeh: o.shape ? o.bokeh : 0, shape: o.shape, peak: o.peak,
+    chroma: o.chroma, stretch: 0, dim: 0, dark: 0, farColor: [0, 0, 0, 1], colorEnd: 1, fog: 0, fogColor: [0, 0, 0, 0], bright: 0, bokeh: o.shape ? o.bokeh : 0, shape: o.shape, peak: o.peak,
   }
 }
 

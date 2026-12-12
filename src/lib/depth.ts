@@ -1,4 +1,4 @@
-/// Блок «Глубина» у 3D-слоя, папки и карусели: темнее и туман вдали, ярче вблизи, размытие вне фокуса.
+/// Блок «Глубина» у 3D-слоя, папки и карусели: цвет и туман вдали, ярче вблизи, размытие вне фокуса.
 /// Числа — доли глубины: 0 — ближняя точка того, чему принадлежит блок, 1 — дальняя. В мировые Z их переводит `depthField`.
 import { colorAt, numAt } from './anim'
 import type { PropDef } from './props'
@@ -8,7 +8,9 @@ const S = 'Глубина' as const
 const look = { group: 'Вид размытия', closed: true }
 
 export const DEPTH_DEFS: PropDef[] = [
-  { path: 'depth.dark', label: 'Темнее вдали', section: S, type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0, rare: true },
+  { path: 'depth.farColor', label: 'Цвет вдали', section: S, type: 'color', def: [0, 0, 0, 1], rare: true },
+  { path: 'depth.dark', label: 'Сила цвета', section: S, type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0, rare: true },
+  { path: 'depth.colorEnd', label: 'Полный цвет с', section: S, type: 'percent', min: 0.01, max: 1, step: 0.005, digits: 0, def: 1, rare: true },
   { path: 'depth.fog', label: 'Туман вдали', section: S, type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0, rare: true },
   { path: 'depth.fogColor', label: 'Цвет тумана', section: S, type: 'color', alpha: true, def: [0, 0, 0, 0], rare: true },
   { path: 'depth.bright', label: 'Ярче вблизи', section: S, type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0, rare: true },
@@ -32,7 +34,7 @@ export const depthUsed = (c: Clip) => STRENGTH.some(path => on(c, path))
 export const depthRows = (c: Clip): string[] => !depthUsed(c) ? [] : on(c, 'depth.blur') && !(c.kind === 'group' && c.carousel && c.carousel.focus !== 'free') ? [...STRENGTH, 'depth.focus'] : STRENGTH
 
 export interface DepthValues {
-  dark: number; fog: number; fogColor: Color; bright: number
+  dark: number; farColor: Color; colorEnd: number; fog: number; fogColor: Color; bright: number
   blur: number; zone: number; focus: number
   near: number; far: number; maxBlur: number; chroma: number; stretch: number; dim: number
 }
@@ -41,7 +43,8 @@ export function depthAt(c: Clip, t: number, fps: number): DepthValues | null {
   if (!depthUsed(c)) return null
   const n = (key: string, def: number) => numAt(c, `depth.${key}`, t, fps, def)
   const v: DepthValues = {
-    dark: n('dark', 0), fog: n('fog', 0), fogColor: c.props['depth.fogColor'] ? colorAt(c, 'depth.fogColor', t, fps) : [0, 0, 0, 0], bright: n('bright', 0),
+    dark: n('dark', 0), farColor: colorAt(c, 'depth.farColor', t, fps), colorEnd: n('colorEnd', 1),
+    fog: n('fog', 0), fogColor: c.props['depth.fogColor'] ? colorAt(c, 'depth.fogColor', t, fps) : [0, 0, 0, 0], bright: n('bright', 0),
     blur: n('blur', 0), zone: n('zone', 0.1), focus: n('focus', 0),
     near: n('near', 1), far: n('far', 1), maxBlur: n('maxBlur', 80), chroma: n('chroma', 0), stretch: n('stretch', 0), dim: n('dim', 0),
   }
@@ -56,7 +59,7 @@ export interface DepthField {
   near: number; far: number
   focus: number; range: number; amount: number
   nearMul: number; farMul: number; maxBlur: number; chroma: number; stretch: number; dim: number
-  dark: number; fog: number; fogColor: Color; bright: number
+  dark: number; farColor: Color; colorEnd: number; fog: number; fogColor: Color; bright: number
   /** Фокус камеры: блики боке 0..1, форма пятна (0 — мягкое, см. `BOKEH_SHAPES`) и подсветка резкого (только превью) */
   bokeh?: number; shape?: number; peak?: boolean
 }
@@ -68,7 +71,7 @@ export function depthField(v: DepthValues, near: number, far: number, focusZ?: n
   return {
     near, far, focus: focusZ ?? near + v.focus * span, range: v.zone * span, amount: v.blur / span * 1000,
     nearMul: v.near, farMul: v.far, maxBlur: v.maxBlur, chroma: v.chroma, stretch: v.stretch, dim: v.dim,
-    dark: v.dark, fog: v.fog, fogColor: v.fogColor, bright: v.bright,
+    dark: v.dark, farColor: v.farColor, colorEnd: v.colorEnd, fog: v.fog, fogColor: v.fogColor, bright: v.bright,
   }
 }
 

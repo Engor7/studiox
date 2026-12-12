@@ -9,13 +9,12 @@ import type { Clip, LightClip, ModelEnv, Project, Vec3 } from '../lib/types'
 import { BLUR_FS, BLUR_VS, MAX_KEYS, MAX_SAMPLES, type BlurPlan } from './motionBlur'
 import { ribbonLocal, type Ribbon } from '../lib/carousel/ribbon'
 import { ringPoint, type TextRing } from './textRing'
-import type { DepthField } from '../lib/depth'
-import { SHADE_GLSL } from './depthShade'
+import { SHADE_GLSL, setShade, shadeUniforms, type Shade, type ShadeUniforms } from './depthShade'
 import { ModelEnvs } from './modelEnv'
 import { ContactShadow } from './contactShadow'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { modelData } from '../lib/model3d'
-import { modelDepthMaterial, modelMaterial, modelShadeUniforms } from './modelMaterial'
+import { modelDepthMaterial, modelMaterial } from './modelMaterial'
 
 export interface SpaceItem {
   clip: Clip
@@ -44,7 +43,7 @@ export interface SpaceItem {
   /** Блок «Глубина»: темнее и туман вдали, ярче вблизи — по мировой Z пикселя между near и far */
   /** Яркость карточки карусели («Выделить главную») */
   dim?: number
-  shade?: Pick<DepthField, 'near' | 'far' | 'dark' | 'fog' | 'fogColor' | 'bright'> | null
+  shade?: Shade | null
   /** 3D-модель: вместо плоскости — копия сцены файла */
   model?: ModelPlace
 }
@@ -164,7 +163,7 @@ function softShadowChunk() {
 
 let shadowChunk: string | null = null
 
-interface PlaneUniforms {
+interface PlaneUniforms extends ShadeUniforms {
   uTex: { value: THREE.Texture | null }
   uOpacity: { value: number }
   uDim: { value: number }
@@ -202,10 +201,6 @@ interface PlaneUniforms {
   uDepthCover: { value: THREE.Texture | null }
   uDepthTab: { value: THREE.Texture | null }
   uDepthRect: { value: THREE.Vector4 }
-  uShadeOn: { value: boolean }
-  uShadeZ: { value: THREE.Vector2 }
-  uShade: { value: THREE.Vector3 }
-  uFogColor: { value: THREE.Vector4 }
   uInk: { value: THREE.Vector2 }
 }
 
@@ -364,8 +359,7 @@ function planeMaterial(u: PlaneUniforms, solid: boolean, bent = false) {
             vec2 uv = q.xy / q.z;
             if ( behind > 0.0 && all( greaterThanEqual( uv, vec2( 0.0 ) ) ) && all( lessThanEqual( uv, vec2( 1.0 ) ) ) ) tx *= 1.0 - behind * uSubjectOpacity * texture2D( uSubject, uv ).a;
           }
-          tx = depthShade( tx, vDepthW );
-          tx.rgb *= uDim;
+          tx = depthShade( tx, vDepthW, uDim );
           if ( uHide ) discard;
           // Непрозрачное — с записью глубины, мягкие края и прозрачность — отдельно, сзади вперёд
           if ( !uBake && uSolid != ( tx.a >= 0.998 ) ) discard;
@@ -411,7 +405,7 @@ interface ModelInst {
   scene: THREE.Object3D
   meshes: THREE.Mesh[]
   mats: { m: THREE.Material; depth: THREE.MeshDepthMaterial; opacity: number; transparent: boolean; depthWrite: boolean }[]
-  shade: ReturnType<typeof modelShadeUniforms>
+  shade: ShadeUniforms
   /** Проигрыватель анимации у каждого слоя свой: одна модель в двух слоях с разным временем не мешает себе */
   mixer: THREE.AnimationMixer | null
   action: THREE.AnimationAction | null
@@ -521,10 +515,7 @@ export class SpaceRenderer {
       uDepthCover: { value: null },
       uDepthTab: { value: null },
       uDepthRect: { value: new THREE.Vector4(1, 1, 0, 0) },
-      uShadeOn: { value: false },
-      uShadeZ: { value: new THREE.Vector2() },
-      uShade: { value: new THREE.Vector3() },
-      uFogColor: { value: new THREE.Vector4() },
+      ...shadeUniforms(),
       uInk: { value: new THREE.Vector2(0, 1) },
     }
     const mesh = (m: THREE.Material) => {
@@ -623,10 +614,7 @@ export class SpaceRenderer {
         uOpMean: { value: 1 },
         uOpaque: { value: false },
         uBox: { value: new THREE.Vector4() },
-        uShadeOn: { value: false },
-        uShadeZ: { value: new THREE.Vector2() },
-        uShade: { value: new THREE.Vector3() },
-        uFogColor: { value: new THREE.Vector4() },
+        ...shadeUniforms(),
         uShadeZc: { value: 0 },
       },
       transparent: true,
@@ -752,7 +740,7 @@ export class SpaceRenderer {
     root.add(scene)
     const meshes: THREE.Mesh[] = []
     const mats: ModelInst['mats'] = []
-    const shade = modelShadeUniforms()
+    const shade = shadeUniforms()
     scene.traverse((o) => {
       const mesh = o as THREE.Mesh
       if (!mesh.isMesh) return
@@ -818,12 +806,7 @@ export class SpaceRenderer {
     const fade = it.opacity < 0.999
     const sh = it.shade && (it.shade.dark > 0 || it.shade.fog > 0 || it.shade.bright > 0) ? it.shade : null
     const shadeChanged = inst.shade.uShadeOn.value !== !!sh
-    inst.shade.uShadeOn.value = !!sh
-    if (sh) {
-      inst.shade.uShadeZ.value.set(sh.near, sh.far)
-      inst.shade.uShade.value.set(sh.dark, sh.fog, sh.bright)
-      inst.shade.uFogColor.value.set(...sh.fogColor)
-    }
+    setShade(inst.shade, sh)
     const env = this.envs.get(place.env.kind)
     const envChanged = inst.env !== place.env.kind
     inst.env = place.env.kind
@@ -1125,12 +1108,7 @@ export class SpaceRenderer {
       u.uSubject.value = it.subject?.tex ?? null
       u.uTarget.value.set(view.w, view.h)
       const sh = it.shade && (it.shade.dark > 0 || it.shade.fog > 0 || it.shade.bright > 0) ? it.shade : null
-      u.uShadeOn.value = !!sh
-      if (sh) {
-        u.uShadeZ.value.set(sh.near, sh.far)
-        u.uShade.value.set(sh.dark, sh.fog, sh.bright)
-        u.uFogColor.value.set(...sh.fogColor)
-      }
+      setShade(u, sh)
       u.uDepthOn.value = !!it.depth
       u.uDepthCover.value = it.depth?.cover ?? null
       u.uDepthTab.value = it.depth?.table ?? null
@@ -1212,11 +1190,8 @@ export class SpaceRenderer {
         ;(bu.uShift.value as THREE.Vector2).set(view.ox, view.h - view.oy - H)
         bu.uOpaque.value = it.opaque
         // Запечённый освещённый вид уже затемнён по пикселям
-        bu.uShadeOn.value = !!sh && !(litNow && it.clip.material.receivesLight)
+        setShade(bu as ShadeUniforms, litNow && it.clip.material.receivesLight ? null : sh)
         if (sh) {
-          ;(bu.uShadeZ.value as THREE.Vector2).set(sh.near, sh.far)
-          ;(bu.uShade.value as THREE.Vector3).set(sh.dark, sh.fog, sh.bright)
-          ;(bu.uFogColor.value as THREE.Vector4).set(...sh.fogColor)
           bu.uShadeZc.value = applyMat4(it.m4, (it.x0 + it.x1) / 2, (it.y0 + it.y1) / 2, 0)[2]
         }
         const [x0, y0, x1, y1] = it.blur.box

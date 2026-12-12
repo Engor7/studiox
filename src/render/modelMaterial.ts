@@ -1,11 +1,6 @@
 /// Материалы модели: линейный свет → sRGB кадра; необязательная глубина — по мировой Z поверхности.
 import * as THREE from 'three'
-import { SHADE_GLSL } from './depthShade'
-
-export const modelShadeUniforms = () => ({
-  uShadeOn: { value: false }, uShadeZ: { value: new THREE.Vector2() },
-  uShade: { value: new THREE.Vector3() }, uFogColor: { value: new THREE.Vector4() },
-})
+import { SHADE_GLSL, type ShadeUniforms } from './depthShade'
 
 const WORLD_Z = /* glsl */ `
 vec4 studioWorld = vec4(transformed, 1.0);
@@ -18,7 +13,7 @@ studioWorld = instanceMatrix * studioWorld;
 vModelZ = (modelMatrix * studioWorld).z;
 `
 
-export function modelMaterial(src: THREE.Material, bias: { value: number }, shade: ReturnType<typeof modelShadeUniforms>) {
+export function modelMaterial(src: THREE.Material, bias: { value: number }, shade: ShadeUniforms) {
   const m = src.clone()
   m.onBeforeCompile = sh => {
     sh.uniforms.uModelBias = bias
@@ -38,7 +33,7 @@ export function modelMaterial(src: THREE.Material, bias: { value: number }, shad
       Object.assign(sh.uniforms, shade)
       sh.vertexShader = 'varying float vModelZ;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + WORLD_Z)
       sh.fragmentShader = 'varying float vModelZ;\n' + SHADE_GLSL + '\n' + sh.fragmentShader
-      sh.fragmentShader = sh.fragmentShader.replace('#include <premultiplied_alpha_fragment>', '#include <premultiplied_alpha_fragment>\n gl_FragColor = depthShade( gl_FragColor, vModelZ );')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <premultiplied_alpha_fragment>', '#include <premultiplied_alpha_fragment>\n gl_FragColor = depthShade( gl_FragColor, vModelZ, 1.0 );')
     }
   }
   m.customProgramCacheKey = () => `studiox-model-${src.type}${shade.uShadeOn.value ? '-shade' : ''}`

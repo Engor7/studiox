@@ -373,7 +373,7 @@ void main() {
     if (z > scene) continue;
     vec4 c = textureGrad(uTex, uv, mdx, mdy);
     if (uOpaque) c.a = 1.0;
-    c = depthShade(c, uShadeZc);
+    c = depthShade(c, uShadeZc, 1.0);
     if (inTail) {
       // Вес падает с настоящим возрастом следа и к дальнему концу доходит до нуля: обрыва нет
       float age = mix(uTau.x, uTau.y, s / spanT);

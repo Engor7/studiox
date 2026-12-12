@@ -22,7 +22,9 @@ export function DepthFields({ clip }: { clip: Clip }) {
   return <div className="min-w-0" data-depth-block="">
     <Disclosure title="Глубина" defaultOpen={depthUsed(clip)}>
       <fieldset disabled={locked}>
+        {line('depth.farColor')}
         {line('depth.dark')}
+        {line('depth.colorEnd')}
         {line('depth.fog')}
         {on(clip, 'depth.fog') && line('depth.fogColor')}
         {line('depth.bright')}
