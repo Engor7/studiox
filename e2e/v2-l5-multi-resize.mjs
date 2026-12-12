@@ -315,13 +315,19 @@ await page.mouse.move(r.x + 370 * k, r.y + 200 * k, { steps: 8 }); await page.mo
 out = await boxes()
 ok(Object.keys(bs).every(id => boundsEqual(out[id], { x0: bs[id].x0 + 30, x1: bs[id].x1 + 30, y0: bs[id].y0 + 20, y1: bs[id].y1 + 20 })), 'перетаскивание пустого места внутри общей рамки двигает всё выделение на (30,20)')
 await page.setViewportSize({ width: 1024, height: 700 })
-await ev(() => window.__editor.setState({ stageView: { scale: 1, ox: -100, oy: -80 } })); await settle()
+await ev(() => window.__editor.setState({ stageView: { scale: 1, ox: -120, oy: -80 } })); await settle()
 await shot('v2-l5-narrow-zoom')
 await page.mouse.move(500, 300); await page.mouse.wheel(0, 300); await settle()
 await shot('v2-l5-scrolled')
 // Уголок виден при увеличении и сдвиге; затем захваченный курсор уходит за окно холста.
-await ev(() => window.__editor.setState({ stageView: { scale: 1, ox: -100, oy: -80 } })); await settle()
+await ev(() => window.__editor.setState({ stageView: { scale: 1, ox: -120, oy: -80 } })); await settle()
 bs = await boxes(); b = union(bs)
+// При ширине инспектора 360 px прежний сдвиг −100 попадал в разделитель панелей.
+ok(await handle(1, 1).evaluate(el => {
+  const b = el.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2
+  const win = el.closest('[data-stage-window]').getBoundingClientRect()
+  return el.contains(document.elementFromPoint(x, y)) && x + 150 > win.right
+}), 'мышь попадает в угол рамки, конец жеста за правой границей холста')
 await drag(1, 1, 150, 100, [], true)
 ok(await readoutVisible(), '1024×700, увеличенный и сдвинутый холст: размер целиком в видимом окне')
 await shot('v2-l5-narrow-readout')

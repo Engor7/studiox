@@ -1,18 +1,13 @@
-/// Ручки рамки выделения — один вид у слоёв, групп и каруселей: светло-серые (#DBDBDB), едва заметная обводка и мягкая тень, без скругления.
-/// Линия рамки серее ручек (#B4B4B4) с мягкой тёмной тенью: видна и на светлой картинке, и на тёмной.
+/// Рамка выделения и ручки слоёв, групп и каруселей используют акцент текущей темы.
 /// Квадрат — размер, круг — число формы (радиус, наклон, высота витка), ромб — зазор и волна. Зона захвата шире видимого.
 import type { ReactNode, SVGProps } from 'react'
 
-const HALO = { filter: 'drop-shadow(0 0 1px rgba(0, 0, 0, 0.55))' }
-/** Цвет линии рамки: серый, темнее ручек, чтобы ручки читались поверх неё */
-export const FRAME_COLOR = '#b4b4b4'
-/** Цвет ручек: чуть темнее белого, светлее линии */
-const HANDLE_COLOR = '#dbdbdb'
-/** У ручек обводка и тень мягче, чем у линии: без чёткого тёмного контура */
-const HANDLE_HALO = { filter: 'drop-shadow(0 0 1px rgba(0, 0, 0, 0.3))' }
-export const HANDLE_STYLE = { fill: HANDLE_COLOR, stroke: 'rgba(24, 26, 34, 0.22)', strokeWidth: 1, style: HANDLE_HALO } as const
-/** Рамка выделения и контур карусели */
-export const FRAME_STYLE = { stroke: FRAME_COLOR, strokeWidth: 1, style: HALO } as const
+export const FRAME_COLOR = 'var(--color-accent)'
+export const FRAME_STYLE = { stroke: FRAME_COLOR, strokeWidth: 1 } as const
+const HANDLE_STYLE = {
+  fill: 'white', stroke: FRAME_COLOR, strokeWidth: 1,
+  className: 'group-hover/handle:fill-accent group-hover/handle:stroke-white',
+} as const
 
 export function HandleMark({ shape = 'square', size = 8 }: { shape?: 'square' | 'circle' | 'diamond'; size?: number }) {
   const r = size / 2
@@ -22,7 +17,7 @@ export function HandleMark({ shape = 'square', size = 8 }: { shape?: 'square' | 
 }
 
 export function SquareHandle({ x, y, size = 8, children, ...rest }: { x: number; y: number; size?: number; children?: ReactNode } & SVGProps<SVGGElement>) {
-  return <g pointerEvents="all" {...rest}>
+  return <g className="group/handle" pointerEvents="all" {...rest}>
     <rect x={x - 7} y={y - 7} width={14} height={14} fill="transparent" />
     <g transform={`translate(${x} ${y})`}><HandleMark size={size} /></g>
     {children}

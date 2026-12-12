@@ -55,7 +55,7 @@ export function CarouselOverlay({ view, k, toProject, hidden }: { view: OverlayV
       if (p.depth <= 1) return null
       const label = `${LABEL[h.kind]} · ${readout(h.kind)}`
       const cursor = h.id === 'size:1' || h.id === 'size:3' ? 'nesw-resize' : CURSOR[h.kind]
-      return <g key={h.id} data-carousel-handle={h.id} data-carousel-kind={h.kind} transform={`translate(${p.x} ${p.y})`} pointerEvents="all" style={{ cursor }} onPointerDown={e => down(e, h)} onPointerEnter={() => setHover(h.id)} onPointerLeave={() => setHover(null)} {...handlers}>
+      return <g key={h.id} className="group/handle" data-carousel-handle={h.id} data-carousel-kind={h.kind} transform={`translate(${p.x} ${p.y})`} pointerEvents="all" style={{ cursor }} onPointerDown={e => down(e, h)} onPointerEnter={() => setHover(h.id)} onPointerLeave={() => setHover(null)} {...handlers}>
         <circle r={9} fill="transparent" />
         <HandleMark shape={h.kind === 'size' || h.kind === 'card' ? 'square' : h.kind === 'gap' || h.kind === 'wave' ? 'diamond' : 'circle'} size={h.kind === 'card' ? 7 : 8} />
         <title>{LABEL[h.kind]}{h.kind === 'size' ? ' · ⇧ — свободно' : h.kind === 'direction' ? ' · ⇧ — по 15°' : ''}</title>

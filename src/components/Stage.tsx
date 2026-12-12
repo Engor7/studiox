@@ -1071,7 +1071,6 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
                 fill="transparent"
                 stroke={selected?.kind === 'group' && selected.carousel ? 'none' : FRAME_STYLE.stroke}
                 strokeWidth={FRAME_STYLE.strokeWidth}
-                style={FRAME_STYLE.style}
                 strokeOpacity={resizeClips.length > 1 ? 0.5 : 1}
                 pointerEvents="all"
                 className="cursor-move"

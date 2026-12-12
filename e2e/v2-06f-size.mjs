@@ -1,7 +1,7 @@
 // Дополнение 06f по просьбе пользователя: уголки и стороны фигуры меняют её «Размер», а не масштаб. Противоположный край на месте,
 // ⇧ — пропорции, ⌥ — от центра, поворот, 3D, папка с масштабом, ключи, отмена. У картинки уголки — масштаб, стороны и ⇧ — растянуть,
 // Ctrl или ⌘ — обрезать, размер в пикселях в инспекторе; слой «Маска» — ручки его маски.
-import { finish, fixtures, importFile, ok, open, section } from './lib.mjs'
+import { OUT, finish, fixtures, importFile, ok, open, section } from './lib.mjs'
 
 const app = await open({ viewport: { width: 1512, height: 1100 } })
 const { page, shot, errors } = app
@@ -158,7 +158,29 @@ section('Фигура: уголки и стороны — размер')
   await select(id)
   await wait(200)
   ok((await page.locator('[data-size-handle]').count()) === 8 && (await page.locator('[data-selection-handle]').count()) === 4, 'у фигуры восемь ручек: углы и стороны')
+  const frame = page.locator('[data-selection-frame]')
+  const marks = page.locator('[data-size-handle] g rect')
+  const blue = 'rgb(61, 139, 255)', white = 'rgb(255, 255, 255)'
+  ok(await frame.evaluate((el, blue) => {
+    const s = getComputedStyle(el)
+    return s.stroke === blue && s.strokeWidth === '1px' && s.filter === 'none'
+  }, blue), 'тонкая синяя рамка без тени')
+  ok(await marks.evaluateAll((els, [blue, white]) => els.length === 8 && els.every(el => {
+    const s = getComputedStyle(el)
+    return s.fill === white && s.stroke === blue && s.filter === 'none'
+  }), [blue, white]), 'все восемь ручек белые с синей обводкой без тени')
   await shot('v2-06f-size-handles')
+  await page.locator('[data-size-handle="1,0"]').hover()
+  ok(await marks.evaluateAll((els, [blue, white]) => els.every(el => {
+    const active = el.closest('[data-size-handle]').dataset.sizeHandle === '1,0'
+    return getComputedStyle(el).fill === (active ? blue : white)
+  }), [blue, white]), 'при наведении синим заполняется только правая ручка')
+  const stage = page.locator('[data-stage-window]')
+  await stage.screenshot({ path: `${OUT}/v2-06f-hover.png`, scale: 'css' })
+  await ev(() => { document.documentElement.dataset.theme = 'light' })
+  ok(await frame.evaluate(el => getComputedStyle(el).stroke === 'rgb(47, 116, 232)'), 'в светлой теме рамка использует более тёмный синий')
+  await stage.screenshot({ path: `${OUT}/v2-06f-light.png`, scale: 'css' })
+  await ev(() => { delete document.documentElement.dataset.theme })
   const k = await kOf()
   await settle()
   await dragBy(await centerOf('[data-size-handle="1,1"]'), 40 * k, 20 * k)
@@ -198,6 +220,7 @@ section('Повёрнутая, в 3D и в папке с масштабом')
   const id = await rect('Фигура', [255, 255, 255], { rect: [440, 210, 400, 300], rotation: [0, 0, 30] })
   await select(id)
   await wait(200)
+  await shot('v2-06f-size-rotated')
   const opp0 = await centerOf('[data-size-handle="-1,-1"]')
   await dragBy(await centerOf('[data-size-handle="1,1"]'), 30, 40)
   const opp1 = await centerOf('[data-size-handle="-1,-1"]')
