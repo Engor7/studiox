@@ -320,7 +320,8 @@ export function previewClips(clips: Clip[], p: FxPreview | null): Clip[] {
     if (c.id !== p.clipId) return c
     const props = { ...c.props, ...p.patch?.props }
     for (const [path, v] of Object.entries(p.values)) if (props[path]) props[path] = { v, keys: [] }
-    const effects = p.data ? c.effects.map(e => Object.hasOwn(p.data!, e.id) ? { ...e, data: p.data![e.id] } : e) : c.effects
+    const stack = p.patch?.effects ?? c.effects
+    const effects = p.data ? stack.map(e => Object.hasOwn(p.data!, e.id) ? { ...e, data: p.data![e.id] } : e) : stack
     return { ...c, ...p.patch, props, effects } as Clip
   })
 }

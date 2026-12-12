@@ -10,6 +10,7 @@
 }
 [data-grade-panel] button:hover { background: var(--color-line-strong) }
 [data-grade-panel] button.primary { color: var(--color-num); background: var(--color-accent-soft) }
+[data-grade-panel] button[data-grade-before]:active,
 [data-grade-panel] button.primary:hover { background: var(--color-accent); color: white }
 [data-grade-panel] button:disabled, .grade-body[inert] { opacity: .5 }
 .grade-body {
