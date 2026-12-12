@@ -15,6 +15,7 @@ import { CAROUSEL_PRESETS, applyCarouselPreset } from './carousel/presets'
 import { MODEL_ENVS, MODEL_LOOPS, MODEL_SHOWS, applyModelShow, modelSpin, toggleModelSpin, type ModelShow } from './modelShow'
 import { modelAnimations } from './model3d'
 import { addTrack, moveTrackBox, resizeTrackBox, setTrackSmooth, removeTrack, runTrack, useTracking, setFollow, setFollowRepeat, setFollowAmount, setReframe, followCandidates } from './tracking'
+import { LINE_HEADS, isLineHead } from './lineHeads'
 import { bindMotionLine, patchFollow, motionTargets } from './motionPathActions'
 import { bindTextLine, runTextPath, stopTextPath } from './textPathActions'
 import { EFFECTS } from '../render/effects'
@@ -699,6 +700,20 @@ export const COMMANDS: Command[] = [
     },
   },
   {
+    name: 'line_heads', title: 'Наконечники линии',
+    description: 'Выбрать наконечники в начале и конце линии. Пропущенный конец сохраняется. ' + LINE_HEADS.map(h => h.id + ' — ' + h.name).join(', '),
+    params: obj({ id: S.id, start: { type: 'string', enum: LINE_HEADS.map(h => h.id) }, end: { type: 'string', enum: LINE_HEADS.map(h => h.id) } }, ['id']), edits: true,
+    run: ({ id, start, end }) => {
+      const c = editable(clipOr(id))
+      if (c.kind !== 'line') return fail('Выбери линию')
+      const heads = { ...c.heads }
+      if (start !== undefined) heads.start = isLineHead(start) ? start : fail('Неизвестный наконечник в начале')
+      if (end !== undefined) heads.end = isLineHead(end) ? end : fail('Неизвестный наконечник в конце')
+      st().updateClip(c.id, { heads })
+      return heads
+    },
+  },
+  {
     name: 'motion_line', title: 'Движение по линии',
     description: 'Привязать слой к линии: lineId — её id, пустая строка — снять привязку. Доля пути pathProgress — обычные ключи, создаются от начала до конца слоя. orient — поворачивать по касательной, end — за концом прорисовки.',
     params: obj({ id: S.id, lineId: { type: 'string' }, orient: { type: 'boolean' }, end: { type: 'boolean' } }, ['id', 'lineId']), edits: true,
@@ -1263,6 +1278,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - track_point — создать/поправить точку видео в долях исходного кадра; track_run — посчитать её по всему слою. track_follow — прикрепить слой без скачка, отдельно повторять масштаб/поворот и задавать силы; без videoId — отвязать. project_info показывает id точек и ход результата.
 - video_reframe — «Держать в кадре»: trackId, hold [x,y] в долях проекта, smooth 0–1, zoom, cover. Разрез сохраняет сглаживание камеры; трек и камера не видят эффект «Стабилизация».
 - morph_set — превратить слой в другой на пересечении дорожек. Ключи morphProgress 0–1, morphForce, morphStart, morphEnd, morphLight 0–1, morphArc от −1 до 1.
+- line_heads — наконечники линии start и end, включая стрелки от руки (например, end="flick"). Размеры headStartSize и headEndSize — в долях толщины.
 - motion_line — движение слоя по видимой линии, pathProgress задаёт обычные ключи, orient поворачивает по ходу.
 - text_line — текст по слою «Линия» и запуск/остановка проезда (run, duration). Папка сохраняет положение текста относительно внешней линии. Рисование своего контура — мышью.
 - Сводка слоя после правки содержит box (рамку на кадре под плейхедом) и outside: true, если слой вылез за кадр: уменьши fontSize или перенеси строку (\n).

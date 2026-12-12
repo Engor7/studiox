@@ -4,7 +4,7 @@
 /// верхний — участки рядом с самым поздним по длине, и нижний — всё, что дальше по пути. Окраска — общий шейдер render/paint.ts.
 import * as THREE from 'three'
 import type { LineDraw } from '../lib/linePath'
-import type { HeadDraw } from '../lib/lineHeads'
+import { inkStrokes, type HeadDraw } from '../lib/lineHeads'
 import { PAINT_GLSL, paintUniforms } from './paint'
 
 /** Квад отрезка в пикселях цели: капсула с запасом на сглаживание. y = 0 — верхняя строка, как у всех целей. */
@@ -58,6 +58,7 @@ float cover(vec2 p, out float u) {
   float l2 = dot(ba, ba);
   u = mix(vA.w, vB.w, l2 > 0.0 ? dot(p - vA.xy, ba) / l2 : 0.0);
   float c = clamp(0.5 - sdUneven(p, vA.xy, vB.xy, vA.z, vB.z), 0.0, 1.0);
+  if (vA.w == vB.w) return c; // Штрих наконечника не срезается плоским концом линии
   for (int i = 0; i < 4; i++) {
     if (i >= uCaps) break;
     if (abs(u - uCapU[i]) < uReach) c *= clamp(0.5 - dot(p - uCapP[i].xy, uCapP[i].zw), 0.0, 1.0);
@@ -303,9 +304,11 @@ export class LineRaster {
 
   /** Отрезки в буфер, уже в пикселях цели. */
   private upload(d: LineDraw, p: LinePass) {
-    if (d.count * 8 > this.buf.array.length) {
+    let count = d.count
+    for (const h of p.heads ?? []) for (const stroke of inkStrokes(h)) count += stroke.length - 1
+    if (count * 8 > this.buf.array.length) {
       this.geo.dispose()
-      this.geo = this.makeGeometry(Math.max(1024, 2 ** Math.ceil(Math.log2(d.count))))
+      this.geo = this.makeGeometry(Math.max(1024, 2 ** Math.ceil(Math.log2(count))))
       this.mesh.geometry = this.geo
     }
     const a = this.buf.array as Float32Array, s = d.segs, k = p.scale
@@ -315,10 +318,25 @@ export class LineRaster {
       a[i + 2] = s[i + 2] * k
       a[i + 3] = s[i + 3]
     }
+    // Обеим точкам штриха даём долю самого конца, чтобы сохранить его цвет и единое покрытие.
+    let offset = d.count * 8
+    for (const h of p.heads ?? []) {
+      for (const stroke of inkStrokes(h)) {
+        for (let i = 1; i < stroke.length; i++) {
+          for (let j = i - 1; j <= i; j++) {
+            const [x, y, r] = stroke[j]
+            a[offset++] = (h.x - p.x0 + (x * h.dx - y * h.dy) * h.a) * k
+            a[offset++] = (h.y - p.y0 + (x * h.dy + y * h.dx) * h.a) * k
+            a[offset++] = r * h.a * k
+            a[offset++] = h.u
+          }
+        }
+      }
+    }
     this.buf.clearUpdateRanges()
-    this.buf.addUpdateRange(0, d.count * 8)
+    this.buf.addUpdateRange(0, count * 8)
     this.buf.needsUpdate = true
-    this.geo.instanceCount = d.count
+    this.geo.instanceCount = count
   }
 
   private setSeg(m: THREE.RawShaderMaterial, d: LineDraw, p: LinePass) {
@@ -335,7 +353,7 @@ export class LineRaster {
 
   /** Наконечники поверх отрезков того же прохода: тем же MAX, по всей цели. */
   private drawHeads(m: THREE.RawShaderMaterial, p: LinePass) {
-    const hs = p.heads ?? []
+    const hs = p.heads?.filter((h) => !h.ink) ?? []
     if (!hs.length) return
     const u = m.uniforms, k = p.scale
     u.uHeads.value = Math.min(2, hs.length)
@@ -367,7 +385,7 @@ export class LineRaster {
     this.clearTo(s.rt)
     this.setSeg(this.passA, d, p)
     this.mesh.material = this.passA
-    if (d.count) this.three.render(this.scene, this.cam)
+    if (this.geo.instanceCount) this.three.render(this.scene, this.cam)
     this.drawHeads(this.headA, p)
     this.clearTo(out)
     this.setSeg(this.passB, d, p)
@@ -376,7 +394,7 @@ export class LineRaster {
     u.uDelta.value = p.delta
     u.uClosed.value = p.closed
     this.mesh.material = this.passB
-    if (d.count) this.three.render(this.scene, this.cam)
+    if (this.geo.instanceCount) this.three.render(this.scene, this.cam)
     if (p.heads?.length) {
       const h = this.headB.uniforms
       h.uTop.value = s.rt.texture

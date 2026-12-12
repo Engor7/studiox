@@ -266,6 +266,11 @@ export function HeadIcon({ head, flip = false, className }: { head: LineHead; fl
     arrow: <>{line(19)}<polygon points="28,8 17,1.8 17,14.2" stroke="none" /></>,
     sharp: <>{line(20)}<polygon points="28.5,8 16,1.5 20,8 16,14.5" stroke="none" /></>,
     open: <>{line(27)}<polyline points="20.5,1.8 27,8 20.5,14.2" fill="none" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" /></>,
+    flick: <>{line(26)}<path stroke="none" d="M14 1Q21 2 27 7Q29 8 26 9Q21 11 17 15Q18 11 24 8Q21 5 14 1" /></>,
+    brush: <>{line(26)}<path stroke="none" d="M19 1Q23 4 27 6.5Q30 9 25 10Q19 12 15 12Q18 10 23 8Q19 5 19 1" /></>,
+    sketch: <>{line(26)}<path fill="none" strokeWidth="1.5" strokeLinejoin="round" d="M16 1Q23 4 27 8L15 15M18 13Q21 8 19 2Q21 1 28 8" /></>,
+    loop: <>{line(26)}<path stroke="none" fillRule="evenodd" d="M14 3Q23 1 28 8C17 22 11 13 22 7C15 14 19 16 25 8Q22 4 14 3" /></>,
+    double: <>{line(26)}<path stroke="none" d="M19 1Q20 5 25 8Q20 11 19 15L28 8ZM13 2L17 8L13 13L20 8Z" /></>,
     bar: <>{line(25.5)}<line x1={25.5} y1={2} x2={25.5} y2={14} strokeWidth={2} strokeLinecap="round" /></>,
     dot: <>{line(22)}<circle cx={23} cy={8} r={4.6} stroke="none" /></>,
     ring: <>{line(18.5)}<circle cx={23.2} cy={8} r={4.4} fill="none" strokeWidth={1.7} /></>,
@@ -274,7 +279,7 @@ export function HeadIcon({ head, flip = false, className }: { head: LineHead; fl
     square: <>{line(20)}<rect x={18.5} y={3} width={10} height={10} rx={2} stroke="none" /></>,
   }
   return <svg viewBox="0 0 30 16" className={className} fill="currentColor" stroke="currentColor" aria-hidden="true">
-    <g transform={flip ? 'translate(30 0) scale(-1 1)' : undefined}>{glyph[head]}</g>
+    <g transform={flip ? 'rotate(180 15 8)' : undefined}>{glyph[head]}</g>
   </svg>
 }
 

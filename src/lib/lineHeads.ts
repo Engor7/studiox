@@ -4,7 +4,7 @@
 /// с линией (MAX), поэтому стык без двойной прозрачности, а цвет — цвет линии на этом конце.
 import { linePoint, type LineShape } from './linePath'
 
-export type LineHead = 'none' | 'arrow' | 'sharp' | 'open' | 'dot' | 'ring' | 'target' | 'diamond' | 'square' | 'bar'
+export type LineHead = keyof typeof INK | 'none' | 'arrow' | 'sharp' | 'open' | 'dot' | 'ring' | 'target' | 'diamond' | 'square' | 'bar'
 
 export const LINE_HEADS: { id: LineHead; name: string }[] = [
   { id: 'none', name: 'Нет' },
@@ -17,15 +17,58 @@ export const LINE_HEADS: { id: LineHead; name: string }[] = [
   { id: 'target', name: 'Точка в кольце' },
   { id: 'diamond', name: 'Ромб' },
   { id: 'square', name: 'Квадрат' },
+  { id: 'flick', name: 'Росчерк' },
+  { id: 'brush', name: 'Кисть' },
+  { id: 'sketch', name: 'Набросок' },
+  { id: 'loop', name: 'Петля' },
+  { id: 'double', name: 'Двойной штрих' },
 ]
 
 export const isLineHead = (v: unknown): v is LineHead => LINE_HEADS.some((h) => h.id === v)
 
+// x, y и радиус пера в толщинах линии. Между опорными точками сглаживаем и путь, и нажим один раз.
+type InkPoint = [number, number, number]
+function stroke(...points: InkPoint[]) {
+  const out = [points[0]]
+  for (let i = 1; i < points.length; i++) {
+    const a = points[Math.max(0, i - 2)], b = points[i - 1], c = points[i], d = points[Math.min(points.length - 1, i + 1)]
+    for (let j = 1; j <= 10; j++) {
+      const t = j / 10
+      // Сплайн Катмулла — Рома проходит через заданные точки.
+      const at = (k: number) => {
+        const m = (c[k] - a[k]) / 2, n = (d[k] - b[k]) / 2, delta = c[k] - b[k]
+        return b[k] + t * (m + t * (3 * delta - 2 * m - n + t * (m + n - 2 * delta)))
+      }
+      out.push([at(0), at(1), at(2)])
+    }
+  }
+  return out
+}
+
+const INK = {
+  flick: [stroke([-4.9, -2.5, 0.06], [-3, -1.85, 0.35], [-0.25, -0.28, 0.51], [0, 0, 0.49], [-1.9, 1.05, 0.43], [-3.6, 2.95, 0.05])],
+  brush: [stroke([-3.1, -3, 0.09], [-2, -1.48, 0.63], [-0.28, -0.35, 0.76], [0, 0, 0.52], [-1.8, 0.89, 0.53], [-4.6, 1.62, 0.08])],
+  sketch: [
+    stroke([-4, -2.55, 0.09], [-1.65, -1.22, 0.39], [0, 0, 0.44], [-2.7, 1.56, 0.36], [-4.5, 2.75, 0.07]),
+    stroke([-3.3, 1.75, 0.06], [-2.78, -0.33, 0.25], [-3.04, -2.32, 0.19], [-1.7, -1.96, 0.14], [0.25, -0.08, 0.04]),
+  ],
+  loop: [stroke([-4.8, -1.95, 0.07], [-2.2, -1.73, 0.35], [0, 0, 0.5], [-2.3, 2.28, 0.39], [-3.95, 2.38, 0.26], [-3.46, 0.86, 0.21], [-1.25, -0.67, 0.04])],
+  double: [
+    stroke([-3, -2.9, 0.05], [-1.78, -1.39, 0.38], [0, 0, 0.5], [-2.05, 1.39, 0.37], [-3.3, 2.65, 0.05]),
+    stroke([-5.6, -2.28, 0.06], [-3.15, -0.13, 0.37], [-4.15, 0.88, 0.31], [-5.2, 2, 0.07]),
+  ],
+}
+
+export function inkStrokes(h: HeadDraw) {
+  return h.ink ? INK[h.ink] : []
+}
+
 /** Номер вида в шейдере */
-const KIND: Record<LineHead, number> = { none: 0, arrow: 1, sharp: 2, open: 3, dot: 4, ring: 5, target: 6, diamond: 7, square: 8, bar: 9 }
+const KIND: Record<Exclude<LineHead, keyof typeof INK>, number> = { none: 0, arrow: 1, sharp: 2, open: 3, dot: 4, ring: 5, target: 6, diamond: 7, square: 8, bar: 9 }
 
 /** Форма в единицах слоя. Начало координат — конец пути, ось x — наружу вдоль линии. Смысл a–d — у каждого вида свой, как в шейдере. */
 export interface HeadGeom {
+  ink?: keyof typeof INK
   kind: number
   a: number
   b: number
@@ -45,7 +88,11 @@ export interface HeadGeom {
  */
 export function headGeom(head: LineHead, width: number, size: number, r: number, round: boolean): HeadGeom | null {
   if (head === 'none' || !(size > 0) || !(width > 0)) return null
-  const U = width, B = width * size, kind = KIND[head]
+  const U = width, B = width * size
+  if (head === 'flick' || head === 'brush' || head === 'sketch' || head === 'loop' || head === 'double') {
+    return { kind: 10, ink: head, a: B, b: 0, c: 0, d: 0, cut: 0, ext: 6.3 * B, along: 4 * B }
+  }
+  const kind = KIND[head]
   switch (head) {
     case 'arrow': {
       // Треугольник с чуть скруглёнными углами: остриё в конце, линия уходит внутрь, пока её конец не спрячется

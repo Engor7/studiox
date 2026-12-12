@@ -190,7 +190,7 @@ await wait(200)
 ok(await page.locator('[data-line-head="start"][data-head="none"]').count() === 1 && await page.locator('[data-line-head="end"][data-head="none"]').count() === 1 && await page.locator('[data-prop="headEndSize"]').count() === 0, 'новая линия без наконечников, строк размера нет')
 await page.locator('[data-line-head="end"]').click()
 await wait(100)
-ok(await page.locator('[data-line-head-menu="end"] [data-line-head-option]').count() === 10, 'в выборе десять вариантов')
+ok(await page.locator('[data-line-head-menu="end"] [data-line-head-option]').count() === 15, 'в выборе пятнадцать вариантов')
 await ev(() => (window.__clipsRef = window.__editor.getState().clips, true))
 await page.locator('[data-line-head-option="target"]').hover()
 await wait(400)
@@ -265,6 +265,40 @@ const lid = await ev(() => window.__editor.getState().clips.find((c) => c.kind =
 const right = await ev((id) => window.__cuts.splitClip(id, 2), lid)
 const joined = await ev(({ a, b }) => window.__cuts.joinPair(a, b), { a: lid, b: right })
 ok(!!right && joined && await hash(45) === h60, 'разрез и склейка с наконечниками — кадр тот же')
+
+section('Стрелки от руки')
+await reset([1000, 900], 1.5)
+const ink = ['flick', 'brush', 'sketch', 'loop', 'double']
+for (const [i, end] of ink.entries()) {
+  const y = 90 + 180 * i
+  const key = await ev(({ y, path }) => {
+    const s = window.__editor.getState()
+    const c = window.__project.newLineClip(s.project, 0, { path, cap: 'flat' }, { position: [500, y, 0], widthStart: 0.12, strokeWidth: 20 })
+    s.addClip(c)
+    return c.id
+  }, { y, path: STRAIGHT })
+  await page.locator('[data-line-head="end"]').click()
+  await page.locator('[data-line-head-option="' + end + '"]').click()
+  ok((await clipOf(key)).heads.end === end, 'выбор мышью — ' + end)
+  // Центры опорных точек пера при толщине 20 и центр стыка с плоским концом.
+  const [dx, dy] = [[-3,-1.85], [-2,-1.48], [-1.7,-1.96], [-3.95,2.38], [-3.15,-.13]][i]
+  const samples = await pixels(45, [[900 + Math.round(20 * dx), y + Math.round(20 * dy)], [901, y]])
+  ok(samples.every(p => p[0] === 255), end + ' — штрих и стык полностью покрыты ' + JSON.stringify(samples))
+  if (!i) {
+    await ev(id => window.__commands.runCommand('line_heads', { id, start: 'brush' }), key)
+    const { heads } = await clipOf(key)
+    ok(heads.start === 'brush' && heads.end === end, 'команда меняет только начало')
+  }
+}
+await ev(() => window.__editor.getState().setSelection([]))
+for (const n of [5, 15, 45]) await hookPng(page, n, path.join(OUT, 'v2-15b-ink-' + n + '.png'))
+ok(await hash(5) !== await hash(45), 'рукописные стрелки едут с прорисовкой')
+
+const inkFile = await exportTo(page, 'v2-15b-ink')
+const inkPng = path.join(OUT, 'v2-15b-ink-export.png')
+exportFrame(inkFile, 15, inkPng)
+const quality = psnrOf(inkPng, path.join(OUT, 'v2-15b-ink-15.png'))
+ok(quality > 40, 'стрелки от руки в экспорте и на холсте — ' + quality.toFixed(1) + ' дБ')
 
 section('Красивые примеры')
 await reset([1080, 1350], 0)
