@@ -11,7 +11,7 @@ import { applyMat4, evalTransform, invMat4, localMat4, mulMat4, parentMat4, worl
 import { effectiveLocked } from '../tree'
 import { allCarDefs, carDefault, CLOSED_FORMS, isPathForm } from './defs'
 import { closingRadius } from './path'
-import { carouselPlaces, carouselRows } from './place'
+import { carouselPlaces, carouselRows, carouselTiming } from './place'
 import { cardOutline } from './handles'
 import { cardSize } from './size'
 import type { Carousel, CarouselForm, Clip, GroupClip, Project, Prop, Value, Vec3 } from '../types'
@@ -134,7 +134,7 @@ export function formValuesOf(w: CarWorld, group: GroupClip, form: CarouselForm):
     case 'twist': return { 'car.twists': 0.5, 'car.ribbonWidth': ch, 'car.gap': 0 }
     case 'sCurve': return { 'car.amp': ch * 1.2, 'car.waveLen': total * 1.2 }
     case 'wave': return { 'car.amp': Math.round(ch * 0.3), 'car.waveLen': Math.round((avg + gap) * 4) }
-    case 'stack': return { 'car.offset': [Math.round(cw * 0.08), -Math.round(ch * 0.05), 0], 'car.fan': 3, 'car.shrink': 0.3, 'car.mainStraight': 1 }
+    case 'stack': return { 'car.offset': [Math.round(cw * 0.08), -Math.round(ch * 0.05), 0], 'car.fan': 3, 'car.shrink': 0.3, 'car.mainStraight': 1, 'car.visible': n > 7 ? 7 : 0 }
     case 'sphere': return { 'car.radius': Math.round(Math.sqrt(n * cw * ch * 1.6 / (4 * Math.PI))) }
   }
   return {}
@@ -168,7 +168,12 @@ export function setCarouselMotion(groupId: string, motion: Carousel['motion']) {
 }
 
 /** «Карточек в кадре» у бесконечного ряда: вписывается видимая часть, а не весь ряд. */
-export const endlessSpan = (g: GroupClip) => g.carousel?.loop && !CLOSED_FORMS.includes(g.carousel.form) && isPathForm(g.carousel.form) ? g.carousel.frameCards ?? 0 : 0
+export function endlessSpan(g: GroupClip) {
+  const car = g.carousel
+  if (!car || CLOSED_FORMS.includes(car.form) || !isPathForm(car.form)) return 0
+  if (car.motion === 'steps' && car.fitSteps) return car.frameCards ?? 5
+  return car.loop ? car.frameCards ?? 0 : 0
+}
 
 /** Углы карточек в осях папки. */
 function cardCorners(w: CarWorld, group: GroupClip): Vec3[] {
@@ -199,7 +204,7 @@ function frameBox(w: CarWorld, group: GroupClip, local: Vec3[], scale: number, p
  * У бесконечного ряда шов «По кругу» уходит за видимую часть кадра, то есть места карточек зависят от вписывания: несколько проходов. */
 export function fitted(w0: CarWorld, group: GroupClip): GroupClip {
   let g = group
-  for (let i = 0; i < (endlessSpan(group) || group.carousel?.loop ? 4 : 1); i++) {
+  for (let i = 0; i < (endlessSpan(group) || group.carousel?.loop || group.carousel?.fitSteps ? 4 : 1); i++) {
     const next = fitOnce(w0, g)
     if (next === g) break
     g = next
@@ -208,7 +213,12 @@ export function fitted(w0: CarWorld, group: GroupClip): GroupClip {
 }
 
 function fitOnce(w0: CarWorld, group: GroupClip): GroupClip {
-  const w = withGroup(w0, group), local = cardCorners(w, group)
+  // Вписываем готовую раскладку даже на первом пустом кадре появления.
+  const timing = carouselTiming(group, w0.fps), start = timing.origin + timing.enter
+  const w = withGroup(w0, group)
+  if (group.carousel?.motion === 'steps' && group.carousel.fitSteps) w.time = start
+  else if (timing.enter || timing.exit) w.time = Math.max(start, Math.min(start + timing.show, w.time))
+  const local = cardCorners(w, group)
   if (!local.length) return group
   const P = w.project, zoom = framePose(P).zoom
   let scale = Math.abs(vecAt(group, 'scale', w.time, w.fps)[0]) || 1

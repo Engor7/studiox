@@ -70,7 +70,7 @@ export function aimPoint(clips: Clip[], id: string, t: number, fps: number, size
       const pl = carouselPlaces(clips, c, t, fps, size)
       if (!pl?.cards.length) return applyMat4(world, 0, 0, 0)
       // Главная — ближайшая к главному месту из видимых, как у блока «Глубина»
-      const shown = pl.cards.filter(k => k.opacity > 0.01), pool = shown.length ? shown : pl.cards
+      const shown = pl.cards.filter(k => k.shown), pool = shown.length ? shown : pl.cards
       const main = pool.reduce((m, k) => Math.abs(k.d) < Math.abs(m.d) ? k : m, pool[0])
       return applyMat4(world, main.p[0], main.p[1], main.p[2])
     }

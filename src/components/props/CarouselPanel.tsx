@@ -1,9 +1,9 @@
 /// Карточка карусели. Сверху — готовые карусели; дальше блоки по порядку работы:
-/// карточки → форма → главная карточка → движение → появление и уход → вид → глубина и края. Редкое свёрнуто.
+/// анимация → карточки → форма → главная карточка → вид → глубина и края. Редкое свёрнуто.
 import type { ReactNode } from 'react'
 import { TbChevronDown, TbSparkles } from '../ui/icons'
 import { useEditor } from '../../store/editor'
-import { cardMetrics, carWorld, carouselToFolder, fitToFrame, patchCarousel, radiusHint, resetCarouselView, setCarouselForm, setFrameCards, setRadiusHint } from '../../lib/carousel/actions'
+import { cardMetrics, carWorld, carouselToFolder, endlessSpan, fitToFrame, patchCarousel, radiusHint, resetCarouselView, setCarouselForm, setFrameCards, setRadiusHint } from '../../lib/carousel/actions'
 import { formDefs, isPathForm, CLOSED_FORMS } from '../../lib/carousel/defs'
 import type { CarouselForm, GroupClip } from '../../lib/types'
 import { Button, Disclosure, FieldRow, Segmented, Select, Slider, Toggle, cx } from '../ui/controls'
@@ -11,7 +11,7 @@ import { baseAt, editFrame } from '../../lib/anim'
 import { writeProp } from '../../lib/keys'
 import { NumberField } from '../ui/NumberField'
 import { PropLine } from './PropControls'
-import { CarouselMotion, CarouselEdges } from './CarouselMotion'
+import { CarouselMotion } from './CarouselMotion'
 import { DepthFields, EdgeFields } from './DepthFields'
 import { CarouselLibrary } from './CarouselLibrary'
 
@@ -50,6 +50,7 @@ export function CarouselPanel({ clip, locked }: { clip: GroupClip; locked: boole
   const library = useEditor(s => s.carouselLibrary === clip.id)
   const defs = formDefs(car), paths = new Set(defs.map(d => d.path))
   const path = isPathForm(car.form), closed = CLOSED_FORMS.includes(car.form)
+  const fitted = car.motion === 'steps' && car.fitSteps
   const hint = car.form === 'arc' ? 'Угол дуги' : car.form === 'helix' ? 'Карточек на виток' : null
   const line = (p: string) => <PropLine key={p} clipId={clip.id} path={p} variant="inspector" />
   return <div data-carousel-panel="" className="space-y-2">
@@ -59,6 +60,7 @@ export function CarouselPanel({ clip, locked }: { clip: GroupClip; locked: boole
       <TbSparkles size={13} className={library ? 'text-accent' : undefined} /> Готовые карусели <TbChevronDown size={13} className={cx('transition-transform', library && 'rotate-180')} />
     </button>
     {library && <CarouselLibrary clip={clip} locked={locked} />}
+    <CarouselMotion key={clip.id} clip={clip} locked={locked} />
 
     <fieldset disabled={locked}>
       <Block title="Карточки">
@@ -91,11 +93,11 @@ export function CarouselPanel({ clip, locked }: { clip: GroupClip; locked: boole
         {car.form === 'stack' && <Disclosure title="Изгиб веера" defaultOpen={false}>
           <div data-carousel-fan="">{line('car.fanCurve')}{line('car.fanPivot')}</div>
         </Disclosure>}
-        {!closed && path && <span data-carousel-loop="" className="block">
+        {!closed && path && !fitted && <span data-carousel-loop="" className="block">
           <Toggle row label="Бесконечный ряд" checked={car.loop} onChange={loop => patchCarousel(clip.id, { loop })} />
         </span>}
-        {car.loop && !closed && path && <FieldRow label="Карточек в кадре" title="Сколько карточек вокруг главной вписать в кадр; 0 — весь ряд">
-          <span data-carousel-frame-cards=""><NumberField value={car.frameCards ?? 0} step={0.5} digits={1} min={0} max={100} disabled={locked} onChange={v => setFrameCards(clip.id, v)} /></span>
+        {(car.loop || fitted) && !closed && path && <FieldRow label="Карточек в кадре" title="Сколько карточек вокруг главной вписать в кадр; 0 — весь ряд">
+          <span data-carousel-frame-cards=""><NumberField value={endlessSpan(clip)} step={0.5} digits={1} min={0} max={100} disabled={locked} onChange={v => setFrameCards(clip.id, v)} /></span>
         </FieldRow>}
         {car.seat === 'ribbon' && ['line', 'wave'].includes(car.form) && <div data-carousel-flex="">
           <Toggle row label="Гнётся на ходу" checked={car.flex === true} onChange={flex => patchCarousel(clip.id, { flex })} />
@@ -110,9 +112,6 @@ export function CarouselPanel({ clip, locked }: { clip: GroupClip; locked: boole
         {(path || car.form === 'stack') && <Disclosure title="Повернуть главную" defaultOpen={false}>{line('car.mainStraight')}{line('car.mainRotation')}</Disclosure>}
       </Block>
     </fieldset>
-
-    <CarouselMotion clip={clip} locked={locked} />
-    <CarouselEdges clip={clip} locked={locked} />
 
     <fieldset disabled={locked}>
       <Block title="Вид">

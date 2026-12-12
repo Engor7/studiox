@@ -1,11 +1,17 @@
 /// Свойства карусели `car.*`: у каждой формы видны только свои числа.
 import type { PropDef } from '../props'
-import type { Carousel, CarouselForm, Clip } from '../types'
+import type { Carousel, CarouselEdge, CarouselForm, CarouselOrder, CarouselSwipe, Clip } from '../types'
 
 export const PATH_FORMS: CarouselForm[] = ['line', 'arc', 'circle', 'ring', 'helix', 'wave', 'inside', 'sCurve', 'twist', 'custom']
 export const isPathForm = (f: CarouselForm) => PATH_FORMS.includes(f)
 /** Замкнутые пути: «По кругу» у них всегда */
 export const CLOSED_FORMS: CarouselForm[] = ['circle', 'ring', 'twist']
+
+export const CAR_EDGES: Record<CarouselEdge, string> = {
+  none: 'Нет', fade: 'Проявление', rise: 'Подъём', assemble: 'Сборка', pop: 'Пружина', turn: 'Разворот', depth: 'Из глубины', spin: 'Раскрутка',
+}
+export const CAR_ORDERS: Record<CarouselOrder, string> = { main: 'От главной', forward: 'По порядку', reverse: 'В обратном' }
+export const CAR_SWIPES: Record<CarouselSwipe, string> = { side: 'Вбок', up: 'Вверх', diagonal: 'По диагонали' }
 
 type CarDef = PropDef & { forms?: CarouselForm[]; motion?: Carousel['motion'] }
 const S = 'Карусель' as const
@@ -31,18 +37,20 @@ const DEFS: CarDef[] = [
   { path: 'car.shrink', label: 'Уменьшение', section: S, type: 'percent', min: 0, max: 0.95, step: 0.005, digits: 1, def: 0.3, forms: ['stack'] },
   { path: 'car.pos', label: 'Позиция', section: S, type: 'number', min: -100000, max: 100000, step: 0.01, digits: 2, def: 0 },
   { path: 'car.speed', label: 'Скорость', section: S, type: 'number', min: -20, max: 20, step: 0.01, digits: 2, unit: 'карт/с', def: 0.5, rate: true, motion: 'drive' },
-  { path: 'car.stand', label: 'Стоит', section: S, type: 'number', min: 0, max: 30, step: 0.05, digits: 2, unit: 'с', def: 0.8, motion: 'steps' },
-  { path: 'car.travel', label: 'Переезд', section: S, type: 'number', min: 0.05, max: 30, step: 0.05, digits: 2, unit: 'с', def: 0.4, motion: 'steps' },
+  { path: 'car.stand', label: 'Пауза', section: S, type: 'number', min: 0, max: 30, step: 0.05, digits: 2, unit: 'с', def: 0.8, motion: 'steps' },
+  { path: 'car.travel', label: 'Смена', section: S, type: 'number', min: 0.05, max: 30, step: 0.05, digits: 2, unit: 'с', def: 0.4, motion: 'steps' },
   { path: 'car.step', label: 'Карточек за шаг', section: S, type: 'number', min: 1, max: 100, step: 1, digits: 0, def: 1, motion: 'steps' },
   { path: 'car.direction', label: 'Направление шага', section: S, type: 'number', min: -1, max: 1, step: 2, digits: 0, def: 1, motion: 'steps' },
   { path: 'car.bounce', label: 'Перелёт', section: S, type: 'percent', min: 0, max: 1, step: 0.005, digits: 1, def: 0, motion: 'steps' },
   { path: 'car.accel', label: 'Разгон', section: S, type: 'number', min: 0, max: 30, step: 0.1, digits: 2, unit: 'с', def: 0, motion: 'drive' },
   { path: 'car.brake', label: 'Торможение', section: S, type: 'number', min: 0, max: 30, step: 0.1, digits: 2, unit: 'с', def: 0, motion: 'drive' },
-  // «За»: всё появление от первой карточки до последней. «Наложение»: 0 — все сразу, больше — по очереди
-  { path: 'car.inDur', label: 'За', section: S, type: 'number', min: 0.05, max: 60, step: 0.05, digits: 2, unit: 'с', def: 0.8, group: 'Появление', closed: true },
-  { path: 'car.outDur', label: 'За', section: S, type: 'number', min: 0.05, max: 60, step: 0.05, digits: 2, unit: 'с', def: 0.8, group: 'Уход', closed: true },
-  { path: 'car.stagger', label: 'Очередь', section: S, type: 'percent', min: 0, max: 0.95, step: 0.01, digits: 0, def: 0.5, group: 'Появление', closed: true },
-  { path: 'car.outStagger', label: 'Очередь', section: S, type: 'percent', min: 0, max: 0.95, step: 0.01, digits: 0, def: 0.5, group: 'Уход', closed: true },
+  // Задержка последней карточки в долях всей длительности.
+  { path: 'car.inDur', label: 'Длительность', section: S, type: 'number', min: 0.05, max: 60, step: 0.05, digits: 2, unit: 'с', def: 0.8, group: 'Появление', closed: true },
+  { path: 'car.outDur', label: 'Длительность', section: S, type: 'number', min: 0.05, max: 60, step: 0.05, digits: 2, unit: 'с', def: 0.8, group: 'Уход', closed: true },
+  { path: 'car.inAmount', label: 'Размах', section: S, type: 'percent', min: 0, max: 1.5, step: 0.01, digits: 0, def: 1, group: 'Появление', closed: true },
+  { path: 'car.outAmount', label: 'Размах', section: S, type: 'percent', min: 0, max: 1.5, step: 0.01, digits: 0, def: 1, group: 'Уход', closed: true },
+  { path: 'car.stagger', label: 'Задержка', section: S, type: 'percent', min: 0, max: 0.95, step: 0.01, digits: 0, def: 0.5, group: 'Появление', closed: true },
+  { path: 'car.outStagger', label: 'Задержка', section: S, type: 'percent', min: 0, max: 0.95, step: 0.01, digits: 0, def: 0.5, group: 'Уход', closed: true },
   { path: 'car.tilt', label: 'Наклон', section: S, type: 'angle', min: -89, max: 89, step: 0.5, digits: 1, def: 0, group: 'Вид' },
   { path: 'car.turn', label: 'Поворот', section: S, type: 'angle', step: 0.5, digits: 1, def: 0, group: 'Вид' },
   { path: 'car.mainStraight', label: 'Главная ровно', section: S, type: 'toggle', min: 0, max: 1, def: 0, group: 'Главная карточка', closed: true, forms: [...PATH_FORMS, 'stack'] },
@@ -57,7 +65,7 @@ const DEFS: CarDef[] = [
   { path: 'car.edgeSmear', label: 'Смаз', section: S, type: 'number', min: 0, max: 1500, step: 1, digits: 0, def: 90, group: 'Края', rare: true },
   { path: 'car.edgeFringe', label: 'Цветная кайма', section: S, type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.6, group: 'Края', rare: true },
   { path: 'car.edgeBlur', label: 'Размытие', section: S, type: 'number', min: 0, max: 200, step: 0.25, digits: 1, def: 3, group: 'Края', rare: true },
-  { path: 'car.visible', label: 'Видно карточек', section: S, type: 'number', min: 0, max: 100, step: 0.5, digits: 1, def: 0, group: 'Главная карточка', closed: true, forms: PATH_FORMS },
+  { path: 'car.visible', label: 'Видно карточек', section: S, type: 'number', min: 0, max: 100, step: 0.5, digits: 1, def: 0, group: 'Главная карточка', closed: true, forms: [...PATH_FORMS, 'stack'] },
 ]
 
 export const carDef = (path: string): PropDef | undefined => DEFS.find(d => d.path === path)

@@ -3,6 +3,7 @@
 /// у видеослоёв переезжает в части без пересчёта (маски привязаны к кадрам исходника).
 import { useEditor } from '../store/editor'
 import { joinProps, withFreshKeys } from './anim'
+import { animFrames } from './enterExit'
 import { behaviorSeed } from './behaviors'
 import { cloneTree, shiftTrees } from './groups'
 import { isSubtitleFolder, splitFolder } from './subtitles'
@@ -90,7 +91,12 @@ export function piece<T extends Clip>(c: T, a: number, b: number, id: string = c
   const p: Clip = { ...c, id, start: s, duration: Math.max(0, e - s), animIn: c.animIn + Math.round((s - c.start) * fps()) }
   if (p.kind === 'text' && p.counter) p.counter = { ...p.counter, seed: p.counter.seed ?? behaviorSeed(c.id) }
   if (p.kind === 'video' && p.reframe) p.reframe = { ...p.reframe, sourceRange: p.reframe.sourceRange ?? [p.srcIn, p.srcIn + c.duration] }
-  if (p.kind === 'group' && p.carousel && c.kind === 'group') p.carousel = { ...p.carousel, motionSpan: p.carousel.motionSpan ?? c.animIn / fps() + c.duration }
+  if (p.kind === 'group' && p.carousel && c.kind === 'group') {
+    const [enter, exit] = animFrames(c, fps()), motionSpan = p.carousel.motionSpan ?? c.animIn / fps() + c.duration
+    p.carousel = { ...p.carousel, motionSpan }
+    if (c.enter && s > c.start) p.carousel.cutEnter = (c.animIn + enter) / fps()
+    if (c.exit && e < clipEnd(c)) p.carousel.cutExit = motionSpan - c.duration + (exit - c.animIn) / fps()
+  }
   if (hasSource(p) && hasSource(c)) p.srcIn = c.srcIn + (s - c.start)
   return p as T
 }
@@ -217,6 +223,12 @@ export function joinPair(aId: string, bId: string) {
   if (!a || !b || !canJoin(a, b)) return false
   // Ключи левой части до стыка плюс ключи правой от стыка: запас каждой части снова становится видимым у другой
   const merged = { ...a, duration: q(clipEnd(b) - a.start), exit: b.exit, ...(hasSource(b) ? { fadeOut: b.fadeOut } : {}), props: joinProps(a, b, fps()) } as Clip
+  if (merged.kind === 'group' && merged.carousel && b.kind === 'group' && b.carousel) {
+    // Уход берётся с внешнего края правой части. Целая папка снова следует длине клипа.
+    const car = { ...merged.carousel, cutExit: b.carousel.cutExit }
+    if (car.motionSpan && !merged.animIn && Math.abs(merged.duration - car.motionSpan) < EPS) delete car.motionSpan
+    merged.carousel = car
+  }
   if (canCut(a)) joinSubjects(a.id, b.id)
   useEditor.setState((s) => ({
     // Содержимое правой части группы переходит к левой

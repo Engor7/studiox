@@ -24,6 +24,7 @@ export interface CarouselPreset {
   flex?: boolean
   edges?: boolean
   stepEase?: Ease
+  swipe?: Carousel['swipe']
   /** Бесконечный ряд: сколько карточек вокруг главной вписать в кадр */
   frameCards?: number
   /** Отступ в долях средней ширины карточки; не задан — 6% */
@@ -65,7 +66,11 @@ export const CAROUSEL_PRESETS: CarouselPreset[] = [
     // Колонка снизу вверх, взгляд чуть сверху: главная крупнее и светлее, соседи в темноте
     values: () => ({ 'car.dir': 90, 'car.tilt': -18, 'car.mainScale': 1.25, 'car.mainDim': 0.7, 'car.stand': 1, 'car.travel': 0.7 }) },
   { id: 'flip', name: 'Стопка-перелистывание', form: 'stack', motion: 'steps', stepEase: SMOOTH,
-    values: m => ({ 'car.offset': [Math.round(m.cw * 0.06), -Math.round(m.ch * 0.05), 0], 'car.fan': 4, 'car.shrink': 0.35, 'car.stand': 0.9, 'car.travel': 0.7 }) },
+    values: m => ({ 'car.visible': 0, 'car.offset': [Math.round(m.cw * 0.06), -Math.round(m.ch * 0.05), 0], 'car.fan': 4, 'car.shrink': 0.35, 'car.stand': 0.9, 'car.travel': 0.7 }) },
+  { id: 'postcards', name: 'Открытки', form: 'stack', motion: 'steps', swipe: 'diagonal', stepEase: SMOOTH,
+    values: m => ({ 'car.visible': 4, 'car.offset': [Math.round(m.cw * 0.1), -Math.round(m.ch * 0.045), 0], 'car.fan': 7, 'car.shrink': 0.28, 'car.mainDim': 0.38, 'car.mainRotation': [0, 0, -6], 'car.stand': 1.15, 'car.travel': 0.65 }) },
+  { id: 'cascade', name: 'Каскад', form: 'stack', motion: 'steps', swipe: 'up', stepEase: SMOOTH,
+    values: m => ({ 'car.visible': 5, 'car.offset': [0, Math.round(m.ch * 0.14), 0], 'car.fan': 0, 'car.shrink': 0.55, 'car.mainDim': 0.46, 'car.stand': 1.05, 'car.travel': 0.65 }) },
   { id: 'sphere', name: 'Сфера', form: 'sphere', motion: 'drive',
     values: () => ({ 'car.speed': 0.3, 'car.tilt': 10, 'depth.dark': 0.6 }) },
   { id: 'mobius', name: 'Мёбиус', form: 'twist', seat: 'ribbon', motion: 'drive', gap: 0,
@@ -99,7 +104,7 @@ const withGroup = (w: CarWorld, g: GroupClip): CarWorld => ({ ...w, clips: w.cli
 /** Карусель в готовом виде: чистая функция, ею пользуются применение, примерка и миниатюры. */
 export function presetView(w: CarWorld, group: GroupClip, preset: CarouselPreset): GroupClip {
   const car = group.carousel!
-  let g: GroupClip = { ...group, carousel: { ...car, form: preset.form, seat: preset.seat ?? FORM_SEAT[preset.form], motion: preset.motion, motionVersion: 1,
+  let g: GroupClip = { ...group, carousel: { ...car, form: preset.form, seat: preset.seat ?? FORM_SEAT[preset.form], motion: preset.motion, motionVersion: 1, fitSteps: false, swipe: preset.swipe,
     loop: !!preset.loop, close: !!preset.close, flex: !!preset.flex, edges: !!preset.edges, stepEase: preset.stepEase, focus: 'main', frameCards: preset.frameCards } }
   for (const path of [...VIEW_PATHS, ...MOTION_PATHS, ...EDGE_PATHS]) g = free(g, path, structuredClone(carDefault(path)) as Value, w)
   for (const d of DEPTH_DEFS) if (g.props[d.path] || (d.def as number) !== 0) g = free(g, d.path, structuredClone(d.def) as Value, w)

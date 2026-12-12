@@ -229,6 +229,9 @@ await smoke(async (h) => {
   ok(!result.error && (await h.clip(carousel)).carousel.form === 'helix' && (await Promise.all(cards.map(id => h.clip(id)))).every(c => c.parent === carousel), 'carousel_create: три карточки в готовой спирали')
   result = await run('carousel_set', { id: carousel, motion: 'steps', loop: true, fit: true })
   ok(!result.error && (await h.clip(carousel)).carousel.motion === 'steps' && (await h.clip(carousel)).carousel.loop, 'carousel_set: шаги, повтор и вписывание')
+  result = await run('carousel_set', { id: carousel, form: 'stack', enter: 'rise', exit: 'turn', enterOrder: 'main', exitOrder: 'reverse', fitSteps: true, swipe: 'up', stepEase: 'inOutSine' })
+  const anim = (await h.clip(carousel)).carousel
+  ok(!result.error && anim.enter === 'rise' && anim.exit === 'turn' && anim.enterOrder === 'main' && anim.exitOrder === 'reverse' && anim.fitSteps && anim.swipe === 'up' && anim.stepEase.fn === 'inOutSine', 'carousel_set: появление и уход, порядок, все за клип, направление и кривая перелистывания')
   const model = await h.media(path.join(FIX, 'models/DamagedHelmet.glb'))
   result = await run('model_set', { id: model, show: 'showcase', spin: false })
   const shown = await h.clip(model)

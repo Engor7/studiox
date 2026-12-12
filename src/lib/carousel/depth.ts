@@ -32,7 +32,7 @@ export function carouselDepth(pl: Places, world: Mat4): CarouselDepth | null {
     }
   }
   // Главная — ближайшая к главному месту из видимых: фокус едет вместе с ней
-  const shown = pl.cards.filter(c => c.opacity > 0.01), pool = shown.length ? shown : pl.cards
+  const shown = pl.cards.filter(c => c.shown), pool = shown.length ? shown : pl.cards
   const main = pool.reduce((m, c) => Math.abs(c.d) < Math.abs(m.d) ? c : m, pool[0])
   const mz = z(main.p)
   put(mz)

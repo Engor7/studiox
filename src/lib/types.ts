@@ -590,9 +590,9 @@ export interface LineClip extends ClipCommon {
  * Группа — обычный слой: свой трансформ, ключи, глаз, замок. Пустой слой — это группа без содержимого.
  * Своей картинки нет: содержимое наследует трансформ, а окно времени группы — окно на содержимое.
  */
-/** Форма карусели: пути (Прямая … Волна) и расклады (Стопка … Туннель). */
-/** Появление и уход карусели: проявление, раскрутка, сборка, из глубины */
-export type CarouselEdge = 'none' | 'fade' | 'spin' | 'assemble' | 'depth'
+export type CarouselEdge = 'none' | 'fade' | 'spin' | 'assemble' | 'depth' | 'rise' | 'pop' | 'turn'
+export type CarouselOrder = 'main' | 'forward' | 'reverse'
+export type CarouselSwipe = 'side' | 'up' | 'diagonal'
 export type CarouselForm = 'line' | 'arc' | 'circle' | 'ring' | 'helix' | 'wave' | 'stack' | 'sphere' | 'inside' | 'sCurve' | 'twist' | 'custom'
 /** Карусель — особая папка: карточки (строки содержимого сверху вниз) на пути. Числа — свойства `car.*`. */
 export interface Carousel {
@@ -610,8 +610,16 @@ export interface Carousel {
   stepEase?: Ease
   enter?: CarouselEdge
   exit?: CarouselEdge
+  enterOrder?: CarouselOrder
+  exitOrder?: CarouselOrder
+  /** Показать по очереди все карточки один раз за время между появлением и уходом. */
+  fitSteps?: boolean
+  swipe?: CarouselSwipe
   /** Секунды исходной шкалы: разрез сохраняет исходный разгон и остановку */
   motionSpan?: number
+  /** При разрезе слой теряет внутренние края, но часы показа помнят их в секундах. */
+  cutEnter?: number
+  cutExit?: number
   motionVersion?: 1
   /** Масштаб папки, который поставило последнее «Вписать в кадр»: другой — значит, размер менял пользователь */
   fitScale: number | null

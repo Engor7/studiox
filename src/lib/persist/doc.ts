@@ -7,7 +7,7 @@ import { reviveMotion } from '../stabPath'
 import { axisPath } from '../propAxes'
 import { propDef } from '../props'
 import { layoutDefs } from '../layout'
-import { allCarDefs } from '../carousel/defs'
+import { allCarDefs, CAR_EDGES, CAR_ORDERS, CAR_SWIPES } from '../carousel/defs'
 import { migrateCarouselMotion } from '../carousel/legacy'
 import { migrateDof } from '../depth'
 import { ANIM_NEUTRAL, TEXT_COLOR_MODES, canAnimate, makeAnim, type AnimFinish, type AnimVia } from '../enterExit'
@@ -16,8 +16,7 @@ import { canCut, clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId, VOL
 import { isPathValue } from '../bezier'
 import { allMasks, defsOfKind, defValue, effectDefs, maskDefs, paintDefs, type PropDef } from '../props'
 import { isPainted, revivePaint } from '../paint'
-import { BLEND_MODES, DEFAULT_MATTE, type Asset, type AssetMeta, type BokehShape, type Carousel, type CarouselEdge, type Clip, type Ease, type Effect, type LayerMask, type LineClip, type ModelClip, type Project, type Prop, type Subject, type Value } from '../types'
-const EDGE_KINDS: CarouselEdge[] = ['fade', 'spin', 'assemble', 'depth']
+import { BLEND_MODES, DEFAULT_MATTE, type Asset, type AssetMeta, type BokehShape, type Carousel, type Clip, type Ease, type Effect, type LayerMask, type LineClip, type ModelClip, type Project, type Prop, type Subject, type Value } from '../types'
 import { lineName } from '../vectorShape'
 import { effectDef } from '../../render/effects'
 import { INK_WASH_VALUES } from '../../render/effects/ink'
@@ -245,6 +244,9 @@ function reviveEffect(e: Effect): Effect {
 /** Слой из документа: значения по умолчанию для всего, чего нет. null — слой не прочитать. */
 const FORMS = ['line', 'arc', 'circle', 'ring', 'helix', 'wave', 'stack', 'sphere', 'inside', 'sCurve', 'twist', 'custom'] as const
 
+const option = <T extends string>(labels: Record<T, string>, value: unknown, fallback: T): T =>
+  typeof value === 'string' && Object.hasOwn(labels, value) ? value as T : fallback
+
 function reviveCarousel(raw: unknown): Carousel | null {
   if (!isObj(raw)) return null
   // «Туннель» и «Стена» убраны (пользователь, 2026-11-21): открываются кольцом и прямой
@@ -255,12 +257,15 @@ function reviveCarousel(raw: unknown): Carousel | null {
     form, seat: raw.seat === 'face' || raw.seat === 'ribbon' ? raw.seat : 'path', fit: raw.fit === 'height' ? 'height' : 'contain',
     loop: raw.loop === true, close: raw.close === true, motion: raw.motion === 'drive' || raw.motion === 'steps' || raw.motion === 'keys' ? raw.motion : 'still',
     stepEase: validEase(raw.stepEase) ? raw.stepEase : undefined,
-    enter: EDGE_KINDS.includes(raw.enter as never) ? raw.enter as CarouselEdge : 'none',
-    exit: EDGE_KINDS.includes(raw.exit as never) ? raw.exit as CarouselEdge : 'none',
+    enter: option(CAR_EDGES, raw.enter, 'none'), exit: option(CAR_EDGES, raw.exit, 'none'),
+    enterOrder: option(CAR_ORDERS, raw.enterOrder, 'main'), exitOrder: option(CAR_ORDERS, raw.exitOrder, 'main'),
+    swipe: option(CAR_SWIPES, raw.swipe, 'side'), fitSteps: raw.fitSteps === true,
     motionSpan: typeof raw.motionSpan === 'number' && Number.isFinite(raw.motionSpan) && raw.motionSpan > 0 ? raw.motionSpan : undefined,
+    cutEnter: typeof raw.cutEnter === 'number' && Number.isFinite(raw.cutEnter) && raw.cutEnter > 0 ? raw.cutEnter : undefined,
+    cutExit: typeof raw.cutExit === 'number' && Number.isFinite(raw.cutExit) && raw.cutExit > 0 ? raw.cutExit : undefined,
     motionVersion: raw.motionVersion === 1 ? 1 : undefined,
     fitScale: typeof raw.fitScale === 'number' && Number.isFinite(raw.fitScale) && raw.fitScale > 0 ? raw.fitScale : null,
-    focus: raw.focus === 'free' ? 'free' : 'main', edges: raw.edges === true, ...(typeof raw.frameCards === 'number' && raw.frameCards > 0 ? { frameCards: Math.min(100, raw.frameCards) } : {}),
+    focus: raw.focus === 'free' ? 'free' : 'main', edges: raw.edges === true, ...(typeof raw.frameCards === 'number' && raw.frameCards >= 0 ? { frameCards: Math.min(100, raw.frameCards) } : {}),
   }
 }
 
@@ -437,6 +442,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   if (!clip.track) clip.track = newId('k')
   const props: Record<string, unknown> = isObj(raw.props) ? { ...raw.props } : {}
   if (clip.kind === 'group' && clip.carousel && isObj(raw.layout) && !isObj(raw.carousel)) legacyLayoutProps(props, raw.layout)
+  if (clip.kind === 'group' && clip.carousel && !props['car.outStagger'] && props['car.stagger']) props['car.outStagger'] = structuredClone(props['car.stagger'])
   // Края старых раскладок (lay.edge*) — блок «Края» карусели с теми же силами; «Откуда край» теперь считается от центра кадра
   if (clip.kind === 'group' && clip.carousel && ['Blur', 'Smear', 'Fringe', 'Flare'].some(k => isObj(props[`lay.edge${k}`]))) {
     for (const k of ['Zone', 'Blur', 'Smear', 'Fringe', 'Flare']) {
