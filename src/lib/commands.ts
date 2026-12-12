@@ -988,7 +988,7 @@ export const COMMANDS: Command[] = [
   {
     name: 'text_add',
     title: 'Добавить текст',
-    description: 'Новый текстовый слой поверх остальных. text (\\n — строка), start и duration в секундах (по умолчанию от плейхеда, 3 с), position [x, y] px кадра (по умолчанию по центру по X, на 30% высоты), fontSize px, color «#rrggbb», fontFamily (catalog fonts или font_search), fontWeight (из weights шрифта), uppercase (по умолчанию true — прописными, как в редакторе). Вернёт сводку слоя с id и box — рамкой текста: проверь, что ширина влезает в кадр и в подложку.',
+    description: 'Новый текстовый слой поверх остальных. text (\\n — строка), start и duration в секундах (по умолчанию от плейхеда, 3 с), position [x, y] px кадра (по умолчанию по центру по X, на 30% высоты), fontSize px, color «#rrggbb», fontFamily (catalog fonts или font_search), fontWeight (из weights шрифта), uppercase (по умолчанию false — сохраняет регистр ввода). Вернёт сводку слоя с id и box — рамкой текста: проверь, что ширина влезает в кадр и в подложку.',
     params: obj({
       text: { type: 'string', description: 'текст' },
       start: S.time, duration: { type: 'number', minimum: 0.04, description: 'секунды' },
@@ -1262,7 +1262,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - clip_split, clip_trim, clip_delete (ripple — сомкнуть), clip_move — обычный монтаж.
 
 МОУШН-ГРАФИКА
-- text_add, shape_add (плашки, подложки, круги), background_add (фоны во весь кадр), effect_add (свечение, размытие, стекло, тень, глитч, цвет… список — catalog effects). Списки catalog и sound_list всегда полные и свежие — не угадывай имена, смотри их.
+- text_add (сохраняет регистр, uppercase=true для прописных), shape_add (плашки, подложки, круги), background_add (фоны во весь кадр), effect_add (свечение, размытие, стекло, тень, глитч, цвет… список — catalog effects). Списки catalog и sound_list всегда полные и свежие — не угадывай имена, смотри их.
 - Цветокоррекция — effect_add colorCorrect, color_auto по текущему кадру (whiteOnly для баланса белого), затем clip_set или clip_keys. temperature и tint от −1 до 1, exposure в стопах, shadows/mids/highlights — яркость, colorShadows/Mids/Highs и tintShadows/Mids/Highs — цвет и сила колёс. LUT поверх правок: look=0 без LUT, с 1 — варианты catalog effects, lookAmount 0…1. У отдельного lut нумерация с 0 и сила amount. В карточке «Панель цвета» открывает колёса вместо таймлайна.
 - «Генерация» (effect_add generation, «Стилизация») — RGB-поле точек в двух режимах. mode=0 (по умолчанию «Эффект») работает постоянно: p («Изображение») 0…1: 0 — поле, 1 — исходник; промежуточное значение открывает изображение из центра и само не меняется. black («Чёрный фон») 0…1: 0 — прозрачные тёмные области, видно нижние слои; 1 — чёрная подложка, RGB-точки сохраняются. amount — сила смешения с исходником, 0 нейтрален; speed — скорость колец, 0 останавливает. В режиме «Эффект» вид и движение задаются значениями и ключами. mode=1 («Переход»): dir=0 — появление у начала, dir=1 — исчезновение у конца; duration — секунды, по умолчанию 3. При этом уходит и чёрная подложка; p используется только в режиме «Эффект». Пути настроек — из effect_add, правка через clip_set / clip_keys.
 - clip_animate — готовые появления и исчезновения (fade, rise, slide, spring, blur, zoom-in; у текста — по буквам и словам: text-type, text-rise…), длительность в секундах.

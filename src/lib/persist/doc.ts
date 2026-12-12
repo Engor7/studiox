@@ -346,6 +346,8 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     delete (clip as { layout?: unknown }).layout
   }
   if (clip.kind === 'text') {
+    // В старых проектах без настройки регистра текст выводился прописными
+    if (raw.uppercase === undefined) clip.uppercase = true
     clip.counter = reviveCounter(raw.counter)
     clip.textPath = ['arc', 'circle', 'wave', 'own', 'layer', 'ring'].includes(String(raw.textPath)) ? raw.textPath as typeof clip.textPath : 'none'
     clip.ringBack = raw.ringBack === 'show' || raw.ringBack === 'hide' ? raw.ringBack : 'dim'
