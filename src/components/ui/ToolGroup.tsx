@@ -8,7 +8,7 @@ export function ToolGroup({ children }: { children: ReactNode }) {
   return <div className={cx('flex items-center gap-0.5', SEG)}>{children}</div>
 }
 
-export function ToolBtn({ children, onClick, title, active, ...attrs }: { children: ReactNode; onClick: () => void; title: string; active?: boolean }) {
+export function ToolBtn({ children, onClick, title, label, active, ...attrs }: { children: ReactNode; onClick: () => void; title: string; label?: string; active?: boolean }) {
   return (
     <button
       {...attrs}
@@ -17,9 +17,14 @@ export function ToolBtn({ children, onClick, title, active, ...attrs }: { childr
       onClick={onClick}
       onMouseDown={(e) => e.preventDefault()}
       aria-pressed={active}
-      className={cx('flex h-7 w-8 items-center justify-center transition-colors', active ? SEG_ON : SEG_OFF)}
+      className={cx(
+        'flex h-7 items-center justify-center transition-colors',
+        label ? 'gap-1.5 px-2 text-[11.5px] font-medium' : 'w-8',
+        active ? SEG_ON : SEG_OFF,
+      )}
     >
       {children}
+      {label}
     </button>
   )
 }

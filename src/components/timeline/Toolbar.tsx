@@ -60,7 +60,7 @@ export function Toolbar({
     <div className="relative grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b border-line px-3" style={{ height: TOOLBAR_H }}>
       <div data-timeline-edit-tools="" className="flex min-w-0 items-center gap-1">
         <ToolGroup>
-          <ToolBtn aria-label="Медиа" title="Медиа — добавить файлы с текущего момента" onClick={onPickMedia}>
+          <ToolBtn label="Медиа" title="Медиа — добавить файлы с текущего момента" onClick={onPickMedia}>
             <MediaIcon size={16} />
           </ToolBtn>
         </ToolGroup>
