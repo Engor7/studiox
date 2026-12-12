@@ -13,7 +13,7 @@
 /// окно библиотеки под кнопкой. Над таймлайном ничего из этого нет.
 /// «Трекинг» и «Речь» (2026-12-08) — перед ножницами: новая точка у видео (раздел «Трекинг» в правой панели — только у видео с точками),
 /// меню «Субтитры», «Убрать паузы», «Монтаж по тексту» по звуку выделенного; раздела «Речь» в панели нет.
-import { FIX, ok, OUT, section, smoke } from './smoke.mjs'
+import { FIX, ok, OUT, photoFile, section, smoke } from './smoke.mjs'
 
 await smoke(async (h) => {
   const page = h.page
@@ -106,11 +106,14 @@ await smoke(async (h) => {
   section('панель таймлайна: «Медиа», выделение и лезвие слева, воспроизведение по центру')
   const tlp = page.locator('[data-timeline-panel]')
   const tlBox = await tlp.boundingBox()
-  const media = await tlp.getByRole('button', { name: /Медиа/ }).boundingBox()
+  const mediaBtn = tlp.getByRole('button', { name: 'Медиа', exact: true })
+  const media = await mediaBtn.boundingBox()
   const transport = await tlp.locator('[data-timeline-transport]').boundingBox()
   const blade = await tlp.locator('button[title^="Лезвие (B)"]').boundingBox()
   const pick = await tlp.locator('button[title^="Выделение (V)"]').boundingBox()
   ok(media.x - tlBox.x < 24, `«Медиа» у левого края: ${(media.x - tlBox.x).toFixed(0)} px`)
+  ok([media, pick, blade].every(b => b.width === 32 && b.height === 28 && b.y === pick.y), '«Медиа», выделение и лезвие вровень, все три кнопки 32×28 px')
+  ok(await mediaBtn.evaluate(b => b.innerText.trim() === '' && !!b.querySelector('svg') && b.title.includes('Медиа') && !b.hasAttribute('aria-pressed')), 'у «Медиа» только значок, название в подсказке, кнопка не переключает режим')
   ok(Math.abs(transport.x + transport.width / 2 - (tlBox.x + tlBox.width / 2)) < 4, `воспроизведение и время по центру: ${(transport.x + transport.width / 2).toFixed(0)} / ${(tlBox.x + tlBox.width / 2).toFixed(0)}`)
   ok(pick.x > media.x + media.width && blade.x > pick.x && blade.x + blade.width < transport.x && Math.abs(blade.y - media.y) < 8, 'выделение и лезвие сразу за «Медиа», левее воспроизведения, в той же строке')
   ok((await tlp.locator('button[title^="Кадр назад"], button[title^="Кадр вперёд"], button[title^="Разрезать по плейхеду"], button[title^="Соединить (⌘J)"], button[title^="Отменить (⌘Z)"], button[title^="Повторить (⇧⌘Z)"]').count()) === 0, 'кнопок кадра назад и вперёд, разреза, склейки, отмены и повтора нет')
@@ -122,7 +125,11 @@ await smoke(async (h) => {
   const shape = await h.shape()
   await h.select(shape)
   ok(await tool.isDisabled() && /только из видео или фото/.test(await tool.getAttribute('title')), 'у фигуры — неактивна, причина в подсказке')
-  const photo = await h.photo()
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), mediaBtn.click()])
+  await chooser.setFiles(photoFile())
+  await page.waitForFunction(() => window.__editor.getState().clips.some(c => c.kind === 'image') && !window.__editor.getState().importing)
+  const photo = await h.ev(() => window.__editor.getState().selection.at(-1))
+  ok((await h.clip(photo))?.kind === 'image', 'клик по «Медиа» открывает выбор файлов, выбранное фото добавлено и выделено')
   await h.select(photo)
   ok(await tool.isEnabled(), 'у фото — активна')
   ok((await tool.locator('svg').count()) === 1, 'на кнопке иконка ножниц')
@@ -427,6 +434,12 @@ await smoke(async (h) => {
     await switchAll(false)
     const off = await colorState()
     const gray = theme === 'dark' ? 'rgb(138, 143, 152)' : 'rgb(104, 108, 116)'
+    const leftTools = tlp.locator('[data-timeline-edit-tools]')
+    const neutral = await leftTools.locator('button:not([aria-pressed="true"])').evaluateAll(els => els.map(e => ({
+      color: getComputedStyle(e).color, bg: getComputedStyle(e.parentElement).backgroundColor,
+    })))
+    ok(neutral.length === 2 && neutral.every(b => b.color === gray && b.bg === neutral[0].bg), `${label}: «Медиа» и невыбранный инструмент одного цвета на одинаковой подложке`)
+    await leftTools.screenshot({ path: `${OUT}/v3-header-tools-media-${theme}.png` })
     ok(off.every(e => e.on === 'false' && e.color === gray && e.bg === 'rgba(0, 0, 0, 0)'), `${label}: все выключенные иконки прежнего серого цвета без фона`)
     await viewTools.screenshot({ path: `${OUT}/v3-header-tools-colors-${theme}-off.png` })
     await switchAll(true)

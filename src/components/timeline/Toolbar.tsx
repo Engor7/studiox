@@ -14,7 +14,7 @@ import { TimecodeInput } from '../ui/TimecodeInput'
 import { FilmstripIcon, MediaIcon, RowHoverIcon } from '../ui/ToolIcons'
 import { toggleFilmstrip, useFilmstripOn } from '../../lib/filmstrip'
 import { TbBlade, TbMagnet, TbPause, TbPlay, TbPointer, TbRepeat, TbVolume } from '../ui/icons'
-import { AddBtn, IconBtn, RangeBtn } from './parts'
+import { IconBtn, RangeBtn } from './parts'
 import { TOOLBAR_H } from './layout'
 import { ToolBtn, ToolGroup } from '../ui/ToolGroup'
 
@@ -58,10 +58,12 @@ export function Toolbar({
     // Три части (просьба 2026-12-06): слева «Медиа», выделение и лезвие, по центру воспроизведение и время, справа вид дорожек и масштаб.
     // Кадр вперёд и назад, разрез по плейхеду, склейка, отмена и повтор — только клавишами.
     <div className="relative grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b border-line px-3" style={{ height: TOOLBAR_H }}>
-      <div className="flex min-w-0 items-center gap-1">
-        <AddBtn onClick={onPickMedia} title="Видео или картинка — новым слоем с текущего момента">
-          <MediaIcon size={13} /> Медиа
-        </AddBtn>
+      <div data-timeline-edit-tools="" className="flex min-w-0 items-center gap-1">
+        <ToolGroup>
+          <ToolBtn aria-label="Медиа" title="Медиа — добавить файлы с текущего момента" onClick={onPickMedia}>
+            <MediaIcon size={16} />
+          </ToolBtn>
+        </ToolGroup>
         <div className="mx-1 h-5 w-px bg-line" />
         <ToolGroup>
           {/* Размеры разные нарочно: курсор плотный и почти во всю клетку 24×24, ножницы лёгкие — так они на вид одного роста и толщины */}

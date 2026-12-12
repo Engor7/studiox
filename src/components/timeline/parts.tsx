@@ -1,5 +1,5 @@
 /// Мелкие детали таймлайна: горизонтальная полоса, плейхед, кнопки.
-import { useEffect, useRef, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { useEditor } from '../../store/editor'
 import { frameStart } from '../../lib/timecode'
 import { HBAR_H, T_PAD } from './layout'
@@ -129,21 +129,6 @@ export function RangeBtn({ children, onClick, title, primary }: { children: Reac
         'inline-flex items-center gap-1.5 px-2 py-1 text-[11.5px] font-semibold transition',
         primary ? 'bg-accent text-white hover:brightness-110' : 'bg-raised text-fg ring-1 ring-line hover:bg-hover',
       )}
-    >
-      {children}
-    </button>
-  )
-}
-
-export function AddBtn({ children, onClick, title, ...attrs }: { children: ReactNode; onClick: (e?: ReactMouseEvent<HTMLButtonElement>) => void; title: string }) {
-  return (
-    <button
-      {...attrs}
-      type="button"
-      title={title}
-      onClick={onClick}
-      onMouseDown={(e) => e.preventDefault()}
-      className="inline-flex items-center gap-1.5 bg-raised px-2.5 py-1.5 text-[11.5px] font-medium text-fg transition hover:bg-hover"
     >
       {children}
     </button>
