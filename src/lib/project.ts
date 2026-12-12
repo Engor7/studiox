@@ -231,6 +231,7 @@ const common: Omit<ClipCommon, 'id' | 'name' | 'start' | 'duration' | 'props'> =
   followPath: null,
   color: '',
   animIn: 0,
+  morph: null,
   enter: null,
   exit: null,
   hidden: false,

@@ -13,6 +13,7 @@ import { dragWidth, LEFT_WIDTH, setLeftTab, setLeftWidth, setSplit, SIDE_WIDTH, 
 import { AgentTerminal } from './AgentTerminal'
 import { EffectsBrowser, hasAppliedFx } from './EffectsBrowser'
 import { EffectsPanel } from './props/EffectsPanel'
+import { MorphFields } from './props/MorphFields'
 import { AnimationFields } from './props/AnimationFields'
 import { cx } from './ui/controls'
 
@@ -92,6 +93,7 @@ function Animations() {
     // Два раздела, как в правой панели; у последнего линии снизу нет
     <div key={clip.id} data-section="Анимация" className="[&>[data-animation]:last-child>section]:border-b-0">
       <AnimationFields clip={clip} />
+      <MorphFields clip={clip} />
     </div>
   )
 }

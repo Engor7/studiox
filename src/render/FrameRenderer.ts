@@ -49,6 +49,8 @@ import { FxRunner, overscanOf, type FxStep, type MaskSpace } from './FxRunner'
 import { BLEND_GLSL } from './blendGlsl'
 import { missingBitmap } from './missing'
 import { blurPlan } from './motionBlur'
+import { MorphPass } from './morph'
+import { canMorph } from '../lib/morph'
 import { SpaceRenderer, type FrameView, type ModelPlace, type SpaceItem } from './Space'
 import { hasTextPath, rasterText, measureText, scaleBucket, textParams, textSig, glyphStrokes, nestedTextStroke } from './text'
 import { rasterLineFill, rasterShape } from './shape'
@@ -474,6 +476,7 @@ export class FrameRenderer {
   private W = 0
   private H = 0
   private projectSize = { width: 1, height: 1 }
+  private morph = new MorphPass()
   private space: SpaceRenderer
   private fx: FxRunner
   /** Что показывает холст */
@@ -1987,6 +1990,8 @@ export class FrameRenderer {
       return out
     }
     /** Возвращает цель с результатом: режим наложения её подменяет. v — окно цели. */
+    const morphBoxes = new Map<FrameNode, ReturnType<MorphPass['render']> | null>()
+    const morphTargets: THREE.WebGLRenderTarget[] = []
     const drawNodes = (nodes: FrameNode[], target: THREE.WebGLRenderTarget, root = true, v: FrameView = top): THREE.WebGLRenderTarget => {
       // Подряд идущие слои, сквозь неизолированные группы, — одна сцена; группа-картинка разделяет её
       let batch: SpaceItem[] = []
@@ -2045,7 +2050,31 @@ export class FrameRenderer {
           }
           return up
         }
+        const hidden = new Set<FrameNode>()
+        const pairs = new Map<FrameNode, SpaceItem>()
+        for (const n of list) {
+          const c = n.clip
+          if (!c.morph || !canMorph(c) || hidden.has(n) || matteUse?.sources.has(c.track)) continue
+          const dest = list.find(x => x.clip.track === c.morph!.track)
+          if (!dest || dest === n || hidden.has(dest) || dest.clip.morph || !canMorph(dest.clip) || matteUse?.sources.has(dest.clip.track)) continue
+          const a = draws.get(n), b = draws.get(dest)
+          if (!a?.tex || !b?.tex) continue
+          const progress = numAt(c, 'morphProgress', sc.time, fps)
+          // На концах оригиналы проходят обычный путь без пересэмплирования.
+          if (progress >= 1) { hidden.add(n); continue }
+          hidden.add(dest)
+          if (progress <= 0) continue
+          const result = this.morph.render(itemOf(n, a), itemOf(dest, b), sc.time, fps, progress, kx, ky, p.width, p.height, (mat, w, h) => {
+            const rt = this.acquire(w, h)
+            this.pass(mat, rt, this.camFull)
+            morphTargets.push(rt)
+            return rt.texture
+          })
+          pairs.set(n, result)
+          morphBoxes.set(n, result)
+        }
         const drawOne = (n: FrameNode) => {
+          if (hidden.has(n)) { morphBoxes.set(n, null); return }
           // Слой «Маска» в кадре не виден никогда, источник маски по слою — пока маска действует. Рамка и попадание остаются
           if (n.clip.kind === 'mask' || matteUse?.sources.has(n.clip.track)) {
             if (!n.children) batches.set(n, batchId)
@@ -2128,15 +2157,16 @@ export class FrameRenderer {
           const d = draws.get(n)
           if (!d) return
           const plan = planOf(n, d)
-          const visible = d.tex && (n.tf.opacity > 0.001 || plan)
+          const pair = pairs.get(n)
+          const visible = d.tex && (pair || n.tf.opacity > 0.001 || plan)
           const matte = visible ? matteOf(n, v) : undefined
           // Режиму и маске по слою нужен готовый фон: слой выходит из общей сцены и рисуется один
           const blended = visible && matte !== null && (n.clip.blend !== 'normal' || !!matte || scoped.has(n) || !!d.ring || !!d.m4 || !!d.curve)
           if (blended) flush()
           batches.set(n, batchId)
           if (!visible || matte === null) return
-          const item = itemOf(n, d)
-          seen.push({ ...item, tex: d.cover ?? d.tex!, opaque: false, clip: { ...item.clip, material: { receivesLight: false, castsShadow: false, receivesShadow: false } } })
+          const item = pair ?? itemOf(n, d)
+          seen.push({ ...item, tex: pair?.tex ?? d.cover ?? d.tex!, opaque: false, clip: { ...item.clip, material: { receivesLight: false, castsShadow: false, receivesShadow: false } } })
           // Модель с эффектами или масками — своим проходом той же камерой, эффекты к её картинке в кадре. Глубины с соседями здесь нет
           const modelDeep = d.model ? this.depthStep(n, d) : null
           const modelSteps = d.model ? [...this.fxSteps(n.clip, sc.time, fps), ...(modelDeep ? [modelDeep] : [])] : []
@@ -2249,8 +2279,16 @@ export class FrameRenderer {
       return target
     }
     frame = drawNodes(tree, frame)
+    this.freeTargets.push(...morphTargets)
     for (const rt of covers.values()) if (rt) this.freeTargets.push(rt)
 
+    for (const [node, item] of morphBoxes) {
+      if (!item) draws.delete(node)
+      else {
+        const d = draws.get(node)!
+        draws.set(node, { ...d, boxM4: item.m4, box: item.box })
+      }
+    }
     const boxes = collectBoxes(tree, draws, pose, size, batches)
     const show = !sc.background
     // В кэш — только точный кадр: видео своим кадром
@@ -2441,6 +2479,7 @@ export class FrameRenderer {
     this.wordPaintMat.dispose()
     this.paintShapeMat.dispose()
     this.blendMat.dispose()
+    this.morph.dispose()
     this.matteMat.dispose()
     this.backdropMat.dispose()
     this.backdropUnderMat.dispose()

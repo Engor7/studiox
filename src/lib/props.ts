@@ -66,6 +66,15 @@ export interface PropDef {
 
 const center = (p: Project): Vec3 => [p.width / 2, p.height / 2, 0]
 
+const MORPH: PropDef[] = [
+  { path: 'morphProgress', label: 'Превращение', def: 0 },
+  { path: 'morphForce', label: 'Искажение', def: 0.65 },
+  { path: 'morphStart', label: 'Замах', def: 0.45 },
+  { path: 'morphEnd', label: 'Отдача', def: 0.55 },
+  { path: 'morphArc', label: 'Дуга', def: 0, min: -1 },
+  { path: 'morphLight', label: 'Блик', def: 0.35 },
+].map(d => ({ section: 'Трансформ', type: 'percent', step: 0.005, digits: 0, min: 0, max: 1, rare: true, ...d }))
+
 const TRANSFORM: PropDef[] = [
   { path: 'anchor', label: 'Опорная точка', section: 'Трансформ', type: 'vec3', dims: 2, step: 1, digits: 1, def: [0, 0, 0] },
   { path: 'position', label: 'Позиция', section: 'Трансформ', type: 'vec3', step: 1, digits: 1, def: center, spatial: true },
@@ -229,11 +238,11 @@ const MODEL: PropDef[] = [
 ]
 
 const DEFS: Record<Clip['kind'], PropDef[]> = {
-  video: [...TRANSFORM, ...CROP, ...BEND, ...DEPTH_DEFS, VOLUME, PAN],
-  image: [...TRANSFORM, ...CROP, ...BEND, ...DEPTH_DEFS],
-  text: [...TEXT, ...TRANSFORM, ...CROP, ...BEND, ...DEPTH_DEFS],
+  video: [...MORPH, ...TRANSFORM, ...CROP, ...BEND, ...DEPTH_DEFS, VOLUME, PAN],
+  image: [...MORPH, ...TRANSFORM, ...CROP, ...BEND, ...DEPTH_DEFS],
+  text: [...MORPH, ...TEXT, ...TRANSFORM, ...CROP, ...BEND, ...DEPTH_DEFS],
   audio: [VOLUME, PAN],
-  shape: [...SHAPE, ...TRANSFORM, ...CROP, ...BEND, ...DEPTH_DEFS],
+  shape: [...MORPH, ...SHAPE, ...TRANSFORM, ...CROP, ...BEND, ...DEPTH_DEFS],
   line: [...LINE, ...TRANSFORM, ...CROP, ...BEND, ...DEPTH_DEFS],
   group: [...TRANSFORM, ...WORD_DEFS, ...DEPTH_DEFS],
   light: LIGHT,
@@ -418,6 +427,7 @@ const LIGHT_PATHS: Record<LightClip['lightType'], string[]> = {
 
 /** Свойство видно у этого слоя: у света — по его настройкам. */
 export function defVisible(d: PropDef, c: Clip) {
+  if (d.path.startsWith('morph')) return !!c.morph
   if (d.path.startsWith('count')) return c.kind === 'text' && !!c.counter
   if (d.path.startsWith('tp')) {
     if (c.kind !== 'text' || !c.textPath || c.textPath === 'none') return false

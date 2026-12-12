@@ -75,5 +75,6 @@ export function remapMattes(clips: Clip[], copies: Map<string, string>): Clip[] 
   }
   const added = new Set(copies.values())
   const out = clips.map((c) => (added.has(c.id) && c.matteFrom && tracks.has(c.matteFrom.track) ? { ...c, matteFrom: { ...c.matteFrom, track: tracks.get(c.matteFrom.track)! } } : c))
-  return sanitizeMattes(out)
+  return sanitizeMattes(out.map(c => added.has(c.id) && c.morph && tracks.has(c.morph.track)
+    ? { ...c, morph: { ...c.morph, track: tracks.get(c.morph.track)! } } : c))
 }
