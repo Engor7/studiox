@@ -183,8 +183,9 @@ export function edgeAt(g: GroupClip, t: number, fps: number) {
   const stagger = clamp(numAt(g, enter || !g.props['car.outStagger'] ? 'car.stagger' : 'car.outStagger', t, fps, 0.5), 0, 0.95)
   // «От главной» раскрывается наружу и собирается обратно. У линейных порядков
   // первая в очереди уходит первой, хотя время ухода здесь отсчитывается с конца.
-  const reverse = order === 'reverse' ? enter : order !== 'main' && !enter
-  return { kind, time, order, stagger, amount, reverse, sign: enter ? 1 : -1 }
+  const reverse = order === 'reverse' || order === 'end' || order === 'up' ? enter : order !== 'main' && !enter
+  const start = enter ? car.enterStart : car.exitStart
+  return { kind, time, order, start, stagger, amount, reverse, sign: enter ? 1 : -1 }
 }
 
 export function appearanceAt(g: GroupClip, t: number, fps: number, index: number, count: number, edge = edgeAt(g, t, fps)) {
@@ -199,6 +200,7 @@ export function appearanceAt(g: GroupClip, t: number, fps: number, index: number
   out.opacity = smooth(u / (kind === 'fade' ? 1 : 0.62))
   switch (kind) {
     case 'fade': out.scale = 1 - 0.05 * left; break
+    case 'trace': out.scale = 1 - 0.72 * left; break
     case 'rise': out.lift = 0.55 * left * sign; out.scale = 1 - 0.18 * left; break
     case 'spin': out.spin = sign * 64 * together; out.scale = 1 - 0.58 * left; break
     case 'assemble': out.lift = (index % 2 ? -1 : 1) * 0.38 * left; out.scale = 1 - 0.68 * left; break

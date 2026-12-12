@@ -68,7 +68,7 @@ await smoke(async h => {
   await panel.evaluate(el => el.scrollIntoView({ block: 'center' }))
   await h.wait(180)
   await panel.screenshot({ path: 'e2e/out/carousel-orbit-panel.png' })
-  const order = async (side, clockwise, name) => {
+  const order = async (side, clockwise, name, first) => {
     const result = await h.ev(({ group, side }) => {
       const s = window.__editor.getState(), P = s.project, g = s.clips.find(c => c.id === group)
       const T = window.__transform, S = window.__space
@@ -88,7 +88,7 @@ await smoke(async h => {
       const turns = angle.map((a, i) => Math.sin(angle[(i + 1) % angle.length] - a))
       return { indices, times, turns, main: full.toSorted((a, b) => Math.abs(a.d) - Math.abs(b.d))[0].index }
     }, { group, side })
-    ok(result.indices[0] === (side === 'enter' ? 2 : result.main) && result.turns.every(v => clockwise ? v > 0 : v < 0),
+    ok(result.indices[0] === (first ?? (side === 'enter' ? 2 : result.main)) && result.turns.every(v => clockwise ? v > 0 : v < 0),
       name + ' в кадре от главной, порядок ' + result.indices.join(' → '))
     // 80% от 60 кадров, 8 равных промежутков между 9 карточками.
     ok(result.times.sort((a, b) => a - b).every((f, i) => f === i * 6 + (side === 'enter' ? 1 : 12)), name + ' с интервалом 6 кадров')
@@ -96,6 +96,13 @@ await smoke(async h => {
   const arc = [3, 10, 17, 24, 31, 38, 45, 52, 60]
   await order('enter', true, 'Кольцо по часовой')
   await h.strip('carousel-cw', arc, { cols: 3, width: 310 })
+  const start = page.locator('[data-carousel-start=enter]')
+  await start.selectOption('first')
+  await order('enter', true, 'Кольцо с первой карточки', 0)
+  await start.selectOption('last')
+  await order('enter', true, 'Кольцо с последней карточки', 8)
+  await panel.screenshot({ path: 'e2e/out/carousel-orbit-start.png' })
+  await start.selectOption('main')
   await direction('enter', 'ccw')
   await order('enter', false, 'Кольцо против часовой')
   await h.strip('carousel-ccw', arc, { cols: 3, width: 310 })

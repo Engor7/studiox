@@ -1,7 +1,7 @@
 /// Команды карусели: создать из выделения, перевести папку, сменить форму, вписать в кадр, сделать папкой.
 /// Каждая — один шаг отмены. Интерфейс только вызывает их.
 import { notify, useEditor } from '../../store/editor'
-import { baseAt, editFrame, setPropValue, vecAt } from '../anim'
+import { baseAt, editFrame, numAt, setPropValue, vecAt } from '../anim'
 import { compensate, groupSelection } from '../groups'
 import { batchHistory } from '../history'
 import { toggleAnim, writeProp } from '../keys'
@@ -152,7 +152,20 @@ export function patchCarousel(groupId: string, patch: Partial<Carousel>) {
   batchHistory(() => {
     for (const id of ids) {
       const g = groupOf(id)
-      if (g?.carousel) st().updateClip(id, { carousel: { ...g.carousel, ...patch } })
+      if (!g?.carousel) continue
+      const carousel = { ...g.carousel, ...patch }
+      for (const edge of ['enter', 'exit'] as const) {
+        if (patch[edge] !== 'trace' || g.carousel[edge] === 'trace') continue
+        const order = edge === 'enter' ? 'enterOrder' : 'exitOrder'
+        const delay = edge === 'enter' ? 'car.stagger' : 'car.outStagger'
+        const vertical = carousel.form === 'line' && Math.abs(Math.sin(numAt(g, 'car.dir', s.time, fps()) * Math.PI / 180)) > Math.SQRT1_2
+        if (!patch[order] && (!carousel[order] || ['main', 'cw', 'ccw'].includes(carousel[order]))) {
+          carousel[order] = carousel.form === 'helix' || vertical ? 'down' : 'start'
+        }
+        const value = g.props[delay]?.v
+        if (!keyed(g, delay) && (value === 0 || value === 0.5)) writeProp(id, delay, 0.8)
+      }
+      st().updateClip(id, { carousel })
     }
   })
 }

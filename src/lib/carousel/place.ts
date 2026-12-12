@@ -236,9 +236,25 @@ function compute(clips: Clip[], group: GroupClip, car: Carousel, t: number, fps:
   if (edge) {
     const order = places.filter(c => c.shown)
     if (edge.order === 'main') order.sort((a, b) => Math.abs(a.d) - Math.abs(b.d))
+    if (edge.order === 'start' || edge.order === 'end') {
+      // На бесконечном ряду первая строка может стоять в середине видимого пути.
+      if (path && !path.closed) order.sort((a, b) => a.s - b.s)
+    }
+    if (edge.order === 'down' || edge.order === 'up') {
+      const world = worldMat4(clips, group, t, fps, size), pose = framePose(size)
+      const y = (p: Vec3) => toScreen(pose, applyMat4(world, ...p), size).y
+      if (car.form === 'helix') {
+        // Проекции соседних витков перекрываются. По оси определяем только
+        // направление, а внутри витка всегда идём по непрерывной дуге.
+        const dy = y(applyMat4(base, 0, -num('car.rise', 500), 0)) - y(anchor)
+        order.sort((a, b) => dy < 0 ? b.s - a.s : a.s - b.s)
+      } else {
+        const heights = new Map(order.map(c => [c, y(c.p)]))
+        order.sort((a, b) => heights.get(a)! - heights.get(b)! || a.s - b.s)
+      }
+    }
     if ((edge.order === 'cw' || edge.order === 'ccw') && path?.closed && order.length) {
       // Знак обхода в кадре меняется, если смотреть с другой стороны кольца.
-      // Начинаем с нынешней главной, не с первой строки таймлайна.
       const world = worldMat4(clips, group, t, fps, size), pose = framePose(size), loop = path
       const [a, b, c] = [0, 0.25, 0.5].map(f => {
         const p = applyMat4(base, ...loop.at(f * loop.length).p)
@@ -246,7 +262,8 @@ function compute(clips: Clip[], group: GroupClip, car: Carousel, t: number, fps:
       })
       const cw = (b.x - a.x) * (c.y - a.y) > (b.y - a.y) * (c.x - a.x)
       const sign = cw === (edge.order === 'cw') ? 1 : -1
-      const start = order.reduce((m, p) => Math.abs(p.d) < Math.abs(m.d) ? p : m).s
+      const start = edge.start === 'first' ? order[0].s : edge.start === 'last' ? order[order.length - 1].s
+        : order.reduce((m, p) => Math.abs(p.d) < Math.abs(m.d) ? p : m).s
       const distance = (p: CardPlace) => mod(sign * (p.s - start), loop.length)
       order.sort((a, b) => distance(a) - distance(b))
     }

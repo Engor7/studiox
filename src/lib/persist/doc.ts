@@ -7,7 +7,7 @@ import { reviveMotion } from '../stabPath'
 import { axisPath } from '../propAxes'
 import { propDef } from '../props'
 import { layoutDefs } from '../layout'
-import { allCarDefs, CAR_EDGES, CAR_ORDERS, CAR_SWIPES } from '../carousel/defs'
+import { allCarDefs, CAR_EDGES, CAR_ORDERS, CAR_STARTS, CAR_SWIPES } from '../carousel/defs'
 import { migrateCarouselMotion } from '../carousel/legacy'
 import { migrateDof } from '../depth'
 import { ANIM_NEUTRAL, TEXT_COLOR_MODES, canAnimate, makeAnim, type AnimFinish, type AnimVia } from '../enterExit'
@@ -259,6 +259,7 @@ function reviveCarousel(raw: unknown): Carousel | null {
     stepEase: validEase(raw.stepEase) ? raw.stepEase : undefined,
     enter: option(CAR_EDGES, raw.enter, 'none'), exit: option(CAR_EDGES, raw.exit, 'none'),
     enterOrder: option(CAR_ORDERS, raw.enterOrder, 'main'), exitOrder: option(CAR_ORDERS, raw.exitOrder, 'main'),
+    enterStart: option(CAR_STARTS, raw.enterStart, 'main'), exitStart: option(CAR_STARTS, raw.exitStart, 'main'),
     swipe: option(CAR_SWIPES, raw.swipe, 'side'), fitSteps: raw.fitSteps === true,
     motionSpan: typeof raw.motionSpan === 'number' && Number.isFinite(raw.motionSpan) && raw.motionSpan > 0 ? raw.motionSpan : undefined,
     cutEnter: typeof raw.cutEnter === 'number' && Number.isFinite(raw.cutEnter) && raw.cutEnter > 0 ? raw.cutEnter : undefined,

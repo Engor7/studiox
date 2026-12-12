@@ -1,6 +1,6 @@
 /// Свойства карусели `car.*`: у каждой формы видны только свои числа.
 import type { PropDef } from '../props'
-import type { Carousel, CarouselEdge, CarouselForm, CarouselOrder, CarouselSwipe, Clip } from '../types'
+import type { Carousel, CarouselEdge, CarouselForm, CarouselOrder, CarouselStart, CarouselSwipe, Clip } from '../types'
 
 export const PATH_FORMS: CarouselForm[] = ['line', 'arc', 'circle', 'ring', 'helix', 'wave', 'inside', 'lens', 'sCurve', 'twist', 'custom']
 export const isPathForm = (f: CarouselForm) => PATH_FORMS.includes(f)
@@ -8,10 +8,14 @@ export const isPathForm = (f: CarouselForm) => PATH_FORMS.includes(f)
 export const CLOSED_FORMS: CarouselForm[] = ['circle', 'ring', 'twist']
 
 export const CAR_EDGES: Record<CarouselEdge, string> = {
-  none: 'Нет', fade: 'Проявление', rise: 'Подъём', assemble: 'Сборка', pop: 'Пружина', turn: 'Разворот', depth: 'Из глубины', spin: 'Раскрутка',
+  none: 'Нет', trace: 'По пути', fade: 'Проявление', rise: 'Подъём', assemble: 'Сборка', pop: 'Пружина', turn: 'Разворот', depth: 'Из глубины', spin: 'Раскрутка',
   orbit: 'По кругу', wave: 'Волна', shutter: 'Жалюзи',
 }
-export const CAR_ORDERS: Record<CarouselOrder, string> = { main: 'От главной', forward: 'По порядку', reverse: 'В обратном', cw: 'По часовой', ccw: 'Против часовой' }
+export const CAR_ORDERS: Record<CarouselOrder, string> = {
+  start: 'С начала', end: 'С конца', down: 'Сверху вниз', up: 'Снизу вверх', main: 'От главной',
+  forward: 'С первой строки', reverse: 'С последней строки', cw: 'По часовой', ccw: 'Против часовой',
+}
+export const CAR_STARTS: Record<CarouselStart, string> = { first: 'С первой', last: 'С последней', main: 'С главной' }
 export function edgeOrder(car: Carousel, edge: 'enter' | 'exit'): CarouselOrder {
   const order = edge === 'enter' ? car.enterOrder : car.exitOrder
   const closed = CLOSED_FORMS.includes(car.form)

@@ -111,6 +111,7 @@ const SUITE = [
   'compound-tools',
   'v3-carousel-motion',
   'v3-carousel-edges',
+  'v3-carousel-order',
 ]
 
 const args = process.argv.slice(2)

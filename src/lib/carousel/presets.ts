@@ -89,6 +89,8 @@ export const CAROUSEL_PRESETS: CarouselPreset[] = [
   { id: 'coverflow', name: 'Витрина', form: 'line', seat: 'face', motion: 'steps', loop: true, frameCards: 5, gap: -0.3, stepEase: SMOOTH,
     // Как витрина обложек: главная прямо, крупнее и ближе, соседи развёрнуты к ней и стоят плотно
     values: m => ({ 'car.mainTilt': 58, 'car.mainScale': 1.25, 'car.mainNear': Math.round(m.cw * 0.5), 'car.mainDim': 0.35, 'car.stand': 1.1, 'car.travel': 0.6 }) },
+  { id: 'column', name: 'Вертикальный ряд', form: 'line', seat: 'face', motion: 'still', gap: 0.04,
+    values: () => ({ 'car.dir': 90 }) },
   { id: 'vreel', name: 'Вертикальная лента', form: 'line', seat: 'ribbon', motion: 'steps', loop: true, flex: true, frameCards: 2.4, gap: 0.04, stepEase: SMOOTH,
     // Лента снизу вверх, как сторис: на переезде изгибается, остановилась — ровная
     values: () => ({ 'car.dir': 90, 'car.stand': 0.8, 'car.travel': 0.8, 'car.flex': 0.9, 'car.settle': 0.6 }) },

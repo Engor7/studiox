@@ -590,8 +590,9 @@ export interface LineClip extends ClipCommon {
  * Группа — обычный слой: свой трансформ, ключи, глаз, замок. Пустой слой — это группа без содержимого.
  * Своей картинки нет: содержимое наследует трансформ, а окно времени группы — окно на содержимое.
  */
-export type CarouselEdge = 'none' | 'fade' | 'spin' | 'assemble' | 'depth' | 'rise' | 'pop' | 'turn' | 'orbit' | 'wave' | 'shutter'
-export type CarouselOrder = 'main' | 'forward' | 'reverse' | 'cw' | 'ccw'
+export type CarouselEdge = 'none' | 'fade' | 'spin' | 'assemble' | 'depth' | 'rise' | 'pop' | 'turn' | 'orbit' | 'wave' | 'shutter' | 'trace'
+export type CarouselOrder = 'main' | 'forward' | 'reverse' | 'cw' | 'ccw' | 'start' | 'end' | 'down' | 'up'
+export type CarouselStart = 'main' | 'first' | 'last'
 export type CarouselSwipe = 'side' | 'up' | 'diagonal'
 export type CarouselForm = 'line' | 'arc' | 'circle' | 'ring' | 'helix' | 'wave' | 'stack' | 'sphere' | 'inside' | 'lens' | 'sCurve' | 'twist' | 'custom'
 /** Карусель — особая папка: карточки (строки содержимого сверху вниз) на пути. Числа — свойства `car.*`. */
@@ -612,6 +613,8 @@ export interface Carousel {
   exit?: CarouselEdge
   enterOrder?: CarouselOrder
   exitOrder?: CarouselOrder
+  enterStart?: CarouselStart
+  exitStart?: CarouselStart
   /** Показать по очереди все карточки один раз за время между появлением и уходом. */
   fitSteps?: boolean
   swipe?: CarouselSwipe
