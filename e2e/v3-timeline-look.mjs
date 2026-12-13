@@ -69,16 +69,18 @@ await smoke(async (h) => {
   section('цвет по виду слоя')
   const fill = async (id) => rgb(await style(`[data-clip="${id}"]`, 'background-color'))
   const vFill = await fill(video), tFill = await fill(text), fFill = await fill(folder)
-  ok(JSON.stringify(vFill) === '[47,130,254]', `видео синее #2f82fe: ${vFill}`)
-  ok(JSON.stringify(tFill) === '[137,103,254]', `текст фиолетовый #8967fe: ${tFill}`)
-  // Все заливки одной яркости (OKLCH L 0,625 ± округление): ни один вид не тусклее видео и звука
+  ok(JSON.stringify(vFill) === '[83,125,204]', `видео синее #537dcc: ${vFill}`)
+  ok(JSON.stringify(tFill) === '[198,100,143]', `текст розовый #c6648f: ${tFill}`)
+  // Заливки близкой яркости (OKLCH L 0,59–0,64): ни один вид не тусклее видео и звука, белый значок читается
   const Ls = await h.ev(() => [...document.querySelectorAll('[data-clip]')].map((e) => getComputedStyle(e).getPropertyValue('--clip').trim()))
   const okL = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 }); const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), q = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b); return 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * q }
-  ok(Ls.every((c) => Math.abs(okL(c) - 0.625) <= 0.005), `заливки одной яркости L 0,625: ${Ls.map((c) => okL(c).toFixed(3))}`)
-  // Ни одной жёлто-коричневой заливки: у каждого вида синий канал не меньше красного или зелёный ведёт (зелёные и бирюзовые)
+  ok(Ls.every((c) => okL(c) >= 0.585 && okL(c) <= 0.645), `заливки близкой яркости L 0,59–0,64: ${Ls.map((c) => okL(c).toFixed(3))}`)
+  // Ни одной жёлто-коричневой заливки (просьба 2026-12-08): тон OKLCH цветных заливок вне 60–120° (охра, горчица, олива);
+  // коричневых при такой яркости не бывает. Оранжевый (около 50°) и розовый есть
+  const hue = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 }); const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), q = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b); const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * q, B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * q; return { C: Math.hypot(A, B), h: (Math.atan2(B, A) * 180 / Math.PI + 360) % 360 } }
   const fills = await h.ev(() => [...document.querySelectorAll('[data-clip]')].map((e) => getComputedStyle(e).getPropertyValue('--clip').trim()))
-  ok(fills.every((c) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return b >= r - 10 || g > r }), `без жёлтых и коричневых заливок: ${fills}`)
-  ok(JSON.stringify(fFill) === '[124,137,153]', `папка серая #7c8999: ${fFill}`)
+  ok(fills.every((c) => { const { C, h } = hue(c); return C < 0.06 || h < 60 || h > 120 }), `без жёлтых и коричневых заливок: ${fills}`)
+  ok(JSON.stringify(fFill) === '[116,129,146]', `папка серо-голубая #748192: ${fFill}`)
 
   section('наведение — светлее заливка без рамки; выделение — рамка светлым тоном цвета вида')
   const idle = lum(tFill)
@@ -93,12 +95,12 @@ await smoke(async (h) => {
   const sel = lum(await fill(text))
   const ring = await style(`[data-clip="${text}"]`, 'box-shadow', '::after')
   ok(sel > hover + 3, `выделенный ещё светлее: ${sel.toFixed(1)}`)
-  // Текст — фиолетовый, его светлый тон #e0ddff (KIND_COLOR): рамка видна на снимке со всех четырёх сторон
-  ok(/^rgb\(224, 221, 255\) 0px 0px 0px 2px inset$/.test(ring), `у выделенного рамка 2 px светлым тоном своего цвета: ${ring}`)
+  // Текст — розовый, его светлый тон #fec5db (KIND_COLOR): рамка видна на снимке со всех четырёх сторон
+  ok(/^rgb\(254, 197, 219\) 0px 0px 0px 2px inset$/.test(ring), `у выделенного рамка 2 px светлым тоном своего цвета: ${ring}`)
   const sb = await box(`[data-clip="${text}"]`), sy = sb.y + sb.height / 2
   const sides = await pixels([[sb.x + 40, sb.y + 0.5], [sb.x + 40, sb.y + sb.height - 0.5], [sb.x + 0.5, sy], [sb.x + sb.width - 0.5, sy]])
   // Край рамки в 2 px на снимке в CSS-пикселях — первый пиксель целиком цвета рамки, ±2 уровня на сжатие снимка
-  ok(sides.every((p) => Math.abs(p[0] - 224) <= 2 && Math.abs(p[1] - 221) <= 2 && Math.abs(p[2] - 255) <= 2), `рамка видна сверху, снизу, слева и справа: ${JSON.stringify(sides)}`)
+  ok(sides.every((p) => Math.abs(p[0] - 254) <= 2 && Math.abs(p[1] - 197) <= 2 && Math.abs(p[2] - 219) <= 2), `рамка видна сверху, снизу, слева и справа: ${JSON.stringify(sides)}`)
   const label = await page.locator(`[data-layer-name="${text}"]`).evaluate((e) => getComputedStyle(e.closest('[data-tl-row] > div')).backgroundColor)
   // Подсветка строки — 7 % цвета текста поверх #111114, без примеси цвета клипа.
   ok(rgb(label).join() === '33,33,36', `строка выделенного слоя подсвечена графитовым: ${label}`)

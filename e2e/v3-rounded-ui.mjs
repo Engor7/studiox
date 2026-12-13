@@ -142,9 +142,9 @@ await smoke(async (h) => {
     const near = (x) => [-2, -1, 0, 1, 2].map((d) => px((x - r.left) * k + d))
     return { inner: px((x0 + (x1 - x0) * 0.8 - r.left) * k), right: near(x1 - 0.5), left: near(x0 + 0.5) }
   }, { x0: clipBox.x, x1: clipBox.x + clipBox.width })
-  // Заливка — светлый тон вида фигуры (#96f6e5) с альфой 0,14 · 255 ≈ 36. Холст хранит цвет умноженным на альфу и делит при
+  // Заливка — светлый тон вида фигуры (#fecbaf) с альфой 0,14 · 255 ≈ 36. Холст хранит цвет умноженным на альфу и делит при
   // чтении: при альфе 36 шаг цвета 255 / 36 ≈ 7 уровней — это и допуск
-  ok(Math.abs(band.inner[3] - 36) <= 1 && same(band.inner.slice(0, 3), [150, 246, 229], 7), `окно заливкой тона вида с альфой 0,14: ${band.inner}`)
+  ok(Math.abs(band.inner[3] - 36) <= 1 && same(band.inner.slice(0, 3), [254, 203, 175], 7), `окно заливкой тона вида с альфой 0,14: ${band.inner}`)
   const isEdge = (p) => p[3] === 255 && same(p.slice(0, 3), BG)
   ok(band.right.some(isEdge) && band.left.some(isEdge), `края окна — черта цветом фона: ${JSON.stringify(band.left)} / ${JSON.stringify(band.right)}`)
   // Сглаженный край: пиксель либо почти прозрачный (заливка окна или пусто), либо тёмный — смесь черты цвета фона и заливки

@@ -198,7 +198,6 @@ export function EffectsBrowser() {
                   >
                     {!searching && <TbChevronDown size={14} className={cx('text-muted transition-transform', !expanded && '-rotate-90')} />}
                     {g.title}
-                    <span className="ml-auto text-[11px] font-normal tabular-nums text-muted">{g.items.length}</span>
                   </button>
                 </h3>
                 {expanded && g.items.map((it) => (

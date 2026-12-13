@@ -154,12 +154,12 @@ await smoke(async (h) => {
   await h.shot('v3-theme-light')
 
   section('светлая: яркие цвета слоёв, светлые поля')
-  // Заливка клипа — тот же оттенок, что в тёмной, светлее (OKLCH L 0,64); значок в клипе белый,
+  // Заливка клипа та же, что в тёмной (умеренно насыщенная, на белом не кричит, просьба 2026-12-14); значок в клипе белый,
   // значок в строке — тёмный тон того же цвета, читается на белом. Перекраска сразу, без перезагрузки
   const lightShape = await clipLook()
-  ok(JSON.stringify(darkShape.fill) === '[4,157,139]' && JSON.stringify(lightShape.fill) === '[3,162,144]', `заливка фигуры: тёмная #049d8b ${darkShape.fill}, светлая #03a290 ${lightShape.fill}`)
-  ok(Math.abs(okL(lightShape.fill) - 0.64) <= 0.005, `светлая заливка яркости L 0,64: ${okL(lightShape.fill).toFixed(3)}`)
-  ok(JSON.stringify(lightShape.icon) === '[1,86,76]' && lum(LIGHT.panel) - lum(lightShape.icon) >= 150, `значок в строке тёмным тоном #01564c: ${lightShape.icon}`)
+  ok(JSON.stringify(darkShape.fill) === '[200,115,64]' && JSON.stringify(lightShape.fill) === '[200,115,64]', `заливка фигуры оранжевая #c87340 в обеих темах: ${darkShape.fill} / ${lightShape.fill}`)
+  ok(Math.abs(okL(lightShape.fill) - 0.64) <= 0.005, `заливка яркости L 0,64: ${okL(lightShape.fill).toFixed(3)}`)
+  ok(JSON.stringify(lightShape.icon) === '[135,61,2]' && lum(LIGHT.panel) - lum(lightShape.icon) >= 150, `значок в строке тёмным тоном #873d02: ${lightShape.icon}`)
   ok(lightShape.clipIcon === 'rgb(255, 255, 255)', `значок в клипе непрозрачный белый: ${lightShape.clipIcon}`)
   // Поля ввода — свой светлый цвет чуть темнее панели, а не серый цвет щели (раньше поиск и списки были «грязными» #d9d9d9)
   await h.select([await h.ev(() => window.__editor.getState().clips[0].id)])

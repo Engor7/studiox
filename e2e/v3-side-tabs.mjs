@@ -29,9 +29,9 @@ await smoke(async (h) => {
   const toggle = page.locator('[data-fx-list-toggle]')
   ok((await toggle.getAttribute('aria-expanded')) === 'false' && (await page.locator('[data-fx-add], [data-fx-search]').count()) === 0, 'список «Все эффекты» по умолчанию свёрнут: ни поиска, ни названий')
   await h.shot('v3-side-collapsed')
-  // Последний блок панели без нижней линии (просьба 2026-12-06); подпись того же размера, что вкладки
+  // Последний блок панели тоже с нижней линией (просьба 2026-12-14, отменяет 2026-12-06); подпись того же размера, что вкладки
   const lastLine = (scroll) => page.locator(scroll).evaluate((el) => getComputedStyle([...el.children].at(-1)).borderBottomWidth)
-  ok((await lastLine('[data-effects-scroll]')) === '0px', 'у «Все эффекты» последним в панели нижней линии нет')
+  ok((await lastLine('[data-effects-scroll]')) === '1px', 'у «Все эффекты» последним в панели нижняя линия есть')
   const font = await h.ev(() => [document.querySelector('[data-fx-list-toggle]'), document.querySelector('[data-side-tab]')].map((e) => { const c = getComputedStyle(e); return `${c.fontSize} ${c.fontWeight} ${c.textTransform}` }))
   ok(font[0] === font[1], `«Все эффекты» шрифтом вкладок: ${font.join(' / ')}`)
   await toggle.click()
@@ -85,7 +85,7 @@ await smoke(async (h) => {
   const sc = await box('[data-effects-scroll]')
   ok(added === 5 && search.y > sc.y && search.y < sc.y + 80, `эффектов ${added}, список прокручен до конца — поиск у верха панели: ${Math.round(search.y - sc.y)} px`)
   await h.shot('v3-side-fx-scrolled')
-  // Прокручено до конца: у последнего блока каждой панели линии нет, у блока над ним — есть, 1 px цветом линии темы
+  // Прокручено до конца: у последнего блока каждой панели и у блока над ним линия 1 px цветом линии темы
   // (под шапкой линии больше нет: с 2026-12-07 шапка — отдельный блок, сравниваем с самим цветом --color-line)
   await page.locator('[data-effects-scroll]').evaluate((el) => { el.scrollTop = el.scrollHeight })
   await page.locator('[data-inspector-scroll]').evaluate((el) => { el.scrollTop = el.scrollHeight })
@@ -98,8 +98,8 @@ await smoke(async (h) => {
     return line
   })
   const leftLines = await lines('[data-effects-scroll]'), rightLines = await lines('[data-inspector-scroll]')
-  ok(leftLines.length === 2 && leftLines[0] === header && leftLines[1].startsWith('0px'), `слева: применённые с линией, «Все эффекты» без: ${leftLines.join(' / ')}`)
-  ok(rightLines.at(-1).startsWith('0px') && rightLines.at(-2) === header, `справа: последний раздел без линии, предпоследний с линией: ${rightLines.slice(-2).join(' / ')}`)
+  ok(leftLines.length === 2 && leftLines.every((l) => l === header), `слева: и применённые, и «Все эффекты» с линией: ${leftLines.join(' / ')}`)
+  ok(rightLines.at(-1) === header && rightLines.at(-2) === header, `справа: последний и предпоследний разделы с линией: ${rightLines.slice(-2).join(' / ')}`)
   await h.shot('v3-side-seam')
 
   section('свернуть все и запомнить')
@@ -164,7 +164,7 @@ await smoke(async (h) => {
   const animCard = (edge) => page.locator(`[data-effects-panel] [data-animation="${edge}"]`)
   ok((await animCard('enter').count()) === 1 && (await animCard('exit').count()) === 1, 'карточки «Появление» и «Исчезновение» в левой панели')
   const enterBox = await animCard('enter').boundingBox(), leftBox = await box('[data-effects-panel]')
-  ok((await page.locator('[data-effects-panel] [data-section="Анимация"]').evaluate((el) => getComputedStyle(el).borderBottomWidth)) === '0px', 'у блока анимаций внизу линии нет')
+  ok((await page.locator('[data-effects-panel] [data-animation="exit"] > section').evaluate((el) => getComputedStyle(el).borderBottomWidth)) === '1px', 'у последнего раздела анимаций внизу линия есть')
   ok(enterBox.x >= leftBox.x && enterBox.x + enterBox.width <= leftBox.x + leftBox.width + 0.5, 'карточка помещается в ширину панели')
   await animCard('enter').locator('[data-anim-preset]').first().click()
   const enterPreset = await animCard('enter').locator('[data-anim-preset]').first().getAttribute('data-anim-preset')

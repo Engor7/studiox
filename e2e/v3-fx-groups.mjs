@@ -15,9 +15,9 @@ await smoke(async h => {
   await page.locator('[data-fx-list-toggle]').click()
   const total = await page.locator('[data-fx-add]').count()
   ok(total > 30 && await closed() === '', 'при первом открытии виден весь каталог')
-  ok(await page.locator('[data-fx-group]').evaluateAll(els => els.every(el =>
-    Number(el.querySelector('span').textContent) === el.closest('section').querySelectorAll('[data-fx-add]').length
-  )), 'счётчики совпадают с числом эффектов')
+  // Числа эффектов в заголовках раздела нет: лишняя информация (просьба 2026-12-14)
+  ok(await page.locator('[data-fx-group]').evaluateAll(els => els.every(el => el.textContent.trim() === el.dataset.fxGroup && !/\d/.test(el.textContent))),
+    'в заголовках разделов только название, без числа эффектов')
   await blur.click()
   ok(await closed() === 'Размытие' && !await gaussian.count(), 'свернули только размытие')
   await style.click()

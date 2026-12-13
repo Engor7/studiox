@@ -36,7 +36,7 @@ await smoke(async (h) => {
     await h.wait(300)
     const dark = theme === 'dark'
     const ring = await clip.evaluate(el => getComputedStyle(el, '::after').boxShadow)
-    ok(ring === `rgb(${dark ? '224, 221, 255' : '75, 52, 148'}) 0px 0px 0px 2px inset`, `рамка выделения текста — 2 px своего оттенка: ${ring}`)
+    ok(ring === `rgb(${dark ? '254, 197, 219' : '134, 52, 90'}) 0px 0px 0px 2px inset`, `рамка выделения текста — 2 px своего оттенка: ${ring}`)
 
     // Читаем фактические крайние строки волны в обход сглаживания вдоль огибающей.
     const wave = () => page.locator(`[data-clip="${audio}"] canvas`).evaluate(cv => {
@@ -54,8 +54,20 @@ await smoke(async (h) => {
       return [...root].filter(key => key.startsWith('--color-kind-') && !key.endsWith('-hi'))
         .map(key => root.getPropertyValue(key).trim().slice(1).match(/../g).map(x => parseInt(x, 16)))
     })
-    // В розовых и малиновых заливках красный канал ведущий, а синий выше зелёного.
-    ok(palette.length === 13 && palette.every(([r, g, b]) => r < b || b <= g), 'во всех 13 видах слоёв нет розовых и малиновых заливок')
+    // Виды разнесены по цветовому кругу (просьба 2026-12-14: розовый вернуть, однообразия нет), жёлтых и коричневых нет
+    // (просьба 2026-12-08), насыщенность умеренная — дважды «чуть нежнее». Тон и насыщенность — OKLCH, у серой папки тона нет
+    const lch = palette.map(([r, g, b]) => {
+      const [R, G, B] = [r, g, b].map(c => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 })
+      const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B), m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B), s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B)
+      const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, Bb = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
+      return { C: Math.hypot(A, Bb), h: (Math.atan2(Bb, A) * 180 / Math.PI + 360) % 360 }
+    })
+    const hues = lch.filter(c => c.C > 0.06).map(c => c.h).sort((a, b) => a - b)
+    const gap = Math.min(...hues.map((h, i) => ((hues[(i + 1) % hues.length] - h) + 360) % 360))
+    ok(palette.length === 13 && hues.length === 12 && gap >= 12, `12 цветных видов разнесены по кругу не ближе 12°: ${gap.toFixed(1)}°`)
+    ok(hues.some(h => h > 340 || h < 10), 'среди заливок есть розовая')
+    ok(hues.every(h => h < 60 || h > 120), `жёлтых и коричневых заливок нет: ${hues.map(h => h.toFixed(0))}`)
+    ok(lch.every(c => c.C <= 0.16), `цвета нежные, C не выше 0,16: ${lch.map(c => c.C.toFixed(2))}`)
     await h.shot(`v3-ui-palette-${theme}`)
     // Звук видео рисуется ниже миниатюр или узкой полоски. Находим пики по всей ширине:
     // у речи в произвольной точке может быть пауза, а край огибающей сглаживается.
@@ -74,7 +86,7 @@ await smoke(async (h) => {
         for (let x = 4; x < row.length; x += 4) if (row[x] > row[peak]) peak = x
         return [bg, [...row.slice(peak, peak + 4)]]
       })
-      const want = dark ? [[24, 88, 182, 255], [209, 227, 255, 255]] : [[25, 86, 186, 255], [182, 222, 255, 255]]
+      const want = dark ? [[52, 93, 154, 255], [195, 216, 255, 255]] : [[52, 93, 154, 255], [180, 222, 252, 255]]
       ok(JSON.stringify([waveBg, waveFg]) === JSON.stringify(want), `звук видео ${film ? 'с кадрами' : 'без кадров'}: ${waveFg} на ${waveBg}`)
       ok(contrast(waveBg.slice(0, 3), waveFg.slice(0, 3)) >= 4, 'контраст светлой волны на синей полосе от 4:1')
     }

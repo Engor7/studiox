@@ -52,13 +52,13 @@ export function LeftPanel() {
           ))}
         </div>
       </div>
-      {/* У последнего блока линии снизу нет, как в правой панели */}
+      {/* Линия снизу есть и у последнего блока, как в правой панели (просьба 2026-12-14, отменяет 2026-12-06) */}
       {tab === 'chat' ? <AgentTerminal /> : tab === 'anim' ? (
         <div data-anim-scroll="" className="scroll-thin min-h-0 flex-1 overflow-y-auto">
           <Animations />
         </div>
       ) : (
-        <div data-effects-scroll="" className="scroll-thin min-h-0 flex-1 overflow-y-auto [&>:last-child]:border-b-0">
+        <div data-effects-scroll="" className="scroll-thin min-h-0 flex-1 overflow-y-auto">
           <Applied />
           <EffectsBrowser />
         </div>
@@ -90,8 +90,8 @@ function Animations() {
   const clip = useEditor(selectedClip)
   if (!clip || !isObject(clip) || clip.kind === 'null' || clip.kind === 'mask') return null
   return (
-    // Два раздела, как в правой панели; у последнего линии снизу нет
-    <div key={clip.id} data-section="Анимация" className="[&>[data-animation]:last-child>section]:border-b-0">
+    // Два раздела, как в правой панели, у каждого линия снизу
+    <div key={clip.id} data-section="Анимация">
       <AnimationFields clip={clip} />
       <MorphFields clip={clip} />
     </div>
