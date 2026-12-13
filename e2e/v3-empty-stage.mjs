@@ -26,10 +26,17 @@ for (const background of ['#000000', '#ffffff', '#767676', '#777777', '#ff0000',
   ok(contrast >= 4.5, `${background} — ${color}, контраст подсказки ${contrast.toFixed(2)}`)
   if (background === '#cfcfcf') ok(opacity === 0.8, 'на светло-сером фоне строка про перетаскивание приглушена')
   if (background === '#000000') ok(opacity === 0.55, 'на чёрном строка про перетаскивание тише заголовка, как на образце')
-  ok(await hint.locator('[data-empty-card]').count() === 3 && await hint.locator('[data-empty-icon]').count() === 4, 'три блока и четыре значка: видео, музыка, фото, файлы')
+  ok(await hint.locator('[data-empty-card]').count() === 3 && await hint.locator('[data-empty-icon]').count() === 6, 'три блока и шесть значков: файлы, видео, фото, музыка, 3D, SVG')
   ok(await hint.locator('[data-empty-card] *').count() === 0, 'блоки пустые: полосы заголовка с точками нет')
   await hint.screenshot({ path: `${OUT}/empty-${background.replace('#', '')}.png` })
 }
+// Значки дугой: соседние на равном расстоянии (±2 px), все выше середины блоков
+const centers = await hint.locator('[data-empty-icon]').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] }))
+const steps = centers.slice(1).map((c, i) => Math.hypot(c[0] - centers[i][0], c[1] - centers[i][1]))
+ok(steps.every(d => Math.abs(d - steps[0]) <= 2), `значки на равном расстоянии друг от друга: ${steps.map(d => d.toFixed(1))}`)
+const cards = await hint.locator('[data-empty-card]').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return r.y + r.height / 2 }))
+const middle = cards.reduce((a, b) => a + b) / cards.length
+ok(centers.every(c => c[1] < middle), 'все значки выше середины блоков')
 await hint.hover()
 await shot('empty-panel')
 const [chooser] = await Promise.all([page.waitForEvent('filechooser'), hint.click({ position: { x: 15, y: 15 } })])

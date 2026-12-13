@@ -1,5 +1,6 @@
-/// Пустой холст (образец пользователя 2026-12-14): три наклонённых блока-окна без полосы заголовка, вокруг цветные значки
-/// видео, фото, музыки и файлов (Myna UI Icons, MIT), под ними подпись. Вся кнопка — выбор файлов, перетаскивание — на сам холст.
+/// Пустой холст (образец пользователя 2026-12-14): три наклонённых блока-окна без полосы заголовка, дугой над ними цветные
+/// значки файлов, видео, фото, музыки (Myna UI Icons, MIT), 3D-модели (IconOven, MIT) и SVG (Material Design Icons, Apache 2.0),
+/// под ними подпись. Вся кнопка — выбор файлов, перетаскивание — на сам холст.
 /// Цвет надписей и блоков считается от фона проекта: чёрные или белые чернила, блоки — смесь чернил с фоном, непрозрачные,
 /// чтобы передний закрывал задние.
 import type { CSSProperties, ReactNode } from 'react'
@@ -17,18 +18,32 @@ const MusicGlyph = () => <Glyph><path d="M19.978 4.251c.141-.013.272.1.272.255v9
 
 const FileGlyph = () => <Glyph><path d="M4.5 5.25a3 3 0 0 1 3-3h2.228c1.093 0 2.245.393 3.327.987c1.09.598 2.159 1.428 3.098 2.368s1.767 2.006 2.364 3.092c.591 1.077.983 2.221.983 3.303v6.75a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3zm12.481 3.788a13 13 0 0 0-1.889-2.373a13 13 0 0 0-2.38-1.894q.038.234.038.479V7.5a1.5 1.5 0 0 0 1.5 1.5h2.25q.246 0 .481.038" /></Glyph>
 
-// Блоки и значки на поле 260 × 170: положение, наклон и куда сдвигаются при наведении (веер чуть раскрывается)
+const ModelGlyph = () => <Glyph><g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}><path d="m13.32 3.47l5.61 3.06q1.32.72 1.32 2.22v6.5q0 1.5-1.32 2.22l-5.61 3.06q-1.32.72-2.64 0l-5.61-3.06q-1.32-.72-1.32-2.22v-6.5q0-1.5 1.32-2.22l5.61-3.06q1.32-.72 2.64 0" /><path d="m4.5 7.75l7.5 4l7.5-4m-7.5 4v8.5" /></g></Glyph>
+
+const SvgGlyph = () => <Glyph><path d="M5.13 10.71h3.74L6.22 8.06c-1.01 0-1.83-.82-1.83-1.84a1.83 1.83 0 0 1 1.83-1.83c1.02 0 1.84.82 1.84 1.83l2.65 2.65V5.13a1.84 1.84 0 0 1 0-2.59a1.81 1.81 0 0 1 2.58 0c.71.71.71 1.87 0 2.59v3.74l2.66-2.65a1.83 1.83 0 0 1 3.66 0c0 1.02-.82 1.84-1.83 1.84l-2.65 2.65h3.74a1.84 1.84 0 0 1 2.59 0c.72.71.72 1.87 0 2.58c-.71.71-1.87.71-2.59 0h-3.74l2.65 2.66c1.01 0 1.83.81 1.83 1.83a1.83 1.83 0 0 1-1.83 1.83c-1.02 0-1.83-.82-1.83-1.83l-2.66-2.65v3.74c.71.72.71 1.88 0 2.59c-.71.72-1.87.72-2.58 0a1.84 1.84 0 0 1 0-2.59v-3.74l-2.65 2.65c0 1.01-.82 1.83-1.84 1.83a1.83 1.83 0 0 1 0-3.66l2.65-2.66H5.13c-.72.71-1.88.71-2.59 0a1.81 1.81 0 0 1 0-2.58a1.84 1.84 0 0 1 2.59 0" /></Glyph>
+
+// Поле 330 × 232. Блоки — посередине, при наведении веер чуть раскрывается
+const ART = { w: 330, h: 218 }
 const CARDS = [
-  { left: 22, top: 50, w: 118, h: 90, rot: -9, hover: 'group-hover:-translate-x-1.5 group-hover:-rotate-[11deg]' },
-  { left: 72, top: 20, w: 126, h: 94, rot: 3, hover: 'group-hover:-translate-y-1 group-hover:rotate-[4deg]' },
-  { left: 112, top: 58, w: 124, h: 92, rot: -3, hover: 'group-hover:translate-x-1.5 group-hover:-rotate-[2deg]' },
+  { left: 57, top: 113, w: 118, h: 90, rot: -9, hover: 'group-hover:-translate-x-1.5 group-hover:-rotate-[11deg]' },
+  { left: 107, top: 83, w: 126, h: 94, rot: 3, hover: 'group-hover:-translate-y-1 group-hover:rotate-[4deg]' },
+  { left: 147, top: 121, w: 124, h: 92, rot: -3, hover: 'group-hover:translate-x-1.5 group-hover:-rotate-[2deg]' },
 ]
+// Значки — дугой над блоками по окружности с центром в середине блоков (просьба 2026-12-14: «по кругу чуть выше,
+// расстояние между ними одинаковое»): от 155° до 25° через 26°, соседние на равном расстоянии. Цвета — видов слоёв
+// вперемешку, чтобы соседние не сливались. При наведении каждый отъезжает от центра на 4 px
+const RING = { cx: 164, cy: 148, r: 135, size: 28 }
 const ICONS = [
-  { glyph: <VideoGlyph />, kind: 'video', left: 26, top: -4, size: 30, rot: -12, hover: 'group-hover:-translate-x-1 group-hover:-translate-y-1' },
-  { glyph: <MusicGlyph />, kind: 'audio', left: 200, top: -8, size: 28, rot: 10, hover: 'group-hover:translate-x-1 group-hover:-translate-y-1' },
-  { glyph: <ImageGlyph />, kind: 'text', left: 240, top: 84, size: 28, rot: 14, hover: 'group-hover:translate-x-1.5' },
-  { glyph: <FileGlyph />, kind: 'shape', left: -12, top: 100, size: 28, rot: -14, hover: 'group-hover:-translate-x-1.5' },
-] as const
+  { name: 'files', glyph: <FileGlyph />, color: 'shape', rot: -14 },
+  { name: 'video', glyph: <VideoGlyph />, color: 'video', rot: -10 },
+  { name: 'image', glyph: <ImageGlyph />, color: 'text', rot: 8 },
+  { name: 'music', glyph: <MusicGlyph />, color: 'audio', rot: -6 },
+  { name: 'model', glyph: <ModelGlyph />, color: 'image', rot: 10 },
+  { name: 'svg', glyph: <SvgGlyph />, color: 'line', rot: 14 },
+].map((it, i) => {
+  const a = ((155 - i * 26) * Math.PI) / 180
+  return { ...it, x: RING.cx + RING.r * Math.cos(a) - RING.size / 2, y: RING.cy - RING.r * Math.sin(a) - RING.size / 2, hx: 4 * Math.cos(a), hy: -4 * Math.sin(a) }
+})
 
 export function EmptyStage({ width, height, canvas, background, luminance, onPick }: {
   width: number
@@ -42,7 +57,7 @@ export function EmptyStage({ width, height, canvas, background, luminance, onPic
   const paper = background === 'transparent' ? '#2b2b33' : background
   // Вторая строка тише первой, но контраст с фоном не ниже 4,5:1: на почти чёрном — 0,55, на крайних — 0,8
   const quiet = luminance < 0.02 ? 'opacity-55' : (luminance < 0.09 || luminance > 0.32) && 'opacity-80'
-  const scale = Math.min(1.2, (width - 48) / 280, (height - 150) / 190)
+  const scale = Math.min(1.1, (width - 40) / ART.w, (height - 150) / ART.h)
   const art = scale >= 0.55
   return (
     <button
@@ -55,8 +70,8 @@ export function EmptyStage({ width, height, canvas, background, luminance, onPic
       style={{ color: ink }}
     >
       {art && (
-        <span aria-hidden className="relative mb-6 block shrink-0" style={{ width: 260 * scale, height: 170 * scale }}>
-          <span className="absolute top-0 left-0 block h-[170px] w-[260px] origin-top-left" style={{ transform: `scale(${scale})` }}>
+        <span aria-hidden className="relative mb-6 block shrink-0" style={{ width: ART.w * scale, height: ART.h * scale }}>
+          <span className="absolute top-0 left-0 block origin-top-left" style={{ width: ART.w, height: ART.h, transform: `scale(${scale})` }}>
             {CARDS.map((c, i) => (
               <span
                 key={i}
@@ -72,10 +87,10 @@ export function EmptyStage({ width, height, canvas, background, luminance, onPic
             ))}
             {ICONS.map((it) => (
               <span
-                key={it.kind}
-                data-empty-icon={it.kind}
-                className={cx('absolute block transition-transform duration-300 ease-out', it.hover)}
-                style={{ left: it.left, top: it.top, width: it.size, height: it.size, rotate: `${it.rot}deg`, color: `var(--color-kind-${it.kind})` }}
+                key={it.name}
+                data-empty-icon={it.name}
+                className="absolute block transition-[translate] duration-300 ease-out group-hover:[translate:var(--hx)_var(--hy)]"
+                style={{ left: it.x, top: it.y, width: RING.size, height: RING.size, rotate: `${it.rot}deg`, color: `var(--color-kind-${it.color})`, '--hx': `${it.hx}px`, '--hy': `${it.hy}px` } as CSSProperties}
               >
                 {it.glyph}
               </span>
