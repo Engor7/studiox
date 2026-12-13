@@ -1,3 +1,4 @@
+import { sampleScene, type SampleRequest } from './props/HslPicker'
 import { previewSubtitles } from '../lib/subtitles'
 import { previewAnimation } from '../lib/animationPreview'
 import { previewCounter } from '../lib/counterLooks'
@@ -293,6 +294,18 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     // Фоновый просчёт, как зелёная полоса в AE: в простое кадры от плейхеда вперёд считаются по порядку в кэш.
     const ahead = new AheadVideo(() => wake(0))
     let shown: Scene | null = null
+    const sample = (event: Event) => {
+      if (!shown) return
+      const request = (event as CustomEvent<SampleRequest>).detail
+      const target = request.canvas
+      target.width = canvas.width
+      target.height = canvas.height
+      // WebGL не хранит буфер после показа. Снимаем слой до возврата к обычному кадру.
+      comp.render(sampleScene(shown, request))
+      target.getContext('2d', { willReadFrequently: true })!.drawImage(canvas, 0, 0)
+      comp.render(shown)
+    }
+    canvas.addEventListener('studiox:sample', sample)
     let pending: { frame: number; tries: number; scene: Scene; since?: number } | null = null
     const wake = (delay: number) => {
       clearTimeout(later)
@@ -437,6 +450,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       previewFrames.publish([])
       offFrame()
       unsub()
+      canvas.removeEventListener('studiox:sample', sample)
       canvas.removeEventListener('webglcontextlost', onLost)
       canvas.removeEventListener('webglcontextrestored', onRestored)
       document.fonts.removeEventListener('loadingdone', onFontsLoaded)

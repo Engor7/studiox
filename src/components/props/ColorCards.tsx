@@ -1,4 +1,10 @@
 /// Свои карточки цветовых эффектов: список луков с просмотром при наведении, редактор кривых, ряд секторов оттенка.
+import { Pipette } from 'lucide-react'
+import { HslPicker } from './HslPicker'
+import { playback } from '../../lib/playback'
+import { checkpoint } from '../../lib/history'
+import { valueAt } from '../../lib/anim'
+import { formatColor } from '../../lib/color'
 import { isDynamic } from '../../lib/behaviors'
 import { useRef, useState, type FC, type ReactNode, type PointerEvent as RPointerEvent } from 'react'
 import { TbCheck, TbChevronDown } from '../ui/icons'
@@ -13,7 +19,7 @@ import { effectiveLocked } from '../../lib/tree'
 import { AsciiCard } from './AsciiCard'
 import { StabBody } from './StabBody'
 import { HSL_SECTORS, hslKeys } from '../../render/effects/hsl'
-import type { Clip, Effect } from '../../lib/types'
+import type { Clip, Color, Effect } from '../../lib/types'
 import { ContextMenu, type MenuItem } from '../timeline/menus'
 import { FieldRow, cx, SEG_SM, SEG_ON, SEG_OFF } from '../ui/controls'
 import { PropLine } from './PropControls'
@@ -238,34 +244,63 @@ const HSL_LABELS = ['Оттенок', 'Насыщенность', 'Яркост�
 
 function HslBody({ clip, effect }: BodyProps) {
   const [sector, setSector] = useState(0)
+  const [picking, setPicking] = useState(false)
+  const locked = useLocked(clip)
   const pathOf = (key: string) => fxPath('hsl', effect.id, key)
+  const sample = useEditor(s => formatColor(valueAt<Color>(clip, pathOf('sample'), s.time, s.project.fps, [0, 0, 0, 1])))
+  const sectors = [...HSL_SECTORS, { label: 'Образец ' + sample, hue: 0 }]
   return (
     <>
-      <div className="flex items-center justify-between px-1 pt-1 pb-2" role="radiogroup" aria-label="Диапазон цвета">
-        {HSL_SECTORS.map((s, i) => {
-          const changed = hslKeys(i).some((k) => {
-            const p = clip.props[pathOf(k)]
-            return !!p && (isDynamic(p) || p.v !== 0)
-          })
-          return (
-            <button
-              key={s.label}
-              type="button"
-              role="radio"
-              data-hsl-sector={i}
-              aria-checked={sector === i}
-              aria-label={s.label}
-              title={s.label}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => setSector(i)}
-              style={{ background: `hsl(${s.hue} 85% 55%)` }}
-              className={cx('flex h-[18px] w-[18px] shrink-0 items-center justify-center transition-shadow', sector === i ? 'ring-2 ring-fg ring-offset-2 ring-offset-raised' : 'hover:ring-1 hover:ring-fg/60 hover:ring-offset-1 hover:ring-offset-raised')}
-            >
-              {changed && <span data-hsl-changed="" className="h-[6px] w-[6px] rounded-full bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.55)]" />}
-            </button>
-          )
-        })}
+      {picking && !locked && <HslPicker id={clip.id} effect={effect.id} close={color => {
+        setPicking(false)
+        if (!color) return
+        checkpoint()
+        writeSelectedProp(clip.id, pathOf('sample'), color)
+        checkpoint()
+        setSector(8)
+      }} />}
+      <div className="flex items-center gap-2 px-1 pt-1 pb-2">
+        <div className="flex flex-1 items-center justify-between" role="radiogroup" aria-label="Диапазон цвета">
+          {sectors.map((s, i) => {
+            if (i === 8 && sample === '#000000' && sector !== 8) return null
+            const changed = hslKeys(i).some((k) => {
+              const p = clip.props[pathOf(k)]
+              return !!p && (isDynamic(p) || p.v !== 0)
+            })
+            return (
+              <button
+                key={i}
+                type="button"
+                role="radio"
+                data-hsl-sector={i}
+                aria-checked={sector === i}
+                aria-label={s.label}
+                title={s.label}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setSector(i)}
+                style={{ background: i === 8 ? sample : `hsl(${s.hue} 85% 55%)` }}
+                className={cx('flex h-[18px] w-[18px] shrink-0 items-center justify-center transition-shadow', sector === i ? 'ring-2 ring-fg ring-offset-2 ring-offset-raised' : 'hover:ring-1 hover:ring-fg/60 hover:ring-offset-1 hover:ring-offset-raised')}
+              >
+                {changed && <span data-hsl-changed="" className="h-[6px] w-[6px] rounded-full bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.55)]" />}
+              </button>
+            )
+          })}
+        </div>
+        <button type="button" data-hsl-pick="" aria-pressed={picking} disabled={locked}
+          title="Пипетка — выбрать цвет на слое · Esc — отменить" aria-label="Выбрать цвет на слое"
+          className={cx('flex size-6 shrink-0 items-center justify-center rounded hover:bg-hover disabled:opacity-40', picking ? 'text-accent' : 'text-muted hover:text-fg')}
+          onMouseDown={e => e.preventDefault()} onClick={() => {
+            playback.pause()
+            setPicking(!picking)
+          }}>
+          <Pipette size={16} />
+        </button>
       </div>
+      {picking && <div className="pb-1 text-center text-[11px] text-muted">Нажмите на цвет слоя · Esc — отменить</div>}
+      {sector === 8 && <>
+        <Row clip={clip} path={pathOf('sample')} />
+        <Row clip={clip} path={pathOf('width')} />
+      </>}
       {hslKeys(sector).map((k, j) => (
         <Row key={k} clip={clip} path={pathOf(k)} label={HSL_LABELS[j]} />
       ))}

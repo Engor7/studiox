@@ -1,4 +1,5 @@
-/// «Цвет по диапазонам»: восемь секторов оттенка, у каждого свой сдвиг, насыщенность и яркость. Между секторами значения перетекают плавно, серое не трогается.
+/// «Цвет по диапазонам»: восемь секторов оттенка и свой диапазон, у каждого свой сдвиг, насыщенность и яркость. Между секторами значения перетекают плавно, серое не трогается.
+import { rgbToHsv } from '../../lib/color'
 import { COLOR_GLSL } from './colorMath'
 import type { EffectDef, EffectParam } from './types'
 
@@ -17,6 +18,8 @@ export const HSL_SECTORS = [
 const FRAGMENT = /* glsl */ `
 uniform sampler2D uInput;
 uniform vec3 uAdj[8];
+uniform vec3 uPicked;
+uniform vec2 uRange;
 ${COLOR_GLSL}
 const float C[9] = float[9](${[...HSL_SECTORS.map((s) => s.hue.toFixed(1)), '360.0'].join(', ')});
 
@@ -45,6 +48,9 @@ void main() {
       break;
     }
   }
+  float d = abs(h - uRange.x);
+  float weight = 1.0 - smoothstep(0.0, uRange.y, min(d, 360.0 - d));
+  adj = clamp(adj + uPicked * weight, -1.0, 1.0);
   // Почти серому оттенок считать не от чего: шум не должен становиться цветом
   float m = smoothstep(0.02, 0.15, chroma);
   // Сдвиг оттенка: тот же размах каналов на новом месте круга
@@ -68,10 +74,17 @@ export const hsl: EffectDef = {
   type: 'hsl',
   name: 'Цвет по диапазонам',
   category: 'Цвет',
-  params: HSL_SECTORS.flatMap((s, i) => [slider(`h${i}`, `${s.label}: оттенок`), slider(`s${i}`, `${s.label}: насыщенность`), slider(`l${i}`, `${s.label}: яркость`)]),
+  params: [
+    ...HSL_SECTORS.flatMap((s, i) => [slider(`h${i}`, `${s.label}: оттенок`), slider(`s${i}`, `${s.label}: насыщенность`), slider(`l${i}`, `${s.label}: яркость`)]),
+    { key: 'sample', label: 'Образец', type: 'color', def: [0, 0, 0, 1] },
+    { key: 'width', label: 'Допуск', type: 'number', unit: '°', def: 20, min: 1, max: 180, step: 1, digits: 0 },
+    slider('h8', 'Образец: оттенок'), slider('s8', 'Образец: насыщенность'), slider('l8', 'Образец: яркость'),
+  ],
   render(ctx, input, v) {
     const adj = HSL_SECTORS.flatMap((_, i) => hslKeys(i).map((k): number => v[k]))
-    if (adj.every((x) => x === 0)) return input
-    return ctx.pass(FRAGMENT, { uInput: input, uAdj: adj })
+    const [hue, saturation, brightness] = rgbToHsv(v.sample)
+    const picked = hslKeys(8).map((k): number => saturation * brightness > 0.02 ? v[k] : 0)
+    if (adj.every((x) => x === 0) && picked.every((x) => x === 0)) return input
+    return ctx.pass(FRAGMENT, { uInput: input, uAdj: adj, uPicked: picked, uRange: [hue, v.width] })
   },
 }

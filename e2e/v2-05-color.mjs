@@ -610,8 +610,8 @@ section('Цвет по диапазонам')
 
   // На таймлайне только то, что анимировано
   const defs = await ev(() => window.__fx.effectDef('hsl').params.length)
-  // 24 своих и 6 общего «Перехода» (reveal.ts), он есть у каждого эффекта
-  ok(defs === 24 + 6, `параметров 24 + 6: ${defs}`)
+  // 24 у секторов, 5 у пипетки и 6 общего «Перехода» (reveal.ts), он есть у каждого эффекта
+  ok(defs === 24 + 5 + 6, `параметров 24 + 5 + 6: ${defs}`)
   await card.locator(`[data-prop="${fxp('hsl', h, 'h5')}"] button[title^="Включить анимацию"]`).click()
   await wait(100)
   ok((await clipOf(id)).props[fxp('hsl', h, 'h5')].keys.length === 1, 'секундомер ставит ключ')
