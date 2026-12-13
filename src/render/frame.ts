@@ -37,7 +37,7 @@ export interface FrameEval {
 }
 
 /** Визуальные эффекты слоя, которые сейчас работают. Звуковые лежат в том же стеке, их слышит только звуковая цепочка. */
-export const activeEffects = (c: Clip) => (c.fxOn ? c.effects.filter((e) => e.enabled && !isAudioFx(e.type) && !(c.kind === 'group' && effectDef(e.type)?.inherit)) : [])
+export const activeEffects = (c: Clip) => (c.fxOn ? c.effects.filter((e) => e.enabled && e.type !== 'knockout' && !isAudioFx(e.type) && !(c.kind === 'group' && effectDef(e.type)?.inherit)) : [])
 
 /** Группа собирается в картинку, если есть эффекты, маски, маска по слою, режим наложения, непрозрачность не 100% или анимирована. Решается на весь клип, чтобы ничего не прыгало. */
 export function isIsolated(c: Clip) {

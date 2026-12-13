@@ -6,6 +6,7 @@ import { VolumeIcon } from '../ui/LayerIcons'
 import { SubtitlesIcon } from '../ui/ToolIcons'
 import { openTimePopover } from './TimePopover'
 import { notify, rememberEffect, useEditor } from '../../store/editor'
+import { canOutline } from '../../lib/knockout'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../../lib/audio'
 import { enableCounter } from '../../lib/counterActions'
 import * as cuts from '../../lib/cuts'
@@ -57,7 +58,7 @@ export const effectMenu = (clipId: string): MenuItem[] => {
   // Счётчик меняет сами цифры текста, но добавляется и живёт как эффект: одна карточка на слой.
   const text: MenuItem[] = clip?.kind === 'text' && !clip.counter ? [{ title: 'Текст' }, { label: 'Счётчик', effectType: 'text:counter', onClick: () => { enableCounter(clipId, true); rememberEffect('text:counter') } }] : []
   return [...text, ...EFFECT_CATEGORIES.flatMap((title) => {
-    const list = EFFECTS.filter((d) => d.category === title && !(d.type === 'outline' && (clip?.kind === 'shape' || clip?.kind === 'text' || clip?.kind === 'line')) && !(d.type === 'stabilize' && (clip?.kind !== 'video' || clip.effects.some((e) => e.type === 'stabilize'))) && !(d.depthMap && clip?.kind !== 'video' && clip?.kind !== 'image'))
+    const list = EFFECTS.filter((d) => d.category === title && !(d.type === 'knockout' && (!clip || !canOutline(clip))) && !(d.type === 'outline' && (clip?.kind === 'shape' || clip?.kind === 'text' || clip?.kind === 'line')) && !(d.type === 'stabilize' && (clip?.kind !== 'video' || clip.effects.some((e) => e.type === 'stabilize'))) && !(d.depthMap && clip?.kind !== 'video' && clip?.kind !== 'image'))
     return list.length ? [{ title }, ...list.map((d): MenuItem => ({ label: d.name, effectType: d.type, onClick: () => addSelectedEffect(clipId, d.type) }))] : []
   })]
 }

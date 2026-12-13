@@ -1,6 +1,5 @@
-/// Пары для обычного текста и общего вида субтитров. Размеры заданы в долях кегля заголовка.
+/// Пары шрифтов для субтитров. Размеры заданы в долях кегля заголовка.
 import { hexToColor } from './props'
-import type { TextClip, Value } from './types'
 
 function pair(id: string, name: string, fontFamily: string, fontWeight: number, family: string, weight: number, italic: boolean, color: string, size: number, overlap: number, gap: number, ink = '#ffffff') {
   return {
@@ -18,14 +17,6 @@ export const TITLE_PAIRS = [
   pair('sport', 'Спринт', 'Alumni Sans', 900, 'Montserrat', 900, true, '#d6ff41', 0.48, 0.105, 0.03),
   pair('vinyl', 'Винил', 'Dela Gothic One', 400, 'Lobster', 400, false, '#ff7188', 0.70, 0.19, 0.04, '#fff0d6'),
 ]
-
-export type TitlePair = typeof TITLE_PAIRS[number]
-
-export function pairPatch(c: TextClip, pair: TitlePair): Partial<TextClip> {
-  const props = { ...c.props }
-  for (const [path, v] of Object.entries<Value>(pair.values)) if (!props[path]?.keys.length) props[path] = { ...props[path], v, keys: [] }
-  return { ...pair.fields, uppercase: true, props, fillPaint: { on: true, mode: 'solid', stops: [] } }
-}
 
 /** Перенос пользователя важнее автоматического отделения последнего слова. */
 export function pairLines(text: string) {

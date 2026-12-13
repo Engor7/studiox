@@ -7,7 +7,8 @@ import { AUDIO_CATEGORIES } from '../../lib/audioFx/types'
 import { SoundLooksButton } from './SoundLooks'
 import { addSelectedEffect } from '../../lib/effectSelection'
 import { EqGraph } from './EqGraph'
-import { canBackdrop, fxPresetIndex, presetValues, setFxEdit, setFxPreview } from '../../lib/effects'
+import { outlineTargets } from '../../lib/knockout'
+import { setEffectData, canBackdrop, fxPresetIndex, presetValues, setFxEdit, setFxPreview } from '../../lib/effects'
 import { applySelectedFxPreset, moveSelectedEffect, removeSelectedEffect, resetSelectedEffect, setSelectedEffectEnabled, setSelectedFxTarget } from '../../lib/effectSelection'
 import { fxPath } from '../../lib/props'
 import { useEditor } from '../../store/editor'
@@ -122,7 +123,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
           <TbChevronRight size={12} className={cx('shrink-0 text-dim transition-transform duration-100', open && 'rotate-90')} />
           <span className="truncate">{fxInfo(effect.type)?.name ?? effect.type}</span>
         </button>
-        {!audio && effect.type !== 'stabilize' && <span className="relative" data-effect-masks="">
+        {!audio && effect.type !== 'knockout' && effect.type !== 'stabilize' && <span className="relative" data-effect-masks="">
           <button type="button" data-effect-mask-button="" data-tone="cyan" data-active={maskActive} aria-expanded={masksOpen}
             title={masked ? 'Маски эффекта: действует только внутри' : 'Маска эффекта: действовать только в части слоя'} onMouseDown={e => e.preventDefault()} onClick={() => setMasksOpen(!masksOpen)}
             className="state-icon relative flex h-[22px] w-[22px] shrink-0 items-center justify-center text-dim transition-colors">
@@ -161,6 +162,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
           {(def?.depthMap || depthReveal) && <DepthStatus clip={clip} />}
           <FxPresets clip={clip} effect={effect} />
           {effect.type === 'a-eq' && <EqGraph clip={clip} effect={effect} />}
+          {effect.type === 'knockout' && <OutlineTarget clip={clip} effect={effect} />}
           {Body ? <Body clip={clip} effect={effect}><EffectParams clip={clip} effect={effect} /></Body> : <EffectParams clip={clip} effect={effect} />}
           {effect.type in FX_BODY && effect.type !== 'ascii' && <EffectParams clip={clip} effect={effect} only="Переход" />}
           {effect.vignetteFrom && effect.type !== 'ascii' && <Disclosure title="Форма виньетки"><VignetteLink clip={clip} effect={effect} /></Disclosure>}
@@ -243,7 +245,7 @@ export function EffectsPanel({ clip }: { clip: Clip }) {
   const visual = clip.effects.filter((e) => !isAudioFx(e.type))
   return (
     <div className="space-y-2">
-      {visual.length > 0 && canBackdrop(clip) && (
+      {visual.some(e => e.type !== 'knockout') && canBackdrop(clip) && (
         <FieldRow label="Применять к">
           <div className={cx('flex gap-0.5', SEG_SM)}>
             {(['self', 'back'] as const).map((target) => <button key={target} type="button" data-fx-target={target} aria-pressed={clip.fxTarget === target} disabled={locked} onMouseDown={(e) => e.preventDefault()} onClick={() => setSelectedFxTarget(clip.id, target)} className={cx('h-[22px] px-3 text-[11.5px] transition-colors disabled:opacity-40', clip.fxTarget === target ? SEG_ON : SEG_OFF)}>{target === 'self' ? 'Слою' : 'Фону'}</button>)}
@@ -272,4 +274,18 @@ export function AudioEffectsPanel({ clip }: { clip: Clip }) {
       </div>
     </div>
   )
+}
+
+function OutlineTarget({ clip, effect }: { clip: Clip; effect: Effect }) {
+  const clips = useEditor(s => s.clips)
+  const rows = outlineTargets(clips, clip)
+  const track = String(effect.data ?? '')
+  return <FieldRow label="Вырезать из" title="Вырез вокруг этого слоя открывает фон под выбранным слоем">
+    <Select data-outline-target="" aria-label="Вырезать из" className="w-[165px]" value={track}
+      disabled={effectiveLocked(clips, clip)} onChange={e => setEffectData(clip.id, effect.id, e.target.value)}>
+      <option value="">Всех слоёв ниже</option>
+      {track && !rows.some(r => r.id === track) && <option value={track}>Слой недоступен</option>}
+      {rows.map((r, i) => <option key={r.id} value={r.id}>{i + 1}. {r.clips.find(c => c.start < clip.start + clip.duration && c.start + c.duration > clip.start)?.name ?? r.clips[0].name}</option>)}
+    </Select>
+  </FieldRow>
 }

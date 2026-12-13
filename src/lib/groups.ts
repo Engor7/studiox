@@ -1,5 +1,6 @@
 /// Группы: собрать, разобрать, положить в группу и вынуть, копия и удаление дерева, рост группы под ребёнка.
 /// Значения компенсируются через матрицу родителя на текущем кадре, как parenting в AE.
+import { remapOutlines } from './knockout'
 import { mapVector } from './vectorMap'
 import { useEditor } from '../store/editor'
 import { vecAt } from './anim'
@@ -132,7 +133,7 @@ export function cloneTree(all: Clip[], root: Clip, opts: { start?: number; track
     out.push(copy)
     pool.push(copy)
   }
-  return { clips: out.map((c) => c.kind === 'adjust' && c.scopeTrack && tracks.has(c.scopeTrack) ? { ...c, scopeTrack: tracks.get(c.scopeTrack)! } : c), ids }
+  return { clips: out.map((c) => c.kind === 'adjust' && c.scopeTrack && tracks.has(c.scopeTrack) ? { ...c, scopeTrack: tracks.get(c.scopeTrack)! } : remapOutlines(c, tracks)), ids }
 }
 
 // ---------------- собрать и разобрать ----------------
@@ -342,7 +343,7 @@ export function groupSelection(): string | null {
   const moved = new Map<string, Clip>()
   for (const c of tops) moved.set(c.id, withParent(withG, c, group.id, newTrack(c.track), t))
   const mapped = withG.map((c) => {
-    const next = moved.get(c.id) ?? c
+    const next = moved.has(c.id) ? remapOutlines(moved.get(c.id)!, trackOf) : c
     if (next.kind !== 'adjust' || next.scope !== 'track' || !next.scopeTrack || !trackOf.has(next.scopeTrack)) return next
     // Внутри новой папки следуем за строкой; снаружи — за целиком перенесённой строкой к папке
     if (moved.has(c.id)) return { ...next, scopeTrack: trackOf.get(next.scopeTrack)! }
@@ -400,7 +401,9 @@ export function reparentClips(ids: string[], parent: string | null | ((c: Clip) 
     return next
   })
   out = out.map((c) => {
-    if (c.kind !== 'adjust' || !moving.has(c.id) || !c.scopeTrack || !tracks.has(c.scopeTrack)) return c
+    if (!moving.has(c.id)) return c
+    if (c.kind !== 'adjust') return remapOutlines(c, tracks)
+    if (!c.scopeTrack || !tracks.has(c.scopeTrack)) return c
     const target = out.find((x) => x.track === tracks.get(c.scopeTrack!) && x.parent === c.parent)
     return target ? { ...c, scopeTrack: target.track } : c
   })
@@ -453,7 +456,7 @@ export function ungroupSelection(): boolean {
     const sibs = siblingRows(clips, g.track).map((r) => r.id)
     const keep = parts.length > 1
     const rank = sibs.flatMap((id) => (id === g.track ? [...tracks.values(), ...(keep ? [id] : [])] : [id]))
-    clips = detachRemoved(clips.map((c) => moved.get(c.id) ?? c), new Set([g.id]), t)
+    clips = detachRemoved(clips.map((c) => moved.has(c.id) ? remapOutlines(moved.get(c.id)!, tracks) : c), new Set([g.id]), t)
     clips = normalize(clips, rank)
   }
   useEditor.setState({ clips, selection: selected, keySelection: new Set() })

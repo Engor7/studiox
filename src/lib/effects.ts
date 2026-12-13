@@ -1,4 +1,5 @@
 /// Стек эффектов слоя: добавить, убрать, переставить, выключить, сбросить. Всё — обычные правки клипа: история работает сама.
+import { canOutline } from './knockout'
 import { pruneBehaviorParams } from './behaviorDefs'
 import { hasBehaviors } from './behaviors'
 import { ensureAsciiFont } from '../render/effects/ascii/atlas'
@@ -121,6 +122,7 @@ export function addEffect(clipId: string, type: string, values: Record<string, n
     })
     return id
   }
+  if (type === 'knockout' && (!clip || !canOutline(clip))) return null
   if (type === 'outline' && (!clip || clip.kind === 'shape' || clip.kind === 'text' || clip.kind === 'line')) return null
   if (type === 'stabilize' && (clip?.kind !== 'video' || clip.effects.some((e) => e.type === 'stabilize'))) return null
   if (effectDef(type)?.depthMap && clip?.kind !== 'video' && clip?.kind !== 'image') return null
@@ -131,7 +133,12 @@ export function addEffect(clipId: string, type: string, values: Record<string, n
   const { time, project } = useEditor.getState()
   patch(clipId, (c) => {
     const base = type === 'glass' ? glassTarget(c, time, project.fps) : c
-    return { ...base, fxOn: true, effects: [...base.effects, effect], props: { ...base.props, ...defaults(type, id, base) } } as Clip
+    const props = { ...base.props, ...defaults(type, id, base) }
+    if (type === 'knockout') for (const [key, v] of Object.entries(values)) {
+      const path = fxPath(type, id, key)
+      if (props[path]) props[path] = { v, keys: [] }
+    }
+    return { ...base, fxOn: true, effects: [...base.effects, effect], props } as Clip
   })
   // Круг света и линзу сразу видно на холсте: место, размер и поворот правятся рукой
   if (effectDef(type)?.canvas?.dial || effectDef(type)?.canvas?.lens) useEditor.setState({ fxEdit: { clipId, effectId: id }, maskSel: null })

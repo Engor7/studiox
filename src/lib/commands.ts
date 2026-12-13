@@ -5,7 +5,7 @@
 /// ПРАВИЛО: добавил или изменил возможность редактора — допиши или поправь команду здесь и строку в EDITOR_GUIDE
 /// (docs/GUIDE.md, раздел «Команды для нейросетей»). Проверка — e2e/v3-m3.mjs.
 import { useEditor } from '../store/editor'
-import { TITLE_PAIRS, pairPatch } from './titlePairs'
+import { outlineTargets } from './knockout'
 import { subtitleStyles } from './subtitleStyles'
 import { changeSubtitleDisplay } from './subtitleEditor'
 import { addMask } from './maskEdit'
@@ -36,7 +36,7 @@ import { deleteClips, moveClipTime, settleClip, splitClip } from './cuts'
 import { autoGrade } from './grade'
 import { framePixels } from './debugFrame'
 import { EASY_EASE, HOLD, LINEAR } from './ease'
-import { addEffect, applySoundLook, removeEffect } from './effects'
+import { addEffect, applySoundLook, removeEffect, setEffectData } from './effects'
 import { AUDIO_FX, fxInfo } from './audioFx'
 import { LOOKS } from './audioFx/looks'
 import { decodePeaks, loadSfx, loadSfxCategories, type SfxEntry } from './library'
@@ -209,6 +209,9 @@ function summary(c: Clip): { [k: string]: Json } {
     layer: trackIndexOf(clips, c.id),
     parent: c.parent ?? null,
   }
+  if (c.effects.some(e => e.type === 'knockout')) out.outlines = c.effects.filter(e => e.type === 'knockout').map(e => ({
+    effectId: e.id, targetId: e.data ? clips.find(x => x.track === e.data)?.id ?? null : 'all',
+  }))
   if (c.morph) out.morph = { style: c.morph.style, finish: c.morph.finish, targetId: clips.find(x => x.track === c.morph?.track && x.parent === c.parent && x.start < clipEnd(c) && clipEnd(x) > c.start)?.id ?? null }
   if (c.hidden) out.hidden = true
   if (c.locked) out.locked = true
@@ -1013,24 +1016,17 @@ export const COMMANDS: Command[] = [
     },
   },
   {
-    name: 'text_pair',
-    title: 'Пара шрифтов',
-    description: 'Обычный текст без линии и счётчика. Последняя строка или последнее слово — подпись. preset задаёт пару, off отключает подпись. Можно отдельно выбрать её шрифт, вес и курсив.',
-    params: obj({ id: S.id, preset: { type: 'string', enum: ['off', ...TITLE_PAIRS.map(p => p.id)] }, fontFamily: { type: 'string' }, fontWeight: { type: 'integer' }, italic: { type: 'boolean' } }, ['id']),
+    name: 'outline_target',
+    title: 'Выбрать слой для прозрачной обводки',
+    description: 'На верхнем слое clipId нужен эффект knockout с указанным effectId. targetId — id нижнего слоя того же уровня, в котором вырезать контур. Без targetId вырезает во всех слоях ниже.',
+    params: obj({ clipId: S.id, effectId: { type: 'string' }, targetId: S.id }, ['clipId', 'effectId']),
     edits: true,
-    run: a => {
-      const c = kindOr(a.id, 'text')
-      if (c.counter || c.textPath !== 'none') return fail('Нужен обычный текст без линии и счётчика')
-      const pair = TITLE_PAIRS.find(p => p.id === a.preset)
-      const patch = pair ? pairPatch(c, pair) : {}
-      const base = patch.accent ?? c.accent ?? TITLE_PAIRS[0].fields.accent
-      const fontFamily = String(a.fontFamily ?? base.fontFamily)
-      checkFont(fontFamily)
-      const font = fontDef(fontFamily)
-      const fontWeight = Number(a.fontWeight ?? (font.weights.includes(base.fontWeight) ? base.fontWeight : font.weights.at(-1)))
-      if (!font.weights.includes(fontWeight)) return fail('fontWeight: доступны ' + font.weights.join(', '))
-      const accent = a.preset === 'off' ? null : { fontFamily, fontWeight, italic: !!font.italic && Boolean(a.italic ?? base.italic) }
-      batchHistory(() => st().updateClip(c.id, { ...patch, accent }))
+    run: ({ clipId, effectId, targetId }) => {
+      const c = editable(clipOr(clipId))
+      const e = c.effects.find(e => e.id === effectId && e.type === 'knockout') ?? fail('Нужен effectId прозрачной обводки из effect_add')
+      const target = targetId === undefined ? null : clipOr(targetId)
+      if (target && !outlineTargets(st().clips, c).some(r => r.id === target.track)) fail('Выберите слой с изображением ниже источника на том же уровне')
+      batchHistory(() => setEffectData(c.id, e.id, target?.track ?? ''))
       return summary(clipOr(c.id))
     },
   },
@@ -1366,7 +1362,8 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - «Блёстки» (glitter) — неподвижные мерцающие искры на поверхности слоя; лучи и ореол выходят за его край. «Только на светлом» выбирает светлые участки фото и видео, а однотонную фигуру или текст покрывает целиком. На почти белом искры серебрятся. Перелив (iris) — голографический цвет у каждой искры.
 - draw_path открывает слой вдоль одного штриха за 0,8 с. Повторный вызов для другой части логотипа добавит следующий штрих. Область вне штрихов скрыта. Время и плавность меняй через clip_keys для mask:<maskId>.progress от 0 до 1. Вручную — Маски → Прорисовка, от руки или пером. Клавиши [ и ] меняют толщину активной прорисовки или размер кисти маски.
 - clip_keys — своя анимация любого свойства по ключам: позиция, масштаб, поворот, непрозрачность, цвет, параметры эффектов (пути «fx:…» из effect_add). Плавности: ease, easeOut, outBack (с перелётом), outElastic, outBounce, linear, hold.
-- text_pair — пара шрифтов для заголовка с подписью внахлёст. clip_set задаёт accentColor, accentSize, accentOverlap и прозрачный просвет accentGap (числа в долях кегля). subtitle_style без аргументов перечислит стили, с id папки и style применит выбранный.
+- Прозрачная обводка — effect_add type knockout на верхний слой, width в пикселях проекта и amount 0–1. По умолчанию вырезает контур во всех слоях ниже. outline_target с clipId, effectId и targetId ограничит вырез одной нижней строкой того же уровня. Без targetId снова действует на всё ниже.
+- subtitle_style без аргументов перечислит стили, с id папки и style применит выбранный.
 - clip_set — значение или один ключ; поля текста: text, fontFamily (catalog fonts или font_search), fontWeight (одна из weights шрифта), uppercase, align, textPath (arc — дуга, circle — по кругу, wave — волна, ring — кольцо в 3D; изгиб, радиус, вращение — свойства tp*).
 - layout_arrange — разложить несколько слоёв рядом, столбцом или сеткой.
 - counter_set — включить счётчик у текста: from/to/duration, look из catalog counter_looks, текст и формат; обычные ключи count остаются доступны. Копия и разрез «Перебора» сохраняют рисунок цифр; смена качества не меняет растр при возврате.

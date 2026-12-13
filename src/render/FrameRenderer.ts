@@ -2030,8 +2030,8 @@ export class FrameRenderer {
     }
     /** Возвращает цель с результатом: режим наложения её подменяет. v — окно цели. */
     const morphBoxes = new Map<FrameNode, ReturnType<MorphPass['render']> | null>()
-    const morphTargets: THREE.WebGLRenderTarget[] = []
-    const drawNodes = (nodes: FrameNode[], target: THREE.WebGLRenderTarget, root = true, v: FrameView = top): THREE.WebGLRenderTarget => {
+    const compositeTargets: THREE.WebGLRenderTarget[] = []
+    const drawNodes = (nodes: FrameNode[], target: THREE.WebGLRenderTarget, root = true, v: FrameView = top, solo?: FrameNode): THREE.WebGLRenderTarget => {
       // Подряд идущие слои, сквозь неизолированные группы, — одна сцена; группа-картинка разделяет её
       let batch: SpaceItem[] = []
       let grid = root && !!sc.grid && editing
@@ -2106,11 +2106,56 @@ export class FrameRenderer {
           const result = this.morph.render(itemOf(n, a), itemOf(dest, b), sc.time, fps, progress, kx, ky, p.width, p.height, (mat, w, h) => {
             const rt = this.acquire(w, h)
             this.pass(mat, rt, this.camFull)
-            morphTargets.push(rt)
+            compositeTargets.push(rt)
             return rt.texture
           })
           pairs.set(n, result)
           morphBoxes.set(n, result)
+        }
+        // Контур берём с проекции уже оформленного слоя. В отдельном проходе сам
+        // источник не вырезает фон повторно, а его содержимое и маски остаются.
+        type Cut = { source: FrameNode; step: FxStep; id: string }
+        const cuts = new Map<FrameNode, Cut[]>()
+        const below = new Map<FrameNode, Cut[]>()
+        if (!editing) for (const [i, source] of list.entries()) {
+          const c = source.clip
+          if (!c.fxOn || source === solo || source.tf.opacity <= 0.001 || hidden.has(source) || matteUse?.sources.has(c.track)) continue
+          for (const e of c.effects) {
+            if (e.type !== 'knockout' || !e.enabled) continue
+            const [step] = this.fxStep(c, e, sc.time, fps)
+            if (!step) continue
+            const to = e.data ? list.find((n, j) => j < i && n.clip.track === e.data) : source
+            if (!to) continue
+            const map = e.data ? cuts : below
+            map.set(to, [...(map.get(to) ?? []), { source, step, id: e.id }])
+          }
+        }
+        const keepMask = ({ source, step, id }: Cut, view: FrameView) => {
+          const blank = this.acquire(view.w, view.h)
+          this.clear(blank)
+          const silhouette = drawNodes([source], blank, false, view, source)
+          const key = `${source.clip.id}:knockout:${id}:${view.w}x${view.h}+${view.ox}+${view.oy}`
+          const values = { ...step.values, sourceOpacity: source.tf.opacity } as unknown as FxValues
+          const mask = this.fx.run(key, String(this.stats.frames), [{ def: step.def, values }],
+            { tex: silhouette.texture, x0: 0, y0: 0, x1: view.w, y1: view.h, opaque: false, frameSource: true },
+            1, kx, 0, this.fxTime(sc), { width: view.w, height: view.h, real: true })
+          this.freeTargets.push(silhouette)
+          return mask.tex
+        }
+        const layerMatte = (n: FrameNode, view: FrameView) => {
+          let matte = matteOf(n, view)
+          const list = cuts.get(n)
+          if (!list || matte === null) return matte
+          for (const cut of list) {
+            const keep = keepMask(cut, view)
+            if (!matte) { matte = keep; continue }
+            const blank = this.acquire(view.w, view.h)
+            this.clear(blank)
+            const combined = this.blendOnto(blank, keep, 'normal', 1, { matte })
+            compositeTargets.push(combined)
+            matte = combined.texture
+          }
+          return matte
         }
         const drawOne = (n: FrameNode) => {
           if (hidden.has(n)) { morphBoxes.set(n, null); return }
@@ -2119,13 +2164,24 @@ export class FrameRenderer {
             if (!n.children) batches.set(n, batchId)
             return
           }
+          const all = below.get(n)
+          if (all) for (const cut of all) {
+            flush()
+            const keep = keepMask(cut, v)
+            const blank = this.acquire(v.w, v.h)
+            if (root) this.clear(blank, r, g, b, a)
+            else this.clear(blank)
+            const previous = target
+            target = this.blendOnto(blank, previous.texture, 'normal', 1, { matte: keep })
+            this.freeTargets.push(previous)
+          }
           if (n.children) {
-            if (!n.isolate && !scoped.has(n)) {
+            if (!n.isolate && !scoped.has(n) && !cuts.has(n)) {
               walk(n.children)
               return
             }
             if (n.tf.opacity <= 0.001) return
-            const groupMatte = matteOf(n, v)
+            const groupMatte = layerMatte(n, v)
             if (groupMatte === null) return
             flush()
             // Эффекты группы — к собранной картинке, в экранных координатах
@@ -2145,7 +2201,7 @@ export class FrameRenderer {
               const up = this.acquire(nv.w, nv.h)
               this.clear(up)
               const mask = fmask(n, nv)
-              const masked = this.blendOnto(up, tex, 'normal', n.tf.opacity, { mask, matte: nv === v ? groupMatte : matteOf(n, nv) })
+              const masked = this.blendOnto(up, tex, 'normal', n.tf.opacity, { mask, matte: nv === v ? groupMatte : layerMatte(n, nv) })
               const out = applyScoped(n, masked, nv)
               const shown = nv === v ? out : this.cropTo(out.texture, nv, v)
               target = this.blendOnto(target, shown.texture, n.clip.blend, 1)
@@ -2172,7 +2228,7 @@ export class FrameRenderer {
             const steps = this.fxSteps(n.clip, sc.time, fps)
             // Без эффектов режим наложения работает с самим кадром: «Экран» осветляет, «Умножение» затемняет
             if (!steps.length && n.clip.blend === 'normal') return
-            const adjustMatte = matteOf(n, v)
+            const adjustMatte = layerMatte(n, v)
             if (adjustMatte === null) return
             flush()
             // Под «Всё ниже» картинки за кадром нет: запас — только форме своей области, за краем кадра — правило «За краем»
@@ -2198,7 +2254,7 @@ export class FrameRenderer {
           const plan = planOf(n, d)
           const pair = pairs.get(n)
           const visible = d.tex && (pair || n.tf.opacity > 0.001 || plan)
-          const matte = visible ? matteOf(n, v) : undefined
+          const matte = visible ? layerMatte(n, v) : undefined
           // Режиму и маске по слою нужен готовый фон: слой выходит из общей сцены и рисуется один
           const blended = visible && matte !== null && (n.clip.blend !== 'normal' || !!matte || scoped.has(n) || !!d.ring || !!d.m4 || !!d.curve)
           if (blended) flush()
@@ -2267,7 +2323,7 @@ export class FrameRenderer {
             const up = this.blendOnto(blank, rt.texture, 'normal', 1, { flip: true })
             this.space.release(rt)
             let masked = up
-            const nm = nv === v ? matte : matteOf(n, nv)
+            const nm = nv === v ? matte : layerMatte(n, nv)
             if (nm) {
               const blank = this.acquire(nv.w, nv.h)
               this.clear(blank)
@@ -2318,7 +2374,7 @@ export class FrameRenderer {
       return target
     }
     frame = drawNodes(tree, frame)
-    this.freeTargets.push(...morphTargets)
+    this.freeTargets.push(...compositeTargets)
     for (const rt of covers.values()) if (rt) this.freeTargets.push(rt)
 
     for (const [node, item] of morphBoxes) {

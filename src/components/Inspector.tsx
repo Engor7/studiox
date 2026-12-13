@@ -9,8 +9,6 @@ import { fontDef, nearestWeight, useFonts } from '../lib/fonts'
 import { FontPicker, tryFontOn } from './text/FontPicker'
 import { HighlightFields, SubtitleSettings } from './subs/SubtitleSettings'
 import { TextPathFields } from './text/TextPathFields'
-import { AccentFields, PairCards } from './text/TitlePairs'
-import { pairPatch } from '../lib/titlePairs'
 import { changeSubtitleDisplay } from '../lib/subtitleEditor'
 import { SUB_MODES } from '../lib/subtitles'
 import { baseSize, coverScale, hasSound, hasSource, lightName, textName } from '../lib/project'
@@ -536,11 +534,7 @@ function TextFields({ l }: { l: TextClip }) {
         style={{ fontFamily: `"${l.fontFamily}"`, fontWeight: l.fontWeight, fontStyle: l.italic ? 'italic' : 'normal' }}
         placeholder="Текст"
       />}
-      {!l.counter && l.textPath === 'none' && <Disclosure title="Пары шрифтов" defaultOpen={false}>
-        <p className="text-[11px] text-muted">Подпись — последняя строка или последнее слово. Разделите текст клавишей Enter.</p>
-        <PairCards apply={pair => set(c => pairPatch(c, pair))} />
-        <AccentFields accent={l.accent} change={accent => set({ accent })} prop={path => <PropLine clipId={l.id} path={path} variant="inspector" compact />} />
-      </Disclosure>}
+      {l.accent && !l.words && <Button onClick={() => set({ accent: null, uppercase: false })}>Убрать старую подпись</Button>}
       <div className="grid grid-cols-[1fr_auto] gap-1.5">
         <FontPicker
           value={l.fontFamily}
