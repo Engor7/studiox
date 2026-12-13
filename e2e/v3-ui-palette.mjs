@@ -36,7 +36,8 @@ await smoke(async (h) => {
     await h.wait(300)
     const dark = theme === 'dark'
     const ring = await clip.evaluate(el => getComputedStyle(el, '::after').boxShadow)
-    ok(ring === `rgb(${dark ? '254, 197, 219' : '134, 52, 90'}) 0px 0px 0px 2px inset`, `рамка выделения текста — 2 px своего оттенка: ${ring}`)
+    // В светлой теме рамка — насыщенный средний розовый, не почти чёрный (просьба 2026-12-14)
+    ok(ring === `rgb(${dark ? '254, 197, 219' : '182, 54, 118'}) 0px 0px 0px 2px inset`, `рамка выделения текста — 2 px своего оттенка: ${ring}`)
 
     // Читаем фактические крайние строки волны в обход сглаживания вдоль огибающей.
     const wave = () => page.locator(`[data-clip="${audio}"] canvas`).evaluate(cv => {
@@ -51,7 +52,7 @@ await smoke(async (h) => {
     ok(fills.every(c => contrast(c.slice(1).match(/../g).map(x => parseInt(x, 16)), [255, 255, 255]) >= 3), 'белые значки на всех заливках имеют контраст от 3:1')
     const palette = await h.ev(() => {
       const root = getComputedStyle(document.documentElement)
-      return [...root].filter(key => key.startsWith('--color-kind-') && !key.endsWith('-hi'))
+      return [...root].filter(key => key.startsWith('--color-kind-') && !key.endsWith('-hi') && !key.endsWith('-ring'))
         .map(key => root.getPropertyValue(key).trim().slice(1).match(/../g).map(x => parseInt(x, 16)))
     })
     // Виды разнесены по цветовому кругу (просьба 2026-12-14: розовый вернуть, однообразия нет), жёлтых и коричневых нет

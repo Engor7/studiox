@@ -29,7 +29,7 @@ import { cx } from '../ui/controls'
 import { FxIcon, LayerIcon, LockIcon, VolumeIcon } from '../ui/LayerIcons'
 import { usePointerDrag, type DragPoint } from '../ui/usePointerDrag'
 import { CLIP_PAD, FILM_OFF_H, WAVE_H } from './layout'
-import { KIND_COLOR, KIND_FILL } from './kindColors'
+import { KIND_COLOR, KIND_FILL, KIND_RING } from './kindColors'
 import { themeColor, useTheme } from '../../lib/theme'
 import { trackIndex } from '../../lib/tracks'
 
@@ -183,7 +183,7 @@ export function ClipBlock({
         locked && 'pointer-events-none',
       )}
       // Заливка непрозрачная: поднятый клип не просвечивает чужие клипы под ним
-      style={{ left, width, top: CLIP_PAD, height, ['--clip' as string]: KIND_FILL[c.kind], ['--clip-hi' as string]: color, background: linkColor ? `color-mix(in srgb, ${linkColor} 30%, var(--color-panel))` : undefined, boxShadow: linkColor ? `0 0 0 2px ${linkColor}` : undefined, transform: viz?.dy ? `translateY(${viz.dy}px)` : undefined }}
+      style={{ left, width, top: CLIP_PAD, height, ['--clip' as string]: KIND_FILL[c.kind], ['--clip-ring' as string]: KIND_RING[c.kind], background: linkColor ? `color-mix(in srgb, ${linkColor} 30%, var(--color-panel))` : undefined, boxShadow: linkColor ? `0 0 0 2px ${linkColor}` : undefined, transform: viz?.dy ? `translateY(${viz.dy}px)` : undefined }}
       onPointerDown={onDown}
       onContextMenu={onMenu}
     >

@@ -291,7 +291,7 @@ input[data-sound-volume]:focus-visible {
 /* Клип на таймлайне (просьбы 2026-12-08): однотонная заливка цветом вида слоя (--clip, kindColors.ts), углы прямые, слева и
    справа — тонкая тёмная черта цветом фона окна: на стыках соседних клипов видна граница. Сверху и снизу черты нет (просьба
    2026-12-08). Боковых цветных полос нет. Наведение — заливка
-   светлее, выделение — ещё светлее и с рамкой светлым тоном цвета вида (--clip-hi): без неё выделенное было не разглядеть
+   светлее, выделение — ещё светлее и с рамкой тоном цвета вида (--clip-ring: в тёмной светлым, в светлой насыщенным средним): без неё выделенное было не разглядеть
    (просьба 2026-12-08). У клипа с кадрами светлеют сами кадры: ::after над кадрами и волной */
 .tl-clip {
   background-color: var(--clip);
@@ -303,7 +303,7 @@ input[data-sound-volume]:focus-visible {
 .tl-clip[data-selected] {
   background-color: color-mix(in srgb, var(--clip) 84%, white);
 }
-/* Светлая тема: выделенный клип не бледнеет до пастели — заливка чуть светлее своей, рамка тёмным тоном вида (--clip-hi) */
+/* Светлая тема: выделенный клип не бледнеет до пастели — заливка чуть светлее своей, рамка насыщенным средним тоном вида (--clip-ring) */
 :root[data-theme='light'] .tl-clip[data-selected] {
   background-color: color-mix(in srgb, var(--clip) 88%, white);
 }
@@ -323,7 +323,7 @@ input[data-sound-volume]:focus-visible {
   background-color: rgb(255 255 255 / 0.12);
 }
 .tl-clip[data-selected]::after {
-  box-shadow: inset 0 0 0 2px var(--clip-hi);
+  box-shadow: inset 0 0 0 2px var(--clip-ring);
 }
 .tl-clip[data-into]::after {
   box-shadow: inset 0 0 0 2px var(--color-accent);
