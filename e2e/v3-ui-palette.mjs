@@ -10,8 +10,8 @@ await smoke(async (h) => {
   const { page } = h
   await h.reset([1280, 720])
   const audio = await h.media(`${FIX}/16-music.wav`)
-  const video = await h.media(`${FIX}/c2-car.mp4`)
-  await h.patch(video, { start: 4, duration: 2 })
+  const video = await h.media(`${FIX}/s2-speech-video.mp4`)
+  await h.patch(video, { start: 4, duration: 4 })
   const photo = await h.photo()
   await h.set(photo, 'scale', [1.4, 1.4, 1])
   await h.add('Adjust', { start: 1, duration: 4 })
@@ -36,7 +36,7 @@ await smoke(async (h) => {
     await h.wait(300)
     const dark = theme === 'dark'
     const ring = await clip.evaluate(el => getComputedStyle(el, '::after').boxShadow)
-    ok(ring === `rgb(${dark ? '226, 209, 255' : '92, 47, 142'}) 0px 0px 0px 2px inset`, `рамка выделения текста — 2 px своего оттенка: ${ring}`)
+    ok(ring === `rgb(${dark ? '224, 221, 255' : '75, 52, 148'}) 0px 0px 0px 2px inset`, `рамка выделения текста — 2 px своего оттенка: ${ring}`)
 
     // Читаем фактические крайние строки волны в обход сглаживания вдоль огибающей.
     const wave = () => page.locator(`[data-clip="${audio}"] canvas`).evaluate(cv => {
@@ -49,7 +49,37 @@ await smoke(async (h) => {
     const fills = await page.locator('[data-clip]').evaluateAll(els => els.map(el => getComputedStyle(el).getPropertyValue('--clip').trim()))
     ok(new Set(fills).size === 9, 'девять видов слоёв различаются цветом')
     ok(fills.every(c => contrast(c.slice(1).match(/../g).map(x => parseInt(x, 16)), [255, 255, 255]) >= 3), 'белые значки на всех заливках имеют контраст от 3:1')
+    const palette = await h.ev(() => {
+      const root = getComputedStyle(document.documentElement)
+      return [...root].filter(key => key.startsWith('--color-kind-') && !key.endsWith('-hi'))
+        .map(key => root.getPropertyValue(key).trim().slice(1).match(/../g).map(x => parseInt(x, 16)))
+    })
+    // В розовых и малиновых заливках красный канал ведущий, а синий выше зелёного.
+    ok(palette.length === 13 && palette.every(([r, g, b]) => r < b || b <= g), 'во всех 13 видах слоёв нет розовых и малиновых заливок')
     await h.shot(`v3-ui-palette-${theme}`)
+    // Звук видео рисуется ниже миниатюр или узкой полоски. Находим пики по всей ширине:
+    // у речи в произвольной точке может быть пауза, а край огибающей сглаживается.
+    for (const film of [false, true]) {
+      if (film) {
+        await page.locator('[data-filmstrip-button]').click()
+        await page.mouse.move(600, 20)
+        await h.wait(300)
+      }
+      const [waveBg, waveFg] = await page.locator(`[data-clip="${video}"] canvas`).evaluate(cv => {
+        const ctx = cv.getContext('2d')
+        const top = cv.height - 20 * (cv.height / cv.clientHeight)
+        const bg = [...ctx.getImageData(0, top, 1, 1).data]
+        const row = ctx.getImageData(0, cv.height - 1, cv.width, 1).data
+        let peak = 0
+        for (let x = 4; x < row.length; x += 4) if (row[x] > row[peak]) peak = x
+        return [bg, [...row.slice(peak, peak + 4)]]
+      })
+      const want = dark ? [[24, 88, 182, 255], [209, 227, 255, 255]] : [[25, 86, 186, 255], [182, 222, 255, 255]]
+      ok(JSON.stringify([waveBg, waveFg]) === JSON.stringify(want), `звук видео ${film ? 'с кадрами' : 'без кадров'}: ${waveFg} на ${waveBg}`)
+      ok(contrast(waveBg.slice(0, 3), waveFg.slice(0, 3)) >= 4, 'контраст светлой волны на синей полосе от 4:1')
+    }
+    await h.shot(`v3-ui-palette-${theme}-film`)
+    await page.locator('[data-filmstrip-button]').click()
     const mute = page.locator(`[data-layer-name="${audio}"]`).locator('..').locator('[data-row-switch="mute"]')
     await mute.click()
     await page.mouse.move(600, 20)

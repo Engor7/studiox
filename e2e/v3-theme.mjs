@@ -6,7 +6,7 @@
 import { ok, section, smoke } from './smoke.mjs'
 
 const GAP = 4
-const DARK = { bg: [8, 8, 8], panel: [16, 16, 16], stage: [12, 12, 12] }
+const DARK = { bg: [8, 8, 8], panel: [17, 17, 20], stage: [13, 13, 16] }
 // Светлая переделана 2026-12-08 («светлее, красивее»): панели почти белые, щель и область холста светлее прежних
 const LIGHT = { bg: [228, 228, 229], panel: [252, 252, 252], stage: [241, 241, 242] }
 // Сплошная заливка без сглаживания: снимок отдаёт ровно цвет темы, допуск — только округление
@@ -46,13 +46,15 @@ await smoke(async (h) => {
       таймлайн в левом нижнем углу окна), нижние углы левой панели — у края окна и у щели. */
   const probe = async () => {
     const left = await box('[data-effects-panel]')
+    const side = await box('[data-inspector-panel]')
     const main = await box('main')
     const tl = await box('[data-timeline-panel]')
     const W = page.viewportSize().width, H = page.viewportSize().height
-    const [gapV, gapH, panel, stage, edgeLeft, edgeTop, edgeBottom, cornerEdge, cornerGap] = await pixels([
+    const [gapV, gapH, panel, inspector, stage, edgeLeft, edgeTop, edgeBottom, cornerEdge, cornerGap] = await pixels([
       [left.x + left.width + GAP / 2, left.y + 200],
       [main.x + main.width / 2, tl.y - GAP / 2],
       [left.x + left.width / 2, left.y + left.height - 30],
+      [side.x + 12, side.y + side.height - 30],
       [main.x + 14, main.y + 14],
       [0.5, left.y + left.height - 30],
       [W / 2, 0.5],
@@ -60,7 +62,7 @@ await smoke(async (h) => {
       [left.x + 0.5, left.y + left.height - 0.5],
       [left.x + left.width - 0.5, left.y + left.height - 0.5],
     ])
-    return { gapV, gapH, panel, stage, edgeLeft, edgeTop, edgeBottom, cornerEdge, cornerGap }
+    return { gapV, gapH, panel, inspector, stage, edgeLeft, edgeTop, edgeBottom, cornerEdge, cornerGap }
   }
 
   /** Вид клипа фигуры: заливка, цвет значка в строке слоя и значка внутри клипа (вычисленные стили). */
@@ -75,6 +77,7 @@ await smoke(async (h) => {
     ok(same(p.gapV, want.bg), `${name}: щель между левой панелью и холстом — цвет фона окна ${p.gapV}`)
     ok(same(p.gapH, want.bg), `${name}: щель между холстом и таймлайном — цвет фона окна ${p.gapH}`)
     ok(same(p.edgeLeft, want.panel) && same(p.edgeTop, want.panel) && same(p.edgeBottom, want.panel), `${name}: у края окна щели нет — слева панель, сверху шапка, в нижнем углу таймлайн: ${p.edgeLeft} / ${p.edgeTop} / ${p.edgeBottom}`)
+    ok(p.inspector.every((v, i) => v === p.panel[i] && v === want.panel[i]), `${name}: обе панели точно одного цвета, слева ${p.panel}, справа ${p.inspector}`)
     ok(same(p.panel, want.panel), `${name}: панель ${p.panel}, ждём ${want.panel}`)
     ok(same(p.stage, want.stage), `${name}: вокруг холста ${p.stage}, ждём ${want.stage}`)
     ok(same(p.cornerEdge, want.panel), `${name}: угол панели у края окна прямой ${p.cornerEdge}`)
@@ -151,12 +154,12 @@ await smoke(async (h) => {
   await h.shot('v3-theme-light')
 
   section('светлая: яркие цвета слоёв, светлые поля')
-  // Заливка клипа — тот же оттенок, что в тёмной, светлее (OKLCH L 0,62, просьба 2026-12-08 «тускло»); значок в клипе белый,
+  // Заливка клипа — тот же оттенок, что в тёмной, светлее (OKLCH L 0,64); значок в клипе белый,
   // значок в строке — тёмный тон того же цвета, читается на белом. Перекраска сразу, без перезагрузки
   const lightShape = await clipLook()
-  ok(JSON.stringify(darkShape.fill) === '[188,57,170]' && JSON.stringify(lightShape.fill) === '[205,68,186]', `заливка фигуры: тёмная #bc39aa ${darkShape.fill}, светлая #cd44ba ${lightShape.fill}`)
-  ok(Math.abs(okL(lightShape.fill) - 0.62) <= 0.005, `светлая заливка яркости L 0,62: ${okL(lightShape.fill).toFixed(3)}`)
-  ok(JSON.stringify(lightShape.icon) === '[120,32,108]' && lum(LIGHT.panel) - lum(lightShape.icon) >= 150, `значок в строке тёмным тоном #78206c: ${lightShape.icon}`)
+  ok(JSON.stringify(darkShape.fill) === '[4,157,139]' && JSON.stringify(lightShape.fill) === '[3,162,144]', `заливка фигуры: тёмная #049d8b ${darkShape.fill}, светлая #03a290 ${lightShape.fill}`)
+  ok(Math.abs(okL(lightShape.fill) - 0.64) <= 0.005, `светлая заливка яркости L 0,64: ${okL(lightShape.fill).toFixed(3)}`)
+  ok(JSON.stringify(lightShape.icon) === '[1,86,76]' && lum(LIGHT.panel) - lum(lightShape.icon) >= 150, `значок в строке тёмным тоном #01564c: ${lightShape.icon}`)
   ok(lightShape.clipIcon === 'rgb(255, 255, 255)', `значок в клипе непрозрачный белый: ${lightShape.clipIcon}`)
   // Поля ввода — свой светлый цвет чуть темнее панели, а не серый цвет щели (раньше поиск и списки были «грязными» #d9d9d9)
   await h.select([await h.ev(() => window.__editor.getState().clips[0].id)])
@@ -259,7 +262,7 @@ await smoke(async (h) => {
     await page.getByRole('button', { name: 'Закрыть рендер', exact: true }).click()
     await h.ev(originalExport => window.__editor.setState({ exportState: originalExport }), originalExport)
     ok(await css('[data-clip]', 'backgroundColor') === clipBefore && await css('[data-clip]', 'borderRadius') === '0px', `${label}: заливка и прямые углы клипов сохранены`)
-    const background = name === 'light' ? [241, 241, 242] : [24, 24, 24]
+    const background = name === 'light' ? [241, 241, 242] : [27, 27, 32]
     ok([pending, success].every(color => contrast(color, background) >= 4.5), `${label}: контраст мелких цветных надписей на поднятой панели не ниже 4,5:1`)
   }
   await h.ev(() => localStorage.removeItem('studiox.theme'))

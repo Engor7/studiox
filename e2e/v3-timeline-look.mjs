@@ -1,4 +1,4 @@
-/// Вид таймлайна и окон (просьбы 2026-12-08): тёмная нейтральная тема #080808 и синий акцент вместо розового; клип — однотонная
+/// Вид таймлайна и окон (просьбы 2026-12-08): тёмная тема #111114 и синий акцент вместо розового; клип — однотонная
 /// заливка цветом вида слоя, углы прямые, тонкие тёмные черты цветом фона слева и справа (видны стыки), сверху и снизу их нет, без боковой полосы, без длительности
 /// и цветного квадратика; наведение — светлее заливка без рамки, выделение — ещё светлее и рамка светлым тоном цвета вида. Без кадров на клипах видео ниже. Открытая папка —
 /// подложка под содержимым и линия дерева, на клипе папки — дорожки содержимого. Меню и окна — единый вид pop.
@@ -25,12 +25,12 @@ await smoke(async (h) => {
     }, { b64: png.toString('base64'), points })
   }
 
-  section('тема: нейтральный тёмный фон, синий акцент')
+  section('тема: графитовые панели, синий акцент')
   ok(JSON.stringify(rgb(await style('body', 'background-color'))) === '[8,8,8]', `фон окна #080808: ${await style('body', 'background-color')}`)
   const accent = rgb(await page.evaluate(() => { const d = document.createElement('div'); d.style.color = 'var(--color-accent)'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c }))
   ok(accent[2] > accent[0] + 100 && accent[2] > accent[1], `акцент синий, а не розовый: ${accent}`)
-  const panel = rgb(await style('[data-effects-panel]', 'background-color'))
-  ok(panel[0] === panel[1] && panel[1] === panel[2], `панель серая без оттенка: ${panel}`)
+  const panel = rgb(await style('[data-effects-panel] > .bg-panel', 'background-color'))
+  ok(panel.join() === '17,17,20', `фон панели #111114: ${panel}`)
 
   section('сцена: видео со звуком, текст, папка из двух фигур')
   await h.reset([1080, 1920], 30)
@@ -69,16 +69,16 @@ await smoke(async (h) => {
   section('цвет по виду слоя')
   const fill = async (id) => rgb(await style(`[data-clip="${id}"]`, 'background-color'))
   const vFill = await fill(video), tFill = await fill(text), fFill = await fill(folder)
-  ok(JSON.stringify(vFill) === '[19,112,242]', `видео синее #1370f2: ${vFill}`)
-  ok(JSON.stringify(tFill) === '[146,78,221]', `текст фиолетовый #924edd: ${tFill}`)
-  // Все заливки одной яркости (OKLCH L 0,575 ± округление): ни один вид не тусклее видео и звука
+  ok(JSON.stringify(vFill) === '[47,130,254]', `видео синее #2f82fe: ${vFill}`)
+  ok(JSON.stringify(tFill) === '[137,103,254]', `текст фиолетовый #8967fe: ${tFill}`)
+  // Все заливки одной яркости (OKLCH L 0,625 ± округление): ни один вид не тусклее видео и звука
   const Ls = await h.ev(() => [...document.querySelectorAll('[data-clip]')].map((e) => getComputedStyle(e).getPropertyValue('--clip').trim()))
   const okL = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 }); const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), q = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b); return 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * q }
-  ok(Ls.every((c) => Math.abs(okL(c) - 0.575) <= 0.005), `заливки одной яркости L 0,575: ${Ls.map((c) => okL(c).toFixed(3))}`)
+  ok(Ls.every((c) => Math.abs(okL(c) - 0.625) <= 0.005), `заливки одной яркости L 0,625: ${Ls.map((c) => okL(c).toFixed(3))}`)
   // Ни одной жёлто-коричневой заливки: у каждого вида синий канал не меньше красного или зелёный ведёт (зелёные и бирюзовые)
   const fills = await h.ev(() => [...document.querySelectorAll('[data-clip]')].map((e) => getComputedStyle(e).getPropertyValue('--clip').trim()))
   ok(fills.every((c) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return b >= r - 10 || g > r }), `без жёлтых и коричневых заливок: ${fills}`)
-  ok(JSON.stringify(fFill) === '[113,122,134]', `папка серая #717a86: ${fFill}`)
+  ok(JSON.stringify(fFill) === '[124,137,153]', `папка серая #7c8999: ${fFill}`)
 
   section('наведение — светлее заливка без рамки; выделение — рамка светлым тоном цвета вида')
   const idle = lum(tFill)
@@ -93,14 +93,15 @@ await smoke(async (h) => {
   const sel = lum(await fill(text))
   const ring = await style(`[data-clip="${text}"]`, 'box-shadow', '::after')
   ok(sel > hover + 3, `выделенный ещё светлее: ${sel.toFixed(1)}`)
-  // Текст — фиолетовый, его светлый тон #e2d1ff (KIND_COLOR): рамка видна на снимке со всех четырёх сторон
-  ok(/^rgb\(226, 209, 255\) 0px 0px 0px 2px inset$/.test(ring), `у выделенного рамка 2 px светлым тоном своего цвета: ${ring}`)
+  // Текст — фиолетовый, его светлый тон #e0ddff (KIND_COLOR): рамка видна на снимке со всех четырёх сторон
+  ok(/^rgb\(224, 221, 255\) 0px 0px 0px 2px inset$/.test(ring), `у выделенного рамка 2 px светлым тоном своего цвета: ${ring}`)
   const sb = await box(`[data-clip="${text}"]`), sy = sb.y + sb.height / 2
   const sides = await pixels([[sb.x + 40, sb.y + 0.5], [sb.x + 40, sb.y + sb.height - 0.5], [sb.x + 0.5, sy], [sb.x + sb.width - 0.5, sy]])
   // Край рамки в 2 px на снимке в CSS-пикселях — первый пиксель целиком цвета рамки, ±2 уровня на сжатие снимка
-  ok(sides.every((p) => Math.abs(p[0] - 226) <= 2 && Math.abs(p[1] - 209) <= 2 && Math.abs(p[2] - 255) <= 2), `рамка видна сверху, снизу, слева и справа: ${JSON.stringify(sides)}`)
+  ok(sides.every((p) => Math.abs(p[0] - 224) <= 2 && Math.abs(p[1] - 221) <= 2 && Math.abs(p[2] - 255) <= 2), `рамка видна сверху, снизу, слева и справа: ${JSON.stringify(sides)}`)
   const label = await page.locator(`[data-layer-name="${text}"]`).evaluate((e) => getComputedStyle(e.closest('[data-tl-row] > div')).backgroundColor)
-  ok(rgb(label)[0] === rgb(label)[2], `строка выделенного слоя подсвечена серым, без цветной заливки: ${label}`)
+  // Подсветка строки — 7 % цвета текста поверх #111114, без примеси цвета клипа.
+  ok(rgb(label).join() === '33,33,36', `строка выделенного слоя подсвечена графитовым: ${label}`)
   await h.shot('v3-timeline-look')
 
   section('без кадров на клипах видео ниже')

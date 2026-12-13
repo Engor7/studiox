@@ -1,4 +1,4 @@
-/// Заливки одинаковой воспринимаемой яркости в каждой теме (OKLCH L 0,575 и 0,62).
+/// Заливки одинаковой воспринимаемой яркости в каждой теме (OKLCH L 0,625 и 0,64).
 /// На тёмном фоне поднимаем яркость, на белом оставляем запас контраста для белых значков.
 /// Второй тон — значки строк, рамка выделения, окна на строках свойств и дорожки папки.
 /// CSS-переменные переключаются без перерисовки React, canvas читает их через themeColor.
@@ -8,41 +8,42 @@ type Kind = Clip['kind']
 type Tones = [fill: string, tone: string]
 
 const DARK: Record<Kind, Tones> = {
-  video: ['#1370f2', '#c6dcff'],
-  image: ['#018898', '#8aedfd'],
-  audio: ['#008f5f', '#a1efc6'],
-  text: ['#924edd', '#e2d1ff'],
-  shape: ['#bc39aa', '#ffc6f2'],
-  line: ['#6063ec', '#d1d8fe'],
-  model: ['#058c80', '#8ef0e2'],
-  mask: ['#328f31', '#b6ecb2'],
-  focus: ['#0282b9', '#b5e2ff'],
-  adjust: ['#786bb9', '#d9d5ff'],
-  null: ['#b74e82', '#ffc9df'],
-  light: ['#3983a0', '#aae5fe'],
-  group: ['#717a86', '#d2dcea'],
+  video: ['#2f82fe', '#d1e3ff'],
+  image: ['#0493ca', '#c1e8ff'],
+  audio: ['#01a16c', '#a8f5cd'],
+  text: ['#8967fe', '#e0ddff'],
+  shape: ['#049d8b', '#96f6e5'],
+  line: ['#e54942', '#ffd6d1'],
+  model: ['#029ba0', '#90f5f9'],
+  mask: ['#1da152', '#b3f4c1'],
+  focus: ['#4d9f03', '#c5f0b1'],
+  adjust: ['#6579f5', '#d7e0ff'],
+  null: ['#5f8cb8', '#cbe5ff'],
+  light: ['#0398b1', '#abeeff'],
+  group: ['#7c8999', '#d4e3f5'],
 }
 
 const LIGHT: Record<Kind, Tones> = {
-  video: ['#2b80ff', '#0b469b'],
-  image: ['#0697a8', '#025660'],
-  audio: ['#009f6a', '#015b3b'],
-  text: ['#a159f1', '#5c2f8e'],
-  shape: ['#cd44ba', '#78206c'],
-  line: ['#6c71ff', '#3b3c9b'],
-  model: ['#069b8d', '#025850'],
-  mask: ['#3b9e39', '#015d06'],
-  focus: ['#0290cd', '#015276'],
-  adjust: ['#8677cc', '#4c3d86'],
-  null: ['#ca5890', '#821b54'],
-  light: ['#3d91b2', '#00546d'],
-  group: ['#7a8799', '#444c58'],
+  video: ['#3a88ff', '#074498'],
+  image: ['#0598d0', '#005070'],
+  audio: ['#03a66f', '#015839'],
+  text: ['#8d6eff', '#4b3494'],
+  shape: ['#03a290', '#01564c'],
+  line: ['#ee4a42', '#891515'],
+  model: ['#06a0a5', '#015558'],
+  mask: ['#12a753', '#015928'],
+  focus: ['#50a401', '#275700'],
+  adjust: ['#687dfe', '#323c99'],
+  null: ['#5e91c2', '#204c75'],
+  light: ['#009db7', '#035361'],
+  group: ['#7c8ea3', '#3f4b59'],
 }
 
-// Волна в тёмной теме светлая на более глубоком фоне, в светлой — тёмная на заливке клипа.
+// У видео под кадрами своя синяя полоса со светлой волной в обеих темах.
+// У отдельного звука в светлой теме остаётся тёмная волна на изумрудном.
 const WAVE = {
-  dark: { video: ['#114dad', DARK.video[1]], audio: ['#006746', DARK.audio[1]] },
-  light: { video: [LIGHT.video[0], '#062e73'], audio: [LIGHT.audio[0], '#003e2b'] },
+  dark: { video: ['#1858b6', DARK.video[1]], audio: ['#006746', DARK.audio[1]] },
+  light: { video: ['#1956ba', '#b6deff'], audio: [LIGHT.audio[0], '#003e2b'] },
 }
 
 const kinds = Object.keys(DARK) as Kind[]

@@ -5,28 +5,30 @@ import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import { attachTerm, termInput, termResize, termRestart, useAgentTerm } from '../lib/agentTerminal'
-import { useTheme, type Theme } from '../lib/theme'
+import { themeColor, useTheme, type Theme } from '../lib/theme'
 
 const DARK = {
-  background: '#101010',
   foreground: '#d0d6e0',
   cursor: '#f4f5f7',
-  cursorAccent: '#101010',
   selectionBackground: '#3d8bff40',
   black: '#262626', red: '#ff5f73', green: '#3ddc97', yellow: '#ffb547', blue: '#6aa8ff', magenta: '#c792ff', cyan: '#5fd7e0', white: '#c9c9d4',
   brightBlack: '#5b5f66', brightRed: '#ff8494', brightGreen: '#6ff0b5', brightYellow: '#ffcd7a', brightBlue: '#94c0ff', brightMagenta: '#dab3ff', brightCyan: '#8ce6ec', brightWhite: '#ffffff',
 }
 /** Светлая тема: фон панели, цвета темнее — читаются на светлом; «белый» у светлых терминалов принято делать тёмным */
 const LIGHT = {
-  background: '#fcfcfc',
   foreground: '#141414',
   cursor: '#141414',
-  cursorAccent: '#fcfcfc',
   selectionBackground: '#2f74e833',
   black: '#141414', red: '#d42f49', green: '#11895a', yellow: '#9a6400', blue: '#2563c9', magenta: '#8743cf', cyan: '#0c7f8a', white: '#5f5f6c',
   brightBlack: '#8a8a96', brightRed: '#e2475f', brightGreen: '#16a06a', brightYellow: '#b57800', brightBlue: '#3b7be0', brightMagenta: '#9d5ae2', brightCyan: '#139aa6', brightWhite: '#2a2a33',
 }
 const THEMES: Record<Theme, typeof DARK> = { dark: DARK, light: LIGHT }
+
+function terminalTheme(theme: Theme) {
+  const background = themeColor('panel')
+  return { ...THEMES[theme], background, cursorAccent: background }
+}
+
 /** Свои цвета шелла и агентов (подсказка, 256 цветов) рассчитаны на тёмный фон: на светлом xterm сам затемняет бледные до читаемых */
 const CONTRAST: Record<Theme, number> = { dark: 1, light: 4.5 }
 
@@ -51,7 +53,7 @@ export function AgentTerminal() {
       lineHeight: 1.2,
       cursorBlink: true,
       scrollback: 5000,
-      theme: THEMES[useTheme.getState().theme],
+      theme: terminalTheme(useTheme.getState().theme),
       minimumContrastRatio: CONTRAST[useTheme.getState().theme],
     })
     term.current = t
@@ -112,7 +114,7 @@ export function AgentTerminal() {
 
   useEffect(() => {
     if (!term.current) return
-    term.current.options.theme = THEMES[theme]
+    term.current.options.theme = terminalTheme(theme)
     term.current.options.minimumContrastRatio = CONTRAST[theme]
   }, [theme])
 
