@@ -209,6 +209,7 @@ function reviveMasks(raw: unknown): LayerMask[] {
   return raw.flatMap((m) => {
     if (!isObj(m) || typeof m.id !== 'string' || !MASK_KINDS.has(m.kind as string)) return []
     const mask: LayerMask = { id: m.id, kind: m.kind as LayerMask['kind'], mode: MASK_MODES.has(m.mode as string) ? (m.mode as LayerMask['mode']) : 'add', invert: m.invert === true, enabled: m.enabled !== false }
+    if (m.kind === 'draw' && typeof m.drawGroup === 'string') mask.drawGroup = m.drawGroup
     if (m.kind === 'draw' && isObj(m.pen)) {
       const { nib, gesture, reverse } = m.pen
       mask.pen = {

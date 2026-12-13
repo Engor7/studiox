@@ -7,7 +7,7 @@ import { maskOwner } from '../../lib/layerMasks'
 import { keyTime, keyWindow } from '../../lib/anim'
 import { GESTURES, NIBS } from '../../lib/writeOn'
 import { maskPath } from '../../lib/props'
-import { addMask, selectMask, timeStroke, updateMask } from '../../lib/maskEdit'
+import { addMask, addSelectedStroke, editStroke, selectMask, timeStroke, updateMask } from '../../lib/maskEdit'
 import type { Clip, LayerMask } from '../../lib/types'
 import { NumberField } from '../ui/NumberField'
 import { FieldRow, Select, cx } from '../ui/controls'
@@ -18,7 +18,8 @@ export function DrawFields({ clip, mask, locked }: { clip: Clip; mask: LayerMask
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => { if (tool) root.current?.scrollIntoView({ block: 'nearest' }) }, [tool])
   const pen = mask.pen ?? { nib: 'round', gesture: 'even', reverse: false }
-  const setPen = (change: Partial<typeof pen>) => updateMask(clip.id, mask.id, { pen: { ...pen, ...change } })
+  const setPen = (change: Partial<typeof pen>) => editStroke(clip.id, mask.id, (c, m) =>
+    updateMask(c.id, m.id, { pen: { ...(m.pen ?? pen), ...change } }))
   const keys = clip.props[maskPath(mask.id, 'progress')].keys
   const path = clip.props[maskPath(mask.id, 'path')]
   const ready = Array.isArray(path.v) && path.v.length >= 12
@@ -44,7 +45,9 @@ export function DrawFields({ clip, mask, locked }: { clip: Clip; mask: LayerMask
       }}>▶ С начала штриха</button>
       <button data-draw-next="" className="hover:text-fg disabled:opacity-30" disabled={locked} onClick={() => {
         const owner = maskOwner(clip, mask.id)?.effectId
-        addMask(clip.id, 'draw', layerSize(clip, useEditor.getState().project, !!owner), owner)
+        const size = layerSize(clip, useEditor.getState().project, !!owner)
+        if (mask.drawGroup) addSelectedStroke(clip.id, size)
+        else addMask(clip.id, 'draw', size, owner)
       }}>+ Ещё штрих</button>
     </div> : <p className="py-1 text-[10.5px] leading-snug text-dim">{tool === 'hand' ? 'Проведи по слою. Отпусти, чтобы увидеть результат.' : tool === 'pen' ? 'Клик — точка, тяни для изгиба. Enter — закончить.' : tool === 'edit' ? 'Тяни точки и ручки. Клик по линии добавит точку.' : 'Выбери инструмент и проведи по слою.'}</p>}
     <FieldRow property label="Инструмент"><Select data-draw-nib="" value={pen.nib} disabled={locked} onChange={e => setPen({ nib: e.target.value as keyof typeof NIBS })}>

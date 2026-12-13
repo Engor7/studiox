@@ -1,6 +1,8 @@
 /// Действия над масками слоя и эффекта. Всё — обычные правки клипа: отмена и перезагрузка работают сами.
-import { newKeyId, keyWindow } from './anim'
-import { maskPath } from './props'
+import { newKeyId, keyWindow, clampToWindow } from './anim'
+import { batchHistory } from './history'
+import { selectedClips } from './selection'
+import { hasImage, maskPath } from './props'
 import { useEditor } from '../store/editor'
 import { insertPoint, removePoint } from './bezier'
 import { maskOwner, maskProps, mapPath, newMaskValues, withMasks, dropMaskProps } from './layerMasks'
@@ -54,13 +56,51 @@ export function addMask(clipId: string, kind: MaskKind, size: { w: number; h: nu
   return id
 }
 
-export function timeStroke(clipId: string, id: string, start: number, end: number) {
-  patch(clipId, c => {
-    const path = maskPath(id, 'progress'), prop = c.props[path]
-    if (prop?.keys.length !== 2 || start >= end) return c
-    const keys = prop.keys.map((key, i) => ({ ...key, f: i ? end : start }))
-    return { ...c, props: { ...c.props, [path]: { ...prop, keys } } }
+/// При разном числе прежних масок порядковые номера не совпадают. Сопоставляем только добавленные за один раз.
+export function addSelectedStroke(clipId: string, size: { w: number; h: number }) {
+  const targets = selectedClips(clipId).filter(hasImage)
+  if (!targets.some(c => c.id === clipId)) return
+  batchHistory(() => {
+    const id = addMask(clipId, 'draw', size)
+    if (targets.length < 2) return
+    const s = useEditor.getState(), fps = s.project.fps || 30
+    const source = s.clips.find(c => c.id === clipId)!
+    const mask = source.masks.find(m => m.id === id)!
+    const keys = source.props[maskPath(id, 'progress')].keys
+    const ids = new Set(targets.map(c => c.id))
+    useEditor.setState({ clips: s.clips.map(c => {
+      if (!ids.has(c.id)) return c
+      if (c === source) return { ...c, masks: c.masks.map(m => m === mask ? { ...m, drawGroup: id } : m) }
+      const copy = { ...mask, id: newId('m'), drawGroup: id }
+      const props = maskProps(copy, { width: source.props[maskPath(id, 'width')].v })
+      const shifted = keys.map(k => ({ ...k, id: newKeyId(), f: clampToWindow(c, k.f - source.animIn + c.animIn, fps) }))
+      if (shifted.length === 2 && shifted[0].f < shifted[1].f) props[maskPath(copy.id, 'progress')].keys = shifted
+      return { ...c, masks: [...c.masks, copy], props: { ...c.props, ...props } }
+    }) })
   })
+}
+
+export function editStroke(clipId: string, maskId: string, action: (clip: Clip, mask: LayerMask) => void) {
+  const source = useEditor.getState().clips.find(c => c.id === clipId)
+  const mask = source && maskOwner(source, maskId)?.mask
+  if (!source || !mask) return
+  if (!mask.drawGroup) return action(source, mask)
+  for (const clip of selectedClips(clipId)) {
+    const other = clip.masks.find(m => m.drawGroup === mask.drawGroup)
+    if (other) action(clip, other)
+  }
+}
+
+export function timeStroke(clipId: string, id: string, start: number, end: number) {
+  const { clips, project } = useEditor.getState()
+  const origin = clips.find(c => c.id === clipId)?.animIn ?? 0
+  editStroke(clipId, id, (target, mask) => patch(target.id, c => {
+    const path = maskPath(mask.id, 'progress'), prop = c.props[path]
+    if (prop?.keys.length !== 2 || start >= end) return c
+    const keys = prop.keys.map((key, i) => ({ ...key, f: clampToWindow(c, (i ? end : start) - origin + c.animIn, project.fps || 30) }))
+    if (keys[0].f >= keys[1].f) return c
+    return { ...c, props: { ...c.props, [path]: { ...prop, keys } } }
+  }))
 }
 
 export function removeMask(clipId: string, maskId: string) {

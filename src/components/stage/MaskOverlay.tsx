@@ -8,7 +8,7 @@ import { pointCount, polyline, type P2 } from '../../lib/bezier'
 import { writeProp } from '../../lib/keys'
 import { maskOwner } from '../../lib/layerMasks'
 import { frameOf, fromStage, inFrame, stageScale, toStage, type LayerFrame, type OverlayView } from '../../lib/layerOverlay'
-import { appendPathPoint, insertPathPoint, removeMask, removePathPoints, selectMask, updateMask } from '../../lib/maskEdit'
+import { editStroke, appendPathPoint, insertPathPoint, removeMask, removePathPoints, selectMask, updateMask } from '../../lib/maskEdit'
 import type { ClipBox } from '../../lib/project'
 import { maskPath } from '../../lib/props'
 import { renderTime } from '../../lib/timecode'
@@ -368,7 +368,7 @@ export function MaskOverlay({ boxes, k, toProject, view, free, area = false }: {
 
 /** Контур пером: значение кадра, точки — во все ключи. */
 function pathEditor(clip: Clip, mask: LayerMask, value: PathValue, S: (x: number, y: number) => P2 | null, local: (e: { clientX: number; clientY: number }) => P2 | null, drawing?: boolean) {
-  const path = maskPath(mask.id, 'path')
+  const edit = (fn: (id: string, mid: string) => void) => editStroke(clip.id, mask.id, (c, m) => fn(c.id, m.id))
   return (
     <g>
       <PathOverlay
@@ -378,10 +378,13 @@ function pathEditor(clip: Clip, mask: LayerMask, value: PathValue, S: (x: number
         color={MASK_COLOR}
         toScreen={S}
         fromPointer={local}
-        onChange={(v) => writeProp(clip.id, path, v)}
-        onAppend={(x, y) => appendPathPoint(clip.id, mask.id, x, y)}
-        onInsert={(s, u) => insertPathPoint(clip.id, mask.id, s, u)}
-        onRemove={(idx) => removePathPoints(clip.id, mask.id, idx)}
+        onChange={(v) => edit((id, mid) => writeProp(id, maskPath(mid, 'path'), v))}
+        onAppend={(x, y) => edit((id, mid) => appendPathPoint(id, mid, x, y))}
+        onInsert={(s, u) => editStroke(clip.id, mask.id, (c, m) => {
+          const points = c.props[maskPath(m.id, 'path')].v as PathValue
+          if (m.closed || pointCount(points) > s + 1) insertPathPoint(c.id, m.id, s, u)
+        })}
+        onRemove={(idx) => edit((id, mid) => removePathPoints(id, mid, idx))}
         onClose={() => mask.kind === 'draw' ? selectMask(clip.id, null) : updateMask(clip.id, mask.id, { closed: true })}
         onFinish={() => {
           if (mask.kind === 'draw') return selectMask(clip.id, null)

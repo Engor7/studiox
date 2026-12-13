@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { useEditor } from '../../store/editor'
 import { toFlat, type P2 } from '../../lib/bezier'
 import { fitFreehand } from '../../lib/lineShapes'
-import { selectMask } from '../../lib/maskEdit'
+import { editStroke, selectMask } from '../../lib/maskEdit'
 import { writeProp } from '../../lib/keys'
 import { maskPath } from '../../lib/props'
 import { usePointerDrag, type DragPoint } from '../ui/usePointerDrag'
@@ -37,7 +37,8 @@ export function StrokeOverlay({ id, maskId, local, screen, scale, width }: {
       raw.current = []
       setTrail('')
       if (!moved || cancelled || points.length < 2) return
-      writeProp(id, maskPath(maskId, 'path'), toFlat(fitFreehand(points, smooth, unit)))
+      const path = toFlat(fitFreehand(points, smooth, unit))
+      editStroke(id, maskId, (c, m) => writeProp(c.id, maskPath(m.id, 'path'), path))
       selectMask(id, null)
     },
   })

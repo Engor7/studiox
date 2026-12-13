@@ -256,8 +256,13 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       // Под пером нужен весь исходник, даже на нулевом кадре. В проект и кэш этот вид не попадает.
       if (tracing && own) {
         scene.cachePreview = false
-        scene.clips = scene.clips.map(c => c.id === own.clip.id
-          ? withMasks(c, own.effectId, own.list.filter(m => m.kind !== 'draw')) : c)
+        const group = own.mask.drawGroup
+        scene.clips = scene.clips.map(c => {
+          if (c.id === own.clip.id) return withMasks(c, own.effectId, own.list.filter(m => m.kind !== 'draw'))
+          if (group && s.selection.includes(c.id) && c.masks.some(m => m.drawGroup === group) && !effectiveLocked(s.clips, c))
+            return withMasks(c, null, c.masks.filter(m => m.kind !== 'draw'))
+          return c
+        })
       }
       const b = comp.render(scene)
       previewFrames.publish(comp.cachedFrames)

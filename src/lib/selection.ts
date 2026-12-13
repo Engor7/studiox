@@ -27,6 +27,7 @@ function matchingMask(source: Clip, target: Clip, id: string): LayerMask | undef
   const to = owner ? matchingEffect(source, target, owner.id)?.masks ?? [] : target.masks
   const mask = from.find(m => m.id === id)
   if (!mask) return
+  if (mask.drawGroup) return to.find(m => m.drawGroup === mask.drawGroup)
   return to.filter(m => m.kind === mask.kind)[from.filter(m => m.kind === mask.kind).findIndex(m => m.id === id)]
 }
 

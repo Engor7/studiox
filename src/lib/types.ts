@@ -260,6 +260,8 @@ export interface BrushStroke {
 export interface LayerMask {
   id: string
   kind: MaskKind
+  /** Штрихи, добавленные вместе. Общая правка действует только внутри выделения. */
+  drawGroup?: string
   pen?: Pick<import('./writeOn').WriteOn, 'nib' | 'gesture' | 'reverse'>
   mode: MaskMode
   invert: boolean
