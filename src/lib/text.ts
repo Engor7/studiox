@@ -2,7 +2,7 @@ import { ensureAsciiFont } from '../render/effects/ascii/atlas'
 import { libraryVersion, loadFontLibrary } from './fonts'
 import type { Clip, TextClip } from './types'
 
-export function fontSpec(l: TextClip, px: number) {
+export function fontSpec(l: Pick<TextClip, 'italic' | 'fontWeight' | 'fontFamily'>, px: number) {
   return `${l.italic ? 'italic ' : ''}${l.fontWeight} ${px}px "${l.fontFamily}", sans-serif`
 }
 
@@ -19,6 +19,13 @@ export async function ensureFonts(layers: Clip[]) {
   await Promise.all(
     layers.map(async (l) => {
       if (l.kind !== 'text') return
+      if (l.accent) {
+        const second = fontSpec(l.accent, 48)
+        if (!document.fonts.check(second, l.text || 'A')) {
+          await document.fonts.load(second, l.text || 'A')
+          loadedNew = true
+        }
+      }
       const spec = fontSpec(l, 48)
       if (!document.fonts.check(spec, l.text || 'A')) {
         await document.fonts.load(spec, l.text || 'A')

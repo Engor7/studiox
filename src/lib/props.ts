@@ -154,6 +154,10 @@ const TEXT: PropDef[] = [
     { path: 'tpLength', label: 'Длина дуги', type: 'number', min: 1, max: 20000, step: 1, digits: 1, def: 800 },
   ] as PropDef[]).map(d => ({ ...d, section: 'Текст' as const, rare: true })),
   ...WORD_DEFS,
+  { path: 'accentSize', label: 'Размер подписи', section: 'Текст', type: 'percent', min: 0.1, max: 2, step: 0.01, digits: 0, def: 0.88, rare: true },
+  { path: 'accentOverlap', label: 'Нахлёст', section: 'Текст', type: 'percent', min: -1, max: 0.8, step: 0.01, digits: 0, def: 0.16, rare: true },
+  { path: 'accentGap', label: 'Просвет', section: 'Текст', type: 'percent', min: 0, max: 0.3, step: 0.005, digits: 1, def: 0.035, rare: true },
+  { path: 'accentColor', label: 'Цвет подписи', section: 'Текст', type: 'color', alpha: true, def: [1, 0.86, 0.39, 1], rare: true },
   ...trimDefs('Текст'),
   { path: 'fontSize', label: 'Размер', section: 'Текст', type: 'number', min: 1, max: 4000, step: 1, digits: 1, def: 220 },
   { path: 'textColor', label: 'Заливка', section: 'Текст', type: 'color', alpha: true, def: [1, 1, 1, 1] },
@@ -431,6 +435,7 @@ const LIGHT_PATHS: Record<LightClip['lightType'], string[]> = {
 
 /** Свойство видно у этого слоя: у света — по его настройкам. */
 export function defVisible(d: PropDef, c: Clip) {
+  if (d.path.startsWith('accent')) return c.kind === 'text' && !!c.accent && !c.counter && c.textPath === 'none'
   if (d.path.startsWith('morph')) return !!c.morph
   if (d.path.startsWith('count')) return c.kind === 'text' && !!c.counter
   if (d.path.startsWith('tp')) {

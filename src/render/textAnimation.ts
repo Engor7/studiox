@@ -46,14 +46,14 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
   const a = state?.animation, tx = a?.text
   const path = hasTextPath(p)
   // Нейтральная поза сохраняет цельную строку, включая лигатуры.
-  if (!path && !words && !state?.tail && a && !a.origin && !a.via?.length && a.from.opacity === 1 && a.from.x === 0 && a.from.y === 0 && a.from.scale === 1 && (a.from.scaleX ?? 1) === 1 && (a.from.scaleY ?? 1) === 1 && a.from.rotate === 0 && a.from.blur === 0 && UNIT_ONLY.every(k => (a.from[k] ?? 0) === 0)) return rasterText(l, p, bucket)
+  if (!p.pair && !path && !words && !state?.tail && a && !a.origin && !a.via?.length && a.from.opacity === 1 && a.from.x === 0 && a.from.y === 0 && a.from.scale === 1 && (a.from.scaleX ?? 1) === 1 && (a.from.scaleY ?? 1) === 1 && a.from.rotate === 0 && a.from.blur === 0 && UNIT_ONLY.every(k => (a.from[k] ?? 0) === 0)) return rasterText(l, p, bucket)
   canvas ??= new OffscreenCanvas(2, 2)
   ctx ??= canvas.getContext('2d', { willReadFrequently: true })!
   const c = ctx
   let b = bucket
   for (let attempt = 0; attempt < 8; attempt++) {
     // Первый показ может идти запасным шрифтом: после загрузки раскладку нужно измерить заново.
-    const unit = counterNeedsRaster(p.counter) || path || state?.tail?.animation.text?.unit === 'char' ? 'char' : words && tx?.unit !== 'char' ? 'word' : tx?.unit ?? 'word'
+    const unit = counterNeedsRaster(p.counter) || path || state?.tail?.animation.text?.unit === 'char' ? 'char' : words && tx?.unit !== 'char' ? 'word' : tx?.unit ?? (p.pair ? 'line' : 'word')
     const sig = `${textSig(l, p, b)}|${unit}|${fontState(l, p.px)}`
     let hit = layouts.get(l)
     if (hit?.sig !== sig) {
@@ -185,9 +185,13 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
     const left = Math.min(...layout.units.map(u => u.x)), right = Math.max(...layout.units.map(u => u.x + u.width)), span = Math.max(1, right - left)
     const phase = state?.progress ?? 0, splitColors = (tx?.colors && tx.colors.length >= 2 ? tx.colors : SPLIT_COLORS).map(hexRgb)
     let index = 0
-    layout.units.forEach((u, i) => {
+    const accentLine = p.pair ? p.pair.lines.length - 1 : -1
+    // Сначала вырезаем всю подпись, затем кладём её целиком. Иначе контур следующей
+    // буквы стирал бы соединение с предыдущей при побуквенной анимации.
+    const draw = (u: typeof layout.units[number], i: number, erase = false) => {
+      const accent = u.lineIndex === accentLine
       const first = index
-      index += textCharCount(u.text)
+      if (!erase) index += textCharCount(u.text)
       const v = poses[i]
       if (v.opacity <= 0) return
       const m = matrices[i]
@@ -201,6 +205,12 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
         c.clip()
         c.setTransform(1, 0, 0, 1, halfW, halfH)
       }
+      if (accent) {
+        c.font = fontSpec(l.accent!, em * p.pair!.size)
+        c.letterSpacing = '0px'
+        c.globalCompositeOperation = erase ? 'destination-out' : 'source-over'
+        c.fillStyle = p.coverage ? '#0000ff' : p.pair!.color
+      }
       const shade = 1 - 0.45 * Math.max(Math.abs(Math.sin(v.rotateX * Math.PI / 180)), Math.abs(Math.sin(v.rotateY * Math.PI / 180)))
       const filter = [v.blur > 0 ? `blur(${v.blur * b}px)` : '', shade < 0.9995 ? `brightness(${shade})` : ''].filter(Boolean).join(' ') || 'none'
       const sub = v.scramble > 0 && !u.counter ? scrambleText(u.text, v.scramble, `${l.id}:${first}`, step) : u.text
@@ -208,17 +218,25 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
       const glyph = (g: OffscreenCanvasRenderingContext2D) => {
         // Случайные знаки шире своего места сжимаются по ширине, чтобы не наезжать на соседей.
         if (fit < 1) { g.save(); g.scale(fit, 1) }
-        if (p.strokeW > 0 && (!p.dash || p.dash.end > p.dash.start)) {
+        if (accent) {
+          g.font = c.font
+          g.letterSpacing = '0px'
+        }
+        if (erase) {
+          g.lineWidth = 2 * p.pair!.gap * em
+          g.strokeStyle = '#fff'
+          numberText(g, sub, x0, 0, true)
+        } else if (!accent && p.strokeW > 0 && (!p.dash || p.dash.end > p.dash.start)) {
           if (p.dash?.glyphs && sub === u.text) strokeTextGlyphs(g, u.text, x0, 0, p, b, first)
           else numberText(g, sub, x0, 0, true)
         }
-        numberText(g, sub, x0, 0)
+        if (!erase) numberText(g, sub, x0, 0)
         if (fit < 1) g.restore()
       }
       c.globalAlpha = v.opacity
       c.filter = filter
       // Расслоение: две цветные копии со сдвигом складываются светом, сама буква поверх.
-      if (v.split > 0 && !p.coverage && !u.counter) {
+      if (!accent && v.split > 0 && !p.coverage && !u.counter) {
         for (const [k, color] of splitColors.slice(0, 2).entries()) {
           c.save()
           c.setTransform(1, 0, 0, 1, halfW + (k ? 1 : -1) * v.split * em, halfH)
@@ -230,7 +248,7 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
         }
       }
       const cx = u.x + u.width / 2, rank = indexOf(tx?.unit ?? unit, i), frac = (cx - left) / span
-      if (colored && v.tint > 0) {
+      if (!accent && colored && v.tint > 0) {
         if (tx!.colorMode === 'gradient' || tx!.colorMode === 'flow') {
           // Градиент в координатах буквы: он идёт через весь текст и движется вместе с буквой.
           const g = c.createLinearGradient(left - cx, 0, right - cx, 0), h = c.createLinearGradient(left - cx, 0, right - cx, 0)
@@ -295,7 +313,7 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
         else glyph(c)
       }
       c.restore()
-      if (extra && words!.colorOn && words!.weights[u.wordIndex] > 0) {
+      if (!accent && extra && words!.colorOn && words!.weights[u.wordIndex] > 0) {
         extra.save()
         extra.setTransform(1, 0, 0, 1, halfW, halfH)
         if (tx?.clip || state?.tail?.animation.text?.clip) {
@@ -308,6 +326,11 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
         extra.fillText(u.text, -u.width / 2, 0)
         extra.restore()
       }
+    }
+    const split = p.pair && p.pair.gap > 0 ? layout.units.findIndex(u => u.lineIndex === accentLine) : -1
+    layout.units.forEach((u, i) => {
+      if (i === split) for (let j = split; j < layout.units.length; j++) draw(layout.units[j], j, true)
+      draw(u, i)
     })
     return { canvas, ...(words ? { wordMask: mask! } : {}), ...(onPath ? { box: onPath.box } : {}), halfW: halfW / b, halfH: halfH / b, boxW: onPath ? onPath.box.x1 - onPath.box.x0 : layout.boxW, boxH: onPath ? onPath.box.y1 - onPath.box.y0 : layout.boxH }
   }

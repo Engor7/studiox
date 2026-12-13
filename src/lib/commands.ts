@@ -5,6 +5,9 @@
 /// ПРАВИЛО: добавил или изменил возможность редактора — допиши или поправь команду здесь и строку в EDITOR_GUIDE
 /// (docs/GUIDE.md, раздел «Команды для нейросетей»). Проверка — e2e/v3-m3.mjs.
 import { useEditor } from '../store/editor'
+import { TITLE_PAIRS, pairPatch } from './titlePairs'
+import { subtitleStyles } from './subtitleStyles'
+import { changeSubtitleDisplay } from './subtitleEditor'
 import { addMask } from './maskEdit'
 import { NIBS, GESTURES } from './writeOn'
 import { isPathValue } from './bezier'
@@ -208,6 +211,7 @@ function summary(c: Clip): { [k: string]: Json } {
   if (c.hidden) out.hidden = true
   if (c.locked) out.locked = true
   if (c.kind === 'text') out.text = c.text
+  if (c.kind === 'text' && c.accent) out.accent = { ...c.accent }
   if (c.kind === 'text' && c.counter) out.counter = { mode: c.counter.mode, format: c.counter.format, enabled: c.counter.enabled }
   if (c.kind === 'group' && c.carousel) out.carousel = { form: c.carousel.form, seat: c.carousel.seat, motion: c.carousel.motion, loop: c.carousel.loop,
     enter: c.carousel.enter ?? 'none', exit: c.carousel.exit ?? 'none', enterOrder: edgeOrder(c.carousel, 'enter'), exitOrder: edgeOrder(c.carousel, 'exit'),
@@ -989,6 +993,46 @@ export const COMMANDS: Command[] = [
     },
   },
   {
+    name: 'subtitle_style',
+    title: 'Стиль субтитров',
+    description: 'Применить встроенный стиль ко всей папке субтитров. Без style вернёт список встроенных и своих стилей с id.',
+    params: obj({ id: S.id, style: { type: 'string' } }),
+    edits: true,
+    run: async a => {
+      const styles = [...subtitleStyles(st().project), ...st().subtitleStyles]
+      if (!a.style) return styles.map(({ id, name, group }) => ({ id, name, group }))
+      const c = kindOr(a.id, 'group')
+      if (!c.subtitles) return fail('Укажите папку субтитров')
+      const style = styles.find(s => s.id === a.style) ?? fail('Нет стиля, запросите subtitle_style без параметров')
+      const appearance = style.display.appearance
+      if (appearance) await ensureFonts([newTextClip(st().project, 0, { ...appearance, text: c.subtitles.words.map(w => w.text).join(' ') })])
+      changeSubtitleDisplay(c.id, structuredClone(style.display))
+      return summary(clipOr(c.id))
+    },
+  },
+  {
+    name: 'text_pair',
+    title: 'Пара шрифтов',
+    description: 'Обычный текст без линии и счётчика. Последняя строка или последнее слово — подпись. preset задаёт пару, off отключает подпись. Можно отдельно выбрать её шрифт, вес и курсив.',
+    params: obj({ id: S.id, preset: { type: 'string', enum: ['off', ...TITLE_PAIRS.map(p => p.id)] }, fontFamily: { type: 'string' }, fontWeight: { type: 'integer' }, italic: { type: 'boolean' } }, ['id']),
+    edits: true,
+    run: a => {
+      const c = kindOr(a.id, 'text')
+      if (c.counter || c.textPath !== 'none') return fail('Нужен обычный текст без линии и счётчика')
+      const pair = TITLE_PAIRS.find(p => p.id === a.preset)
+      const patch = pair ? pairPatch(c, pair) : {}
+      const base = patch.accent ?? c.accent ?? TITLE_PAIRS[0].fields.accent
+      const fontFamily = String(a.fontFamily ?? base.fontFamily)
+      checkFont(fontFamily)
+      const font = fontDef(fontFamily)
+      const fontWeight = Number(a.fontWeight ?? (font.weights.includes(base.fontWeight) ? base.fontWeight : font.weights.at(-1)))
+      if (!font.weights.includes(fontWeight)) return fail('fontWeight: доступны ' + font.weights.join(', '))
+      const accent = a.preset === 'off' ? null : { fontFamily, fontWeight, italic: !!font.italic && Boolean(a.italic ?? base.italic) }
+      batchHistory(() => st().updateClip(c.id, { ...patch, accent }))
+      return summary(clipOr(c.id))
+    },
+  },
+  {
     name: 'text_add',
     title: 'Добавить текст',
     description: 'Новый текстовый слой поверх остальных. text (\\n — строка), start и duration в секундах (по умолчанию от плейхеда, 3 с), position [x, y] px кадра (по умолчанию по центру по X, на 30% высоты), fontSize px, color «#rrggbb», fontFamily (catalog fonts или font_search), fontWeight (из weights шрифта), uppercase (по умолчанию false — сохраняет регистр ввода). Вернёт сводку слоя с id и box — рамкой текста: проверь, что ширина влезает в кадр и в подложку.',
@@ -1297,6 +1341,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - «Блёстки» (glitter) — неподвижные мерцающие искры на поверхности слоя; лучи и ореол выходят за его край. «Только на светлом» выбирает светлые участки фото и видео, а однотонную фигуру или текст покрывает целиком. На почти белом искры серебрятся. Перелив (iris) — голографический цвет у каждой искры.
 - draw_path открывает слой вдоль одного штриха за 0,8 с. Повторный вызов для другой части логотипа добавит следующий штрих. Область вне штрихов скрыта. Время и плавность меняй через clip_keys для mask:<maskId>.progress от 0 до 1. Вручную — Маски → Прорисовка, от руки или пером. Клавиши [ и ] меняют толщину активной прорисовки или размер кисти маски.
 - clip_keys — своя анимация любого свойства по ключам: позиция, масштаб, поворот, непрозрачность, цвет, параметры эффектов (пути «fx:…» из effect_add). Плавности: ease, easeOut, outBack (с перелётом), outElastic, outBounce, linear, hold.
+- text_pair — пара шрифтов для заголовка с подписью внахлёст. clip_set задаёт accentColor, accentSize, accentOverlap и прозрачный просвет accentGap (числа в долях кегля). subtitle_style без аргументов перечислит стили, с id папки и style применит выбранный.
 - clip_set — значение или один ключ; поля текста: text, fontFamily (catalog fonts или font_search), fontWeight (одна из weights шрифта), uppercase, align, textPath (arc — дуга, circle — по кругу, wave — волна, ring — кольцо в 3D; изгиб, радиус, вращение — свойства tp*).
 - layout_arrange — разложить несколько слоёв рядом, столбцом или сеткой.
 - counter_set — включить счётчик у текста: from/to/duration, look из catalog counter_looks, текст и формат; обычные ключи count остаются доступны. Копия и разрез «Перебора» сохраняют рисунок цифр; смена качества не меняет растр при возврате.
@@ -1332,7 +1377,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - Тема оформления — тёмная, светлая или как в системе: «Меню» в шапке → «Тема». Раскладка окна — «Меню» → «Раскладка»: «Обычная» или «Холст справа» (холст во всю высоту у правого края, панели и таймлайн слева, панели делят место поровну; удобно для рилсов), ширина холста тянется за его левый край; там же «Инструменты в шапке» или «Инструменты колонкой» — кнопки шапки столбцом справа от панели слоя. Это вид программы, на ролик не влияет; командой не меняется.
 - Кнопки анализа в шапке справа, перед ножницами «Вырезать объект»: «Трекинг» (прицел) — новая точка у выделенного видео, раздел «Трекинг» с точками, «Весь слой», «Сгладить», «Привязать слой» и «Держать в кадре» появляется в правой панели только у видео с точками; «Речь» (плёнка) — меню «Субтитры», «Убрать паузы», «Монтаж по тексту» по звуку выделенного видео или звука. У составного клипа все три кнопки (и «Вырезать объект») работают с ним целиком. Ты делаешь то же командами track_point/track_run/track_follow, video_reframe, текст речи — transcript_get, вырезать отрезки — cut_ranges.
 - Null (кнопка «Null» в шапке) — общая ось движения, в кадре и экспорте не виден; на холсте у него значок-квадрат. Глаз в заголовке «Трансформа» правой панели у Null (или clip_set iconWhenSelected) прячет значок, пока Null не выделен.
-- Вырезание объекта из видео, субтитры со стилями (окно «Субтитры»), ручные кривые пером и кисть масок, прицел фокуса камеры. Файлы 3D-моделей импортирует пользователь; настройки доступны model_set. Стабилизация — effect_add с типом stabilize, анализ идёт сам; настройки — параметры эффекта.`)
+- Вырезание объекта из видео, распознавание речи (окно «Субтитры»), ручные кривые пером и кисть масок, прицел фокуса камеры. Файлы 3D-моделей импортирует пользователь; настройки доступны model_set. Стабилизация — effect_add с типом stabilize, анализ идёт сам; настройки — параметры эффекта.`)
 
 /** Список команд в формате инструментов MCP: имя, описание, схема входа */
 export function describeCommands(): { name: string; title: string; description: string; inputSchema: Schema }[] {

@@ -6,6 +6,7 @@ import { useEditor } from '../../store/editor'
 import { displayOf, layoutOf, phraseStyle, placementOf } from '../../lib/subtitles'
 import { appearanceOf } from '../../lib/subtitleStyles'
 import { fontDef } from '../../lib/fonts'
+import { AccentFields } from '../text/TitlePairs'
 import { FontPicker } from '../text/FontPicker'
 import { newTextClip } from '../../lib/project'
 import { propDef } from '../../lib/props'
@@ -61,6 +62,7 @@ export function SubtitleDesign({ doc, onChange, clip }: { doc: SubtitleDoc; onCh
         <FieldRow label="Начертание"><Select data-sub-weight className="w-[130px]" value={a.fontWeight} onChange={e => onChange({ appearance: { ...a, fontWeight: Number(e.target.value) } })}>{fontDef(a.fontFamily).weights.map(w => <option key={w} value={w}>{w}</option>)}</Select></FieldRow>
         <DraftProp clip={draft} d={{ ...propDef('fontSize', 'text')!, mul: 100 / project.height, unit: '%', step: project.height * 0.0005, digits: 2 }} onChange={c => onChange({ props: { ...d.props, fontSize: c.props.fontSize } })} />
         {prop('letterSpacing')}{prop('lineHeight')}
+        <AccentFields accent={l.lines === 2 ? a.accent ?? null : null} change={accent => onChange({ appearance: { ...a, accent }, layout: { ...l, lines: 2 } })} prop={prop} />
         <DraftProp clip={draft} d={propDef('textColor', 'text')!} onChange={c => onChange({ props: { ...d.props, textColor: c.props.textColor } })}><ColorValue alpha value={baseAt(draft, 'textColor', editFrame(draft, time, project.fps)) as [number, number, number, number]} onChange={c => value('textColor', c)} header={<FieldRow label="Тип"><Select data-sub-paint className="w-[130px]" value={a.fillPaint.mode} onChange={e => {
           const mode = e.target.value as 'solid' | 'linear', props = { ...d.props }
           if (mode === 'linear') for (const [path, v] of Object.entries({ 'paint:fill:sub-a.color': draft.props.textColor.v, 'paint:fill:sub-a.pos': 0, 'paint:fill:sub-b.color': [1, 0.4, 0.6, 1], 'paint:fill:sub-b.pos': 1, 'paint:fill.angle': 90, 'paint:fill.center': [0.5, 0.5, 0], 'paint:fill.scale': 1 })) props[path] ??= { v: v as Value, keys: [] }

@@ -45,12 +45,13 @@ await ev(async()=>{
 })
 await page.locator('[data-sub-styles]').click()
 await page.waitForFunction(()=>{const c=document.querySelector('[data-sub-style="classic"] canvas');return c&&c.width===360})
-ok(await page.locator('[data-sub-style]').count()===18,'библиотека18 стилей в шести группах')
+ok(await page.locator('[data-sub-style]').count()===24,'библиотека 24 стилей в семи группах')
 const before=await ev(()=>JSON.stringify(window.__editor.getState().clips))
 await page.locator('[data-sub-style="background"]').hover()
 await page.waitForFunction(()=>!!window.__editor.getState().subtitlePreview)
 await page.waitForTimeout(250)
 ok(await ev(b=>JSON.stringify(window.__editor.getState().clips)===b,before),'наведение меняет только просмотр: проект до байта прежний')
+await page.waitForFunction(() => [...document.querySelectorAll('[data-sub-style] canvas')].every(c => c.width === 360))
 await shot('v2-s3-library')
 await page.locator('[data-sub-style-scroll]').evaluate(el=>el.scrollTop=el.scrollHeight)
 await shot('v2-s3-library-bottom')
@@ -63,6 +64,14 @@ const applied=await ev(()=>{const s=window.__editor.getState(),g=s.clips.find(c=
 ok(applied,'клик «Подложка» применяет режим, подложку и «Едет» всем фразам')
 await ev(()=>window.__history.undo())
 ok(await ev(b=>JSON.stringify(window.__editor.getState().clips)===b,before),'весь стиль отменяется одним шагом')
+await page.locator('[data-sub-styles]').click()
+await page.locator('[data-sub-style-group="Пары"]').click()
+ok(await page.locator('[data-sub-style]').count()===6,'шесть пар шрифтов в библиотеке субтитров')
+await page.locator('[data-sub-style="diary"]').click()
+const paired=await ev(()=>window.__editor.getState().clips.filter(c=>c.parent===window.s3id))
+ok(paired.length>0&&paired.every(c=>c.accent?.fontFamily==='Caveat'&&c.props.accentGap.v===0.043&&(c.words.length<2||c.text.includes('\n'))),'подпись и просвет применены ко всем фразам, много слов — две строки')
+await ev(()=>window.__history.undo())
+ok(await ev(b=>JSON.stringify(window.__editor.getState().clips)===b,before),'отмена пары возвращает все фразы и времена')
 await ev(()=>window.__subEditor.openFolder(window.s3id))
 await page.locator('[data-subtitles] [role=tablist]').getByRole('button',{name:'Вид',exact:true}).click()
 ok(await page.locator('[data-sub-view]').count()===1,'в окне вкладки «Текст» и «Вид»')
@@ -181,13 +190,13 @@ const plate=await ev(async()=>{
 ok(plate.pixel.every((v,i)=>Math.abs(v-[25.5,51,102,127.5][i])<=1),'плашка: RGBA по формуле цвета и альфы ±1 уровень')
 ok(plate.diff===0&&plate.signal>0,'нулевая альфа нейтральна до байта;0,1% проходит через шейдер')
 
-// Визуальные кадры на настоящем видео: оба формата, все18 стилей.
+// Визуальные кадры на настоящем видео: оба формата, все 24 стилей.
 await ev(()=>{const S=window.__editor;S.setState({project:{...S.getState().project,width:960,height:540,quality:1},clips:[],assets:{},selection:[]})})
 await importFile(page,fs.existsSync(path.join(FIX,'s2-speech-video.mp4'))?path.join(FIX,'s2-speech-video.mp4'):asciiVideo(),1)
 await ev(()=>{const S=window.__editor,v=S.getState().clips.find(c=>c.kind==='video'),words='Красота природы рядом с нами!'.split(' ').map((text,i)=>({id:`shot${i}`,text,t0:i*.5,t1:i*.5+.4,conf:1})),doc={...window.s3doc,words,breaks:[0],source:{clipIds:[v.id],tracks:[v.track]}};window.s3source=structuredClone({clips:S.getState().clips,doc});window.s3asset=v.assetId})
 // Сопоставляем настоящий canvas окна с кадром экспортёра до кодирования при том же размере.
 const previewMatches=[]
-for(const style of ['classic','background','plate']){
+for(const style of ['classic','background','plate','diary']){
  await ev(async id=>{const proto=Object.getPrototypeOf(window.__comp);if(!window.s3orig){window.s3orig=proto.render;proto.render=function(sc){const r=window.s3orig.call(this,sc);if(this.canvas===document.querySelector('[data-sub-overlay]')){const d=new Uint8Array(sc.W*sc.H*4);this.gl.bindFramebuffer(this.gl.FRAMEBUFFER,null);this.gl.readPixels(0,0,sc.W,sc.H,this.gl.RGBA,this.gl.UNSIGNED_BYTE,d);this.three.resetState();window.s3ui={d,sc}}return r}}window.s3ui=null;const S=window.__editor;S.setState({project:{...S.getState().project,width:480,height:270,quality:1},previewQuality:1});const p=S.getState().project,sources=window.s3source.clips.map(c=>({...c,duration:3,props:{...c.props,position:{v:[p.width/2,p.height/2,0],keys:[]}}})),doc=window.S3.styledDoc(window.s3source.doc,window.S3.subtitleStyles(p).find(s=>s.id===id)),out=window.S3.addSubtitleFolder(sources,doc,[sources.find(c=>c.kind==='video')],p);await window.S3.ensureFonts(out.clips);S.setState({clips:out.clips,selection:[out.id],time:.95});window.s3id=out.id;window.__subEditor.openFolder(out.id);window.__subEditor.seekSub(28/30)},style)
  await page.waitForFunction(()=>{const c=document.querySelector('[data-sub-overlay]');return c?.width===480&&c?.height===270})
  await page.waitForTimeout(300)
@@ -202,7 +211,7 @@ for(const style of ['classic','background','plate']){
  await page.locator('[data-subtitles] [title="Закрыть (Esc)"]').click()
 }
 await ev(()=>{if(window.s3orig){Object.getPrototypeOf(window.__comp).render=window.s3orig;window.s3orig=null}})
-ok(previewMatches.every(n=>n.diff===0),`canvas окна равен экспорту на трёх стилях до байта: ${JSON.stringify(previewMatches)}`)
+ok(previewMatches.every(n=>n.diff===0),`canvas окна равен экспорту на четырёх стилях до байта: ${JSON.stringify(previewMatches)}`)
 
 for(const vertical of [false,true]){
  const ids=await ev(vertical=>{const S=window.__editor;S.getState().setProject({width:vertical?540:960,height:vertical?960:540,quality:1});return window.S3.subtitleStyles(S.getState().project).map(s=>s.id)},vertical)
@@ -211,7 +220,7 @@ for(const vertical of [false,true]){
   await hookPng(page,28,path.join(OUT,`v2-s3-${vertical?'vertical':'wide'}-${id}.png`))
  }
 }
-ok(['wide','vertical'].every(format=>['classic','clean','serif','reels','bold','poster','background','karaoke','mint','plate','paper','cobalt','one','pulse','soft-word','neon','sunset','shadow'].every(id=>fs.statSync(path.join(OUT,`v2-s3-${format}-${id}.png`)).size>1000)),'сохранены36 кадров настоящего видео: все стили в двух форматах')
+ok(['wide','vertical'].every(format=>['classic','clean','serif','reels','bold','poster','background','karaoke','mint','plate','paper','cobalt','one','pulse','soft-word','neon','sunset','shadow','diary','cover','coast','film','sport','vinyl'].every(id=>fs.statSync(path.join(OUT,`v2-s3-${format}-${id}.png`)).size>1000)),'сохранены 48 кадров настоящего видео: все стили в двух форматах')
 await ev(()=>{const S=window.__editor;S.setState({overlay:{...S.getState().overlay,enabled:true,safeOn:true,zone:'reels'}});window.__subEditor.openFolder(window.s3id);window.__subEditor.seekSub(.95)})
 await page.locator('[data-subtitles] [role=tablist]').getByRole('button',{name:'Вид',exact:true}).click()
 await shot('v2-s3-safe-window')

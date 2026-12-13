@@ -109,6 +109,7 @@ export function setPaintUniforms(u: Record<string, THREE.IUniform>, c: PaintClip
   u.uTrimX.value = dir === 'x'
   u.uText.value = c.kind === 'text'
   u.uCover.value = false
-  u.uCounterFace.value.fromArray(c.kind === 'text' && c.counter?.enabled !== false && c.counter && hasCounterFace(c.counter) ? colorAt(c, 'countFaceColor', time, fps) : [0, 0, 0, 0])
+  // Счётчик и парная надпись исключают друг друга. Синий канал покрытия свободен для подписи.
+  u.uCounterFace.value.fromArray(c.kind === 'text' && c.accent && !c.counter ? colorAt(c, 'accentColor', time, fps) : c.kind === 'text' && c.counter?.enabled !== false && c.counter && hasCounterFace(c.counter) ? colorAt(c, 'countFaceColor', time, fps) : [0, 0, 0, 0])
   return JSON.stringify([f, s, trim, dir])
 }

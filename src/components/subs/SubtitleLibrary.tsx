@@ -6,6 +6,8 @@ import { useEditor } from '../../store/editor'
 import { useSubEditor } from '../../lib/subtitleEditor'
 import { displayOf, layoutFolder, slots } from '../../lib/subtitles'
 import { styledDoc, subtitleStyles, SUB_STYLE_GROUPS } from '../../lib/subtitleStyles'
+import { applyMat4, worldMat4 } from '../../lib/transform'
+import { measureText, textParams } from '../../render/text'
 import { ensureFonts } from '../../lib/text'
 import { newGroupClip, newId } from '../../lib/project'
 import { FrameRenderer } from '../../render/FrameRenderer'
@@ -17,6 +19,7 @@ import { Button, cx } from '../ui/controls'
 export function SubtitleLibrary({ doc, folderId, onChange, onClose }: { doc: SubtitleDoc; folderId?: string; onChange: (patch: Partial<SubtitleDisplay>) => void; onClose: () => void }) {
   const project = useEditor(s => s.project), clips = useEditor(s => s.clips), assets = useEditor(s => s.assets), own = useEditor(s => s.subtitleStyles)
   const [group, setGroup] = useState('Все'), [name, setName] = useState(''), [hover, setHover] = useState<SubtitleStyle | null>(null)
+  const drawCard = useRef<((style: SubtitleStyle, time: number) => Promise<void>) | null>(null)
   const panel = useRef<HTMLDivElement>(null), refs = useRef(new Map<string, HTMLCanvasElement>())
   const engine = useRef<{ canvas: OffscreenCanvas; renderer: FrameRenderer } | null>(null)
   useEffect(() => { const canvas = new OffscreenCanvas(2, 2), renderer = new FrameRenderer(canvas); engine.current = { canvas, renderer }; return () => { engine.current = null; renderer.dispose() } }, [])
@@ -43,16 +46,17 @@ export function SubtitleLibrary({ doc, folderId, onChange, onClose }: { doc: Sub
     let raf = 0
     const tick = (now: number) => {
       const time = from + ((now - start) / 1000) % duration
+      void drawCard.current?.(hover, time)
       if (folderId) { playback.preview(time); useEditor.setState({ subtitlePreview: { folderId, doc: previewDoc, time } }) }
       else useSubEditor.setState({ preview: { doc: previewDoc, time: time - origin } })
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
-    return () => { cancelAnimationFrame(raf); useEditor.setState({ subtitlePreview: null }); useSubEditor.setState({ preview: null }); if (folderId) playback.preview(useEditor.getState().time) }
-  }, [hover, doc, folderId, from, duration, origin])
+    return () => { cancelAnimationFrame(raf); void drawCard.current?.(hover, frameTime); useEditor.setState({ subtitlePreview: null }); useSubEditor.setState({ preview: null }); if (folderId) playback.preview(useEditor.getState().time) }
+  }, [hover, doc, folderId, from, duration, origin, frameTime])
 
   useEffect(() => {
-    let cancelled = false, raf = 0
+    let cancelled = false
     const { canvas, renderer } = engine.current!, media = document.createElement('video')
     const run = async () => {
       const source = clips.find(c => doc.source.clipIds.includes(c.id) && c.kind === 'video' && frameTime >= c.start && frameTime < c.start + c.duration) ?? clips.find(c => doc.source.clipIds.includes(c.id) && c.kind === 'video')
@@ -64,35 +68,53 @@ export function SubtitleLibrary({ doc, folderId, onChange, onClose }: { doc: Sub
         const t = Math.max(0, Math.min(asset.duration - 0.001, source.srcIn + frameTime - source.start))
         if (Math.abs(media.currentTime - t) > 0.001) await new Promise<void>(resolve => { media.onseeked = () => resolve(); media.currentTime = t })
       }
+      // Мышь меняет только одну карточку. Остальные продолжают загружаться.
+      let last: { style: SubtitleStyle; preview: ReturnType<typeof layoutFolder> } | undefined
       const draw = async (style: SubtitleStyle, time: number) => {
         if (cancelled) return
         const target = refs.current.get(style.id)
         if (!target) return
-        const g = newGroupClip(project, origin, { id: 'style-preview', track: 'style-preview', duration: Math.max(1, doc.words.at(-1)?.t1 ?? 1) })
-        const preview = layoutFolder([g], g.id, styledDoc(doc, style), project)
-        await ensureFonts(preview)
-        if (cancelled) return
-        const W = project.width / project.height > 1.5 ? 360 : Math.round(240 * project.width / project.height), H = Math.round(W * project.height / project.width)
-        renderer.render({ project: { ...project, background: 'transparent' }, clips: preview, assets: {}, subjects: [], time: renderTime(time, project.fps), W, H, video: () => null })
-        target.width = 360; target.height = 240
-        const ctx = target.getContext('2d')!, scale = Math.min(360 / project.width, 240 / project.height), w = project.width * scale, h = project.height * scale, x = (360 - w) / 2, y = (240 - h) / 2
-        ctx.fillStyle = '#101015'; ctx.fillRect(0, 0, 360, 240)
-        if (media.readyState >= 2) {
-          const k = Math.min(w / media.videoWidth, h / media.videoHeight), mw = media.videoWidth * k, mh = media.videoHeight * k
-          ctx.drawImage(media, x + (w - mw) / 2, y + (h - mh) / 2, mw, mh)
+        let preview = last?.style === style ? last.preview : null
+        if (!preview) {
+          const g = newGroupClip(project, origin, { id: 'style-preview', track: 'style-preview', duration: Math.max(1, doc.words.at(-1)?.t1 ?? 1) })
+          const styled = styledDoc(doc, style)
+          const first = layoutFolder([g], g.id, styled, project)
+          const loaded = await ensureFonts(first)
+          if (cancelled) return
+          preview = loaded ? layoutFolder([g], g.id, styled, project) : first
+          last = { style, preview }
         }
-        ctx.drawImage(canvas, x, y, w, h)
+        // На карточке — крупный план фразы, положение в полном кадре видно при наведении.
+        const active = preview.find(c => c.kind === 'text' && c.start <= time && time < c.start + c.duration)
+        const clip = active ?? preview.find(c => c.kind === 'text')
+        if (clip?.kind !== 'text') return
+        const t = active ? time : clip.start + clip.duration / 2
+        const box = measureText(clip, textParams(clip, t, project.fps))
+        const [cx, cy] = applyMat4(worldMat4(preview, clip, t, project.fps, project), 0, 0, 0)
+        const scale = Math.min(290 / box.w, 132 / box.h, 920 / Math.max(project.width, project.height))
+        const w = Math.round(project.width * scale), h = Math.round(project.height * scale)
+        renderer.render({ project: { ...project, background: 'transparent' }, clips: preview, assets: {}, subjects: [], time: renderTime(t, project.fps), W: w, H: h, video: () => null })
+        target.width = 360; target.height = 240
+        const ctx = target.getContext('2d')!
+        ctx.fillStyle = '#181922'; ctx.fillRect(0, 0, 360, 240)
+        if (media.readyState >= 2 && media.videoWidth) {
+          const k = Math.max(360 / media.videoWidth, 240 / media.videoHeight)
+          const mw = media.videoWidth * k, mh = media.videoHeight * k
+          ctx.drawImage(media, (360 - mw) / 2, (240 - mh) / 2, mw, mh)
+          ctx.fillStyle = '#090b1990'; ctx.fillRect(0, 0, 360, 240)
+        }
+        ctx.drawImage(canvas, Math.round(180 - cx * scale), Math.round(120 - cy * scale))
       }
-      for (const style of styles) { await draw(style, frameTime); await new Promise<void>(resolve => requestAnimationFrame(() => resolve())) }
-      if (hover) {
-        const start = performance.now()
-        const tick = async (now: number) => { await draw(hover, from + ((now - start) / 1000) % duration); if (!cancelled) raf = requestAnimationFrame(tick) }
-        raf = requestAnimationFrame(tick)
+      for (const style of styles) {
+        if (cancelled) return
+        await draw(style, frameTime)
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
       }
+      if (!cancelled) drawCard.current = draw
     }
     void run()
-    return () => { cancelled = true; cancelAnimationFrame(raf); media.removeAttribute('src'); media.load() }
-  }, [styles, hover, project, clips, assets, doc, frameTime, origin, from, duration])
+    return () => { cancelled = true; drawCard.current = null; media.removeAttribute('src'); media.load() }
+  }, [styles, project, clips, assets, doc, frameTime, origin])
 
   return createPortal(<div ref={panel} data-sub-style-library role="dialog" aria-label="Стили субтитров" className="pop fixed top-4 right-4 bottom-4 z-[80] flex w-[590px] max-w-[calc(100vw-32px)] flex-col overflow-hidden" onPointerDown={e => e.stopPropagation()}>
     <div className="shrink-0 space-y-3 border-b border-line p-4">

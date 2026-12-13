@@ -381,6 +381,7 @@ export function layoutFolder(clips: Clip[], folderId: string, doc: SubtitleDoc, 
   const style = phraseStyle(project)
   const display = displayOf(doc), oldDisplay = old ? displayOf(old) : null
   const commonPaths = [...new Set([...WORD_DEFS.map(d => d.path), ...Object.keys(display.props), ...Object.keys(oldDisplay?.props ?? {})])]
+  const samePair = !!display.appearance?.accent && JSON.stringify(display) === JSON.stringify(oldDisplay)
   const changed = commonPaths.filter(path => JSON.stringify(oldDisplay?.props[path]) !== JSON.stringify(display.props[path]))
   const commonProps = Object.fromEntries(commonPaths.map(path => [path, display.props[path] ?? { v: propDef(path) ? defValue(propDef(path)!, project) : 0, keys: [] }])) as TextClip['props']
   // Положение слоя в папке — в её координатах: место в кадре переводится обратной матрицей папки
@@ -394,9 +395,10 @@ export function layoutFolder(clips: Clip[], folderId: string, doc: SubtitleDoc, 
     const words = doc.words.slice(s.from, s.to)
     const prev = byFirst.get(words[0].id)
     const shown = shownWords(doc, s.from, s.to)
-    const lines = lineSplit(shown.map(w => w.text), display.layout)
+    const texts = shown.map(w => w.text)
+    const lines = display.appearance?.accent && display.layout ? balancedLines(texts, display.layout, true) : lineSplit(texts, display.layout)
     const rel: TextWord[] = shown.map((w) => ({ text: w.text, t0: g.start + w.t0 - s.start, t1: g.start + w.t1 - s.start }))
-    const same = prev && JSON.stringify(oldDisplay?.layout) === JSON.stringify(display.layout) && tokens(prev.text).join(' ') === shown.map(w => w.text).join(' ')
+    const same = prev && !!oldDisplay?.appearance?.accent === !!display.appearance?.accent && JSON.stringify(oldDisplay?.layout) === JSON.stringify(display.layout) && tokens(prev.text).join(' ') === shown.map(w => w.text).join(' ')
     const text = same ? prev.text : lines.join('\n')
     const base = prev ?? (template
       ? { ...template, id: newId('t'), color: template.color, props: Object.fromEntries(Object.entries(template.props).map(([p, v]) => [p, { ...v, keys: [] }])), enter: null, exit: null }
@@ -418,9 +420,12 @@ export function layoutFolder(clips: Clip[], folderId: string, doc: SubtitleDoc, 
       c[edge] = a ? { ...structuredClone(a), frames: Math.min(a.frames, Math.max(1, Math.floor(c.duration * fps / 3))) } : null
     }
     applyAppearance(c, display, oldDisplay, !!prev)
-    if (display.placement) placePhrase(c, display.placement, project, inv, !prev || JSON.stringify(oldDisplay?.placement) !== JSON.stringify(display.placement))
+    // Открытие неизменённого документа не должно повторно ужимать пару или сдвигать
+    // её по новым метрикам после загрузки рукописного шрифта.
+    const keepPair = samePair && same
+    if (!keepPair && display.placement) placePhrase(c, display.placement, project, inv, !prev || JSON.stringify(oldDisplay?.placement) !== JSON.stringify(display.placement))
     const anchor = c.props.anchor
-    if (!anchor?.keys.length) c.props = { ...c.props, anchor: { ...(anchor ?? { keys: [] }), v: display.placement ? phraseAnchor(c, display.placement.edge) : bottomAnchor(c, text.split('\n').length), keys: [] } }
+    if (!keepPair && !anchor?.keys.length) c.props = { ...c.props, anchor: { ...(anchor ?? { keys: [] }), v: display.placement ? phraseAnchor(c, display.placement.edge) : bottomAnchor(c, text.split('\n').length), keys: [] } }
     made.push(c)
   }
   const drop = new Set(kids.filter((k) => !used.has(k.id)).map((k) => k.id))
@@ -606,9 +611,9 @@ export function shownWords(doc: SubtitleDoc, from: number, to: number): SubWord[
   })
 }
 
-function balancedLines(texts: string[], l: SubtitleLayout): string[] {
+function balancedLines(texts: string[], l: SubtitleLayout, forceTwo = false): string[] {
   const one = texts.join(' ')
-  if (l.lines === 1 || one.length <= l.chars || texts.length < 2) return [one]
+  if (l.lines === 1 || (!forceTwo && one.length <= l.chars) || texts.length < 2) return [one]
   let best = 1, score = Infinity
   for (let k = 1; k < texts.length; k++) {
     const a = texts.slice(0, k).join(' '), b = texts.slice(k).join(' ')
@@ -644,7 +649,8 @@ function applyAppearance(c: TextClip, d: SubtitleDisplay, old: SubtitleDisplay |
   for (const key of ['fontFamily', 'fontWeight', 'italic', 'fillPaint', 'strokePaint'] as const) {
     if (!existing || JSON.stringify(old?.appearance?.[key]) !== JSON.stringify(a[key])) Object.assign(c, { [key]: structuredClone(a[key]) })
   }
-  c.uppercase = false
+  if (!existing || old?.layout?.lines !== d.layout?.lines || JSON.stringify(old?.appearance?.accent) !== JSON.stringify(a.accent)) c.accent = d.layout?.lines === 1 ? null : a.accent ?? null
+  c.uppercase = !!c.accent
   if (!existing || JSON.stringify(old?.appearance?.effects) !== JSON.stringify(a.effects)) {
     const shared = new Set([...(old?.appearance?.effects ?? []), ...a.effects].map(e => e.id))
     c.effects = [...structuredClone(a.effects), ...c.effects.filter(e => !shared.has(e.id))]

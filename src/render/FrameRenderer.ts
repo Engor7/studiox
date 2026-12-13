@@ -949,7 +949,7 @@ export class FrameRenderer {
     const sig = textSig(c, p, bucket) + moving
     let t = this.texts.get(c.id)
     if (!t || t.sig !== sig) {
-      const res = nestedTextStroke(params => animation || words || hasTextPath(params) ? rasterAnimatedText(c, params, bucket, animation, sc.project.width, sc.project.height, origin, words, tailOrigin) : rasterText(c, params, bucket), p)
+      const res = nestedTextStroke(params => params.pair || animation || words || hasTextPath(params) ? rasterAnimatedText(c, params, bucket, animation, sc.project.width, sc.project.height, origin, words, tailOrigin) : rasterText(c, params, bucket), p)
       if (!res) {
         const m = measureText(c, p)
         const box = { x0: -m.w / 2, y0: -m.h / 2, x1: m.w / 2, y1: m.h / 2 }
@@ -981,7 +981,7 @@ export class FrameRenderer {
     if (solid !== p && (solid.fill !== p.fill || solid.stroke !== p.stroke)) {
       const coverSig = textSig(c, solid, bucket) + moving
       if (t.cover?.sig !== coverSig) {
-        const res = nestedTextStroke(params => animation || hasTextPath(params) ? rasterAnimatedText(c, params, bucket, animation, sc.project.width, sc.project.height, origin, undefined, tailOrigin) : rasterText(c, params, bucket), solid)
+        const res = nestedTextStroke(params => params.pair || animation || hasTextPath(params) ? rasterAnimatedText(c, params, bucket, animation, sc.project.width, sc.project.height, origin, undefined, tailOrigin) : rasterText(c, params, bucket), solid)
         if (res) {
           t.cover ??= { ...this.newRaw(), sig: '' }
           this.upload(t.cover, res.canvas, res.canvas.width, res.canvas.height, true)

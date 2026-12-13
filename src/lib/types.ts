@@ -437,6 +437,7 @@ export interface TextClip extends ClipCommon, Painted {
   kind: 'text'
   counter: CounterSettings | null
   text: string
+  accent: { fontFamily: string; fontWeight: number; italic: boolean } | null
   fontFamily: string
   fontWeight: number
   italic: boolean
@@ -538,6 +539,7 @@ export interface SubtitleLayout {
   fillers: boolean
 }
 export interface SubtitleAppearance {
+  accent?: TextClip['accent']
   fontFamily: string
   fontWeight: number
   italic: boolean

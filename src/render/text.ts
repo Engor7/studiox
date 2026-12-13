@@ -5,6 +5,7 @@ import { counterAt, counterNeedsRaster, type CounterState } from '../lib/counter
 import { counterLayout, rasterCounter, type CounterCell } from './counter'
 import { colorAt, numAt } from '../lib/anim'
 import { colorToCss } from '../lib/props'
+import { pairLines } from '../lib/titlePairs'
 import { fontSpec, fontState } from '../lib/text'
 import type { Clip, TextClip } from '../lib/types'
 import { textCurve, textCurve3 } from '../lib/textCurve'
@@ -13,6 +14,7 @@ import { phaseAt } from '../lib/fxClock'
 import { createTextPath, textRunSpan, type TextPathSpec } from '../lib/textPath'
 
 export interface TextParams {
+  pair?: { lines: string[]; size: number; overlap: number; gap: number; color: string }
   counter?: CounterState
   path?: TextPathSpec
   px: number
@@ -33,7 +35,12 @@ export function textParams(l: TextClip, t: number, fps: number, clips?: Clip[], 
   const deep = l.textPath === 'layer' ? textCurve3(l, t, fps, clips, size) : null
   const curve = deep ? null : textCurve(l, t, fps, clips, size)
   const runEnd = l.props.tpShift?.keys.length > 1 && (l.textPath === 'own' || l.textPath === 'layer') ? l.pathRunEnd ?? 'exit' : undefined
+  const lines = l.accent && !l.counter && l.textPath === 'none' ? pairLines(l.text) : []
   return {
+    ...(lines.length > 1 ? { pair: {
+      lines, size: Math.max(0.1, numAt(l, 'accentSize', t, fps, 0.88)), overlap: numAt(l, 'accentOverlap', t, fps, 0.16),
+      gap: Math.max(0, numAt(l, 'accentGap', t, fps, 0.035)), color: colorToCss(colorAt(l, 'accentColor', t, fps)),
+    } } : {}),
     ...(l.counter?.enabled !== false && l.counter ? { counter: counterAt(l, t, fps)! } : {}),
     ...(l.textPath && l.textPath !== 'none' ? { path: {
       kind: l.textPath, fit: l.pathFit, inside: l.pathInside, upright: l.pathUpright, anchor: l.pathAnchor, reverse: l.pathReverse,
@@ -56,7 +63,7 @@ export function textParams(l: TextClip, t: number, fps: number, clips?: Clip[], 
 
 /** Отпечаток растра: совпал — перерисовывать незачем. */
 export const textSig = (l: TextClip, p: TextParams, bucket: number) =>
-  `${p.counter?.text ?? l.text}|${l.uppercase}|${l.align}|${fontSpec(l, 1)}|${p.px}|${p.spacing}|${p.strokeW}|${p.lineK}|${p.fill}|${p.stroke}|${bucket}${p.path ? `|path|${JSON.stringify(p.path)}` : ''}${p.coverage ? `|coverage|${JSON.stringify(p.dash)}` : ''}${counterNeedsRaster(p.counter) ? `|counter|${JSON.stringify(p.counter)}` : ''}`
+  `${p.counter?.text ?? l.text}|${l.uppercase}|${l.align}|${fontSpec(l, 1)}|${p.px}|${p.spacing}|${p.strokeW}|${p.lineK}|${p.fill}|${p.stroke}|${bucket}${p.pair ? JSON.stringify([l.accent, p.pair, document.fonts.check(fontSpec(l.accent!, 48), l.text)]) : ''}${p.path ? `|path|${JSON.stringify(p.path)}` : ''}${p.coverage ? `|coverage|${JSON.stringify(p.dash)}` : ''}${counterNeedsRaster(p.counter) ? `|counter|${JSON.stringify(p.counter)}` : ''}`
 
 export interface TextRaster {
   box?: { x0: number; y0: number; x1: number; y1: number }
@@ -221,6 +228,10 @@ export function measureText(l: TextClip, p: TextParams) {
   if (p.counter) l = { ...l, text: p.counter.text }
   measureCtx ??= new OffscreenCanvas(2, 2).getContext('2d', { willReadFrequently: true })!
   const ctx = measureCtx
+  if (p.pair) {
+    const { boxW, boxH } = layoutText(ctx, l, p, 1, 'line')
+    return { w: boxW, h: boxH }
+  }
   ctx.font = fontSpec(l, p.px)
   ctx.letterSpacing = `${p.spacing}px`
   const lines = (l.uppercase ? l.text.toUpperCase() : l.text).split('\n')
@@ -357,16 +368,35 @@ export function layoutText(ctx: OffscreenCanvasRenderingContext2D, l: TextClip, 
   ctx.letterSpacing = `${spacing}px`
   ctx.textAlign = 'left'
   ctx.textBaseline = hasTextPath(p) ? 'alphabetic' : 'middle'
-  const lines = (l.uppercase ? l.text.toUpperCase() : l.text).split('\n')
-  const metrics = lines.map(s => numberMeasure(ctx, s)), bw = Math.max(1, ...metrics.map(m => m.width))
-  const lineH = px * p.lineK, bh = lineH * lines.length
+  const lines = p.pair ? p.pair.lines.map((s, i, all) => l.uppercase && i < all.length - 1 ? s.toUpperCase() : s)
+    : (l.uppercase ? l.text.toUpperCase() : l.text).split('\n')
+  const last = lines.length - 1
+  const setFont = (i: number) => {
+    if (!p.pair) return
+    ctx.font = i === last ? fontSpec(l.accent!, px * p.pair.size) : fontSpec(l, px)
+    ctx.letterSpacing = i === last ? '0px' : `${spacing}px`
+  }
+  const metrics = lines.map((s, i) => { setFont(i); return numberMeasure(ctx, s) })
+  const bw = Math.max(1, ...metrics.map(m => m.width))
+  const lineH = px * p.lineK
+  // Сводим именно видимые края букв, включая выносные элементы рукописных шрифтов.
+  const ys = lines.map((_, i) => lineH * i)
+  let bh = lineH * lines.length, center = bh / 2 - lineH / 2
+  if (p.pair) {
+    ys[last] = ys[last - 1] + metrics[last - 1].actualBoundingBoxDescent + metrics[last].actualBoundingBoxAscent - px * p.pair.overlap
+    const top = Math.min(...metrics.map((m, i) => ys[i] - m.actualBoundingBoxAscent))
+    const bottom = Math.max(...metrics.map((m, i) => ys[i] + m.actualBoundingBoxDescent))
+    bh = bottom - top
+    center = (top + bottom) / 2
+  }
   const units: TextUnit[] = []
   let ex = bw / 2, ey = bh / 2
   let wordIndex = 0
   lines.forEach((s, i) => {
-    const m = metrics[i], y = -bh / 2 + lineH * (i + 0.5)
+    setFont(i)
+    const m = metrics[i], y = p.pair ? ys[i] - center : -bh / 2 + lineH * (i + 0.5)
     const x = (l.align === 'left' ? -bw / 2 : l.align === 'right' ? bw / 2 - m.width : -m.width / 2)
-      + (l.align === 'center' ? spacing / 2 : l.align === 'right' ? spacing : 0)
+      + (p.pair && i === last ? 0 : l.align === 'center' ? spacing / 2 : l.align === 'right' ? spacing : 0)
     ex = Math.max(ex, Math.abs(x - m.actualBoundingBoxLeft), Math.abs(x + m.actualBoundingBoxRight))
     ey = Math.max(ey, Math.abs(y - m.actualBoundingBoxAscent), Math.abs(y + m.actualBoundingBoxDescent))
     const lineTop = Math.min(y - lineH / 2, y - m.actualBoundingBoxAscent) - stroke - 2
@@ -389,7 +419,7 @@ export function layoutText(ctx: OffscreenCanvasRenderingContext2D, l: TextClip, 
   })
   const anchors = metrics.map(m => p.path?.anchor === 'center' ? (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / (2 * b)
     : p.path?.anchor === 'top' ? m.actualBoundingBoxAscent / b : p.path?.anchor === 'bottom' ? -m.actualBoundingBoxDescent / b : 0)
-  return { units, ex, ey, anchors, boxW: (bw + stroke * 2) / b, boxH: (bh + stroke * 2) / b, width: bw / b, lineWidths: metrics.map(m => m.width / b) }
+  return { units, ex, ey, anchors, boxW: ((p.pair ? ex * 2 : bw) + stroke * 2) / b, boxH: (bh + stroke * 2) / b, width: bw / b, lineWidths: metrics.map(m => m.width / b) }
 }
 
 export const hasTextPath = (p: TextParams) => !!p.path && !(p.path.kind === 'arc' && p.path.bend === 0 && p.path.shift === 0 && !p.path.offset && !p.path.fit && !p.path.reverse && (!p.path.anchor || p.path.anchor === 'baseline'))
