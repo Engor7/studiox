@@ -108,7 +108,8 @@ await smoke(async (h) => {
   await h.patch(b, { locked: false })
 
   section('в списке горячих клавиш')
-  await h.ev(async () => (await import('/src/components/HotkeysDialog.tsx')).openHotkeys())
+  await page.getByRole('button', { name: 'Меню', exact: true }).click()
+  await page.getByText('Горячие клавиши', { exact: true }).click()
   ok((await page.locator('[data-hotkeys-list]').innerText()).includes('⌘E'), '⌘E есть в окне «Горячие клавиши»')
   await page.keyboard.press('Escape')
 

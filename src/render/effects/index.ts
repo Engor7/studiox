@@ -40,6 +40,7 @@ import { pixelate } from './pixelate'
 import { radialBlur } from './radialBlur'
 import { REVEAL_PARAMS } from './reveal'
 import { rim } from './rim'
+import { lineBoil } from './lineBoil'
 import { ripple } from './ripple'
 import { outline } from './outline'
 import { shake } from './shake'
@@ -57,7 +58,7 @@ import { windowLight } from './windowLight'
 import type { EffectDef } from './types'
 
 /** Переход есть у всех, кроме стабилизации (она не рисунок, а поправка кадра): последней группой карточки. */
-export const EFFECTS: EffectDef[] = [stabilize, gaussBlur, radialBlur, smear, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, pixelate, glitch, crt, sparkles, glitter, thermal, film, ascii, glass, innerShadow, shake, warp, ripple, lens, cloth, jelly, colorWave, nebula, deepGlow, soft, sweep, flash, rim, lumen, windowLight, dropShadow, outline, bgGrid, bgDots, bgCells, bgTopo, bgLines, bgDeep, bgMesh, petrol, subtitlePlate, generation, cells, whip, burn, ink, shatter]
+export const EFFECTS: EffectDef[] = [stabilize, gaussBlur, radialBlur, smear, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, pixelate, glitch, crt, sparkles, glitter, thermal, film, ascii, glass, innerShadow, shake, lineBoil, warp, ripple, lens, cloth, jelly, colorWave, nebula, deepGlow, soft, sweep, flash, rim, lumen, windowLight, dropShadow, outline, bgGrid, bgDots, bgCells, bgTopo, bgLines, bgDeep, bgMesh, petrol, subtitlePlate, generation, cells, whip, burn, ink, shatter]
   .map((def) => def.stabilize ? def : ({ ...def, params: [...def.params, ...REVEAL_PARAMS] }))
 
 export const effectDef = (type: string) => EFFECTS.find((e) => e.type === type)
