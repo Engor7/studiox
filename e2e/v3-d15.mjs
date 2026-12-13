@@ -112,6 +112,35 @@ await smoke(async (h) => {
   await h.snap('cold')
   const coldPx = await pixel('cold', box.x - box.w * 0.3, bottom + Z * 0.6)
   ok(warmPx[0] > warmPx[2] + 20 && coldPx[2] > coldPx[0] + 10, `цвет света красит веер: тёплый ${warmPx}, холодный ${coldPx}`)
+
+  section('Пятно в центре')
+  // Ввод числом в поле карточки, как монтажёр: клик по значению, число, Enter
+  const number = async (key, value) => {
+    const row = card.locator(`[data-prop="fx:lumen:${fx}.${key}"]`).first()
+    await row.locator('[data-numfield]').first().click()
+    const input = row.locator('input').first()
+    await input.fill(String(value)); await input.press('Enter')
+    await h.wait()
+  }
+  const spotAt = async (name) => {
+    await h.snap(name)
+    const y = bottom + Z * 0.05
+    return { mid: luma(await pixel(name, box.x, y)), side: luma(await pixel(name, left + box.w * 0.08, y)) }
+  }
+  const spot1 = await spotAt('spot100')
+  await number('spot', 0)
+  ok(await h.ev(({ id, fx }) => window.__editor.getState().clips.find(c => c.id === id).props[`fx:lumen:${fx}.spot`].v, { id, fx }) === 0, 'в поле «Пятно в центре» введено 0%')
+  const spot0 = await spotAt('spot0')
+  await number('spot', 200)
+  const spot2 = await spotAt('spot200')
+  ok(spot0.mid < spot1.mid - 25 && Math.abs(spot0.mid - spot0.side) < Math.abs(spot1.mid - spot1.side) / 2,
+    `0% убирает пятно: середина темнее (${spot0.mid.toFixed(0)} против ${spot1.mid.toFixed(0)}), поперёк веера ровнее (разница ${Math.abs(spot0.mid - spot0.side).toFixed(0)} против ${Math.abs(spot1.mid - spot1.side).toFixed(0)})`)
+  ok(spot2.mid > spot1.mid + 5 && spot2.mid - spot2.side > spot1.mid - spot1.side, `200% — пятно ярче и собраннее: середина ${spot2.mid.toFixed(0)}, сбоку ${spot2.side.toFixed(0)}`)
+  await h.png('v3-d15-spot200', 0)
+  await h.fxSet(id, 'lumen', fx, { spot: 0 })
+  await h.png('v3-d15-spot0', 0)
+  await h.fxSet(id, 'lumen', fx, { spot: 1 })
+
   const different = []
   for (const [i, p] of def.presets.entries()) {
     await h.fxSet(id, 'lumen', fx, { ...defaults, ...p.values })

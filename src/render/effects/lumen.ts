@@ -1,4 +1,4 @@
-/// Световой сгиб: края слоя загибаются к зрителю и раскрываются веером света — середина горит, края веера в радуге,
+/// Световой сгиб: края слоя загибаются к зрителю и раскрываются веером света — середина горит (пятно настраивается), края веера в радуге,
 /// вокруг мягкий ореол. Края включаются по отдельности и вместе; углы при нескольких краях сходятся без шва.
 import type { EffectDef, FxValues } from './types'
 
@@ -9,7 +9,7 @@ const FRAGMENT = /* glsl */ `
 uniform sampler2D uInput, uBlur;
 uniform vec4 uRect, uColor, uSides;
 uniform vec2 uBox;
-uniform float uAmount, uZone, uFlare, uReach, uGlow, uFringe, uBlurOn;
+uniform float uAmount, uZone, uFlare, uReach, uGlow, uFringe, uBlurOn, uSpot;
 uniform int uLight;
 
 vec2 toSide(vec2 p, int k) {
@@ -39,9 +39,10 @@ vec2 bend(vec2 p, float spread, out float t, out float light, out float glow, ou
     float u = R > 1e-4 ? (sqrt(1.0 + 4.0 * R * f) - 1.0) / (2.0 * R) : f;
     float a = 0.5 + (s.x - 0.5) / (1.0 + F * u * u);
     // Горячая полоса около края слоя: от начала сгиба нарастает с нулевым наклоном, горит к середине веера
-    // и гаснет к концу, к бокам слабее
-    float g = f / (1.0 + R), core = exp(-pow((a - 0.5) / 0.32, 2.0)), x = g / 0.45;
-    light = max(light, x * x * exp(2.0 * (1.0 - x)) * (0.3 + 0.7 * core));
+    // и гаснет к концу. «Пятно в центре»: 0 — поперёк веера свет ровный, 1 — к бокам слабее, выше — середина ярче и уже
+    float g = f / (1.0 + R), core = exp(-pow((a - 0.5) * (1.0 + max(uSpot - 1.0, 0.0) * 0.8) / 0.32, 2.0)), x = g / 0.45;
+    float across = mix(0.6, 0.3 + 0.7 * core, min(uSpot, 1.0)) * (1.0 + max(uSpot - 1.0, 0.0) * core);
+    light = max(light, x * x * exp(2.0 * (1.0 - x)) * across);
     glow = max(glow, core);
     t = max(t, g);
     p = fromSide(vec2(a, -Z + Z * u), k);
@@ -79,7 +80,7 @@ void main() {
   float w = clamp(uGlow * uAmount * light, 0.0, 1.0) * uColor.a;
   // Оттенок света сохраняется: в белое уходит только избыток яркости в середине веера
   vec3 hue = uColor.rgb / max(1e-4, max(uColor.r, max(uColor.g, uColor.b)));
-  float power = 0.8 + 0.5 * core;
+  float power = 0.8 + 0.5 * core * uSpot;
   vec3 hot = min(hue * min(power, 1.0) + (1.0 - hue) * max(power - 1.0, 0.0) + rgb * hue * 0.3, vec3(1.0));
   // Растворение и плечо растут вместе с силой: на малой силе край почти прежний, скачка нет
   float k = min(uAmount, 1.0);
@@ -123,6 +124,7 @@ export const lumen: EffectDef = {
     { key: 'reach', label: 'Вылет', type: 'percent', min: 0, max: 3, step: 0.005, digits: 0, def: 1 },
     { key: 'blur', label: 'Размытие', type: 'number', min: 0, max: 200, step: 1, digits: 0, def: 30 },
     { key: 'glow', label: 'Свет', type: 'percent', min: 0, max: 2, step: 0.005, digits: 0, def: 1 },
+    { key: 'spot', label: 'Пятно в центре', type: 'percent', min: 0, max: 2, step: 0.005, digits: 0, def: 1 },
     { key: 'color', label: 'Цвет света', type: 'color', def: [0.5, 0.7, 1, 1] },
     { key: 'bloom', label: 'Ореол', type: 'percent', min: 0, max: 2, step: 0.005, digits: 0, def: 0.5, ...glow },
     { key: 'fringe', label: 'Радуга по бокам', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.3, ...glow },
@@ -131,7 +133,7 @@ export const lumen: EffectDef = {
     { label: 'Холодный', values: {} },
     { label: 'Тёплый', values: { color: [1, 0.72, 0.42, 1] } },
     { label: 'Неон', values: { color: [0.55, 0.35, 1, 1], glow: 1.5, flare: 1.1, bloom: 1.3, fringe: 0.6 } },
-    { label: 'Мягкий', values: { blur: 80, reach: 1.8, flare: 0.5, glow: 0.7, fringe: 0 } },
+    { label: 'Мягкий', values: { blur: 80, reach: 1.8, flare: 0.5, glow: 0.7, fringe: 0, spot: 0.3 } },
     { label: 'Сверху и снизу', values: { top: 1, zone: 0.25 } },
     { label: 'Все края', values: { top: 1, left: 1, right: 1, zone: 0.2, flare: 0.35, reach: 0.7 } },
   ],
@@ -151,7 +153,7 @@ export const lumen: EffectDef = {
     const blurred = v.blur > 0 ? ctx.blur(input, v.blur * px) : input
     const uniforms = {
       uInput: input, uBlur: blurred, uRect: ctx.rect, uBox: box, uSides: on, uAmount: v.amount, uZone: v.zone,
-      uFlare: v.flare, uReach: v.reach, uGlow: v.glow, uFringe: v.fringe, uColor: [...v.color], uBlurOn: v.blur > 0 ? 1 : 0,
+      uFlare: v.flare, uReach: v.reach, uGlow: v.glow, uFringe: v.fringe, uSpot: v.spot, uColor: [...v.color], uBlurOn: v.blur > 0 ? 1 : 0,
     }
     const out = ctx.pass(FRAGMENT, { ...uniforms, uLight: 0 })
     if (v.bloom <= 0 || v.glow <= 0) return out
