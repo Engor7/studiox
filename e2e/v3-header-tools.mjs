@@ -463,4 +463,28 @@ await smoke(async (h) => {
     ok(hover.color === (theme === 'dark' ? 'rgb(244, 245, 247)' : 'rgb(18, 19, 22)') && hover.bg === 'rgba(0, 0, 0, 0)', `${label}: выключенная иконка под мышью светлеет нейтрально, фон прозрачный`)
     await page.mouse.move(5, 5)
   }
+
+  section('неподвижные кнопки при смене разрядности таймкода')
+  await h.reset([640, 360], 120)
+  await h.add('Shape', { duration: 601 })
+  const bar = tlp.locator('[data-timeline-transport]')
+  const clock = bar.locator('input')
+  const layout = () => bar.evaluate(el => [el, ...el.querySelectorAll('button, input, span')].map(node => {
+    const { x, width } = node.getBoundingClientRect()
+    return [x, width]
+  }))
+  const initial = JSON.stringify(await layout())
+  for (const [frame, tc] of [[99, '0:00:099'], [100, '0:00:100'], [119, '0:00:119'], [120, '0:01:000'], [72000, '10:00:000'], [72119, '10:00:119']]) {
+    await h.ev(f => window.__playback.seek(f / 120), frame)
+    await page.waitForFunction(value => document.querySelector('[data-timeline-transport] input').value === value, tc)
+    ok(JSON.stringify(await layout()) === initial && await clock.evaluate(el => el.scrollWidth <= el.clientWidth), `${tc} виден целиком, кнопки и время на месте`)
+    await bar.screenshot({ path: `${OUT}/transport-${frame}.png` })
+  }
+  await clock.click()
+  await clock.fill('0:00:100')
+  await clock.press('Enter')
+  await bar.locator('[data-play]').click()
+  await page.waitForFunction(() => window.__editor.getState().time > 1)
+  await bar.locator('[data-play]').click()
+  ok(JSON.stringify(await layout()) === initial && !await h.ev(() => window.__editor.getState().playing), 'после ввода, воспроизведения и паузы кнопки не сдвинулись')
 }, { viewport: { width: 1512, height: 945 } })

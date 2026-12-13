@@ -219,10 +219,12 @@ export function RangeBar() {
 function TimeReadout({ duration }: { duration: number }) {
   const time = useEditor((s) => s.time)
   const fps = useEditor((s) => s.project.fps) || 30
+  const frameDigits = fps > 100 ? 3 : 2
   return (
     <div className="ml-1 flex shrink-0 items-center font-mono text-[12px] whitespace-nowrap tabular-nums text-dim">
       <TimecodeInput
         bare
+        frameDigits={frameDigits}
         value={frameStart(time, fps)}
         fps={fps}
         max={Math.max(0, duration - 1 / fps)}
@@ -230,7 +232,7 @@ function TimeReadout({ duration }: { duration: number }) {
         title="Перейти к моменту"
         className="!text-[12px] text-fg"
       />
-      <span className="pl-0.5">/ {formatTC(duration, fps)}</span>
+      <span className="pl-0.5">/ {formatTC(duration, fps, frameDigits)}</span>
     </div>
   )
 }

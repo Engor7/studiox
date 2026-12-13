@@ -13,7 +13,7 @@ export const renderTime = (t: number, fps: number) => frameStart(t, fps) + 1e-6
 export const toFrames = (t: number, fps: number) => Math.round(t * fps)
 
 /** Таймкод «м:сс:кк» (кк — номер кадра внутри секунды). */
-export function formatTC(t: number, fps: number) {
+export function formatTC(t: number, fps: number, frameDigits = 2) {
   if (!Number.isFinite(t)) t = 0
   const neg = t < -1e-6
   t = Math.abs(t)
@@ -23,7 +23,7 @@ export function formatTC(t: number, fps: number) {
   const f = Math.max(0, total - Math.ceil(sec * fps - 1e-3))
   const m = Math.floor(sec / 60)
   const s = sec % 60
-  return `${neg ? '−' : ''}${m}:${String(s).padStart(2, '0')}:${String(f).padStart(2, '0')}`
+  return `${neg ? '−' : ''}${m}:${String(s).padStart(2, '0')}:${String(f).padStart(frameDigits, '0')}`
 }
 
 /** Длительность для людей: «1,5 с · 45 к» */

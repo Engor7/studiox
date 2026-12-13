@@ -1,15 +1,15 @@
 /// Инструмент «Фигура» в шапке и его окно выбора фигур. Звуки открываются отдельно, в своём окне.
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { Circle, Clock3, Loader2, Search, Shapes, Square, Star, X } from 'lucide-react'
+import { Clock3, Loader2, Search, Shapes, Star, X } from 'lucide-react'
+import { plural } from '../../lib/plural'
 import { useEditor } from '../../store/editor'
 import { loadShapes, SHAPE_CATEGORIES, shapeSvgUrl, type ShapeEntry } from '../../lib/library'
-import { addLibraryShape, QUICK_NAMES, QUICK_SHAPES, shapeColor, shapeNames, SHAPE_COLORS, SHAPE_DRAG, type QuickShape } from '../../lib/shapeLibrary'
+import { addLibraryShape, QUICK_NAMES, QUICK_SHAPES, shapeColor, shapeNames, SHAPE_COLORS, SHAPE_DRAG, STAR_GEOM, type QuickShape } from '../../lib/shapeLibrary'
 import { Toggle, cx } from '../ui/controls'
 import { HoldCorner, ShapesIcon } from '../ui/ToolIcons'
 import { toolPopup, useHoldPress } from '../ui/holdPress'
 
-const GLYPHS = { rect: Square, ellipse: Circle, star: Star }
 const PAGE_SIZE = 30
 
 const close = () => useEditor.setState({ libraryOpen: false })
@@ -83,9 +83,15 @@ function ShapeMenu({ anchor }: { anchor: RefObject<HTMLButtonElement | null> }) 
   }, [retry])
   const byId = new Map(entries.map((e) => [e.id, e]))
   const names = shapeNames(entries)
-  const ids = category === 'recent' ? recent : category === 'favorites' ? favorites : entries.filter((e) => category === 'all' || e.cat === category).map((e) => e.id)
-  const shown = ids.filter((id) => (QUICK_NAMES[id as QuickShape] ?? names.get(id) ?? '').toLowerCase().includes(query.toLowerCase().trim()))
-  const pageKey = `${category}|${query.trim().toLowerCase()}`
+  const ids = category === 'recent' ? recent : category === 'favorites' ? favorites
+    : category === 'all' ? [...QUICK_SHAPES, ...byId.keys()]
+    : entries.filter((e) => e.cat === category).map((e) => e.id)
+  const search = query.trim().toLowerCase().replaceAll('ё', 'е')
+  const shown = ids.filter((id) => {
+    const name = QUICK_NAMES[id as QuickShape] ?? names.get(id)
+    return name && (name.toLowerCase().replaceAll('ё', 'е').includes(search) || (id === 'rect' && 'квадрат'.includes(search)))
+  })
+  const pageKey = `${category}|${search}`
   const count = page.key === pageKey ? page.count : PAGE_SIZE
   useLayoutEffect(() => {
     if (scroll.current) scroll.current.scrollTop = 0
@@ -112,12 +118,11 @@ function ShapeMenu({ anchor }: { anchor: RefObject<HTMLButtonElement | null> }) 
       </defs></svg>
       <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-4">
         <Shapes size={14} className="text-muted" /><span className="text-[12px] font-semibold">Фигуры</span>
-        <button type="button" title="Закрыть фигуры" data-library-close="" className="ml-auto p-1 text-muted hover:bg-raised hover:text-fg" onClick={close}><X size={15} /></button>
+        <span data-shape-count="" className="mr-auto text-[11px] text-muted">{shown.length} {plural(shown.length, 'фигура', 'фигуры', 'фигур')}</span>
+        <button type="button" data-shape-background="" aria-pressed={light} title="Фон миниатюр: светлый или тёмный" onClick={() => setLight(!light)} className="flex items-center gap-1.5 text-[11px] text-muted hover:text-fg"><span className={cx('h-3 w-3 ring-1 ring-line', light ? 'bg-white' : 'bg-[#181818]')} />Фон</button>
+        <button type="button" title="Закрыть фигуры" data-library-close="" className="p-1 text-muted hover:bg-raised hover:text-fg" onClick={close}><X size={15} /></button>
       </div>
-      <div className="grid shrink-0 grid-cols-3 gap-1 border-b border-line p-2">
-        {QUICK_SHAPES.map((id) => { const Glyph = GLYPHS[id]; return <button type="button" key={id} data-shape-quick={id} draggable onDragStart={(e) => drag(e, id)} onClick={() => void addLibraryShape(id)} title={QUICK_NAMES[id]} style={{ color: previewColors ? shapeColor(id) : undefined }} className="flex flex-col items-center gap-1.5 px-1 py-2 text-muted hover:bg-raised hover:text-fg"><Glyph size={28} strokeWidth={1.4} /><span className="max-w-full truncate text-[10px]">{QUICK_NAMES[id]}</span></button> })}
-      </div>
-      <div className="shrink-0 space-y-2 border-b border-line px-4 py-3">
+      <div className="shrink-0 space-y-2 border-b border-line px-4 py-2">
         <div data-shape-preview-colors=""><Toggle label="Разноцветные миниатюры" checked={previewColors} onChange={(shapePreviewColors) => useEditor.setState({ shapePreviewColors })} /></div>
         <div data-shape-insert-colors=""><Toggle label="Добавлять с разными цветами" checked={insertColors} onChange={(shapeInsertColors) => useEditor.setState({ shapeInsertColors })} /></div>
       </div>
@@ -125,23 +130,28 @@ function ShapeMenu({ anchor }: { anchor: RefObject<HTMLButtonElement | null> }) 
         <label className="flex items-center gap-2 rounded-[3px] bg-field px-2 py-1.5 ring-1 ring-line"><Search size={13} className="shrink-0 text-dim" /><input aria-label="Поиск фигур" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Найти фигуру" className="min-w-0 flex-1 bg-transparent text-[11px] outline-none" /></label>
       </div>
       <div ref={scroll} className="scroll-thin min-h-0 flex-1 overflow-y-auto" data-library-scroll="">
-        <div className="flex flex-wrap gap-1 px-3 pb-3" data-shape-categories="">
-          {[['all', 'Все'], ['recent', 'Недавние'], ['favorites', 'Избранное'], ...Object.entries(SHAPE_CATEGORIES)].map(([id, label]) => <button type="button" key={id} data-shape-category={id} aria-pressed={category === id} onClick={() => setCategory(id)} className={cx('flex items-center gap-1 px-2 py-1 text-[10.5px] transition', category === id ? 'bg-raised text-fg' : 'text-dim hover:bg-raised/60 hover:text-muted')}>{id === 'recent' && <Clock3 size={10} />}{id === 'favorites' && <Star size={10} />}{label}</button>)}
+        <div className="flex flex-wrap gap-x-0.5 gap-y-1 px-3 pb-2" data-shape-categories="">
+          {[['all', 'Все'], ['recent', 'Недавние'], ['favorites', 'Избранное'], ...Object.entries(SHAPE_CATEGORIES)].map(([id, label]) => <button type="button" key={id} data-shape-category={id} aria-pressed={category === id} onClick={() => setCategory(id)} className={cx('flex items-center gap-1 px-1.5 py-1 text-[10.5px] transition', category === id ? 'bg-raised text-fg' : 'text-muted hover:bg-raised/60 hover:text-fg')}>{id === 'recent' && <Clock3 size={10} />}{id === 'favorites' && <Star size={10} />}{label}</button>)}
         </div>
-        <div className="flex items-center justify-between border-t border-line px-3 py-2 text-[10px] text-dim"><span data-shape-count="">{shown.length} фигур</span><button type="button" data-shape-background="" aria-pressed={light} title="Фон миниатюр: светлый или тёмный" onClick={() => setLight(!light)} className="flex items-center gap-1.5 hover:text-fg"><span className={cx('h-3 w-3 ring-1 ring-line', light ? 'bg-white' : 'bg-field')} />Фон</button></div>
-        {error ? <div className="p-3 text-[11px] text-muted">{error}<button type="button" onClick={() => setRetry(retry + 1)} className="mt-2 block text-fg">Повторить</button></div> : !entries.length ? <Loader2 size={18} className="mx-auto my-6 animate-spin text-dim" /> : <div data-shape-grid="" className="grid grid-cols-3 gap-1.5 px-3 pb-3">
+        {error ? <div className="p-3 text-[11px] text-muted">{error}<button type="button" onClick={() => setRetry(retry + 1)} className="mt-2 block text-fg">Повторить</button></div> : !entries.length && !shown.length && <Loader2 size={18} className="mx-auto my-6 animate-spin text-dim" />}
+        <div data-shape-grid="" className="grid grid-cols-3 gap-1.5 px-3 pb-3">
           {shown.slice(0, count).map((id) => {
-            const entry = byId.get(id), Glyph = GLYPHS[id as QuickShape]
+            const entry = byId.get(id)
             const name = entry ? names.get(id)! : QUICK_NAMES[id as QuickShape]
             const color = shapeColor(id), filter = previewColors ? `url(#shape-tint-${SHAPE_COLORS.indexOf(color)})` : light ? 'invert(1)' : undefined
             return <div key={id} className="group relative aspect-square" style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 108px' }}>
-              <button type="button" data-library-shape={id} title={name} aria-label={`Добавить: ${name}`} draggable onDragStart={(e) => drag(e, id)} onClick={() => void addLibraryShape(id)} className={cx('flex h-full w-full items-center justify-center p-3 ring-1 ring-inset ring-line/60 transition hover:ring-muted', light ? 'bg-[#e5e5e5] text-[#343434]' : 'bg-field text-fg')}>
-                {entry ? <img src={shapeSvgUrl(entry)} alt="" loading="lazy" className="h-full w-full object-contain" style={{ filter }} /> : Glyph ? <Glyph size={32} strokeWidth={1.3} style={{ color: previewColors ? color : undefined }} /> : null}
+              <button type="button" data-library-shape={id} title={name} aria-label={`Добавить: ${name}`} draggable onDragStart={(e) => drag(e, id)} onClick={() => void addLibraryShape(id)} className={cx('flex h-full w-full items-center justify-center p-3 ring-1 ring-inset ring-line/60 transition hover:ring-muted', light ? 'bg-[#e5e5e5] text-[#343434]' : 'bg-[#181818] text-white')}>
+                {entry ? <img src={shapeSvgUrl(entry)} alt="" loading="lazy" className="h-full w-full object-contain" style={{ filter }} /> : (
+                  <svg viewBox={STAR_GEOM.vb.join(' ')} className="h-full w-full" fill={previewColors ? color : 'currentColor'} aria-hidden="true">
+                    {id === 'rect' ? <rect x="-100" y="-100" width="200" height="200" />
+                      : id === 'ellipse' ? <circle r="100" /> : <path d={STAR_GEOM.d} />}
+                  </svg>
+                )}
               </button>
               <button type="button" data-shape-favorite={id} aria-label={`${favorites.includes(id) ? 'Убрать из' : 'Добавить в'} избранное: ${name}`} aria-pressed={favorites.includes(id)} onClick={() => favorite(id)} className={cx('absolute top-0.5 right-0.5 p-1 transition hover:bg-panel focus:opacity-100', favorites.includes(id) ? 'text-accent' : 'text-muted opacity-0 group-hover:opacity-100')}><Star size={11} fill={favorites.includes(id) ? 'currentColor' : 'none'} /></button>
             </div>
           })}
-        </div>}
+        </div>
         {count < shown.length && <div ref={sentinel} data-shape-more="" className="h-px" />}
         {!shown.length && entries.length > 0 && !error && <div className="px-3 pb-5 text-[11px] text-dim">{query ? 'Ничего не найдено' : category === 'favorites' ? 'Отметь фигуры звёздочкой' : 'Здесь появятся добавленные фигуры'}</div>}
       </div>

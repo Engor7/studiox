@@ -11,7 +11,7 @@ export const QUICK_SHAPES = ['rect', 'ellipse', 'star'] as const
 export type QuickShape = typeof QUICK_SHAPES[number]
 export const QUICK_NAMES: Record<QuickShape, string> = { rect: 'Прямоугольник', ellipse: 'Круг', star: 'Звезда' }
 
-const star: ShapeGeom = { kind: 'path', id: 'star', vb: [-100, -100, 200, 200], d: Array.from({ length: 10 }, (_, i) => {
+export const STAR_GEOM: Extract<ShapeGeom, { kind: 'path' }> = { kind: 'path', id: 'star', vb: [-100, -100, 200, 200], d: Array.from({ length: 10 }, (_, i) => {
   const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? 42 : 100
   return `${i ? 'L' : 'M'}${Math.cos(a) * r} ${Math.sin(a) * r}`
 }).join(' ') + ' Z' }
@@ -51,7 +51,7 @@ export async function addLibraryShape(id: string, position?: Vec3) {
     const entries = quick ? [] : await loadShapes()
     const entry = entries.find((e) => e.id === id)
     if (!quick && !entry) throw new Error('Фигура не найдена')
-    const geom: ShapeGeom = id === 'rect' ? { kind: 'rect' } : id === 'ellipse' ? { kind: 'ellipse' } : id === 'star' ? star : await loadShapeGeom(entry!)
+    const geom: ShapeGeom = id === 'rect' ? { kind: 'rect' } : id === 'ellipse' ? { kind: 'ellipse' } : id === 'star' ? STAR_GEOM : await loadShapeGeom(entry!)
     if (useEditor.getState().session !== session) return
     const m = Math.min(project.width, project.height) * 0.5
     const ratio = geom.kind === 'path' ? geom.vb[2] / geom.vb[3] : 1
