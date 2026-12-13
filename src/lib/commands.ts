@@ -10,6 +10,7 @@ import { subtitleStyles } from './subtitleStyles'
 import { changeSubtitleDisplay } from './subtitleEditor'
 import { addMask, updateMask } from './maskEdit'
 import { DEPTH_MASK_MARGIN } from './layerMasks'
+import { effectColors, shuffleColors } from './randomColors'
 import { writeProp } from './keys'
 import { duplicateClip } from './edit'
 import { NIBS, GESTURES } from './writeOn'
@@ -39,7 +40,8 @@ import { deleteClips, moveClipTime, settleClip, splitClip } from './cuts'
 import { autoGrade } from './grade'
 import { framePixels } from './debugFrame'
 import { EASY_EASE, HOLD, LINEAR } from './ease'
-import { addEffect, applySoundLook, removeEffect, setEffectData } from './effects'
+import { addEffect, addFrontEffect, applySoundLook, removeEffect, setEffectData, setEffectFront } from './effects'
+import { canRide, FRONT_PASS, FRONT_WHEN, NEW_FRONT } from './depthFront'
 import { AUDIO_FX, fxInfo } from './audioFx'
 import { LOOKS } from './audioFx/looks'
 import { decodePeaks, loadSfx, loadSfxCategories, type SfxEntry } from './library'
@@ -61,7 +63,7 @@ import { boxBounds } from './align'
 import { effectiveLocked } from './tree'
 import type { SpeechLang } from './speech'
 import { videoPartAt } from './sameFile'
-import type { Clip, Color, Ease, EaseFn, Key, Value, Vec3, Carousel, CarouselForm, CounterSettings, ModelClip, VideoClip } from './types'
+import type { Clip, Color, DepthFront, Ease, EaseFn, Key, Value, Vec3, Carousel, CarouselForm, CounterSettings, ModelClip, VideoClip } from './types'
 
 // ---------------- типы ----------------
 
@@ -244,7 +246,7 @@ function summary(c: Clip): { [k: string]: Json } {
     out.sourceIn = r3(c.srcIn)
     if (c.muted) out.muted = true
   }
-  if (c.effects?.length) out.effects = c.effects.map((e) => ({ id: e.id, type: e.type, name: EFFECTS.find((d) => d.type === e.type)?.name ?? e.type }))
+  if (c.effects?.length) out.effects = c.effects.map((e) => ({ id: e.id, type: e.type, name: EFFECTS.find((d) => d.type === e.type)?.name ?? e.type, ...(e.front ? { front: { ...e.front } } : {}) }))
   if (c.enter) out.enter = c.enter.preset ?? true
   if (c.exit) out.exit = c.exit.preset ?? true
   // Рамка на кадре под плейхедом: модель видит, влез ли текст и не вышел ли слой за кадр
@@ -390,6 +392,26 @@ const cutSchema: Schema = obj({
 // ---------------- команды ----------------
 
 const textCmd = (s: string) => s
+
+const FRONT_FIELDS = {
+  when: { type: 'string', enum: FRONT_WHEN, description: 'always — всегда в зоне; before — до прохода фронта; during — полосой на фронте; after — после прохода' },
+  near: { type: 'number', minimum: 0, maximum: 1, description: 'ближний край зоны, доля глубины' },
+  far: { type: 'number', minimum: 0, maximum: 1, description: 'дальний край зоны' },
+  soft: { type: 'number', minimum: 0, maximum: 0.5, description: 'мягкий спад за краями' },
+} as const
+const FRONT_SCHEMA: Schema = { type: 'object', properties: { pass: { type: 'string', description: 'id «Перехода по глубине» этого слоя' }, ...FRONT_FIELDS }, required: ['pass'], description: 'эффект по глубине: зона и ход с фронтом перехода' }
+
+/** Зона эффекта по глубине из аргументов команды: переход этого слоя, тип, который может идти по глубине, границы по порядку */
+function frontOf(c: Clip, type: string, raw: unknown): DepthFront {
+  const f = { ...NEW_FRONT, ...(raw as Partial<DepthFront>) }
+  const passes = c.effects.filter((e) => e.type === FRONT_PASS)
+  if (!f.pass || !passes.some((e) => e.id === f.pass)) fail(passes.length ? `pass — id «Перехода по глубине» этого слоя: ${passes.map((e) => e.id).join(', ')}` : 'На слое нет «Перехода по глубине»: сначала effect_add depthPass (dir 2 — «Проходит», если сам слой появляться не должен)')
+  if (!canRide(type)) fail(`«${effectDef(type)?.name ?? type}» по глубине не прикрепить: только эффекты картинки, кроме самого перехода, выреза и стабилизации`)
+  if (!FRONT_WHEN.includes(f.when)) fail(`when — одно из: ${FRONT_WHEN.join(', ')}`)
+  for (const k of ['near', 'far', 'soft'] as const) if (typeof f[k] !== 'number' || !Number.isFinite(f[k])) fail(`${k} — число`)
+  if (f.near > f.far) fail(`near (${f.near}) дальше far (${f.far}): ближний край зоны должен быть ближе`)
+  return { ...f, pass: f.pass! }
+}
 
 export const COMMANDS: Command[] = [
   {
@@ -914,6 +936,23 @@ export const COMMANDS: Command[] = [
 
   // ---------------- оформление ----------------
   {
+    name: 'colors_shuffle',
+    title: 'Случайная палитра',
+    description: 'Подобрать сочетающиеся цвета на текущем кадре слоя. Укажи effectId или список цветовых paths из clip_props по порядку от теней к светам. Сохраняет прозрачность. Вернёт paths и цвета HEX.',
+    params: obj({ id: S.id, effectId: { type: 'string' }, paths: { type: 'array', items: { type: 'string' } } }, ['id']),
+    edits: true,
+    run: ({ id, effectId, paths }): Json => {
+      const c = editable(clipOr(id))
+      if ((effectId === undefined) === (paths === undefined)) fail('Укажи либо effectId, либо paths из clip_props')
+      const effect = c.effects.find(e => e.id === effectId)
+      if (effectId !== undefined && !effect) fail('Нет такого эффекта на слое. Список — clip_get')
+      const target = effect ? effectColors(c, effect) : { paths: paths as string[] }
+      if (!Array.isArray(target.paths) || !target.paths.length || new Set(target.paths).size !== target.paths.length ||
+        target.paths.some(p => typeof p !== 'string' || !c.props[p] || propDef(p, c.kind)?.type !== 'color')) fail('Нужны разные цветовые свойства слоя. Список — clip_props')
+      return { paths: target.paths, colors: shuffleColors(c, target) }
+    },
+  },
+  {
     name: 'clip_set',
     title: 'Задать свойство',
     description: 'Задать свойство или поле слоя. Свойство (из clip_props): без time — значение (если свойство анимировано, нужен time); с time — ключ анимации в этот момент (с таймлайна), анимация включается сама. Значения: число; позиция [x, y] или [x, y, z] в px кадра от левого верхнего угла (z — глубина, больше — дальше); масштаб [1, 1] = 100%; поворот [x, y, z] в градусах (z — в плоскости кадра); цвет «#rrggbb» или [r, g, b, a] с непрозрачностью; доли 0–1. Поле (text, fontFamily, fontWeight, uppercase, align, textPath, name, hidden, muted, locked, depthFocus: camera/own, iconWhenSelected у Null) — без time. Вернёт новое значение.',
@@ -1131,10 +1170,10 @@ export const COMMANDS: Command[] = [
   {
     name: 'effect_add',
     title: 'Добавить эффект',
-    description: 'Эффект на слой: картинки (catalog effects: размытие, свечение, стекло, глитч, тень, цветокоррекция, thermal — Термокарта…) или звука — у видео и звука (catalog sound_effects: реверберация, эхо, эквалайзер, робот, телефон…; типы a-*). values — свои значения параметров { key: число }. Эффект на весь кадр — на корректирующий слой. Вернёт { effectId, params: [path…] } — пути параметров для clip_set и clip_keys.',
-    params: obj({ clipId: S.id, type: { type: 'string', description: 'тип эффекта из catalog effects или sound_effects' }, values: { type: 'object', additionalProperties: { type: 'number' }, description: '{ ключ параметра: число }' } }, ['clipId', 'type']),
+    description: 'Эффект на слой: картинки (catalog effects: размытие, свечение, стекло, глитч, тень, цветокоррекция, thermal — Термокарта…) или звука — у видео и звука (catalog sound_effects: реверберация, эхо, эквалайзер, робот, телефон…; типы a-*). values — свои значения параметров { key: число }. front — сразу эффект по глубине у «Перехода по глубине» этого слоя (как у effect_front: pass, when, near, far, soft); встаёт сразу за переходом. Эффект на весь кадр — на корректирующий слой. Вернёт { effectId, params: [path…] } — пути параметров для clip_set и clip_keys.',
+    params: obj({ clipId: S.id, type: { type: 'string', description: 'тип эффекта из catalog effects или sound_effects' }, values: { type: 'object', additionalProperties: { type: 'number' }, description: '{ ключ параметра: число }' }, front: FRONT_SCHEMA }, ['clipId', 'type']),
     edits: true,
-    run: ({ clipId, type, values }) => {
+    run: ({ clipId, type, values, front }) => {
       const c = editable(clipOr(clipId))
       const d = fxInfo(type as string) ?? fail(`Нет эффекта «${String(type)}». Картинка: ${EFFECTS.filter((x) => x.category !== 'Фон').map((x) => x.type).join(', ')}. Звук: ${AUDIO_FX.map((x) => x.type).join(', ')}`)
       if (d.audio && c.kind !== 'video' && c.kind !== 'audio') fail(`«${d.name}» — звуковой эффект: только у видео и звука`)
@@ -1142,10 +1181,31 @@ export const COMMANDS: Command[] = [
       const vals = (values ?? {}) as Record<string, number>
       for (const k of Object.keys(vals)) if (!d.params.some((p) => p.key === k)) fail(`У «${d.name}» нет параметра «${k}». Есть: ${d.params.map((p) => p.key).join(', ')}`)
       if (effectDef(type as string)?.depthMap && c.kind !== 'video' && c.kind !== 'image') fail(`«${d.name}» работает по карте глубины — только у видео и фото`)
+      const zone = front === undefined ? null : frontOf(c, type as string, front)
       let fx: string | null = null
-      batchHistory(() => (fx = addEffect(c.id, type as string, vals)))
+      batchHistory(() => (fx = zone ? addFrontEffect(c.id, zone.pass, type as string, zone, vals) : addEffect(c.id, type as string, vals)))
       if (!fx) return fail(`«${d.name}» нельзя на слой вида ${c.kind}`)
       return { clipId: c.id, effectId: fx, params: Object.keys(clipOr(c.id).props).filter((p) => p.includes(`:${fx}.`)) }
+    },
+  },
+  {
+    name: 'effect_front',
+    title: 'Эффект по глубине',
+    description: 'Прикрепить эффект effectId к «Переходу по глубине» (depthPass) этого слоя (pass — id перехода) или открепить (unlink true). Он действует только в зоне глубины near…far (доли: 0 ближе всего, 1 дальше, небо; ближний план ≈ 0–0.3, средний 0.3–0.65, дальний 0.65–1), soft — мягкий спад за краями (0–0.5). when: always — всегда в зоне; before — пока фронт перехода не прошёл точку; during — полосой на фронте; after — остаётся за фронтом. Фронт идёт по самой зоне за duration перехода (его dir 2 «Проходит» — слой не появляется, по глубине идут только эти эффекты; start — с какой секунды слоя). Не указанное остаётся прежним. Вернёт front эффекта.',
+    params: obj({ clipId: S.id, effectId: { type: 'string' }, pass: { type: 'string', description: 'id «Перехода по глубине» этого слоя; у прикреплённого можно не указывать' }, ...FRONT_FIELDS, unlink: { type: 'boolean', description: 'открепить: эффект снова на всю сцену' } }, ['clipId', 'effectId']),
+    edits: true,
+    run: ({ clipId, effectId, unlink, ...rest }) => {
+      const c = editable(clipOr(clipId))
+      const e = c.effects.find((x) => x.id === effectId) ?? fail(`У слоя нет эффекта «${String(effectId)}». Есть: ${c.effects.map((x) => `${x.id} (${x.type})`).join(', ') || 'нет'}`)
+      if (unlink === true) {
+        batchHistory(() => setEffectFront(c.id, e.id, null))
+        return { effectId: e.id, front: null }
+      }
+      const given = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined))
+      const zone = frontOf(c, e.type, { ...e.front, ...given })
+      batchHistory(() => setEffectFront(c.id, e.id, zone))
+      const front = clipOr(c.id).effects.find((x) => x.id === e.id)?.front
+      return { effectId: e.id, front: front ? { ...front } : null }
     },
   },
   {
@@ -1394,6 +1454,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - Координаты — пиксели кадра от левого верхнего угла, Y вниз; position — центр слоя (точнее, его опорная точка), z — глубина (больше — дальше). Масштаб 1 = 100%. Поворот в градусах, z — в плоскости кадра. Доли (непрозрачность и т. п.) — 0…1. Цвет — «#rrggbb».
 
 КАК РАБОТАТЬ
+colors_shuffle {id, effectId} подбирает палитру эффекта, {id, paths} — цвета отдельных свойств на текущем кадре.
 1. project_info — что есть. clip_get / clip_props — свойства слоя и что можно менять.
 2. Правь командами; каждая правка — один шаг отмены (history_undo).
 3. После заметной правки смотри результат: frame_png в нужный момент.
@@ -1458,7 +1519,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - Тема оформления — тёмная, светлая или как в системе: «Меню» в шапке → «Тема». Раскладка окна — «Меню» → «Раскладка»: «Обычная» или «Холст справа» (холст во всю высоту у правого края, панели и таймлайн слева, панели делят место поровну; удобно для рилсов), ширина холста тянется за его левый край; там же «Инструменты в шапке» или «Инструменты колонкой» — кнопки шапки столбцом справа от панели слоя. Это вид программы, на ролик не влияет; командой не меняется.
 - Кнопки анализа в шапке справа, перед ножницами «Вырезать объект»: «Трекинг» (прицел) — новая точка у выделенного видео, раздел «Трекинг» с точками, «Весь слой», «Сгладить», «Привязать слой» и «Держать в кадре» появляется в правой панели только у видео с точками; «Речь» (плёнка) — меню «Субтитры», «Убрать паузы», «Монтаж по тексту» по звуку выделенного видео или звука. У составного клипа все три кнопки (и «Вырезать объект») работают с ним целиком. Ты делаешь то же командами track_point/track_run/track_follow, video_reframe, текст речи — transcript_get, вырезать отрезки — cut_ranges.
 - Null (кнопка «Null» в шапке) — общая ось движения, в кадре и экспорте не виден; на холсте у него значок-квадрат. Глаз в заголовке «Трансформа» правой панели у Null (или clip_set iconWhenSelected) прячет значок, пока Null не выделен.
-- ГЛУБИНА. У видео и фото нейросеть сама считает карту глубины, когда на слое эффект из раздела «Глубина» (catalog effects, category «Глубина») или переход любого эффекта по глубине (rvPattern 5 — ближнее первым, 6 — дальнее первым). Ход и глубина в точке — depth_info; экспорт ждёт карту. Параметры глубины — доли: 0 ближе всего, 1 дальше. depthDof — размытие объектива: focus (бери из depth_info по точке предмета), amount px, zone — зона резкости, bokeh — блики. depthFog — туман: amount, color, start/end по глубине, ground — гуще у земли, clouds — клубы, wind — ветер. depthLight — точечный свет в сцене: x, y — доли слоя, zMode 0 — на глубине предмета под точкой (lift — насколько перед ним), 1 — своя z; radius, ambient — темнее вокруг, shadows. depthColor — тон ближнего и дальнего: near/far цвета, nearAmount/farAmount, split — граница, farBright/farSat — приглушить фон. depthScan — фронт сквозь сцену: progress 0–1 ключами или every — повтор в секундах; after 1 — слой появляется за фронтом, 2 — исчезает, 3 — цвет приходит, 4 — свет приходит (переходы); pattern — полоса, линии, сетка, точки. depthPass — «Переход по глубине», главный способ красиво показать или убрать видео/фото сквозь сцену: dir 0 — появляется с начала клипа, 1 — исчезает к его концу, за duration секунд (auto 0 — вручную ключами p 0–1); from 0 — сзади вперёд (дальнее первым), 1 — спереди назад; spread — сколько глубины меняется одновременно; style 0 «Фокус» (план выходит из размытия со вспышкой, blur), 1 «Слои» (пластины по глубине прилетают от камеры с тенью: count, push, shadow), 2 «Точки» (облако точек с параллаксом смыкается в кадр: size, push), 3 «Скан» (сначала светящиеся линии глубины и точки, как 3D-сканер: lines); color и glow — свет перехода. depthParallax — «Объём», 3D-фото: motion 1 круг, 2 маятник, 3 наезд, 4 вертиго (period с), 0 — вручную shiftX/shiftY/zoom ключами; pivot — глубина, что стоит на месте. depthView — сама карта (Ч/Б, тепловая, два цвета, изолинии). Любой другой эффект по глубине — маска «Глубина» (depth_mask, в интерфейсе Маски → «Глубина» у слоя и «Где действует» у эффекта): с effectId и side far эффект только на фоне (размытие, Ч/Б, свечение), near — только на предмете; без effectId — маска самого слоя. Текст или графика за человеком: положи их над видео и вызови depth_mask с copyAbove=true и x, y на человеке.
+- ГЛУБИНА. У видео и фото нейросеть сама считает карту глубины, когда на слое эффект из раздела «Глубина» (catalog effects, category «Глубина») или переход любого эффекта по глубине (rvPattern 5 — ближнее первым, 6 — дальнее первым). Ход и глубина в точке — depth_info; экспорт ждёт карту. Параметры глубины — доли: 0 ближе всего, 1 дальше. depthDof — размытие объектива: focus (бери из depth_info по точке предмета), amount px, zone — зона резкости, bokeh — блики. depthFog — туман: amount, color, start/end по глубине, ground — гуще у земли, clouds — клубы, wind — ветер. depthLight — точечный свет в сцене: x, y — доли слоя, zMode 0 — на глубине предмета под точкой (lift — насколько перед ним), 1 — своя z; radius, ambient — темнее вокруг, shadows. depthColor — тон ближнего и дальнего: near/far цвета, nearAmount/farAmount, split — граница, farBright/farSat — приглушить фон. depthScan — фронт сквозь сцену: progress 0–1 ключами или every — повтор в секундах; after 1 — слой появляется за фронтом, 2 — исчезает, 3 — цвет приходит, 4 — свет приходит (переходы); pattern — полоса, линии, сетка, точки. depthPass — «Переход по глубине», главный способ красиво показать или убрать видео/фото сквозь сцену: dir 0 — появляется с начала клипа, 1 — исчезает к его концу, за duration секунд (auto 0 — вручную ключами p 0–1); dir 2 — «Проходит»: слой остаётся как есть, фронт идёт сквозь сцену с секунды start только для прикреплённых эффектов; from 0 — сзади вперёд (дальнее первым), 1 — спереди назад; spread — сколько глубины меняется одновременно; style 0 «Фокус» (план выходит из размытия со вспышкой, blur), 1 «Слои» (пластины по глубине прилетают от камеры с тенью: count, push, shadow), 2 «Точки» (облако точек с параллаксом смыкается в кадр: size, push), 3 «Скан» (сначала светящиеся линии глубины и точки, как 3D-сканер: lines); color и glow — свет перехода. К переходу прикрепляется ЛЮБОЙ эффект картинки слоя (глитч, термокарта, ASCII, Ч/Б, размытие, свечение…) — так собираются свои переходы и эффекты по глубине из готовых: effect_add с front { pass: id перехода, when, near, far, soft } или effect_front для уже стоящего. Зона near…far — на какой глубине он действует (ближний план ≈ 0–0.3, средний 0.3–0.65, дальний 0.65–1, вся сцена 0–1), soft — мягкий край; when: always — всегда в зоне, before — пока фронт не прошёл, during — полосой на фронте, after — остаётся за фронтом. Фронт проходит саму зону за duration. Пример: эффект только на фоне — effect_add depthPass {dir: 2}, затем effect_add desaturate с front {pass, when: 'always', near: 0.65, far: 1}; волна термокарты сквозь сцену — thermal с front {pass, when: 'during'}. depthParallax — «Объём», 3D-фото: motion 1 круг, 2 маятник, 3 наезд, 4 вертиго (period с), 0 — вручную shiftX/shiftY/zoom ключами; pivot — глубина, что стоит на месте. depthView — сама карта (Ч/Б, тепловая, два цвета, изолинии). Простая граница ближнее/дальнее без перехода — ещё и маска «Глубина» (depth_mask, в интерфейсе Маски → «Глубина» у слоя и «Где действует» у эффекта): с effectId и side far эффект только на фоне (размытие, Ч/Б, свечение), near — только на предмете; без effectId — маска самого слоя. Текст или графика за человеком: положи их над видео и вызови depth_mask с copyAbove=true и x, y на человеке.
 - Вырезание объекта из видео, распознавание речи (окно «Субтитры»), ручные кривые пером и кисть масок, прицел фокуса камеры. Файлы 3D-моделей импортирует пользователь; настройки доступны model_set. Стабилизация — effect_add с типом stabilize, анализ идёт сам; настройки — параметры эффекта.`)
 
 /** Список команд в формате инструментов MCP: имя, описание, схема входа */

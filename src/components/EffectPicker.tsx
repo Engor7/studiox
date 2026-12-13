@@ -7,10 +7,43 @@ import { useEditor } from '../store/editor'
 import { useFxList } from './EffectsBrowser'
 import { cx } from './ui/controls'
 import type { MenuItem } from './timeline/menus'
+import { effectDef } from '../render/effects'
+import { canRide } from '../lib/depthFront'
+import { addSelectedFrontEffect, patchSelectedFront } from '../lib/effectSelection'
 
-export const useEffectPicker = create<{ open: boolean }>(() => ({ open: false }))
-export const openEffectPicker = () => useEffectPicker.setState({ open: true })
-const close = () => useEffectPicker.setState({ open: false })
+/** attach — окно открыто из «Перехода по глубине»: выбранный эффект встаёт к нему эффектом по глубине */
+type Attach = { clipId: string; passId: string }
+export const useEffectPicker = create<{ open: boolean; attach?: Attach }>(() => ({ open: false }))
+export const openEffectPicker = (attach?: Attach) => useEffectPicker.setState({ open: true, attach })
+const close = () => useEffectPicker.setState({ open: false, attach: undefined })
+
+type Group = { title: string; items: MenuItem[] }
+
+/** Для перехода: только эффекты картинки, которые могут идти по глубине; сверху — уже стоящие на слое, они прикрепляются как есть */
+function attachList(shown: Group[], at: Attach, query: string): Group[] {
+  const clip = useEditor.getState().clips.find((c) => c.id === at.clipId)
+  const q = query.trim().toLowerCase()
+  const name = (type: string) => effectDef(type)?.name ?? type
+  const mine = (clip?.effects ?? []).filter((e) => canRide(e.type) && e.front?.pass !== at.passId && (!q || name(e.type).toLowerCase().includes(q)))
+  const onLayer: MenuItem[] = mine.map((e) => {
+    const same = mine.filter((x) => x.type === e.type)
+    return { label: same.length > 1 ? `${name(e.type)} ${same.indexOf(e) + 1}` : name(e.type), effectType: `on:${e.id}`, onClick: () => patchSelectedFront(at.clipId, e.id, { pass: at.passId }) }
+  })
+  const catalog = shown
+    .filter((g) => g.title !== 'Недавние' && g.title !== 'Маски' && g.title !== 'Текст')
+    .map((g) => ({
+      ...g,
+      items: g.items.filter((it) => !!it.effectType && !!effectDef(it.effectType) && canRide(it.effectType)).map((it) => ({
+        ...it,
+        onClick: () => {
+          const id = addSelectedFrontEffect(at.clipId, at.passId, it.effectType!)
+          if (id) useEditor.setState({ inspectorEffect: { clipId: at.clipId, effectId: id } })
+        },
+      })),
+    }))
+    .filter((g) => g.items.length)
+  return onLayer.length ? [{ title: 'На слое', items: onLayer }, ...catalog] : catalog
+}
 
 export function EffectPicker() {
   const open = useEffectPicker((s) => s.open)
@@ -21,7 +54,10 @@ function Picker() {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const recent = useEditor(s => s.effectRecent)
-  const { shown, apply } = useFxList(query, recent)
+  const attach = useEffectPicker((s) => s.attach)
+  const list = useFxList(query, attach ? undefined : recent)
+  const { apply } = list
+  const shown = attach ? attachList(list.shown, attach, query) : list.shown
   const listRef = useRef<HTMLDivElement>(null)
   const flat = shown.flatMap((g) => g.items)
   const cur = Math.min(active, flat.length - 1)
@@ -33,7 +69,8 @@ function Picker() {
 
   const pick = (it: MenuItem | undefined) => {
     if (!it) return
-    apply(it)
+    if (attach) it.onClick?.()
+    else apply(it)
     close()
   }
 
@@ -56,7 +93,7 @@ function Picker() {
     <div data-fx-picker="" className="fixed inset-0 z-50 flex items-center justify-center scrim p-6" onMouseDown={close}>
       <div
         role="dialog"
-        aria-label="Добавить эффект"
+        aria-label={attach ? 'Эффект по глубине' : 'Добавить эффект'}
         className="pop flex h-[min(480px,70vh)] w-full max-w-[420px] flex-col overflow-hidden"
         onMouseDown={(e) => e.stopPropagation()}
       >
@@ -71,7 +108,7 @@ function Picker() {
               setActive(0)
             }}
             onKeyDown={onKey}
-            placeholder="Поиск эффекта"
+            placeholder={attach ? 'Эффект по глубине' : 'Поиск эффекта'}
             spellCheck={false}
             className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-dim"
           />
@@ -79,7 +116,7 @@ function Picker() {
         {/* Клик по списку не уводит фокус из поиска: стрелки и Enter работают дальше */}
         <div ref={listRef} className="scroll-thin min-h-0 flex-1 overflow-y-auto py-1.5" onMouseDown={(e) => e.preventDefault()}>
           {shown.map((g) => (
-            <section key={g.title} data-fx-recent={g.title === 'Недавние' ? '' : undefined} className="px-1.5 pb-1.5">
+            <section key={g.title} data-fx-recent={g.title === 'Недавние' ? '' : undefined} data-fx-group={g.title} className="px-1.5 pb-1.5">
               <h3 className="px-2 py-1.5 text-[11px] font-medium text-dim">{g.title}</h3>
               {g.items.map((it) => {
                 const i = ++n

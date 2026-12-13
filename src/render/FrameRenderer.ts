@@ -39,9 +39,11 @@ import { applyMat4, invMat4, mulMat4, parentMat4, transformAncestors, type Mat4 
 import { BLEND_MODES, type BlendMode, type Clip, type CutClip, type LineClip, type MatteFrom, type ModelClip, type ShapeClip, type TextClip, type Value, type Vec3, type VideoClip } from '../lib/types'
 import { matteState } from '../lib/matte'
 import { effectDef } from './effects'
+import { depthPass, frontUse } from './effects/depthPass'
+import { canRide, frontPassOf } from '../lib/depthFront'
 import { revealByDepth, revealHides } from './effects/reveal'
 import { depthFrameOf, depthTex } from '../lib/depthMap'
-import type { FxAnchor, FxRegion, FxValues } from './effects/types'
+import type { EffectDef, FxAnchor, FxRegion, FxValues } from './effects/types'
 import { VIGNETTE_SHAPE, vignetteSource } from './effects/vignette'
 import { activeEffects, evalFrame, type FrameNode } from './frame'
 import { pinnedPathAt } from '../lib/linePins'
@@ -1402,6 +1404,24 @@ export class FrameRenderer {
   private fxStep(c: Clip, e: Clip['effects'][number], time: number, fps: number): FxStep[] {
     const def = effectDef(e.type)
     if (!def) return []
+    const values = this.fxValues(c, e, def, time, fps)
+    // Пока слой не появился, шаг нужен и без самого эффекта: впереди фронта пусто
+    if (def.neutral?.(values) && !revealHides(values)) return []
+    // Эффект по глубине: вне хода фронта и с зоной во всю сцену он целиком есть или его нет — без карты
+    const pass = canRide(e.type) ? frontPassOf(c, e) : undefined
+    let front: FxStep['front']
+    if (pass?.enabled) {
+      const pv = this.fxValues(c, pass, depthPass, time, fps)
+      const use = frontUse(pv, e.front!)
+      if (use === 'skip') return []
+      if (use === 'mix') front = { key: pass.id, values: pv, zone: e.front! }
+    }
+    const masks = maskSteps(c, e.masks, time, fps)
+    return [{ def, values, data: e.data, ...(masks.length ? { masks } : {}), ...(front ? { front } : {}) }]
+  }
+
+  /** Значения параметров эффекта в момент кадра со служебными: время клипа, фазы, стабилизация. */
+  private fxValues(c: Clip, e: Clip['effects'][number], def: EffectDef, time: number, fps: number): FxValues {
     const values: Record<string, unknown> = {}
     const source = vignetteSource(c, e)
     for (const d of effectDefs(e.type, e.id)) {
@@ -1432,10 +1452,7 @@ export class FrameRenderer {
         values.cd = (frames - 1) / fps
       }
     }
-    // Пока слой не появился, шаг нужен и без самого эффекта: впереди фронта пусто
-    if (def.neutral?.(values as FxValues) && !revealHides(values as FxValues)) return []
-    const masks = maskSteps(c, e.masks, time, fps)
-    return [masks.length ? { def, values: values as FxValues, data: e.data, masks } : { def, values: values as FxValues, data: e.data }]
+    return values as FxValues
   }
 
   private fxTime(sc: Scene) {
@@ -1722,11 +1739,11 @@ export class FrameRenderer {
     // Поворот в кадре — по оси X слоя в мире: одинаковый в любом виде редактора
     const rotation = (Math.atan2(n.m4[1], n.m4[0]) * 180) / Math.PI
     const at = this.fxTime(sc)
-    const byDepth = steps.some((s) => s.def.depthMap || revealByDepth(s.values) || s.masks?.some((m) => m.kind === 'depth')) || masks.some((m) => m.kind === 'depth')
+    const byDepth = steps.some((s) => s.def.depthMap || s.front || revealByDepth(s.values) || s.masks?.some((m) => m.kind === 'depth')) || masks.some((m) => m.kind === 'depth')
     const depth = byDepth ? this.depthMapOf(n.clip, d, sc, steps) : undefined
     // Эффект, который меняется сам, не должен замереть на неподвижной картинке
     const moving = steps.some((s) => s.def.animated?.(s.values)) ? at.frame : ''
-    const sig = `${moving}|${depth?.key ?? ''}|${d.key}|${d.x0}|${d.y0}|${d.x1}|${d.y1}|${b}|${rotation.toFixed(3)}|${crop}|${d.box.x0}|${d.box.y0}|${d.box.x1}|${d.box.y1}|${JSON.stringify(steps.map((s) => [s.def.type, s.values, s.data, maskSignature(s.masks)]))}|${maskSignature(masks)}` + (visibleBox ? `|${JSON.stringify(visibleBox)}` : '') + (pixelPlane ? `|${pixelPlane}` : '')
+    const sig = `${moving}|${depth?.key ?? ''}|${d.key}|${d.x0}|${d.y0}|${d.x1}|${d.y1}|${b}|${rotation.toFixed(3)}|${crop}|${d.box.x0}|${d.box.y0}|${d.box.x1}|${d.box.y1}|${JSON.stringify(steps.map((s) => [s.def.type, s.values, s.data, maskSignature(s.masks), s.front]))}|${maskSignature(masks)}` + (visibleBox ? `|${JSON.stringify(visibleBox)}` : '') + (pixelPlane ? `|${pixelPlane}` : '')
     const c = n.clip
     const asset = c.kind === 'image' ? sc.assets[c.assetId] : undefined
     const solid = (d.opaque && !(c.kind === 'video' && c.cutout?.applied)) || (asset?.kind === 'image' && !(c.kind === 'image' && c.cutout?.applied) && isOpaque(asset.bitmap))

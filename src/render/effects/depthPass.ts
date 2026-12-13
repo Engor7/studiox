@@ -4,10 +4,12 @@
 /// от камеры и ложатся на место, отбрасывая тень; «Точки» — сцена сначала облако точек с параллаксом по глубине, точки садятся
 /// и смыкаются в кадр; «Скан» — сначала светящиеся линии глубины и точки, как у 3D-сканера, потом картинка.
 /// Время — от начала клипа (появление) или до конца (исчезновение), как у остальных переходов.
+/// К переходу прикрепляются другие эффекты слоя (`lib/depthFront.ts`): каждый действует в своей зоне глубины и, если нужно, идёт
+/// с фронтом по ней. «Проходит» — сам слой не появляется и не исчезает, по глубине идут только они.
 import { COLOR_GLSL, linearRgb } from './colorMath'
 import { HASH_GLSL } from './noiseGlsl'
-import type { Color } from '../../lib/types'
-import type { EffectDef, FxValues } from './types'
+import type { Color, DepthFront } from '../../lib/types'
+import type { EffectDef, FxContext, FxImage, FxValues } from './types'
 
 /** Ход точки: 0 — её ещё нет, 1 — она на месте. После HASH_GLSL. r — неровность 0…1 у точки */
 const PRESENT_GLSL = /* glsl */ `
@@ -43,6 +45,19 @@ void main() {
   vec2 q = clamp((vUv - uRect.xy) / uRect.zw, 0.0, 1.0);
   float z = texture(uDepth, uRect.xy + q * uRect.zw).r;
   o = vec4(presentAt(z, dpRough(q, uAspect)), z, fwidth(z), 1.0);
+}`
+
+/** Карта для эффектов по глубине: R — сглаженная глубина, G — неровность фронта у точки. Карты ещё нет — сцена на средней глубине */
+const FRONT_MAP = /* glsl */ `
+${HASH_GLSL}
+${PRESENT_GLSL}
+uniform sampler2D uDepth;
+uniform bool uHas;
+uniform vec4 uRect;
+uniform vec2 uAspect;
+void main() {
+  vec2 q = clamp((vUv - uRect.xy) / uRect.zw, 0.0, 1.0);
+  o = vec4(uHas ? texture(uDepth, uRect.xy + q * uRect.zw).r : 0.5, dpRough(q, uAspect), 0.0, 1.0);
 }`
 
 /** «Фокус»: то, что уже пришло, — его размывают целиком, чтобы ещё пустое не подмешивалось */
@@ -219,35 +234,106 @@ void main() {
 
 const EMPTY = 'void main() { o = vec4(0.0); }'
 
-/** Ход перехода 0…1: появление — от начала шкалы слоя (разрез его не перезапускает), исчезновение — к концу клипа */
+/**
+ * Эффект по глубине: вход шага (a) и его результат (b). Зона [near, far] — целиком, за краями спад шириной soft (край у 0 и 1 не
+ * размывается). Фронт идёт по самой зоне: её дальний край для него 0, ближний 1 (или наоборот), так проход по среднему плану
+ * длится всю «Длительность». Края — выбором, без mix: вне зоны точно вход, внутри после прохода — точно результат
+ */
+const FRONT_MIX = /* glsl */ `
+uniform sampler2D uFrom, uTo, uFront;
+uniform int uWhen;
+uniform float uP, uSpread, uRough, uNear, uFarZ, uSoft;
+uniform bool uFar;
+void main() {
+  vec4 a = texture(uFrom, vUv), b = texture(uTo, vUv);
+  vec2 f = texture(uFront, vUv).rg;
+  float z = f.x, s = max(uSoft, 1e-4);
+  float w = (uNear <= 0.0 ? 1.0 : smoothstep(uNear - s, uNear, z)) * (uFarZ >= 1.0 ? 1.0 : 1.0 - smoothstep(uFarZ, uFarZ + s, z));
+  if (uWhen > 0 && w > 0.0) {
+    float zr = clamp((z - uNear) / max(uFarZ - uNear, 1e-4), 0.0, 1.0);
+    float ord = ((uFar ? 1.0 - zr : zr) + f.y * uRough) / (1.0 + uRough);
+    float sp = max(uSpread, 1e-3);
+    float l = clamp((uP * (1.0 + sp) - ord) / sp, 0.0, 1.0);
+    w *= uWhen == 1 ? 1.0 - smoothstep(0.0, 1.0, l) : uWhen == 3 ? smoothstep(0.0, 1.0, l) : smoothstep(0.0, 0.5, l) * (1.0 - smoothstep(0.5, 1.0, l));
+  }
+  o = w <= 0.0 ? a : w >= 1.0 ? b : mix(a, b, w);
+}`
+
+const PASS = 2
+const dirOf = (v: FxValues) => Math.round(v.dir)
+
+/**
+ * Ход фронта 0…1: появление и «Проходит» — от начала шкалы слоя (разрез их не перезапускает), «Проходит» — с «Начала»;
+ * исчезновение — к концу клипа
+ */
 function progress(v: FxValues) {
   if (v.auto < 0.5) return Math.min(1, Math.max(0, v.p))
-  const out = v.dir >= 0.5
+  const out = dirOf(v) === 1
   if (out && v.cd <= 0) return 0
   // Исчезновение не длиннее клипа: иначе первый кадр уже наполовину пуст
   const duration = Math.max(0.05, out ? Math.min(v.duration, v.cd) : v.duration)
-  const p = out ? 1 - (v.cd - v.ct) / duration : v.t / duration
+  const p = out ? 1 - (v.cd - v.ct) / duration : (v.t - (dirOf(v) === PASS ? v.start : 0)) / duration
   // Вычитание секунд на границе окна может оставить 2e-16: точные концы
   return p <= 1e-9 ? 0 : p >= 1 - 1e-9 ? 1 : p
 }
 
-/** Слой целиком на месте или целиком пуст */
+/** Слой целиком на месте или целиком пуст. «Проходит» сам слой не меняет */
 const whole = (v: FxValues) => {
-  const p = progress(v), out = v.dir >= 0.5
+  if (dirOf(v) === PASS) return 'shown'
+  const p = progress(v), out = dirOf(v) === 1
   return out ? (p <= 0 ? 'shown' : p >= 1 ? 'gone' : '') : p >= 1 ? 'shown' : p <= 0 ? 'gone' : ''
 }
 
-const style = (n: number) => ({ when: (v: FxValues) => Math.round(v.style) === n })
+/** Свой вид у перехода есть, пока он не «Проходит» */
+const own = (v: FxValues) => dirOf(v) !== PASS
+const style = (n: number) => ({ when: (v: FxValues) => own(v) && Math.round(v.style) === n })
 const detail = { group: 'Подробно', closed: true }
+const frontRough = (v: FxValues) => (own(v) && Math.round(v.style) === 1 ? 0 : v.rough)
+const layerSize = (ctx: FxContext, input: FxImage) => {
+  const w = ctx.rect[2] * input.width, h = ctx.rect[3] * input.height
+  return { w, h, m: Math.max(w, h, 1) }
+}
+
+const WHEN = ['always', 'before', 'during', 'after']
+const wholeZone = (f: DepthFront) => f.near <= 0 && f.far >= 1
+
+/**
+ * Как действует эффект по глубине в этот момент (v — значения перехода): skip — нигде (фронт ещё не тронулся или прошёл, а эффект
+ * не из тех, что там есть), plain — везде как обычно (зона — вся сцена), mix — по карте
+ */
+export function frontUse(v: FxValues, f: DepthFront): 'skip' | 'plain' | 'mix' {
+  if (f.when !== 'always') {
+    const p = progress(v)
+    if (p > 0 && p < 1) return 'mix'
+    if (f.when === 'during' || (f.when === 'after') !== p >= 1) return 'skip'
+  }
+  return wholeZone(f) ? 'plain' : 'mix'
+}
+
+/** Карта глубины для эффектов по глубине: одна на переход, на всех его эффекты */
+export function frontMap(ctx: FxContext, input: FxImage, v: FxValues): FxImage {
+  const { w, h, m } = layerSize(ctx, input)
+  return ctx.pass(FRONT_MAP, {
+    uDepth: ctx.depthMap ? ctx.blur(ctx.depthMap(), m * 0.002) : input, uHas: !!ctx.depthMap, uRect: ctx.rect, uAspect: [w / m, h / m], uSeed: Math.floor(v.seed) >>> 0,
+  })
+}
+
+/** Шаг эффекта по глубине: from — его вход, to — результат, map — карта перехода, v — значения перехода */
+export const frontMix = (ctx: FxContext, from: FxImage, to: FxImage, map: FxImage, v: FxValues, f: DepthFront) =>
+  ctx.pass(FRONT_MIX, {
+    uFrom: from, uTo: to, uFront: map, uWhen: WHEN.indexOf(f.when), uP: progress(v), uSpread: Math.max(0.02, v.spread), uRough: frontRough(v),
+    uFar: Math.round(v.from) === 0, uNear: f.near, uFarZ: f.far, uSoft: f.soft,
+  })
 
 export const depthPass: EffectDef = {
   type: 'depthPass', name: 'Переход по глубине', category: 'Глубина', clipTime: true, layerTime: true,
   depthMap: true,
   params: [
-    { key: 'style', label: 'Вид', type: 'select', def: 0, options: ['Фокус', 'Слои', 'Точки', 'Скан'].map((label, value) => ({ value, label })) },
-    { key: 'dir', label: 'Что делает', type: 'select', def: 0, options: ['Появляется', 'Исчезает'].map((label, value) => ({ value, label })) },
+    { key: 'dir', label: 'Что делает', type: 'select', def: 0, options: ['Появляется', 'Исчезает', 'Проходит'].map((label, value) => ({ value, label })) },
+    { key: 'style', label: 'Вид', type: 'select', def: 0, options: ['Фокус', 'Слои', 'Точки', 'Скан'].map((label, value) => ({ value, label })), when: own },
     { key: 'from', label: 'Направление', type: 'select', def: 0, options: ['Сзади вперёд', 'Спереди назад'].map((label, value) => ({ value, label })) },
     { key: 'auto', label: 'Автоматически', type: 'toggle', def: 1 },
+    { key: 'start', label: 'Начало', type: 'number', min: 0, max: 3600, step: 0.05, digits: 2, unit: 'с', def: 0, when: (v) => v.auto >= 0.5 && dirOf(v) === PASS },
     { key: 'duration', label: 'Длительность', type: 'number', min: 0.05, max: 10, step: 0.05, digits: 2, unit: 'с', def: 1.5, when: (v) => v.auto >= 0.5 },
     { key: 'p', label: 'Ход', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0, when: (v) => v.auto < 0.5 },
     { key: 'spread', label: 'Плавность', type: 'percent', min: 0.02, max: 1, step: 0.005, digits: 0, def: 0.4 },
@@ -255,11 +341,11 @@ export const depthPass: EffectDef = {
     { key: 'count', label: 'Пластин', type: 'number', min: 2, max: 16, step: 1, digits: 0, def: 6, ...style(1) },
     { key: 'size', label: 'Размер точек', type: 'number', min: 2, max: 40, step: 0.5, digits: 1, def: 5, ...style(2) },
     { key: 'shadow', label: 'Тень', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.6, ...style(1) },
-    { key: 'push', label: 'Вылет', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.35, when: (v) => Math.round(v.style) === 1 || Math.round(v.style) === 2 },
+    { key: 'push', label: 'Вылет', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.35, when: (v) => own(v) && (Math.round(v.style) === 1 || Math.round(v.style) === 2) },
     { key: 'lines', label: 'Шаг линий', type: 'percent', min: 0.005, max: 0.2, step: 0.001, digits: 1, def: 0.025, ...style(3) },
-    { key: 'color', label: 'Цвет света', type: 'color', def: [1, 0.9, 0.75, 1] },
-    { key: 'glow', label: 'Свет', type: 'percent', min: 0, max: 2, step: 0.005, digits: 0, def: 0.6 },
-    { key: 'rough', label: 'Неровность', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.15, ...detail, when: (v) => Math.round(v.style) !== 1 },
+    { key: 'color', label: 'Цвет света', type: 'color', def: [1, 0.9, 0.75, 1], when: own },
+    { key: 'glow', label: 'Свет', type: 'percent', min: 0, max: 2, step: 0.005, digits: 0, def: 0.6, when: own },
+    { key: 'rough', label: 'Неровность', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.15, ...detail, when: (v) => !own(v) || Math.round(v.style) !== 1 },
     { key: 'seed', label: 'Зерно', type: 'number', min: 0, max: 9999, step: 1, digits: 0, def: 1, ...detail },
   ],
   presets: [
@@ -276,12 +362,12 @@ export const depthPass: EffectDef = {
     const state = whole(v)
     if (state === 'shown') return input
     if (state === 'gone' || !ctx.depthMap) return state === 'gone' ? ctx.pass(EMPTY, { uInput: input }) : input
-    const w = ctx.rect[2] * input.width, h = ctx.rect[3] * input.height, m = Math.max(w, h, 1)
+    const { w, h, m } = layerSize(ctx, input)
     const kind = Math.round(v.style)
     // Сглаженная глубина: фронт и края пластин идут по предметам, а не по шуму карты на тонком
     const depth = ctx.blur(ctx.depthMap(), m * 0.002)
     const order = {
-      uP: progress(v), uSpread: Math.max(0.02, v.spread), uRough: kind === 1 ? 0 : v.rough, uFar: Math.round(v.from) === 0, uOut: v.dir >= 0.5,
+      uP: progress(v), uSpread: Math.max(0.02, v.spread), uRough: frontRough(v), uFar: Math.round(v.from) === 0, uOut: dirOf(v) === 1,
       uSeed: Math.floor(v.seed) >>> 0,
     }
     const present = ctx.pass(PRESENT, { uDepth: depth, uRect: ctx.rect, uAspect: [w / m, h / m], ...order })

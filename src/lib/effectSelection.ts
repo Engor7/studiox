@@ -2,13 +2,14 @@
 import { rememberEffect, useEditor } from '../store/editor'
 import { addBehavior, changeBehavior, removeBehavior, reseedBehavior } from './behaviorActions'
 import { applyAsciiPreset } from './asciiPresets'
-import { addEffect, addVoiceChain, applyFxPreset, applySoundLook, makeBackdrop, moveEffect, removeEffect, resetEffect, setEffectData, setEffectEnabled, setFxTarget } from './effects'
+import { addEffect, addFrontEffect, addVoiceChain, applyFxPreset, applySoundLook, makeBackdrop, moveEffect, removeEffect, resetEffect, setEffectData, setEffectEnabled, setEffectFront, setFxTarget } from './effects'
+import { NEW_FRONT } from './depthFront'
 import { isAudioFx } from './audioFx/types'
 import { hasSound } from './project'
 import { batchHistory } from './history'
 import { hasImage, isObject } from './props'
 import { matchingEffect, matchingPropPath, selectedClips } from './selection'
-import type { Behavior, BehaviorType, Clip, Effect } from './types'
+import type { Behavior, BehaviorType, Clip, DepthFront, Effect } from './types'
 
 function editEffects(id: string, effectId: string, action: (clip: Clip, effect: Effect) => void) {
   const source = useEditor.getState().clips.find(c => c.id === id)
@@ -31,6 +32,36 @@ export function addSelectedEffect(id: string, type: string) {
   })
   if (added) rememberEffect(type)
 }
+/** Новый эффект по глубине у всех выделенных: у каждого — к его «Переходу по глубине» того же номера. Вернёт id у слоя id */
+export function addSelectedFrontEffect(id: string, passId: string, type: string) {
+  const source = useEditor.getState().clips.find((c) => c.id === id)
+  if (!source) return null
+  let own: string | null = null
+  batchHistory(() => {
+    for (const c of selectedClips(id)) {
+      const pass = matchingEffect(source, c, passId)
+      const added = pass && fits(c, type) ? addFrontEffect(c.id, pass.id, type) : null
+      if (c.id === id) own = added
+    }
+  })
+  if (own) rememberEffect(type)
+  return own
+}
+
+/**
+ * Эффект по глубине у всех выделенных: часть зоны и хода, другой переход (pass — id у слоя id) или null — открепить.
+ * У остальных слоёв — их эффект и переход того же номера
+ */
+export function patchSelectedFront(id: string, effectId: string, patch: Partial<DepthFront> | null) {
+  const source = useEditor.getState().clips.find((c) => c.id === id)
+  const passId = patch?.pass ?? source?.effects.find((e) => e.id === effectId)?.front?.pass
+  editEffects(id, effectId, (c, e) => {
+    if (!patch) return void setEffectFront(c.id, e.id, null)
+    const pass = source && passId ? matchingEffect(source, c, passId) : undefined
+    if (pass) setEffectFront(c.id, e.id, { ...NEW_FRONT, ...e.front, ...patch, pass: pass.id })
+  })
+}
+
 export function addSelectedVoiceChain(id: string) {
   batchHistory(() => { for (const c of selectedClips(id)) if (hasSound(c, useEditor.getState().assets)) addVoiceChain(c.id) })
 }

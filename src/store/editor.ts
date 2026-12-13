@@ -150,7 +150,8 @@ export interface EditorState {
   fxPreview: FxPreview | null
   /** Эффект, который правится на холсте: только интерфейс */
   gradeEdit: string | null
-  fxEdit: { clipId: string; effectId: string } | null
+  /** zone — на холсте пипетка зоны глубины эффекта по глубине (`lib/depthFront.ts`), а не его собственная правка */
+  fxEdit: { clipId: string; effectId: string; zone?: true } | null
   paintEdit: { clipId: string; side: 'fill' | 'stroke' } | null
   inspectorEffect: { clipId: string; effectId: string } | null
   effectRowHeights: Record<string, number>

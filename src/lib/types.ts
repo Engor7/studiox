@@ -234,6 +234,20 @@ export interface Effect {
   masks?: LayerMask[]
   /** Звуковой эффект пришёл из «Готовых звуков»: id набора (lib/audioFx/looks.ts) */
   look?: string
+  /** Эффект по глубине: прикреплён к «Переходу по глубине» этого слоя (id) — см. `lib/depthFront.ts` */
+  front?: DepthFront
+}
+
+/** always — всегда в своей зоне; before, during, after — до прохода фронта по зоне, полосой на фронте, после прохода */
+export type FrontWhen = 'always' | 'before' | 'during' | 'after'
+
+/** Зона глубины — доли карты: 0 — ближе всего, 1 — дальше всего (небо). Внутри [near, far] эффект целиком, soft — спад за краями */
+export interface DepthFront {
+  pass: string
+  when: FrontWhen
+  near: number
+  far: number
+  soft: number
 }
 
 /** depth — по карте глубины видео и фото (`lib/depthMap.ts`): ближе границы — внутри */

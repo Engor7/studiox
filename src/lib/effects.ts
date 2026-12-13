@@ -15,7 +15,8 @@ import { defValue, fxPath, type PropDef } from './props'
 import { hasSource, newId } from './project'
 import { effectiveLocked } from './tree'
 import type { FxPreview } from '../store/editor'
-import type { Clip, Effect, Prop, Value } from './types'
+import type { Clip, DepthFront, Effect, Prop, Value } from './types'
+import { canRide, cleanFront, FRONT_PASS, NEW_FRONT } from './depthFront'
 import { paintPath } from './paint'
 
 const patch = (id: string, fn: (c: Clip) => Clip) => useEditor.setState((s) => ({ clips: s.clips.map((c) => {
@@ -157,6 +158,11 @@ export function removeEffect(clipId: string, id: string) {
   const props = Object.fromEntries(Object.entries(c.props).filter(([path]) => !mine(path)))
   // Источник исчезает: его форма и анимация остаются у каждого зависимого, с собственными id ключей
   const effects = c.effects.filter((f) => f.id !== id).map((f) => {
+    // Эффекты по глубине без своего перехода действуют как обычные
+    if (f.front?.pass === id) {
+      const { front: _front, ...own } = f
+      f = own
+    }
     if (f.vignetteFrom !== id) return f
     for (const key of VIGNETTE_SHAPE) {
       const def = effectDef(e.type)?.params.find((p) => p.key === key)
@@ -272,6 +278,42 @@ export function applyFxPreset(clipId: string, id: string, index: number) {
     const values = e && presetValues(c, e, index)
     return values ? ({ ...c, props: { ...c.props, ...values } } as Clip) : c
   })
+}
+
+/**
+ * Эффект по глубине: прикрепить к «Переходу по глубине» этого слоя (front.pass) с зоной и ходом или открепить (null).
+ * Сам переход, вырез и стабилизацию не прикрепить. Возвращает, получилось ли.
+ */
+export function setEffectFront(clipId: string, effectId: string, front: DepthFront | null) {
+  const s = useEditor.getState()
+  const c = s.clips.find((x) => x.id === clipId)
+  const e = c?.effects.find((x) => x.id === effectId)
+  if (!c || !e || effectiveLocked(s.clips, c) || !canRide(e.type)) return false
+  if (front && !c.effects.some((x) => x.id === front.pass && x.type === FRONT_PASS)) return false
+  patch(clipId, (x) => ({
+    ...x,
+    effects: x.effects.map((f) => {
+      if (f.id !== effectId) return f
+      const { front: _front, ...own } = f
+      return front ? { ...own, front: cleanFront(front) } : own
+    }),
+  }) as Clip)
+  return true
+}
+
+/** Новый эффект по глубине: сразу за переходом и его эффектами — так он рядом в панели и идёт после самого перехода. Вернёт id */
+export function addFrontEffect(clipId: string, passId: string, type: string, front: Partial<DepthFront> = {}, values: Record<string, number> = {}) {
+  if (!canRide(type)) return null
+  const id = addEffect(clipId, type, values)
+  if (!id) return null
+  setEffectFront(clipId, id, { ...NEW_FRONT, ...front, pass: passId })
+  const c = useEditor.getState().clips.find((x) => x.id === clipId)
+  if (c) {
+    const visual = c.effects.filter((x) => !isAudioFx(x.type))
+    const last = visual.reduce((at, x, i) => (x.id !== id && (x.id === passId || x.front?.pass === passId) ? i : at), -1)
+    if (last >= 0) moveEffect(clipId, id, last + 1)
+  }
+  return id
 }
 
 /** Связь формы в пределах слоя. Зависимые нового связанного эффекта переходят прямо к его источнику. */

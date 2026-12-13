@@ -4,10 +4,11 @@ import { paintWriteOn } from '../lib/writeOn'
 import { BrushMaskRaster } from './brushMask'
 import { toPath2D } from '../lib/bezier'
 import { makePathField, pathFieldLayout } from '../lib/pathField'
-import type { PathValue } from '../lib/types'
+import type { DepthFront, PathValue } from '../lib/types'
 import { maskSignature, type MaskStep } from '../lib/layerMasks'
 import { revealMix, revealOn } from './effects/reveal'
 import { stabMap } from './effects/stabilize'
+import { frontMap, frontMix } from './effects/depthPass'
 import { EDGE_GLSL } from './effects/edgeGlsl'
 import type { EffectDef, FxAnchor, FxContext, FxImage, FxLut, FxRegion, FxUniform, FxValues } from './effects/types'
 
@@ -391,6 +392,8 @@ export interface FxStep {
   data?: unknown
   /** Где действует эффект */
   masks?: MaskStep[]
+  /** Эффект по глубине: key — id «Перехода по глубине» (одна карта на все его эффекты), values — значения перехода, zone — зона и когда */
+  front?: { key: string; values: FxValues; zone: DepthFront }
 }
 
 export interface FxSource {
@@ -1098,10 +1101,17 @@ export class FxRunner {
       first = masked
     }
     let img: FxImage = first
+    const fronts = new Map<string, FxImage>()
     for (const s of steps) {
       fieldIndex++
       const drawn = s.def.render(ctx, img, s.values, s.data)
-      const out = revealOn(s.values) && !s.def.ownReveal?.(s.values) ? revealMix(ctx, img, drawn, s.values) : drawn
+      let out = revealOn(s.values) && !s.def.ownReveal?.(s.values) ? revealMix(ctx, img, drawn, s.values) : drawn
+      if (s.front) {
+        const f = s.front
+        let map = fronts.get(f.key)
+        if (!map) fronts.set(f.key, (map = frontMap(ctx, first, f.values)))
+        out = frontMix(ctx, img, out, map, f.values, f.zone)
+      }
       if (!s.masks?.length) {
         img = out
         continue

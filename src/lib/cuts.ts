@@ -182,7 +182,7 @@ export function canJoin(a: Clip, b: Clip) {
   if (Object.keys(a.props).some(path => !!a.props[path].split !== !!b.props[path]?.split) || Object.keys(b.props).some(path => !!b.props[path].split !== !!a.props[path]?.split)) return false
   // Разные стеки эффектов не склеить в один
   if (a.effects.map((e) => e.id).join() !== b.effects.map((e) => e.id).join()) return false
-  if (a.effects.some((e, i) => JSON.stringify([e.data, e.vignetteFrom]) !== JSON.stringify([b.effects[i].data, b.effects[i].vignetteFrom]))) return false
+  if (a.effects.some((e, i) => JSON.stringify([e.data, e.vignetteFrom, e.front]) !== JSON.stringify([b.effects[i].data, b.effects[i].vignetteFrom, b.effects[i].front]))) return false
   // И разные маски: их числа склеиваются как свойства, а сам список — нет
   if (JSON.stringify([a.masks, a.effects.map((e) => e.masks), a.matteFrom]) !== JSON.stringify([b.masks, b.effects.map((e) => e.masks), b.matteFrom])) return false
   // И разные режимы наложения: картинка одной из частей изменилась бы

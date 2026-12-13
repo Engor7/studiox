@@ -1,5 +1,5 @@
 /// Общие строки параметров и связь форм виньеток для стандартных и собственных карточек.
-import { Fragment } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { TbCurrentLocation, TbPlayerPlay } from '../ui/icons'
 import { isDynamic } from '../../lib/behaviors'
 import { setFxEdit, setVignetteLink } from '../../lib/effects'
@@ -38,10 +38,16 @@ function groupParams(defs: PropDef[]) {
   return parts
 }
 
-/** only — одна группа: у собственных карточек остальные параметры свои, а общий «Переход» нет. skip — ключи, которые карточка показывает сама. */
-export function EffectParams({ clip, effect, only, skip }: { clip: Clip; effect: Effect; only?: string; skip?: string[] }) {
+/**
+ * only — одна группа: у собственных карточек остальные параметры свои, а общий «Переход» нет. skip — ключи, которые карточка показывает сама.
+ * extra — своё содержимое карточки после основных строк, перед свёрнутыми группами
+ */
+export function EffectParams({ clip, effect, only, skip, extra }: { clip: Clip; effect: Effect; only?: string; skip?: string[]; extra?: ReactNode }) {
   const own = (d: PropDef) => !!skip?.includes(d.path.slice(d.path.lastIndexOf('.') + 1))
-  return groupParams(shownFxDefs(clip, effect).filter((d) => (!only || d.group === only) && !own(d))).map((part) =>
+  const parts = groupParams(shownFxDefs(clip, effect).filter((d) => (!only || d.group === only) && !own(d)))
+  const firstGroup = parts.findIndex((p) => p.group)
+  const at = !extra ? -1 : firstGroup < 0 ? parts.length : firstGroup
+  const rows = parts.map((part) =>
     part.group ? (
       <Disclosure key={part.group} title={part.group} defaultOpen={!part.defs[0].closed || part.defs.some((d) => isChanged(clip, d))}>
         {part.group === 'Форма виньетки' && <VignetteLink clip={clip} effect={effect} />}
@@ -52,7 +58,28 @@ export function EffectParams({ clip, effect, only, skip }: { clip: Clip; effect:
     ) : <Fragment key={part.defs[0].path}>
       <ParamRows clip={clip} defs={part.defs} />
       {placeAfter(effect, part.defs) && <PlacePoint clip={clip} effect={effect} />}
+      {effect.type === 'depthPass' && part.defs.some((d) => d.path.endsWith('.start')) && <PassStartHere clip={clip} effect={effect} />}
     </Fragment>,
+  )
+  if (at >= 0) rows.splice(at, 0, <Fragment key="extra">{extra}</Fragment>)
+  return rows
+}
+
+/** «Проходит»: начало хода — кадр под плейхедом в шкале слоя (её разрез не сдвигает) */
+function PassStartHere({ clip, effect }: { clip: Clip; effect: Effect }) {
+  const locked = useEditor((s) => effectiveLocked(s.clips, clip))
+  const here = () => {
+    const s = useEditor.getState(), fps = s.project.fps || 30
+    const path = fxPath(effect.type, effect.id, 'start')
+    s.updateClip(clip.id, { props: { ...clip.props, [path]: { v: Math.max(0, Math.round(lfAt(clip, s.time, fps)) / fps), keys: [] } } })
+  }
+  return (
+    <div className="flex justify-end pb-1">
+      <button type="button" data-pass-start-here={effect.id} disabled={locked} onMouseDown={(e) => e.preventDefault()} onClick={here}
+        title="Фронт тронется с кадра под плейхедом" className="flex h-[20px] items-center gap-1 px-1.5 text-[11px] text-dim transition-colors hover:bg-hover hover:text-fg disabled:opacity-40">
+        <TbPlayerPlay size={11} />С плейхеда
+      </button>
+    </div>
   )
 }
 

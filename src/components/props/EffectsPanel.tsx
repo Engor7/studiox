@@ -1,5 +1,7 @@
 /// Эффекты слоя в инспекторе: стек, порядок перетаскиванием, вкл/выкл, сброс, удаление, параметры с секундомерами. Всё строится из описания эффекта.
 /// Звуковые эффекты — тот же стек и те же карточки в разделе «Звук», без масок и правки на холсте.
+import { ColorDice } from '../ui/ColorDice'
+import { effectColors, shuffleColors } from '../../lib/randomColors'
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { TbArrowBackUp, TbChevronRight, TbEye, TbEyeOff, TbGripVertical, TbPlus, TbScan, TbTrash } from '../ui/icons'
 import { AUDIO_FX, fxInfo, isAudioFx } from '../../lib/audioFx'
@@ -25,6 +27,8 @@ import { usePropValue } from './PropControls'
 import { CounterCard } from '../text/CounterFields'
 import { DepthStatus } from './DepthStatus'
 import { REVEAL_NEAR } from '../../render/effects/reveal'
+import { canRide, FRONT_PASS, FRONT_WHEN_NAMES, frontPassOf } from '../../lib/depthFront'
+import { DepthFrontList } from './DepthFrontFields'
 
 function Tool({ title, onClick, children }: { title: string; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -38,11 +42,17 @@ function Tool({ title, onClick, children }: { title: string; onClick: () => void
 function FxPresets({ clip, effect }: { clip: Clip; effect: Effect }) {
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
   const presets = fxInfo(effect.type)?.presets
-  if (!presets) return null
+  // «Проходит» своего вида не имеет: готовые виды перехода ему ни к чему
+  const passOnly = Math.round((usePropValue(clip, fxPath(effect.type, effect.id, 'dir')) as number | undefined) ?? 0) === 2 && effect.type === FRONT_PASS
+  if (passOnly) return null
+  const target = effectColors(clip, effect)
+  const dice = target.paths.length > 0 && <ColorDice disabled={locked} palette={target.paths.length > 1} onPick={() => shuffleColors(clip, target, true)} />
+  if (!presets) return dice ? <FieldRow label={target.paths.length > 1 ? 'Палитра' : 'Случайный цвет'}>{dice}</FieldRow> : null
   const current = fxPresetIndex(clip, effect)
-  if (presets.every((p) => p.id)) return <FxPresetGallery clip={clip} effect={effect} current={current} locked={locked} />
+  if (presets.every((p) => p.id)) return <><FxPresetGallery clip={clip} effect={effect} current={current} locked={locked} />{dice}</>
   return (
     <FieldRow label="Пресет">
+        {dice}
         <Select data-fx-preset={effect.id} aria-label="Пресет" title="Готовый вид: ставит параметры разом, дальше их можно менять" value={current} disabled={locked} onChange={(e) => applySelectedFxPreset(clip.id, effect.id, Number(e.target.value))} className="w-[140px]">
           {current < 0 && <option value={-1} disabled>Свой</option>}
           {presets.map((p, i) => <option key={p.label} value={i}>{p.label}</option>)}
@@ -113,6 +123,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
   const pattern = usePropValue(clip, fxPath(effect.type, effect.id, 'rvPattern')) as number | undefined
   const depthReveal = (clip.kind === 'video' || clip.kind === 'image') && Math.round(pattern ?? 0) >= REVEAL_NEAR
   const Body = FX_BODY[effect.type]
+  const pass = canRide(effect.type) ? frontPassOf(clip, effect) : undefined
   return (
     <div ref={cardRef} data-effect={effect.id} data-effect-focused={highlighted ? '' : undefined} className={cx('rounded-[4px] bg-raised/60 ring-1 ring-line', dragging && 'ring-accent/70', !effect.enabled && 'opacity-60')}>
       <div className="flex h-[30px] items-center gap-0.5 pr-1 pl-0.5">
@@ -123,6 +134,9 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
           <TbChevronRight size={12} className={cx('shrink-0 text-dim transition-transform duration-100', open && 'rotate-90')} />
           <span className="truncate">{fxInfo(effect.type)?.name ?? effect.type}</span>
         </button>
+        {pass && <button type="button" data-effect-front={effect.id} onMouseDown={(e) => e.preventDefault()} onClick={() => useEditor.setState({ inspectorEffect: { clipId: clip.id, effectId: pass.id } })}
+          title={`Действует по глубине: ${FRONT_WHEN_NAMES[effect.front!.when].toLowerCase()}, ${Math.round(effect.front!.near * 100)}–${Math.round(effect.front!.far * 100)}% глубины. Настройка — в «Переходе по глубине»`}
+          className="shrink-0 px-1 text-[10.5px] text-dim transition-colors hover:text-fg">по глубине</button>}
         {!audio && effect.type !== 'knockout' && effect.type !== 'stabilize' && <span className="relative" data-effect-masks="">
           <button type="button" data-effect-mask-button="" data-tone="cyan" data-active={maskActive} aria-expanded={masksOpen}
             title={masked ? 'Маски эффекта: действует только внутри' : 'Маска эффекта: действовать только в части слоя'} onMouseDown={e => e.preventDefault()} onClick={() => setMasksOpen(!masksOpen)}
@@ -163,7 +177,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
           <FxPresets clip={clip} effect={effect} />
           {effect.type === 'a-eq' && <EqGraph clip={clip} effect={effect} />}
           {effect.type === 'knockout' && <OutlineTarget clip={clip} effect={effect} />}
-          {Body ? <Body clip={clip} effect={effect}><EffectParams clip={clip} effect={effect} /></Body> : <EffectParams clip={clip} effect={effect} />}
+          {Body ? <Body clip={clip} effect={effect}><EffectParams clip={clip} effect={effect} /></Body> : <EffectParams clip={clip} effect={effect} extra={effect.type === FRONT_PASS ? <DepthFrontList clip={clip} effect={effect} /> : undefined} />}
           {effect.type in FX_BODY && effect.type !== 'ascii' && <EffectParams clip={clip} effect={effect} only="Переход" />}
           {effect.vignetteFrom && effect.type !== 'ascii' && <Disclosure title="Форма виньетки"><VignetteLink clip={clip} effect={effect} /></Disclosure>}
         </div>

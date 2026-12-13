@@ -481,11 +481,8 @@ export function depthAt(c: Clip, t: number, qx: number, qy: number): number | nu
   return lut[i * 2] + (lut[(i + 1) * 2] - lut[i * 2]) * (p - i)
 }
 
-/**
- * Граница между ближним и дальним планом кадра (метод Оцу по гистограмме глубины): с ней новая маска «Глубина»
- * сразу отделяет предмет от фона. null — карты кадра ещё нет.
- */
-export function depthSplitAt(c: Clip, t: number): number | null {
+/** Сколько точек кадра на каждой глубине: bins корзин от ближнего (0) к дальнему (1). null — карты кадра ещё нет */
+export function depthHistogram(c: Clip, t: number, bins: number): Float64Array | null {
   const a = mediaOf(st().assets, c)
   const tr = a && tracks.get(a.id)
   if (!a || !tr) return null
@@ -494,14 +491,24 @@ export function depthSplitAt(c: Clip, t: number): number | null {
   const r = tr.recs.get(f)!
   const v = valuesOf(a.id, f, r)
   const lut = lutOf(a.id, tr, f)
-  const BINS = 64
-  const hist = new Float64Array(BINS)
+  const hist = new Float64Array(bins)
   const step = Math.max(1, Math.floor(v.length / 40000))
   for (let i = 0; i < v.length; i += step) {
     const p = (v[i] / 65535) * 255, k = Math.min(254, Math.floor(p))
     const d = lut[k * 2] + (lut[(k + 1) * 2] - lut[k * 2]) * (p - k)
-    hist[Math.min(BINS - 1, Math.max(0, Math.floor(d * BINS)))]++
+    hist[Math.min(bins - 1, Math.max(0, Math.floor(d * bins)))]++
   }
+  return hist
+}
+
+/**
+ * Граница между ближним и дальним планом кадра (метод Оцу по гистограмме глубины): с ней новая маска «Глубина»
+ * сразу отделяет предмет от фона. null — карты кадра ещё нет.
+ */
+export function depthSplitAt(c: Clip, t: number): number | null {
+  const BINS = 64
+  const hist = depthHistogram(c, t, BINS)
+  if (!hist) return null
   let total = 0, sum = 0
   for (let i = 0; i < BINS; i++) { total += hist[i]; sum += i * hist[i] }
   let w0 = 0, s0 = 0, best = -1, at = BINS / 2
