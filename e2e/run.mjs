@@ -91,6 +91,7 @@ const SUITE = [
   'v3-agent-terminal',
   'v3-layout',
   'v3-hotkeys-dialog',
+  'v3-fx-groups',
   'v3-side-tabs',
   'v3-time-popover',
   'v3-header-tools',

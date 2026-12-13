@@ -15,6 +15,7 @@ const TAB_KEY = 'studiox.leftTab'
 const WIDTH_KEY = 'studiox.sideWidth'
 const LEFT_KEY = 'studiox.fxWidth'
 const LIST_KEY = 'studiox.fxListOpen'
+const GROUPS_KEY = 'studiox.fxClosedGroups'
 const LAYOUT_KEY = 'studiox.layout'
 const STAGE_KEY = 'studiox.stageWidth'
 const SPLIT_KEY = 'studiox.tallSplit'
@@ -53,6 +54,7 @@ export const useSidePanel = create<{
   width: number
   leftWidth: number
   listOpen: boolean
+  closedFxGroups: Set<string>
   layout: Layout
   stageWidth: number | null
   split: number
@@ -64,6 +66,7 @@ export const useSidePanel = create<{
   width: clampTo(SIDE_WIDTH, Number(read(WIDTH_KEY)) || SIDE_WIDTH.def),
   leftWidth: clampTo(LEFT_WIDTH, Number(read(LEFT_KEY)) || LEFT_WIDTH.def),
   listOpen: read(LIST_KEY) === '1',
+  closedFxGroups: new Set(read(GROUPS_KEY)?.split('\n').filter(Boolean)),
   layout: read(LAYOUT_KEY) === 'tall' ? 'tall' : 'normal',
   stageWidth: Number(read(STAGE_KEY)) ? clampTo(STAGE_WIDTH, Number(read(STAGE_KEY))) : null,
   split: storedSplit ? clampSplit(storedSplit) : SPLIT.def,
@@ -107,6 +110,16 @@ export function setLeftTab(tab: LeftTab) {
 export function setFxListOpen(listOpen: boolean) {
   write(LIST_KEY, listOpen ? '1' : '0')
   useSidePanel.setState({ listOpen })
+}
+
+export function setFxGroupsOpen(titles: string[], open: boolean) {
+  const closedFxGroups = new Set(useSidePanel.getState().closedFxGroups)
+  for (const title of titles) {
+    if (open) closedFxGroups.delete(title)
+    else closedFxGroups.add(title)
+  }
+  write(GROUPS_KEY, [...closedFxGroups].join('\n'))
+  useSidePanel.setState({ closedFxGroups })
 }
 
 export function setSideWidth(w: number) {

@@ -1,7 +1,7 @@
 /// Список всех эффектов по разделам с поиском — во вкладке «Эффекты» левой панели под применёнными. Нажатие добавляет
 /// эффект выделенным слоям; он раскрывается выше, в применённых (звуковой — в разделе «Звук» правой панели).
 import { useState } from 'react'
-import { TbChevronDown, TbPlus, TbSearch } from './ui/icons'
+import { TbChevronDown, TbFold, TbPlus, TbSearch, TbSelector, TbX } from './ui/icons'
 import { selectedClip, useEditor, type EditorState } from '../store/editor'
 import type { Clip } from '../lib/types'
 import { EFFECTS } from '../render/effects'
@@ -13,7 +13,7 @@ import { layerSize } from '../lib/layerOverlay'
 import { setSectionOpen } from '../lib/sectionsOpen'
 import { hasImage } from '../lib/props'
 import { isAudioFx } from '../lib/audioFx/types'
-import { setFxListOpen, useSidePanel } from '../lib/sidePanel'
+import { setFxGroupsOpen, setFxListOpen, useSidePanel } from '../lib/sidePanel'
 import { effectMenu, type MenuItem } from './timeline/menus'
 import { audioMenu } from './props/EffectsPanel'
 import { cx } from './ui/controls'
@@ -113,6 +113,10 @@ export function EffectsBrowser() {
   const open = stored || forced
   const [query, setQuery] = useState('')
   const { shown, apply } = useFxList(query)
+  const closed = useSidePanel((s) => s.closedFxGroups)
+  const searching = !!query.trim()
+  const anyOpen = shown.some(g => !closed.has(g.title))
+  const toggleLabel = anyOpen ? 'Свернуть все разделы' : 'Развернуть все разделы'
 
   return (
     // Нижняя линия — как у разделов правой панели (Section); последним в панели её нет
@@ -132,42 +136,86 @@ export function EffectsBrowser() {
           {!forced && <TbChevronDown size={14} className={cx('ml-auto transition-transform', !open && '-rotate-90')} />}
         </button>
         {open && (
-          <div className="px-3 pb-1">
-            <label className="flex h-[30px] items-center gap-2 rounded-[3px] bg-field px-2.5 ring-1 ring-line focus-within:ring-accent/60">
-              <TbSearch size={13} className="shrink-0 text-dim" />
-              <input
-                data-fx-search=""
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => e.key === 'Escape' && (query ? setQuery('') : e.currentTarget.blur())}
-                placeholder="Поиск"
-                className="min-w-0 flex-1 bg-transparent text-[12px] outline-none placeholder:text-dim"
-              />
-            </label>
+          <div className="flex items-center gap-2 px-3 pb-2">
+            <div className="flex h-[30px] min-w-0 flex-1 items-center gap-2 rounded-[3px] bg-field px-2.5 ring-1 ring-line focus-within:ring-accent/60">
+              <label className="flex h-full min-w-0 flex-1 items-center gap-2">
+                <TbSearch size={13} className="shrink-0 text-dim" />
+                <input
+                  data-fx-search=""
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Escape' && (query ? setQuery('') : e.currentTarget.blur())}
+                  placeholder="Поиск эффектов"
+                  className="min-w-0 flex-1 bg-transparent text-[12px] outline-none placeholder:text-dim"
+                />
+              </label>
+              {query && (
+                <button
+                  type="button"
+                  data-fx-clear=""
+                  aria-label="Очистить поиск"
+                  onMouseDown={e => e.preventDefault()}
+                  onClick={() => setQuery('')}
+                  className="-mr-1 grid size-6 place-items-center text-muted hover:text-fg"
+                >
+                  <TbX size={14} />
+                </button>
+              )}
+            </div>
+            {!searching && shown.length > 1 && (
+              <button
+                type="button"
+                data-fx-groups-toggle=""
+                title={toggleLabel}
+                aria-label={toggleLabel}
+                onMouseDown={e => e.preventDefault()}
+                onClick={() => setFxGroupsOpen(shown.map(g => g.title), !anyOpen)}
+                className="grid size-[30px] shrink-0 place-items-center text-muted hover:bg-hover hover:text-fg"
+              >
+                {anyOpen ? <TbFold size={16} /> : <TbSelector size={16} />}
+              </button>
+            )}
           </div>
         )}
       </div>
       {open && (
         <div className="pb-3">
-          {shown.map((g) => (
-            <section key={g.title} className="px-2 pt-2">
-              <h3 className="px-2 py-1 text-[11px] font-medium text-dim">{g.title}</h3>
-              {g.items.map((it) => (
-                <button
-                  key={it.label}
-                  type="button"
-                  data-fx-add={it.label}
-                  disabled={it.disabled}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => apply(it)}
-                  className={cx('group flex h-7 w-full items-center gap-2 px-2 text-left text-[12.5px] text-fg transition-colors', it.disabled ? 'opacity-40' : 'hover:bg-hover')}
-                >
-                  <span className="min-w-0 flex-1 truncate">{it.label}</span>
-                  {!it.disabled && <TbPlus size={13} className="shrink-0 text-dim opacity-0 group-hover:opacity-100" />}
-                </button>
-              ))}
-            </section>
-          ))}
+          {shown.map(g => {
+            const expanded = searching || !closed.has(g.title)
+            return (
+              <section key={g.title} className="mx-2 border-b border-line last:border-0">
+                <h3>
+                  <button
+                    type="button"
+                    data-fx-group={g.title}
+                    aria-expanded={expanded}
+                    disabled={searching}
+                    onMouseDown={e => e.preventDefault()}
+                    onClick={() => setFxGroupsOpen([g.title], !expanded)}
+                    className="flex h-8 w-full items-center gap-1.5 px-2 text-left text-[12px] font-medium text-fg enabled:hover:bg-hover"
+                  >
+                    {!searching && <TbChevronDown size={14} className={cx('text-muted transition-transform', !expanded && '-rotate-90')} />}
+                    {g.title}
+                    <span className="ml-auto text-[11px] font-normal tabular-nums text-muted">{g.items.length}</span>
+                  </button>
+                </h3>
+                {expanded && g.items.map((it) => (
+                  <button
+                    key={it.label}
+                    type="button"
+                    data-fx-add={it.label}
+                    disabled={it.disabled}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => apply(it)}
+                    className={cx('group flex h-[29px] w-full items-center gap-2 pl-7 pr-2 text-left text-[12.5px] text-fg transition-colors', it.disabled ? 'opacity-40' : 'hover:bg-hover')}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{it.label}</span>
+                    {!it.disabled && <TbPlus size={13} className="shrink-0 text-dim opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />}
+                  </button>
+                ))}
+              </section>
+            )
+          })}
           {!shown.length && <p className="px-4 py-6 text-center text-[12px] text-dim">Ничего не нашлось</p>}
         </div>
       )}
