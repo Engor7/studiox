@@ -11,7 +11,7 @@ import { effectDef } from '../render/effects'
 import { canRide } from '../lib/depthFront'
 import { addSelectedFrontEffect, patchSelectedFront } from '../lib/effectSelection'
 
-/** attach — окно открыто из «Перехода по глубине»: выбранный эффект встаёт к нему эффектом по глубине */
+/** attach — окно открыто из «Перехода по глубине»: выбранный эффект встаёт к нему эффектом перехода */
 type Attach = { clipId: string; passId: string }
 export const useEffectPicker = create<{ open: boolean; attach?: Attach }>(() => ({ open: false }))
 export const openEffectPicker = (attach?: Attach) => useEffectPicker.setState({ open: true, attach })
@@ -19,7 +19,7 @@ const close = () => useEffectPicker.setState({ open: false, attach: undefined })
 
 type Group = { title: string; items: MenuItem[] }
 
-/** Для перехода: только эффекты картинки, которые могут идти по глубине; сверху — уже стоящие на слое, они прикрепляются как есть */
+/** Для перехода: только эффекты вида картинки (`canRide`); сверху — уже стоящие на слое, они прикрепляются как есть */
 function attachList(shown: Group[], at: Attach, query: string): Group[] {
   const clip = useEditor.getState().clips.find((c) => c.id === at.clipId)
   const q = query.trim().toLowerCase()
@@ -93,7 +93,7 @@ function Picker() {
     <div data-fx-picker="" className="fixed inset-0 z-50 flex items-center justify-center scrim p-6" onMouseDown={close}>
       <div
         role="dialog"
-        aria-label={attach ? 'Эффект по глубине' : 'Добавить эффект'}
+        aria-label={attach ? 'Эффект перехода' : 'Добавить эффект'}
         className="pop flex h-[min(480px,70vh)] w-full max-w-[420px] flex-col overflow-hidden"
         onMouseDown={(e) => e.stopPropagation()}
       >
@@ -108,7 +108,7 @@ function Picker() {
               setActive(0)
             }}
             onKeyDown={onKey}
-            placeholder={attach ? 'Эффект по глубине' : 'Поиск эффекта'}
+            placeholder={attach ? 'Эффект перехода' : 'Поиск эффекта'}
             spellCheck={false}
             className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-dim"
           />

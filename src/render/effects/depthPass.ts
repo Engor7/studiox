@@ -8,7 +8,7 @@
 /// с фронтом по ней. «Проходит» — сам слой не появляется и не исчезает, по глубине идут только они.
 import { COLOR_GLSL, linearRgb } from './colorMath'
 import { HASH_GLSL } from './noiseGlsl'
-import type { Color, DepthFront } from '../../lib/types'
+import type { Color, DepthFront, FrontWhen } from '../../lib/types'
 import type { EffectDef, FxContext, FxImage, FxValues } from './types'
 
 /** Ход точки: 0 — её ещё нет, 1 — она на месте. После HASH_GLSL. r — неровность 0…1 у точки */
@@ -234,14 +234,25 @@ void main() {
 
 const EMPTY = 'void main() { o = vec4(0.0); }'
 
+/** «Эффектами»: своего вида нет — точка просто проступает по ходу, вид дают прикреплённые эффекты */
+const PLAIN = /* glsl */ `
+uniform sampler2D uInput, uPresent;
+void main() {
+  float e = texture(uPresent, vUv).r;
+  o = e >= 1.0 ? texture(uInput, vUv) : texture(uInput, vUv) * smoothstep(0.0, 1.0, e);
+}`
+
 /**
- * Эффект по глубине: вход шага (a) и его результат (b). Зона [near, far] — целиком, за краями спад шириной soft (край у 0 и 1 не
- * размывается). Фронт идёт по самой зоне: её дальний край для него 0, ближний 1 (или наоборот), так проход по среднему плану
- * длится всю «Длительность». Края — выбором, без mix: вне зоны точно вход, внутри после прохода — точно результат
+ * Эффект перехода: вход шага (a) и его результат (b) по зоне глубины и ходу. Зона [near, far] — целиком, за краями спад шириной soft
+ * (край у 0 и 1 не размывается). uWhen: 0 — всегда, 1 — до волны, 2 — край перехода, 3 — после волны. Край у появления — сильнее
+ * всего, пока точка только проступает, и сходит, когда она на месте; у исчезновения — то же назад; у «Проходит» — полоса.
+ * У «Проходит» волна идёт по самой зоне (дальний край зоны для неё 0, ближний 1): проход по среднему плану — вся «Длительность».
+ * У появления и исчезновения фронт общий с самим переходом: иначе эффект шёл бы не там, где проступает слой.
+ * Края — выбором, без mix: вне зоны точно вход, где эффект целиком — точно результат
  */
 const FRONT_MIX = /* glsl */ `
 uniform sampler2D uFrom, uTo, uFront;
-uniform int uWhen;
+uniform int uWhen, uMode;
 uniform float uP, uSpread, uRough, uNear, uFarZ, uSoft;
 uniform bool uFar;
 void main() {
@@ -250,11 +261,14 @@ void main() {
   float z = f.x, s = max(uSoft, 1e-4);
   float w = (uNear <= 0.0 ? 1.0 : smoothstep(uNear - s, uNear, z)) * (uFarZ >= 1.0 ? 1.0 : 1.0 - smoothstep(uFarZ, uFarZ + s, z));
   if (uWhen > 0 && w > 0.0) {
-    float zr = clamp((z - uNear) / max(uFarZ - uNear, 1e-4), 0.0, 1.0);
+    float zr = uMode == 2 ? clamp((z - uNear) / max(uFarZ - uNear, 1e-4), 0.0, 1.0) : z;
     float ord = ((uFar ? 1.0 - zr : zr) + f.y * uRough) / (1.0 + uRough);
     float sp = max(uSpread, 1e-3);
     float l = clamp((uP * (1.0 + sp) - ord) / sp, 0.0, 1.0);
-    w *= uWhen == 1 ? 1.0 - smoothstep(0.0, 1.0, l) : uWhen == 3 ? smoothstep(0.0, 1.0, l) : smoothstep(0.0, 0.5, l) * (1.0 - smoothstep(0.5, 1.0, l));
+    // k — сколько точки уже видно: у появления растёт с ходом, у исчезновения убывает
+    float k = uMode == 1 ? 1.0 - l : l;
+    float edge = uMode == 2 ? smoothstep(0.0, 0.5, l) * (1.0 - smoothstep(0.5, 1.0, l)) : smoothstep(0.0, 0.1, k) * (1.0 - smoothstep(0.35, 1.0, k));
+    w *= uWhen == 1 ? 1.0 - smoothstep(0.0, 1.0, l) : uWhen == 3 ? smoothstep(0.0, 1.0, l) : edge;
   }
   o = w <= 0.0 ? a : w >= 1.0 ? b : mix(a, b, w);
 }`
@@ -284,8 +298,10 @@ const whole = (v: FxValues) => {
   return out ? (p <= 0 ? 'shown' : p >= 1 ? 'gone' : '') : p >= 1 ? 'shown' : p <= 0 ? 'gone' : ''
 }
 
-/** Свой вид у перехода есть, пока он не «Проходит» */
+/** «Вид» у перехода есть, пока он не «Проходит»; свой рисунок и свет — у всех видов, кроме «Эффектами» */
 const own = (v: FxValues) => dirOf(v) !== PASS
+const EFFECTS = 4
+const drawn = (v: FxValues) => own(v) && Math.round(v.style) !== EFFECTS
 const style = (n: number) => ({ when: (v: FxValues) => own(v) && Math.round(v.style) === n })
 const detail = { group: 'Подробно', closed: true }
 const frontRough = (v: FxValues) => (own(v) && Math.round(v.style) === 1 ? 0 : v.rough)
@@ -294,18 +310,21 @@ const layerSize = (ctx: FxContext, input: FxImage) => {
   return { w, h, m: Math.max(w, h, 1) }
 }
 
-const WHEN = ['always', 'before', 'during', 'after']
+const WHEN: FrontWhen[] = ['always', 'before', 'edge', 'after']
+/** Прежнее «во время прохода» — край перехода (как `frontWhen` в lib/depthFront: оттуда сюда не импортировать — круг модулей) */
+const frontWhen = (f: DepthFront): FrontWhen => ((f.when as string) === 'during' ? 'edge' : WHEN.includes(f.when) ? f.when : 'edge')
 const wholeZone = (f: DepthFront) => f.near <= 0 && f.far >= 1
 
 /**
- * Как действует эффект по глубине в этот момент (v — значения перехода): skip — нигде (фронт ещё не тронулся или прошёл, а эффект
- * не из тех, что там есть), plain — везде как обычно (зона — вся сцена), mix — по карте
+ * Как действует эффект перехода в этот момент (v — значения перехода): skip — нигде (ход ещё не начался или кончился, а эффект
+ * на краю перехода, до волны после неё или после волны до неё), plain — везде как обычно (зона — вся сцена), mix — по карте
  */
 export function frontUse(v: FxValues, f: DepthFront): 'skip' | 'plain' | 'mix' {
-  if (f.when !== 'always') {
+  const when = frontWhen(f)
+  if (when !== 'always') {
     const p = progress(v)
     if (p > 0 && p < 1) return 'mix'
-    if (f.when === 'during' || (f.when === 'after') !== p >= 1) return 'skip'
+    if (when === 'edge' || (when === 'after') !== p >= 1) return 'skip'
   }
   return wholeZone(f) ? 'plain' : 'mix'
 }
@@ -321,7 +340,7 @@ export function frontMap(ctx: FxContext, input: FxImage, v: FxValues): FxImage {
 /** Шаг эффекта по глубине: from — его вход, to — результат, map — карта перехода, v — значения перехода */
 export const frontMix = (ctx: FxContext, from: FxImage, to: FxImage, map: FxImage, v: FxValues, f: DepthFront) =>
   ctx.pass(FRONT_MIX, {
-    uFrom: from, uTo: to, uFront: map, uWhen: WHEN.indexOf(f.when), uP: progress(v), uSpread: Math.max(0.02, v.spread), uRough: frontRough(v),
+    uFrom: from, uTo: to, uFront: map, uWhen: WHEN.indexOf(frontWhen(f)), uMode: dirOf(v), uP: progress(v), uSpread: Math.max(0.02, v.spread), uRough: frontRough(v),
     uFar: Math.round(v.from) === 0, uNear: f.near, uFarZ: f.far, uSoft: f.soft,
   })
 
@@ -330,7 +349,7 @@ export const depthPass: EffectDef = {
   depthMap: true,
   params: [
     { key: 'dir', label: 'Что делает', type: 'select', def: 0, options: ['Появляется', 'Исчезает', 'Проходит'].map((label, value) => ({ value, label })) },
-    { key: 'style', label: 'Вид', type: 'select', def: 0, options: ['Фокус', 'Слои', 'Точки', 'Скан'].map((label, value) => ({ value, label })), when: own },
+    { key: 'style', label: 'Вид', type: 'select', def: 0, options: ['Фокус', 'Слои', 'Точки', 'Скан', 'Эффектами'].map((label, value) => ({ value, label })), when: own },
     { key: 'from', label: 'Направление', type: 'select', def: 0, options: ['Сзади вперёд', 'Спереди назад'].map((label, value) => ({ value, label })) },
     { key: 'auto', label: 'Автоматически', type: 'toggle', def: 1 },
     { key: 'start', label: 'Начало', type: 'number', min: 0, max: 3600, step: 0.05, digits: 2, unit: 'с', def: 0, when: (v) => v.auto >= 0.5 && dirOf(v) === PASS },
@@ -343,8 +362,8 @@ export const depthPass: EffectDef = {
     { key: 'shadow', label: 'Тень', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.6, ...style(1) },
     { key: 'push', label: 'Вылет', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.35, when: (v) => own(v) && (Math.round(v.style) === 1 || Math.round(v.style) === 2) },
     { key: 'lines', label: 'Шаг линий', type: 'percent', min: 0.005, max: 0.2, step: 0.001, digits: 1, def: 0.025, ...style(3) },
-    { key: 'color', label: 'Цвет света', type: 'color', def: [1, 0.9, 0.75, 1], when: own },
-    { key: 'glow', label: 'Свет', type: 'percent', min: 0, max: 2, step: 0.005, digits: 0, def: 0.6, when: own },
+    { key: 'color', label: 'Цвет света', type: 'color', def: [1, 0.9, 0.75, 1], when: drawn },
+    { key: 'glow', label: 'Свет', type: 'percent', min: 0, max: 2, step: 0.005, digits: 0, def: 0.6, when: drawn },
     { key: 'rough', label: 'Неровность', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.15, ...detail, when: (v) => !own(v) || Math.round(v.style) !== 1 },
     { key: 'seed', label: 'Зерно', type: 'number', min: 0, max: 9999, step: 1, digits: 0, def: 1, ...detail },
   ],
@@ -398,6 +417,7 @@ export const depthPass: EffectDef = {
       }, cols * rows, input)
       return ctx.pass(PARTICLE_COMPOSE, { uInput: input, uPresent: present, uPoints: points })
     }
+    if (kind === EFFECTS) return ctx.pass(PLAIN, { uInput: input, uPresent: present })
     if (kind === 3) {
       // Шаг точек и ширина фронта — от размера слоя: на 4K то же, что на Full HD
       return ctx.pass(SCAN, { uInput: input, uPresent: present, uLines: Math.max(0.005, v.lines), uDot: Math.max(3, m * 0.006), uFront: m * 0.012, ...light })

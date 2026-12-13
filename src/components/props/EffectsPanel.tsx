@@ -25,7 +25,7 @@ import { usePropValue } from './PropControls'
 import { CounterCard } from '../text/CounterFields'
 import { DepthStatus } from './DepthStatus'
 import { REVEAL_NEAR } from '../../render/effects/reveal'
-import { canRide, FRONT_PASS, FRONT_WHEN_NAMES, frontPassOf } from '../../lib/depthFront'
+import { canRide, FRONT_PASS, frontPassOf, frontWhen, whenName } from '../../lib/depthFront'
 import { DepthFrontList } from './DepthFrontFields'
 
 function Tool({ title, onClick, children }: { title: string; onClick: () => void; children: React.ReactNode }) {
@@ -118,6 +118,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
   const depthReveal = (clip.kind === 'video' || clip.kind === 'image') && Math.round(pattern ?? 0) >= REVEAL_NEAR
   const Body = FX_BODY[effect.type]
   const pass = canRide(effect.type) ? frontPassOf(clip, effect) : undefined
+  const passDir = Math.round((usePropValue(clip, fxPath(FRONT_PASS, pass?.id ?? '', 'dir')) as number | undefined) ?? 0)
   return (
     <div ref={cardRef} data-effect={effect.id} data-effect-focused={highlighted ? '' : undefined} className={cx('rounded-[4px] bg-raised/60 ring-1 ring-line', dragging && 'ring-accent/70', !effect.enabled && 'opacity-60')}>
       <div className="flex h-[30px] items-center gap-0.5 pr-1 pl-0.5">
@@ -129,8 +130,8 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
           <span className="truncate">{fxInfo(effect.type)?.name ?? effect.type}</span>
         </button>
         {pass && <button type="button" data-effect-front={effect.id} onMouseDown={(e) => e.preventDefault()} onClick={() => useEditor.setState({ inspectorEffect: { clipId: clip.id, effectId: pass.id } })}
-          title={`Действует по глубине: ${FRONT_WHEN_NAMES[effect.front!.when].toLowerCase()}, ${Math.round(effect.front!.near * 100)}–${Math.round(effect.front!.far * 100)}% глубины. Настройка — в «Переходе по глубине»`}
-          className="shrink-0 px-1 text-[10.5px] text-dim transition-colors hover:text-fg">по глубине</button>}
+          title={`Эффект «Перехода по глубине»: ${whenName(passDir, frontWhen(effect.front!)).toLowerCase()}, ${Math.round(effect.front!.near * 100)}–${Math.round(effect.front!.far * 100)}% глубины. Настройка — в карточке перехода`}
+          className="shrink-0 px-1 text-[10.5px] text-dim transition-colors hover:text-fg">в переходе</button>}
         {!audio && effect.type !== 'knockout' && effect.type !== 'stabilize' && <span className="relative" data-effect-masks="">
           <button type="button" data-effect-mask-button="" data-tone="cyan" data-active={maskActive} aria-expanded={masksOpen}
             title={masked ? 'Маски эффекта: действует только внутри' : 'Маска эффекта: действовать только в части слоя'} onMouseDown={e => e.preventDefault()} onClick={() => setMasksOpen(!masksOpen)}

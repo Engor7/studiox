@@ -1,10 +1,10 @@
-/// Эффекты по глубине (просьба 2026-12-13): к «Переходу по глубине» прикрепляется любой эффект слоя и действует в своей зоне глубины
-/// «от — до» с мягким краем, всегда или с фронтом перехода (до прохода, полосой на фронте, после). Сценарий мышью: «Что делает» —
-/// «Проходит», «+ Эффект» в карточке → окно ⌘E → «Обесцветить», планы кадра, полоса зоны (тянуть край, отмена одним шагом),
-/// пипетка по камню на холсте. Числами по фото: вне зоны и вне хода — фото до байта, внутри после прохода — как у обычного эффекта
-/// до байта; дальний план — небо серое, камень цветной; полоса на фронте — сначала в дали, потом у камней; переход выключен —
-/// эффект как обычный, удалён — связь снята; разрез не сдвигает ход; повтор, перезагрузка, экспорт; команды effect_add front
-/// и effect_front; раскадровки волны термокарты и связки с «Фокусом» глазами.
+/// Эффекты перехода (просьбы 2026-12-13): к «Переходу по глубине» прикрепляется эффект ВИДА картинки (не глубины, не фон, не переход) —
+/// из него сделан вид перехода. «Вид» → «Эффектами»: пиксельное появление и исчезновение из «Mosaic» мышью (кнопка «Выбрать эффект»,
+/// у эффекта нет «Как» — он идёт по краю). «Проходит»: окно ⌘E без эффектов глубины, «Обесцветить», «Как» — волной, до волны, после,
+/// всегда; планы кадра, полоса зоны (тянуть край, отмена одним шагом), пипетка по камню. Числами по фото: вне зоны и вне хода —
+/// фото до байта, внутри — как у обычного эффекта до байта; дальний план — небо серое, камень цветной; волна — сначала в дали, потом
+/// у камней; переход выключен — эффект как обычный, удалён — связь снята; разрез не сдвигает ход; старые связи (эффект глубины,
+/// «during») — без каши; повтор, перезагрузка, экспорт; команды effect_add front и effect_front; раскадровки глазами.
 import path from 'node:path'
 import { exportFrame, exportTo, hookPng, psnrOf } from './lib.mjs'
 import { OUT, ok, section, smoke } from './smoke.mjs'
@@ -29,7 +29,7 @@ await smoke(async (h) => {
   const front = async (id, fx) => (await effectsOf(id)).find((e) => e.id === fx)?.front ?? null
   const run = (name, args) => ev(({ name, args }) => window.__commands.runCommand(name, args).then((r) => r, (e) => ({ error: String(e.message ?? e) })), { name, args })
 
-  section('Переход «Проходит»: свой вид и пресеты прячутся')
+  section('«Вид» → «Эффектами»: пиксельное появление из «Mosaic»')
   await h.reset([1920, 1012], 30)
   const photo = await h.photo()
   await h.snap('photo')
@@ -38,30 +38,76 @@ await smoke(async (h) => {
   await done()
   const card = page.locator(`[data-effect="${pass}"]`)
   const row = (k) => card.locator(`[data-prop="fx:depthPass:${pass}.${k}"]`)
+  ok(await card.getByRole('button', { name: 'Переход', exact: true }).count() === 0, 'у перехода нет своего общего «Перехода» — переход у перехода не настраивается')
+  await row('style').locator('select').selectOption('4')
+  await h.wait(200)
+  ok(await row('blur').count() === 0 && await row('color').count() === 0 && await row('glow').count() === 0, '«Эффектами»: без размытия и света «Фокуса»')
+  ok(await card.locator(`[data-front-choose="${pass}"]`).count() === 1 && await card.locator(`[data-front-add="${pass}"]`).count() === 0, 'одна кнопка «Выбрать эффект», без второго «+ Эффект»')
+  await h.snap('e18', 18)
+  await h.snap('e45', 45)
+  await h.same('photo', 'e45', 'без эффектов слой просто проступает: через 1,5 с — фото до байта')
+  await card.locator(`[data-front-choose="${pass}"]`).click()
+  await page.locator('[data-fx-picker]').waitFor()
+  await page.keyboard.type('mosaic')
+  await page.keyboard.press('Enter')
+  await h.wait(200)
+  const mosaic = (await effectsOf(photo)).find((e) => e.type === 'pixels')?.id
+  const fm = await front(photo, mosaic)
+  const mrider = card.locator(`[data-front-rider="${mosaic}"]`)
+  ok(fm?.pass === pass && fm.when === 'edge' && await mrider.count() === 1 && await mrider.locator('[data-front-when]').count() === 0,
+    `«Mosaic» — эффект перехода по его краю, без выбора «Как»: ${JSON.stringify(fm)}`)
+  await h.snap('m18', 18)
+  await h.snap('m36', 36)
+  await h.snap('m45', 45)
+  const edge = await h.diff('e18', 'm18')
+  ok(edge.count > 0, `кадр 18: на краю появления — пиксели (${edge.count} точек иначе, чем без эффекта)`)
+  ok(await patch('photo', 'm36', SKY) === 0, 'кадр 36: проступившее небо уже без пикселей — фото до байта')
+  await h.same('photo', 'm45', 'через 1,5 с — фото до байта: пиксели сошли')
+  await h.strip('v3-depth-front-pixels', [0, 6, 12, 18, 24, 30, 36, 45])
+  await row('dir').locator('select').selectOption('1')
+  await h.snap('o74', 74)
+  await h.same('photo', 'o74', 'исчезает: до последних 1,5 с — фото до байта')
+  await h.strip('v3-depth-front-pixels-out', [74, 80, 86, 92, 98, 104, 110, 119])
+  await h.shot('v3-depth-front-effects')
+  await mrider.locator(`[data-front-unlink="${mosaic}"]`).click()
+  ok(await front(photo, mosaic) === null && (await effectsOf(photo)).some((e) => e.id === mosaic), 'открепить — эффект остался на слое обычным')
+  await ev(({ c, e }) => window.__effects.removeEffect(c, e), { c: photo, e: mosaic })
+  await row('dir').locator('select').selectOption('0')
+  await row('style').locator('select').selectOption('0')
+
+  section('Переход «Проходит»: свой вид и пресеты прячутся')
   await row('dir').locator('select').selectOption('2')
   await h.wait(200)
   ok(await row('style').count() === 0 && await row('blur').count() === 0 && await row('color').count() === 0 && await row('start').count() === 1 && await card.locator(`[data-fx-preset="${pass}"]`).count() === 0,
     '«Проходит»: без вида, света и пресетов, есть «Начало»')
   await h.snap('still', 20)
   await h.same('photo', 'still', 'сам слой «Проходит» не меняет')
-  ok(await card.locator('[data-front-list]').count() === 1 && /Любой эффект/.test(await card.locator('[data-front-list]').textContent()), 'в карточке — «Эффекты по глубине» с подсказкой')
+  const listText = await card.locator('[data-front-list]').textContent()
+  ok(/Эффекты перехода/.test(listText) && /сквозь сцену/.test(listText), 'в карточке — «Эффекты перехода» с подсказкой для «Проходит»')
 
-  section('«+ Эффект» → окно ⌘E → «Обесцветить» по глубине')
+  section('«+ Эффект» → окно ⌘E без эффектов глубины, фонов и переходов → «Обесцветить»')
   await card.locator(`[data-front-add="${pass}"]`).click()
   await page.locator('[data-fx-picker]').waitFor()
   const placeholder = await page.locator('[data-fx-picker-search]').getAttribute('placeholder')
   const groups = await page.locator('[data-fx-group]').evaluateAll((els) => els.map((e) => e.dataset.fxGroup))
-  ok(placeholder === 'Эффект по глубине' && !groups.includes('Маски') && !groups.includes('Недавние'), `окно для перехода: «${placeholder}», разделы ${groups.slice(0, 4).join(', ')}…`)
+  const names = await page.locator('[data-fx-pick]').evaluateAll((els) => els.map((e) => e.dataset.fxPick))
+  const off = ['Туман по глубине', 'Размытие по глубине', 'Объём', 'Глубина', 'Сжигание', 'Соты', 'Тень', 'Обводка', 'Стабилизация'].filter((n) => names.includes(n))
+  ok(placeholder === 'Эффект перехода' && !['Маски', 'Недавние', 'Глубина', 'Фон', 'Переход', 'Частицы'].some((g) => groups.includes(g)) && !off.length
+    && ['Mosaic', 'Пиксельный экран', 'Глитч', 'ASCII', 'Размытие по Гауссу', 'Обесцветить'].every((n) => names.includes(n)),
+    `окно для перехода: «${placeholder}», разделы ${groups.join(', ')}${off.length ? `; лишние: ${off.join(', ')}` : ''}`)
   await page.keyboard.type('обесц')
   await page.locator('[data-fx-pick="Обесцветить"]').click()
   await h.wait(200)
   const list = await effectsOf(photo)
   const gray = list.find((e) => e.type === 'desaturate')?.id
   const f0 = await front(photo, gray)
-  ok(!!gray && f0?.pass === pass && f0.when === 'always' && f0.near === 0 && f0.far === 1 && list.findIndex((e) => e.id === gray) === list.findIndex((e) => e.id === pass) + 1,
-    `эффект встал сразу за переходом, всегда, вся сцена: ${JSON.stringify(f0)}`)
+  ok(!!gray && f0?.pass === pass && f0.when === 'edge' && f0.near === 0 && f0.far === 1 && list.findIndex((e) => e.id === gray) === list.findIndex((e) => e.id === pass) + 1,
+    `эффект встал сразу за переходом, волной, вся сцена: ${JSON.stringify(f0)}`)
   const rider = card.locator(`[data-front-rider="${gray}"]`)
-  ok(await rider.count() === 1 && await page.locator(`[data-effect-front="${gray}"]`).count() === 1, 'в карточке перехода — строка эффекта, у его карточки — «по глубине»')
+  const options = await rider.locator(`[data-front-when="${gray}"] option`).allTextContents()
+  ok(await rider.count() === 1 && await page.locator(`[data-effect-front="${gray}"]`).count() === 1 && options.join(',') === 'Волной,До волны,После волны,Всегда',
+    `в карточке перехода — строка эффекта с «Как»: ${options.join(', ')}; у его карточки — «в переходе»`)
+  await rider.locator(`[data-front-when="${gray}"]`).selectOption('always')
   await h.snap('all', 20)
   await ev(({ c, e }) => window.__effects.setEffectFront(c, e, null), { c: photo, e: gray })
   await h.snap('plain', 20)
@@ -135,8 +181,8 @@ await smoke(async (h) => {
   await page.keyboard.press('Escape')
   await rider.locator('[data-front-zones] button[data-value="all"]').click()
 
-  section('С фронтом: «Во время прохода» — полоса сначала в дали, потом у камней')
-  await rider.locator(`[data-front-when="${gray}"]`).selectOption('during')
+  section('«Волной» — полоса сначала в дали, потом у камней')
+  await rider.locator(`[data-front-when="${gray}"]`).selectOption('edge')
   await h.snap('d0', 0)
   await h.snap('d9', 9)
   await h.snap('d33', 33)
@@ -146,21 +192,21 @@ await smoke(async (h) => {
   ok(await patch('photo', 'd9', SKY) > 3 && await patch('photo', 'd9', ROCK) === 0, `кадр 9: полоса в дали (небо ${(await patch('photo', 'd9', SKY)).toFixed(1)}), камень цел`)
   ok(await patch('photo', 'd33', ROCK) > 3 && await patch('photo', 'd33', SKY) === 0, `кадр 33: полоса у камней (${(await patch('photo', 'd33', ROCK)).toFixed(1)}), небо уже прошла`)
 
-  section('«После прохода» и «До прохода»')
+  section('«После волны» и «До волны»')
   await rider.locator(`[data-front-when="${gray}"]`).selectOption('after')
   await h.snap('a9', 9)
   await h.snap('a36', 36)
   await h.snap('a45', 45)
-  ok(await patch('photo', 'a9', ROCK) === 0 && await patch('plain', 'a36', SKY) === 0, 'после прохода: камень ещё цветной (кадр 9), небо уже серое до байта (кадр 36)')
+  ok(await patch('photo', 'a9', ROCK) === 0 && await patch('plain', 'a36', SKY) === 0, 'после волны: камень ещё цветной (кадр 9), небо уже серое до байта (кадр 36)')
   await h.same('plain', 'a45', 'кадр 45: фронт прошёл — как обычный эффект')
   await rider.locator(`[data-front-when="${gray}"]`).selectOption('before')
   await h.snap('b0', 0)
   await h.snap('b45', 45)
-  await h.same('plain', 'b0', 'до прохода: кадр 0 — эффект всюду')
+  await h.same('plain', 'b0', 'до волны: кадр 0 — эффект всюду')
   await h.same('photo', 'b45', 'кадр 45 — эффекта уже нет')
 
   section('Переход выключен — эффект как обычный; разрез; удалён — связь снята')
-  await rider.locator(`[data-front-when="${gray}"]`).selectOption('during')
+  await rider.locator(`[data-front-when="${gray}"]`).selectOption('edge')
   await card.locator('button[title="Выключить эффект"]').first().click()
   await h.snap('off', 9)
   await h.same('plain', 'off', 'переход выключен — эффект на всю сцену')
@@ -176,8 +222,26 @@ await smoke(async (h) => {
   await h.undo()
   ok((await front(photo, gray))?.pass === pass, 'отмена возвращает и связь')
 
+  section('Старые связи: «во время прохода» — край, эффект глубины — обычный')
+  await h.snap('edge9', 9)
+  await ev(({ c, e }) => window.__editor.getState().updateClip(c, { effects: window.__editor.getState().clips.find((x) => x.id === c).effects.map((x) => x.id === e ? { ...x, front: { ...x.front, when: 'during' } } : x) }), { c: photo, e: gray })
+  await h.snap('during9', 9)
+  await h.same('edge9', 'during9', 'прежнее «during» из сохранённого проекта — то же, что «Волной»')
+  ok(await rider.locator(`[data-front-when="${gray}"]`).inputValue() === 'edge', 'и в списке «Как» оно — «Волной»')
+  await ev(({ c, e, pass }) => window.__effects.setEffectFront(c, e, { pass, when: 'edge', near: 0, far: 1, soft: 0.08 }), { c: photo, e: gray, pass })
+  const fog = await h.fx(photo, 'depthFog')
+  await h.snap('fogPlain', 20)
+  await ev(({ c, e, pass }) => window.__editor.getState().updateClip(c, { effects: window.__editor.getState().clips.find((x) => x.id === c).effects.map((x) => x.id === e ? { ...x, front: { pass, when: 'edge', near: 0, far: 1, soft: 0.08 } } : x) }), { c: photo, e: fog, pass })
+  await h.snap('fogLinked', 20)
+  await h.same('fogPlain', 'fogLinked', '«Туман по глубине», связанный в старом проекте, действует как обычный эффект')
+  ok(await card.locator(`[data-front-rider="${fog}"]`).count() === 0 && await page.locator(`[data-effect-front="${fog}"]`).count() === 0, 'и не числится эффектом перехода')
+  const fogAdd = await run('effect_add', { clipId: photo, type: 'depthFog', front: { pass } })
+  const fogLink = await run('effect_front', { clipId: photo, effectId: fog, pass })
+  ok(/не эффекты глубины/.test(fogAdd.error ?? '') && /не эффекты глубины/.test(fogLink.error ?? ''), `команды не прикрепляют эффект глубины: «${fogLink.error}»`)
+  await ev(({ c, e }) => window.__effects.removeEffect(c, e), { c: photo, e: fog })
+
   section('Команды: effect_add с front, effect_front')
-  const th = await run('effect_add', { clipId: photo, type: 'thermal', front: { pass, when: 'during', near: 0, far: 1 } })
+  const th = await run('effect_add', { clipId: photo, type: 'thermal', front: { pass, when: 'edge', near: 0, far: 1 } })
   const order = (await effectsOf(photo)).map((e) => e.id)
   ok(!th.error && order.indexOf(th.effectId) === order.indexOf(gray) + 1, `effect_add thermal с front — за переходом и его эффектами: ${th.error ?? order.join(', ')}`)
   const changed = await run('effect_front', { clipId: photo, effectId: th.effectId, when: 'after', near: 0.3 })
@@ -190,14 +254,14 @@ await smoke(async (h) => {
   await run('effect_front', { clipId: photo, effectId: gray, unlink: true })
   await ev(({ c, e }) => window.__effects.setEffectEnabled(c, e, false), { c: photo, e: gray })
   await h.strip('v3-depth-front-after', [0, 9, 18, 27, 36, 45])
-  await run('effect_front', { clipId: photo, effectId: th.effectId, when: 'during', near: 0 })
+  await run('effect_front', { clipId: photo, effectId: th.effectId, when: 'edge', near: 0 })
   await h.strip('v3-depth-front-wave', [0, 6, 12, 18, 24, 30, 36, 45])
 
-  section('С «Фокусом»: слой появляется, по фронту идёт термокарта')
+  section('С «Фокусом»: слой появляется, по краю идёт термокарта')
   await h.fxSet(photo, 'depthPass', pass, { dir: 0 })
   await h.strip('v3-depth-front-focus', [0, 6, 12, 18, 24, 30, 36, 45])
   await h.snap('fx45', 45)
-  await h.same('photo', 'fx45', 'через 1,5 с — фото до байта: переход и полоса прошли')
+  await h.same('photo', 'fx45', 'через 1,5 с — фото до байта: переход и термокарта на его краю прошли')
 
   section('Повтор, перезагрузка, экспорт')
   await h.stable(15)

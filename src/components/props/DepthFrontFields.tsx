@@ -1,5 +1,6 @@
-/// «Эффекты по глубине» в карточке «Перехода по глубине»: любой эффект слоя действует на своей глубине (зона «от — до» с мягким
-/// краем: план кадра, полоса с гистограммой кадра, числа или пипетка по предмету) и, если нужно, идёт за фронтом перехода.
+/// «Эффекты перехода» в карточке «Перехода по глубине»: эффекты слоя, из которых сделан вид перехода (пиксели вместо «Фокуса»,
+/// глитч на краю появления, волна термокарты у «Проходит»). У каждого «Как» по тому, что делает переход, и своя зона глубины
+/// «от — до» с мягким краем: план кадра, полоса с гистограммой кадра, числа или пипетка по предмету.
 import { useRef, type PointerEvent as RPointerEvent } from 'react'
 import { TbColorPicker, TbPlus, TbUnlink } from '../ui/icons'
 import { FieldRow, Select, Segmented, cx } from '../ui/controls'
@@ -8,7 +9,9 @@ import { openEffectPicker } from '../EffectPicker'
 import { useEditor } from '../../store/editor'
 import { effectiveLocked } from '../../lib/tree'
 import { depthHistogram, useDepth } from '../../lib/depthMap'
-import { FRONT_WHEN, FRONT_WHEN_NAMES, FRONT_ZONES, frontRiders } from '../../lib/depthFront'
+import { FRONT_ZONES, frontRiders, frontWhen, whenName, whenOptions } from '../../lib/depthFront'
+import { fxPath } from '../../lib/props'
+import { usePropValue } from './PropControls'
 import { patchSelectedFront } from '../../lib/effectSelection'
 import { renderTime } from '../../lib/timecode'
 import { holdHistory } from '../../lib/history'
@@ -18,33 +21,51 @@ import type { Clip, DepthFront, Effect, FrontWhen } from '../../lib/types'
 const BINS = 48
 const SNAP = 0.005
 
+const HINT = [
+  'Свой вид появления из любого эффекта: пиксели, глитч, ASCII, размытие, свет… Только из них, без «Фокуса», — «Вид» → «Эффектами».',
+  'Свой вид исчезновения из любого эффекта: пиксели, глитч, ASCII, размытие, свет… Только из них, без «Фокуса», — «Вид» → «Эффектами».',
+  'Эффекты, которые пройдут сквозь сцену: волной, до волны или после неё — каждый на своей глубине.',
+]
+
 export function DepthFrontList({ clip, effect }: { clip: Clip; effect: Effect }) {
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
   const riders = frontRiders(clip, effect.id)
+  const dir = Math.round((usePropValue(clip, fxPath(effect.type, effect.id, 'dir')) as number) ?? 0)
+  const style = Math.round((usePropValue(clip, fxPath(effect.type, effect.id, 'style')) as number) ?? 0)
+  const pick = () => openEffectPicker({ clipId: clip.id, passId: effect.id })
+  // «Вид» → «Эффектами», а эффектов ещё нет: переход пока просто проступает — главное действие здесь одно, выбрать эффект
+  const empty = style === 4 && dir !== 2 && !riders.length
   return (
     <div data-front-list={effect.id} className="mt-1 border-t border-line pt-1 pb-1">
       <div className="flex h-[28px] items-center gap-1 pl-[39px]">
-        <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-muted">Эффекты по глубине</span>
-        <button type="button" data-front-add={effect.id} disabled={locked} onMouseDown={(e) => e.preventDefault()} onClick={() => openEffectPicker({ clipId: clip.id, passId: effect.id })}
-          title="Добавить эффект или взять уже стоящий на слое: он будет действовать на выбранной глубине"
+        <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-muted">Эффекты перехода</span>
+        {!empty && <button type="button" data-front-add={effect.id} disabled={locked} onMouseDown={(e) => e.preventDefault()} onClick={pick}
+          title="Добавить эффект или взять уже стоящий на слое: из него будет вид перехода"
           className="flex h-[22px] items-center gap-1 px-1.5 text-[11.5px] text-muted transition-colors hover:bg-hover hover:text-fg disabled:opacity-40">
           <TbPlus size={12} />Эффект
-        </button>
+        </button>}
       </div>
-      {!riders.length && <p className="pb-1 pl-[39px] text-[10.5px] leading-snug text-dim">
-        Любой эффект — на нужной глубине: ближний, средний или дальний план, своя зона от и до. Может идти с фронтом: до прохода, на фронте или после.
-      </p>}
-      {riders.map((r) => <Rider key={r.id} clip={clip} effect={r} riders={riders} locked={locked} />)}
+      {empty ? <div className="pb-1 pl-[39px]">
+        <p data-front-hint="" className="pb-1.5 text-[10.5px] leading-snug text-dim">Вид перехода — из эффекта: пиксели, глитч, ASCII, размытие, свет… Пока его нет, слой просто проступает.</p>
+        <button type="button" data-front-choose={effect.id} disabled={locked} onMouseDown={(e) => e.preventDefault()} onClick={pick}
+          className="flex h-7 w-full items-center justify-center gap-1.5 bg-accent-soft text-[12px] text-fg transition-colors hover:bg-accent/25 disabled:opacity-40">
+          <TbPlus size={13} />Выбрать эффект
+        </button>
+      </div> : !riders.length && <p data-front-hint="" className="pb-1 pl-[39px] text-[10.5px] leading-snug text-dim">{HINT[dir] ?? HINT[0]}</p>}
+      {riders.map((r) => <Rider key={r.id} clip={clip} effect={r} riders={riders} locked={locked} dir={dir} />)}
     </div>
   )
 }
 
-function Rider({ clip, effect, riders, locked }: { clip: Clip; effect: Effect; riders: Effect[]; locked: boolean }) {
+function Rider({ clip, effect, riders, locked, dir }: { clip: Clip; effect: Effect; riders: Effect[]; locked: boolean; dir: number }) {
   const f = effect.front!
   const name = effectDef(effect.type)?.name ?? effect.type
   const same = riders.filter((x) => x.type === effect.type)
   const set = (patch: Partial<DepthFront> | null) => patchSelectedFront(clip.id, effect.id, patch)
   const zone = FRONT_ZONES.find((z) => Math.abs(z.near - f.near) < 1e-6 && Math.abs(z.far - f.far) < 1e-6)?.id ?? ''
+  const when = frontWhen(f)
+  // Ход, поставленный у «Проходит» (до волны, после, всегда), виден и после смены на появление — чтобы вернуть его на край
+  const options = whenOptions(dir).some((o) => o.value === when) ? whenOptions(dir) : [...whenOptions(dir), { value: when, label: whenName(2, when) }]
   return (
     <div data-front-rider={effect.id} className={cx('pt-1 pb-2', !effect.enabled && 'opacity-60')}>
       <div className="flex h-[24px] items-center gap-1 pl-[39px]">
@@ -57,11 +78,11 @@ function Rider({ clip, effect, riders, locked }: { clip: Clip; effect: Effect; r
           <TbUnlink size={13} />
         </button>
       </div>
-      <FieldRow property label="Когда" title="Всегда — эффект просто стоит на своей глубине. До прохода, на фронте, после — идёт с фронтом перехода по своей зоне">
-        <Select data-front-when={effect.id} aria-label="Когда" value={f.when} disabled={locked} onChange={(e) => set({ when: e.target.value as FrontWhen })} className="w-[150px]">
-          {FRONT_WHEN.map((w) => <option key={w} value={w}>{FRONT_WHEN_NAMES[w]}</option>)}
+      {options.length > 1 && <FieldRow property label="Как" title={dir === 2 ? 'Волной — полосой сквозь сцену; до волны — держится, пока она не дошла; после — остаётся за ней; всегда — просто стоит на своей глубине' : 'При появлении (исчезновении) — по краю перехода: сильнее всего, пока точка только проступает, и сходит, когда она на месте'}>
+        <Select data-front-when={effect.id} aria-label="Как" value={when} disabled={locked} onChange={(e) => set({ when: e.target.value as FrontWhen })} className="w-[150px]">
+          {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </Select>
-      </FieldRow>
+      </FieldRow>}
       {/* Где: планы кадра одним нажатием, точнее — полосой и числами ниже */}
       <div data-front-zones={effect.id} className={cx('pt-1 pb-1 pl-[39px]', locked && 'pointer-events-none opacity-40')}>
         <Segmented size="xs" value={zone} onChange={(id) => { const z = FRONT_ZONES.find((x) => x.id === id)!; set({ near: z.near, far: z.far }) }}
