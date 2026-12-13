@@ -1,8 +1,8 @@
-/// Шапка: «Меню» (проект, экспорт, место на диске, горячие клавиши, тема, раскладка окна), название проекта с точкой несохранённых изменений, напоминание о потерянных файлах.
+/// Шапка: «Меню» (проект, рендер, место на диске, горячие клавиши, тема, раскладка окна), название проекта с точкой несохранённых изменений, напоминание о потерянных файлах.
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { AlertTriangle, Check, Download, FilePlus2, FolderOpen, HardDrive, Keyboard, PanelRight, Save, SaveAll, SunMoon } from 'lucide-react'
+import { AlertTriangle, Check } from 'lucide-react'
 import { AdjustIcon, BackgroundIcon, FocusIcon, FolderIcon, LightIcon, MaskIcon, NullIcon, ScissorsIcon, SpeechIcon, SubtitlesIcon, TextIcon, TrackIcon } from './ui/ToolIcons'
-import { TbCursorText, TbScissors } from './ui/icons'
+import { TbCursorText, TbDatabase, TbDeviceFloppy, TbFiles, TbFolderOpen, TbKeyboard, TbLayoutDashboard, TbMovie, TbPalette, TbScissors } from './ui/icons'
 import { addTrack, useTracking } from '../lib/tracking'
 import { effectiveLocked } from '../lib/tree'
 import { setSectionOpen } from '../lib/sectionsOpen'
@@ -45,17 +45,17 @@ export function FileMenu() {
   // Меню закрывается по нажатию вне его: нажатие на саму кнопку не должно открыть его снова
   const wasOpen = useRef(false)
   const items: MenuItem[] = [
-    { label: 'Новый', icon: <FilePlus2 size={13} />, disabled: !canNew, onClick: () => void startNewProject() },
-    { label: 'Открыть…', hint: '⌘O', icon: <FolderOpen size={13} />, onClick: () => void openProject() },
+    { label: 'Новый', icon: <TbFiles size={13} />, disabled: !canNew, onClick: () => void startNewProject() },
+    { label: 'Открыть…', hint: '⌘O', icon: <TbFolderOpen size={13} />, onClick: () => void openProject() },
     { sep: true },
-    { label: 'Сохранить', hint: '⌘S', icon: <Save size={13} />, onClick: () => void saveProject() },
-    { label: 'Сохранить как…', hint: '⇧⌘S', icon: <SaveAll size={13} />, onClick: () => void saveProjectAs() },
-    { label: 'Экспорт…', icon: <Download size={13} />, disabled: !canExport, onClick: () => useEditor.getState().setExportOpen(true) },
+    { label: 'Сохранить', hint: '⌘S', icon: <TbDeviceFloppy size={13} />, onClick: () => void saveProject() },
+    { label: 'Сохранить как…', hint: '⇧⌘S', onClick: () => void saveProjectAs() },
+    { label: 'Рендер…', icon: <TbMovie size={13} />, disabled: !canExport, onClick: () => useEditor.getState().setExportOpen(true) },
     { sep: true },
-    { label: 'Место на диске…', icon: <HardDrive size={13} />, onClick: () => useEditor.setState({ storageOpen: true }) },
-    { label: 'Горячие клавиши', icon: <Keyboard size={13} />, onClick: openHotkeys },
-    { label: 'Тема', icon: <SunMoon size={13} />, items: [themeItem('dark', 'Тёмная'), themeItem('light', 'Светлая'), themeItem('system', 'Как в системе')] },
-    { label: 'Раскладка', icon: <PanelRight size={13} />, items: [layoutItem('normal', 'Обычная'), layoutItem('tall', 'Холст справа'), { sep: true }, toolsItem('header', 'Инструменты в шапке'), toolsItem('rail', 'Инструменты колонкой')] },
+    { label: 'Место на диске…', icon: <TbDatabase size={13} />, onClick: () => useEditor.setState({ storageOpen: true }) },
+    { label: 'Горячие клавиши', icon: <TbKeyboard size={13} />, onClick: openHotkeys },
+    { label: 'Тема', icon: <TbPalette size={13} />, items: [themeItem('dark', 'Тёмная'), themeItem('light', 'Светлая'), themeItem('system', 'Как в системе')] },
+    { label: 'Раскладка', icon: <TbLayoutDashboard size={13} />, items: [layoutItem('normal', 'Обычная'), layoutItem('tall', 'Холст справа'), { sep: true }, toolsItem('header', 'Инструменты в шапке'), toolsItem('rail', 'Инструменты колонкой')] },
   ]
   return (
     <>
@@ -93,7 +93,7 @@ export function ProjectTitle() {
   }, [draft === null])
 
   useEffect(() => {
-    document.title = exporting ? `${Math.floor(progress * 100)}% · Экспорт` : `${dirty ? '● ' : ''}${name} — StudioX`
+    document.title = exporting ? `${Math.floor(progress * 100)}% · Рендер` : `${dirty ? '● ' : ''}${name} — StudioX`
   }, [name, dirty, exporting, progress])
 
   const commit = () => {

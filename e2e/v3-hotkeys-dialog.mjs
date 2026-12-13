@@ -18,7 +18,7 @@ await smoke(async (h) => {
   await page.getByRole('button', { name: 'Меню', exact: true }).click()
   // У выпадающего меню нет своей пометки: берём всплывшую панель с пунктами проекта
   const items = await page.locator('body > div.fixed', { hasText: 'Место на диске' }).last().innerText()
-  ok(/Новый[\s\S]*Открыть[\s\S]*Сохранить[\s\S]*Экспорт[\s\S]*Место на диске[\s\S]*Горячие клавиши/.test(items), `в «Меню» прежние пункты и последним «Горячие клавиши»: ${items.replace(/\s+/g, ' ')}`)
+  ok(/Новый[\s\S]*Открыть[\s\S]*Сохранить[\s\S]*Рендер[\s\S]*Место на диске[\s\S]*Горячие клавиши/.test(items), `в «Меню» прежние пункты и последним «Горячие клавиши»: ${items.replace(/\s+/g, ' ')}`)
   await h.shot('v3-hotkeys-menu')
   await page.keyboard.press('Escape')
   ok(!(await page.locator('[data-inspector-panel]').innerText()).includes('Горячие клавиши'), 'в правой панели списка горячих клавиш нет')

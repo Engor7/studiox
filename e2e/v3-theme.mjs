@@ -238,7 +238,7 @@ await smoke(async (h) => {
     const clipBefore = await css('[data-clip]', 'backgroundColor')
     await page.locator('header').screenshot({ path: `e2e/out/v3-theme-accents-${name}-header.png` })
     await page.getByRole('button', { name: 'Меню', exact: true }).click()
-    await page.getByText('Экспорт…', { exact: true }).click()
+    await page.getByText('Рендер…', { exact: true }).click()
     ok(same(rgb(await css('[data-export-preset][aria-pressed="true"] svg', 'color')), accent), `${label}: выбранный пресет остаётся синим`)
     await h.ev(() => window.__editor.setState({ exportState: {
       ...window.__editor.getState().exportState, status: 'running', progress: 0.37,
@@ -256,10 +256,10 @@ await smoke(async (h) => {
     } }))
     ok(same(rgb(await css('[data-export-success]', 'color')), success), `${label}: отметка успешного экспорта мятная`)
     await h.shot(`v3-theme-accents-${name}-done`)
-    await page.getByRole('button', { name: 'Ещё экспорт', exact: true }).click()
+    await page.getByRole('button', { name: 'Ещё рендер', exact: true }).click()
     await h.ev(() => window.__editor.setState({ exportState: { ...window.__editor.getState().exportState, status: 'error', error: 'Не удалось записать файл' } }))
     ok(same(rgb(await css('[data-export-error]', 'color')), danger), `${label}: ошибка красная`)
-    await page.getByRole('button', { name: 'Закрыть экспорт', exact: true }).click()
+    await page.getByRole('button', { name: 'Закрыть рендер', exact: true }).click()
     await h.ev(originalExport => window.__editor.setState({ exportState: originalExport }), originalExport)
     ok(await css('[data-clip]', 'backgroundColor') === clipBefore && await css('[data-clip]', 'borderRadius') === '0px', `${label}: заливка и прямые углы клипов сохранены`)
     const background = name === 'light' ? [241, 241, 242] : [24, 24, 24]

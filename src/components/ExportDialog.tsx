@@ -1,13 +1,15 @@
-/// Экспорт: пресеты, редкие настройки, подробный ход и результат одной задачи.
+/// Рендер (до 2026-12-14 — «Экспорт»): пресеты, редкие настройки, подробный ход и результат одной задачи.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Download, Clapperboard, Smartphone, Globe, Send, X, AlertTriangle, Check, CheckCircle2, ChevronDown, ExternalLink } from 'lucide-react'
+import { Download, X, AlertTriangle, Check, CheckCircle2, ChevronDown, ExternalLink } from 'lucide-react'
 import { useEditor } from '../store/editor'
 import { checkExportCodec, startExport, type ExportJob, type ExportPhase, type ExportProgress, type ExportWritable } from '../lib/exporter'
 import { CODECS, EXPORT_PRESETS, bitrateOf, canSupersample, codecTitle, estimateBytes, loadExportSettings, presetOf, saveExportSettings, sizeOf, type ExportCodec, type ExportSettings, type ExportSize } from '../lib/exportPresets'
 import { hasSound, projectDuration } from '../lib/project'
 import { Disclosure, Select, Button, cx } from './ui/controls'
+import { TbLeaf, TbVideoFilled, TbWorld } from './ui/icons'
 
-const ICONS = [Clapperboard, Smartphone, Globe, Send]
+/** По порядку EXPORT_PRESETS: студия, соцсети, веб, веб низкое — рисунки выбрал пользователь */
+const ICONS = [TbVideoFilled, TbVideoFilled, TbWorld, TbLeaf]
 const PHASES: { id: ExportPhase; title: string }[] = [
   { id: 'prepare', title: 'Подготовка' }, { id: 'audio', title: 'Звук' }, { id: 'frames', title: 'Кадры' }, { id: 'finish', title: 'Запись файла' },
 ]
@@ -146,18 +148,18 @@ export function ExportDialog() {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center scrim p-4" onMouseDown={close}>
-      <div role="dialog" aria-modal="true" aria-label="Экспорт" data-export-dialog data-hotkeys="off"
+      <div role="dialog" aria-modal="true" aria-label="Рендер" data-export-dialog data-hotkeys="off"
         className="modal flex max-h-[calc(100dvh-32px)] w-full max-w-[600px] flex-col overflow-hidden"
         onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex shrink-0 items-center border-b border-line px-6 py-4">
-          <h2 className="text-[15px] font-semibold">Экспорт{running ? `: ${settings.alpha ? 'С прозрачностью' : presetOf(settings.preset).title}` : ''}</h2>
-          <button type="button" aria-label="Закрыть экспорт" onClick={close} disabled={running || picking} className="ml-auto text-muted hover:text-fg disabled:opacity-30"><X size={18} /></button>
+          <h2 className="text-[15px] font-semibold">Рендер{running ? `: ${settings.alpha ? 'С прозрачностью' : presetOf(settings.preset).title}` : ''}</h2>
+          <button type="button" aria-label="Закрыть рендер" onClick={close} disabled={running || picking} className="ml-auto text-muted hover:text-fg disabled:opacity-30"><X size={18} /></button>
         </div>
         <div className="overflow-y-auto px-6 py-5">
           {running ? <div data-export-progress className="space-y-5" aria-live="polite">
             <div className="flex items-end justify-between"><span className="text-[13px] text-muted">{PHASES[phaseIndex]?.title ?? 'Подготовка'}…</span><span className="text-[24px] leading-none font-semibold tabular-nums text-pending">{Math.floor(ex.progress * 100)}<span className="ml-0.5 text-[13px] text-muted">%</span></span></div>
             <div className="flex flex-wrap gap-x-4 gap-y-2 text-[11px]">{PHASES.map((p, i) => <span key={p.id} data-export-phase={p.id} className={cx('flex items-center gap-1', i === phaseIndex ? 'text-pending' : i < phaseIndex ? 'text-ok' : 'text-dim')}>{i < phaseIndex ? <Check size={12} /> : <span className={cx('h-1.5 w-1.5 rounded-full', i === phaseIndex ? 'animate-pulse bg-pending' : 'bg-line-strong')} />}{p.title}</span>)}</div>
-            <div role="progressbar" aria-label="Ход экспорта" aria-valuemin={0} aria-valuemax={100} aria-valuenow={detail?.phase === 'audio' ? undefined : Math.floor(ex.progress * 100)} className="h-1.5 w-full overflow-hidden rounded-[3px] bg-line">
+            <div role="progressbar" aria-label="Ход рендера" aria-valuemin={0} aria-valuemax={100} aria-valuenow={detail?.phase === 'audio' ? undefined : Math.floor(ex.progress * 100)} className="h-1.5 w-full overflow-hidden rounded-[3px] bg-line">
               <div data-export-progress-fill className={cx('h-full bg-pending transition-[width] duration-150', detail?.phase === 'audio' && 'animate-pulse')} style={{ width: detail?.phase === 'audio' ? '35%' : `${ex.progress * 100}%` }} />
             </div>
             <div className="grid grid-cols-[1fr_136px] items-start gap-4">
@@ -199,11 +201,11 @@ export function ExportDialog() {
             <div className="mt-4 border-t border-line pt-3">
               <Disclosure title="Настройки" open={expanded} onOpenChange={setExpanded} header={(toggle, open) => <button type="button" data-export-settings aria-expanded={open} onClick={toggle} className="prop-row h-7 w-full text-left text-[12px] text-muted hover:text-fg"><ChevronDown data-disclosure-arrow="" size={12} className={cx('mx-[1.5px] shrink-0 transition-transform', !open && '-rotate-90')} /><span className="prop-label">Настройки</span></button>}>
               <div className="space-y-3 py-3">
-                <Setting label="Размер"><Select aria-label="Размер экспорта" data-export-size className="w-full" value={settings.size} onChange={(e) => patch({ size: e.target.value as ExportSize })}>{SIZES.map((s) => { const z = sizeOf(project, s.id, settings.preset); return <option key={s.id} value={s.id}>{s.title} · {z.width}×{z.height}</option> })}</Select></Setting>
+                <Setting label="Размер"><Select aria-label="Размер рендера" data-export-size className="w-full" value={settings.size} onChange={(e) => patch({ size: e.target.value as ExportSize })}>{SIZES.map((s) => { const z = sizeOf(project, s.id, settings.preset); return <option key={s.id} value={s.id}>{s.title} · {z.width}×{z.height}</option> })}</Select></Setting>
                 {!settings.alpha && <Setting label="Кодек"><Select aria-label="Кодек" data-export-codec className="w-full" value={codec} onChange={(e) => patch({ codec: e.target.value as ExportCodec })}>{CODECS.map((c) => <option key={c.id} value={c.id} disabled={support[c.id] !== true}>{c.title}{support[c.id] === false ? ' — недоступен для этого размера и частоты' : support[c.id] == null ? ' — проверяю…' : ''}</option>)}</Select></Setting>}
                 <p className="pl-[112px] text-[11px] leading-snug text-dim">{CODECS.find((c) => c.id === codec)?.desc}</p>
                 <Setting label="Мбит/с"><div className="flex items-center gap-3"><input aria-label="Битрейт" data-export-bitrate className={cx(field, 'max-w-[120px]')} type="number" min={0.1} max={240} step={0.1} value={Number((bitrate / 1e6).toFixed(3))} onChange={(e) => { if (e.target.value) patch({ bitrate: Math.min(240, Math.max(0.1, Number(e.target.value))) }) }} /><span className="text-[11px] whitespace-nowrap text-dim">≈ {megabytes(estimate)}</span></div></Setting>
-                {sound && <Setting label="Звук"><div className="flex min-w-0 items-center gap-3"><input aria-label="Экспортировать звук" type="checkbox" checked={settings.audio} onChange={(e) => patch({ audio: e.target.checked })} className="accent-accent" /><Select aria-label="Битрейт звука" className="flex-1" disabled={!settings.audio} value={audioBitrate / 1000} onChange={(e) => patch({ audioBitrate: Number(e.target.value) })}>{[128, 192, 256, 320].map((n) => <option key={n} value={n}>{n} кбит/с · {settings.alpha ? 'Opus' : 'AAC'}</option>)}</Select></div></Setting>}
+                {sound && <Setting label="Звук"><div className="flex min-w-0 items-center gap-3"><input aria-label="Звук в файле" type="checkbox" checked={settings.audio} onChange={(e) => patch({ audio: e.target.checked })} className="accent-accent" /><Select aria-label="Битрейт звука" className="flex-1" disabled={!settings.audio} value={audioBitrate / 1000} onChange={(e) => patch({ audioBitrate: Number(e.target.value) })}>{[128, 192, 256, 320].map((n) => <option key={n} value={n}>{n} кбит/с · {settings.alpha ? 'Opus' : 'AAC'}</option>)}</Select></div></Setting>}
                 {range && <Setting label="Отрезок"><Select aria-label="Отрезок" className="w-full" value={settings.marked ? 'marked' : 'all'} onChange={(e) => patch({ marked: e.target.value === 'marked' })}><option value="all">Весь ролик</option><option value="marked">Отмеченный · {clock(range.a)} — {clock(range.b)}</option></Select></Setting>}
                 <label className={cx('flex items-start gap-2.5 py-1', !canSupersample(size) && 'opacity-50')}><input data-export-supersample type="checkbox" className="mt-0.5 accent-accent" checked={settings.supersample && canSupersample(size)} disabled={!canSupersample(size)} onChange={(e) => patch({ supersample: e.target.checked })} /><span><span className="block text-[12px]">Улучшенный рендер</span><span className="mt-0.5 block text-[11px] leading-snug text-dim">{canSupersample(size) ? 'Чище края и мелкие детали. Кадр считается вдвое крупнее — в разы дольше' : 'Доступен до 2560×1440 в любом формате. Более крупный кадр уже достаточно чёткий'}</span></span></label>
                 <Setting label="Имя файла"><input aria-label="Имя файла" className={field} value={settings.name} placeholder={projectName} maxLength={180} onChange={(e) => patch({ name: e.target.value })} /></Setting>
@@ -218,7 +220,7 @@ export function ExportDialog() {
         <div className="flex shrink-0 justify-end gap-2 border-t border-line px-6 py-4">
           {running ? <Button variant="danger" onClick={() => job.current?.cancel()}>Отменить</Button> : <>
             <Button variant="ghost" onClick={close}>Закрыть</Button>
-            {ex.status === 'done' ? <Button variant="primary" onClick={() => setEx({ status: 'idle' })}>Ещё экспорт</Button> : <Button variant="primary" disabled={picking || support[codec] !== true || duration <= 0} onClick={() => void run()}><Download size={14} />{picking ? 'Выбор файла…' : 'Экспортировать'}</Button>}
+            {ex.status === 'done' ? <Button variant="primary" onClick={() => setEx({ status: 'idle' })}>Ещё рендер</Button> : <Button variant="primary" disabled={picking || support[codec] !== true || duration <= 0} onClick={() => void run()}><Download size={14} />{picking ? 'Выбор файла…' : 'Начать рендер'}</Button>}
           </>}
         </div>
       </div>

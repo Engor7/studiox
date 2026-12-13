@@ -185,8 +185,8 @@ section('Окна холста и экспорта: те же списки и л
 await page.locator('[data-canvas-btn]').click();await expand('[data-canvas-menu]');g=await geometry('[data-canvas-menu]')
 ok(!g.lines.length && !g.rows.length,'линия настроек размытия и сетка в окне холста');await shot('v2-11c-canvas');await page.keyboard.press('Escape')
 await page.getByRole('button',{name:'Меню',exact:true}).click();await shot('v2-11c-file-menu')
-await page.getByRole('button',{name:'Экспорт…',exact:true}).click();await page.locator('[data-export-settings]').click();g=await geometry('[data-export-dialog]')
-ok(!g.selects.length && !g.lines.length && await page.locator('[data-export-dialog] select').count()>=3,`экспорт: select 24 px, стрелки 6 px и непрерывная линия ${JSON.stringify(g)}`);await shot('v2-11c-export');await page.getByRole('button',{name:'Закрыть экспорт',exact:true}).click()
+await page.getByRole('button',{name:'Рендер…',exact:true}).click();await page.locator('[data-export-settings]').click();g=await geometry('[data-export-dialog]')
+ok(!g.selects.length && !g.lines.length && await page.locator('[data-export-dialog] select').count()>=3,`экспорт: select 24 px, стрелки 6 px и непрерывная линия ${JSON.stringify(g)}`);await shot('v2-11c-export');await page.getByRole('button',{name:'Закрыть рендер',exact:true}).click()
 
 section('Тяжёлая сцена: последнее значение, конец жеста и одна отмена')
 await reset()
