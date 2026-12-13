@@ -316,7 +316,7 @@ export interface ClipCommon {
   duration: number
   /** Сдвиг шкалы слоя, кадры (как srcIn): кадр шкалы в начале клипа. Двигаешь клип — ключи едут с ним. */
   animIn: number
-  morph: { track: string; style: 'silk' | 'wave' | 'twist' | 'drop'; finish: 'spring' | 'bounce' | 'smooth' } | null
+  morph: { track: string; style: 'silk' | 'wave' | 'twist' | 'drop' | 'flow' | 'magic' | 'smear' | 'prism'; finish: 'spring' | 'bounce' | 'smooth' } | null
   enter: ClipAnim | null
   exit: ClipAnim | null
   /** Цвет объекта и его ключей. Назначается один раз; части разреза сохраняют его, копия получает новый. */

@@ -81,6 +81,7 @@ class Playback {
   private entries = new Map<string, Entry>()
   private container: HTMLDivElement | null = null
   private raf = 0
+  private stopAt: number | null = null
   private listeners = new Set<() => void>()
   private engine: Engine | null = null
   private audio: AudioContext | null = null
@@ -400,6 +401,12 @@ class Playback {
       if (this.engine !== eng) return
       const now = this.clock(eng)
       const duration = this.playDuration
+      if (this.stopAt !== null && now >= this.stopAt) {
+        const end = this.stopAt
+        this.pause()
+        this.seek(end)
+        return
+      }
       if (now >= duration) {
         if (this.skips) {
           this.pause()
@@ -545,6 +552,13 @@ class Playback {
     this.startEngine(t)
   }
 
+  playRange(from: number, to: number) {
+    this.pause()
+    this.seek(from)
+    this.play()
+    this.stopAt = to
+  }
+
   play() {
     const s = st()
     this.skips = null
@@ -559,6 +573,7 @@ class Playback {
   }
 
   pause() {
+    this.stopAt = null
     cancelAnimationFrame(this.raf)
     this.stopEngine()
     this.skips = null
@@ -574,6 +589,7 @@ class Playback {
   }
 
   seek(t: number) {
+    this.stopAt = null
     const time = Math.max(0, Math.min(Math.max(0, this.duration - 1e-3), t))
     useEditor.setState({ time })
     if (st().playing) this.startEngine(time)

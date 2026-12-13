@@ -18,6 +18,25 @@ await smoke(async h => {
   const panel = page.locator('[data-morph]')
   await panel.locator('select').selectOption(b)
   const click = name => panel.getByText(name,{ exact: true }).click()
+  ok((await h.clip(a)).morph.style === 'flow' && (await h.clip(a)).morph.finish === 'smooth','новая пара начинается с плавного Потока')
+  await page.locator('[data-section="Превращение"]').screenshot({path:OUT+'/v3-morph-menu.png'})
+  await panel.locator('[data-morph-jump=end]').click()
+  ok(await h.ev(()=>window.__editor.getState().time) === .8,'переход к последнему кадру')
+  await panel.locator('[data-morph-jump=start]').click()
+  ok(await h.ev(()=>window.__editor.getState().time) === 0,'переход к первому кадру')
+  await panel.locator('[data-morph-play]').click()
+  await page.waitForFunction(()=>!window.__editor.getState().playing && window.__editor.getState().time === .8)
+  ok(await h.ev(()=>window.__editor.getState().time) === .8,'просмотр останавливается на конце превращения')
+  for (const [style,label] of [['flow','Поток'],['magic','Магия'],['smear','Смаз'],['prism','Призма']]) {
+    await click(label)
+    ok((await h.clip(a)).morph.style === style,label)
+    await h.strip('v3-morph-'+style,[6,9,12,15,18],{width:230})
+    await h.snap('begin')
+    await h.snap('end',24)
+    await h.same('original','begin',label+' — чистое начало')
+    await h.same('dest','end',label+' — чистый конец')
+    await h.stable(12)
+  }
   await click('Волна')
   ok((await h.clip(a)).props.morphProgress.keys.map(k => k.f).join() === '0,24','0,8 секунды на 30 fps')
   await h.snap('first')
@@ -98,7 +117,7 @@ await smoke(async h => {
   ok(await aligned(),'В слой от края без отступа под секундомер')
   await target.selectOption(square)
   ok(await aligned(),'В слой, Начало и Длительность от края')
-  await choose(square)
+  await panel.locator('[data-morph-next]').click()
   ok(await target.locator('option').evaluateAll(opts => opts.map(o=>o.value).join()) === ','+tri,'доступен только треугольник')
   await target.selectOption(tri)
   ok((await h.clip(square)).props.morphProgress.keys.map(k=>k.f).join() === '24,48','второй переход после первого')
@@ -109,10 +128,13 @@ await smoke(async h => {
     await row.locator('input').press('Enter')
   }
   const frames = async id => (await h.clip(id)).props.morphProgress.keys.map(k=>k.f).join()
+  await editTime('Конец',2)
+  ok(await frames(square) === '24,60','поле конца меняет длительность без сдвига начала')
+  await editTime('Конец',1.6)
   await editTime('Начало',0)
   ok(await frames(square) === '24,48','ввести ноль вместо начала второго перехода нельзя')
   await editTime('Начало',1.2)
-  await choose(circle)
+  await panel.locator('[data-morph-previous]').click()
   await editTime('Начало',.2)
   await editTime('Длительность',3)
   ok(await frames(circle) === '6,36' && await frames(square) === '36,60','увеличение первого упирается во второй и сохраняет начало')
@@ -159,6 +181,32 @@ await smoke(async h => {
   await h.stable(11)
   await panel.locator('select').selectOption('')
   ok(!(await h.clip(pic)).morph,'снять переход')
+
+  await h.reset([800,450])
+  const white = await h.shape([1,1,1,1],[200,200])
+  const twin = await h.shape([1,1,1,1],[200,200])
+  await h.select(white)
+  await panel.locator('select').selectOption(twin)
+  await h.set(white,'morphForce',1)
+  await h.set(white,'morphLight',0)
+  for(const label of ['Поток','Магия','Смаз','Призма']) {
+    await click(label)
+    await h.snap('edge',12)
+    const rgb = await h.px('edge',522/799,.5)
+    if(label==='Поток') ok(rgb[0]===0,'плавный переход без ореола')
+    // Смаз по горизонтали не размывает верхнюю грань. У призмы сдвиг красного на 13 px.
+    if(label==='Смаз') ok(rgb[0]>0 && (await h.px('edge',.5,118/449))[0]===0,'смаз только по оси движения')
+    if(label==='Призма') ok(rgb[0]>0 && rgb[1]===0 && rgb[2]===0,'красная кромка справа '+rgb)
+    if(label==='Магия') {
+      const row = await h.ev(()=>{
+        const {data,W,H}=window.__snaps.edge
+        return Array.from({length:W},(_,x)=>data[(Math.floor(H/2)*W+x)*4])
+      })
+      // Сигма размытия около 15 px, ширина от 10 до 90% яркости — 2,56 сигмы.
+      const width = row.findIndex(v=>v>=230)-row.findIndex(v=>v>=26)
+      ok(width>=34 && width<=44,'мягкий край Магии с учётом деформации и округления размера текстуры '+width+' px')
+    }
+  }
 
   await h.reset([800,450])
   const base = await h.shape([1,.3,.2,1],[800,450])

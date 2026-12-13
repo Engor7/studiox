@@ -15,7 +15,7 @@ import { duplicateClip } from './edit'
 import { NIBS, GESTURES } from './writeOn'
 import { isPathValue } from './bezier'
 import { setMorph } from './morphActions'
-import { MORPH_CONFLICT, morphOffset, morphTargets, styles, finishes, type Morph } from './morph'
+import { MORPH_CONFLICT, morphOffset, morphTargets, styles, styleHints, finishes, type Morph } from './morph'
 import { enableCounter, setCounterEnabled, setCounterSettings, setCounterRange, setCounterText, applyCounterLook } from './counterActions'
 import { COUNTER_LOOKS, type CounterLookId } from './counterLooks'
 import { carouselFromSelection, FORM_SEAT, patchCarousel, setCarouselForm, setCarouselMotion, fitToFrame } from './carousel/actions'
@@ -219,6 +219,7 @@ function summary(c: Clip): { [k: string]: Json } {
     const keys = c.props.morphProgress.keys
     const timing: Record<string, number> = keys.length < 2 ? {} : {
       start: r3((morphOffset(c, fps()) + keys[0].f) / fps()),
+      end: r3((morphOffset(c, fps()) + keys.at(-1)!.f) / fps()),
       duration: r3((keys.at(-1)!.f - keys[0].f) / fps()),
     }
     out.morph = { ...timing, style: c.morph.style, finish: c.morph.finish, targetId: clips.find(x => x.track === c.morph?.track && x.parent === c.parent && x.start < clipEnd(c) && clipEnd(x) > c.start)?.id ?? null }
@@ -711,7 +712,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'morph_set', title: 'Превращение слоя',
-    description: 'Превратить фигуру, фото, видео или текст в другой слой той же папки. Продолжай цепочку от цели предыдущего перехода. Нужен нахлёст от двух кадров между соседними переходами, без циклов и второй связи в ту же цель. targetId пустой — снять. start и duration в секундах таймлайна, по умолчанию от курсора на 0.8 с. Время ограничено соседними переходами. Вернёт фактические morph.start и morph.duration.',
+    description: `Превратить фигуру, фото, видео или текст в другой слой той же папки. Продолжай цепочку от цели предыдущего перехода. Нужен нахлёст от двух кадров между соседними переходами, без циклов и второй связи в ту же цель. targetId пустой — снять. start и duration в секундах таймлайна, по умолчанию от курсора на 0.8 с. Время ограничено соседними переходами. Вернёт фактические morph.start, morph.end и morph.duration. Стили — ${Object.entries(styleHints).map(([id,hint]) => id + ' — ' + hint).join(', ')}. По умолчанию flow, завершение smooth.`,
     params: obj({ id: S.id, targetId: { type: 'string' }, style: { type: 'string', enum: Object.keys(styles) }, finish: { type: 'string', enum: Object.keys(finishes) }, start: { type: 'number', minimum: 0 }, duration: { type: 'number', minimum: 0.001 } }, ['id', 'targetId']), edits: true,
     run: ({ id, targetId, start, duration, ...options }) => {
       const c = editable(clipOr(id))
@@ -1427,7 +1428,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - model_set — «Витрина», «Герой», «Парит» (catalog model_shows), анимация файла, повтор, окружение, пол, вращение. floorSpace: world (по умолчанию) — пол внизу кадра без вращения модели/родителей, floorLift поднимает вертикально; local — пол и подъём с объектом. Импортированные модели и имена анимаций — catalog model_assets. Модель — настоящий объект сцены, свет и глубина общие. clip_set/clip_keys depth.* меняют её затемнение, туман, яркость вблизи и размытие по настоящей Z поверхности; общий «Фокус камеры» действует на модель и без tool3d. clip_set depthFocus: own — своё размытие, camera — общее. Размытие, как и обычные эффекты модели, обрабатывает её отдельно: пересечения с соседними 3D-объектами не сохраняются.
 - track_point — создать/поправить точку видео в долях исходного кадра; track_run — посчитать её по всему слою. track_follow — прикрепить слой без скачка, отдельно повторять масштаб/поворот и задавать силы; без videoId — отвязать. project_info показывает id точек и ход результата.
 - video_reframe — «Держать в кадре»: trackId, hold [x,y] в долях проекта, smooth 0–1, zoom, cover. Разрез сохраняет сглаживание камеры; трек и камера не видят эффект «Стабилизация».
-- morph_set — превратить слой в другой на пересечении дорожек. Для A → B → C вызови morph_set(A,B), затем morph_set(B,C). Начало ограничено концом предыдущего перехода, конец — началом следующего. Проверяй фактические morph.start и morph.duration. В цепочке ключи morphProgress должны начинаться с 0 и заканчиваться 1, пересечение при clip_keys и clip_move запрещено. Параметры morphForce, morphStart, morphEnd, morphLight 0–1, morphArc от −1 до 1.
+- morph_set — превратить слой в другой на пересечении дорожек. Для A → B → C вызови morph_set(A,B), затем morph_set(B,C). Начало ограничено концом предыдущего перехода, конец — началом следующего. Проверяй фактические morph.start, morph.end и morph.duration. Для мягкой смены формы используй flow, для сияющего размытия magic, смаза по движению smear, цветных краёв prism. Завершение smooth без отскока. Конец задавай через duration = конец минус начало. В цепочке ключи morphProgress должны начинаться с 0 и заканчиваться 1, пересечение при clip_keys и clip_move запрещено. Параметры morphForce, morphStart, morphEnd, morphLight 0–1, morphArc от −1 до 1.
 - line_heads — наконечники линии start и end, включая стрелки от руки (end="pen" — тонкий сгиб, "sweep" — широкий росчерк). reveal="end" прорисовывает рукописный наконечник после линии, "ride" ведёт его вместе с линией. Размеры headStartSize и headEndSize масштабируют наконечники, у пера исходный размер зависит также от длины линии.
 - motion_line — движение слоя по видимой линии, pathProgress задаёт обычные ключи, orient поворачивает по ходу.
 - text_line — текст по слою «Линия» и запуск/остановка проезда (run, duration). Папка сохраняет положение текста относительно внешней линии. Рисование своего контура — мышью.

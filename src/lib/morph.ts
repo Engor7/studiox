@@ -2,7 +2,17 @@
 import type { Clip } from './types'
 
 export type Morph = NonNullable<Clip['morph']>
-export const styles = { silk: 'Шёлк', wave: 'Волна', twist: 'Вихрь', drop: 'Капля' }
+export const styles = { flow: 'Поток', magic: 'Магия', smear: 'Смаз', prism: 'Призма', silk: 'Шёлк', wave: 'Волна', twist: 'Вихрь', drop: 'Капля' }
+export const styleHints: Record<Morph['style'], string> = {
+  flow: 'Плавная смена формы и цвета',
+  magic: 'Мягкое сияние с размытием в середине',
+  smear: 'Шлейф вдоль движения',
+  prism: 'Края расходятся на цветные полосы',
+  silk: 'Края мягко стягиваются',
+  wave: 'Волна цвета проходит по форме',
+  twist: 'Изображение закручивается к центру',
+  drop: 'Форма сжимается и раскрывается',
+}
 export const finishes = { spring: 'Пружина', bounce: 'Отскок', smooth: 'Плавно' }
 
 export const morphOffset = (c: Clip, fps: number) => Math.round(c.start * fps) - c.animIn

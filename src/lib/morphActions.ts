@@ -13,7 +13,7 @@ export function setMorph(a: Clip, b: Clip | null, options: Partial<Omit<Morph, '
     s.updateClip(a.id, { morph: null, props })
     return
   }
-  const morph: Morph = { style: 'wave', finish: 'spring', ...a.morph, ...options, track: b.track }
+  const morph: Morph = { style: 'flow', finish: 'smooth', ...a.morph, ...options, track: b.track }
   if (a.morph?.track !== b.track || start !== undefined || duration !== undefined) {
     const { first, last } = morphRange(s.clips, a, b, fps)
     const prev = a.morph?.track === b.track ? props.morphProgress.keys : []
