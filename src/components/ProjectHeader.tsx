@@ -2,7 +2,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AlertTriangle, Check } from 'lucide-react'
 import { AdjustIcon, BackgroundIcon, FocusIcon, FolderIcon, LightIcon, MaskIcon, NullIcon, ScissorsIcon, SpeechIcon, SubtitlesIcon, TextIcon, TrackIcon } from './ui/ToolIcons'
-import { TbCursorText, TbDatabase, TbDeviceFloppy, TbFiles, TbFolderOpen, TbKeyboard, TbLayoutDashboard, TbMovie, TbPalette, TbScissors } from './ui/icons'
+import { MsSave, MsSaveAs, TbCursorText, TbDatabase, TbFiles, TbFolderOpen, TbKeyboard, TbLayoutDashboard, TbMovie, TbPalette, TbScissors } from './ui/icons'
 import { addTrack, useTracking } from '../lib/tracking'
 import { effectiveLocked } from '../lib/tree'
 import { setSectionOpen } from '../lib/sectionsOpen'
@@ -48,8 +48,8 @@ export function FileMenu() {
     { label: 'Новый', icon: <TbFiles size={15} />, disabled: !canNew, onClick: () => void startNewProject() },
     { label: 'Открыть…', hint: '⌘O', icon: <TbFolderOpen size={15} />, onClick: () => void openProject() },
     { sep: true },
-    { label: 'Сохранить', hint: '⌘S', icon: <TbDeviceFloppy size={15} />, onClick: () => void saveProject() },
-    { label: 'Сохранить как…', hint: '⇧⌘S', onClick: () => void saveProjectAs() },
+    { label: 'Сохранить', hint: '⌘S', icon: <MsSave size={15} />, onClick: () => void saveProject() },
+    { label: 'Сохранить как…', hint: '⇧⌘S', icon: <MsSaveAs size={15} />, onClick: () => void saveProjectAs() },
     { label: 'Рендер…', icon: <TbMovie size={15} />, disabled: !canExport, onClick: () => useEditor.getState().setExportOpen(true) },
     { sep: true },
     { label: 'Место на диске…', icon: <TbDatabase size={15} />, onClick: () => useEditor.setState({ storageOpen: true }) },
