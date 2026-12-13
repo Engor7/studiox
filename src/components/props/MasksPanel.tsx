@@ -18,6 +18,7 @@ import { writeProp } from '../../lib/keys'
 import { checkpoint } from '../../lib/history'
 import { NumberField } from '../ui/NumberField'
 import { KeyNav, PropLine, Stopwatch } from './PropControls'
+import { DepthStatus } from './DepthStatus'
 
 const EMPTY: LayerMask[] = []
 
@@ -31,6 +32,11 @@ export function MaskIcon({ kind, size = 15 }: { kind: MaskKind; size?: number })
   if (kind === 'path') return svg(<path stroke="none" fill="currentColor" d="M17 17.76v-5.35l2.91-2.91L21 8.41c.38-.38.58-.88.58-1.42s-.21-1.04-.59-1.41L18.4 3c-.38-.38-.88-.58-1.41-.58s-1.04.21-1.41.59L13.8 4.8l-2.21 2.21H6.24l-3.35 12.3l1.82 1.82l12.3-3.35Zm0-13.35l2.59 2.58l-1.09 1.09l-2.59-2.59l1.08-1.08ZM7.77 9h4.65l2.09-2.09L17.1 9.5l-2.09 2.09v4.65L7 18.42l3.43-3.43h.08c.83 0 1.5-.67 1.5-1.5s-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.08L5.58 17l2.18-8.01Z" />)
   if (kind === 'rect') return svg(<rect x={4} y={4} width={16} height={16} rx={2} />)
   if (kind === 'ellipse') return svg(<circle cx={12} cy={12} r={8} />)
+  // Глубина: дальний план — рамка, ближний — залитый силуэт перед ней
+  if (kind === 'depth') return svg(<>
+    <rect x={4} y={4} width={16} height={16} rx={2} />
+    <path stroke="none" fill="currentColor" d="M12 7.6a2.6 2.6 0 1 1 0 5.2a2.6 2.6 0 1 1 0-5.2ZM6.6 20c0-3.2 2.4-5.6 5.4-5.6s5.4 2.4 5.4 5.6Z" />
+  </>)
   // Линейная: та же рамка, внутри на всю её площадь переход от пустоты вверху к сплошной заливке внизу —
   // крупный перепад читается как градиент и на 15 px (2026-12-06: прежний мелкий квадрат внутри не читался)
   return svg(<>
@@ -69,6 +75,7 @@ const KINDS: { kind: MaskKind; title: string }[] = [
   { kind: 'ellipse', title: 'Эллиптическая маска' },
   { kind: 'linear', title: 'Линейная маска: плавный переход, шторка' },
   { kind: 'path', title: 'Контур пером: клик — точка, тяни — ручки, клик по первой точке замыкает' },
+  { kind: 'depth', title: 'По глубине: ближнее отдельно от дальнего, граница — клик по предмету на холсте' },
 ]
 
 function Tool({ title, onClick, children, active, disabled, data }: { title: string; onClick: () => void; children: ReactNode; active?: boolean; disabled?: boolean; data?: Record<string, string> }) {
@@ -94,7 +101,7 @@ export function MaskTools({ clip, effectId = null }: { clip: Clip; effectId?: st
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
   return (
     <div className="flex items-center gap-0.5" data-mask-tools={effectId ?? 'layer'}>
-      {KINDS.map(({ kind, title }) => (
+      {KINDS.filter(({ kind }) => kind !== 'depth' || clip.kind === 'video' || clip.kind === 'image').map(({ kind, title }) => (
         <Tool key={kind} title={title} disabled={locked} data={{ 'data-mask-add': kind }} onClick={() => {
           if (kind === 'draw' && !effectId) setSectionOpen('Маски', true)
           addMask(clip.id, kind, layerSize(clip, project, !!effectId), effectId)
@@ -184,6 +191,7 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
             if (showMaskCoverage) selectMask(clip.id, mask.id)
           }}><TbScanEye size={13} /><span>Показать маску</span></button>}
           {mask.kind === 'brush' && <BrushFields clip={clip} mask={mask} locked={locked} />}
+          {mask.kind === 'depth' && <DepthStatus clip={clip} />}
           {maskDefs(mask)
             .filter((d) => d.type !== 'path' && (d.path !== maskPath(mask.id, 'amount') || mask.pen?.gesture !== 'even') && (d.path !== maskPath(mask.id, 'fusion') || valueAt<number>(clip, d.path, useEditor.getState().time, useEditor.getState().project.fps) > 0 || !!clip.props[d.path]?.keys.length))
             .map((d) => (
@@ -191,6 +199,7 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
                 <PropLine clipId={clip.id} path={d.path} variant="inspector" />
               </div>
             ))}
+          {mask.kind === 'depth' && <p className="py-1 text-[10.5px] leading-snug text-dim">Внутри всё, что ближе границы, мягкость — переход за ней. Клик по предмету на холсте — граница сразу за ним. Инверсия — дальний план.</p>}
           {mask.kind === 'path' && <p className="py-1 text-[10.5px] leading-snug text-dim">{drawing ? 'Клик — точка, тяни — ручки, клик по первой точке замыкает. Enter или Esc — закончить.' : 'На холсте: тяни точки и ручки, ⇧ — несколько точек, клик по линии — новая точка, Delete — убрать, ⌥ — ручки отдельно.'}</p>}
         </div>
       </Disclosure>

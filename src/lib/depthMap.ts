@@ -19,7 +19,7 @@ import { layerFrames } from './tracking'
 import { markModel, useModelFiles } from './modelStore'
 import { appendDepth, opfsAvailable, readDepth } from './persist/opfs'
 import type { DepthRequest, DepthResponse } from '../workers/depth.worker'
-import type { Asset, Clip, ImageAsset, VideoAsset } from './types'
+import type { Asset, Clip, ImageAsset, LayerMask, VideoAsset } from './types'
 
 const SMOOTH = 8
 const st = () => useEditor.getState()
@@ -55,8 +55,11 @@ const keyedOrValue = (c: Clip, path: string, test: (v: number) => boolean) => {
 
 /** Эффекты слоя, которым нужна карта: свои эффекты глубины и переход «по глубине» у любого эффекта. */
 export function usesDepth(c: Clip): boolean {
-  if ((c.kind !== 'video' && c.kind !== 'image') || !c.fxOn) return false
-  return c.effects.some((e) => e.enabled && (!!effectDef(e.type)?.depthMap || keyedOrValue(c, fxPath(e.type, e.id, 'rvPattern'), (v) => Math.round(v) >= REVEAL_NEAR)))
+  if (c.kind !== 'video' && c.kind !== 'image') return false
+  // Маска «Глубина» у слоя действует и без эффектов, у эффекта — пока он включён
+  const byMask = (list?: LayerMask[]) => !!list?.some((m) => m.enabled && m.kind === 'depth')
+  if (byMask(c.masks)) return true
+  return c.fxOn && c.effects.some((e) => e.enabled && (byMask(e.masks) || !!effectDef(e.type)?.depthMap || keyedOrValue(c, fxPath(e.type, e.id, 'rvPattern'), (v) => Math.round(v) >= REVEAL_NEAR)))
 }
 
 const mediaOf = (assets: Record<string, Asset>, c: Clip) => {
@@ -476,4 +479,38 @@ export function depthAt(c: Clip, t: number, qx: number, qy: number): number | nu
   const u = (at(x0, y0) * (1 - fx) + at(x1, y0) * fx) * (1 - fy) + (at(x0, y1) * (1 - fx) + at(x1, y1) * fx) * fy
   const lut = lutOf(a.id, tr, f), p = u * 255, i = Math.min(254, Math.floor(p))
   return lut[i * 2] + (lut[(i + 1) * 2] - lut[i * 2]) * (p - i)
+}
+
+/**
+ * Граница между ближним и дальним планом кадра (метод Оцу по гистограмме глубины): с ней новая маска «Глубина»
+ * сразу отделяет предмет от фона. null — карты кадра ещё нет.
+ */
+export function depthSplitAt(c: Clip, t: number): number | null {
+  const a = mediaOf(st().assets, c)
+  const tr = a && tracks.get(a.id)
+  if (!a || !tr) return null
+  const f = nearest(tr, depthFrameOf(c, st().assets, t))
+  if (f === null) return null
+  const r = tr.recs.get(f)!
+  const v = valuesOf(a.id, f, r)
+  const lut = lutOf(a.id, tr, f)
+  const BINS = 64
+  const hist = new Float64Array(BINS)
+  const step = Math.max(1, Math.floor(v.length / 40000))
+  for (let i = 0; i < v.length; i += step) {
+    const p = (v[i] / 65535) * 255, k = Math.min(254, Math.floor(p))
+    const d = lut[k * 2] + (lut[(k + 1) * 2] - lut[k * 2]) * (p - k)
+    hist[Math.min(BINS - 1, Math.max(0, Math.floor(d * BINS)))]++
+  }
+  let total = 0, sum = 0
+  for (let i = 0; i < BINS; i++) { total += hist[i]; sum += i * hist[i] }
+  let w0 = 0, s0 = 0, best = -1, at = BINS / 2
+  for (let i = 0; i < BINS - 1; i++) {
+    w0 += hist[i]; s0 += i * hist[i]
+    const w1 = total - w0
+    if (!w0 || !w1) continue
+    const between = w0 * w1 * (s0 / w0 - (sum - s0) / w1) ** 2
+    if (between > best) { best = between; at = i + 1 }
+  }
+  return Math.round((at / BINS) * 500) / 500
 }

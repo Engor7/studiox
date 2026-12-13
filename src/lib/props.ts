@@ -353,6 +353,9 @@ const MASK_PARAMS: MaskParam[] = [
   { key: 'amount', label: 'Сила движения', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.65 },
   { key: 'fusion', label: 'Слияние', type: 'number', min: 0, max: 200, step: 0.5, digits: 1, def: 0 },
   { key: 'path', label: 'Контур', type: 'path', def: [] },
+  // Маска по глубине: 0 — ближе всего, 1 — дальше всего; внутри всё, что ближе границы
+  { key: 'split', label: 'Граница', type: 'percent', min: 0, max: 1, step: 0.005, digits: 1, def: 0.4 },
+  { key: 'soft', label: 'Мягкость', type: 'percent', min: 0, max: 1, step: 0.005, digits: 1, def: 0.06 },
   { key: 'center', label: 'Центр', type: 'vec3', dims: 2, step: 1, digits: 1, def: [0, 0, 0] },
   { key: 'size', label: 'Размер', type: 'vec3', dims: 2, letters: 'ШВ', min: 0, step: 1, digits: 1, def: [400, 400, 0] },
   { key: 'roundness', label: 'Скругление', type: 'number', min: 0, step: 1, digits: 1, def: 0 },
@@ -371,6 +374,7 @@ export const MASK_KEYS: Record<MaskKind, string[]> = {
   path: ['path', 'feather', 'expand', 'opacity'],
   draw: ['path', 'width', 'progress', 'amount', 'feather', 'opacity'],
   brush: ['fusion', 'feather', 'expand', 'opacity'],
+  depth: ['split', 'soft', 'feather', 'expand', 'opacity'],
 }
 
 const maskDefCache = new Map<string, PropDef | null>()

@@ -34,9 +34,15 @@ export interface MaskStep {
   strokes?: BrushStroke[]
   pen?: import('./writeOn').WriteOn
   fusion?: number
+  /** Только у маски по глубине: граница и ширина перехода по шкале глубины 0…1 */
+  split?: number
+  soft?: number
 }
 
-export const MASK_NAMES: Record<MaskKind, string> = { rect: 'Прямоугольник', ellipse: 'Эллипс', linear: 'Линейная', path: 'Контур', brush: 'Кисть', draw: 'Прорисовка' }
+/** Запас границы маски «Глубина» за выбранной точкой: предмет неровный, его ближние и дальние места — внутри */
+export const DEPTH_MASK_MARGIN = 0.02
+
+export const MASK_NAMES: Record<MaskKind, string> = { rect: 'Прямоугольник', ellipse: 'Эллипс', linear: 'Линейная', path: 'Контур', brush: 'Кисть', draw: 'Прорисовка', depth: 'Глубина' }
 export const MODE_NAMES: Record<MaskMode, string> = { add: 'Сложить', subtract: 'Вычесть', intersect: 'Пересечь' }
 
 /** Имя маски для списков: вид и номер, если таких несколько; у маски эффекта — с его названием. */
@@ -67,7 +73,8 @@ export function maskSteps(c: Clip, list: LayerMask[] | undefined, t: number, fps
       width: Math.max(0, at<number>('width')), progress: Math.max(0, Math.min(1, at<number>('progress'))),
       amount: Math.max(0, Math.min(1, at<number>('amount'))),
     } : undefined
-    const center = m.kind === 'path' || m.kind === 'brush' ? [0, 0, 0] : at<Vec3>('center')
+    const flat = m.kind === 'path' || m.kind === 'brush' || m.kind === 'depth'
+    const center = flat ? [0, 0, 0] : at<Vec3>('center')
     const size = m.kind === 'rect' || m.kind === 'ellipse' ? at<Vec3>('size') : [0, 0, 0]
     const half: [number, number] = [Math.max(0, size[0]) / 2, Math.max(0, size[1]) / 2]
     out.push({
@@ -78,12 +85,13 @@ export function maskSteps(c: Clip, list: LayerMask[] | undefined, t: number, fps
       center: [center[0], center[1]],
       half,
       round: m.kind === 'rect' ? Math.min(Math.max(0, at<number>('roundness')), half[0], half[1]) : 0,
-      rot: m.kind === 'path' || m.kind === 'brush' ? 0 : (at<number>('rotation') * Math.PI) / 180,
+      rot: flat ? 0 : (at<number>('rotation') * Math.PI) / 180,
       feather: Math.max(0, at<number>('feather')),
       expand: at<number>('expand'),
       opacity: Math.min(1, Math.max(0, at<number>('opacity'))),
       path, pen,
       ...(m.kind === 'brush' ? { strokes: m.strokes ?? [], fusion: Math.min(200, Math.max(0, at<number>('fusion'))) } : {}),
+      ...(m.kind === 'depth' ? { split: Math.min(1, Math.max(0, at<number>('split'))), soft: Math.min(1, Math.max(0, at<number>('soft'))) } : {}),
     })
   }
   return out
@@ -99,6 +107,7 @@ export function newMaskValues(kind: MaskKind, w: number, h: number): Record<stri
   if (kind === 'ellipse') return { ...base, size: [Math.round(w / 2), Math.round(h / 2), 0], rotation: 0 }
   // Видно снизу, сверху уходит в прозрачность: самый частый градиент
   if (kind === 'linear') return { ...base, rotation: 90, feather: Math.round(h / 3) }
+  if (kind === 'depth') return { split: 0.4, soft: 0.06, feather: 0, expand: 0, opacity: 1 }
   return { path: [], feather: 0, expand: 0, opacity: 1 }
 }
 

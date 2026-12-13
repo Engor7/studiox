@@ -10,6 +10,8 @@ import { newId, newMaskLayerClip, projectDuration } from './project'
 import { canMatte } from './matte'
 import { effectiveLocked } from './tree'
 import type { Clip, LayerMask, MaskKind, MatteFrom, PathValue } from './types'
+import { depthSplitAt } from './depthMap'
+import { renderTime } from './timecode'
 
 const patch = (id: string, fn: (c: Clip) => Clip) =>
   useEditor.setState((s) => ({ clips: s.clips.map((c) => (c.id === id && !effectiveLocked(s.clips, c) ? fn(c) : c)) }))
@@ -31,11 +33,19 @@ export function setAdjustArea(clipId: string, enabled: boolean) {
 export function addMask(clipId: string, kind: MaskKind, size: { w: number; h: number }, effectId: string | null = null,
   draw?: { path: PathValue; width: number; pen: LayerMask['pen'] }) {
   const id = newId('m')
+  // Глубина есть только у видео и фото
+  const owner = useEditor.getState().clips.find((c) => c.id === clipId)
+  if (kind === 'depth' && owner?.kind !== 'video' && owner?.kind !== 'image') return ''
   const mask: LayerMask = kind === 'path' ? { id, kind, mode: 'add', invert: false, enabled: true, closed: false } : { id, kind, mode: 'add', invert: false, enabled: true }
   if (kind === 'brush') mask.strokes = []
   patch(clipId, (c) => {
     const list = effectId ? (c.effects.find((e) => e.id === effectId)?.masks ?? []) : c.masks
     const values = newMaskValues(kind, size.w, size.h)
+    // Граница сразу между предметом и фоном текущего кадра, если его карта уже есть
+    if (kind === 'depth') {
+      const { time, project } = useEditor.getState()
+      values.split = depthSplitAt(c, renderTime(time, project.fps || 30)) ?? values.split
+    }
     const props = maskProps(mask, values)
     if (kind === 'draw') {
       const fps = useEditor.getState().project.fps || 30

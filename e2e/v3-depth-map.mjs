@@ -1,6 +1,7 @@
 /// Карта глубины видео и фото (просьба 2026-12-13): нейросеть (Depth Anything V2 Small) сама считает глубину, когда на слое
 /// эффект раздела «Глубина» или переход по глубине. Сценарий монтажёра мышью: ⌘E → «Размытие по глубине», ход в карточке,
 /// фокус кликом по предмету на холсте; все эффекты глубины на фото глазами; нейтральность до байта; переход «Ближнее первым»;
+/// маска «Глубина» (любой эффект только на фон, пипетка границы, текст за горами командой depth_mask);
 /// видео: «Стоп» и «Досчитать» с верным счётом, перезагрузка берёт карту с диска без пересчёта, экспорт = просмотр; команда depth_info.
 import path from 'node:path'
 import { exportFrame, exportTo, hookPng, psnrOf } from './lib.mjs'
@@ -157,6 +158,72 @@ await smoke(async (h) => {
   ok((await h.stats('text')).lit > 0.3, 'текст с переходом по глубине рисуется')
   ok(!(await ev(() => window.__depth.usesDepth(window.__editor.getState().clips.find((c) => c.kind === 'text')))), 'тексту карта не считается')
 
+  section('Маска «Глубина»: обычный эффект только на фон, пипетка границы, текст за предметом')
+  await ev(({ photo, text, blur }) => { window.__effects.removeEffect(photo, blur); window.__cuts.deleteClips([text], false) }, { photo, text, blur })
+  await h.select(photo)
+  // Граница 100% — весь слой. Слой с маской идёт через цепочку эффектов (NOTES, «Маски»): образец — прямоугольник больше слоя
+  const rect = await ev((id) => window.__layerMasks.addMask(id, 'rect', { w: 20000, h: 20000 }), photo)
+  await h.snap('rectAll')
+  await ev(({ id, m }) => window.__layerMasks.removeMask(id, m), { id: photo, m: rect })
+  const whole = await ev((id) => window.__commands.runCommand('depth_mask', { clipId: id, split: 1 }), photo)
+  await h.snap('whole')
+  await h.same('rectAll', 'whole', 'маска «Глубина» с границей 100% — как маска на весь слой, до байта')
+  const nearly = await h.diff('photo', 'whole')
+  ok(nearly.max <= 1, `и как слой без масок: до ${nearly.max} уровня (пересэмплировка цепочки)`)
+  await ev(({ id, m }) => window.__layerMasks.removeMask(id, m), { id: photo, m: whole.maskId })
+  const tools = page.locator('[data-mask-tools="layer"] [data-mask-add="depth"]')
+  ok(await tools.count() === 1, 'у фото в «Масках» есть «Глубина»')
+  // Мышью: «Обесцветить» → «Где действует» → «Глубина» → инверсия: Ч/Б только дальний план
+  const gray = await h.fx(photo, 'desaturate', { amount: 1 })
+  const gcard = page.locator(`[data-effect="${gray}"]`)
+  await gcard.locator('[data-effect-mask-button]').click()
+  await gcard.locator('[data-mask-add="depth"]').click()
+  await h.wait(200)
+  const dm = await ev((id) => { const c = window.__editor.getState().clips.find((c) => c.id === id), m = c.effects.find((e) => e.type === 'desaturate').masks[0]; return { id: m.id, kind: m.kind, split: c.props[`mask:${m.id}.split`].v } }, photo)
+  const otsu = await ev((id) => window.__depth.depthSplitAt(window.__editor.getState().clips.find((c) => c.id === id), 0), photo)
+  const rockD = await depthAt(photo, 0.58, 0.86), hillsD = await depthAt(photo, 0.4, 0.47)
+  ok(dm.kind === 'depth' && dm.split === otsu && dm.split > rockD && dm.split < hillsD, `граница сразу между предметом и фоном: ${dm.split} (камень ${rockD.toFixed(2)}, горы ${hillsD.toFixed(2)})`)
+  ok(await gcard.locator('[data-depth-progress], [data-depth-stopped]').count() === 0, 'карта уже есть — строки хода в маске нет')
+  await gcard.locator('[data-mask-invert]').click()
+  await h.wait(300)
+  await h.snap('bgGray')
+  ok(await patch('photo', 'bgGray', ROCK) < 0.5 && await patch('photo', 'bgGray', HILLS) > 8, `Ч/Б только фон: камень как был (${(await patch('photo', 'bgGray', ROCK)).toFixed(2)}), горы серые (${(await patch('photo', 'bgGray', HILLS)).toFixed(1)})`)
+  await h.png('v3-depth-map-mask-far')
+  // Маска выбрана — на холсте пипетка: клик по горам ставит границу сразу за ними
+  await page.locator('[data-mask-overlay="depth"][data-depth-pick="split"]').waitFor()
+  const hills = await h.at(0.4, 0.47)
+  await page.mouse.move(hills.x, hills.y)
+  await h.wait(120)
+  const hint = await page.locator('[data-depth-readout]').textContent()
+  ok(/Граница · \d+%/.test(hint), `под курсором: «${hint}»`)
+  await h.shot('v3-depth-map-mask-pick')
+  await page.mouse.click(hills.x, hills.y)
+  await h.wait(300)
+  const picked = await ev(({ id, m }) => window.__editor.getState().clips.find((c) => c.id === id).props[`mask:${m}.split`].v, { id: photo, m: dm.id })
+  ok(Math.abs(picked - (hillsD + 0.02)) < 0.004, `клик по горам: граница ${picked} = глубина ${hillsD.toFixed(3)} + запас`)
+  await h.snap('skyGray')
+  const HILLS_LOW = [0.2, 0.48, 0.6, 0.52], SKY = [0.3, 0.1, 0.5, 0.2]
+  ok(await patch('photo', 'skyGray', HILLS_LOW) < 0.5 && await patch('photo', 'skyGray', SKY) > 3, `теперь серое только небо (${(await patch('photo', 'skyGray', SKY)).toFixed(1)}), горы в цвете (${(await patch('photo', 'skyGray', HILLS_LOW)).toFixed(2)})`)
+  await h.png('v3-depth-map-mask-sky')
+  await ev(({ photo, id }) => window.__effects.removeEffect(photo, id), { photo, id: gray })
+  // Нейросеть: заголовок за горами — копия слоя поверх с маской ближнего плана
+  const title = await h.text('ГОРЫ', { fontSize: 520, position: [760, 560, 0], fill: [1, 1, 1, 1] })
+  await h.snap('titleFront')
+  const behind = await ev((id) => window.__commands.runCommand('depth_mask', { clipId: id, copyAbove: true, x: 0.4, y: 0.47 }), photo)
+  const order = await ev(() => window.__editor.getState().clips.map((c) => c.id))
+  ok(behind.clipId !== photo && Math.abs(behind.split - Math.round((hillsD + 0.02) * 500) / 500) < 0.003, `depth_mask copyAbove: копия ${behind.clipId}, граница ${behind.split}`)
+  await h.wait(300)
+  await h.snap('titleBehind')
+  // В букве «Р»: верх над хребтом — небо, там текст; низ — горы, они перед текстом
+  const LETTER_SKY = [0.375, 0.36, 0.41, 0.39], LETTER_HILLS = [0.375, 0.47, 0.41, 0.5]
+  ok(await mean('titleFront', LETTER_HILLS) > 250 && await mean('titleBehind', LETTER_SKY) > 250 && await patch('photo', 'titleBehind', LETTER_HILLS) < 0.5,
+    `текст за горами: над хребтом белый (${(await mean('titleBehind', LETTER_SKY)).toFixed(0)}), горы перед буквой как на фото (${(await patch('photo', 'titleBehind', LETTER_HILLS)).toFixed(2)})`)
+  await h.png('v3-depth-map-title-behind')
+  ok(await ev(() => window.__editor.getState().clips.some((c) => c.masks.some((m) => m.kind === 'depth'))) && order.length === 3, 'слои: фото, текст, копия фото с маской')
+  await ev((ids) => window.__cuts.deleteClips(ids, false), [title, behind.clipId])
+  const shapeMask = await ev(() => { const S = window.__editor.getState(), P = window.__project; const c = P.newShapeClip(S.project, 0, { duration: 2 }, {}); S.addClip(c); return window.__commands.runCommand('depth_mask', { clipId: c.id }).then(() => '', (e) => String(e.message ?? e)) })
+  ok(shapeMask.includes('только у видео и фото'), `depth_mask у фигуры объясняет: ${shapeMask}`)
+
   section('Только видео и фото; команда depth_info')
   const shape = await h.shape()
   ok((await ev((id) => window.__effects.addEffect(id, 'depthFog'), shape)) === null, 'фигуре эффект глубины не добавляется')
@@ -194,6 +261,9 @@ await smoke(async (h) => {
   await h.fxSet(video, 'depthView', fog, { look: 0, mix: 0 })
   await h.fx(video, 'depthFog', { amount: 0.8 })
   await h.fx(video, 'depthDof', { focus: 0.1, amount: 12 })
+  // Маска «Глубина» у обычного эффекта тоже переживает перезагрузку и экспорт: Ч/Б только дальнему плану
+  const vGray = await h.fx(video, 'desaturate', { amount: 1 })
+  await ev(({ id, fx }) => window.__commands.runCommand('depth_mask', { clipId: id, effectId: fx, side: 'far', split: 0.5 }), { id: video, fx: vGray })
 
   section('Перезагрузка: карта с диска, без пересчёта')
   await h.snap('v1', 90)

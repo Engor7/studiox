@@ -299,6 +299,19 @@ void main() {
   o = vec4(uMode == 0 ? a + m - a * m : uMode == 1 ? a * (1.0 - m) : a * m);
 }`
 
+/**
+ * Маска по глубине: внутри целиком всё, что ближе границы, переход шириной в мягкость — за ней. Граница 100% — весь слой
+ * (самое дальнее, небо, ровно 1). Глубины ещё нет — всё считается дальним: маска пуста, пока карта не готова (с инверсией — полна).
+ */
+const DEPTH_COVER = /* glsl */ `
+uniform sampler2D uDepth;
+uniform bool uHas;
+uniform float uSplit, uSoft;
+void main() {
+  float d = uHas ? texture(uDepth, vUv).r : 1.0;
+  o = vec4(1.0 - smoothstep(uSplit, uSplit + max(uSoft, 1e-3), d));
+}`
+
 /** Растр контура из Canvas: покрытие — в альфу. */
 const COVERAGE = /* glsl */ `
 uniform sampler2D uTex;
@@ -339,7 +352,7 @@ void main() {
   o = vec4(0.0, 0.0, 0.0, a);
 }`
 
-const MASK_KINDS = ['rect', 'ellipse', 'linear', 'path', 'brush', 'draw']
+const MASK_KINDS = ['rect', 'ellipse', 'linear', 'path', 'brush', 'draw', 'depth']
 const MASK_MODES = ['add', 'subtract', 'intersect']
 
 /** Где лежит маска относительно цели: координаты маски у краёв цели и пикселей цели на единицу маски. */
@@ -416,8 +429,11 @@ export interface FxSource {
   /** Координаты масок, если это не единицы слоя: у корректирующего и группы — пиксели проекта от центра кадра */
   space?: MaskSpace
   /** Карта глубины картинки слоя (`lib/depthMap.ts`): RG8 16 бит, шкала кадра 256×1 и поправка стабилизации a0…a5, если она есть */
-  depthMap?: { tex: THREE.Texture; w: number; h: number; lut: THREE.Texture; stab?: FxValues }
+  depthMap?: { tex: THREE.Texture; w: number; h: number; lut: THREE.Texture; stab?: FxValues; key?: string }
 }
+
+/** Карта глубины для масок «Глубина»: та же, что у эффектов, считается по первому запросу; key — её кадр, для подписи подсветки */
+interface MaskDepth { get: () => Img | undefined; key: string }
 
 export interface FxResult {
   tex: THREE.Texture
@@ -791,8 +807,11 @@ export class FxRunner {
     const sigma = (m.feather / Math.sqrt(20)) * sp.px
     const half = sigma > 2
     const k = half ? 0.5 : 1
-    let img = this.pathImg(key, m, sp, w, h, half)
-    const grow = m.expand * sp.px * k
+    return this.refine(this.pathImg(key, m, sp, w, h, half), m.expand * sp.px * k, sigma * k)
+  }
+
+  /** Расширение (сжатие при grow < 0) и растушёвка готового покрытия, в пикселях цели. */
+  private refine(img: Img, grow: number, sigma: number): Img {
     if (grow >= 0.25) img = this.grow(img, grow)
     else if (grow <= -0.25) {
       const inv = this.acquire(img.width, img.height)
@@ -801,7 +820,15 @@ export class FxRunner {
       img = this.acquire(img.width, img.height)
       this.draw(INVERT, { uInput: grown }, img)
     }
-    return this.blur(img, sigma * k)
+    return this.blur(img, sigma)
+  }
+
+  /** Маска по глубине: покрытие по карте слоя, затем расширение и растушёвка, как у контура. */
+  private depthShape(m: MaskStep, sp: MaskSpace, w: number, h: number, depth?: MaskDepth): Img {
+    const img = this.acquire(w, h)
+    const map = depth?.get()
+    this.draw(DEPTH_COVER, { uDepth: (map as Img | undefined) ?? (this.blank ??= this.keep(this.acquire(1, 1))), uHas: !!map, uSplit: m.split ?? 0.4, uSoft: m.soft ?? 0.06 }, img)
+    return this.refine(img, m.expand * sp.px, (m.feather / Math.sqrt(20)) * sp.px)
   }
 
   private brushShape(key: string, m: MaskStep, sp: MaskSpace, w: number, h: number): Img {
@@ -818,14 +845,14 @@ export class FxRunner {
   }
 
   /** Картинка-маска размером с цель, покрытие в альфе. key — чей список: растры контуров кэшируются по нему и маске. */
-  private mask(key: string, list: MaskStep[], sp: MaskSpace, w: number, h: number): Img {
+  private mask(key: string, list: MaskStep[], sp: MaskSpace, w: number, h: number, depth?: MaskDepth): Img {
     // Первая маска «Вычесть» или «Пересечь» действует на целый слой, как в AE
     const start = list[0].mode === 'add' ? 0 : 1
     const blank = (this.blank ??= this.keep(this.acquire(1, 1)))
     let acc: Img | null = null
     for (const m of list) {
       const out = this.acquire(w, h)
-      const shape = m.kind === 'path' || m.kind === 'draw' ? this.pathShape(`${key}:${m.id}`, m, sp, w, h) : m.kind === 'brush' ? this.brushShape(`${key}:${m.id}`, m, sp, w, h) : null
+      const shape = m.kind === 'path' || m.kind === 'draw' ? this.pathShape(`${key}:${m.id}`, m, sp, w, h) : m.kind === 'brush' ? this.brushShape(`${key}:${m.id}`, m, sp, w, h) : m.kind === 'depth' ? this.depthShape(m, sp, w, h, depth) : null
       const uniforms = {
           uAcc: acc ?? blank,
           uShape: shape ?? blank,
@@ -847,7 +874,7 @@ export class FxRunner {
         }
       this.draw(MASK, uniforms, out)
       if (m.id === this.previewId) {
-        const sig = maskSignature([m, sp, w, h])
+        const sig = maskSignature([m, sp, w, h, m.kind === 'depth' ? depth?.key ?? '' : ''])
         if (this.preview?.sig !== sig) {
           let image = this.preview?.image
           if (!image || image.width !== w || image.height !== h) {
@@ -875,6 +902,8 @@ export class FxRunner {
 
   /** Неактивный эффект и выключенная маска тоже должны оставаться видимыми при правке. */
   ensureMaskPreview(m: MaskStep, sp: MaskSpace, w: number, h: number) {
+    // Покрытие по глубине есть только в расчёте слоя: там карта. Вне его (маска или эффект выключены) подсветки нет
+    if (m.kind === 'depth') return
     if (this.preview?.maskSig === maskSignature(m) && (!this.preview.manual || this.preview.image.width === w && this.preview.image.height === h && this.preview.box.join() === sp.box.join())) return
     this.frameMask('preview', [m], sp, w, h)
     if (this.preview) this.preview.manual = true
@@ -970,11 +999,8 @@ export class FxRunner {
       first = cropped
     }
     const space: MaskSpace = src.space ?? { box: [x0, y0, x1, y1], px: scale }
-    if (src.masks?.length) {
-      const masked = this.acquire(w, h)
-      this.draw(MASK_APPLY, { uInput: first, uMask: this.mask(id, src.masks, space, w, h) }, masked)
-      first = masked
-    }
+    // Карта глубины уточняется по цветам кадра: по нему самому, а не по уже вырезанному масками слоя
+    const guide = first
 
     const box = src.box ?? src
     const px = pxPerUnit * (scale / b)
@@ -984,7 +1010,6 @@ export class FxRunner {
     const objects = src.objects ? this.acquire(w, h) : undefined
     if (objects) this.draw(FRAME_SOURCE, { uTex: src.objects! }, objects)
     let under: Img | undefined
-    const guide = first
     let depthImg: Img | undefined
     const real: [number, number, number, number] = padded && !frame!.real ? [pl / w, pt / h, (w - pr) / w, (h - pb) / h] : [0, 0, 1, 1]
     const shift = <T extends { x: number; y: number }>(a?: T) => a && { ...a, x: a.x + pl, y: a.y + pt }
@@ -1066,6 +1091,12 @@ export class FxRunner {
         }),
       atlas: (key, make) => this.lut(`atlas:${key}`, 64, () => new THREE.CanvasTexture(make()), true),
     }
+    const depth: MaskDepth = { get: () => ctx.depthMap?.() as Img | undefined, key: src.depthMap?.key ?? '' }
+    if (src.masks?.length) {
+      const masked = this.acquire(w, h)
+      this.draw(MASK_APPLY, { uInput: first, uMask: this.mask(id, src.masks, space, w, h, depth) }, masked)
+      first = masked
+    }
     let img: FxImage = first
     for (const s of steps) {
       fieldIndex++
@@ -1076,7 +1107,7 @@ export class FxRunner {
         continue
       }
       const mixed = this.acquire(w, h)
-      this.draw(MASK_MIX, { uFrom: img as Img, uTo: out as Img, uMask: this.mask(id, s.masks, space, w, h) }, mixed)
+      this.draw(MASK_MIX, { uFrom: img as Img, uTo: out as Img, uMask: this.mask(id, s.masks, space, w, h, depth) }, mixed)
       img = mixed
     }
     let result = img as Img

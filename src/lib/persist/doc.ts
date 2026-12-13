@@ -200,7 +200,7 @@ function reviveDepth(raw: Record<string, unknown>): Prop {
   return { v, keys } as Prop
 }
 
-const MASK_KINDS = new Set(['rect', 'ellipse', 'linear', 'path', 'brush', 'draw'])
+const MASK_KINDS = new Set(['rect', 'ellipse', 'linear', 'path', 'brush', 'draw', 'depth'])
 const MASK_MODES = new Set(['add', 'subtract', 'intersect'])
 
 /** Маски: непонятные пропускаются, поля по умолчанию. */

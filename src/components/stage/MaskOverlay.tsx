@@ -17,6 +17,7 @@ import type { Clip, LayerMask, PathValue, Vec3 } from '../../lib/types'
 import { BrushMaskOverlay } from './BrushMaskOverlay'
 import { StrokeOverlay } from './StrokeOverlay'
 import { PathOverlay } from './PathOverlay'
+import { DepthMaskPickOverlay } from './DepthPickOverlay'
 
 /** Цвет масок на холсте: заметен и на светлом, и на тёмном, рядом с ним тёмная подложка. */
 export const MASK_COLOR = '#ffd23f'
@@ -136,6 +137,8 @@ export function MaskOverlay({ boxes, k, toProject, view, free, area = false }: {
   </svg>
 
   if (mask.kind === 'brush') return <BrushMaskOverlay key={`${clip.id}:${mask.id}`} clip={clip} mask={mask} frame={frame} view={view} k={k} feather={val<number>('feather')} toProject={toProject} />
+
+  if (mask.kind === 'depth') return <DepthMaskPickOverlay key={`${clip.id}:${mask.id}`} clip={clip} mask={mask} frame={frame} view={view} toProject={toProject} time={time} fps={fps} />
 
   if (mask.kind === 'path') return <svg className="pointer-events-none absolute inset-0 touch-none overflow-visible" width="100%" height="100%" data-mask-overlay={mask.kind}>{pathEditor(clip, mask, val<PathValue>('path'), S, local)}</svg>
 
@@ -406,6 +409,8 @@ function outlineD(clip: Clip, mask: LayerMask, frame: LayerFrame, S: (x: number,
     const s = pts.map(([x, y]) => S(x, y)).filter((q): q is P2 => !!q)
     return s.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('') + (close && s.length ? 'Z' : '')
   }
+  // У маски по глубине нет линии: её край — край предметов в кадре
+  if (mask.kind === 'depth') return ''
   if (mask.kind === 'brush') return (mask.strokes ?? []).map(s => line(Array.from({ length: s.pts.length / 2 }, (_, i) => [s.pts[i * 2], s.pts[i * 2 + 1]]), false)).join('')
   if (mask.kind === 'draw') return line(polyline(val<PathValue>('path'), false), false)
   if (mask.kind === 'path') return mask.closed ? line(polyline(val<PathValue>('path'), true, 24), true) : ''

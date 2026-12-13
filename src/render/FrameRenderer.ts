@@ -1722,7 +1722,8 @@ export class FrameRenderer {
     // Поворот в кадре — по оси X слоя в мире: одинаковый в любом виде редактора
     const rotation = (Math.atan2(n.m4[1], n.m4[0]) * 180) / Math.PI
     const at = this.fxTime(sc)
-    const depth = steps.some((s) => s.def.depthMap || revealByDepth(s.values)) ? this.depthMapOf(n.clip, d, sc, steps) : undefined
+    const byDepth = steps.some((s) => s.def.depthMap || revealByDepth(s.values) || s.masks?.some((m) => m.kind === 'depth')) || masks.some((m) => m.kind === 'depth')
+    const depth = byDepth ? this.depthMapOf(n.clip, d, sc, steps) : undefined
     // Эффект, который меняется сам, не должен замереть на неподвижной картинке
     const moving = steps.some((s) => s.def.animated?.(s.values)) ? at.frame : ''
     const sig = `${moving}|${depth?.key ?? ''}|${d.key}|${d.x0}|${d.y0}|${d.x1}|${d.y1}|${b}|${rotation.toFixed(3)}|${crop}|${d.box.x0}|${d.box.y0}|${d.box.x1}|${d.box.y1}|${JSON.stringify(steps.map((s) => [s.def.type, s.values, s.data, maskSignature(s.masks)]))}|${maskSignature(masks)}` + (visibleBox ? `|${JSON.stringify(visibleBox)}` : '') + (pixelPlane ? `|${pixelPlane}` : '')

@@ -8,7 +8,10 @@ import { useEditor } from '../store/editor'
 import { outlineTargets } from './knockout'
 import { subtitleStyles } from './subtitleStyles'
 import { changeSubtitleDisplay } from './subtitleEditor'
-import { addMask } from './maskEdit'
+import { addMask, updateMask } from './maskEdit'
+import { DEPTH_MASK_MARGIN } from './layerMasks'
+import { writeProp } from './keys'
+import { duplicateClip } from './edit'
 import { NIBS, GESTURES } from './writeOn'
 import { isPathValue } from './bezier'
 import { setMorph } from './morphActions'
@@ -25,7 +28,7 @@ import { LINE_HEADS, isLineHead } from './lineHeads'
 import { bindMotionLine, patchFollow, motionTargets } from './motionPathActions'
 import { bindTextLine, runTextPath, stopTextPath } from './textPathActions'
 import { EFFECTS, effectDef } from '../render/effects'
-import { depthAt, depthProgress, useDepth, waitDepth } from './depthMap'
+import { depthAt, depthProgress, depthSplitAt, useDepth, waitDepth } from './depthMap'
 import { refreshModels, useModelFiles } from './modelStore'
 import { applyEditPlan, PAUSE_DEFAULTS, pauseSource, planTotal, type CutKind, type EditCut, type PauseMode } from './autoEdit'
 import { ANIM_PRESETS, LINE_ANIM_PRESETS, MODEL_ANIM_PRESETS, TEXT_ANIM_PRESETS } from './animationPresets'
@@ -46,7 +49,7 @@ import { batchHistory, redo, undo } from './history'
 import { changeSelectionLayout } from './layoutActions'
 import { playback } from './playback'
 import { clipEnd, hasSound, newShapeClip, newTextClip, projectDuration, VOLUME_MAX } from './project'
-import { hasImage, clipDefs, colorToHex, hexToColor, propDef } from './props'
+import { hasImage, clipDefs, colorToHex, hexToColor, maskPath, propDef } from './props'
 import { clipWords, planRoughCut } from './roughCut'
 import { withSounds } from './roughText'
 import { analyzeClip } from './autoEdit'
@@ -1185,6 +1188,52 @@ export const COMMANDS: Command[] = [
     },
   },
   {
+    name: 'depth_mask',
+    title: 'Маска по глубине',
+    description: 'Маска «Глубина» у видео или фото: внутри всё, что ближе границы split (0 ближе всего, 1 дальше). С effectId — область эффекта («Где действует»): любой эффект только на предмет (side near) или только на фон (side far). Без effectId — маска самого слоя. x, y — точка предмета в долях кадра исходного файла: граница встанет сразу за ним (команда дождётся карты кадра). Без split и x/y — граница между предметом и фоном по текущему кадру. copyAbove=true — копия слоя поверх всех слоёв с маской ближнего плана: текст и графика между ними оказываются за предметом. Вернёт clipId, maskId и пути свойств для clip_set и clip_keys.',
+    params: obj({
+      clipId: S.id, effectId: { type: 'string' }, side: { type: 'string', enum: ['near', 'far'] },
+      split: { type: 'number', minimum: 0, maximum: 1 }, x: { type: 'number', minimum: 0, maximum: 1 }, y: { type: 'number', minimum: 0, maximum: 1 },
+      soft: { type: 'number', minimum: 0, maximum: 1 }, feather: { type: 'number', minimum: 0, description: 'растушёвка края в пикселях слоя' },
+      copyAbove: { type: 'boolean' },
+    }, ['clipId']),
+    edits: true,
+    run: async ({ clipId, effectId, side, split, x, y, soft, feather, copyAbove }) => {
+      const src = editable(clipOr(clipId))
+      if (src.kind !== 'video' && src.kind !== 'image') return fail('Маска по глубине — только у видео и фото')
+      if ((x === undefined) !== (y === undefined)) fail('Передай x и y вместе')
+      if (effectId !== undefined && copyAbove === true) fail('copyAbove — для маски слоя, без effectId')
+      if (effectId !== undefined && !src.effects.some((e) => e.id === effectId)) fail(`У слоя нет эффекта ${String(effectId)}. Есть: ${src.effects.map((e) => `${e.id} (${e.type})`).join(', ') || 'никаких'}`)
+      let clip = src.id, maskId = ''
+      batchHistory(() => {
+        if (copyAbove === true) {
+          clip = duplicateClip(src.id, false) ?? fail('Не получилось скопировать слой')
+          st().moveClipTo(clip, Number.MAX_SAFE_INTEGER)
+          settleClip(clip)
+        }
+        maskId = addMask(clip, 'depth', { w: 1, h: 1 }, (effectId as string | undefined) ?? null)
+        if (side === 'far') updateMask(clip, maskId, { invert: true })
+        if (soft !== undefined) writeProp(clip, maskPath(maskId, 'soft'), soft as number)
+        if (feather !== undefined) writeProp(clip, maskPath(maskId, 'feather'), feather as number)
+        if (split !== undefined) writeProp(clip, maskPath(maskId, 'split'), split as number)
+      })
+      useEditor.setState({ maskSel: null })
+      const t = useEditor.getState().time
+      const out: { [k: string]: Json } = { clipId: clip, maskId }
+      if (split === undefined) {
+        // Маска запустила расчёт: граница — по готовой карте кадра (сразу за точкой x, y или между предметом и фоном)
+        const c = clipOr(clip)
+        if (depthAt(c, t, 0.5, 0.5) === null) await waitDepth()
+        const at = x === undefined ? depthSplitAt(c, t) : depthAt(c, t, x as number, y as number)
+        if (at === null) out.note = 'Карта глубины не готова (см. depth_info): граница пока 0.4, поставь её clip_set, когда карта посчитается'
+        else batchHistory(() => writeProp(clip, maskPath(maskId, 'split'), x === undefined ? at : Math.min(1, Math.round((at + DEPTH_MASK_MARGIN) * 500) / 500)))
+      }
+      out.split = valueAt<number>(clipOr(clip), maskPath(maskId, 'split'), t, fps())
+      out.params = Object.keys(clipOr(clip).props).filter((p) => p.startsWith(`mask:${maskId}.`))
+      return out
+    },
+  },
+  {
     name: 'background_add',
     title: 'Добавить фон',
     description: 'Фон во весь кадр под всеми слоями на всю длину ролика: type из catalog backgrounds (сетка, точки, топография, сетка-градиент…). Вернёт сводку слоя; параметры — clip_props.',
@@ -1399,7 +1448,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - Тема оформления — тёмная, светлая или как в системе: «Меню» в шапке → «Тема». Раскладка окна — «Меню» → «Раскладка»: «Обычная» или «Холст справа» (холст во всю высоту у правого края, панели и таймлайн слева, панели делят место поровну; удобно для рилсов), ширина холста тянется за его левый край; там же «Инструменты в шапке» или «Инструменты колонкой» — кнопки шапки столбцом справа от панели слоя. Это вид программы, на ролик не влияет; командой не меняется.
 - Кнопки анализа в шапке справа, перед ножницами «Вырезать объект»: «Трекинг» (прицел) — новая точка у выделенного видео, раздел «Трекинг» с точками, «Весь слой», «Сгладить», «Привязать слой» и «Держать в кадре» появляется в правой панели только у видео с точками; «Речь» (плёнка) — меню «Субтитры», «Убрать паузы», «Монтаж по тексту» по звуку выделенного видео или звука. У составного клипа все три кнопки (и «Вырезать объект») работают с ним целиком. Ты делаешь то же командами track_point/track_run/track_follow, video_reframe, текст речи — transcript_get, вырезать отрезки — cut_ranges.
 - Null (кнопка «Null» в шапке) — общая ось движения, в кадре и экспорте не виден; на холсте у него значок-квадрат. Глаз в заголовке «Трансформа» правой панели у Null (или clip_set iconWhenSelected) прячет значок, пока Null не выделен.
-- ГЛУБИНА. У видео и фото нейросеть сама считает карту глубины, когда на слое эффект из раздела «Глубина» (catalog effects, category «Глубина») или переход любого эффекта по глубине (rvPattern 5 — ближнее первым, 6 — дальнее первым). Ход и глубина в точке — depth_info; экспорт ждёт карту. Параметры глубины — доли: 0 ближе всего, 1 дальше. depthDof — размытие объектива: focus (бери из depth_info по точке предмета), amount px, zone — зона резкости, bokeh — блики. depthFog — туман: amount, color, start/end по глубине, ground — гуще у земли, clouds — клубы, wind — ветер. depthLight — точечный свет в сцене: x, y — доли слоя, zMode 0 — на глубине предмета под точкой (lift — насколько перед ним), 1 — своя z; radius, ambient — темнее вокруг, shadows. depthColor — тон ближнего и дальнего: near/far цвета, nearAmount/farAmount, split — граница, farBright/farSat — приглушить фон. depthScan — фронт сквозь сцену: progress 0–1 ключами или every — повтор в секундах; after 1 — слой появляется за фронтом, 2 — исчезает, 3 — цвет приходит, 4 — свет приходит (переходы); pattern — полоса, линии, сетка, точки. depthParallax — «Объём», 3D-фото: motion 1 круг, 2 маятник, 3 наезд, 4 вертиго (period с), 0 — вручную shiftX/shiftY/zoom ключами; pivot — глубина, что стоит на месте. depthView — сама карта (Ч/Б, тепловая, два цвета, изолинии).
+- ГЛУБИНА. У видео и фото нейросеть сама считает карту глубины, когда на слое эффект из раздела «Глубина» (catalog effects, category «Глубина») или переход любого эффекта по глубине (rvPattern 5 — ближнее первым, 6 — дальнее первым). Ход и глубина в точке — depth_info; экспорт ждёт карту. Параметры глубины — доли: 0 ближе всего, 1 дальше. depthDof — размытие объектива: focus (бери из depth_info по точке предмета), amount px, zone — зона резкости, bokeh — блики. depthFog — туман: amount, color, start/end по глубине, ground — гуще у земли, clouds — клубы, wind — ветер. depthLight — точечный свет в сцене: x, y — доли слоя, zMode 0 — на глубине предмета под точкой (lift — насколько перед ним), 1 — своя z; radius, ambient — темнее вокруг, shadows. depthColor — тон ближнего и дальнего: near/far цвета, nearAmount/farAmount, split — граница, farBright/farSat — приглушить фон. depthScan — фронт сквозь сцену: progress 0–1 ключами или every — повтор в секундах; after 1 — слой появляется за фронтом, 2 — исчезает, 3 — цвет приходит, 4 — свет приходит (переходы); pattern — полоса, линии, сетка, точки. depthParallax — «Объём», 3D-фото: motion 1 круг, 2 маятник, 3 наезд, 4 вертиго (period с), 0 — вручную shiftX/shiftY/zoom ключами; pivot — глубина, что стоит на месте. depthView — сама карта (Ч/Б, тепловая, два цвета, изолинии). Любой другой эффект по глубине — маска «Глубина» (depth_mask, в интерфейсе Маски → «Глубина» у слоя и «Где действует» у эффекта): с effectId и side far эффект только на фоне (размытие, Ч/Б, свечение), near — только на предмете; без effectId — маска самого слоя. Текст или графика за человеком: положи их над видео и вызови depth_mask с copyAbove=true и x, y на человеке.
 - Вырезание объекта из видео, распознавание речи (окно «Субтитры»), ручные кривые пером и кисть масок, прицел фокуса камеры. Файлы 3D-моделей импортирует пользователь; настройки доступны model_set. Стабилизация — effect_add с типом stabilize, анализ идёт сам; настройки — параметры эффекта.`)
 
 /** Список команд в формате инструментов MCP: имя, описание, схема входа */

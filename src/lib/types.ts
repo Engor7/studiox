@@ -236,7 +236,8 @@ export interface Effect {
   look?: string
 }
 
-export type MaskKind = 'rect' | 'ellipse' | 'linear' | 'path' | 'brush' | 'draw'
+/** depth — по карте глубины видео и фото (`lib/depthMap.ts`): ближе границы — внутри */
+export type MaskKind = 'rect' | 'ellipse' | 'linear' | 'path' | 'brush' | 'draw' | 'depth'
 
 /** Маска по слою: альфа источника или его яркость по премультиплированным значениям. */
 export interface MatteFrom {
