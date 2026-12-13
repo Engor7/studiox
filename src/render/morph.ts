@@ -41,7 +41,7 @@ void main(){
 
 const flow = common + `
 uniform sampler2D edge;
-uniform float t, force, light, margin;
+uniform float t, force, light, margin, contourLimit;
 uniform int style;
 uniform bool full;
 vec4 sampleAt(sampler2D img, vec2 p){
@@ -77,7 +77,7 @@ void main(){
   float angle = m>0.00001 ? fract(atan(p.y,p.x)/tau) : 0.;
   vec2 r = texture(edge,vec2(angle,.5)).rg;
   // Не тянуть мелкие фрагменты букв через пустой центр.
-  r = mix(vec2(1.),r,smoothstep(.15,.55,min(r.x,r.y)));
+  r = mix(vec2(1.),r,smoothstep(.15,contourLimit,min(r.x,r.y)));
   vec2 scale = r / mix(r.x,r.y,t);
   vec4 x = sampleAt(a,p*scale.x);
   vec4 y = sampleAt(b,p*scale.y);
@@ -91,7 +91,7 @@ function material(fragmentShader: string) {
   return new THREE.RawShaderMaterial({
     glslVersion: THREE.GLSL3, vertexShader, fragmentShader, depthTest: false, depthWrite: false,
     side: THREE.DoubleSide, blending: THREE.NoBlending,
-    uniforms: { a: { value: null }, b: { value: null }, edge: { value: null }, t: { value: 0 },
+    uniforms: { a: { value: null }, b: { value: null }, edge: { value: null }, contourLimit: { value: .55 }, t: { value: 0 },
       force: { value: 0 }, light: { value: 0 }, style: { value: 0 }, full: { value: false }, margin: { value: 1 } },
   })
 }
@@ -153,6 +153,9 @@ export class MorphPass {
       mat.uniforms.b.value = b.tex
     }
     const f = this.flow.uniforms
+    // У треугольника луч к наклонной стороне может быть всего 1/3 радиуса
+    // рамки. Если ослабить совмещение там, просвечивают углы квадрата.
+    f.contourLimit.value = a.clip.kind === 'shape' && b.clip.kind === 'shape' ? .3 : .55
     f.edge.value = draw(this.contour, 2048, 1)
     f.style.value = { silk: 0, wave: 1, twist: 2, drop: 3 }[style]
     f.full.value = full

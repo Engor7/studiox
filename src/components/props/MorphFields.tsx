@@ -1,5 +1,5 @@
 /// Превращение двух одновременно видимых слоёв.
-import { Blend } from 'lucide-react'
+import { TbMorph } from '../ui/icons'
 import { useEditor } from '../../store/editor'
 import { finishes, morphRange, morphTargets, styles, type Morph } from '../../lib/morph'
 import { setMorph } from '../../lib/morphActions'
@@ -21,20 +21,20 @@ export function MorphFields({ clip }: { clip: Clip }) {
   const offset = Math.round(clip.start * fps) - clip.animIn
   const start = ((keys[0]?.f ?? clip.animIn) + offset) / fps
   const duration = keys.length > 1 ? (keys[keys.length - 1].f - keys[0].f) / fps : .8
-  const { first, last } = morphRange(clip, target ?? clip, fps)
+  const { first, last } = morphRange(clips, clip, target ?? clip, fps)
   const prop = (path: string) => <PropLine clipId={clip.id} variant="inspector" path={path} />
   const options = <T extends string>(labels: Record<T, string>) => (Object.keys(labels) as T[]).map(value => ({ value, label: labels[value] }))
-  return <Section title="Превращение" icon={<Blend size={15} />} labels>
+  return <Section title="Превращение" icon={<TbMorph size={15} />}>
     <fieldset disabled={effectiveLocked(clips, clip)} className="min-w-0 space-y-2" data-morph>
       <FieldRow label="В слой">
-        <Select data-morph-target aria-label="В какой слой превратить" className="w-[155px]" value={target?.id ?? (m ? 'missing' : '')}
+        <Select disabled={!m && !choices.length} data-morph-target aria-label="В какой слой превратить" className="w-[155px]" value={target?.id ?? (m ? 'missing' : '')}
           onChange={e => setMorph(clip, choices.find(c => c.id === e.target.value) ?? null)}>
-          <option value="">{m ? 'Убрать переход' : 'Выберите слой'}</option>
-          {m && !target && <option disabled value="missing">Нет слоя рядом</option>}
+          <option value="">{m ? 'Убрать переход' : choices.length ? 'Выберите слой' : 'Нет доступных слоёв'}</option>
+          {m && !target && <option disabled value="missing">Слой недоступен</option>}
           {choices.map(c => <option key={c.id} value={c.id}>{trackIndexOf(clips, c.id) + 1} · {c.name}</option>)}
         </Select>
       </FieldRow>
-      {!target && <p className="text-[11px] leading-4 text-muted">Разместите два слоя на разных дорожках с перекрытием по времени. Переход начнётся у курсора в пределах перекрытия.</p>}
+      {!target && <p className="text-[11px] leading-4 text-muted">{choices.length ? 'Переход начнётся у курсора в пределах перекрытия.' : 'Нужен свободный слой в той же папке на другой дорожке. Оставьте хотя бы два общих кадра с учётом соседних переходов.'}</p>}
       {m && target && <>
         <Segmented size="sm" options={options<Morph['style']>(styles)} value={m.style} onChange={style => setMorph(clip, target, { style })} />
         <FieldRow label="Начало"><NumberField value={start} step={1/fps} min={first/fps} max={Math.max(first/fps,last/fps-duration)} digits={2} unit=" с" onChange={v => setMorph(clip, target, {}, v)} /></FieldRow>

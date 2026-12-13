@@ -2092,17 +2092,32 @@ export class FrameRenderer {
         }
         const hidden = new Set<FrameNode>()
         const pairs = new Map<FrameNode, SpaceItem>()
+        const links = new Map<FrameNode, FrameNode>()
+        const incoming = new Set<FrameNode>()
         for (const n of list) {
           const c = n.clip
-          if (!c.morph || !canMorph(c) || hidden.has(n) || matteUse?.sources.has(c.track)) continue
+          if (!c.morph || !canMorph(c) || matteUse?.sources.has(c.track)) continue
           const dest = list.find(x => x.clip.track === c.morph!.track)
-          if (!dest || dest === n || hidden.has(dest) || dest.clip.morph || !canMorph(dest.clip) || matteUse?.sources.has(dest.clip.track)) continue
-          const a = draws.get(n), b = draws.get(dest)
-          if (!a?.tex || !b?.tex) continue
-          const progress = numAt(c, 'morphProgress', sc.time, fps)
+          if (!dest || dest === n || incoming.has(dest) || !canMorph(dest.clip) || matteUse?.sources.has(dest.clip.track)) continue
+          if (!draws.get(n)?.tex || !draws.get(dest)?.tex) continue
+          links.set(n, dest)
+          incoming.add(dest)
+        }
+        // Идём от начала цепочки независимо от порядка дорожек. Пока идёт
+        // одно превращение, все последующие слои остаются скрытыми.
+        for (const rootNode of links.keys()) {
+          if (incoming.has(rootNode)) continue
+          let n = rootNode
+          while (links.has(n) && numAt(n.clip, 'morphProgress', sc.time, fps) >= 1) {
+            hidden.add(n)
+            n = links.get(n)!
+          }
+          const dest = links.get(n)
+          if (!dest) continue
+          for (let tail: FrameNode | undefined = dest; tail; tail = links.get(tail)) hidden.add(tail)
+          const a = draws.get(n)!, b = draws.get(dest)!
+          const progress = numAt(n.clip, 'morphProgress', sc.time, fps)
           // На концах оригиналы проходят обычный путь без пересэмплирования.
-          if (progress >= 1) { hidden.add(n); continue }
-          hidden.add(dest)
           if (progress <= 0) continue
           const result = this.morph.render(itemOf(n, a), itemOf(dest, b), sc.time, fps, progress, kx, ky, p.width, p.height, (mat, w, h) => {
             const rt = this.acquire(w, h)

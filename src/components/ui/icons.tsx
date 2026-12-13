@@ -12,6 +12,8 @@ function icon(d: string) {
   }
 }
 
+export const TbMorph = icon('M3 6a3 3 0 1 0 6 0a3 3 0 0 0-6 0m18 5V8a2 2 0 0 0-2-2h-6l3 3m0-6l-3 3M3 13v3a2 2 0 0 0 2 2h6l-3-3m0 6l3-3m4 0a3 3 0 1 0 6 0a3 3 0 0 0-6 0')
+
 /** alarm — секундомер анимации свойства (выбрал пользователь 2026-12-08) */
 export const TbStopwatch = icon('M5 13a7 7 0 1 0 14 0a7 7 0 1 0-14 0M12 10v3h2M7 4L4.25 6M17 4l2.75 2')
 /** keyframe */

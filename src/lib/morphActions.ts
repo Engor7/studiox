@@ -15,7 +15,7 @@ export function setMorph(a: Clip, b: Clip | null, options: Partial<Omit<Morph, '
   }
   const morph: Morph = { style: 'wave', finish: 'spring', ...a.morph, ...options, track: b.track }
   if (a.morph?.track !== b.track || start !== undefined || duration !== undefined) {
-    const { first, last } = morphRange(a, b, fps)
+    const { first, last } = morphRange(s.clips, a, b, fps)
     const prev = a.morph?.track === b.track ? props.morphProgress.keys : []
     const offset = Math.round(a.start * fps) - a.animIn
     const frames = Math.min(last - first, Math.max(1, duration !== undefined ? Math.round(duration * fps)
