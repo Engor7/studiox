@@ -5,7 +5,6 @@ import { previewCounter } from '../lib/counterLooks'
 import type { EditorState } from '../store/editor'
 import { addLibraryShape, SHAPE_DRAG } from '../lib/shapeLibrary'
 import { useEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
-import { Upload } from 'lucide-react'
 import { FrameRenderer, type ViewInfo } from '../render/FrameRenderer'
 import type { Scene } from '../render/types'
 import { MAX_SAMPLES } from '../render/motionBlur'
@@ -23,6 +22,7 @@ import { baseSize, boxQuad, isActive, outputSize, projectDuration, type ClipBox 
 import { renderTime } from '../lib/timecode'
 import { navOrbit, navPan, navZoom, setViewport } from '../lib/nav'
 import { hexToColor, isObject } from '../lib/props'
+import { EmptyStage } from './EmptyStage'
 import { rayAt, rayPlane, toScreen, v3 } from '../lib/space'
 import { FIT_VIEW, PIXELATED_FROM, fitScale, frameBox, markHandUsed, panStage, scalePercent, scrollStage, setStageHover, setStageWindow, zoomStageAt } from '../lib/stageView'
 import { applyDir, applyMat4, evalTransform, invMat4, localMat4, parentMat4, transformAncestors, type Mat4 } from '../lib/transform'
@@ -1183,28 +1183,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
           />
         )}
         {!hasClips && !lineDrawing && (
-          <button
-            type="button"
-            onClick={onPickMedia}
-            data-empty-stage=""
-            aria-label="Выбрать файлы"
-            title="Каждый файл станет отдельным слоем"
-            className="group absolute inset-0 flex cursor-pointer flex-col items-center justify-center gap-2 overflow-hidden text-center"
-            style={{ color: luminance > 0.179 ? 'black' : 'white' }}
-          >
-            <span className="flex items-center gap-2 rounded-[4px] border border-current/40 px-4 py-2 text-[13px] font-semibold transition-colors group-hover:border-current">
-              <Upload size={16} />
-              {stage.w >= 180 && 'Выбрать файлы'}
-            </span>
-            {stage.w >= 180 && stage.h >= 90 && (
-              <span className={cx('text-[12px]', (luminance < 0.09 || luminance > 0.32) && 'opacity-80')}>
-                или перетащи их сюда
-              </span>
-            )}
-            {stage.w >= 140 && stage.h >= 140 && (
-              <span className="mt-2 text-[11px] tabular-nums">Холст {output.width} × {output.height}</span>
-            )}
-          </button>
+          <EmptyStage width={stage.w} height={stage.h} canvas={output} background={project.background} luminance={luminance} onPick={onPickMedia} />
         )}
         {error && <div className="absolute inset-0 flex items-center justify-center bg-black/80 p-6 text-center text-accent">{error}</div>}
       </div>

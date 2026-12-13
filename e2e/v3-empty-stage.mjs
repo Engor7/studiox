@@ -1,4 +1,5 @@
-/// Подсказка на пустом холсте. Для шахматки проверяем более светлую клетку.
+/// Подсказка на пустом холсте (вид по образцу пользователя 2026-12-14: три блока-окна, цветные значки, подпись).
+/// Для шахматки проверяем более светлую клетку.
 import { finish, fixtures, ok, open, OUT } from './lib.mjs'
 
 const app = await open({ dsf: 1 })
@@ -17,13 +18,16 @@ for (const background of ['#000000', '#ffffff', '#767676', '#777777', '#ff0000',
     })
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
   }
-  const opacity = await hint.getByText('или перетащи их сюда').evaluate(el => Number(getComputedStyle(el).opacity))
+  const opacity = await hint.locator('[data-empty-hint]').evaluate(el => Number(getComputedStyle(el).opacity))
   const ink = color === 'rgb(0, 0, 0)' ? 0 : color === 'rgb(255, 255, 255)' ? 255 : NaN
   const paper = luminance(channels)
   const text = luminance(channels.map(c => Math.round(c * (1 - opacity) + ink * opacity)))
   const contrast = (Math.max(paper, text) + 0.05) / (Math.min(paper, text) + 0.05)
   ok(contrast >= 4.5, `${background} — ${color}, контраст подсказки ${contrast.toFixed(2)}`)
   if (background === '#cfcfcf') ok(opacity === 0.8, 'на светло-сером фоне строка про перетаскивание приглушена')
+  if (background === '#000000') ok(opacity === 0.55, 'на чёрном строка про перетаскивание тише заголовка, как на образце')
+  ok(await hint.locator('[data-empty-card]').count() === 3 && await hint.locator('[data-empty-icon]').count() === 4, 'три блока и четыре значка: видео, музыка, фото, файлы')
+  ok(await hint.locator('[data-empty-card] *').count() === 0, 'блоки пустые: полосы заголовка с точками нет')
   await hint.screenshot({ path: `${OUT}/empty-${background.replace('#', '')}.png` })
 }
 await hint.hover()
