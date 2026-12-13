@@ -1,5 +1,5 @@
 /// Эффекты и поведения выделенных слоёв: собственные id, замки и одна отмена.
-import { useEditor } from '../store/editor'
+import { rememberEffect, useEditor } from '../store/editor'
 import { addBehavior, changeBehavior, removeBehavior, reseedBehavior } from './behaviorActions'
 import { applyAsciiPreset } from './asciiPresets'
 import { addEffect, addVoiceChain, applyFxPreset, applySoundLook, makeBackdrop, moveEffect, removeEffect, resetEffect, setEffectData, setEffectEnabled, setFxTarget } from './effects'
@@ -25,7 +25,11 @@ function editEffects(id: string, effectId: string, action: (clip: Clip, effect: 
 const fits = (c: Clip, type: string) => (isAudioFx(type) ? hasSound(c, useEditor.getState().assets) : type === 'stabilize' ? c.kind === 'video' : hasImage(c))
 
 export function addSelectedEffect(id: string, type: string) {
-  batchHistory(() => { for (const c of selectedClips(id)) if (fits(c, type)) addEffect(c.id, type) })
+  let added = false
+  batchHistory(() => {
+    for (const c of selectedClips(id)) if (fits(c, type) && addEffect(c.id, type)) added = true
+  })
+  if (added) rememberEffect(type)
 }
 export function addSelectedVoiceChain(id: string) {
   batchHistory(() => { for (const c of selectedClips(id)) if (hasSound(c, useEditor.getState().assets)) addVoiceChain(c.id) })

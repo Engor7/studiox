@@ -49,7 +49,7 @@ export function DrawFields({ clip, mask, locked }: { clip: Clip; mask: LayerMask
         if (mask.drawGroup) addSelectedStroke(clip.id, size)
         else addMask(clip.id, 'draw', size, owner)
       }}>+ Ещё штрих</button>
-    </div> : <p className="py-1 text-[10.5px] leading-snug text-dim">{tool === 'hand' ? 'Проведи по слою. Отпусти, чтобы увидеть результат.' : tool === 'pen' ? 'Клик — точка, тяни для изгиба. Enter — закончить.' : tool === 'edit' ? 'Тяни точки и ручки. Клик по линии добавит точку.' : 'Выбери инструмент и проведи по слою.'}</p>}
+    </div> : <p className="py-1 text-[10.5px] leading-snug text-dim">{tool === 'hand' ? 'Проведи по слою. [ и ] меняют толщину кисти.' : tool === 'pen' ? 'Клик — точка, тяни для изгиба. Enter — закончить.' : tool === 'edit' ? 'Тяни точки и ручки. Клик по линии добавит точку.' : 'Выбери инструмент и проведи по слою.'}</p>}
     <FieldRow property label="Инструмент"><Select data-draw-nib="" value={pen.nib} disabled={locked} onChange={e => setPen({ nib: e.target.value as keyof typeof NIBS })}>
       {Object.entries(NIBS).map(([v, name]) => <option key={v} value={v}>{name}</option>)}
     </Select></FieldRow>

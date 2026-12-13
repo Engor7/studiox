@@ -18,7 +18,7 @@ export function BrushMaskOverlay({ clip, mask, frame, view, k, feather, toProjec
   const [cursor, setCursor] = useState<P2 | null>(null)
   const [erase, setErase] = useState(false)
   const [hint, setHint] = useState(false)
-  const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lastSize = useRef(size)
   const alt = useRef(false)
   const active = useRef<{ raw: P2[]; base: BrushStroke[]; size: number; smooth: number; erase: boolean; unit: number; local: (e: { clientX: number; clientY: number }) => P2 | null } | null>(null)
   const local = (e: { clientX: number; clientY: number }) => { const p = toProject(e); return fromStage(frame, view, p.x, p.y) }
@@ -49,22 +49,18 @@ export function BrushMaskOverlay({ clip, mask, frame, view, k, feather, toProjec
     end: e => { append(e); publish(); active.current = null },
   })
   useEffect(() => {
-    const keys = (e: KeyboardEvent) => {
-      setErase(e.altKey)
-      if (e.type !== 'keydown' || e.defaultPrevented || (e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable]') || e.metaKey || e.ctrlKey) return
-      if (e.code !== 'BracketLeft' && e.code !== 'BracketRight') return
-      e.preventDefault(); e.stopImmediatePropagation()
-      const s = useEditor.getState()
-      useEditor.setState({ brushSize: Math.min(2000, Math.max(1, Math.round(s.brushSize * (e.code === 'BracketRight' ? 1.2 : 1 / 1.2)))) })
-      setHint(true)
-      if (hintTimer.current) clearTimeout(hintTimer.current)
-      hintTimer.current = setTimeout(() => setHint(false), 900)
-    }
+    if (size === lastSize.current) return
+    lastSize.current = size
+    setHint(true)
+    const timer = setTimeout(() => setHint(false), 900)
+    return () => clearTimeout(timer)
+  }, [size])
+  useEffect(() => {
+    const keys = (e: KeyboardEvent) => setErase(e.altKey)
     const blur = () => { setErase(false); setCursor(null) }
     window.addEventListener('keydown', keys, true); window.addEventListener('keyup', keys, true); window.addEventListener('blur', blur)
     return () => {
       window.removeEventListener('keydown', keys, true); window.removeEventListener('keyup', keys, true); window.removeEventListener('blur', blur)
-      if (hintTimer.current) clearTimeout(hintTimer.current)
     }
   }, [])
   const screen = (p: P2) => { const q = toStage(frame, view, ...p); return q ? [q[0] * k, q[1] * k] : null }

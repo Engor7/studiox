@@ -55,7 +55,7 @@ export function hasAppliedFx(clip: Clip): boolean {
 
 /** Список эффектов для выделенного слоя: разделы по запросу, подсказка, если добавлять нельзя, и само добавление.
  *  Общий для левой панели и окна ⌘E. */
-export function useFxList(query: string) {
+export function useFxList(query: string, recent?: string[]) {
   const clip = useEditor(selectedClip)
   const sound = useEditor((s) => !!clip && hasSound(clip, s.assets))
   const hint = useEditor(fxHint)
@@ -71,12 +71,15 @@ export function useFxList(query: string) {
 
   // В поиске эффектов находим и анимированную маску.
   const label = 'Прорисовка по траектории'
-  if (usable && hasImage(clip) && q.length >= 2 && [label.toLowerCase(), 'рисование от руки', 'кисть', 'write on'].some(name => name.includes(q))) {
-    shown.push({ title: 'Маски', items: [{ label, onClick: () => {
+  const drawMatch = q.length >= 2 && [label.toLowerCase(), 'рисование от руки', 'кисть', 'write on'].some(name => name.includes(q))
+  const draw: MenuItem | null = usable && hasImage(clip) ? {
+    label, effectType: 'mask:draw',
+    onClick: () => {
       setSectionOpen('Маски', true)
       addSelectedStroke(clip.id, layerSize(clip, useEditor.getState().project))
-    } }] })
-  }
+    },
+  } : null
+  if (draw && drawMatch) shown.push({ title: 'Маски', items: [draw] })
 
   const apply = (it: MenuItem) => {
     if (!clip) return
@@ -88,6 +91,16 @@ export function useFxList(query: string) {
     useEditor.setState({ inspectorEffect: { clipId: clip.id, effectId: added.id } })
   }
 
+  if (recent?.length && !q && usable) {
+    // Берём сами пункты меню, чтобы сохранить ограничения слоя и действие на всё выделение.
+    const available = new Map(shown.flatMap(g => g.items).map(it => [it.effectType, it]))
+    if (draw) available.set(draw.effectType, draw)
+    const last = recent.flatMap(type => available.get(type) ?? []).slice(0, 3)
+    if (last.length) {
+      const rest = shown.map(g => ({ ...g, items: g.items.filter(it => !last.includes(it)) }))
+      return { shown: [{ title: 'Недавние', items: last }, ...rest.filter(g => g.items.length)], apply, hint }
+    }
+  }
   return { shown, apply, hint }
 }
 

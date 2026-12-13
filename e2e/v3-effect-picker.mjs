@@ -1,7 +1,7 @@
 /// Окно выбора эффекта по ⌘E / Ctrl+E (просьба 2026-12-06): у выделенного слоя посреди экрана окно со списком
 /// эффектов, сверху поиск, фокус сразу в нём. ↑↓ и Enter, клик — добавить выделенным, Esc и клик мимо — закрыть.
 /// Без выделения и у заблокированного слоя окно не открывается, вместо него подсказка.
-import { ok, section, smoke } from './smoke.mjs'
+import { ok, section, smoke, OUT } from './smoke.mjs'
 
 await smoke(async (h) => {
   const page = h.page
@@ -111,4 +111,41 @@ await smoke(async (h) => {
   await h.ev(async () => (await import('/src/components/HotkeysDialog.tsx')).openHotkeys())
   ok((await page.locator('[data-hotkeys-list]').innerText()).includes('⌘E'), '⌘E есть в окне «Горячие клавиши»')
   await page.keyboard.press('Escape')
+
+  section('три последних разных эффекта')
+  const grayType = await typeOf(gray)
+  const recent = () => page.locator('[data-fx-recent] [data-fx-pick]').evaluateAll(els => els.map(el => el.dataset.fxPick))
+  const show = async () => {
+    await page.keyboard.press('Meta+KeyE')
+    await picker.waitFor()
+  }
+  await h.select(a)
+  await show()
+  ok((await recent()).join() === [gray,found[1]].join(), 'последние применения в обратном порядке, групповое считается один раз')
+  await page.locator('[data-fx-picker-search]').fill('прорисовка')
+  ok(!(await recent()).length, 'поиск скрывает недавние')
+  await page.keyboard.press('Enter')
+  await page.locator('[data-draw-surface]').waitFor()
+  await page.keyboard.press('Escape')
+  const draw = 'Прорисовка по траектории'
+  await page.locator('[data-fx-search]').fill('затемнить')
+  await page.locator('[data-fx-add="Затемнить"]').click()
+  await show()
+  ok((await recent()).join() === ['Затемнить',draw,gray].join() && await active() === 'Затемнить', 'три недавних, включая левую панель и прорисовку, первый активен')
+  ok((await names()).filter(n => n === gray).length === 1,'эффект в списке один раз')
+  await picker.getByRole('dialog').screenshot({path: OUT + '/picker-recent.png'})
+  await page.locator(`[data-fx-recent] [data-fx-pick="${gray}"]`).click()
+  await show()
+  ok((await recent()).join() === [gray,'Затемнить',draw].join(), 'повтор переносит наверх без дубликата')
+  await page.keyboard.press('Enter')
+  ok((await fxOf(a)).filter(t => t === grayType).length === 2,'Enter повторяет первый эффект')
+  await h.ev(() => window.__persist.flush())
+  await page.reload()
+  await page.waitForFunction(() => window.__editor?.getState().clips.length >= 2)
+  await h.select(a)
+  await show()
+  ok((await recent()).join() === [gray,'Затемнить',draw].join(), 'недавние сохраняются после перезагрузки')
+  await page.locator(`[data-fx-recent] [data-fx-pick="${draw}"]`).click()
+  await page.locator('[data-draw-surface]').waitFor()
+  ok((await h.clip(a)).masks.length === 2, 'прорисовка из недавних открывает рисование')
 })

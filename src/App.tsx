@@ -19,7 +19,10 @@ import { Stage } from './components/Stage'
 import { Timeline } from './components/timeline/Timeline'
 import { ViewPanel } from './components/stage/ViewPanel'
 import { CanvasButton } from './components/CanvasMenu'
-import { isObject } from './lib/props'
+import { selectedMask } from './lib/maskEdit'
+import { valueAt } from './lib/anim'
+import { writeSelectedProp } from './lib/selectionActions'
+import { isObject, maskPath } from './lib/props'
 import { CutModal } from './components/cut/CutModal'
 import { SubtitlesModal } from './components/subs/SubtitlesModal'
 import { PausesPanel } from './components/timeline/PausesPanel'
@@ -178,9 +181,26 @@ function useHotkeys() {
         case 'KeyX':
           return act(() => (e.altKey ? cuts.clearRange() : cuts.markClip()))
         case 'BracketLeft':
-        case 'BracketRight':
+        case 'BracketRight': {
+          const own = selectedMask(s)
+          if (own && (own.mask.kind === 'brush' || own.mask.kind === 'draw')) return act(() => {
+            if (s.playing || effectiveLocked(s.clips, own.clip)) return
+            // На малых размерах округление шага в 20% не должно застревать на месте.
+            const step = (v: number) => code === 'BracketRight'
+              ? Math.max(Math.floor(v) + 1, Math.round(v * 1.2))
+              : Math.max(1, Math.min(Math.ceil(v) - 1, Math.round(v / 1.2)))
+            if (own.mask.kind === 'brush') {
+              useEditor.setState({ brushSize: Math.min(2000, step(s.brushSize)) })
+              return
+            }
+            const path = maskPath(own.mask.id, 'width')
+            const width = valueAt<number>(own.clip, path, s.time, s.project.fps)
+            const next = code === 'BracketLeft' && width < 1 ? 0 : step(width)
+            if (next !== width) writeSelectedProp(own.clip.id, path, next)
+          })
           // [ и ] — как в AE: начало или конец выделенных слоёв на плейхед
           return act(() => cuts.alignToPlayhead(s.selection, code === 'BracketLeft' ? 'start' : 'end') || notify('Выдели слои, которые поставить на плейхед'))
+        }
         case 'KeyQ':
           return act(() => cuts.trimToPlayhead('start') || notify('Плейхед не на клипе'))
         case 'KeyW':

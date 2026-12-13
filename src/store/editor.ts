@@ -191,6 +191,7 @@ export interface EditorState {
   brushSize: number
   brushSmooth: number
   shapeFavorites: string[]
+  effectRecent: string[]
   shapeRecent: string[]
   /** Масштаб и сдвиг холста в виде «Камера»: только редактор, в историю и экспорт не попадает */
   stageView: StageView
@@ -337,6 +338,7 @@ export const useEditor = create<EditorState>()(
       brushSize: 80,
       brushSmooth: 0.5,
       shapeFavorites: [],
+      effectRecent: [],
       shapeRecent: [],
       stageView: { scale: null, ox: 0, oy: 0 },
       alignReference: null,
@@ -469,7 +471,7 @@ export const useEditor = create<EditorState>()(
         return { ...p, project: project as Project }
       },
       partialize: (s) => ({ matting: s.matting, tracker: s.tracker, labelWidth: s.labelWidth, easePresets: s.easePresets, subtitleStyles: s.subtitleStyles,
-        shapePreviewColors: s.shapePreviewColors, shapeInsertColors: s.shapeInsertColors, freehandSmooth: s.freehandSmooth, lineDrawIn: s.lineDrawIn, showMaskCoverage: s.showMaskCoverage, showMatteOutline: s.showMatteOutline, brushSize: s.brushSize, brushSmooth: s.brushSmooth, shapeFavorites: s.shapeFavorites, shapeRecent: s.shapeRecent, sfxFavorites: s.sfxFavorites, sfxRecent: s.sfxRecent, sfxVolume: s.sfxVolume, sfxHover: s.sfxHover }),
+        shapePreviewColors: s.shapePreviewColors, shapeInsertColors: s.shapeInsertColors, freehandSmooth: s.freehandSmooth, lineDrawIn: s.lineDrawIn, showMaskCoverage: s.showMaskCoverage, showMatteOutline: s.showMatteOutline, brushSize: s.brushSize, brushSmooth: s.brushSmooth, shapeFavorites: s.shapeFavorites, shapeRecent: s.shapeRecent, effectRecent: s.effectRecent, sfxFavorites: s.sfxFavorites, sfxRecent: s.sfxRecent, sfxVolume: s.sfxVolume, sfxHover: s.sfxHover }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<EditorState> & { modelId?: ModelId }
         const matting = p.matting ?? p.modelId
@@ -494,12 +496,18 @@ export const useEditor = create<EditorState>()(
           lineDrawIn: typeof p.lineDrawIn === 'boolean' ? p.lineDrawIn : current.lineDrawIn,
           freehandSmooth: typeof p.freehandSmooth === 'number' && Number.isFinite(p.freehandSmooth) ? Math.min(1, Math.max(0, p.freehandSmooth)) : current.freehandSmooth,
           shapeFavorites: Array.isArray(p.shapeFavorites) ? p.shapeFavorites.filter((v) => typeof v === 'string') : [],
+          effectRecent: Array.isArray(p.effectRecent) ? [...new Set(p.effectRecent.filter(v => typeof v === 'string'))].slice(0, 30) : [],
           shapeRecent: Array.isArray(p.shapeRecent) ? p.shapeRecent.filter((v) => typeof v === 'string').slice(0, 30) : [],
         }
       },
     },
   ),
 )
+
+/** Храним запас на случай, если последние эффекты недоступны на выбранном слое. */
+export function rememberEffect(type: string) {
+  useEditor.setState(s => ({ effectRecent: [type, ...s.effectRecent.filter(t => t !== type)].slice(0, 30) }))
+}
 
 /** Показать короткое сообщение над таймлайном. */
 export const notify = (text: string) => useEditor.setState({ notice: { text, at: Date.now() } })

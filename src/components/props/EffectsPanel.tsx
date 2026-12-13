@@ -253,7 +253,7 @@ export function EffectsPanel({ clip }: { clip: Clip }) {
 
 /** Меню звуковых эффектов по разделам */
 export const audioMenu = (clipId: string): MenuItem[] =>
-  AUDIO_CATEGORIES.flatMap((title) => [{ title }, ...AUDIO_FX.filter((d) => d.category === title).map((d): MenuItem => ({ label: d.name, onClick: () => addSelectedEffect(clipId, d.type) }))])
+  AUDIO_CATEGORIES.flatMap((title) => [{ title }, ...AUDIO_FX.filter((d) => d.category === title).map((d): MenuItem => ({ label: d.name, effectType: d.type, onClick: () => addSelectedEffect(clipId, d.type) }))])
 
 /** Звуковые эффекты слоя: та же карточка, свой список и своё меню; рядом — готовые звуки. */
 export function AudioEffectsPanel({ clip }: { clip: Clip }) {

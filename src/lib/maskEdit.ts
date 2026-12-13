@@ -3,7 +3,7 @@ import { newKeyId, keyWindow, clampToWindow } from './anim'
 import { batchHistory } from './history'
 import { selectedClips } from './selection'
 import { hasImage, maskPath } from './props'
-import { useEditor } from '../store/editor'
+import { rememberEffect, useEditor } from '../store/editor'
 import { insertPoint, removePoint } from './bezier'
 import { maskOwner, maskProps, mapPath, newMaskValues, withMasks, dropMaskProps } from './layerMasks'
 import { newId, newMaskLayerClip, projectDuration } from './project'
@@ -52,6 +52,7 @@ export function addMask(clipId: string, kind: MaskKind, size: { w: number; h: nu
     }
     return { ...withMasks(c, effectId, [...list, mask]), props: { ...c.props, ...props } } as Clip
   })
+  if (!draw && kind === 'draw') rememberEffect('mask:draw')
   if (!draw) useEditor.setState({ maskSel: { clipId, maskId: id, tool: kind === 'draw' ? 'hand' : undefined }, fxEdit: null })
   return id
 }

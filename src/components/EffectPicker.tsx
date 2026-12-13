@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
 import { create } from 'zustand'
+import { useEditor } from '../store/editor'
 import { useFxList } from './EffectsBrowser'
 import { cx } from './ui/controls'
 import type { MenuItem } from './timeline/menus'
@@ -19,7 +20,8 @@ export function EffectPicker() {
 function Picker() {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
-  const { shown, apply } = useFxList(query)
+  const recent = useEditor(s => s.effectRecent)
+  const { shown, apply } = useFxList(query, recent)
   const listRef = useRef<HTMLDivElement>(null)
   const flat = shown.flatMap((g) => g.items)
   const cur = Math.min(active, flat.length - 1)
@@ -36,14 +38,14 @@ function Picker() {
   }
 
   const onKey = (e: React.KeyboardEvent) => {
-    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+    const step = e.code === 'ArrowDown' ? 1 : e.code === 'ArrowUp' ? -1 : 0
     if (step) {
       e.preventDefault()
       if (flat.length) setActive((cur + step + flat.length) % flat.length)
-    } else if (e.key === 'Enter') {
+    } else if (e.code === 'Enter' || e.code === 'NumpadEnter') {
       e.preventDefault()
       pick(flat[cur])
-    } else if (e.key === 'Escape' || ((e.metaKey || e.ctrlKey) && e.code === 'KeyE')) {
+    } else if (e.code === 'Escape' || ((e.metaKey || e.ctrlKey) && e.code === 'KeyE')) {
       e.preventDefault()
       close()
     }
@@ -77,7 +79,7 @@ function Picker() {
         {/* Клик по списку не уводит фокус из поиска: стрелки и Enter работают дальше */}
         <div ref={listRef} className="scroll-thin min-h-0 flex-1 overflow-y-auto py-1.5" onMouseDown={(e) => e.preventDefault()}>
           {shown.map((g) => (
-            <section key={g.title} className="px-1.5 pb-1.5">
+            <section key={g.title} data-fx-recent={g.title === 'Недавние' ? '' : undefined} className="px-1.5 pb-1.5">
               <h3 className="px-2 py-1.5 text-[11px] font-medium text-dim">{g.title}</h3>
               {g.items.map((it) => {
                 const i = ++n
