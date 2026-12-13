@@ -23,16 +23,16 @@ const ModelGlyph = () => <Glyph><g fill="none" stroke="currentColor" strokeLinec
 const SvgGlyph = () => <Glyph><path d="M5.13 10.71h3.74L6.22 8.06c-1.01 0-1.83-.82-1.83-1.84a1.83 1.83 0 0 1 1.83-1.83c1.02 0 1.84.82 1.84 1.83l2.65 2.65V5.13a1.84 1.84 0 0 1 0-2.59a1.81 1.81 0 0 1 2.58 0c.71.71.71 1.87 0 2.59v3.74l2.66-2.65a1.83 1.83 0 0 1 3.66 0c0 1.02-.82 1.84-1.83 1.84l-2.65 2.65h3.74a1.84 1.84 0 0 1 2.59 0c.72.71.72 1.87 0 2.58c-.71.71-1.87.71-2.59 0h-3.74l2.65 2.66c1.01 0 1.83.81 1.83 1.83a1.83 1.83 0 0 1-1.83 1.83c-1.02 0-1.83-.82-1.83-1.83l-2.66-2.65v3.74c.71.72.71 1.88 0 2.59c-.71.72-1.87.72-2.58 0a1.84 1.84 0 0 1 0-2.59v-3.74l-2.65 2.65c0 1.01-.82 1.83-1.84 1.83a1.83 1.83 0 0 1 0-3.66l2.65-2.66H5.13c-.72.71-1.88.71-2.59 0a1.81 1.81 0 0 1 0-2.58a1.84 1.84 0 0 1 2.59 0" /></Glyph>
 
 // Поле 330 × 232. Блоки — посередине, при наведении веер чуть раскрывается
-const ART = { w: 330, h: 218 }
+const ART = { w: 330, h: 230 }
 const CARDS = [
-  { left: 57, top: 113, w: 118, h: 90, rot: -9, hover: 'group-hover:-translate-x-1.5 group-hover:-rotate-[11deg]' },
-  { left: 107, top: 83, w: 126, h: 94, rot: 3, hover: 'group-hover:-translate-y-1 group-hover:rotate-[4deg]' },
-  { left: 147, top: 121, w: 124, h: 92, rot: -3, hover: 'group-hover:translate-x-1.5 group-hover:-rotate-[2deg]' },
+  { left: 57, top: 125, w: 118, h: 90, rot: -9, hover: 'group-hover:-translate-x-1.5 group-hover:-rotate-[11deg]' },
+  { left: 107, top: 95, w: 126, h: 94, rot: 3, hover: 'group-hover:-translate-y-1 group-hover:rotate-[4deg]' },
+  { left: 147, top: 133, w: 124, h: 92, rot: -3, hover: 'group-hover:translate-x-1.5 group-hover:-rotate-[2deg]' },
 ]
 // Значки — дугой над блоками по окружности с центром в середине блоков (просьба 2026-12-14: «по кругу чуть выше,
-// расстояние между ними одинаковое»): от 155° до 25° через 26°, соседние на равном расстоянии. Цвета — видов слоёв
-// вперемешку, чтобы соседние не сливались. При наведении каждый отъезжает от центра на 4 px
-const RING = { cx: 164, cy: 148, r: 135, size: 28 }
+// расстояние между ними одинаковое», затем «арку чуть побольше»): от 158° до 22° через 27,2°, соседние на равном расстоянии.
+// Цвета — видов слоёв вперемешку, чтобы соседние не сливались, но ярче и сочнее самих слоёв («чуть ярче»). При наведении каждый отъезжает от центра на 4 px
+const RING = { cx: 164, cy: 160, r: 148, size: 28 }
 const ICONS = [
   { name: 'files', glyph: <FileGlyph />, color: 'shape', rot: -14 },
   { name: 'video', glyph: <VideoGlyph />, color: 'video', rot: -10 },
@@ -41,7 +41,7 @@ const ICONS = [
   { name: 'model', glyph: <ModelGlyph />, color: 'image', rot: 10 },
   { name: 'svg', glyph: <SvgGlyph />, color: 'line', rot: 14 },
 ].map((it, i) => {
-  const a = ((155 - i * 26) * Math.PI) / 180
+  const a = ((158 - i * 27.2) * Math.PI) / 180
   return { ...it, x: RING.cx + RING.r * Math.cos(a) - RING.size / 2, y: RING.cy - RING.r * Math.sin(a) - RING.size / 2, hx: 4 * Math.cos(a), hy: -4 * Math.sin(a) }
 })
 
@@ -90,7 +90,7 @@ export function EmptyStage({ width, height, canvas, background, luminance, onPic
                 key={it.name}
                 data-empty-icon={it.name}
                 className="absolute block transition-[translate] duration-300 ease-out group-hover:[translate:var(--hx)_var(--hy)]"
-                style={{ left: it.x, top: it.y, width: RING.size, height: RING.size, rotate: `${it.rot}deg`, color: `var(--color-kind-${it.color})`, '--hx': `${it.hx}px`, '--hy': `${it.hy}px` } as CSSProperties}
+                style={{ left: it.x, top: it.y, width: RING.size, height: RING.size, rotate: `${it.rot}deg`, color: `oklch(from var(--color-kind-${it.color}) ${ink === 'white' ? 'calc(l + 0.1)' : 'l'} calc(c * 1.35) h)`, '--hx': `${it.hx}px`, '--hy': `${it.hy}px` } as CSSProperties}
               >
                 {it.glyph}
               </span>
