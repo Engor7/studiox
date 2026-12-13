@@ -38,9 +38,10 @@ function groupParams(defs: PropDef[]) {
   return parts
 }
 
-/** only — одна группа: у собственных карточек остальные параметры свои, а общий «Переход» нет. */
-export function EffectParams({ clip, effect, only }: { clip: Clip; effect: Effect; only?: string }) {
-  return groupParams(shownFxDefs(clip, effect).filter((d) => !only || d.group === only)).map((part) =>
+/** only — одна группа: у собственных карточек остальные параметры свои, а общий «Переход» нет. skip — ключи, которые карточка показывает сама. */
+export function EffectParams({ clip, effect, only, skip }: { clip: Clip; effect: Effect; only?: string; skip?: string[] }) {
+  const own = (d: PropDef) => !!skip?.includes(d.path.slice(d.path.lastIndexOf('.') + 1))
+  return groupParams(shownFxDefs(clip, effect).filter((d) => (!only || d.group === only) && !own(d))).map((part) =>
     part.group ? (
       <Disclosure key={part.group} title={part.group} defaultOpen={!part.defs[0].closed || part.defs.some((d) => isChanged(clip, d))}>
         {part.group === 'Форма виньетки' && <VignetteLink clip={clip} effect={effect} />}
