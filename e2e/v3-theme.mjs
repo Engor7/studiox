@@ -6,7 +6,7 @@
 import { ok, section, smoke } from './smoke.mjs'
 
 const GAP = 4
-const DARK = { bg: [8, 8, 8], panel: [17, 17, 20], stage: [13, 13, 16] }
+const DARK = { bg: [9, 9, 11], panel: [17, 17, 20], stage: [17, 17, 20] }
 // Светлая переделана 2026-12-08 («светлее, красивее»): панели почти белые, щель и область холста светлее прежних
 const LIGHT = { bg: [228, 228, 229], panel: [252, 252, 252], stage: [241, 241, 242] }
 // Сплошная заливка без сглаживания: снимок отдаёт ровно цвет темы, допуск — только округление
@@ -234,7 +234,8 @@ await smoke(async (h) => {
     ['Светлая', 'light', [162, 90, 34], [36, 121, 83], [47, 116, 232], [224, 59, 59]],
   ]) {
     await pickTheme(label)
-    ok(same(rgb(await css('[data-unsaved-dot]', 'backgroundColor')), pending), `${label}: несохранённые изменения — оранжевая точка`)
+    // Несохранённое — тихая точка цвета приглушённого текста, не оранжевая (просьба 2026-12-14)
+    ok(same(rgb(await css('[data-unsaved-dot]', 'backgroundColor')), name === 'dark' ? [138, 143, 152] : [104, 108, 116]), `${label}: несохранённые изменения — нейтральная точка`)
     const clipBefore = await css('[data-clip]', 'backgroundColor')
     await page.locator('header').screenshot({ path: `e2e/out/v3-theme-accents-${name}-header.png` })
     await page.getByRole('button', { name: 'Меню', exact: true }).click()

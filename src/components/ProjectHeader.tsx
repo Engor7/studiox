@@ -26,7 +26,7 @@ import { frameStart } from '../lib/timecode'
 import { ContextMenu, type MenuItem } from './timeline/menus'
 import { ShapeTool } from './library/LibraryPanel'
 import { LineTool } from './timeline/LineMenu'
-import { cx } from './ui/controls'
+import { cx, toolBtn } from './ui/controls'
 import { openHotkeys } from './HotkeysDialog'
 import { setTheme, useTheme, type ThemeChoice } from '../lib/theme'
 import { setLayout, setToolsPlace, useSidePanel, type Layout, type ToolsPlace } from '../lib/sidePanel'
@@ -69,7 +69,8 @@ export function FileMenu() {
           const r = e.currentTarget.getBoundingClientRect()
           setAt({ x: r.left, y: r.bottom + 4 })
         }}
-        className={cx('px-2 py-0.5 text-[13px] font-medium transition-colors hover:bg-raised hover:text-fg', at ? 'bg-raised text-fg' : 'text-muted')}
+        // Обычный текст кнопки, а не приглушённый: приглушённая «Меню» читалась как недоступная
+        className={cx('h-8 px-2.5 text-[13px] font-medium transition-colors hover:bg-hover hover:text-fg', at ? 'bg-hover text-fg' : 'text-soft')}
       >
         Меню
       </button>
@@ -106,7 +107,7 @@ export function ProjectTitle() {
     return (
       // Поле по ширине текста: подложка с тем же текстом задаёт ширину колонки
       <span className="inline-grid max-w-[320px] min-w-[80px] text-[13px] font-medium">
-        <span className="invisible col-start-1 row-start-1 truncate px-1.5 py-0.5 whitespace-pre">{draft || ' '}</span>
+        <span className="invisible col-start-1 row-start-1 truncate px-2 whitespace-pre">{draft || ' '}</span>
         <input
           ref={input}
           aria-label="Название проекта"
@@ -119,23 +120,25 @@ export function ProjectTitle() {
             if (e.key === 'Enter') commit()
             if (e.key === 'Escape') setDraft(null)
           }}
-          className="col-start-1 row-start-1 w-full min-w-0 bg-raised px-1.5 py-0.5 text-fg ring-1 ring-accent outline-none"
+          className="col-start-1 row-start-1 h-8 w-full min-w-0 bg-field px-2 text-fg ring-1 ring-accent outline-none"
         />
       </span>
     )
   }
   return (
-    <span className="flex min-w-0 items-center gap-1.5">
-      {dirty && <span data-unsaved-dot title={folder ? 'Есть несохранённые изменения: ⌘S' : 'Проект ещё не сохранён в папку: ⌘S'} className="h-[7px] w-[7px] shrink-0 rounded-full bg-pending" />}
+    <span className="flex min-w-0 items-center gap-0.5">
       <button
         type="button"
         data-project-name
         onClick={() => setDraft(name)}
         title={`${folder ? `Папка «${folder}». ` : ''}Клик — переименовать`}
-        className="max-w-[320px] truncate px-1.5 py-0.5 text-[13px] font-medium text-fg transition-colors hover:bg-raised"
+        className="h-8 max-w-[320px] truncate px-2 text-[13px] font-medium text-fg transition-colors hover:bg-hover"
       >
         {name}
       </button>
+      {/* Несохранённое — тихая точка после названия, как в редакторах кода (оранжевая перед названием пользователю не понравилась:
+          рядом с заглавной она казалась ниже середины, 2026-12-14). Чётный размер — края точки не размыты */}
+      {dirty && <span data-unsaved-dot title={folder ? 'Есть несохранённые изменения: ⌘S' : 'Проект ещё не сохранён в папку: ⌘S'} className="h-1.5 w-1.5 shrink-0 rounded-full bg-muted" />}
     </span>
   )
 }
@@ -166,7 +169,7 @@ export function HeaderTools({ cols }: { cols?: 1 | 2 } = {}) {
         aria-label="Текст"
         title="Текст — новым слоем над выбранным"
         onClick={() => useEditor.getState().addText()}
-        className="flex h-8 w-8 items-center justify-center text-muted transition-colors hover:bg-raised hover:text-fg"
+        className={toolBtn()}
       >
         <TextIcon />
       </button>
@@ -175,13 +178,13 @@ export function HeaderTools({ cols }: { cols?: 1 | 2 } = {}) {
     </Fragment>
   ), (
     <Fragment key="layers">
-      <button type="button" data-folder-tool="" aria-label="Папка" title="Папка — перетащи в неё слои. Сгруппировать выделенное — ⌘G" onClick={addEmptyLayer} className="flex h-8 w-8 items-center justify-center text-muted transition-colors hover:bg-raised hover:text-fg">
+      <button type="button" data-folder-tool="" aria-label="Папка" title="Папка — перетащи в неё слои. Сгруппировать выделенное — ⌘G" onClick={addEmptyLayer} className={toolBtn()}>
         <FolderIcon />
       </button>
-      <button type="button" data-null-tool="" aria-label="Null" title="Null — общая ось движения: прикрепи слои значком привязки" onClick={addNull} className="flex h-8 w-8 items-center justify-center text-muted transition-colors hover:bg-raised hover:text-fg">
+      <button type="button" data-null-tool="" aria-label="Null" title="Null — общая ось движения: прикрепи слои значком привязки" onClick={addNull} className={toolBtn()}>
         <NullIcon />
       </button>
-      <button type="button" data-mask-tool="" aria-label="Маска" title="Маска — отдельный слой с масками: привяжи к нему слои значком привязки (или ⌘ + потянуть), они будут видны только внутри" onClick={addMaskLayer} className="flex h-8 w-8 items-center justify-center text-muted transition-colors hover:bg-raised hover:text-fg">
+      <button type="button" data-mask-tool="" aria-label="Маска" title="Маска — отдельный слой с масками: привяжи к нему слои значком привязки (или ⌘ + потянуть), они будут видны только внутри" onClick={addMaskLayer} className={toolBtn()}>
         <MaskIcon />
       </button>
       <button
@@ -193,12 +196,12 @@ export function HeaderTools({ cols }: { cols?: 1 | 2 } = {}) {
           const s = useEditor.getState()
           s.addClip(newAdjustClip(s.project, frameStart(s.time, s.project.fps || 30)))
         }}
-        className="flex h-8 w-8 items-center justify-center text-muted transition-colors hover:bg-raised hover:text-fg"
+        className={toolBtn()}
       >
         <AdjustIcon />
       </button>
       <LightTool />
-      <button type="button" data-add-focus="" aria-label="Фокус камеры" title="Фокус камеры — слой поверх всего: всё 3D размыто по глубине, как у объектива. «На что» и переводы фокуса — ключами" onClick={() => addFocusLayer(stageBoxes())} className="flex h-8 w-8 items-center justify-center text-muted transition-colors hover:bg-raised hover:text-fg">
+      <button type="button" data-add-focus="" aria-label="Фокус камеры" title="Фокус камеры — слой поверх всего: всё 3D размыто по глубине, как у объектива. «На что» и переводы фокуса — ключами" onClick={() => addFocusLayer(stageBoxes())} className={toolBtn()}>
         <FocusIcon />
       </button>
     </Fragment>
@@ -213,7 +216,7 @@ export function HeaderTools({ cols }: { cols?: 1 | 2 } = {}) {
         title={title}
         disabled={!ready}
         onClick={() => clip && openCutout(clip.id)}
-        className="flex h-8 w-8 items-center justify-center text-muted transition-colors enabled:hover:bg-raised enabled:hover:text-fg disabled:opacity-40"
+        className={toolBtn()}
       >
         <ScissorsIcon />
       </button>
@@ -272,7 +275,7 @@ export function ToolRail() {
 }
 
 /** Разделитель групп инструментов: что добавить в кадр · служебные слои · нейросеть */
-const Divider = () => <div className="mx-1 h-5 w-px shrink-0 bg-line" />
+const Divider = () => <div className="mx-1.5 h-4 w-px shrink-0 bg-line-strong" />
 
 /** «Фон» — слой во весь кадр с узором; виды берутся из эффектов категории «Фон», меню под кнопкой. */
 function BackgroundTool() {
@@ -290,7 +293,7 @@ function BackgroundTool() {
         // Список — на момент нажатия: реестр эффектов может пополниться после отрисовки шапки
         setMenu({ ...toolMenuAt(e.currentTarget), items: backgroundTypes().map((d) => ({ label: d.name, onClick: () => { addBackground(d.type) } })) })
       }}
-      className={cx('flex h-8 w-8 items-center justify-center transition-colors hover:bg-raised hover:text-fg', menu ? 'bg-raised text-fg' : 'text-muted')}
+      className={toolBtn(!!menu)}
     >
       <BackgroundIcon />
     </button>
@@ -318,7 +321,7 @@ function LightTool() {
       onClick={(e) => {
         setMenu(toolMenuAt(e.currentTarget))
       }}
-      className={cx('flex h-8 w-8 items-center justify-center transition-colors hover:bg-raised hover:text-fg', menu ? 'bg-raised text-fg' : 'text-muted')}
+      className={toolBtn(!!menu)}
     >
       <LightIcon />
     </button>
@@ -354,7 +357,7 @@ function TrackTool() {
         setSectionOpen('Трекинг', true)
         requestAnimationFrame(() => document.querySelector('[data-inspector-panel] [data-section="Трекинг"]')?.scrollIntoView({ block: 'nearest' }))
       }}
-      className="flex h-8 w-8 items-center justify-center text-muted transition-colors enabled:hover:bg-raised enabled:hover:text-fg disabled:opacity-40"
+      className={toolBtn()}
     >
       <TrackIcon />
     </button>
@@ -389,7 +392,7 @@ function SpeechTool() {
       title={title}
       disabled={!sound}
       onClick={(e) => setMenu(toolMenuAt(e.currentTarget))}
-      className={cx('flex h-8 w-8 items-center justify-center transition-colors enabled:hover:bg-raised enabled:hover:text-fg disabled:opacity-40', menu ? 'bg-raised text-fg' : 'text-muted')}
+      className={toolBtn(!!menu)}
     >
       <SpeechIcon />
     </button>

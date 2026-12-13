@@ -6,7 +6,7 @@ import { plural } from '../../lib/plural'
 import { useEditor } from '../../store/editor'
 import { loadShapes, SHAPE_CATEGORIES, shapeSvgUrl, type ShapeEntry } from '../../lib/library'
 import { addLibraryShape, QUICK_NAMES, QUICK_SHAPES, shapeColor, shapeNames, SHAPE_COLORS, SHAPE_DRAG, STAR_GEOM, type QuickShape } from '../../lib/shapeLibrary'
-import { Toggle, cx } from '../ui/controls'
+import { Toggle, cx, toolBtn } from '../ui/controls'
 import { HoldCorner, ShapesIcon } from '../ui/ToolIcons'
 import { toolPopup, useHoldPress } from '../ui/holdPress'
 
@@ -29,7 +29,7 @@ export function ShapeTool() {
         if (e.code === 'Enter' || e.code === 'Space') e.stopPropagation()
         if (e.code === 'ArrowDown') { e.preventDefault(); show() }
       }}
-      className={cx('relative flex h-8 w-8 items-center justify-center transition-colors hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}>
+      className={toolBtn(open)}>
       <ShapesIcon />
       <HoldCorner />
     </button>

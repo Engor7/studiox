@@ -32,7 +32,7 @@ export function OverlayTool() {
         if (e.code === 'Enter' || e.code === 'Space') e.stopPropagation()
         if (e.code === 'ArrowDown') { e.preventDefault(); setOpen(true) }
       }}
-      className="state-icon relative flex h-8 w-8 items-center justify-center text-muted transition-colors disabled:opacity-40">
+      className="state-icon relative flex h-8 w-8 items-center justify-center text-icon transition-colors disabled:opacity-35">
       <FramingIcon />
       <HoldCorner />
     </button>

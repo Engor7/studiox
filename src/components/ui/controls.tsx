@@ -6,8 +6,9 @@ export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(' ')
 }
 
-// Переключатели и вкладки (просьбы 2026-12-06, 2026-12-08): подложка без обводки. Выбранное — сплошная
-// светлая плашка с тёмным текстом; в светлой теме — белая плашка на серой подложке (чёрная там «лютая хуйня», просьба 2026-12-09). Невыбранное — приглушённый текст,
+// Переключатели и вкладки (просьбы 2026-12-06, 2026-12-08): подложка без обводки. Выбранное — сплошная плашка светлее подложки:
+// в тёмной теме того же холодного оттенка с белым текстом (белые плашки спорили с кадром, 2026-12-14), в светлой — белая на серой
+// подложке (чёрная там «лютая хуйня», просьба 2026-12-09). Невыбранное — приглушённый текст,
 // под мышью светлеют только значок или текст, фон не меняется (просьба 2026-12-08).
 /** Подложка ряда: радиус 6 px, кнопки 4 px при отступе 2 px (просьба 2026-12-09). */
 export const SEG = 'rounded-[6px] bg-seg p-0.5 [&>button]:rounded-[4px]'
@@ -15,6 +16,10 @@ export const SEG = 'rounded-[6px] bg-seg p-0.5 [&>button]:rounded-[4px]'
 export const SEG_SM = SEG
 export const SEG_ON = 'bg-seg-on text-seg-on-fg'
 export const SEG_OFF = 'text-muted enabled:hover:text-fg disabled:text-dim'
+
+/** Кнопка-значок шапки и колонки инструментов (2026-12-14): значок светлее приглушённого текста — действие доступно, а не
+ *  выключено; под мышью и с открытым окном — подложка и белый значок, недоступная — полупрозрачная */
+export const toolBtn = (open = false) => cx('relative flex h-8 w-8 shrink-0 items-center justify-center transition-colors enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-35', open ? 'bg-hover text-fg' : 'text-icon')
 
 /// Пустые слоты нужны только для выравнивания с соседними анимируемыми параметрами.
 export function FieldRow({ label, children, title, htmlFor, property = false }: { label: string; children: ReactNode; title?: string; htmlFor?: string; property?: boolean }) {

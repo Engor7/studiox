@@ -6,7 +6,7 @@ import { notify, useEditor } from '../../store/editor'
 import { sfxUrl, type SfxEntry } from '../../lib/library'
 import { playback } from '../../lib/playback'
 import { addLibrarySound } from '../../lib/soundLibrary'
-import { Select, Toggle, cx } from '../ui/controls'
+import { Select, Toggle, cx, toolBtn } from '../ui/controls'
 import { SoundsIcon } from '../ui/ToolIcons'
 import { VolumeIcon } from '../ui/LayerIcons'
 import { SOUND_ROW_GAP, SOUND_ROW_H, SoundRow, soundSize } from './SoundRow'
@@ -31,7 +31,7 @@ export function SoundsButton() {
       aria-expanded={open}
       title="Звуки — библиотека: прослушать и положить на таймлайн"
       onClick={() => useEditor.setState({ soundsOpen: !open, libraryOpen: false })}
-      className={cx('flex h-8 w-8 shrink-0 items-center justify-center transition-colors hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}
+      className={toolBtn(open)}
     >
       <SoundsIcon />
     </button>

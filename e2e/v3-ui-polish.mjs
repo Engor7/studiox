@@ -203,8 +203,8 @@ await smoke(async (h) => {
     })
     const want = c.groups[0]
     ok(c.groups.every((g) => g === want), `${theme}: подложка обоих переключателей шапки одна: ${c.groups.join(' / ')}`)
-    // Тёмная — #212121, цвет назвал пользователь; светлая — не меньше 20 уровней из 255 от шапки, чтобы ряд не сливался
-    ok(theme === 'dark' ? want === 'rgb(33, 33, 33)' : Math.abs(lum(want) - lum(c.header)) >= 20, `${theme}: подложка ${want} на шапке ${c.header}`)
+    // Тёмная — #1a1a1f в оттенке основы #111114 (было #212121, серый пользователь отверг 2026-12-14); светлая — не меньше 20 уровней из 255 от шапки, чтобы ряд не сливался
+    ok(theme === 'dark' ? want === 'rgb(26, 26, 31)' : Math.abs(lum(want) - lum(c.header)) >= 20, `${theme}: подложка ${want} на шапке ${c.header}`)
     await page.screenshot({ path: `e2e/out/v3-ui-polish-seg-${theme}.png`, clip: { x: 0, y: 0, width: 1512, height: 60 } })
   }
   await h.ev(() => { document.documentElement.dataset.theme = 'dark' })

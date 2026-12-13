@@ -9,7 +9,7 @@
 import { ok, section, smoke } from './smoke.mjs'
 
 const GAP = 4
-const DARK = { bg: [8, 8, 8], panel: [17, 17, 20], stage: [13, 13, 16] }
+const DARK = { bg: [9, 9, 11], panel: [17, 17, 20], stage: [17, 17, 20] }
 const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 1)
 // Прямоугольники элементов в CSS-пикселях дробные лишь от округления раскладки: допуск полпикселя
 const near = (a, b, d = 0.5) => Math.abs(a - b) <= d

@@ -26,7 +26,7 @@ await smoke(async (h) => {
   }
 
   section('тема: графитовые панели, синий акцент')
-  ok(JSON.stringify(rgb(await style('body', 'background-color'))) === '[8,8,8]', `фон окна #080808: ${await style('body', 'background-color')}`)
+  ok(JSON.stringify(rgb(await style('body', 'background-color'))) === '[9,9,11]', `фон окна #09090b: ${await style('body', 'background-color')}`)
   const accent = rgb(await page.evaluate(() => { const d = document.createElement('div'); d.style.color = 'var(--color-accent)'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c }))
   ok(accent[2] > accent[0] + 100 && accent[2] > accent[1], `акцент синий, а не розовый: ${accent}`)
   const panel = rgb(await style('[data-effects-panel] > .bg-panel', 'background-color'))
@@ -54,7 +54,7 @@ await smoke(async (h) => {
   // заливка, а не тёмная черта (просьба 2026-12-08). Угол клипа залит, а не фоном (не скруглён)
   const midY = tbox.y + tbox.height / 2
   const [outline, outlineR, edge, inner, corner, top, bottom] = await pixels([[tbox.x + 0.5, midY], [tbox.x + tbox.width - 0.5, midY], [tbox.x + 2.5, midY], [tbox.x + 30, midY], [tbox.x + 1.5, tbox.y + 1.5], [tbox.x + 30, tbox.y + 0.5], [tbox.x + 30, tbox.y + tbox.height - 0.5]])
-  ok(JSON.stringify(outline) === '[8,8,8]' && JSON.stringify(outlineR) === '[8,8,8]', `слева и справа тёмная черта цветом фона: ${outline} / ${outlineR}`)
+  ok(JSON.stringify(outline) === '[9,9,11]' && JSON.stringify(outlineR) === '[9,9,11]', `слева и справа тёмная черта цветом фона: ${outline} / ${outlineR}`)
   ok(top.every((v, i) => Math.abs(v - inner[i]) <= 2), `сверху тёмной черты нет — цвет как внутри: ${top} / ${inner}`)
   ok(bottom.every((v, i) => Math.abs(v - inner[i]) <= 2), `снизу тёмной черты нет — цвет как внутри: ${bottom} / ${inner}`)
   ok(edge.every((v, i) => Math.abs(v - inner[i]) <= 2), `за обводкой цвет как внутри — боковой полосы нет: ${edge} / ${inner}`)
@@ -64,7 +64,7 @@ await smoke(async (h) => {
   ok(/0:03:00/.test((await page.locator(`[data-clip="${text}"]`).getAttribute('title')) ?? ''), 'длительность — в подсказке при наведении')
   const squares = await page.locator('[data-clip] span, [data-tl-row] span').evaluateAll((els) => els.filter((e) => e.style.background && e.getBoundingClientRect().width <= 10 && e.getBoundingClientRect().width > 0).length)
   ok(squares === 0, `цветных квадратиков у названий и в клипах нет: ${squares}`)
-  ok(/^rgb\(8, 8, 8\) 1px 0px 0px 0px inset, rgb\(8, 8, 8\) -1px 0px 0px 0px inset$/.test(await style(`[data-clip="${text}"]`, 'box-shadow', '::after')), 'у обычного клипа только тёмные черты в 1 px по бокам')
+  ok(/^rgb\(9, 9, 11\) 1px 0px 0px 0px inset, rgb\(9, 9, 11\) -1px 0px 0px 0px inset$/.test(await style(`[data-clip="${text}"]`, 'box-shadow', '::after')), 'у обычного клипа только тёмные черты в 1 px по бокам')
 
   section('цвет по виду слоя')
   const fill = async (id) => rgb(await style(`[data-clip="${id}"]`, 'background-color'))
@@ -86,7 +86,7 @@ await smoke(async (h) => {
   await h.wait(250)
   const hover = lum(await fill(text))
   ok(hover > idle + 3, `под мышью светлее: ${idle.toFixed(1)} → ${hover.toFixed(1)}`)
-  ok(/^rgb\(8, 8, 8\)/.test(await style(`[data-clip="${text}"]`, 'box-shadow', '::after')), 'при наведении светлой рамки нет')
+  ok(/^rgb\(9, 9, 11\)/.test(await style(`[data-clip="${text}"]`, 'box-shadow', '::after')), 'при наведении светлой рамки нет')
   await page.mouse.click(tbox.x + 40, tbox.y + tbox.height / 2)
   await page.mouse.move(5, 5)
   await h.wait(250)

@@ -7,7 +7,7 @@ import { changeFps } from '../lib/edit'
 import { CANVAS_MAX, CANVAS_MIN, FPS_OPTIONS, PROJECT_PRESETS, QUALITY_OPTIONS, customSize, outputSize, videoSize } from '../lib/project'
 import { MAX_SHUTTER, MAX_TRAIL_FRAMES } from '../lib/types'
 import { NumberField } from './props/PropControls'
-import { FieldRow, Segmented, cx } from './ui/controls'
+import { FieldRow, Segmented, toolBtn } from './ui/controls'
 import { ColorValue } from './ui/ColorPopover'
 import { CanvasIcon } from './ui/ToolIcons'
 import { colorToHex, hexToColor } from '../lib/props'
@@ -29,7 +29,7 @@ export function CanvasButton() {
         aria-label="Настройки холста"
         title="Настройки холста"
         onClick={() => setOpen(!open)}
-        className={cx('flex h-8 w-8 shrink-0 items-center justify-center transition-colors hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}
+        className={toolBtn(open)}
       >
         <CanvasIcon />
       </button>

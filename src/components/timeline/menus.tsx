@@ -255,13 +255,13 @@ function MenuPanel({ x, y, right, items, onClose, rootRef }: { x: number; y: num
         own.current = el
         if (rootRef) rootRef.current = el
       }}
-      className="pop fixed z-[60] max-h-[calc(100vh-16px)] min-w-[236px] overflow-y-auto p-1"
+      className="pop fixed z-[60] max-h-[calc(100vh-16px)] min-w-[220px] overflow-y-auto p-1"
       style={{ left: pos.x, top: pos.y }}
       onContextMenu={(e) => e.preventDefault()}
     >
       {items.map((it, i) =>
         it.sep ? (
-          <div key={i} className="mx-1 my-1 h-px bg-pop-line" />
+          <div key={i} className="mx-2 my-1 h-px bg-pop-line" />
         ) : it.title ? (
           <div key={i} className="px-2 pt-2 pb-1 text-[11px] font-medium text-dim select-none first:pt-1">
             {it.title}
@@ -289,15 +289,16 @@ function MenuPanel({ x, y, right, items, onClose, rootRef }: { x: number; y: num
               it.onClick?.()
             }}
             className={cx(
-              // Акцент удерживает путь к открытому подменю, пока указатель внутри него
-              'group/item flex w-full items-center gap-2 px-2 py-[5px] text-left text-[12px] text-soft transition-colors disabled:opacity-35 disabled:hover:bg-transparent',
-              it.danger ? 'hover:bg-danger/12 hover:text-danger' : sub?.index === i ? 'bg-accent-soft text-fg' : 'hover:bg-hover hover:text-fg',
+              // Пункт с открытым подменю подсвечен как под мышью: путь к подменю виден, пока указатель внутри него
+              'group/item flex h-7 w-full items-center gap-2.5 px-2 text-left text-[12.5px] text-soft transition-colors duration-75 disabled:opacity-35 disabled:hover:bg-transparent',
+              it.danger ? 'hover:bg-danger/12 hover:text-danger' : sub?.index === i ? 'bg-pop-hover text-fg' : 'hover:bg-pop-hover hover:text-fg',
             )}
           >
-            <span className={cx('flex w-4 justify-center text-muted', it.danger ? 'group-hover/item:text-danger' : 'group-hover/item:text-soft')}>{it.icon}</span>
-            <span className="flex-1">{it.label}</span>
-            {it.hint && <span className="font-mono text-[11px] text-muted group-hover/item:text-inherit">{it.hint}</span>}
-            {it.items && <ChevronRight size={12} className={sub?.index === i ? 'text-accent' : 'text-muted'} />}
+            <span className={cx('flex w-4 shrink-0 justify-center text-muted', it.danger ? 'group-hover/item:text-danger' : 'group-hover/item:text-soft', sub?.index === i && 'text-soft')}>{it.icon}</span>
+            <span className="flex-1 truncate">{it.label}</span>
+            {/* Подсказка клавиш — обычным шрифтом с тем же кеглем знаков (в моноширинном ⇧ мельче, а O похожа на 0) */}
+            {it.hint && <span className="pl-4 text-[11.5px] tracking-[0.04em] whitespace-nowrap text-muted tabular-nums group-hover/item:text-soft">{it.hint}</span>}
+            {it.items && <ChevronRight size={13} className={cx('-mr-0.5 shrink-0', sub?.index === i ? 'text-soft' : 'text-dim')} />}
           </button>
         ),
       )}

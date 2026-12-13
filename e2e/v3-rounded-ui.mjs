@@ -2,13 +2,16 @@
 /// карточка эффекта 4 px. Панели, холст, строки и цветные клипы таймлайна остаются прямоугольными.
 /// Окна 10 px, меню 8 px, подсказки 3 px, пункты меню 4 px, тоглы вкл/выкл и их ручки — круглые до конца.
 /// Переключатели («Камера / Свободный» в шапке, «Кадр · Выделение · Папка» в панели, ряды окна холста): выбранное — сплошная
-/// светлая плашка (цвет fg) с тёмным текстом, невыбранное — без плашки. Строки ключей на таймлайне: окно клипа заливкой тона вида
+/// плашка seg-on светлее подложки с белым текстом (с 2026-12-14, была белая с тёмным), невыбранное — без плашки. Строки ключей на таймлайне: окно клипа заливкой тона вида
 /// (альфа 0,14), края окна — чертой цветом фона окна, без цветной полосы.
 /// Радиусы — вычисленные стили всех видимых элементов; переключатели — пиксели снимка; окна строк ключей — пиксели их холста.
 import { ok, section, smoke } from './smoke.mjs'
 
 const FG = [244, 245, 247]
-const BG = [8, 8, 8]
+const BG = [9, 9, 11]
+// Подложка переключателя и выбранная плашка в тёмной теме (index.css: --color-seg, --color-seg-on)
+const SEG = [26, 26, 31]
+const SEG_ON = [48, 48, 57]
 // Сплошная заливка без сглаживания: снимок отдаёт ровно цвет темы, допуск — только округление
 const same = (a, b, d = 1) => a.every((v, i) => Math.abs(v - b[i]) <= d)
 
@@ -104,23 +107,24 @@ await smoke(async (h) => {
   await page.keyboard.press('Escape')
   await h.wait(150)
 
-  section('переключатели: выбранное — светлая плашка, видно сразу')
+  section('переключатели: выбранное — плашка светлее подложки, видно сразу')
   const frame = page.locator('[data-inspector-panel] button[data-value="frame"]')
   const selBtn = page.locator('[data-inspector-panel] button[data-value="selection"]')
   const [on, off] = await pixels([center(await frame.boundingBox()), [(await selBtn.boundingBox()).x + 3, (await selBtn.boundingBox()).y + 3]])
-  ok(same(on, FG), `«Кадр» выбран — плашка цвета текста ${on}`)
-  ok(!same(off, FG, 60) && Math.max(...off) < 40, `невыбранное без плашки — подложка ряда тёмная: ${off}`)
-  ok(same((await frame.evaluate((e) => getComputedStyle(e).color)).match(/\d+/g).map(Number), BG), 'текст выбранного — тёмный, цвета фона')
+  // Плашка заметна: светлее подложки ряда больше чем на 20 уровней по каждому каналу
+  ok(same(on, SEG_ON) && on.every((v, i) => v - SEG[i] >= 20), `«Кадр» выбран — плашка ${on} светлее подложки ${SEG}`)
+  ok(same(off, SEG), `невыбранное без плашки — подложка ряда: ${off}`)
+  ok(same((await frame.evaluate((e) => getComputedStyle(e).color)).match(/\d+/g).map(Number), FG), 'текст выбранного — белый, цвета fg')
   const views = await page.locator('button[aria-pressed]').evaluateAll((els) => els.filter((e) => /^(Свобод|Камер)/.test(e.title)).map((e) => e.title))
   ok(views.length === 2, `в шапке два вида: ${views}`)
   const freeBtn = page.locator('button[aria-pressed]').and(page.locator('[title^="Свобод"]'))
   const camBtn = page.locator('button[aria-pressed]').and(page.locator('[title^="Камер"]'))
   const [camOn] = await pixels([[(await camBtn.boundingBox()).x + 3, (await camBtn.boundingBox()).y + 3]])
-  ok(same(camOn, FG), `«Камера» выбрана — светлая плашка ${camOn}`)
+  ok(same(camOn, SEG_ON), `«Камера» выбрана — плашка ${camOn}`)
   await freeBtn.click()
   await h.wait(250)
   const [freeOn, camOff] = await pixels([[(await freeBtn.boundingBox()).x + 3, (await freeBtn.boundingBox()).y + 3], [(await camBtn.boundingBox()).x + 3, (await camBtn.boundingBox()).y + 3]])
-  ok(same(freeOn, FG) && Math.max(...camOff) < 40, `кликом «Свободный» плашка переехала: ${freeOn} / ${camOff}`)
+  ok(same(freeOn, SEG_ON) && same(camOff, SEG), `кликом «Свободный» плашка переехала: ${freeOn} / ${camOff}`)
   await h.shot('v3-rounded-ui-free')
   await camBtn.click()
   await h.wait(250)

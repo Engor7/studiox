@@ -6,7 +6,7 @@ import { PenTool, Pencil } from 'lucide-react'
 import { useEditor } from '../../store/editor'
 import { addLine, addLineForm, startLineTool } from '../../lib/lineDraw'
 import { LINE_FORMS, lineForm, pathD, type LineFormId } from '../../lib/lineShapes'
-import { cx } from '../ui/controls'
+import { cx, toolBtn } from '../ui/controls'
 import { HoldCorner, LineIcon } from '../ui/ToolIcons'
 import { toolPopup, underButton, useHoldPress } from '../ui/holdPress'
 
@@ -24,7 +24,7 @@ export function LineTool() {
         if (e.code === 'Enter' || e.code === 'Space') e.stopPropagation()
         if (e.code === 'ArrowDown') { e.preventDefault(); setOpen(true) }
       }}
-      className={cx('relative flex h-8 w-8 items-center justify-center transition-colors hover:bg-raised hover:text-fg', open ? 'bg-raised text-fg' : 'text-muted')}>
+      className={toolBtn(open)}>
       <LineIcon />
       <HoldCorner />
     </button>

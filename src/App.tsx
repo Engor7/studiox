@@ -345,9 +345,9 @@ export default function App() {
 
       <header className="flex h-12 shrink-0 items-center gap-3 bg-panel pr-4 pl-2">
         <FileMenu />
-        <div className="h-5 w-px shrink-0 bg-line" />
+        <div className="h-4 w-px shrink-0 bg-line-strong" />
         <ProjectTitle />
-        <div className="h-5 w-px shrink-0 bg-line" />
+        <div className="h-4 w-px shrink-0 bg-line-strong" />
         {/* Холст, кадрирование (сетки и зоны поверх кадра), вид (Камера / Свободный, масштаб) — слева, инструменты — у правого края (просьба 2026-12-06) */}
         <CanvasButton />
         <OverlayTool />
