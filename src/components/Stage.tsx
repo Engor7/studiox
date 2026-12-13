@@ -1192,7 +1192,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
             className="group absolute inset-0 flex cursor-pointer flex-col items-center justify-center gap-2 overflow-hidden text-center"
             style={{ color: luminance > 0.179 ? 'black' : 'white' }}
           >
-            <span className="flex items-center gap-2 rounded-md border border-current/40 px-4 py-2 text-[13px] font-semibold transition-colors group-hover:border-current">
+            <span className="flex items-center gap-2 rounded-[4px] border border-current/40 px-4 py-2 text-[13px] font-semibold transition-colors group-hover:border-current">
               <Upload size={16} />
               {stage.w >= 180 && 'Выбрать файлы'}
             </span>

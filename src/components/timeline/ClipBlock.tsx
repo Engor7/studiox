@@ -156,7 +156,7 @@ export function ClipBlock({
   // Плашка поверх кадров и волны: в светлой теме — цветом самого клипа с белым значком, как у остальных клипов; чёрный квадрат
   // там выглядел дырой (просьба 2026-12-09). Без плашки (на заливке) подпись в светлой белая, как значок
   const light = useTheme((s) => s.theme === 'light')
-  const chip = overlay ? 'bg-black/55 light:bg-(--clip) light:text-white px-1 leading-[15px]' : 'light:text-white'
+  const chip = overlay ? 'rounded-[2px] bg-black/55 light:bg-(--clip) light:text-white px-1 leading-[15px]' : 'light:text-white'
   const src = hasSource(c) ? c : null
   const fadeHandles = !!src && !blade && !src.muted && !locked && width >= 44
   // Разметка «Убрать паузы» — только у слоя, открытого в окне
@@ -198,11 +198,11 @@ export function ClipBlock({
               {step + 1}
             </span>
           )}
-          {locked && <LockIcon size={10} className="shrink-0 text-fg/60" />}
+          {locked && <LockIcon size={10} className="shrink-0 text-white" />}
           {applied && <Scissors size={10} className="shrink-0 text-accent" />}
           {c.follow && <Crosshair size={10} className="shrink-0" aria-label="Едет за точкой" style={{ color: followTint }} />}
           {c.kind === 'video' && stabEffect(c) && <Vibrate size={10} className="shrink-0 text-accent" aria-label="Стабилизация" />}
-          {scope && <span data-adjust-target="" className="max-w-[65%] shrink-0 truncate text-[9.5px] text-fg/55">→ {scope}</span>}
+          {scope && <span data-adjust-target="" className="max-w-[65%] shrink-0 truncate rounded-[2px] bg-black/40 px-1 text-[10px] text-white">→ {scope}</span>}
           {asset?.kind === 'missing' && <span className="shrink-0 text-warn" title={`Файл «${asset.name}» не найден`}>файл не найден</span>}
         </span>
       </div>}
@@ -213,10 +213,10 @@ export function ClipBlock({
           </span>
         )}
         {(showKind || showFx) && (
-          <span className={cx('flex items-center gap-1', overlay && 'bg-black/55 light:bg-(--clip) px-[3px] py-[2px]')}>
-            {showKind && <span className={cx('flex shrink-0', overlay && !light ? '' : 'text-white/90')} style={overlay && !light ? { color } : undefined}><LayerIcon clip={c} asset={asset} size={11} /></span>}
+          <span className={cx('flex items-center gap-1', overlay && 'rounded-[2px] bg-black/55 light:bg-(--clip) px-[3px] py-[2px]')}>
+            {showKind && <span className={cx('flex shrink-0', overlay && !light ? '' : 'text-white')} style={overlay && !light ? { color } : undefined}><LayerIcon clip={c} asset={asset} size={11} /></span>}
             {showFx && (
-              <span data-clip-fx={c.id} className={cx('flex shrink-0', overlay ? 'text-white/80' : 'text-fg/70 light:text-white/90', !fxActive && 'opacity-40')} title={fxActive ? 'К слою применены эффекты' : 'Эффекты слоя выключены'}>
+              <span data-clip-fx={c.id} className={cx('flex shrink-0 text-white', !fxActive && 'opacity-40')} title={fxActive ? 'К слою применены эффекты' : 'Эффекты слоя выключены'}>
                 <FxIcon size={11} />
               </span>
             )}
@@ -233,8 +233,8 @@ export function ClipBlock({
       {src && waveH > 0 && (
         <>
           {src.muted ? (
-            <span className="pointer-events-none absolute z-[3] flex items-center gap-1 text-[9.5px] text-muted" style={{ left: 7 + pad, top: filmH + waveH - 15, height: 14 }}>
-              <VolumeIcon muted size={11} /> без звука
+            <span data-muted-label="" className="pointer-events-none absolute z-[3] flex items-center gap-1 rounded-[2px] bg-panel/90 px-1 text-[10px] whitespace-nowrap text-fg" style={{ left: 5 + pad, top: filmH + waveH - 16, height: 14 }}>
+              <VolumeIcon muted size={11} />{width >= 90 && 'без звука'}
             </span>
           ) : (
             !isDynamic(volumeProp(src)) &&
@@ -576,7 +576,8 @@ function drawWave(
 ) {
   const y0 = Math.round(top * dpr)
   const hh = Math.round(h * dpr)
-  ctx.fillStyle = themeColor(`wave-${kind}`)
+  // При выключенном звуке и фон, и столбики нейтральные, но огибающая остаётся читаемой.
+  ctx.fillStyle = muted ? themeColor('line-strong') : themeColor(`wave-${kind}`)
   ctx.fillRect(0, y0, W, hh)
   const w = waveforms.get(assetId)
   if (!w || !w.peaks.length) return
@@ -585,7 +586,7 @@ function drawWave(
   // Появление и затухание видны на волне так же, как ключи громкости
   const animated = isDynamic(volume) || fi > 0 || fo > 0
   const flat = volToLevel(volume.v) * (hh - 2)
-  ctx.fillStyle = muted ? themeColor('dim') : themeColor(`wave-${kind}-hi`)
+  ctx.fillStyle = muted ? themeColor('muted') : themeColor(`wave-${kind}-hi`)
   ctx.beginPath()
   const dt = 1 / (dpr * pps)
   for (let px = 0; px < W; px++) {

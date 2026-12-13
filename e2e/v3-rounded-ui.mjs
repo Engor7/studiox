@@ -1,6 +1,6 @@
-/// Небольшие скругления (просьба 2026-12-09): кнопки и поля 3 px, подложка переключателя 5 px при вложенной кнопке 3 px,
+/// Небольшие скругления (просьба 2026-12-09): кнопки и поля 4 px, подложка переключателя 6 px при вложенной кнопке 4 px,
 /// карточка эффекта 4 px. Панели, холст, строки и цветные клипы таймлайна остаются прямоугольными.
-/// Окна и подсказки 3 px, пункты меню 2 px, тоглы вкл/выкл и их ручки — круглые до конца.
+/// Окна 10 px, меню 8 px, подсказки 3 px, пункты меню 4 px, тоглы вкл/выкл и их ручки — круглые до конца.
 /// Переключатели («Камера / Свободный» в шапке, «Кадр · Выделение · Папка» в панели, ряды окна холста): выбранное — сплошная
 /// светлая плашка (цвет fg) с тёмным текстом, невыбранное — без плашки. Строки ключей на таймлайне: окно клипа заливкой тона вида
 /// (альфа 0,14), края окна — чертой цветом фона окна, без цветной полосы.
@@ -23,9 +23,11 @@ await smoke(async (h) => {
     const radius = [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomLeftRadius, s.borderBottomRightRadius].map(parseFloat)
     const exact = (v) => radius.every((x) => x === v)
     const circle = e.classList.contains('rounded-full')
-    const expected = e.matches('.bg-seg') ? 5 : e.matches('[data-effect]') ? 4
+    const expected = e.matches('.modal') ? 10 : e.matches('.pop') ? 8
+      : e.matches('.bg-seg, [data-export-preset]') ? 6
       : e.classList.contains('rounded-[2px]') ? 2
-      : e.matches('button, input:not([type="range"], [type="checkbox"], [type="radio"], [type="file"]), select, textarea, [data-numfield], .pop, .modal, [data-tl-hint]') || e.classList.contains('rounded-[3px]') ? 3 : 0
+      : e.matches('[data-tl-hint]') || e.classList.contains('rounded-[3px]') ? 3
+      : e.matches('button, input:not([type="range"], [type="checkbox"], [type="radio"], [type="file"]), select, textarea, [data-numfield], [data-effect]') || e.classList.contains('rounded-[4px]') ? 4 : 0
     const valid = circle ? radius.every((x) => x >= Math.min(r.width, r.height) / 2) : exact(expected)
     return valid ? [] : [`${e.tagName.toLowerCase()}${[...e.attributes].filter((a) => a.name.startsWith('data-')).map((a) => `[${a.name}]`).join('')} ${Math.round(r.width)}×${Math.round(r.height)} ${s.borderRadius}, нужно ${circle ? 'круг' : expected}`]
   }))
@@ -73,7 +75,7 @@ await smoke(async (h) => {
   const opacity = page.locator('[data-inspector-panel] [data-prop="opacity"] [data-numfield]').first()
   await opacity.click()
   const number = page.locator('[data-inspector-panel] [data-prop="opacity"] input').first()
-  ok(await number.evaluate((e) => getComputedStyle(e).borderRadius === '3px'), 'поле числа при вводе скруглено на 3 px')
+  ok(await number.evaluate((e) => getComputedStyle(e).borderRadius === '4px'), 'поле числа при вводе скруглено на 4 px')
   await page.keyboard.press('Escape')
   await page.locator('[data-side-tab="anim"]').click()
   await h.wait(200)
@@ -90,7 +92,7 @@ await smoke(async (h) => {
   await page.getByRole('button', { name: 'Меню' }).click()
   await h.wait(200)
   await checkRadii('«Меню»')
-  ok(await page.locator('.pop').first().evaluate((e) => getComputedStyle(e).borderRadius === '3px'), '«Меню» скруглено на 3 px (просьба 2026-12-09)')
+  ok(await page.locator('.pop').first().evaluate((e) => getComputedStyle(e).borderRadius === '8px'), '«Меню» скруглено на 8 px')
   await page.getByText('Горячие клавиши', { exact: false }).first().click()
   await h.wait(300)
   await checkRadii('окно горячих клавиш')
@@ -136,9 +138,9 @@ await smoke(async (h) => {
     const near = (x) => [-2, -1, 0, 1, 2].map((d) => px((x - r.left) * k + d))
     return { inner: px((x0 + (x1 - x0) * 0.8 - r.left) * k), right: near(x1 - 0.5), left: near(x0 + 0.5) }
   }, { x0: clipBox.x, x1: clipBox.x + clipBox.width })
-  // Заливка — светлый тон вида фигуры (#fcb2e8) с альфой 0,14 · 255 ≈ 36. Холст хранит цвет умноженным на альфу и делит при
+  // Заливка — светлый тон вида фигуры (#ffc6f2) с альфой 0,14 · 255 ≈ 36. Холст хранит цвет умноженным на альфу и делит при
   // чтении: при альфе 36 шаг цвета 255 / 36 ≈ 7 уровней — это и допуск
-  ok(Math.abs(band.inner[3] - 36) <= 1 && same(band.inner.slice(0, 3), [252, 178, 232], 7), `окно заливкой тона вида с альфой 0,14: ${band.inner}`)
+  ok(Math.abs(band.inner[3] - 36) <= 1 && same(band.inner.slice(0, 3), [255, 198, 242], 7), `окно заливкой тона вида с альфой 0,14: ${band.inner}`)
   const isEdge = (p) => p[3] === 255 && same(p.slice(0, 3), BG)
   ok(band.right.some(isEdge) && band.left.some(isEdge), `края окна — черта цветом фона: ${JSON.stringify(band.left)} / ${JSON.stringify(band.right)}`)
   // Сглаженный край: пиксель либо почти прозрачный (заливка окна или пусто), либо тёмный — смесь черты цвета фона и заливки

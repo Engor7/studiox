@@ -44,7 +44,8 @@ export function HScrollbar({ scrollRef, scrollX, viewW, contentW, labelW }: { sc
         onPointerCancel={() => (drag.current = null)}
       >
         <div
-          className="absolute top-1/2 h-[6px] -translate-y-1/2 bg-white/25 transition-colors group-hover/hbar:bg-white/40 group-active/hbar:bg-white/55"
+          data-timeline-thumb=""
+          className="absolute top-1/2 h-[6px] -translate-y-1/2 rounded-full bg-(--tl-thumb) transition-colors group-hover/hbar:bg-(--tl-thumb-hover) group-active/hbar:bg-muted"
           style={{ left, width: thumbW }}
         />
       </div>

@@ -104,7 +104,7 @@ const SUITE = [
   'v3-rounded-ui',
   'v3-null-icon',
   'v3-meters',
-  'v3-theme',
+  'v3-theme', 'v3-ui-palette',
   'v3-tall-layout',
   'v3-model-animations',
   'v3-model-thumbs',

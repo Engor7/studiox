@@ -127,7 +127,7 @@ function ShapeMenu({ anchor }: { anchor: RefObject<HTMLButtonElement | null> }) 
         <div data-shape-insert-colors=""><Toggle label="Добавлять с разными цветами" checked={insertColors} onChange={(shapeInsertColors) => useEditor.setState({ shapeInsertColors })} /></div>
       </div>
       <div className="shrink-0 p-3 pb-2">
-        <label className="flex items-center gap-2 rounded-[3px] bg-field px-2 py-1.5 ring-1 ring-line"><Search size={13} className="shrink-0 text-dim" /><input aria-label="Поиск фигур" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Найти фигуру" className="min-w-0 flex-1 bg-transparent text-[11px] outline-none" /></label>
+        <label className="flex items-center gap-2 rounded-[4px] bg-field px-2 py-1.5 ring-1 ring-line focus-within:ring-accent/60"><Search size={13} className="shrink-0 text-dim" /><input aria-label="Поиск фигур" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Найти фигуру" className="min-w-0 flex-1 bg-transparent text-[11px] outline-none placeholder:text-muted" /></label>
       </div>
       <div ref={scroll} className="scroll-thin min-h-0 flex-1 overflow-y-auto" data-library-scroll="">
         <div className="flex flex-wrap gap-x-0.5 gap-y-1 px-3 pb-2" data-shape-categories="">

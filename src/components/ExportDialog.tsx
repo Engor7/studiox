@@ -153,7 +153,7 @@ export function ExportDialog() {
         onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex shrink-0 items-center border-b border-line px-6 py-4">
           <h2 className="text-[15px] font-semibold">Рендер{running ? `: ${settings.alpha ? 'С прозрачностью' : presetOf(settings.preset).title}` : ''}</h2>
-          <button type="button" aria-label="Закрыть рендер" onClick={close} disabled={running || picking} className="ml-auto text-muted hover:text-fg disabled:opacity-30"><X size={18} /></button>
+          <button type="button" aria-label="Закрыть рендер" onClick={close} disabled={running || picking} className="-my-1 -mr-1 ml-auto p-1 text-muted enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-30"><X size={18} /></button>
         </div>
         <div className="overflow-y-auto px-6 py-5">
           {running ? <div data-export-progress className="space-y-5" aria-live="polite">
@@ -185,7 +185,7 @@ export function ExportDialog() {
               const selected = !settings.alpha && settings.preset === p.id
               return <button key={p.id} type="button" data-export-preset={p.id} aria-pressed={selected}
                 onClick={() => setSettings((s) => ({ ...s, preset: p.id, alpha: false, size: 'preset', codec: 'avc', bitrate: null, audioBitrate: null }))}
-                className={cx('relative flex min-h-[96px] flex-col items-start gap-2 border p-3.5 text-left transition-colors', selected ? 'border-accent/60 bg-accent-soft' : 'border-line bg-raised hover:border-line-strong')}>
+                className={cx('relative flex min-h-[96px] flex-col items-start gap-2 rounded-[6px] border p-3.5 text-left transition-colors', selected ? 'border-accent/60 bg-accent-soft' : 'border-line bg-raised hover:border-line-strong')}>
                 <Icon size={18} className={selected ? 'text-accent' : 'text-muted'} />
                 {selected && <Check size={14} className="absolute top-3.5 right-3.5 text-accent" />}
                 <span><span className="block text-[12.5px] font-semibold">{p.title}</span><span className="mt-0.5 block text-[11px] leading-snug text-muted">{p.desc}</span></span>
@@ -193,11 +193,11 @@ export function ExportDialog() {
             })}</div>
             <button type="button" data-export-alpha aria-pressed={settings.alpha} onClick={() => patch({ alpha: !settings.alpha })}
               className={cx('mt-3 flex w-full items-start gap-2 text-left text-[11px]', settings.alpha ? 'text-accent' : 'text-muted hover:text-fg')}>
-              <span className={cx('mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center border', settings.alpha ? 'border-accent bg-accent-soft' : 'border-line-strong')}>{settings.alpha && <Check size={11} />}</span>
-              <span>С прозрачностью <span className="text-dim">· WebM, VP9 · программное кодирование, медленно</span></span>
+              <span className={cx('mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[3px] border', settings.alpha ? 'border-accent bg-accent-soft' : 'border-line-strong')}>{settings.alpha && <Check size={11} />}</span>
+              <span>С прозрачностью <span className="text-muted">· WebM, VP9 · программное кодирование, медленно</span></span>
             </button>
             <p data-export-summary className="mt-5 text-[12px] leading-5 tabular-nums text-fg">{size.width}×{size.height} · {project.fps} к/с · {codecTitle(codec)} · {number(bitrate / 1e6)} Мбит/с · <span className="text-muted">≈ {megabytes(estimate)}</span></p>
-            <p className="mt-0.5 text-[11px] text-dim">{number(duration)} с{selectedRange ? ' · отмеченный отрезок' : ' · весь ролик'}</p>
+            <p className="mt-0.5 text-[11px] text-muted">{number(duration)} с{selectedRange ? ' · отмеченный отрезок' : ' · весь ролик'}</p>
             <div className="mt-4 border-t border-line pt-3">
               <Disclosure title="Настройки" open={expanded} onOpenChange={setExpanded} header={(toggle, open) => <button type="button" data-export-settings aria-expanded={open} onClick={toggle} className="prop-row h-7 w-full text-left text-[12px] text-muted hover:text-fg"><ChevronDown data-disclosure-arrow="" size={12} className={cx('mx-[1.5px] shrink-0 transition-transform', !open && '-rotate-90')} /><span className="prop-label">Настройки</span></button>}>
               <div className="space-y-3 py-3">

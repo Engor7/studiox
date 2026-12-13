@@ -139,7 +139,7 @@ export function EffectsBrowser() {
         </button>
         {open && (
           <div className="flex items-center gap-2 px-3 pb-2">
-            <div className="flex h-[30px] min-w-0 flex-1 items-center gap-2 rounded-[3px] bg-field px-2.5 ring-1 ring-line focus-within:ring-accent/60">
+            <div className="flex h-[30px] min-w-0 flex-1 items-center gap-2 rounded-[4px] bg-field px-2.5 ring-1 ring-line focus-within:ring-accent/60">
               <label className="flex h-full min-w-0 flex-1 items-center gap-2">
                 <TbSearch size={13} className="shrink-0 text-dim" />
                 <input
@@ -148,7 +148,7 @@ export function EffectsBrowser() {
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => e.key === 'Escape' && (query ? setQuery('') : e.currentTarget.blur())}
                   placeholder="Поиск эффектов"
-                  className="min-w-0 flex-1 bg-transparent text-[12px] outline-none placeholder:text-dim"
+                  className="min-w-0 flex-1 bg-transparent text-[12px] outline-none placeholder:text-muted"
                 />
               </label>
               {query && (

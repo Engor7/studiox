@@ -85,7 +85,7 @@ export function Toolbar({
           title="Пробел · ← → — кадр назад и вперёд"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => playback.toggle()}
-          className="flex h-8 w-8 items-center justify-center bg-hover text-fg transition-colors hover:bg-line"
+          className="flex h-8 w-8 items-center justify-center bg-hover text-fg transition-colors hover:bg-line-strong"
         >
           {playing ? <TbPause size={15} /> : <TbPlay size={15} className="translate-x-px" />}
         </button>
@@ -221,7 +221,7 @@ function TimeReadout({ duration }: { duration: number }) {
   const fps = useEditor((s) => s.project.fps) || 30
   const frameDigits = fps > 100 ? 3 : 2
   return (
-    <div className="ml-1 flex shrink-0 items-center font-mono text-[12px] whitespace-nowrap tabular-nums text-dim">
+    <div className="ml-1 flex shrink-0 items-center font-mono text-[12px] whitespace-nowrap tabular-nums text-muted">
       <TimecodeInput
         bare
         frameDigits={frameDigits}

@@ -12,7 +12,7 @@ import {
 import { setFxPreview } from '../../lib/effects'
 import type { TextClip } from '../../lib/types'
 import { useEditor } from '../../store/editor'
-import { cx, Select } from '../ui/controls'
+import { cx, SEG, SEG_OFF, SEG_ON, Select } from '../ui/controls'
 
 type Source = 'all' | 'fav' | 'library' | 'builtin' | 'google' | 'system'
 type Row =
@@ -267,7 +267,7 @@ function FontPanel({ anchor, value, onPick, onTry, onClose }: { anchor: RefObjec
           onChange={(e) => { setQuery(e.target.value); setActive(-1); if (list.current) list.current.scrollTop = 0; setScroll(0) }}
           placeholder="Поиск шрифта"
           spellCheck={false}
-          className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-dim"
+          className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted"
         />
         {onTry && <button
           type="button"
@@ -275,7 +275,7 @@ function FontPanel({ anchor, value, onPick, onTry, onClose }: { anchor: RefObjec
           aria-pressed={s.tryOn}
           title={s.tryOn ? 'Примерка на холсте включена: шрифт под мышью и по стрелкам ↑↓ сразу виден на тексте. Нажми, чтобы выключить' : 'Примерять шрифт на холсте при наведении и стрелками ↑↓'}
           onClick={() => useFonts.setState({ tryOn: !s.tryOn })}
-          className={cx('flex h-6 w-7 shrink-0 items-center justify-center rounded-[3px]', s.tryOn ? 'bg-accent-soft text-accent' : 'text-muted hover:bg-hover hover:text-fg')}
+          className={cx('flex h-6 w-7 shrink-0 items-center justify-center', s.tryOn ? 'bg-accent-soft text-accent' : 'text-muted hover:bg-hover hover:text-fg')}
         >
           <Eye size={14} />
         </button>}
@@ -285,17 +285,17 @@ function FontPanel({ anchor, value, onPick, onTry, onClose }: { anchor: RefObjec
           aria-pressed={s.preview}
           title={s.preview ? 'Названия своим шрифтом — нажми, чтобы показывать простым текстом' : 'Показывать названия своим шрифтом'}
           onClick={() => useFonts.setState({ preview: !s.preview })}
-          className={cx('flex h-6 shrink-0 items-center rounded-[3px] px-1.5 text-[12px] font-semibold', s.preview ? 'bg-accent-soft text-accent' : 'text-muted hover:bg-hover hover:text-fg')}
+          className={cx('flex h-6 shrink-0 items-center px-1.5 text-[12px] font-semibold', s.preview ? 'bg-accent-soft text-accent' : 'text-muted hover:bg-hover hover:text-fg')}
         >
           <span style={{ fontFamily: '"Playfair Display", serif' }}>A</span><span>a</span>
         </button>
       </div>
       <div className="flex shrink-0 flex-col gap-1.5 border-b border-line px-2 py-2">
-        <div className="flex rounded-[5px] bg-seg p-0.5" role="tablist" aria-label="Источник">
+        <div className={cx('flex', SEG)} role="tablist" aria-label="Источник">
           {SOURCES.map((o) => (
             <button key={o.value} type="button" role="tab" data-font-source={o.value} aria-selected={source === o.value} title={o.title}
               onClick={() => { setSource(o.value); setActive(-1); if (list.current) list.current.scrollTop = 0; setScroll(0) }}
-              className={cx('flex-1 rounded-[3px] px-1.5 py-[3px] text-[11px] font-medium whitespace-nowrap', source === o.value ? 'bg-seg-on text-seg-on-fg' : 'text-muted hover:text-fg')}>
+              className={cx('flex-1 px-1.5 py-[3px] text-[11px] font-medium whitespace-nowrap', source === o.value ? SEG_ON : SEG_OFF)}>
               {o.label}
             </button>
           ))}
@@ -306,7 +306,7 @@ function FontPanel({ anchor, value, onPick, onTry, onClose }: { anchor: RefObjec
           </Select>
           <button type="button" data-font-cyr="" aria-pressed={s.cyrOnly} title="Только шрифты с русскими буквами"
             onClick={() => useFonts.setState({ cyrOnly: !s.cyrOnly })}
-            className={cx('flex h-6 shrink-0 items-center gap-1 rounded-[3px] px-2 text-[11.5px] ring-1', s.cyrOnly ? 'bg-accent-soft text-accent ring-accent/40' : 'text-muted ring-line hover:text-fg')}>
+            className={cx('flex h-6 shrink-0 items-center gap-1 px-2 text-[11.5px] ring-1', s.cyrOnly ? 'bg-accent-soft text-accent ring-accent/40' : 'text-muted ring-line hover:text-fg')}>
             {s.cyrOnly && <Check size={11} />}Кириллица
           </button>
         </div>
@@ -345,7 +345,7 @@ function FontPanel({ anchor, value, onPick, onTry, onClose }: { anchor: RefObjec
                 aria-selected={current}
                 onMouseMove={() => i !== active && setActive(i)}
                 onClick={() => void pick(d)}
-                className={cx('group absolute inset-x-1 flex cursor-default items-center gap-2 rounded-[3px] pr-1 pl-2', i === active && 'bg-hover')}
+                className={cx('group absolute inset-x-1 flex cursor-default items-center gap-2 rounded-[4px] pr-1 pl-2', i === active && 'bg-hover')}
                 style={{ top, height: ROW }}
               >
                 <span className="w-3 shrink-0 text-accent">{current && <Check size={12} />}</span>
@@ -355,7 +355,7 @@ function FontPanel({ anchor, value, onPick, onTry, onClose }: { anchor: RefObjec
                 >{d.family}</span>
                 {removing === d.family
                   ? <button type="button" data-font-remove-confirm="" onClick={(e) => { e.stopPropagation(); void remove(d.family) }} onMouseLeave={() => setRemoving('')}
-                      className="shrink-0 rounded-[3px] bg-danger/15 px-1.5 py-0.5 text-[11px] text-danger">Убрать?</button>
+                      className="shrink-0 bg-danger/15 px-1.5 py-0.5 text-[11px] text-danger">Убрать?</button>
                   : <>
                     {d.source === 'library' && !r.key.startsWith('recent') && !r.key.startsWith('fav') && (
                       <button type="button" data-font-remove={d.family} title="Убрать из программы (в корзину библиотеки)" onClick={(e) => { e.stopPropagation(); void remove(d.family) }}
@@ -377,7 +377,7 @@ function FontPanel({ anchor, value, onPick, onTry, onClose }: { anchor: RefObjec
       </div>
       <div className="flex min-h-9 shrink-0 items-center gap-2 border-t border-line px-2 py-1">
         <button type="button" data-font-add="" onClick={() => fileInput.current?.click()} title="Свои TTF или OTF — или перетащи файлы в это окно"
-          className="flex h-6 shrink-0 items-center gap-1 rounded-[3px] px-1.5 text-[11.5px] text-muted hover:bg-hover hover:text-fg">
+          className="flex h-6 shrink-0 items-center gap-1 px-1.5 text-[11.5px] text-muted hover:bg-hover hover:text-fg">
           <Plus size={12} />Добавить файлы
         </button>
         <span data-font-message="" className={cx('min-w-0 flex-1 truncate text-right text-[11px]', message?.error ? 'text-danger' : 'text-dim')} title={message?.text}>

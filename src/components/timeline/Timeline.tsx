@@ -1796,7 +1796,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
                   )}
                   {band && (
                     <div
-                      className="pointer-events-none absolute z-30 border border-white/70 bg-white/10"
+                      data-selection-band="" className="pointer-events-none absolute z-30 border border-white/70 bg-white/10 light:border-accent light:bg-accent-soft"
                       style={{ left: Math.min(band.x0, band.x1), top: Math.min(band.y0, band.y1), width: Math.abs(band.x1 - band.x0), height: Math.abs(band.y1 - band.y0) }}
                     />
                   )}

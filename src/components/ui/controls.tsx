@@ -9,8 +9,8 @@ export function cx(...c: (string | false | null | undefined)[]) {
 // Переключатели и вкладки (просьбы 2026-12-06, 2026-12-08): подложка без обводки. Выбранное — сплошная
 // светлая плашка с тёмным текстом; в светлой теме — белая плашка на серой подложке (чёрная там «лютая хуйня», просьба 2026-12-09). Невыбранное — приглушённый текст,
 // под мышью светлеют только значок или текст, фон не меняется (просьба 2026-12-08).
-/** Подложка ряда: радиус 5 px, кнопки 3 px при отступе 2 px (просьба 2026-12-09). */
-export const SEG = 'rounded-[5px] bg-seg p-0.5 [&>button]:rounded-[3px]'
+/** Подложка ряда: радиус 6 px, кнопки 4 px при отступе 2 px (просьба 2026-12-09). */
+export const SEG = 'rounded-[6px] bg-seg p-0.5 [&>button]:rounded-[4px]'
 /** Подложка в строке свойства: тот же вид */
 export const SEG_SM = SEG
 export const SEG_ON = 'bg-seg-on text-seg-on-fg'
@@ -292,10 +292,10 @@ export function Button({
       disabled={disabled}
       onClick={onClick}
       className={cx(
-        'inline-flex items-center justify-center transition-all disabled:cursor-not-allowed disabled:opacity-40',
+        'inline-flex items-center justify-center transition-colors disabled:cursor-not-allowed disabled:opacity-40',
         // panel — действие в боковой панели: тонкая рамка, приглушённый текст, одна высота у всех (2026-12-06)
-        variant === 'panel' ? 'h-8 gap-1.5 px-3 text-[12px] font-medium text-muted ring-1 ring-line enabled:hover:bg-hover enabled:hover:text-fg' : 'gap-2 px-3 py-2 text-[12.5px] font-semibold',
-        variant === 'primary' && 'bg-accent text-white hover:brightness-110 active:brightness-95',
+        variant === 'panel' ? 'h-8 gap-1.5 px-3 text-[12px] font-medium text-soft ring-1 ring-line enabled:hover:bg-hover enabled:hover:text-fg' : 'gap-2 px-3 py-2 text-[12.5px] font-semibold',
+        variant === 'primary' && 'bg-primary text-white enabled:hover:bg-primary-hover enabled:active:bg-primary',
         variant === 'secondary' && 'bg-raised text-fg hover:bg-hover',
         variant === 'ghost' && 'text-muted hover:bg-raised hover:text-fg',
         variant === 'danger' && 'bg-raised text-danger hover:bg-danger/12',

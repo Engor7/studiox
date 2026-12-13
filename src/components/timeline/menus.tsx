@@ -166,7 +166,7 @@ export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Re
     ...(hasImage(c) || canCut(c) || cutPartOf(c.id) ? [{ sep: true } as MenuItem] : []),
     ...cutMenu(c, assets),
     ...(hasImage(c) ? [{ label: 'Добавить эффект', icon: <Sparkles size={13} />, items: effectMenu(c.id) }] : []),
-    ...(isObject(c) ? [{ label: 'Инструмент 3D', hint: '3', icon: clips.filter((x) => many.includes(x.id) && isObject(x)).every((x) => x.tool3d) ? <Check size={13} /> : undefined, onClick: () => toggleTool3d(many) }] : []),
+    ...(isObject(c) ? [{ label: 'Инструмент 3D', hint: '3', icon: clips.filter((x) => many.includes(x.id) && isObject(x)).every((x) => x.tool3d) ? <Check size={14} className="text-accent" /> : undefined, onClick: () => toggleTool3d(many) }] : []),
     ...(canTransform(c) ? [{ label: 'Прикрепить к новому Null', icon: <Link2 size={13} />, onClick: () => attachToNewNull(many) }] : []),
     ...matteMenu(clips, many),
     { sep: true },
@@ -220,7 +220,7 @@ export function rulerMenu(t: number, hasRange: boolean): MenuItem[] {
 export function keyMenu(): MenuItem[] {
   const s = useEditor.getState()
   const shape = selectedShape(s.clips, s.keySelection)
-  const mark = (on: boolean) => (on ? <Check size={13} /> : undefined)
+  const mark = (on: boolean) => (on ? <Check size={14} className="text-accent" /> : undefined)
   return [
     { label: 'Линейная', hint: 'ромб', icon: mark(shape === 'diamond'), onClick: () => setKeyType('linear') },
     { label: 'Плавная', hint: 'часы', icon: mark(shape === 'hourglass'), onClick: () => setKeyType('smooth') },
@@ -289,16 +289,15 @@ function MenuPanel({ x, y, right, items, onClose, rootRef }: { x: number; y: num
               it.onClick?.()
             }}
             className={cx(
-              // Пункт меню: обычный текст — серебристый, под мышью — белый на светлой подложке; удаление — красным под мышью
-              'group/item flex w-full items-center gap-2 rounded-[2px] px-2 py-[5px] text-left text-[12px] text-soft transition-colors disabled:opacity-35 disabled:hover:bg-transparent',
-              it.danger ? 'hover:bg-danger/12 hover:text-danger' : 'hover:bg-hover hover:text-fg',
-              sub?.index === i && 'bg-hover text-fg',
+              // Акцент удерживает путь к открытому подменю, пока указатель внутри него
+              'group/item flex w-full items-center gap-2 px-2 py-[5px] text-left text-[12px] text-soft transition-colors disabled:opacity-35 disabled:hover:bg-transparent',
+              it.danger ? 'hover:bg-danger/12 hover:text-danger' : sub?.index === i ? 'bg-accent-soft text-fg' : 'hover:bg-hover hover:text-fg',
             )}
           >
             <span className={cx('flex w-4 justify-center text-muted', it.danger ? 'group-hover/item:text-danger' : 'group-hover/item:text-soft')}>{it.icon}</span>
             <span className="flex-1">{it.label}</span>
-            {it.hint && <span className="font-mono text-[10.5px] text-dim">{it.hint}</span>}
-            {it.items && <ChevronRight size={12} className="text-dim" />}
+            {it.hint && <span className="font-mono text-[11px] text-muted group-hover/item:text-inherit">{it.hint}</span>}
+            {it.items && <ChevronRight size={12} className={sub?.index === i ? 'text-accent' : 'text-muted'} />}
           </button>
         ),
       )}

@@ -107,7 +107,7 @@ function Picker() {
         onMouseDown={(e) => e.stopPropagation()}
       >
         <label className="flex h-11 shrink-0 items-center gap-2.5 border-b border-line px-3.5">
-          <Search size={15} className="shrink-0 text-dim" />
+          <Search size={15} className="shrink-0 text-muted" />
           <input
             data-fx-picker-search=""
             autoFocus
@@ -119,14 +119,14 @@ function Picker() {
             onKeyDown={onKey}
             placeholder={attach ? attachLabel : 'Поиск эффекта'}
             spellCheck={false}
-            className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-dim"
+            className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted"
           />
         </label>
         {/* Клик по списку не уводит фокус из поиска: стрелки и Enter работают дальше */}
         <div ref={listRef} className="scroll-thin min-h-0 flex-1 overflow-y-auto py-1.5" onMouseDown={(e) => e.preventDefault()}>
           {shown.map((g) => (
             <section key={g.title} data-fx-recent={g.title === 'Недавние' ? '' : undefined} data-fx-group={g.title} className="px-1.5 pb-1.5">
-              <h3 className="px-2 py-1.5 text-[11px] font-medium text-dim">{g.title}</h3>
+              <h3 className="px-2 py-1.5 text-[11px] font-medium text-muted">{g.title}</h3>
               {g.items.map((it) => {
                 const i = ++n
                 return (
@@ -138,16 +138,16 @@ function Picker() {
                     data-fx-active={i === cur ? '' : undefined}
                     onMouseMove={() => i !== cur && setActive(i)}
                     onClick={() => pick(it)}
-                    className={cx('flex h-7 w-full items-center px-2 text-left text-[12.5px] text-fg', i === cur && 'bg-hover')}
+                    className={cx('flex h-7 w-full items-center px-2 text-left text-[12.5px] text-fg', i === cur && 'bg-accent-soft')}
                   >
                     <span className="min-w-0 flex-1 truncate">{it.label}</span>
-                    {i === cur && <span className="shrink-0 text-[11px] text-dim">↵</span>}
+                    {i === cur && <span className="shrink-0 text-[11px] text-accent">↵</span>}
                   </button>
                 )
               })}
             </section>
           ))}
-          {!shown.length && <p className="px-4 py-6 text-center text-[12px] text-dim">Ничего не нашлось</p>}
+          {!shown.length && <p className="px-4 py-6 text-center text-[12px] text-muted">Ничего не нашлось</p>}
         </div>
       </div>
     </div>
