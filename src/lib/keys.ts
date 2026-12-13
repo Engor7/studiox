@@ -1,5 +1,6 @@
 /// Действия над свойствами и ключами: запись значений, секундомер, навигация, выделение, удаление,
 /// сдвиг, копирование, показ свойств под строками таймлайна. Всё идёт через историю: ключи лежат в clips.
+import { morphKeyBounds } from './morph'
 import { axisPath } from './propAxes'
 import { pruneBehaviorParams } from './behaviorDefs'
 import { toFlat } from './bezier'
@@ -377,8 +378,11 @@ export function moveKeys(base: Clip[], ids: ReadonlySet<string>, delta: number, 
   for (const c of base) {
     const [a, b] = keyWindow(c, f)
     for (const path in c.props) {
+      const bounds = path === 'morphProgress' && c.morph ? morphKeyBounds(base, c, visible, f) : null
+      const min = bounds ? Math.max(a, bounds.min) : a
+      const max = bounds ? Math.min(b, bounds.max) : b
       for (const k of c.props[path].keys) {
-        if (visible.has(k.id)) d = Math.max(a - k.f, Math.min(b - k.f, d))
+        if (visible.has(k.id)) d = Math.max(min - k.f, Math.min(max - k.f, d))
       }
     }
   }

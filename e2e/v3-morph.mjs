@@ -102,6 +102,35 @@ await smoke(async h => {
   ok(await target.locator('option').evaluateAll(opts => opts.map(o=>o.value).join()) === ','+tri,'доступен только треугольник')
   await target.selectOption(tri)
   ok((await h.clip(square)).props.morphProgress.keys.map(k=>k.f).join() === '24,48','второй переход после первого')
+  const editTime = async (label, value) => {
+    const row = panel.locator(`[data-field-row="${label}"]`)
+    await row.locator('[data-numfield]').click()
+    await row.locator('input').fill(String(value))
+    await row.locator('input').press('Enter')
+  }
+  const frames = async id => (await h.clip(id)).props.morphProgress.keys.map(k=>k.f).join()
+  await editTime('Начало',0)
+  ok(await frames(square) === '24,48','ввести ноль вместо начала второго перехода нельзя')
+  await editTime('Начало',1.2)
+  await choose(circle)
+  await editTime('Начало',.2)
+  await editTime('Длительность',3)
+  ok(await frames(circle) === '6,36' && await frames(square) === '36,60','увеличение первого упирается во второй и сохраняет начало')
+  await editTime('Длительность',.8)
+  await editTime('Начало',0)
+  await choose(square)
+  await editTime('Начало',0)
+  const deltas = await h.ev(([a,b])=>{
+    const clips = window.__editor.getState().clips
+    const keys = id => clips.find(c=>c.id===id).props.morphProgress.keys.map(k=>k.id)
+    const move = (ids,d) => window.__keys.moveKeys(clips,new Set(ids),d).delta
+    return [move(keys(b),-24),move(keys(a),12),move([...keys(a),...keys(b)],12)]
+  },[circle,square])
+  ok(deltas.join() === '0,0,12','ключи упираются в соседний переход, оба перехода можно двигать вместе')
+  await h.patch(circle,{hidden:true})
+  await editTime('Начало',0)
+  ok(await frames(square) === '24,48','скрытие первого слоя не снимает ограничение')
+  await h.patch(circle,{hidden:false})
   await section.screenshot({path:OUT+'/v3-morph-chain-panel.png'})
   await choose(tri)
   ok(await target.isDisabled() && await target.locator('option').count() === 1,'нельзя выбрать занятую цель или замкнуть цепочку')

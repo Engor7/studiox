@@ -1,7 +1,8 @@
+import { morphConflict, MORPH_CONFLICT } from '../lib/morph'
 import { mapVector } from '../lib/vectorMap'
 import type { AnimationPreview } from '../lib/animationPreview'
 import type { CounterPreview } from '../lib/counterLooks'
-import { create } from 'zustand'
+import { create, type StateCreator } from 'zustand'
 import type { ExportProgress, ExportResult } from '../lib/exporter'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { MODELS, type ModelId } from '../lib/models'
@@ -275,9 +276,25 @@ function rescalePositions(clips: Clip[], from: Project, to: Project): Clip[] {
   })
 }
 
+// И действия стора, и прямые setState из таймлайна проходят одну проверку до записи в историю.
+function withMorphGuard(init: StateCreator<EditorState>): StateCreator<EditorState> {
+  return (write, get, api) => {
+    const set: typeof write = (patch, replace?: boolean) => {
+      const s = get()
+      const next = typeof patch === 'function' ? patch(s) : patch
+      if (next.clips && next.clips !== s.clips && morphConflict(s.clips, next.clips, (next.project ?? s.project).fps || 30)) {
+        return write({ notice: { text: MORPH_CONFLICT, at: Date.now() } })
+      }
+      return replace ? write(next as EditorState, true) : write(next)
+    }
+    api.setState = set
+    return init(set, get, api)
+  }
+}
+
 export const useEditor = create<EditorState>()(
   persist(
-    (set, get) => ({
+    withMorphGuard((set, get) => ({
       projectName: DEFAULT_PROJECT_NAME,
       unsaved: false,
       projectFolder: null,
@@ -457,7 +474,7 @@ export const useEditor = create<EditorState>()(
       setSelection: (ids) => set(() => ({ selection: ids })),
       setCut: (p) => set((s) => ({ cut: { ...s.cut, ...p } })),
       setExportOpen: (exportOpen) => set({ exportOpen }),
-    }),
+    })),
     {
       name: 'studiox-settings',
       version: 5,
