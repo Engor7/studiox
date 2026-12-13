@@ -6,10 +6,10 @@ import { checkExportCodec, startExport, type ExportJob, type ExportPhase, type E
 import { CODECS, EXPORT_PRESETS, bitrateOf, canSupersample, codecTitle, estimateBytes, loadExportSettings, presetOf, saveExportSettings, sizeOf, type ExportCodec, type ExportSettings, type ExportSize } from '../lib/exportPresets'
 import { hasSound, projectDuration } from '../lib/project'
 import { Disclosure, Select, Button, cx } from './ui/controls'
-import { TbLeaf, TbVideoFilled, TbWorld } from './ui/icons'
+import { TbDeviceMobile, TbLeaf, TbVideoFilled, TbWorld } from './ui/icons'
 
 /** По порядку EXPORT_PRESETS: студия, соцсети, веб, веб низкое — рисунки выбрал пользователь */
-const ICONS = [TbVideoFilled, TbVideoFilled, TbWorld, TbLeaf]
+const ICONS = [TbVideoFilled, TbDeviceMobile, TbWorld, TbLeaf]
 const PHASES: { id: ExportPhase; title: string }[] = [
   { id: 'prepare', title: 'Подготовка' }, { id: 'audio', title: 'Звук' }, { id: 'frames', title: 'Кадры' }, { id: 'finish', title: 'Запись файла' },
 ]
