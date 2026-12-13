@@ -1,6 +1,8 @@
 /// Общие строки параметров и связь форм виньеток для стандартных и собственных карточек.
 import { Fragment, type ReactNode } from 'react'
 import { TbCurrentLocation, TbPlayerPlay } from '../ui/icons'
+import { ColorDice } from './ColorDice'
+import { effectColors } from '../../lib/randomColors'
 import { isDynamic } from '../../lib/behaviors'
 import { setFxEdit, setVignetteLink } from '../../lib/effects'
 import { fxPath, shownFxDefs, type PropDef } from '../../lib/props'
@@ -13,11 +15,12 @@ import { FieldRow, Select, Disclosure, cx } from '../ui/controls'
 import { hasMotionPresets, MotionPresets } from './MotionPresets'
 import { PropLine, usePropValue } from './PropControls'
 
-export function ParamRows({ clip, defs }: { clip: Clip; defs: PropDef[] }) {
+export function ParamRows({ clip, defs, palette }: { clip: Clip; defs: PropDef[]; palette?: string[] }) {
   return defs.map((d) => (
-    <div key={d.path} className="min-h-[28px]">
-      <PropLine clipId={clip.id} path={d.path} variant="inspector" />
-    </div>
+    <Fragment key={d.path}>
+      <div className="min-h-[28px]"><PropLine clipId={clip.id} path={d.path} variant="inspector" /></div>
+      {palette && d.path === palette.at(-1) && <ColorDice clip={clip} paths={palette} />}
+    </Fragment>
   ))
 }
 
@@ -44,6 +47,7 @@ function groupParams(defs: PropDef[]) {
  */
 export function EffectParams({ clip, effect, only, skip, extra }: { clip: Clip; effect: Effect; only?: string; skip?: string[]; extra?: ReactNode }) {
   const own = (d: PropDef) => !!skip?.includes(d.path.slice(d.path.lastIndexOf('.') + 1))
+  const palette = effectColors(clip, effect)
   const parts = groupParams(shownFxDefs(clip, effect).filter((d) => (!only || d.group === only) && !own(d)))
   const firstGroup = parts.findIndex((p) => p.group)
   const at = !extra ? -1 : firstGroup < 0 ? parts.length : firstGroup
@@ -53,10 +57,10 @@ export function EffectParams({ clip, effect, only, skip, extra }: { clip: Clip; 
         {part.group === 'Форма виньетки' && <VignetteLink clip={clip} effect={effect} />}
         {part.group === 'Движение' && hasMotionPresets(effect.type) && <MotionPresets clip={clip} effect={effect} />}
         {part.group === 'Переход' && <RevealSweep clip={clip} effect={effect} />}
-        <ParamRows clip={clip} defs={part.defs} />
+        <ParamRows clip={clip} defs={part.defs} palette={palette} />
       </Disclosure>
     ) : <Fragment key={part.defs[0].path}>
-      <ParamRows clip={clip} defs={part.defs} />
+      <ParamRows clip={clip} defs={part.defs} palette={palette} />
       {placeAfter(effect, part.defs) && <PlacePoint clip={clip} effect={effect} />}
       {effect.type === 'depthPass' && part.defs.some((d) => d.path.endsWith('.start')) && <PassStartHere clip={clip} effect={effect} />}
     </Fragment>,
