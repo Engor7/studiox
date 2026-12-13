@@ -12,6 +12,7 @@ export interface EffectParam {
   label: string
   /** select — выбор из списка: хранится числом, секундомера и строки на таймлайне нет */
   type: 'number' | 'angle' | 'percent' | 'color' | 'toggle' | 'select' | 'path'
+  alpha?: true
   min?: number
   max?: number
   step?: number

@@ -916,7 +916,7 @@ export const COMMANDS: Command[] = [
   {
     name: 'clip_set',
     title: 'Задать свойство',
-    description: 'Задать свойство или поле слоя. Свойство (из clip_props): без time — значение (если свойство анимировано, нужен time); с time — ключ анимации в этот момент (с таймлайна), анимация включается сама. Значения: число; позиция [x, y] или [x, y, z] в px кадра от левого верхнего угла (z — глубина, больше — дальше); масштаб [1, 1] = 100%; поворот [x, y, z] в градусах (z — в плоскости кадра); цвет «#rrggbb»; доли 0–1. Поле (text, fontFamily, fontWeight, uppercase, align, textPath, name, hidden, muted, locked, depthFocus: camera/own, iconWhenSelected у Null) — без time. Вернёт новое значение.',
+    description: 'Задать свойство или поле слоя. Свойство (из clip_props): без time — значение (если свойство анимировано, нужен time); с time — ключ анимации в этот момент (с таймлайна), анимация включается сама. Значения: число; позиция [x, y] или [x, y, z] в px кадра от левого верхнего угла (z — глубина, больше — дальше); масштаб [1, 1] = 100%; поворот [x, y, z] в градусах (z — в плоскости кадра); цвет «#rrggbb» или [r, g, b, a] с непрозрачностью; доли 0–1. Поле (text, fontFamily, fontWeight, uppercase, align, textPath, name, hidden, muted, locked, depthFocus: camera/own, iconWhenSelected у Null) — без time. Вернёт новое значение.',
     params: obj({ id: S.id, path: { type: 'string', description: 'путь свойства из clip_props или поле' }, value: S.value, time: S.time }, ['id', 'path', 'value']),
     edits: true,
     run: ({ id, path, value, time }): Json => {
@@ -1409,6 +1409,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 
 МОУШН-ГРАФИКА
 - text_add (сохраняет регистр, uppercase=true для прописных), shape_add (плашки, подложки, круги), background_add (фоны во весь кадр), effect_add (свечение, размытие, стекло, тень, глитч, цвет… список — catalog effects). Списки catalog и sound_list всегда полные и свежие — не угадывай имена, смотри их.
+- «Плашка» (effect_add subtitlePlate) — фон под текстом. Через clip_set или clip_keys задай fx:subtitlePlate:<effectId>.color массивом [r, g, b, a] в долях 0–1. Непрозрачность фона по умолчанию 0.7, при a=1 фон сплошной.
 - Термокарта (effect_add thermal) подстраивает цвет под яркость и контраст объекта. source=0 автоматически учитывает фактуру выреза, 1 берёт силуэт, 2 — изображение. variation и speed управляют нагревом, colorAmount и colorSpeed — независимым потоком цвета. Для неподвижного рисунка обе скорости 0.
 - Дрожание от руки — effect_add lineBoil на линию со стрелкой, текст, фото или видео. Контур перерисовывается даже во время прорисовки линии. amount — сила в px, size — размер штриха, rate — смен в секунду (12 по умолчанию, 0 останавливает рисунок), seed — вариант.
 - Цветокоррекция — effect_add colorCorrect, color_auto по текущему кадру (whiteOnly для баланса белого), затем clip_set или clip_keys. temperature и tint от −1 до 1, exposure в стопах, shadows/mids/highlights — яркость, colorShadows/Mids/Highs и tintShadows/Mids/Highs — цвет и сила колёс. LUT поверх правок: look=0 без LUT, с 1 — варианты catalog effects, lookAmount 0…1. У отдельного lut нумерация с 0 и сила amount. В карточке «Панель цвета» открывает колёса вместо таймлайна.

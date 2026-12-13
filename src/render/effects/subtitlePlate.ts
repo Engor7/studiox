@@ -19,7 +19,7 @@ void main() {
 export const subtitlePlate: EffectDef = {
   type: 'subtitlePlate', name: 'Плашка', category: 'Стилизация',
   params: [
-    { key: 'color', label: 'Цвет плашки', type: 'color', def: [0, 0, 0, 0.7] },
+    { key: 'color', label: 'Цвет плашки', type: 'color', alpha: true, def: [0, 0, 0, 0.7] },
     { key: 'radius', label: 'Скругление', type: 'number', min: 0, max: 1000, step: 1, def: 12 },
     { key: 'padX', label: 'Отступ X', type: 'number', min: 0, max: 1000, step: 1, def: 16 },
     { key: 'padY', label: 'Отступ Y', type: 'number', min: 0, max: 1000, step: 1, def: 8 },
