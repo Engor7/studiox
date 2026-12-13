@@ -17,6 +17,7 @@ import { setFxGroupsOpen, setFxListOpen, useSidePanel } from '../lib/sidePanel'
 import { effectMenu, type MenuItem } from './timeline/menus'
 import { audioMenu } from './props/EffectsPanel'
 import { cx } from './ui/controls'
+import { fxFilter, type FxEntry } from '../lib/fxSearch'
 
 interface Group {
   title: string
@@ -37,7 +38,7 @@ function groups(items: MenuItem[]): Group[] {
 const preview = (): MenuItem[] =>
   EFFECT_CATEGORIES.flatMap((title) => {
     const list = EFFECTS.filter((d) => d.category === title)
-    return list.length ? [{ title }, ...list.map((d) => ({ label: d.name, disabled: true }))] : []
+    return list.length ? [{ title }, ...list.map((d) => ({ label: d.name, effectType: d.type, disabled: true }))] : []
   })
 
 /** Почему эффект не добавить выделенному слою; null — можно */
@@ -64,22 +65,23 @@ export function useFxList(query: string, recent?: string[]) {
   const items = usable
     ? [...(hasImage(clip) ? effectMenu(clip.id) : []), ...(sound ? audioMenu(clip.id).map((it) => (it.title ? { title: `Звук · ${it.title}` } : it)) : [])]
     : preview()
-  const q = query.trim().toLowerCase()
-  const shown = groups(items)
-    .map((g) => ({ ...g, items: q ? g.items.filter((it) => it.label!.toLowerCase().includes(q)) : g.items }))
-    .filter((g) => g.items.length)
-
+  const q = query.trim()
   // В поиске эффектов находим и анимированную маску.
-  const label = 'Прорисовка по траектории'
-  const drawMatch = q.length >= 2 && [label.toLowerCase(), 'рисование от руки', 'кисть', 'write on'].some(name => name.includes(q))
   const draw: MenuItem | null = usable && hasImage(clip) ? {
-    label, effectType: 'mask:draw',
+    label: 'Прорисовка по траектории', effectType: 'mask:draw',
     onClick: () => {
       setSectionOpen('Маски', true)
       addSelectedStroke(clip.id, layerSize(clip, useEditor.getState().project))
     },
   } : null
-  if (draw && drawMatch) shown.push({ title: 'Маски', items: [draw] })
+  const all = groups(items)
+  const entry = (it: MenuItem): FxEntry => ({ label: it.label!, type: it.effectType })
+  // Русское и английское название, транслит, не та раскладка — см. lib/fxSearch
+  const match = fxFilter(q, [...all.flatMap((g) => g.items), ...(draw ? [draw] : [])].map(entry))
+  const shown = all
+    .map((g) => ({ ...g, items: match ? g.items.filter((it) => match(entry(it))) : g.items }))
+    .filter((g) => g.items.length)
+  if (draw && match && q.length >= 2 && match(entry(draw))) shown.push({ title: 'Маски', items: [draw] })
 
   const apply = (it: MenuItem) => {
     if (!clip) return

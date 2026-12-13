@@ -10,6 +10,7 @@ import type { MenuItem } from './timeline/menus'
 import { effectDef } from '../render/effects'
 import { canRide } from '../lib/depthFront'
 import { addSelectedFrontEffect, patchSelectedFront } from '../lib/effectSelection'
+import { fxFilter } from '../lib/fxSearch'
 
 /** attach — окно открыто из «Перехода по глубине»: выбранный эффект встаёт к нему эффектом перехода */
 type Attach = { clipId: string; passId: string; fixed?: boolean }
@@ -19,21 +20,27 @@ const close = () => useEffectPicker.setState({ open: false, attach: undefined })
 
 type Group = { title: string; items: MenuItem[] }
 
-/** Для перехода: только эффекты вида картинки (`canRide`); сверху — уже стоящие на слое, они прикрепляются как есть */
+/** Для перехода: только эффекты вида картинки (`canRide`); сверху — уже стоящие на слое, они прикрепляются как есть.
+ *  shown — полный список без поиска: искать надо среди того, что можно прикрепить */
 function attachList(shown: Group[], at: Attach, query: string): Group[] {
   const clip = useEditor.getState().clips.find((c) => c.id === at.clipId)
-  const q = query.trim().toLowerCase()
   const name = (type: string) => effectDef(type)?.name ?? type
-  const mine = (clip?.effects ?? []).filter((e) => canRide(e.type) && e.front?.pass !== at.passId && (!q || name(e.type).toLowerCase().includes(q)))
+  const ridable = (type?: string) => !!type && !!effectDef(type) && canRide(type)
+  const groups = shown.filter((g) => g.title !== 'Недавние' && g.title !== 'Маски' && g.title !== 'Текст')
+  const own = (clip?.effects ?? []).filter((e) => canRide(e.type) && e.front?.pass !== at.passId)
+  const match = fxFilter(query, [
+    ...own.map((e) => ({ label: name(e.type), type: e.type })),
+    ...groups.flatMap((g) => g.items.filter((it) => ridable(it.effectType)).map((it) => ({ label: it.label!, type: it.effectType }))),
+  ])
+  const mine = match ? own.filter((e) => match({ label: name(e.type), type: e.type })) : own
   const onLayer: MenuItem[] = mine.map((e) => {
     const same = mine.filter((x) => x.type === e.type)
     return { label: same.length > 1 ? `${name(e.type)} ${same.indexOf(e) + 1}` : name(e.type), effectType: `on:${e.id}`, onClick: () => patchSelectedFront(at.clipId, e.id, { pass: at.passId, when: at.fixed ? 'always' : 'edge' }) }
   })
-  const catalog = shown
-    .filter((g) => g.title !== 'Недавние' && g.title !== 'Маски' && g.title !== 'Текст')
+  const catalog = groups
     .map((g) => ({
       ...g,
-      items: g.items.filter((it) => !!it.effectType && !!effectDef(it.effectType) && canRide(it.effectType)).map((it) => ({
+      items: g.items.filter((it) => ridable(it.effectType) && (!match || match({ label: it.label!, type: it.effectType }))).map((it) => ({
         ...it,
         onClick: () => {
           const id = addSelectedFrontEffect(at.clipId, at.passId, it.effectType!)
@@ -56,7 +63,8 @@ function Picker() {
   const recent = useEditor(s => s.effectRecent)
   const attach = useEffectPicker((s) => s.attach)
   const attachLabel = attach?.fixed ? 'Эффект по глубине' : 'Эффект перехода'
-  const list = useFxList(query, attach ? undefined : recent)
+  // У перехода свой отбор: поиск — внутри attachList среди того, что можно прикрепить
+  const list = useFxList(attach ? '' : query, attach ? undefined : recent)
   const { apply } = list
   const shown = attach ? attachList(list.shown, attach, query) : list.shown
   const listRef = useRef<HTMLDivElement>(null)
