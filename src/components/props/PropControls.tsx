@@ -1,4 +1,6 @@
 /// Строка свойства — одна на таймлайн и инспектор: значение (тянешь — меняется, клик — ввод), секундомер, ◀ ◆ ▶.
+import { ColorDice } from '../ui/ColorDice'
+import { effectColors } from '../../lib/randomColors'
 import { useEffect, type ReactNode } from 'react'
 import { TbChevronLeft, TbChevronRight, TbStopwatch, TbKeyframe, TbLink, TbPaperclip, TbUnlink } from '../ui/icons'
 import { useEditor } from '../../store/editor'
@@ -207,6 +209,8 @@ function PropLineBody({ clip, path, variant, indent, titled, label, compact, chi
   const fixed = d.type === 'select' && !d.keyed || !!d.fixed
   const split = !!clip.props[path].split
   const axis = axisOf(path)
+  const effect = variant === 'inspector' && d.type === 'color' && d.fx && clip.effects.find(e => e.id === d.fx!.id)
+  const palette = effect ? effectColors(clip, effect) : []
   return (
     <div data-prop={path} className={cx('group/prop min-w-0 items-center gap-x-1', twoRows ? 'grid grid-cols-[15px_15px_minmax(0,1fr)_36px] grid-rows-2' : 'prop-row', variant === 'inspector' ? 'h-[28px] text-[12px]' : 'h-full pr-1 text-[11px]')} style={{ paddingLeft: indent + (variant === 'timeline' && axis ? 12 : 0) }}>
       {fixed || split ? <span className="w-[15px] shrink-0" /> : <Stopwatch clip={clip} path={path} disabled={locked} />}
@@ -236,6 +240,7 @@ function PropLineBody({ clip, path, variant, indent, titled, label, compact, chi
         {d.type === 'vec3' && <button type="button" data-split-axes={path} aria-pressed={split} aria-label={split ? 'Соединить оси' : 'Разделить по осям'} title={split ? 'Соединить оси' : 'Оси вместе — разделить по осям'} disabled={locked}
           onPointerDown={e => e.stopPropagation()} onMouseDown={e => e.preventDefault()} onClick={() => toggleSelectedAxes(clip.id, path)}
           className={cx('flex h-[18px] w-[15px] shrink-0 items-center justify-center disabled:opacity-25', split ? 'text-accent' : 'text-dim opacity-0 group-hover/prop:opacity-100 focus-visible:opacity-100 hover:text-fg')}><TbPaperclip size={12} /></button>}
+        {palette[0] === path && <ColorDice clip={clip} paths={palette} disabled={locked} />}
         {children ?? <ValueFields d={d} clip={clip} value={value} disabled={locked} showHex={variant === 'inspector'} onChange={(v, components) => writeSelectedProp(clip.id, path, v, components)} />}
       </div>
       {variant === 'timeline' && (fixed ? <span className="w-[45px] shrink-0" /> : <KeyNav clip={clip} path={path} disabled={locked} compact={compact} />)}

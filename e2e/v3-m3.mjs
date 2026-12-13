@@ -110,7 +110,7 @@ await smoke(async (h) => {
   const bgs = await run('catalog', { what: 'backgrounds' })
   const anims = await run('catalog', { what: 'animations' })
   ok(bgs.length >= 3 && anims.some((a) => a.id === 'spring') && anims.some((a) => a.only === 'text'), `catalog: фонов ${bgs.length}, анимаций ${anims.length}`)
-  const bg = await run('background_add', { type: bgs[0].type })
+  const bg = await run('background_add', { type: 'bgDeep' })
   const card = await run('shape_add', { shape: 'rect', size: [860, 300], position: [540, 960], color: '#151826', radius: 40, start: 0, duration: 4 })
   const head2 = await run('text_add', { text: '12 500\nподписчиков', uppercase: true, fontSize: 110, position: [540, 960], color: '#ffffff', fontFamily: 'Unbounded', fontWeight: 700, start: 0, duration: 4 })
   ok(head2.box && head2.box.width > 0, `text_add вернул рамку текста: ${JSON.stringify(head2.box)}${head2.outside ? ', вылез за кадр' : ''}`)
@@ -124,7 +124,10 @@ await smoke(async (h) => {
   const k = await run('clip_keys', { id: card.id, path: 'scale', keys: [{ time: 1.5, value: [1, 1] }, { time: 2, value: [1.08, 1.08], ease: 'outBack' }, { time: 2.6, value: [1, 1] }] })
   const fx = await run('effect_add', { clipId: card.id, type: 'dropShadow' })
   ok(k.keys === 3 && fx.effectId && fx.params.length > 0, `clip_keys: 3 ключа масштаба; effect_add: тень, параметров ${fx.params?.length}`)
+  const shuffled = await run('colors_shuffle', { id: bg.id, effectId: bg.effects[0].id })
   const got = await run('clip_get', { id: card.id })
+  const deep = await run('clip_get', { id: bg.id })
+  ok(shuffled.paths.length === 5 && shuffled.paths.every((p, i) => shuffled.colors[i] === deep.props[p].value.hex && deep.props[p].value.alpha === 1), 'colors_shuffle возвращает записанный цвет и сохраняет альфу')
   const sk = got.props.scale.keys
   ok(sk.length === 3 && Math.abs(sk[1].time - 2) < 1e-6 && sk[1].value[0] === 1.08 && sk[1].ease === 'outBack', `clip_get: ключи ${sk.map((x) => `${x.time} с → ${x.value[0]}`).join(', ')}`)
   const set = await run('clip_set', { id: head2.id, path: 'textColor', value: '#ffd54a', time: 3 })
@@ -143,7 +146,7 @@ await smoke(async (h) => {
   const grade = await run('effect_add', { clipId: card.id, type: 'colorCorrect', values: { look: 31 } })
   const auto = await run('color_auto', { clipId: card.id, effectId: grade.effectId })
   ok(grade.params.some(x => x.endsWith('.lookAmount')) && Math.abs(auto.exposure) <= 1.25, 'color_auto и встроенный LUT')
-  const edits = 11
+  const edits = 12
   await run('history_undo', { steps: edits })
   ok((await h.ev(() => window.__editor.getState().clips.length)) === 0, `history_undo ${edits} раз — пусто: каждая правка — один шаг`)
   void bg

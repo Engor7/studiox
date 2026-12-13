@@ -1,7 +1,5 @@
 /// Эффекты слоя в инспекторе: стек, порядок перетаскиванием, вкл/выкл, сброс, удаление, параметры с секундомерами. Всё строится из описания эффекта.
 /// Звуковые эффекты — тот же стек и те же карточки в разделе «Звук», без масок и правки на холсте.
-import { ColorDice } from '../ui/ColorDice'
-import { effectColors, shuffleColors } from '../../lib/randomColors'
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { TbArrowBackUp, TbChevronRight, TbEye, TbEyeOff, TbGripVertical, TbPlus, TbScan, TbTrash } from '../ui/icons'
 import { AUDIO_FX, fxInfo, isAudioFx } from '../../lib/audioFx'
@@ -44,15 +42,11 @@ function FxPresets({ clip, effect }: { clip: Clip; effect: Effect }) {
   const presets = fxInfo(effect.type)?.presets
   // «Проходит» своего вида не имеет: готовые виды перехода ему ни к чему
   const passOnly = Math.round((usePropValue(clip, fxPath(effect.type, effect.id, 'dir')) as number | undefined) ?? 0) === 2 && effect.type === FRONT_PASS
-  if (passOnly) return null
-  const target = effectColors(clip, effect)
-  const dice = target.paths.length > 0 && <ColorDice disabled={locked} palette={target.paths.length > 1} onPick={() => shuffleColors(clip, target, true)} />
-  if (!presets) return dice ? <FieldRow label={target.paths.length > 1 ? 'Палитра' : 'Случайный цвет'}>{dice}</FieldRow> : null
+  if (!presets || passOnly) return null
   const current = fxPresetIndex(clip, effect)
-  if (presets.every((p) => p.id)) return <><FxPresetGallery clip={clip} effect={effect} current={current} locked={locked} />{dice}</>
+  if (presets.every((p) => p.id)) return <FxPresetGallery clip={clip} effect={effect} current={current} locked={locked} />
   return (
     <FieldRow label="Пресет">
-        {dice}
         <Select data-fx-preset={effect.id} aria-label="Пресет" title="Готовый вид: ставит параметры разом, дальше их можно менять" value={current} disabled={locked} onChange={(e) => applySelectedFxPreset(clip.id, effect.id, Number(e.target.value))} className="w-[140px]">
           {current < 0 && <option value={-1} disabled>Свой</option>}
           {presets.map((p, i) => <option key={p.label} value={i}>{p.label}</option>)}

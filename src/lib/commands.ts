@@ -938,18 +938,15 @@ export const COMMANDS: Command[] = [
   {
     name: 'colors_shuffle',
     title: 'Случайная палитра',
-    description: 'Подобрать сочетающиеся цвета на текущем кадре слоя. Укажи effectId или список цветовых paths из clip_props по порядку от теней к светам. Сохраняет прозрачность. Вернёт paths и цвета HEX.',
-    params: obj({ id: S.id, effectId: { type: 'string' }, paths: { type: 'array', items: { type: 'string' } } }, ['id']),
+    description: 'Подобрать новую палитру в настройках эффекта на текущем кадре. Только для групп из нескольких цветов. Сохраняет прозрачность, возвращает пути и цвета HEX.',
+    params: obj({ id: S.id, effectId: { type: 'string' } }, ['id', 'effectId']),
     edits: true,
-    run: ({ id, effectId, paths }): Json => {
+    run: ({ id, effectId }): Json => {
       const c = editable(clipOr(id))
-      if ((effectId === undefined) === (paths === undefined)) fail('Укажи либо effectId, либо paths из clip_props')
-      const effect = c.effects.find(e => e.id === effectId)
-      if (effectId !== undefined && !effect) fail('Нет такого эффекта на слое. Список — clip_get')
-      const target = effect ? effectColors(c, effect) : { paths: paths as string[] }
-      if (!Array.isArray(target.paths) || !target.paths.length || new Set(target.paths).size !== target.paths.length ||
-        target.paths.some(p => typeof p !== 'string' || !c.props[p] || propDef(p, c.kind)?.type !== 'color')) fail('Нужны разные цветовые свойства слоя. Список — clip_props')
-      return { paths: target.paths, colors: shuffleColors(c, target) }
+      const effect = c.effects.find(e => e.id === effectId) ?? fail('Нет такого эффекта на слое. Список — clip_get')
+      const paths = effectColors(c, effect)
+      if (!paths.length) fail('В текущем режиме эффекта нет изменяемой палитры')
+      return { paths, colors: shuffleColors(c, paths) }
     },
   },
   {
@@ -1454,7 +1451,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - Координаты — пиксели кадра от левого верхнего угла, Y вниз; position — центр слоя (точнее, его опорная точка), z — глубина (больше — дальше). Масштаб 1 = 100%. Поворот в градусах, z — в плоскости кадра. Доли (непрозрачность и т. п.) — 0…1. Цвет — «#rrggbb».
 
 КАК РАБОТАТЬ
-colors_shuffle {id, effectId} подбирает палитру эффекта, {id, paths} — цвета отдельных свойств на текущем кадре.
+colors_shuffle {id, effectId} подбирает цвета открытой палитры эффекта на текущем кадре. В «Термокарте» и Shockwave сначала выбери «Свои».
 1. project_info — что есть. clip_get / clip_props — свойства слоя и что можно менять.
 2. Правь командами; каждая правка — один шаг отмены (history_undo).
 3. После заметной правки смотри результат: frame_png в нужный момент.
