@@ -126,7 +126,8 @@ export function ProjectTitle() {
     )
   }
   return (
-    <span className="flex min-w-0 items-center gap-0.5">
+    // Между подложкой названия при наведении и точкой — заметный зазор (просьба 2026-12-14: в 2 px точка липла к подложке)
+    <span className="flex min-w-0 items-center gap-1.5">
       <button
         type="button"
         data-project-name
