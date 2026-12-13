@@ -154,7 +154,7 @@ export interface EditorState {
   inspectorEffect: { clipId: string; effectId: string } | null
   effectRowHeights: Record<string, number>
   /** Маска, которая правится на холсте: только интерфейс. Действует, пока её слой — главный в выделении */
-  maskSel: { clipId: string; maskId: string } | null
+  maskSel: { clipId: string; maskId: string; tool?: 'hand' | 'pen' | 'edit' } | null
   /** Цветная область выбранной маски: настройка просмотра, вне проекта и истории */
   showMaskCoverage: boolean
   /** Пунктир источника из По слою: по умолчанию скрыт */

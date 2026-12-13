@@ -44,7 +44,7 @@ const SUITE = [
   'v2-09b-anim-path',
   'v2-06g-shape-mask',
   'v2-06h-brush-mask',
-  'v2-06h-mask-coverage',
+  'v2-06h-mask-coverage', 'v3-write-on',
   'v2-06h-brush-performance',
   'v2-06f-matte-outline',
   'v2-media-import',

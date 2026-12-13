@@ -1,5 +1,6 @@
 /// Документ проекта: то, что пишется на диск, и обратно. Снимок — только ссылки на неизменяемое состояние, поэтому дешёвый.
 /// Всё, что читается из документа, идёт через revive*: старый проект открывается, даже если полей тогда ещё не было.
+import { NIBS, GESTURES } from '../writeOn'
 import { reviveCounter } from '../counter'
 import { subjectColor } from '../subjectColors'
 import { reviveFollow, reviveLinePins, reviveReframe, reviveTracks, TRACK_R } from '../trackData'
@@ -199,7 +200,7 @@ function reviveDepth(raw: Record<string, unknown>): Prop {
   return { v, keys } as Prop
 }
 
-const MASK_KINDS = new Set(['rect', 'ellipse', 'linear', 'path', 'brush'])
+const MASK_KINDS = new Set(['rect', 'ellipse', 'linear', 'path', 'brush', 'draw'])
 const MASK_MODES = new Set(['add', 'subtract', 'intersect'])
 
 /** Маски: непонятные пропускаются, поля по умолчанию. */
@@ -208,6 +209,14 @@ function reviveMasks(raw: unknown): LayerMask[] {
   return raw.flatMap((m) => {
     if (!isObj(m) || typeof m.id !== 'string' || !MASK_KINDS.has(m.kind as string)) return []
     const mask: LayerMask = { id: m.id, kind: m.kind as LayerMask['kind'], mode: MASK_MODES.has(m.mode as string) ? (m.mode as LayerMask['mode']) : 'add', invert: m.invert === true, enabled: m.enabled !== false }
+    if (m.kind === 'draw' && isObj(m.pen)) {
+      const { nib, gesture, reverse } = m.pen
+      mask.pen = {
+        nib: typeof nib === 'string' && Object.hasOwn(NIBS, nib) ? nib as keyof typeof NIBS : 'round',
+        gesture: typeof gesture === 'string' && Object.hasOwn(GESTURES, gesture) ? gesture as keyof typeof GESTURES : 'even',
+        reverse: reverse === true,
+      }
+    }
     if (m.area === true && m.kind === 'rect') mask.area = true
     if (m.kind === 'brush') mask.strokes = Array.isArray(m.strokes) ? m.strokes.flatMap((s) => {
       if (!isObj(s) || !Array.isArray(s.pts) || s.pts.length < 2 || s.pts.length % 2 || !s.pts.every((v) => typeof v === 'number' && Number.isFinite(v)) || typeof s.size !== 'number' || !Number.isFinite(s.size) || s.size <= 0) return []

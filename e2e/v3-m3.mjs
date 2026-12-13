@@ -296,6 +296,8 @@ await smoke(async (h) => {
   result = await run('track_point', { id: video, trackId: point.trackId, remove: true })
   ok(!result.error && !(await h.clip(video)).tracks.length && !(await h.clip(caption)).follow, 'удаление точки отвязывает подпись')
 
+  const stroke = await run('draw_path', { clipId: caption, path: [-80,0,0,0,0,0,80,0,0,0,0,0], width: 60, nib: 'flat' })
+  ok(stroke.params?.includes(`mask:${stroke.maskId}.progress`) && (await h.clip(caption)).masks.at(-1).pen.nib === 'flat', 'draw_path сохраняет инструмент и возвращает путь прогресса')
   section('схемы команд')
   const list = await h.ev(() => window.__commands.describeCommands())
   const bad = list.filter((c) => !/^[a-z_]+$/.test(c.name) || c.description.length < 40 || c.inputSchema.type !== 'object')

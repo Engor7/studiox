@@ -39,7 +39,7 @@ import { CameraHoldOverlay } from './stage/CameraHoldOverlay'
 import { GradientOverlay } from './stage/GradientOverlay'
 import { frameOf as layerFrame, fromStage, rememberBoxes, toStage, type LayerFrame, type OverlayView } from '../lib/layerOverlay'
 import { SceneOverlay } from './stage/SceneOverlay'
-import { maskSteps } from '../lib/layerMasks'
+import { maskSteps, withMasks } from '../lib/layerMasks'
 import { selectedMask } from '../lib/maskEdit'
 import { FrameOverlay, OVERLAY_SNAP_SCREEN } from './stage/FrameOverlay'
 import { nearestSnap, overlayCandidates } from '../lib/overlays'
@@ -227,7 +227,8 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       }
       lastAt = at
       const own = selectedMask(s)
-      const previewMask = s.showMaskCoverage && !s.playing && !s.animPreview && own && !(s.space.mode === 'free' && (own.clip.kind === 'group' || own.clip.kind === 'adjust' || own.effectId && own.clip.fxTarget === 'back')) ? own : null
+      const tracing = own?.mask.kind === 'draw' && !s.playing && !s.animPreview && !!s.maskSel?.tool
+      const previewMask = (tracing || s.showMaskCoverage) && !s.playing && !s.animPreview && own && !(s.space.mode === 'free' && (own.clip.kind === 'group' || own.clip.kind === 'adjust' || own.effectId && own.clip.fxTarget === 'back')) ? own : null
       comp.selectMaskPreview(previewMask?.mask.id ?? null)
       const scene: Scene = {
         project: s.project,
@@ -252,6 +253,12 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         // Упрощённый смаз при воспроизведении в кэш не идёт, но готовый полный кадр показывается всегда
         cacheKeep: !(s.playing && s.project.motionBlur && blurMax < MAX_SAMPLES),
       }
+      // Под пером нужен весь исходник, даже на нулевом кадре. В проект и кэш этот вид не попадает.
+      if (tracing && own) {
+        scene.cachePreview = false
+        scene.clips = scene.clips.map(c => c.id === own.clip.id
+          ? withMasks(c, own.effectId, own.list.filter(m => m.kind !== 'draw')) : c)
+      }
       const b = comp.render(scene)
       previewFrames.publish(comp.cachedFrames)
       shown = scene
@@ -267,6 +274,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       else wake(150)
       const coverageFrame = previewMask ? layerFrame(previewMask.clip, b, s.project, !!previewMask.effectId) : null
       const coverageStep = previewMask ? maskSteps(previewMask.clip, [{ ...previewMask.mask, enabled: true }], renderTime(s.time, s.project.fps || 30), s.project.fps || 30)[0] : undefined
+      if (tracing && coverageStep?.pen) coverageStep.pen.progress = 1
       setMaskCoverageVisible(!!coverageFrame && !!coverageStep && comp.drawMaskPreview(coverageFrame, coverageStep))
       setBoxes(b)
       rememberBoxes(b)

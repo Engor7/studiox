@@ -1,5 +1,6 @@
 /// Цепочка эффектов слоя: своя цель с запасом вокруг слоя, проходы на половинных числах, результат кэшируется, пока ничего не менялось.
 import * as THREE from 'three'
+import { paintWriteOn } from '../lib/writeOn'
 import { BrushMaskRaster } from './brushMask'
 import { toPath2D } from '../lib/bezier'
 import { makePathField, pathFieldLayout } from '../lib/pathField'
@@ -298,7 +299,7 @@ void main() {
   o = vec4(0.0, 0.0, 0.0, a);
 }`
 
-const MASK_KINDS = ['rect', 'ellipse', 'linear', 'path', 'brush']
+const MASK_KINDS = ['rect', 'ellipse', 'linear', 'path', 'brush', 'draw']
 const MASK_MODES = ['add', 'subtract', 'intersect']
 
 /** Где лежит маска относительно цели: координаты маски у краёв цели и пикселей цели на единицу маски. */
@@ -710,7 +711,7 @@ export class FxRunner {
     const rw = Math.max(1, Math.ceil(w * k))
     const rh = Math.max(1, Math.ceil(h * k))
     const [x0, y0, x1, y1] = sp.box
-    const sig = `${rw}x${rh}|${sp.box}|${m.path}`
+    const sig = `${rw}x${rh}|${sp.box}|${m.path}` + (m.pen ? JSON.stringify(m.pen) : '')
     const hit = this.rasters.get(key)
     if (hit && hit.sig === sig) {
       hit.img.frame = this.frame
@@ -722,7 +723,13 @@ export class FxRunner {
     const ctx = canvas.getContext('2d')!
     ctx.clearRect(0, 0, rw, rh)
     ctx.fillStyle = '#fff'
-    ctx.fill(toPath2D(m.path!, true, (x, y) => [((x - x0) / (x1 - x0)) * rw, ((y - y0) / (y1 - y0)) * rh]))
+    if (m.pen) {
+      ctx.save()
+      ctx.scale(rw / (x1 - x0), rh / (y1 - y0))
+      ctx.translate(-x0, -y0)
+      paintWriteOn(ctx, m.path!, m.pen)
+      ctx.restore()
+    } else ctx.fill(toPath2D(m.path!, true, (x, y) => [((x - x0) / (x1 - x0)) * rw, ((y - y0) / (y1 - y0)) * rh]))
     // Свой Texture на каждый растр: у одного Texture смена размера оставила бы старый кадр
     const tex = new THREE.CanvasTexture(canvas)
     tex.flipY = false
@@ -776,7 +783,7 @@ export class FxRunner {
     let acc: Img | null = null
     for (const m of list) {
       const out = this.acquire(w, h)
-      const shape = m.kind === 'path' ? this.pathShape(`${key}:${m.id}`, m, sp, w, h) : m.kind === 'brush' ? this.brushShape(`${key}:${m.id}`, m, sp, w, h) : null
+      const shape = m.kind === 'path' || m.kind === 'draw' ? this.pathShape(`${key}:${m.id}`, m, sp, w, h) : m.kind === 'brush' ? this.brushShape(`${key}:${m.id}`, m, sp, w, h) : null
       const uniforms = {
           uAcc: acc ?? blank,
           uShape: shape ?? blank,

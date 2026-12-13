@@ -236,7 +236,7 @@ export interface Effect {
   look?: string
 }
 
-export type MaskKind = 'rect' | 'ellipse' | 'linear' | 'path' | 'brush'
+export type MaskKind = 'rect' | 'ellipse' | 'linear' | 'path' | 'brush' | 'draw'
 
 /** Маска по слою: альфа источника или его яркость по премультиплированным значениям. */
 export interface MatteFrom {
@@ -260,6 +260,7 @@ export interface BrushStroke {
 export interface LayerMask {
   id: string
   kind: MaskKind
+  pen?: Pick<import('./writeOn').WriteOn, 'nib' | 'gesture' | 'reverse'>
   mode: MaskMode
   invert: boolean
   enabled: boolean

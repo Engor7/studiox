@@ -8,6 +8,9 @@ import { EFFECTS } from '../render/effects'
 import { EFFECT_CATEGORIES } from '../render/effects/types'
 import { effectiveLocked } from '../lib/tree'
 import { hasSound } from '../lib/project'
+import { addMask } from '../lib/maskEdit'
+import { layerSize } from '../lib/layerOverlay'
+import { setSectionOpen } from '../lib/sectionsOpen'
 import { hasImage } from '../lib/props'
 import { isAudioFx } from '../lib/audioFx/types'
 import { setFxListOpen, useSidePanel } from '../lib/sidePanel'
@@ -65,6 +68,15 @@ export function useFxList(query: string) {
   const shown = groups(items)
     .map((g) => ({ ...g, items: q ? g.items.filter((it) => it.label!.toLowerCase().includes(q)) : g.items }))
     .filter((g) => g.items.length)
+
+  // В поиске эффектов находим и анимированную маску. Рисуем только на активном слое.
+  const label = 'Прорисовка по траектории'
+  if (usable && hasImage(clip) && q.length >= 2 && [label.toLowerCase(), 'рисование от руки', 'кисть', 'write on'].some(name => name.includes(q))) {
+    shown.push({ title: 'Маски', items: [{ label, onClick: () => {
+      setSectionOpen('Маски', true)
+      addMask(clip.id, 'draw', layerSize(clip, useEditor.getState().project))
+    } }] })
+  }
 
   const apply = (it: MenuItem) => {
     if (!clip) return

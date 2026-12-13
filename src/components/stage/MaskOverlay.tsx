@@ -15,6 +15,7 @@ import { renderTime } from '../../lib/timecode'
 import { effectiveLocked } from '../../lib/tree'
 import type { Clip, LayerMask, PathValue, Vec3 } from '../../lib/types'
 import { BrushMaskOverlay } from './BrushMaskOverlay'
+import { StrokeOverlay } from './StrokeOverlay'
 import { PathOverlay } from './PathOverlay'
 
 /** Цвет масок на холсте: заметен и на светлом, и на тёмном, рядом с ним тёмная подложка. */
@@ -91,7 +92,7 @@ export function MaskOverlay({ boxes, k, toProject, view, free, area = false }: {
   live.current = { clip, mask: own?.mask }
 
   // Esc — закончить правку маски, Delete — удалить её, а не слой. У контура клавиши свои, в пере
-  const keys = !area && !!own && own.mask.kind !== 'path'
+  const keys = !area && !!own && own.mask.kind !== 'path' && (own.mask.kind !== 'draw' || maskSel?.tool === 'hand')
   useEffect(() => {
     if (!keys) return
     const key = (e: KeyboardEvent) => {
@@ -127,6 +128,12 @@ export function MaskOverlay({ boxes, k, toProject, view, free, area = false }: {
     e.currentTarget.setPointerCapture(e.pointerId)
   }
   const handlers = { onPointerMove: (e: RPointerEvent<Element>) => move(e), onPointerUp: () => (drag.current = null), onPointerCancel: () => (drag.current = null) }
+
+  if (mask.kind === 'draw') return <svg key={mask.id} data-mask-overlay="draw" className="pointer-events-none absolute inset-0 touch-none overflow-visible" width="100%" height="100%">
+    {maskSel?.tool === 'hand'
+      ? <StrokeOverlay id={clip.id} maskId={mask.id} local={local} screen={S} scale={p => stageScale(frame, view, ...p) * k} width={val<number>('width')} />
+      : pathEditor(clip, mask, val<PathValue>('path'), S, local, maskSel?.tool === 'pen')}
+  </svg>
 
   if (mask.kind === 'brush') return <BrushMaskOverlay key={`${clip.id}:${mask.id}`} clip={clip} mask={mask} frame={frame} view={view} k={k} feather={val<number>('feather')} toProject={toProject} />
 
@@ -360,13 +367,14 @@ export function MaskOverlay({ boxes, k, toProject, view, free, area = false }: {
 }
 
 /** Контур пером: значение кадра, точки — во все ключи. */
-function pathEditor(clip: Clip, mask: LayerMask, value: PathValue, S: (x: number, y: number) => P2 | null, local: (e: { clientX: number; clientY: number }) => P2 | null) {
+function pathEditor(clip: Clip, mask: LayerMask, value: PathValue, S: (x: number, y: number) => P2 | null, local: (e: { clientX: number; clientY: number }) => P2 | null, drawing?: boolean) {
   const path = maskPath(mask.id, 'path')
   return (
     <g>
       <PathOverlay
         value={value}
         closed={!!mask.closed}
+        drawing={drawing}
         color={MASK_COLOR}
         toScreen={S}
         fromPointer={local}
@@ -374,8 +382,9 @@ function pathEditor(clip: Clip, mask: LayerMask, value: PathValue, S: (x: number
         onAppend={(x, y) => appendPathPoint(clip.id, mask.id, x, y)}
         onInsert={(s, u) => insertPathPoint(clip.id, mask.id, s, u)}
         onRemove={(idx) => removePathPoints(clip.id, mask.id, idx)}
-        onClose={() => updateMask(clip.id, mask.id, { closed: true })}
+        onClose={() => mask.kind === 'draw' ? selectMask(clip.id, null) : updateMask(clip.id, mask.id, { closed: true })}
         onFinish={() => {
+          if (mask.kind === 'draw') return selectMask(clip.id, null)
           // Маска действует замкнутой: три точки и больше — замкнуть, меньше — такой маски нет
           if (pointCount(value) >= 3) updateMask(clip.id, mask.id, { closed: true })
           else removeMask(clip.id, mask.id)
@@ -395,6 +404,7 @@ function outlineD(clip: Clip, mask: LayerMask, frame: LayerFrame, S: (x: number,
     return s.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('') + (close && s.length ? 'Z' : '')
   }
   if (mask.kind === 'brush') return (mask.strokes ?? []).map(s => line(Array.from({ length: s.pts.length / 2 }, (_, i) => [s.pts[i * 2], s.pts[i * 2 + 1]]), false)).join('')
+  if (mask.kind === 'draw') return line(polyline(val<PathValue>('path'), false), false)
   if (mask.kind === 'path') return mask.closed ? line(polyline(val<PathValue>('path'), true, 24), true) : ''
   const c = val<Vec3>('center')
   const [cs, sn] = rotOf(val<number>('rotation'))
@@ -431,7 +441,7 @@ export function MaskOutlines({ boxes, k, view, free }: { boxes: ClipBox[]; k: nu
     return q ? [q[0] * k, q[1] * k] : null
   }
   const own = !(free && inFrame(clip)) ? frameOf(clip, boxes, project) : null
-  const others = own ? clip.masks.filter((m) => !m.area && m.enabled && m.id !== (maskSel?.clipId === clip.id ? maskSel.maskId : null)) : []
+  const others = own ? clip.masks.filter((m) => !m.area && m.enabled && (m.kind !== 'draw' || !!maskSel?.tool) && m.id !== (maskSel?.clipId === clip.id ? maskSel.maskId : null)) : []
   // Источник маски по слою: у слоя «Маска» — его маски, у остальных — рамка
   const m = !free && showMatteOutline && clip.matteFrom
   const src = m ? clips.find((c) => c.track === m.track && t >= c.start && t < c.start + c.duration) : undefined

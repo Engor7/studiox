@@ -32,10 +32,11 @@ export interface MaskStep {
   /** Только у контура, точки в координатах маски */
   path?: PathValue
   strokes?: BrushStroke[]
+  pen?: import('./writeOn').WriteOn
   fusion?: number
 }
 
-export const MASK_NAMES: Record<MaskKind, string> = { rect: 'Прямоугольник', ellipse: 'Эллипс', linear: 'Линейная', path: 'Контур', brush: 'Кисть' }
+export const MASK_NAMES: Record<MaskKind, string> = { rect: 'Прямоугольник', ellipse: 'Эллипс', linear: 'Линейная', path: 'Контур', brush: 'Кисть', draw: 'Прорисовка' }
 export const MODE_NAMES: Record<MaskMode, string> = { add: 'Сложить', subtract: 'Вычесть', intersect: 'Пересечь' }
 
 /** Имя маски для списков: вид и номер, если таких несколько; у маски эффекта — с его названием. */
@@ -59,8 +60,13 @@ export function maskSteps(c: Clip, list: LayerMask[] | undefined, t: number, fps
   for (const m of [...list.filter((m) => !m.area), ...list.filter((m) => m.area)]) {
     if (!m.enabled) continue
     const at = <V extends Value>(key: string) => valueAt<V>(c, maskPath(m.id, key), t, fps, maskDefault(key) as V)
-    const path = m.kind === 'path' ? at<PathValue>('path') : undefined
-    if (path && !pathReady(m, path)) continue
+    const path = m.kind === 'path' || m.kind === 'draw' ? at<PathValue>('path') : undefined
+    if (path && (m.kind === 'draw' ? pointCount(path) < 2 : !pathReady(m, path))) continue
+    const pen = m.kind === 'draw' ? {
+      nib: m.pen?.nib ?? 'round', gesture: m.pen?.gesture ?? 'even', reverse: !!m.pen?.reverse,
+      width: Math.max(0, at<number>('width')), progress: Math.max(0, Math.min(1, at<number>('progress'))),
+      amount: Math.max(0, Math.min(1, at<number>('amount'))),
+    } : undefined
     const center = m.kind === 'path' || m.kind === 'brush' ? [0, 0, 0] : at<Vec3>('center')
     const size = m.kind === 'rect' || m.kind === 'ellipse' ? at<Vec3>('size') : [0, 0, 0]
     const half: [number, number] = [Math.max(0, size[0]) / 2, Math.max(0, size[1]) / 2]
@@ -76,7 +82,7 @@ export function maskSteps(c: Clip, list: LayerMask[] | undefined, t: number, fps
       feather: Math.max(0, at<number>('feather')),
       expand: at<number>('expand'),
       opacity: Math.min(1, Math.max(0, at<number>('opacity'))),
-      path,
+      path, pen,
       ...(m.kind === 'brush' ? { strokes: m.strokes ?? [], fusion: Math.min(200, Math.max(0, at<number>('fusion'))) } : {}),
     })
   }

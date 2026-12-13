@@ -1,4 +1,6 @@
 /// Действия над масками слоя и эффекта. Всё — обычные правки клипа: отмена и перезагрузка работают сами.
+import { newKeyId, keyWindow } from './anim'
+import { maskPath } from './props'
 import { useEditor } from '../store/editor'
 import { insertPoint, removePoint } from './bezier'
 import { maskOwner, maskProps, mapPath, newMaskValues, withMasks, dropMaskProps } from './layerMasks'
@@ -24,16 +26,41 @@ export function setAdjustArea(clipId: string, enabled: boolean) {
 }
 
 /** Новая маска — в конец списка слоя или эффекта, сразу выбрана. Контур начинается пустым и открытым: точки ставит перо. */
-export function addMask(clipId: string, kind: MaskKind, size: { w: number; h: number }, effectId: string | null = null) {
+export function addMask(clipId: string, kind: MaskKind, size: { w: number; h: number }, effectId: string | null = null,
+  draw?: { path: PathValue; width: number; pen: LayerMask['pen'] }) {
   const id = newId('m')
   const mask: LayerMask = kind === 'path' ? { id, kind, mode: 'add', invert: false, enabled: true, closed: false } : { id, kind, mode: 'add', invert: false, enabled: true }
   if (kind === 'brush') mask.strokes = []
   patch(clipId, (c) => {
     const list = effectId ? (c.effects.find((e) => e.id === effectId)?.masks ?? []) : c.masks
-    return { ...withMasks(c, effectId, [...list, mask]), props: { ...c.props, ...maskProps(mask, newMaskValues(kind, size.w, size.h)) } } as Clip
+    const values = newMaskValues(kind, size.w, size.h)
+    const props = maskProps(mask, values)
+    if (kind === 'draw') {
+      const fps = useEditor.getState().project.fps || 30
+      const [first, last] = keyWindow(c, fps)
+      const prev = list.filter(m => m.kind === 'draw' && m.enabled).at(-1)
+      const lastKey = prev && c.props[maskPath(prev.id, 'progress')]?.keys.at(-1)
+      const duration = Math.max(1, Math.round(fps * 0.8))
+      const start = Math.max(first, Math.min(lastKey?.f ?? first, last - duration))
+      const end = Math.min(last, start + duration)
+      mask.pen = draw?.pen ?? prev?.pen ?? { nib: 'round', gesture: 'even', reverse: false }
+      props[maskPath(id, 'path')].v = draw?.path ?? []
+      props[maskPath(id, 'width')].v = draw?.width ?? (prev && c.props[maskPath(prev.id, 'width')]?.v) ?? Math.max(8, Math.round(Math.min(size.w, size.h) / 4))
+      if (end > start) props[maskPath(id, 'progress')].keys = [start, end].map((f, v) => ({ id: newKeyId(), f, v, ease: { kind: 'linear' } }))
+    }
+    return { ...withMasks(c, effectId, [...list, mask]), props: { ...c.props, ...props } } as Clip
   })
-  useEditor.setState({ maskSel: { clipId, maskId: id }, fxEdit: null })
+  if (!draw) useEditor.setState({ maskSel: { clipId, maskId: id, tool: kind === 'draw' ? 'hand' : undefined }, fxEdit: null })
   return id
+}
+
+export function timeStroke(clipId: string, id: string, start: number, end: number) {
+  patch(clipId, c => {
+    const path = maskPath(id, 'progress'), prop = c.props[path]
+    if (prop?.keys.length !== 2 || start >= end) return c
+    const keys = prop.keys.map((key, i) => ({ ...key, f: i ? end : start }))
+    return { ...c, props: { ...c.props, [path]: { ...prop, keys } } }
+  })
 }
 
 export function removeMask(clipId: string, maskId: string) {

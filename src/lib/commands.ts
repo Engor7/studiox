@@ -5,6 +5,9 @@
 /// ПРАВИЛО: добавил или изменил возможность редактора — допиши или поправь команду здесь и строку в EDITOR_GUIDE
 /// (docs/GUIDE.md, раздел «Команды для нейросетей»). Проверка — e2e/v3-m3.mjs.
 import { useEditor } from '../store/editor'
+import { addMask } from './maskEdit'
+import { NIBS, GESTURES } from './writeOn'
+import { isPathValue } from './bezier'
 import { setMorph } from './morphActions'
 import { morphTargets, styles, finishes, type Morph } from './morph'
 import { enableCounter, setCounterEnabled, setCounterSettings, setCounterRange, setCounterText, applyCounterLook } from './counterActions'
@@ -38,7 +41,7 @@ import { batchHistory, redo, undo } from './history'
 import { changeSelectionLayout } from './layoutActions'
 import { playback } from './playback'
 import { clipEnd, hasSound, newShapeClip, newTextClip, projectDuration, VOLUME_MAX } from './project'
-import { clipDefs, colorToHex, hexToColor, propDef } from './props'
+import { hasImage, clipDefs, colorToHex, hexToColor, propDef } from './props'
 import { clipWords, planRoughCut } from './roughCut'
 import { withSounds } from './roughText'
 import { analyzeClip } from './autoEdit'
@@ -1052,6 +1055,27 @@ export const COMMANDS: Command[] = [
     },
   },
   {
+    name: 'draw_path',
+    title: 'Прорисовать слой по траектории',
+    description: 'Добавить штрих появления. path — плоский массив по 6 чисел на точку Безье [x,y,входX,входY,выходX,выходY,…], от центра слоя, ручки относительно точки, 0 для прямой. width — толщина в пикселях слоя. Вернёт maskId и пути свойств для clip_keys.',
+    params: obj({ clipId: S.id, path: { type: 'array', items: { type: 'number' } }, width: { type: 'number' },
+      nib: { type: 'string', enum: Object.keys(NIBS) }, gesture: { type: 'string', enum: Object.keys(GESTURES) }, reverse: { type: 'boolean' } }, ['clipId', 'path', 'width']),
+    edits: true,
+    run: ({ clipId, path, width, nib = 'round', gesture = 'even', reverse }) => {
+      const c = editable(clipOr(clipId))
+      if (!hasImage(c)) return fail('Выберите слой с изображением')
+      if (!isPathValue(path) || path.length < 12) return fail('path — минимум две точки по 6 чисел')
+      if (typeof width !== 'number' || !Number.isFinite(width) || width <= 0) return fail('width — положительная толщина штриха')
+      let maskId = ''
+      batchHistory(() => {
+        maskId = addMask(c.id, 'draw', { w: width, h: width }, null, { path, width, pen: {
+          nib: nib as keyof typeof NIBS, gesture: gesture as keyof typeof GESTURES, reverse: reverse === true,
+        } })
+      })
+      return { maskId, params: Object.keys(clipOr(c.id).props).filter(p => p.startsWith(`mask:${maskId}.`)) }
+    },
+  },
+  {
     name: 'effect_add',
     title: 'Добавить эффект',
     description: 'Эффект на слой: картинки (catalog effects: размытие, свечение, стекло, глитч, тень, цветокоррекция…) или звука — у видео и звука (catalog sound_effects: реверберация, эхо, эквалайзер, робот, телефон…; типы a-*). values — свои значения параметров { key: число }. Эффект на весь кадр — на корректирующий слой. Вернёт { effectId, params: [path…] } — пути параметров для clip_set и clip_keys.',
@@ -1270,6 +1294,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - Цветные и трендовые анимации текста: неон, радуга, градиент, перелив, золото (text-neon, text-rainbow, text-gradient, text-flow, text-gold…), расшифровка знаков и глитч с RGB-сдвигом (text-decode, text-glitch, text-rgb…), перевороты и наклон букв (text-flip, text-cards, text-slant…). Цвет — только на время анимации, в конце буквы своего цвета; свои цвета — colors и colorMode в clip_animate. Им нужно 0,6–1,2 с.
 - Пластичные появления (jelly, drop, zero-g, blob, taffy, wobble…) и 3D (jelly-flip, soft-door, portal…) мнут саму форму, как желе или вода в невесомости; им нужно 0,6–1,2 с. То же вручную — эффект «Желе» (jelly): само тянется и колышется, когда слой движется по ключам (Инерция, Упругость, Вязкость, Опора), плюс Сжатие, Изгиб, Закрутка и Волны с ключами.
 - «Блёстки» (glitter) — неподвижные мерцающие искры на поверхности слоя; лучи и ореол выходят за его край. «Только на светлом» выбирает светлые участки фото и видео, а однотонную фигуру или текст покрывает целиком. На почти белом искры серебрятся. Перелив (iris) — голографический цвет у каждой искры.
+- draw_path открывает слой вдоль одного штриха за 0,8 с. Повторный вызов для другой части логотипа добавит следующий штрих. Область вне штрихов скрыта. Время и плавность меняй через clip_keys для mask:<maskId>.progress от 0 до 1. Вручную — Маски → Прорисовка, от руки или пером.
 - clip_keys — своя анимация любого свойства по ключам: позиция, масштаб, поворот, непрозрачность, цвет, параметры эффектов (пути «fx:…» из effect_add). Плавности: ease, easeOut, outBack (с перелётом), outElastic, outBounce, linear, hold.
 - clip_set — значение или один ключ; поля текста: text, fontFamily (catalog fonts или font_search), fontWeight (одна из weights шрифта), uppercase, align, textPath (arc — дуга, circle — по кругу, wave — волна, ring — кольцо в 3D; изгиб, радиус, вращение — свойства tp*).
 - layout_arrange — разложить несколько слоёв рядом, столбцом или сеткой.

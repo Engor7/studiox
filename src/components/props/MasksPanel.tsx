@@ -1,8 +1,10 @@
 /// Маски в инспекторе: у слоя — свой раздел, у эффекта — в его карточке. Кнопки видов, строка маски (глаз, режим, инверсия, удалить),
 /// числа свёрнуты, порядок перетаскиванием: от него зависит вычитание и пересечение. Клик по имени — править маску на холсте.
-import { useRef, useState, type PointerEvent as RPointerEvent, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type PointerEvent as RPointerEvent, type CSSProperties, type ReactNode } from 'react'
 import { TbBrush, TbChevronRight, TbEye, TbEyeOff, TbGripVertical, TbScanEye, TbTrash } from '../ui/icons'
 import { useEditor } from '../../store/editor'
+import { DrawFields } from './DrawFields'
+import { setSectionOpen } from '../../lib/sectionsOpen'
 import { MODE_NAMES, maskName } from '../../lib/layerMasks'
 import { layerSize } from '../../lib/layerOverlay'
 import { addMask, moveMask, patchMatte, removeMask, selectMask, setMatte, updateMask } from '../../lib/maskEdit'
@@ -23,6 +25,7 @@ const EMPTY: LayerMask[] = []
  *  перо — Boxicons (выбрал пользователь), линейная — рамка, залитая переходом от пустоты к сплошной книзу. */
 export function MaskIcon({ kind, size = 15 }: { kind: MaskKind; size?: number }) {
   const svg = (children: ReactNode) => <svg data-mask-icon={kind} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
+  if (kind === 'draw') return svg(<><path d="M3 17C7 3 15 24 20 7M15 9l5-3 1 6" /><circle cx="4" cy="17" r="2" fill="currentColor" /></>)
   if (kind === 'brush') return <TbBrush size={size} strokeWidth={1.75} />
   // Перо Boxicons — залитый рисунок, линии в нём той же толщины, что у остальных
   if (kind === 'path') return svg(<path stroke="none" fill="currentColor" d="M17 17.76v-5.35l2.91-2.91L21 8.41c.38-.38.58-.88.58-1.42s-.21-1.04-.59-1.41L18.4 3c-.38-.38-.88-.58-1.41-.58s-1.04.21-1.41.59L13.8 4.8l-2.21 2.21H6.24l-3.35 12.3l1.82 1.82l12.3-3.35Zm0-13.35l2.59 2.58l-1.09 1.09l-2.59-2.59l1.08-1.08ZM7.77 9h4.65l2.09-2.09L17.1 9.5l-2.09 2.09v4.65L7 18.42l3.43-3.43h.08c.83 0 1.5-.67 1.5-1.5s-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.08L5.58 17l2.18-8.01Z" />)
@@ -60,6 +63,7 @@ export function MaskGlyph({ size = 14, invert = false }: { size?: number; invert
 }
 
 const KINDS: { kind: MaskKind; title: string }[] = [
+  { kind: 'draw', title: 'Прорисовка по траектории · от руки или пером' },
   { kind: 'brush', title: 'Кисть: тяни — рисовать · ⌥ — стирать · [ ] — размер' },
   { kind: 'rect', title: 'Прямоугольная маска' },
   { kind: 'ellipse', title: 'Эллиптическая маска' },
@@ -91,7 +95,10 @@ export function MaskTools({ clip, effectId = null }: { clip: Clip; effectId?: st
   return (
     <div className="flex items-center gap-0.5" data-mask-tools={effectId ?? 'layer'}>
       {KINDS.map(({ kind, title }) => (
-        <Tool key={kind} title={title} disabled={locked} data={{ 'data-mask-add': kind }} onClick={() => addMask(clip.id, kind, layerSize(clip, project, !!effectId), effectId)}>
+        <Tool key={kind} title={title} disabled={locked} data={{ 'data-mask-add': kind }} onClick={() => {
+          if (kind === 'draw' && !effectId) setSectionOpen('Маски', true)
+          addMask(clip.id, kind, layerSize(clip, project, !!effectId), effectId)
+        }}>
           <MaskIcon kind={kind} />
         </Tool>
       ))}
@@ -104,6 +111,8 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
   const selected = useEditor((s) => s.maskSel?.maskId === mask.id && s.maskSel.clipId === clip.id)
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
   const [open, setOpen] = useState(selected)
+  const activeDraw = useEditor(s => mask.kind === 'draw' && s.maskSel?.tool ? s.maskSel.maskId : null)
+  useEffect(() => { if (activeDraw) setOpen(activeDraw === mask.id) }, [activeDraw, mask.id])
   const path = maskPath(mask.id, 'path')
   const drawing = mask.kind === 'path' && !mask.closed
   return (
@@ -117,6 +126,11 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
           title={selected ? 'Снять выбор и свернуть' : 'Править маску на холсте, показать числа'}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
+            if (mask.kind === 'draw' && open) {
+              if (selected) selectMask(clip.id, null)
+              setOpen(false)
+              return
+            }
             selectMask(clip.id, selected ? null : mask.id)
             setOpen(!selected)
           }}
@@ -143,7 +157,7 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
             data-mask-mode=""
             onPointerDown={(e) => e.stopPropagation()}
             onChange={(e) => updateMask(clip.id, mask.id, { mode: e.target.value as MaskMode })}
-            className="w-[76px]"
+            className={mask.kind === 'draw' ? 'w-[102px]' : 'w-[76px]'}
           >
             {(Object.keys(MODE_NAMES) as MaskMode[]).map((m) => (
               <option key={m} value={m}>
@@ -163,14 +177,15 @@ function MaskRow({ clip, mask, onGrip, dragging }: { clip: Clip; mask: LayerMask
         </Tool>
       </div>}>
         <div className={cx('pb-1', mask.kind === 'brush' && 'px-1.5')}>
+          {mask.kind === 'draw' ? <DrawFields clip={clip} mask={mask} locked={locked} /> :
           <button type="button" data-mask-coverage-toggle="" aria-pressed={selected && coverage} title="Подсветить область выбранной маски на холсте" className={cx('flex h-7 items-center gap-1.5 text-[10.5px] transition-colors hover:text-fg', selected && coverage ? 'text-accent' : 'text-dim')} onClick={() => {
             const showMaskCoverage = !selected || !coverage
             useEditor.setState({ showMaskCoverage })
             if (showMaskCoverage) selectMask(clip.id, mask.id)
-          }}><TbScanEye size={13} /><span>Показать маску</span></button>
+          }}><TbScanEye size={13} /><span>Показать маску</span></button>}
           {mask.kind === 'brush' && <BrushFields clip={clip} mask={mask} locked={locked} />}
           {maskDefs(mask)
-            .filter((d) => d.type !== 'path' && (d.path !== maskPath(mask.id, 'fusion') || valueAt<number>(clip, d.path, useEditor.getState().time, useEditor.getState().project.fps) > 0 || !!clip.props[d.path]?.keys.length))
+            .filter((d) => d.type !== 'path' && (d.path !== maskPath(mask.id, 'amount') || mask.pen?.gesture !== 'even') && (d.path !== maskPath(mask.id, 'fusion') || valueAt<number>(clip, d.path, useEditor.getState().time, useEditor.getState().project.fps) > 0 || !!clip.props[d.path]?.keys.length))
             .map((d) => (
               <div key={d.path} className="min-h-[28px]">
                 <PropLine clipId={clip.id} path={d.path} variant="inspector" />
