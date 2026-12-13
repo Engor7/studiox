@@ -20,6 +20,7 @@ import { depthDof } from './depthDof'
 import { depthFog } from './depthFog'
 import { depthLight } from './depthLight'
 import { depthParallax } from './depthParallax'
+import { depthPass } from './depthPass'
 import { depthScan } from './depthScan'
 import { depthView } from './depthView'
 import { desaturate } from './desaturate'
@@ -66,7 +67,7 @@ import { windowLight } from './windowLight'
 import type { EffectDef } from './types'
 
 /** Переход относится к картинке слоя. Стабилизация и вырез в нижних слоях считаются отдельно. */
-export const EFFECTS: EffectDef[] = [stabilize, depthDof, depthFog, depthLight, depthColor, depthScan, depthParallax, depthView, gaussBlur, radialBlur, smear, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, pixelate, glitch, crt, sparkles, glitter, thermal, film, ascii, glass, innerShadow, shake, lineBoil, warp, ripple, lens, cloth, jelly, colorWave, nebula, deepGlow, soft, sweep, flash, rim, lumen, windowLight, dropShadow, outline, knockout, bgGrid, bgDots, bgCells, bgTopo, bgLines, bgDeep, bgMesh, petrol, subtitlePlate, generation, cells, whip, burn, ink, shatter]
+export const EFFECTS: EffectDef[] = [stabilize, depthDof, depthFog, depthLight, depthColor, depthScan, depthPass, depthParallax, depthView, gaussBlur, radialBlur, smear, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, pixelate, glitch, crt, sparkles, glitter, thermal, film, ascii, glass, innerShadow, shake, lineBoil, warp, ripple, lens, cloth, jelly, colorWave, nebula, deepGlow, soft, sweep, flash, rim, lumen, windowLight, dropShadow, outline, knockout, bgGrid, bgDots, bgCells, bgTopo, bgLines, bgDeep, bgMesh, petrol, subtitlePlate, generation, cells, whip, burn, ink, shatter]
   .map((def) => def.stabilize || def.type === 'knockout' ? def : ({ ...def, params: [...def.params, ...REVEAL_PARAMS] }))
 
 export const effectDef = (type: string) => EFFECTS.find((e) => e.type === type)

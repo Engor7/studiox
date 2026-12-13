@@ -134,7 +134,7 @@ export function addEffect(clipId: string, type: string, values: Record<string, n
   patch(clipId, (c) => {
     const base = type === 'glass' ? glassTarget(c, time, project.fps) : c
     const props = { ...base.props, ...defaults(type, id, base) }
-    if (type === 'knockout') for (const [key, v] of Object.entries(values)) {
+    for (const [key, v] of Object.entries(values)) {
       const path = fxPath(type, id, key)
       if (props[path]) props[path] = { v, keys: [] }
     }

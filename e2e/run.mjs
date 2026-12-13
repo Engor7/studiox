@@ -110,6 +110,7 @@ const SUITE = [
   'v3-model-depth',
   'v3-depth-color',
   'v3-depth-map',
+  'v3-depth-pass',
   'v3-model-floor',
   'compound-tools',
   'v3-carousel-motion',
