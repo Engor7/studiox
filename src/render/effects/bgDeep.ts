@@ -1,4 +1,4 @@
-/// «Глубина»: крупные плавные складки и лепестки из пяти цветов, тёмные провалы и яркие гребни, медленно дышит волной.
+/// «Шёлк»: крупные плавные складки и лепестки из пяти цветов, тёмные провалы и яркие гребни, медленно дышит волной.
 /// Форма: лепестки, складки, волны, кольца, спираль или капли вокруг своего центра. Поле — искривлённый шум, тон раскладывается по пяти цветам; зерно в конце снимает полосы на плавных переходах.
 import { BG_GLSL, bgBox, bgPass, foldPhase, hex, whereParam } from './bgCommon'
 import type { EffectDef } from './types'
@@ -61,7 +61,7 @@ const palette = (list: string[]) => Object.fromEntries(list.map((c, i) => [`c${i
 
 export const bgDeep: EffectDef = {
   type: 'bgDeep',
-  name: 'Глубина',
+  name: 'Шёлк',
   category: 'Фон',
   params: [
     { key: 'amount', label: 'Сила', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 1 },

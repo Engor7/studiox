@@ -1,4 +1,4 @@
-/// «Карта глубины»: сама глубина видео или фото картинкой — проверить, как нейросеть увидела сцену, или как стиль.
+/// «Просмотр карты глубины»: сама глубина видео или фото картинкой — проверить, как нейросеть увидела сцену, или как стиль.
 /// Ч/Б (ближе светлее), тепловая шкала, два своих цвета, изолинии поверх кадра. «Сила» смешивает с исходным кадром.
 import { COLOR_GLSL, linearRgb } from './colorMath'
 import type { Color } from '../../lib/types'
@@ -44,7 +44,7 @@ void main() {
 }`
 
 export const depthView: EffectDef = {
-  type: 'depthView', name: 'Карта глубины', category: 'Глубина',
+  type: 'depthView', name: 'Просмотр карты глубины', category: 'Карта глубины',
   depthMap: true,
   params: [
     { key: 'look', label: 'Вид', type: 'select', def: 0, options: ['Ч/Б', 'Тепловая', 'Два цвета', 'Изолинии'].map((label, value) => ({ value, label })) },

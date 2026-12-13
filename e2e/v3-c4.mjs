@@ -1,9 +1,9 @@
-// C4: фоны «Глубина» и «Мягкий градиент»: ноль, затемнение углов, движение, плавность, виды.
+// C4: фоны «Шёлк» и «Мягкий градиент»: ноль, затемнение углов, движение, плавность, виды.
 import { background, presetsDiffer } from './bg.mjs'
 import { ok, section, smoke } from './smoke.mjs'
 
 await smoke(async (h) => {
-  section('Глубина')
+  section('Шёлк')
   await h.reset()
   const deep = await background(h, 'bgDeep', [0.05, 0.06, 0.09, 1])
   await h.snap('deep')
@@ -11,7 +11,7 @@ await smoke(async (h) => {
   const sum = (c) => c[0] + c[1] + c[2]
   ok(sum(corner) < sum(center), `угол темнее центра: ${corner} < ${center}`)
   await presetsDiffer(h, deep)
-  await h.moves(0, 60, '«Глубина» дышит')
+  await h.moves(0, 60, '«Шёлк» дышит')
   await h.stable(30)
   await h.png('v3-c4-deep', 30)
   await deep.preset('Спираль')

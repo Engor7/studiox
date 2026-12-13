@@ -28,7 +28,7 @@ void main() {
 const more = { group: 'Свет и цвет', closed: true }
 
 export const depthColor: EffectDef = {
-  type: 'depthColor', name: 'Цвет по глубине', category: 'Глубина',
+  type: 'depthColor', name: 'Цвет по глубине', category: 'Карта глубины',
   depthMap: true,
   canvas: { pick: 'split' },
   params: [

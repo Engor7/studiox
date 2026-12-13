@@ -32,32 +32,33 @@ export function DepthFrontList({ clip, effect }: { clip: Clip; effect: Effect })
   const riders = frontRiders(clip, effect.id)
   const dir = Math.round((usePropValue(clip, fxPath(effect.type, effect.id, 'dir')) as number) ?? 0)
   const style = Math.round((usePropValue(clip, fxPath(effect.type, effect.id, 'style')) as number) ?? 0)
-  const pick = () => openEffectPicker({ clipId: clip.id, passId: effect.id })
+  const fixed = effect.type === 'depthZone'
+  const pick = () => openEffectPicker({ clipId: clip.id, passId: effect.id, fixed })
   // «Вид» → «Эффектами», а эффектов ещё нет: переход пока просто проступает — главное действие здесь одно, выбрать эффект
-  const empty = style === 4 && dir !== 2 && !riders.length
+  const empty = (fixed || (style === 4 && dir !== 2)) && !riders.length
   return (
     <div data-front-list={effect.id} className="mt-1 border-t border-line pt-1 pb-1">
       <div className="flex h-[28px] items-center gap-1 pl-[39px]">
-        <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-muted">Эффекты перехода</span>
+        <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-muted">{fixed ? 'Эффекты и планы' : 'Эффекты перехода'}</span>
         {!empty && <button type="button" data-front-add={effect.id} disabled={locked} onMouseDown={(e) => e.preventDefault()} onClick={pick}
-          title="Добавить эффект или взять уже стоящий на слое: из него будет вид перехода"
+          title="Добавить эффект или выбрать уже стоящий на слое"
           className="flex h-[22px] items-center gap-1 px-1.5 text-[11.5px] text-muted transition-colors hover:bg-hover hover:text-fg disabled:opacity-40">
           <TbPlus size={12} />Эффект
         </button>}
       </div>
       {empty ? <div className="pb-1 pl-[39px]">
-        <p data-front-hint="" className="pb-1.5 text-[10.5px] leading-snug text-dim">Вид перехода — из эффекта: пиксели, глитч, ASCII, размытие, свет… Пока его нет, слой просто проступает.</p>
+        <p data-front-hint="" className="pb-1.5 text-[10.5px] leading-snug text-dim">{fixed ? 'Выберите эффект, например ASCII, и укажите план. Сила меняется между краями каждого плана.' : 'Вид перехода — из эффекта: пиксели, глитч, ASCII, размытие, свет… Пока его нет, слой просто проступает.'}</p>
         <button type="button" data-front-choose={effect.id} disabled={locked} onMouseDown={(e) => e.preventDefault()} onClick={pick}
           className="flex h-7 w-full items-center justify-center gap-1.5 bg-accent-soft text-[12px] text-fg transition-colors hover:bg-accent/25 disabled:opacity-40">
           <TbPlus size={13} />Выбрать эффект
         </button>
       </div> : !riders.length && <p data-front-hint="" className="pb-1 pl-[39px] text-[10.5px] leading-snug text-dim">{HINT[dir] ?? HINT[0]}</p>}
-      {riders.map((r) => <Rider key={r.id} clip={clip} effect={r} riders={riders} locked={locked} dir={dir} />)}
+      {riders.map((r) => <Rider key={r.id} clip={clip} effect={r} riders={riders} locked={locked} dir={fixed ? null : dir} />)}
     </div>
   )
 }
 
-function Rider({ clip, effect, riders, locked, dir }: { clip: Clip; effect: Effect; riders: Effect[]; locked: boolean; dir: number }) {
+function Rider({ clip, effect, riders, locked, dir }: { clip: Clip; effect: Effect; riders: Effect[]; locked: boolean; dir: number | null }) {
   const f = effect.front!
   const name = effectDef(effect.type)?.name ?? effect.type
   const same = riders.filter((x) => x.type === effect.type)
@@ -65,7 +66,7 @@ function Rider({ clip, effect, riders, locked, dir }: { clip: Clip; effect: Effe
   const zone = FRONT_ZONES.find((z) => Math.abs(z.near - f.near) < 1e-6 && Math.abs(z.far - f.far) < 1e-6)?.id ?? ''
   const when = frontWhen(f)
   // Ход, поставленный у «Проходит» (до волны, после, всегда), виден и после смены на появление — чтобы вернуть его на край
-  const options = whenOptions(dir).some((o) => o.value === when) ? whenOptions(dir) : [...whenOptions(dir), { value: when, label: whenName(2, when) }]
+  const options = dir === null ? [] : whenOptions(dir).some((o) => o.value === when) ? whenOptions(dir) : [...whenOptions(dir), { value: when, label: whenName(2, when) }]
   return (
     <div data-front-rider={effect.id} className={cx('pt-1 pb-2', !effect.enabled && 'opacity-60')}>
       <div className="flex h-[24px] items-center gap-1 pl-[39px]">

@@ -16,7 +16,7 @@ import { hasSource, newId } from './project'
 import { effectiveLocked } from './tree'
 import type { FxPreview } from '../store/editor'
 import type { Clip, DepthFront, Effect, Prop, Value } from './types'
-import { canRide, cleanFront, FRONT_PASS, NEW_FRONT } from './depthFront'
+import { canRide, cleanFront, isFrontHost, NEW_FRONT } from './depthFront'
 import { paintPath } from './paint'
 
 const patch = (id: string, fn: (c: Clip) => Clip) => useEditor.setState((s) => ({ clips: s.clips.map((c) => {
@@ -289,13 +289,15 @@ export function setEffectFront(clipId: string, effectId: string, front: DepthFro
   const c = s.clips.find((x) => x.id === clipId)
   const e = c?.effects.find((x) => x.id === effectId)
   if (!c || !e || effectiveLocked(s.clips, c) || !canRide(e.type)) return false
-  if (front && !c.effects.some((x) => x.id === front.pass && x.type === FRONT_PASS)) return false
+  const host = front && c.effects.find((x) => x.id === front.pass)
+  if (front && (!host || !isFrontHost(host.type))) return false
+  const zone = front && cleanFront(host?.type === 'depthZone' ? { ...front, when: 'always' } : front)
   patch(clipId, (x) => ({
     ...x,
     effects: x.effects.map((f) => {
       if (f.id !== effectId) return f
       const { front: _front, ...own } = f
-      return front ? { ...own, front: cleanFront(front) } : own
+      return zone ? { ...own, front: zone } : own
     }),
   }) as Clip)
   return true

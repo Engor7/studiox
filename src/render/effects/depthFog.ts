@@ -73,7 +73,7 @@ const clouds = { group: 'Клубы', closed: true }
 const more = { group: 'Ещё', closed: true }
 
 export const depthFog: EffectDef = {
-  type: 'depthFog', name: 'Туман по глубине', category: 'Глубина',
+  type: 'depthFog', name: 'Туман по глубине', category: 'Карта глубины',
   depthMap: true,
   params: [
     { key: 'amount', label: 'Плотность', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.7 },

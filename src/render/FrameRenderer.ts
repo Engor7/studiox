@@ -39,6 +39,7 @@ import { applyMat4, invMat4, mulMat4, parentMat4, transformAncestors, type Mat4 
 import { BLEND_MODES, type BlendMode, type Clip, type CutClip, type LineClip, type MatteFrom, type ModelClip, type ShapeClip, type TextClip, type Value, type Vec3, type VideoClip } from '../lib/types'
 import { matteState } from '../lib/matte'
 import { effectDef } from './effects'
+import { depthZone, zoneInactive } from './effects/depthZone'
 import { depthPass, frontUse } from './effects/depthPass'
 import { canRide, frontPassOf } from '../lib/depthFront'
 import { revealByDepth, revealHides } from './effects/reveal'
@@ -1410,7 +1411,12 @@ export class FrameRenderer {
     // Эффект по глубине: вне хода фронта и с зоной во всю сцену он целиком есть или его нет — без карты
     const pass = canRide(e.type) ? frontPassOf(c, e) : undefined
     let front: FxStep['front']
-    if (pass?.enabled) {
+    if (pass?.type === 'depthZone') {
+      if (!pass.enabled) return []
+      const pv = this.fxValues(c, pass, depthZone, time, fps)
+      if (zoneInactive(pv)) return []
+      front = { key: pass.id, values: pv, zone: e.front!, fixed: true }
+    } else if (pass?.enabled) {
       const pv = this.fxValues(c, pass, depthPass, time, fps)
       const use = frontUse(pv, e.front!)
       if (use === 'skip') return []

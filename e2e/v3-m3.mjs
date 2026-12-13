@@ -194,6 +194,8 @@ await smoke(async (h) => {
   ok((await run('project_info')).layers.length === 1 && !(await run('project_info')).layers[0].effects, 'отмены по одной: снова только видео без эффектов')
 
   section('каталоги = реестры редактора')
+  const zoneDef = (await run('catalog', { what: 'effects' })).find((x) => x.name === 'Эффекты по глубине')
+  ok(zoneDef?.category === 'Карта глубины' && bgs.some((x) => x.name === 'Шёлк'), 'команды различают «Карту глубины» и фон «Шёлк»')
   const reg = await h.ev(async () => {
     const C = window.__commands
     const [fx, sfx, looks, anims, bgs, fonts, sl] = await Promise.all(['effects', 'sound_effects', 'sound_looks', 'animations', 'backgrounds', 'fonts'].map((w) => C.runCommand('catalog', { what: w })).concat([C.runCommand('sound_list')]))

@@ -25,7 +25,7 @@ import { usePropValue } from './PropControls'
 import { CounterCard } from '../text/CounterFields'
 import { DepthStatus } from './DepthStatus'
 import { REVEAL_NEAR } from '../../render/effects/reveal'
-import { canRide, FRONT_PASS, frontPassOf, frontWhen, whenName } from '../../lib/depthFront'
+import { canRide, FRONT_PASS, isFrontHost, frontPassOf, frontWhen, whenName } from '../../lib/depthFront'
 import { DepthFrontList } from './DepthFrontFields'
 
 function Tool({ title, onClick, children }: { title: string; onClick: () => void; children: React.ReactNode }) {
@@ -130,9 +130,9 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
           <span className="truncate">{fxInfo(effect.type)?.name ?? effect.type}</span>
         </button>
         {pass && <button type="button" data-effect-front={effect.id} onMouseDown={(e) => e.preventDefault()} onClick={() => useEditor.setState({ inspectorEffect: { clipId: clip.id, effectId: pass.id } })}
-          title={`Эффект «Перехода по глубине»: ${whenName(passDir, frontWhen(effect.front!)).toLowerCase()}, ${Math.round(effect.front!.near * 100)}–${Math.round(effect.front!.far * 100)}% глубины. Настройка — в карточке перехода`}
-          className="shrink-0 px-1 text-[10.5px] text-dim transition-colors hover:text-fg">в переходе</button>}
-        {!audio && effect.type !== 'knockout' && effect.type !== 'stabilize' && <span className="relative" data-effect-masks="">
+          title={pass.type === 'depthZone' ? 'Настроить зону и силу в «Эффектах по глубине»' : `Эффект «Перехода по глубине»: ${whenName(passDir, frontWhen(effect.front!)).toLowerCase()}, ${Math.round(effect.front!.near * 100)}–${Math.round(effect.front!.far * 100)}% глубины. Настройка — в карточке перехода`}
+          className="shrink-0 px-1 text-[10.5px] text-dim transition-colors hover:text-fg">{pass.type === 'depthZone' ? 'по глубине' : 'в переходе'}</button>}
+        {!audio && effect.type !== 'depthZone' && effect.type !== 'knockout' && effect.type !== 'stabilize' && <span className="relative" data-effect-masks="">
           <button type="button" data-effect-mask-button="" data-tone="cyan" data-active={maskActive} aria-expanded={masksOpen}
             title={masked ? 'Маски эффекта: действует только внутри' : 'Маска эффекта: действовать только в части слоя'} onMouseDown={e => e.preventDefault()} onClick={() => setMasksOpen(!masksOpen)}
             className="state-icon relative flex h-[22px] w-[22px] shrink-0 items-center justify-center text-dim transition-colors">
@@ -172,7 +172,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
           <FxPresets clip={clip} effect={effect} />
           {effect.type === 'a-eq' && <EqGraph clip={clip} effect={effect} />}
           {effect.type === 'knockout' && <OutlineTarget clip={clip} effect={effect} />}
-          {Body ? <Body clip={clip} effect={effect}><EffectParams clip={clip} effect={effect} /></Body> : <EffectParams clip={clip} effect={effect} extra={effect.type === FRONT_PASS ? <DepthFrontList clip={clip} effect={effect} /> : undefined} />}
+          {Body ? <Body clip={clip} effect={effect}><EffectParams clip={clip} effect={effect} /></Body> : <EffectParams clip={clip} effect={effect} extra={isFrontHost(effect.type) ? <DepthFrontList clip={clip} effect={effect} /> : undefined} />}
           {effect.type in FX_BODY && effect.type !== 'ascii' && <EffectParams clip={clip} effect={effect} only="Переход" />}
           {effect.vignetteFrom && effect.type !== 'ascii' && <Disclosure title="Форма виньетки"><VignetteLink clip={clip} effect={effect} /></Disclosure>}
         </div>

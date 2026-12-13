@@ -91,8 +91,8 @@ await smoke(async (h) => {
   const placeholder = await page.locator('[data-fx-picker-search]').getAttribute('placeholder')
   const groups = await page.locator('[data-fx-group]').evaluateAll((els) => els.map((e) => e.dataset.fxGroup))
   const names = await page.locator('[data-fx-pick]').evaluateAll((els) => els.map((e) => e.dataset.fxPick))
-  const off = ['Туман по глубине', 'Размытие по глубине', 'Объём', 'Глубина', 'Сжигание', 'Соты', 'Тень', 'Обводка', 'Стабилизация'].filter((n) => names.includes(n))
-  ok(placeholder === 'Эффект перехода' && !['Маски', 'Недавние', 'Глубина', 'Фон', 'Переход', 'Частицы'].some((g) => groups.includes(g)) && !off.length
+  const off = ['Туман по глубине', 'Размытие по глубине', 'Объём', 'Глубина', 'Шёлк', 'Эффекты по глубине', 'Сжигание', 'Соты', 'Тень', 'Обводка', 'Стабилизация'].filter((n) => names.includes(n))
+  ok(placeholder === 'Эффект перехода' && !['Маски', 'Недавние', 'Глубина', 'Карта глубины', 'Фон', 'Переход', 'Частицы'].some((g) => groups.includes(g)) && !off.length
     && ['Mosaic', 'Пиксельный экран', 'Глитч', 'ASCII', 'Размытие по Гауссу', 'Обесцветить'].every((n) => names.includes(n)),
     `окно для перехода: «${placeholder}», разделы ${groups.join(', ')}${off.length ? `; лишние: ${off.join(', ')}` : ''}`)
   await page.keyboard.type('обесц')

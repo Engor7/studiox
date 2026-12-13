@@ -79,7 +79,7 @@ function frontOf(v: FxValues, time: number) {
 const look = { group: 'Вид', closed: true }
 
 export const depthScan: EffectDef = {
-  type: 'depthScan', name: 'Волна по глубине', category: 'Глубина',
+  type: 'depthScan', name: 'Волна по глубине', category: 'Карта глубины',
   depthMap: true,
   params: [
     { key: 'progress', label: 'Ход', type: 'percent', min: 0, max: 1, step: 0.001, digits: 1, def: 0.4, when: (v) => !(v.every > 0) },

@@ -75,7 +75,7 @@ const place = { group: 'Место света', closed: true }
 const detail = { group: 'Подробно', closed: true }
 
 export const depthLight: EffectDef = {
-  type: 'depthLight', name: 'Свет по глубине', category: 'Глубина',
+  type: 'depthLight', name: 'Свет по глубине', category: 'Карта глубины',
   depthMap: true,
   canvas: { center: { x: 'x', y: 'y', place: true, depth: 'z' } },
   params: [

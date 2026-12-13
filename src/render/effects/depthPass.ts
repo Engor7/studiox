@@ -345,7 +345,7 @@ export const frontMix = (ctx: FxContext, from: FxImage, to: FxImage, map: FxImag
   })
 
 export const depthPass: EffectDef = {
-  type: 'depthPass', name: 'Переход по глубине', category: 'Глубина', clipTime: true, layerTime: true,
+  type: 'depthPass', name: 'Переход по глубине', category: 'Карта глубины', clipTime: true, layerTime: true,
   depthMap: true,
   params: [
     { key: 'dir', label: 'Что делает', type: 'select', def: 0, options: ['Появляется', 'Исчезает', 'Проходит'].map((label, value) => ({ value, label })) },

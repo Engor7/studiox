@@ -234,7 +234,7 @@ export interface Effect {
   masks?: LayerMask[]
   /** Звуковой эффект пришёл из «Готовых звуков»: id набора (lib/audioFx/looks.ts) */
   look?: string
-  /** Эффект перехода: прикреплён к «Переходу по глубине» этого слоя (id) — см. `lib/depthFront.ts` */
+  /** Зона эффекта у depthZone или depthPass этого слоя (id) — см. `lib/depthFront.ts` */
   front?: DepthFront
 }
 

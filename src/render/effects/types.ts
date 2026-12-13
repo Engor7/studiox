@@ -4,7 +4,7 @@ import type { Color, PathValue } from '../../lib/types'
 import type { Texture } from 'three'
 
 /** Разделы меню «Добавить эффект», в порядке показа. */
-export const EFFECT_CATEGORIES = ['Видео', 'Глубина', 'Размытие', 'Цвет', 'Стилизация', 'Свет', 'Фон', 'Переход', 'Частицы'] as const
+export const EFFECT_CATEGORIES = ['Видео', 'Карта глубины', 'Размытие', 'Цвет', 'Стилизация', 'Свет', 'Фон', 'Переход', 'Частицы'] as const
 export type EffectCategory = (typeof EFFECT_CATEGORIES)[number]
 
 export interface EffectParam {

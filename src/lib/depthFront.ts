@@ -1,3 +1,4 @@
+/// Постоянная зона (depthZone) использует те же связи с when = always.
 /// Эффекты перехода: к «Переходу по глубине» прикрепляется эффект слоя, меняющий вид картинки (пиксели, глитч, ASCII, размытие,
 /// свет, цвет…), — из него и сделан вид перехода (`Effect.front`). При появлении и исчезновении эффект идёт по краю перехода:
 /// сильнее всего там, где точка только проступает (или уходит), и сходит, когда она на месте. «Проходит» — слой не меняется,
@@ -8,6 +9,7 @@ import { effectDef } from '../render/effects'
 import type { Clip, DepthFront, Effect, FrontWhen } from './types'
 
 export const FRONT_PASS = 'depthPass'
+export const isFrontHost = (type: string) => type === FRONT_PASS || type === 'depthZone'
 export const FRONT_WHEN: FrontWhen[] = ['edge', 'before', 'after', 'always']
 
 /**
@@ -31,13 +33,13 @@ export const FRONT_ZONES = [
 export const NEW_FRONT = { when: 'edge', near: 0, far: 1, soft: 0.08 } as const
 
 /** Переход, за которым идёт эффект: «Переход по глубине» того же слоя, если он ещё есть */
-export const frontPassOf = (c: Clip, e: Effect) => (e.front ? c.effects.find((x) => x.id === e.front!.pass && x.type === FRONT_PASS) : undefined)
+export const frontPassOf = (c: Clip, e: Effect) => (e.front ? c.effects.find((x) => x.id === e.front!.pass && isFrontHost(x.type)) : undefined)
 
 /** Эффекты, которые идут за переходом passId, в порядке стека */
 export const frontRiders = (c: Clip, passId: string) => c.effects.filter((e) => e.front?.pass === passId && canRide(e.type))
 
 /** Разделы, чьи эффекты сами по глубине, сами переходы или не картинка слоя */
-const OFF_CATEGORIES = ['Глубина', 'Фон', 'Переход', 'Частицы', 'Видео']
+const OFF_CATEGORIES = ['Карта глубины', 'Фон', 'Переход', 'Частицы', 'Видео']
 /**
  * Эффекты формы и места слоя, а не вида картинки: тени, обводки и кромка — вокруг силуэта, плашка — под текстом, стекло и линза —
  * свои фигуры, тряска и желе двигают весь слой, «Глубина» размытия — по положению слоя в 3D, генерация и Shockwave — свои переходы

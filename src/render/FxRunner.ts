@@ -8,6 +8,7 @@ import type { DepthFront, PathValue } from '../lib/types'
 import { maskSignature, type MaskStep } from '../lib/layerMasks'
 import { revealMix, revealOn } from './effects/reveal'
 import { stabMap } from './effects/stabilize'
+import { zoneMix } from './effects/depthZone'
 import { frontMap, frontMix } from './effects/depthPass'
 import { EDGE_GLSL } from './effects/edgeGlsl'
 import type { EffectDef, FxAnchor, FxContext, FxImage, FxLut, FxRegion, FxUniform, FxValues } from './effects/types'
@@ -393,7 +394,7 @@ export interface FxStep {
   /** Где действует эффект */
   masks?: MaskStep[]
   /** Эффект по глубине: key — id «Перехода по глубине» (одна карта на все его эффекты), values — значения перехода, zone — зона и когда */
-  front?: { key: string; values: FxValues; zone: DepthFront }
+  front?: { key: string; values: FxValues; zone: DepthFront; fixed?: boolean }
 }
 
 export interface FxSource {
@@ -1106,7 +1107,9 @@ export class FxRunner {
       fieldIndex++
       const drawn = s.def.render(ctx, img, s.values, s.data)
       let out = revealOn(s.values) && !s.def.ownReveal?.(s.values) ? revealMix(ctx, img, drawn, s.values) : drawn
-      if (s.front) {
+      if (s.front?.fixed) {
+        out = zoneMix(ctx, img, out, s.front.values, s.front.zone)
+      } else if (s.front) {
         const f = s.front
         let map = fronts.get(f.key)
         if (!map) fronts.set(f.key, (map = frontMap(ctx, first, f.values)))

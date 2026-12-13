@@ -103,7 +103,7 @@ const detail = { group: 'Подробно', closed: true }
 const reach = (v: FxValues, px: number) => v.amount * px * 2 * Math.max(v.near, v.far)
 
 export const depthDof: EffectDef = {
-  type: 'depthDof', name: 'Размытие по глубине', category: 'Глубина',
+  type: 'depthDof', name: 'Размытие по глубине', category: 'Карта глубины',
   depthMap: true,
   canvas: { pick: 'focus' },
   params: [

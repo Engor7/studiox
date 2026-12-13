@@ -12,7 +12,7 @@ import { canRide } from '../lib/depthFront'
 import { addSelectedFrontEffect, patchSelectedFront } from '../lib/effectSelection'
 
 /** attach — окно открыто из «Перехода по глубине»: выбранный эффект встаёт к нему эффектом перехода */
-type Attach = { clipId: string; passId: string }
+type Attach = { clipId: string; passId: string; fixed?: boolean }
 export const useEffectPicker = create<{ open: boolean; attach?: Attach }>(() => ({ open: false }))
 export const openEffectPicker = (attach?: Attach) => useEffectPicker.setState({ open: true, attach })
 const close = () => useEffectPicker.setState({ open: false, attach: undefined })
@@ -27,7 +27,7 @@ function attachList(shown: Group[], at: Attach, query: string): Group[] {
   const mine = (clip?.effects ?? []).filter((e) => canRide(e.type) && e.front?.pass !== at.passId && (!q || name(e.type).toLowerCase().includes(q)))
   const onLayer: MenuItem[] = mine.map((e) => {
     const same = mine.filter((x) => x.type === e.type)
-    return { label: same.length > 1 ? `${name(e.type)} ${same.indexOf(e) + 1}` : name(e.type), effectType: `on:${e.id}`, onClick: () => patchSelectedFront(at.clipId, e.id, { pass: at.passId }) }
+    return { label: same.length > 1 ? `${name(e.type)} ${same.indexOf(e) + 1}` : name(e.type), effectType: `on:${e.id}`, onClick: () => patchSelectedFront(at.clipId, e.id, { pass: at.passId, when: at.fixed ? 'always' : 'edge' }) }
   })
   const catalog = shown
     .filter((g) => g.title !== 'Недавние' && g.title !== 'Маски' && g.title !== 'Текст')
@@ -37,7 +37,7 @@ function attachList(shown: Group[], at: Attach, query: string): Group[] {
         ...it,
         onClick: () => {
           const id = addSelectedFrontEffect(at.clipId, at.passId, it.effectType!)
-          if (id) useEditor.setState({ inspectorEffect: { clipId: at.clipId, effectId: id } })
+          if (id) useEditor.setState({ inspectorEffect: { clipId: at.clipId, effectId: at.fixed ? at.passId : id } })
         },
       })),
     }))
@@ -55,6 +55,7 @@ function Picker() {
   const [active, setActive] = useState(0)
   const recent = useEditor(s => s.effectRecent)
   const attach = useEffectPicker((s) => s.attach)
+  const attachLabel = attach?.fixed ? 'Эффект по глубине' : 'Эффект перехода'
   const list = useFxList(query, attach ? undefined : recent)
   const { apply } = list
   const shown = attach ? attachList(list.shown, attach, query) : list.shown
@@ -93,7 +94,7 @@ function Picker() {
     <div data-fx-picker="" className="fixed inset-0 z-50 flex items-center justify-center scrim p-6" onMouseDown={close}>
       <div
         role="dialog"
-        aria-label={attach ? 'Эффект перехода' : 'Добавить эффект'}
+        aria-label={attach ? attachLabel : 'Добавить эффект'}
         className="pop flex h-[min(480px,70vh)] w-full max-w-[420px] flex-col overflow-hidden"
         onMouseDown={(e) => e.stopPropagation()}
       >
@@ -108,7 +109,7 @@ function Picker() {
               setActive(0)
             }}
             onKeyDown={onKey}
-            placeholder={attach ? 'Эффект перехода' : 'Поиск эффекта'}
+            placeholder={attach ? attachLabel : 'Поиск эффекта'}
             spellCheck={false}
             className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-dim"
           />

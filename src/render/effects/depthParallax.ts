@@ -60,7 +60,7 @@ function moveOf(v: FxValues, time: number): [number, number, number] {
 }
 
 export const depthParallax: EffectDef = {
-  type: 'depthParallax', name: 'Объём', category: 'Глубина',
+  type: 'depthParallax', name: 'Объём', category: 'Карта глубины',
   depthMap: true,
   canvas: { pick: 'pivot' },
   params: [
