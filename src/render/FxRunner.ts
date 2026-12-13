@@ -7,6 +7,7 @@ import { makePathField, pathFieldLayout } from '../lib/pathField'
 import type { PathValue } from '../lib/types'
 import { maskSignature, type MaskStep } from '../lib/layerMasks'
 import { revealMix, revealOn } from './effects/reveal'
+import { stabMap } from './effects/stabilize'
 import { EDGE_GLSL } from './effects/edgeGlsl'
 import type { EffectDef, FxAnchor, FxContext, FxImage, FxLut, FxRegion, FxUniform, FxValues } from './effects/types'
 
@@ -52,6 +53,45 @@ void main() {
   gl_Position = vec4((uRect.xy + vUv * uRect.zw) * 2.0 - 1.0, 0.0, 1.0);
 }`
 const PIXEL_SOURCE = SOURCE.replace('(vUv - uRect.xy) / uRect.zw', 'vUv')
+
+/**
+ * Карта глубины слоя размером с цель: совместное двустороннее увеличение. Карта грубее кадра, поэтому каждый тексель
+ * весит по близости и по сходству цвета своего места в кадре с цветом этого пикселя: край глубины ложится на край
+ * предмета в самом видео, а не на сетку карты. Выход: глубина по шкале, линейная обратная глубина, сырое значение, 1.
+ */
+const DEPTH_UP = /* glsl */ `
+uniform sampler2D uGuide, uGuideLo, uDepth, uLut;
+uniform vec4 uRect;
+uniform bool uStab;
+uniform mat2 uLin;
+uniform vec2 uShift, uBox;
+float rawAt(ivec2 p, ivec2 n) {
+  vec2 t = texelFetch(uDepth, clamp(p, ivec2(0), n - 1), 0).rg;
+  return (t.g * 65280.0 + t.r * 255.0) / 65535.0;
+}
+vec3 colorAt(sampler2D s, vec2 q) {
+  vec4 c = texture(s, uRect.xy + clamp(q, 0.0, 1.0) * uRect.zw);
+  return c.a > 1e-4 ? c.rgb / c.a : vec3(0.0);
+}
+void main() {
+  vec2 q = (vUv - uRect.xy) / uRect.zw;
+  if (uStab) q = (uLin * ((q - 0.5) * uBox) + uShift) / uBox + 0.5;
+  ivec2 n = textureSize(uDepth, 0);
+  vec2 p = clamp(q, 0.0, 1.0) * vec2(n) - 0.5;
+  vec2 b = floor(p), f = p - b;
+  vec3 c0 = colorAt(uGuide, q);
+  float sum = 0.0, total = 0.0;
+  for (int j = -1; j <= 2; j++) for (int i = -1; i <= 2; i++) {
+    vec2 d = vec2(float(i), float(j)) - f;
+    vec3 dc = colorAt(uGuideLo, (b + vec2(float(i), float(j)) + 0.5) / vec2(n)) - c0;
+    float w = exp(-dot(d, d) * 0.9 - dot(dc, dc) * 30.0);
+    sum += rawAt(ivec2(b) + ivec2(i, j), n) * w;
+    total += w;
+  }
+  float u = total > 1e-6 ? sum / total : rawAt(ivec2(floor(p + 0.5)), n);
+  vec2 m = texture(uLut, vec2((u * 255.0 + 0.5) / 256.0, 0.5)).rg;
+  o = vec4(m, u, 1.0);
+}`
 
 /** Готовый кадр уже сглажен. Повторное покрытие SOURCE подъедает его край даже при нейтральном эффекте. */
 const FRAME_SOURCE = /* glsl */ `
@@ -375,6 +415,8 @@ export interface FxSource {
   masks?: MaskStep[]
   /** Координаты масок, если это не единицы слоя: у корректирующего и группы — пиксели проекта от центра кадра */
   space?: MaskSpace
+  /** Карта глубины картинки слоя (`lib/depthMap.ts`): RG8 16 бит, шкала кадра 256×1 и поправка стабилизации a0…a5, если она есть */
+  depthMap?: { tex: THREE.Texture; w: number; h: number; lut: THREE.Texture; stab?: FxValues }
 }
 
 export interface FxResult {
@@ -942,6 +984,8 @@ export class FxRunner {
     const objects = src.objects ? this.acquire(w, h) : undefined
     if (objects) this.draw(FRAME_SOURCE, { uTex: src.objects! }, objects)
     let under: Img | undefined
+    const guide = first
+    let depthImg: Img | undefined
     const real: [number, number, number, number] = padded && !frame!.real ? [pl / w, pt / h, (w - pr) / w, (h - pb) / h] : [0, 0, 1, 1]
     const shift = <T extends { x: number; y: number }>(a?: T) => a && { ...a, x: a.x + pl, y: a.y + pt }
     const ctx: FxContext = {
@@ -969,6 +1013,15 @@ export class FxRunner {
         }
       }),
       beneath: !!src.beneath,
+      depthMap: src.depthMap && (() => {
+        if (depthImg) return depthImg
+        const dm = src.depthMap!, rect = ctx.rect
+        const lo = ctx.boxDown(guide, Math.max(1, Math.round(dm.w / rect[2])), Math.max(1, Math.round(dm.h / rect[3])))
+        depthImg = this.acquire(w, h)
+        const stab = dm.stab ? stabMap(ctx, guide, dm.stab) : { uBox: [1, 1], uLin: [1, 0, 0, 1], uShift: [0, 0] }
+        this.draw(DEPTH_UP, { uGuide: guide, uGuideLo: lo as Img, uDepth: dm.tex, uLut: dm.lut, uRect: rect, uStab: !!dm.stab, ...stab }, depthImg)
+        return depthImg
+      }),
       layer: !frame,
       bounded: !frame || !!frame.real,
       rect: [fx(box.x0), fy(box.y0), (box.x1 - box.x0) / (x1 - x0), (box.y1 - box.y0) / (y1 - y0)],

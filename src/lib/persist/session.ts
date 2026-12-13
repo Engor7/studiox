@@ -18,6 +18,7 @@ import { closeMedia } from '../stream'
 import { thumbs } from '../thumbs'
 import { waveforms } from '../waveform'
 import { resetModels } from '../model3d'
+import { resetDepth } from '../depthMap'
 
 export function detachProject() {
   playback.pause()
@@ -76,6 +77,7 @@ export function detachProject() {
   resetEngine()
   resetCutSelection()
   masks.reset()
+  resetDepth()
   closeSubtitles()
   closePauses()
   clearLevelCache()

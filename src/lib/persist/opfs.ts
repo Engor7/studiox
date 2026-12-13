@@ -1,6 +1,6 @@
 /// Диск проекта: приватная папка браузера (OPFS). Только чтение и запись, без знания о сторе.
 ///   autosave/doc-a.json, doc-b.json — документ, пишутся по очереди
-///   media/<assetId>                  — копия файла, media/<assetId>.times — времена кадров видео
+///   media/<assetId>                  — копия файла, media/<assetId>.times — времена кадров видео, .depth — карты глубины
 ///   masks/<subjectId>/<coarse|fine>.bin — маски выреза, журнал записей
 /// createWritable пишет во временный файл и подменяет целевой при close: оборванная запись старое содержимое не портит.
 import type { MaskLayer, Packed } from '../masks'
@@ -85,6 +85,28 @@ export async function readTimes(id: string): Promise<Float64Array | null> {
   const f = await fileIn(await dir('media'), `${id}.times`)
   if (!f || f.size % 8) return null
   return new Float64Array(await f.arrayBuffer())
+}
+
+// ---------------- глубина ----------------
+
+/** Дописать кадры глубины файла в конец его журнала (`lib/depthMap.ts` знает формат). */
+export async function appendDepth(id: string, blob: Blob) {
+  const h = await (await dir('media')).getFileHandle(`${id}.depth`, { create: true })
+  const size = (await h.getFile()).size
+  const w = await h.createWritable({ keepExistingData: true })
+  try {
+    await w.seek(size)
+    await w.write(blob)
+    await w.close()
+  } catch (err) {
+    await w.abort().catch(() => {})
+    throw err
+  }
+}
+
+export async function readDepth(id: string): Promise<ArrayBuffer | null> {
+  const f = await fileIn(await dir('media'), `${id}.depth`)
+  return f ? f.arrayBuffer() : null
 }
 
 // ---------------- маски ----------------
@@ -179,7 +201,7 @@ export async function names(d: FileSystemDirectoryHandle) {
 export async function sweep(keepMedia: Set<string>, keepSubjects: Set<string>) {
   const media = await dir('media')
   for (const name of await names(media)) {
-    if (keepMedia.has(name.replace(/\.times$/, ''))) continue
+    if (keepMedia.has(name.replace(/\.(times|depth)$/, ''))) continue
     await media.removeEntry(name).catch(() => {})
   }
   const masks = await dir('masks')
@@ -208,11 +230,11 @@ async function sizeOf(h: FileSystemHandle): Promise<number> {
   return n
 }
 
-/** Сколько занято: копии файлов по id (вместе с временами кадров), маски по объектам, документ и чужие записи. */
+/** Сколько занято: копии файлов по id (вместе с временами кадров и глубиной), маски по объектам, документ и чужие записи. */
 export async function storedSizes() {
   const media = new Map<string, number>()
   for await (const h of (await dir('media')).values()) {
-    const id = h.name.replace(/\.times$/, '')
+    const id = h.name.replace(/\.(times|depth)$/, '')
     media.set(id, (media.get(id) ?? 0) + (await sizeOf(h)))
   }
   const masks = new Map<string, number>()
@@ -230,7 +252,7 @@ export async function storedSizes() {
 /** Удалить копии файлов и маски объектов. Файл, который ещё пишется, уберёт sweep при запуске. */
 export async function removeStored(media: string[], subjects: string[]) {
   const m = await dir('media')
-  for (const id of media) for (const name of [id, `${id}.times`]) await m.removeEntry(name).catch(() => {})
+  for (const id of media) for (const name of [id, `${id}.times`, `${id}.depth`]) await m.removeEntry(name).catch(() => {})
   const k = await dir('masks')
   for (const id of subjects) await k.removeEntry(id, { recursive: true }).catch(() => {})
 }

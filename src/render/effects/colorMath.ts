@@ -18,6 +18,9 @@ vec3 unpremul(vec4 p) { return p.a > 1e-5 ? p.rgb / p.a : vec3(0.0); }
 
 export const srgbToLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
 
+/** Цвет в линейном свете как есть, без альфы. */
+export const linearRgb = (c: Color): [number, number, number] => [srgbToLinear(c[0]), srgbToLinear(c[1]), srgbToLinear(c[2])]
+
 /** Цвет в линейном свете с яркостью 1. Чёрный — нейтральный: тонировать нечем. */
 export function unitTint(c: Color): [number, number, number] {
   const r = srgbToLinear(c[0])

@@ -39,7 +39,8 @@ import { applyMat4, invMat4, mulMat4, parentMat4, transformAncestors, type Mat4 
 import { BLEND_MODES, type BlendMode, type Clip, type CutClip, type LineClip, type MatteFrom, type ModelClip, type ShapeClip, type TextClip, type Value, type Vec3, type VideoClip } from '../lib/types'
 import { matteState } from '../lib/matte'
 import { effectDef } from './effects'
-import { revealHides } from './effects/reveal'
+import { revealByDepth, revealHides } from './effects/reveal'
+import { depthFrameOf, depthTex } from '../lib/depthMap'
 import type { FxAnchor, FxRegion, FxValues } from './effects/types'
 import { VIGNETTE_SHAPE, vignetteSource } from './effects/vignette'
 import { activeEffects, evalFrame, type FrameNode } from './frame'
@@ -430,6 +431,8 @@ interface LayerDraw {
   curve?: SpaceItem['curve']
   /** 3D-модель: плоскости нет, рисуется копия сцены файла */
   model?: ModelPlace
+  /** Видео: кадр файла, который показан (у задержанного — последний показанный). По нему берётся карта глубины */
+  frame?: number
 }
 
 /** Мипмапы, если слой показан мельче этого: иначе мелкие детали рябят */
@@ -471,6 +474,10 @@ export class FrameRenderer {
   private shapes = new Map<string, ShapeRes>()
   private paths = new Map<string, PathRes>()
   private cutouts = new Map<string, CutoutRes>()
+  /** Кадр файла, который видео показало последним */
+  private shownFrame = new Map<string, number>()
+  /** Карта глубины слоя для эффектов: RG8 16 бит и шкала кадра */
+  private depthTexs = new Map<string, { tex: THREE.DataTexture; lut: THREE.DataTexture; w: number; h: number; key: string }>()
   private lines = new Map<string, LineRes>()
   private lineRaster: LineRaster
   private W = 0
@@ -852,13 +859,15 @@ export class FrameRenderer {
       else this.previewVideos = null
     }
     if (!v) this.stats.held++
+    if (v) this.shownFrame.set(c.id, v.frame)
+    const frame = this.shownFrame.get(c.id)
     if (c.cutout?.applied) {
       const raw = v ? this.renderCutout(c, v, sc, base.w * this.maxScale(c, sc) * kx) : (this.cutouts.get(c.id)?.raw ?? null)
       if (!raw) {
         this.stats.missing++
         return { tex: null, ...box, opaque: false, box, key: '' }
       }
-      return { tex: raw.tex, ...box, opaque: false, box, key: this.cutouts.get(c.id)?.key ?? '' }
+      return { tex: raw.tex, ...box, opaque: false, box, key: this.cutouts.get(c.id)?.key ?? '', frame }
     }
     let vt = this.videos.get(c.id)
     if (v) {
@@ -879,7 +888,7 @@ export class FrameRenderer {
     }
     const vs = this.screenScale(n, kx, ky, base.w, base.h, vt.w, vt.h)
     this.applyMips(vt, vs < MIP_BELOW)
-    return { tex: vt.tex, ...box, opaque: true, box, key: `v${vt.key}` }
+    return { tex: vt.tex, ...box, opaque: true, box, key: `v${vt.key}`, frame }
   }
 
   /** Модель: квадрат рамки со стороной меньшей стороны кадра при 100%, сама модель вписана в него наибольшим размером. */
@@ -1640,6 +1649,33 @@ export class FrameRenderer {
     return r ? { def: depthBlur, values: r.values, data: r.data } : null
   }
 
+  /** Карта глубины кадра слоя (видео, фото) или ближайшего готового; undefined — карты ещё нет. */
+  private depthMapOf(c: Clip, d: LayerDraw, sc: Scene, steps: FxStep[]) {
+    if (c.kind !== 'video' && c.kind !== 'image') return undefined
+    const m = depthTex(c.assetId, c.kind === 'video' ? d.frame ?? depthFrameOf(c, sc.assets, sc.time) : 0)
+    if (!m) return undefined
+    let e = this.depthTexs.get(c.id)
+    if (!e || e.w !== m.w || e.h !== m.h) {
+      e?.tex.dispose()
+      e?.lut.dispose()
+      const tex = new THREE.DataTexture(m.bytes, m.w, m.h, THREE.RGFormat, THREE.UnsignedByteType)
+      tex.unpackAlignment = 1
+      const lut = new THREE.DataTexture(m.lut, 256, 1, THREE.RGBAFormat, THREE.HalfFloatType)
+      lut.minFilter = lut.magFilter = THREE.LinearFilter
+      e = { tex, lut, w: m.w, h: m.h, key: '' }
+      this.depthTexs.set(c.id, e)
+    }
+    if (e.key !== m.key) {
+      e.tex.image.data = m.bytes
+      e.lut.image.data = m.lut
+      e.tex.needsUpdate = e.lut.needsUpdate = true
+      e.key = m.key
+    }
+    // Стабилизация двигает кадр внутри слоя: карта идёт тем же путём
+    const stab = steps.find((s) => s.def.stabilize && s.values.ready)?.values
+    return { tex: e.tex, lut: e.lut, w: e.w, h: e.h, stab, key: stab ? `${m.key}|${[0, 1, 2, 3, 4, 5].map((i) => stab[`a${i}`]).join(',')}` : m.key }
+  }
+
   /** Обрезка и эффекты слоя: в его пространстве, до трансформа. Дальше слой — обычный квад с другой текстурой и прямоугольником. */
   private applyEffects(n: FrameNode, d: LayerDraw, sc: Scene, kx: number, ky: number) {
     const fps = sc.project.fps || 30
@@ -1686,13 +1722,14 @@ export class FrameRenderer {
     // Поворот в кадре — по оси X слоя в мире: одинаковый в любом виде редактора
     const rotation = (Math.atan2(n.m4[1], n.m4[0]) * 180) / Math.PI
     const at = this.fxTime(sc)
+    const depth = steps.some((s) => s.def.depthMap || revealByDepth(s.values)) ? this.depthMapOf(n.clip, d, sc, steps) : undefined
     // Эффект, который меняется сам, не должен замереть на неподвижной картинке
     const moving = steps.some((s) => s.def.animated?.(s.values)) ? at.frame : ''
-    const sig = `${moving}|${d.key}|${d.x0}|${d.y0}|${d.x1}|${d.y1}|${b}|${rotation.toFixed(3)}|${crop}|${d.box.x0}|${d.box.y0}|${d.box.x1}|${d.box.y1}|${JSON.stringify(steps.map((s) => [s.def.type, s.values, s.data, maskSignature(s.masks)]))}|${maskSignature(masks)}` + (visibleBox ? `|${JSON.stringify(visibleBox)}` : '') + (pixelPlane ? `|${pixelPlane}` : '')
+    const sig = `${moving}|${depth?.key ?? ''}|${d.key}|${d.x0}|${d.y0}|${d.x1}|${d.y1}|${b}|${rotation.toFixed(3)}|${crop}|${d.box.x0}|${d.box.y0}|${d.box.x1}|${d.box.y1}|${JSON.stringify(steps.map((s) => [s.def.type, s.values, s.data, maskSignature(s.masks)]))}|${maskSignature(masks)}` + (visibleBox ? `|${JSON.stringify(visibleBox)}` : '') + (pixelPlane ? `|${pixelPlane}` : '')
     const c = n.clip
     const asset = c.kind === 'image' ? sc.assets[c.assetId] : undefined
     const solid = (d.opaque && !(c.kind === 'video' && c.cutout?.applied)) || (asset?.kind === 'image' && !(c.kind === 'image' && c.cutout?.applied) && isOpaque(asset.bitmap))
-    const src = { tex: d.tex, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, opaque: d.opaque, solid, box: d.box, visibleBox, pixelOffset, pixelPlane, crop: crop ?? undefined, masks: masks.length ? masks : undefined }
+    const src = { tex: d.tex, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, opaque: d.opaque, solid, box: d.box, visibleBox, pixelOffset, pixelPlane, crop: crop ?? undefined, masks: masks.length ? masks : undefined, depthMap: depth }
     const r = this.fx.run(n.clip.id, sig, steps, src, b, b, rotation, at)
     if (back && d.cover) d.cover = this.fx.run(`${n.clip.id}:cover`, sig, [], { ...src, tex: d.cover, opaque: false }, b, b, rotation, at).tex
     d.tex = r.tex
@@ -2413,6 +2450,13 @@ export class FrameRenderer {
       this.lines.delete(id)
     }
     this.lineRaster.sweep()
+    for (const [id, e] of this.depthTexs) {
+      if (sc.clips.some((c) => c.id === id && (c.kind === 'video' || c.kind === 'image'))) continue
+      e.tex.dispose()
+      e.lut.dispose()
+      this.depthTexs.delete(id)
+      this.shownFrame.delete(id)
+    }
     for (const [id, m] of this.cutouts) {
       const c = sc.clips.find((x) => x.id === id)
       if (!c || !canCut(c) || !c.cutout?.applied) {
@@ -2443,6 +2487,7 @@ export class FrameRenderer {
 
   dispose() {
     this.clearPreviewFrames()
+    for (const e of this.depthTexs.values()) { e.tex.dispose(); e.lut.dispose() }
     const gl = this.gl
     for (const v of this.videos.values()) gl.deleteTexture(v.raw)
     for (const t of this.texts.values()) {

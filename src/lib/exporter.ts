@@ -1,4 +1,5 @@
 /// Покадровый экспорт: общий рендер, последовательные декодеры, потоковый MP4 с заголовком в начале.
+import { depthReady, waitDepth } from './depthMap'
 import {
   ALL_FORMATS, AudioBufferSource, BlobSource, BufferTarget, CanvasSource,
   Input, Mp4OutputFormat, Output, QUALITY_HIGH, QUALITY_VERY_HIGH, StreamTarget,
@@ -138,6 +139,11 @@ export function startExport(opts: ExportOptions): ExportJob {
       report()
       await ensureFonts(clips)
       checkCancel()
+      // Эффекты по глубине: экспорт ждёт карту каждого кадра, иначе взял бы соседний готовый
+      if (!depthReady() && !(await waitDepth(() => cancelled))) {
+        checkCancel()
+        throw new Error('Карта глубины посчитана не для всех кадров. Досчитай её в карточке эффекта по глубине')
+      }
       if (opts.codec || opts.bitrate) {
         if (!await checkExportCodec(codec, size, fps, opts.bitrate ?? 10e6)) throw new Error(`${codecTitle(codec)} недоступен для ${W}×${H} при ${fps} к/с. Выбери другой кодек или меньше размер`)
         checkCancel()

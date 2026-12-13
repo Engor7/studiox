@@ -22,6 +22,8 @@ import { MaskGlyph, MaskList, MaskTools } from './MasksPanel'
 import { EffectParams, VignetteLink } from './EffectParams'
 import { usePropValue } from './PropControls'
 import { CounterCard } from '../text/CounterFields'
+import { DepthStatus } from './DepthStatus'
+import { REVEAL_NEAR } from '../../render/effects/reveal'
 
 function Tool({ title, onClick, children }: { title: string; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -106,7 +108,9 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
   const audio = isAudioFx(effect.type)
   const onCanvas = useEditor((s) => s.fxEdit?.clipId === clip.id && s.fxEdit.effectId === effect.id && s.selection[s.selection.length - 1] === clip.id)
   const vignette = usePropValue(clip, fxPath(effect.type, effect.id, 'vignette')) as number
-  const canvas = (def?.canvas?.vignette && vignette >= 0.5) || !!def?.canvas?.center || !!def?.canvas?.dial || !!def?.canvas?.zones
+  const canvas = (def?.canvas?.vignette && vignette >= 0.5) || !!def?.canvas?.center || !!def?.canvas?.dial || !!def?.canvas?.zones || !!def?.canvas?.pick
+  const pattern = usePropValue(clip, fxPath(effect.type, effect.id, 'rvPattern')) as number | undefined
+  const depthReveal = (clip.kind === 'video' || clip.kind === 'image') && Math.round(pattern ?? 0) >= REVEAL_NEAR
   const Body = FX_BODY[effect.type]
   return (
     <div ref={cardRef} data-effect={effect.id} data-effect-focused={highlighted ? '' : undefined} className={cx('rounded-[4px] bg-raised/60 ring-1 ring-line', dragging && 'ring-accent/70', !effect.enabled && 'opacity-60')}>
@@ -154,6 +158,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
               <span className="grade-spectrum size-4 rounded-full" /> Панель цвета
             </button>
           )}
+          {(def?.depthMap || depthReveal) && <DepthStatus clip={clip} />}
           <FxPresets clip={clip} effect={effect} />
           {effect.type === 'a-eq' && <EqGraph clip={clip} effect={effect} />}
           {Body ? <Body clip={clip} effect={effect}><EffectParams clip={clip} effect={effect} /></Body> : <EffectParams clip={clip} effect={effect} />}

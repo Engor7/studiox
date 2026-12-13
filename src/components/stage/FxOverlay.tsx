@@ -18,6 +18,7 @@ import type { PathValue } from '../../lib/types'
 import { PathOverlay } from './PathOverlay'
 import { DialFxOverlay } from './DialFxOverlay'
 import { CenterFxOverlay } from './CenterFxOverlay'
+import { DepthPickOverlay } from './DepthPickOverlay'
 import { LensFxOverlay } from './LensFxOverlay'
 import { ZonesFxOverlay } from './ZonesFxOverlay'
 
@@ -64,6 +65,7 @@ export function FxOverlay({ boxes, k, toProject, view, free }: { boxes: ClipBox[
   // Линза на фоне привязана к рамке своего слоя, как стекло (ctx.anchor): едет вместе с фигурой, поэтому и ручки — в её плоскости, а не в кадре
   if (effectDef(effect.type)?.canvas?.lens) return <LensFxOverlay key={effect.id} clip={clip} effect={effect} frame={(clip.fxTarget === 'back' && frameOf(clip, boxes, project)) || frame} view={view} k={k} toProject={toProject} time={time} fps={project.fps || 30} />
   if (effectDef(effect.type)?.canvas?.dial) return <DialFxOverlay key={effect.id} clip={clip} effect={effect} frame={frame} view={view} k={k} toProject={toProject} time={time} fps={project.fps || 30} />
+  if (effectDef(effect.type)?.canvas?.pick) return <DepthPickOverlay key={effect.id} clip={clip} effect={effect} frame={frame} view={view} k={k} toProject={toProject} time={time} fps={project.fps || 30} />
   const pivot = effectDef(effect.type)?.canvas?.center
   if (pivot?.unless && Math.round(valueAt<number>(clip, fxPath(effect.type, effect.id, pivot.unless[0]), renderTime(time, project.fps || 30), project.fps || 30, 0)) === pivot.unless[1]) return null
   if (pivot) return <CenterFxOverlay key={effect.id} clip={clip} effect={effect} frame={frame} view={view} k={k} toProject={toProject} time={time} fps={project.fps || 30} />

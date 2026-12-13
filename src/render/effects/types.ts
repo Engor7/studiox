@@ -4,7 +4,7 @@ import type { Color, PathValue } from '../../lib/types'
 import type { Texture } from 'three'
 
 /** Разделы меню «Добавить эффект», в порядке показа. */
-export const EFFECT_CATEGORIES = ['Видео', 'Размытие', 'Цвет', 'Стилизация', 'Свет', 'Фон', 'Переход', 'Частицы'] as const
+export const EFFECT_CATEGORIES = ['Видео', 'Глубина', 'Размытие', 'Цвет', 'Стилизация', 'Свет', 'Фон', 'Переход', 'Частицы'] as const
 export type EffectCategory = (typeof EFFECT_CATEGORIES)[number]
 
 export interface EffectParam {
@@ -90,6 +90,12 @@ export interface FxContext {
   real: [number, number, number, number]
   /** Своя область корректирующего, если включена */
   region?: FxRegion
+  /**
+   * Карта глубины картинки слоя (видео, фото) размером с вход: в красном глубина 0 — ближе всего, 1 — дальше; в зелёном линейная
+   * обратная глубина (рельеф, ближе — больше); альфа 1. Края карты прилегают к краям кадра. Считается один раз за прогон.
+   * Нет — у слоя нет карты (не видео и не фото, или ни один кадр ещё не посчитан)
+   */
+  depthMap?: () => FxImage
   /** Секунды таймлайна, а не клипа: на разрезе клипа рисунок не прыгает */
   time: number
   /** Номер кадра проекта */
@@ -164,7 +170,8 @@ export interface EffectDef {
   params: EffectParam[]
   /** Что можно править на холсте. Зоны с `unless` — пока select с этим ключом не равен значению, иначе — центр. Центр с `unless` при этом значении скрыт; `place` — клик по холсту ставит центр туда */
   /** lens — своя правка линзы (LensFxOverlay): контур формы, ручки сторон и поворот. box — рамка света: центр, размер от половины диагонали, поворот, пропорции log2 и скос; half — полуразмер рамки при пропорциях 0 в долях размера */
-  canvas?: { vignette?: boolean; lens?: true; dial?: { x: string; y: string; size: string; angle: string }; center?: { x: string; y: string; r?: string; place?: true; unless?: [string, number] }; zones?: { width: string; axis: string; sides: string; unless?: [string, number] } }
+  /** pick — клик по слою ставит параметр-глубину на глубину под курсором (пипетка по карте глубины); center.depth — то же для точки: свет встаёт чуть перед предметом */
+  canvas?: { pick?: string; vignette?: boolean; lens?: true; dial?: { x: string; y: string; size: string; angle: string }; center?: { x: string; y: string; r?: string; place?: true; depth?: string; unless?: [string, number] }; zones?: { width: string; axis: string; sides: string; unless?: [string, number] } }
   /** Корректирующему слою нужны силуэты слоёв под ним, кроме нижнего: свет от окна гнёт их тени на фон */
   objects?: (v: FxValues) => boolean
   /** Значения по умолчанию, зависящие от слоя: поверх def у параметров */
@@ -195,6 +202,8 @@ export interface EffectDef {
   motion?: true
   /** В значения кадра идут мировая глубина центра `zc` и перепады глубины вдоль рамки `zx`, `zy`. */
   depth?: true
+  /** Нужна карта глубины картинки слоя (`ctx.depthMap`): эффект есть только у видео и фото, карта считается сама */
+  depthMap?: true
   /** Эффект папки применяется к каждому вложенному слою, не изолируя саму папку. */
   inherit?: true
   /** Нужна видимая часть прямоугольника слоя: рисунок помещается целиком и после «Заполнить». */

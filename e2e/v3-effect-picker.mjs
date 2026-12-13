@@ -32,8 +32,8 @@ await smoke(async (h) => {
   const vp = page.viewportSize()
   const box = await picker.getByRole('dialog').boundingBox()
   ok(Math.abs(box.x + box.width / 2 - vp.width / 2) <= 1 && Math.abs(box.y + box.height / 2 - vp.height / 2) <= 1, `окно по центру: ${Math.round(box.x + box.width / 2)},${Math.round(box.y + box.height / 2)} при ${vp.width / 2},${vp.height / 2}`)
-  // У фигуры своя обводка, а стабилизация только у видео: их нет и во вкладке «Эффекты»
-  const all = await h.ev(() => window.__fx.EFFECTS.filter((d) => d.type !== 'outline' && d.type !== 'stabilize').map((d) => d.name).sort().join())
+  // У фигуры своя обводка, а стабилизация и эффекты по глубине только у видео и фото: их нет и во вкладке «Эффекты»
+  const all = await h.ev(() => window.__fx.EFFECTS.filter((d) => d.type !== 'outline' && d.type !== 'stabilize' && !d.depthMap).map((d) => d.name).sort().join())
   ok((await names()).sort().join() === all, `в окне все эффекты для фигуры: ${(await names()).length}`)
   ok((await active()) === (await names())[0], 'первый пункт выбран сразу')
   await h.shot('v3-effect-picker-open')

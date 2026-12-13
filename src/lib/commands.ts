@@ -24,7 +24,9 @@ import { addTrack, moveTrackBox, resizeTrackBox, setTrackSmooth, removeTrack, ru
 import { LINE_HEADS, isLineHead } from './lineHeads'
 import { bindMotionLine, patchFollow, motionTargets } from './motionPathActions'
 import { bindTextLine, runTextPath, stopTextPath } from './textPathActions'
-import { EFFECTS } from '../render/effects'
+import { EFFECTS, effectDef } from '../render/effects'
+import { depthAt, depthProgress, useDepth, waitDepth } from './depthMap'
+import { refreshModels, useModelFiles } from './modelStore'
 import { applyEditPlan, PAUSE_DEFAULTS, pauseSource, planTotal, type CutKind, type EditCut, type PauseMode } from './autoEdit'
 import { ANIM_PRESETS, LINE_ANIM_PRESETS, MODEL_ANIM_PRESETS, TEXT_ANIM_PRESETS } from './animationPresets'
 import { setAnimation } from './animationActions'
@@ -1132,6 +1134,7 @@ export const COMMANDS: Command[] = [
       if (!d.audio && c.kind === 'audio') fail(`«${d.name}» — эффект картинки, а у звука её нет. Звуковые эффекты — catalog sound_effects`)
       const vals = (values ?? {}) as Record<string, number>
       for (const k of Object.keys(vals)) if (!d.params.some((p) => p.key === k)) fail(`У «${d.name}» нет параметра «${k}». Есть: ${d.params.map((p) => p.key).join(', ')}`)
+      if (effectDef(type as string)?.depthMap && c.kind !== 'video' && c.kind !== 'image') fail(`«${d.name}» работает по карте глубины — только у видео и фото`)
       let fx: string | null = null
       batchHistory(() => (fx = addEffect(c.id, type as string, vals)))
       if (!fx) return fail(`«${d.name}» нельзя на слой вида ${c.kind}`)
@@ -1161,6 +1164,28 @@ export const COMMANDS: Command[] = [
       if (!c.effects.some((e) => e.id === effectId)) fail(`У слоя нет эффекта «${String(effectId)}». Есть: ${c.effects.map((e) => `${e.id} (${e.type})`).join(', ') || 'нет'}`)
       batchHistory(() => removeEffect(c.id, effectId as string))
       return summary(clipOr(c.id))
+    },
+  },
+  {
+    name: 'depth_info',
+    title: 'Карта глубины слоя',
+    description: 'Карта глубины видео или фото (считается сама нейросетью, когда на слое эффект из раздела «Глубина» или переход по глубине). Вернёт ход: model (ok — модель стоит, missing — пользователь ставит её кнопкой в карточке эффекта), done/total — готовые и нужные кадры, computing, stopped. x, y — доли кадра исходного файла (0–1, от левого верхнего угла): depth в этой точке, 0 — ближе всего, 1 — дальше (null — кадр ещё не посчитан). Этим числом ставь focus у depthDof, split у depthColor, pivot у depthParallax. wait=true — дождаться всех кадров.',
+    params: obj({ clipId: S.id, x: { type: 'number', minimum: 0, maximum: 1 }, y: { type: 'number', minimum: 0, maximum: 1 }, time: S.time, wait: { type: 'boolean' } }, ['clipId']),
+    edits: false,
+    run: async ({ clipId, x, y, time, wait }) => {
+      const c = clipOr(clipId)
+      if (c.kind !== 'video' && c.kind !== 'image') return fail('Карта глубины есть только у видео и фото')
+      if ((x === undefined) !== (y === undefined)) fail('Передай x и y вместе')
+      if (!useModelFiles.getState().depth) await refreshModels()
+      if (wait === true) await waitDepth()
+      const s = useDepth.getState(), { done, total } = depthProgress(c.assetId)
+      const out: { [k: string]: Json } = { model: useModelFiles.getState().depth?.state ?? 'unknown', done, total, computing: s.run?.assetId === c.assetId, stopped: s.stopped.includes(c.assetId) }
+      if (s.error) out.error = s.error
+      if (x !== undefined) {
+        const d = depthAt(clipOr(c.id), typeof time === 'number' ? time : useEditor.getState().time, x as number, y as number)
+        out.depth = d === null ? null : Math.round(d * 1000) / 1000
+      }
+      return out
     },
   },
   {
@@ -1377,6 +1402,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - Тема оформления — тёмная, светлая или как в системе: «Меню» в шапке → «Тема». Раскладка окна — «Меню» → «Раскладка»: «Обычная» или «Холст справа» (холст во всю высоту у правого края, панели и таймлайн слева, панели делят место поровну; удобно для рилсов), ширина холста тянется за его левый край; там же «Инструменты в шапке» или «Инструменты колонкой» — кнопки шапки столбцом справа от панели слоя. Это вид программы, на ролик не влияет; командой не меняется.
 - Кнопки анализа в шапке справа, перед ножницами «Вырезать объект»: «Трекинг» (прицел) — новая точка у выделенного видео, раздел «Трекинг» с точками, «Весь слой», «Сгладить», «Привязать слой» и «Держать в кадре» появляется в правой панели только у видео с точками; «Речь» (плёнка) — меню «Субтитры», «Убрать паузы», «Монтаж по тексту» по звуку выделенного видео или звука. У составного клипа все три кнопки (и «Вырезать объект») работают с ним целиком. Ты делаешь то же командами track_point/track_run/track_follow, video_reframe, текст речи — transcript_get, вырезать отрезки — cut_ranges.
 - Null (кнопка «Null» в шапке) — общая ось движения, в кадре и экспорте не виден; на холсте у него значок-квадрат. Глаз в заголовке «Трансформа» правой панели у Null (или clip_set iconWhenSelected) прячет значок, пока Null не выделен.
+- ГЛУБИНА. У видео и фото нейросеть сама считает карту глубины, когда на слое эффект из раздела «Глубина» (catalog effects, category «Глубина») или переход любого эффекта по глубине (rvPattern 5 — ближнее первым, 6 — дальнее первым). Ход и глубина в точке — depth_info; экспорт ждёт карту. Параметры глубины — доли: 0 ближе всего, 1 дальше. depthDof — размытие объектива: focus (бери из depth_info по точке предмета), amount px, zone — зона резкости, bokeh — блики. depthFog — туман: amount, color, start/end по глубине, ground — гуще у земли, clouds — клубы, wind — ветер. depthLight — точечный свет в сцене: x, y — доли слоя, zMode 0 — на глубине предмета под точкой (lift — насколько перед ним), 1 — своя z; radius, ambient — темнее вокруг, shadows. depthColor — тон ближнего и дальнего: near/far цвета, nearAmount/farAmount, split — граница, farBright/farSat — приглушить фон. depthScan — фронт сквозь сцену: progress 0–1 ключами или every — повтор в секундах; after 1 — слой появляется за фронтом, 2 — исчезает, 3 — цвет приходит, 4 — свет приходит (переходы); pattern — полоса, линии, сетка, точки. depthParallax — «Объём», 3D-фото: motion 1 круг, 2 маятник, 3 наезд, 4 вертиго (period с), 0 — вручную shiftX/shiftY/zoom ключами; pivot — глубина, что стоит на месте. depthView — сама карта (Ч/Б, тепловая, два цвета, изолинии).
 - Вырезание объекта из видео, распознавание речи (окно «Субтитры»), ручные кривые пером и кисть масок, прицел фокуса камеры. Файлы 3D-моделей импортирует пользователь; настройки доступны model_set. Стабилизация — effect_add с типом stabilize, анализ идёт сам; настройки — параметры эффекта.`)
 
 /** Список команд в формате инструментов MCP: имя, описание, схема входа */

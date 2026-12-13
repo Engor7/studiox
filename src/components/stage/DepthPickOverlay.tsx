@@ -1,0 +1,60 @@
+/// Пипетка глубины на холсте: наведение показывает глубину под курсором, клик ставит её в параметр эффекта
+/// (фокус размытия, граница цвета, опора объёма) и тянется дальше — значение идёт за курсором.
+import { useRef, useState, type PointerEvent as RPointerEvent } from 'react'
+import { depthAt } from '../../lib/depthMap'
+import { writeProp } from '../../lib/keys'
+import { fromStage, type LayerFrame, type OverlayView } from '../../lib/layerOverlay'
+import { fxPath } from '../../lib/props'
+import { renderTime } from '../../lib/timecode'
+import type { Clip, Effect } from '../../lib/types'
+import { effectDef } from '../../render/effects'
+
+const LABEL: Record<string, string> = { focus: 'Фокус', split: 'Граница', pivot: 'Опора' }
+
+export function DepthPickOverlay({ clip, effect, frame, view, toProject, time, fps }: { clip: Clip; effect: Effect; frame: LayerFrame; view: OverlayView; k: number; toProject: (e: { clientX: number; clientY: number }) => { x: number; y: number }; time: number; fps: number }) {
+  const key = effectDef(effect.type)!.canvas!.pick!
+  const [hover, setHover] = useState<{ x: number; y: number; d: number | null } | null>(null)
+  const held = useRef(false)
+  const w = frame.x1 - frame.x0, h = frame.y1 - frame.y0
+  if (w <= 0 || h <= 0) return null
+  const read = (e: RPointerEvent<SVGElement>) => {
+    const p = toProject(e), q = fromStage(frame, view, p.x, p.y)
+    if (!q) return null
+    const qx = (q[0] - frame.x0) / w, qy = (q[1] - frame.y0) / h
+    if (qx < 0 || qx > 1 || qy < 0 || qy > 1) return null
+    const box = (e.currentTarget.ownerSVGElement ?? e.currentTarget as SVGSVGElement).getBoundingClientRect()
+    return { x: e.clientX - box.left, y: e.clientY - box.top, d: depthAt(clip, renderTime(time, fps), qx, qy) }
+  }
+  const apply = (d: number | null) => { if (d !== null) writeProp(clip.id, fxPath(effect.type, effect.id, key), Math.round(Math.min(1, Math.max(0, d)) * 500) / 500) }
+  const down = (e: RPointerEvent<SVGElement>) => {
+    if (e.button !== 0) return
+    const r = read(e)
+    if (!r) return
+    e.preventDefault()
+    e.stopPropagation()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    held.current = true
+    apply(r.d)
+    setHover(r)
+  }
+  const move = (e: RPointerEvent<SVGElement>) => {
+    const r = read(e)
+    setHover(r)
+    if (held.current && r) apply(r.d)
+  }
+  const end = () => { held.current = false }
+  const label = LABEL[key] ?? 'Глубина'
+  return <svg data-fx-overlay={effect.id} data-depth-pick={key} className="pointer-events-none absolute inset-0 touch-none overflow-visible" width="100%" height="100%">
+    <rect x="-100%" y="-100%" width="300%" height="300%" fill="transparent" pointerEvents="all" style={{ cursor: 'crosshair' }}
+      onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onPointerLeave={() => setHover(null)}>
+      <title>{`Клик по предмету — ${label.toLowerCase()} на его глубине`}</title>
+    </rect>
+    {hover && <g data-depth-readout="" transform={`translate(${hover.x} ${hover.y})`}>
+      <circle r={9} fill="none" stroke="#111" strokeWidth={3} strokeOpacity={0.55} /><circle r={9} fill="none" stroke="#fff" strokeWidth={1.25} />
+      <g transform="translate(14 -14)">
+        <rect x={0} y={-11} width={112} height={20} rx={3} fill="rgba(17,17,17,0.82)" />
+        <text x={7} y={3} fill="#fff" fontSize={11} style={{ fontVariantNumeric: 'tabular-nums' }}>{hover.d === null ? 'Глубина считается' : `${label} · ${Math.round(hover.d * 100)}%`}</text>
+      </g>
+    </g>}
+  </svg>
+}

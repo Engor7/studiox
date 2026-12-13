@@ -1,6 +1,7 @@
 /// Центр и чистая зона эффекта в плоскости слоя; ручки проходят ту же перспективу, что и изображение.
 import { useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { valueAt } from '../../lib/anim'
+import { depthAt } from '../../lib/depthMap'
 import { writeProp } from '../../lib/keys'
 import { fromStage, stageScale, toStage, type LayerFrame, type OverlayView } from '../../lib/layerOverlay'
 import { fxPath } from '../../lib/props'
@@ -74,8 +75,16 @@ export function CenterFxOverlay({ clip, effect, frame, view, k, toProject, time,
     e.currentTarget.setPointerCapture(e.pointerId)
     set(keys.x, Math.min(2, Math.max(-1, (p[0] - frame.x0) / w)))
     set(keys.y, Math.min(2, Math.max(-1, (p[1] - frame.y0) / h)))
+    pickDepth(p)
     drag.current = { kind: 'center', p0: p, center: p, radius, distance: 0 }
     setDragging(true)
+  }
+  // Точка со своей глубиной (свет «Своя»): клик ставит её чуть перед предметом под курсором
+  const pickDepth = (p: P2) => {
+    const param = keys.depth && def.params.find((d) => d.key === keys.depth)
+    if (!param || (param.when && !param.when(Object.fromEntries(def.params.map((d) => [d.key, valueAt(clip, fxPath(effect.type, effect.id, d.key), t, fps, d.def)])) as never))) return
+    const d = depthAt(clip, t, (p[0] - frame.x0) / w, (p[1] - frame.y0) / h)
+    if (d !== null) set(keys.depth!, Math.max(0, d - 0.04))
   }
   const end = () => { drag.current = null; setDragging(false) }
   const handlers = { onPointerMove: move, onPointerUp: end, onPointerCancel: end, onLostPointerCapture: end }

@@ -15,6 +15,13 @@ import { colorWave } from './colorWave'
 import { crt } from './crt'
 import { curves } from './curves'
 import { deepGlow } from './deepGlow'
+import { depthColor } from './depthColor'
+import { depthDof } from './depthDof'
+import { depthFog } from './depthFog'
+import { depthLight } from './depthLight'
+import { depthParallax } from './depthParallax'
+import { depthScan } from './depthScan'
+import { depthView } from './depthView'
 import { desaturate } from './desaturate'
 import { dim } from './dim'
 import { dropShadow } from './dropShadow'
@@ -58,7 +65,7 @@ import { windowLight } from './windowLight'
 import type { EffectDef } from './types'
 
 /** Переход есть у всех, кроме стабилизации (она не рисунок, а поправка кадра): последней группой карточки. */
-export const EFFECTS: EffectDef[] = [stabilize, gaussBlur, radialBlur, smear, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, pixelate, glitch, crt, sparkles, glitter, thermal, film, ascii, glass, innerShadow, shake, lineBoil, warp, ripple, lens, cloth, jelly, colorWave, nebula, deepGlow, soft, sweep, flash, rim, lumen, windowLight, dropShadow, outline, bgGrid, bgDots, bgCells, bgTopo, bgLines, bgDeep, bgMesh, petrol, subtitlePlate, generation, cells, whip, burn, ink, shatter]
+export const EFFECTS: EffectDef[] = [stabilize, depthDof, depthFog, depthLight, depthColor, depthScan, depthParallax, depthView, gaussBlur, radialBlur, smear, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, pixelate, glitch, crt, sparkles, glitter, thermal, film, ascii, glass, innerShadow, shake, lineBoil, warp, ripple, lens, cloth, jelly, colorWave, nebula, deepGlow, soft, sweep, flash, rim, lumen, windowLight, dropShadow, outline, bgGrid, bgDots, bgCells, bgTopo, bgLines, bgDeep, bgMesh, petrol, subtitlePlate, generation, cells, whip, burn, ink, shatter]
   .map((def) => def.stabilize ? def : ({ ...def, params: [...def.params, ...REVEAL_PARAMS] }))
 
 export const effectDef = (type: string) => EFFECTS.find((e) => e.type === type)

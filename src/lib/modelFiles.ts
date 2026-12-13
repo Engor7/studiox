@@ -1,7 +1,7 @@
 /// Файлы нейросетей. Сами файлы лежат в папке программы `public/models/` (вне git, копию хранит
 /// пользователь), здесь — что где лежит, откуда ставится (ревизия закреплена), размер и SHA-256.
 /// Читают воркер (только путь и размер), dev-сервер и `pnpm models`: ставят только эти адреса в эти пути.
-export type ModelPack = 'sam2.1-small' | 'sam2.1-tiny' | 'ben2' | 'birefnet-lite' | 'modnet' | 'sam2.1-select' | 'cut-objects' | 'cut-refine' | 'speech-ru' | 'speech-en' | 'speech-align' | 'speech-vad'
+export type ModelPack = 'sam2.1-small' | 'sam2.1-tiny' | 'ben2' | 'birefnet-lite' | 'modnet' | 'sam2.1-select' | 'cut-objects' | 'cut-refine' | 'speech-ru' | 'speech-en' | 'speech-align' | 'speech-vad' | 'depth'
 
 export interface ModelFile {
   /** путь внутри `public/models/` */
@@ -38,6 +38,7 @@ const gigaam = hf('istupakov/gigaam-v3-onnx', '322c3b29492673eb7d0b434bfa9dfb865
 const parakeet = hf('ysdede/parakeet-tdt-0.6b-v3-onnx', 'e5356bf6e24bdb7a269536b0e9e7869bc034b893')
 const wav2vec2 = hf('Xenova/wav2vec2-base-960h', 'a19f851b3d42865797e410752b4c570c871e4825')
 const silero = hf('onnx-community/silero-vad', 'e71cae966052b992a7eca6b17738916ce0eca4ec')
+const depth = hf('onnx-community/depth-anything-v2-small', '4472b7362082ad9968fee890ca0f1e5aca36b93d')
 
 export const MODEL_PACKS: Record<ModelPack, ModelPackDef> = {
   'speech-ru': {
@@ -148,6 +149,13 @@ export const MODEL_PACKS: Record<ModelPack, ModelPackDef> = {
     license: 'MIT',
     source: birefnet.source,
     files: [birefnet.file('birefnet-lite/model_fp16.onnx', 'onnx/model_fp16.onnx', 114834127, '4059896039dfccb0f15b9080ff06d11d90e499449bb045e797055eb8901cf5f4')],
+  },
+  depth: {
+    name: 'Depth Anything V2 Small',
+    purpose: 'Глубина видео и фото: размытие, туман, свет и переходы по глубине',
+    license: 'Apache-2.0',
+    source: depth.source,
+    files: [depth.file('depth/model_fp16.onnx', 'onnx/model_fp16.onnx', 49642442, '2df6223f206b5164e21f664ace61dabeb9bb6a49b8b5a3e00510b4807d0f5b04')],
   },
   modnet: {
     name: 'MODNet',

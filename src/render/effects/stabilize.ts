@@ -2,7 +2,7 @@
 /// деформации» в AE — внутри слоя, его позиция, масштаб и поворот не трогаются. Поправку кадра даёт рендер из анализа
 /// движения видео (`lib/stabPath.ts`, значения a0…a5 и ready). Выборка бикубическая (Катмулл — Ром): сдвиг на доли
 /// пикселя и небольшое увеличение не мылят кадр, как билинейная.
-import type { EffectDef } from './types'
+import type { EffectDef, FxContext, FxImage, FxValues } from './types'
 
 const FRAGMENT = /* glsl */ `
 uniform sampler2D uInput;
@@ -54,6 +54,18 @@ void main() {
 
 const detail = { group: 'Подробно', closed: true, fixed: true } as const
 
+/** Точка слоя q показывает кадр файла в `(uLin·((q − 0,5)·uBox) + uShift) / uBox + 0,5`. Тем же путём идёт карта глубины слоя. */
+export function stabMap(ctx: Pick<FxContext, 'rect' | 'pxPerUnit'>, input: FxImage, v: FxValues) {
+  const box = [ctx.rect[2] * input.width / ctx.pxPerUnit, ctx.rect[3] * input.height / ctx.pxPerUnit]
+  const L = Math.min(box[0], box[1])
+  // A = Z·S (доли меньшей стороны → единицы слоя: сдвиг × L), в шейдер — обратная
+  const a = v.a0, b = v.a1, c = v.a2, d = v.a3, e = v.a4 * L, f = v.a5 * L
+  const det = a * d - b * c || 1e-12
+  const ia = d / det, ib = -b / det, ic = -c / det, id = a / det
+  // mat2 столбцами: (ia, ib) и (ic, id)
+  return { uBox: box, uLin: [ia, ib, ic, id], uShift: [-(ia * e + ic * f), -(ib * e + id * f)] }
+}
+
 export const stabilize: EffectDef = {
   type: 'stabilize', name: 'Стабилизация', category: 'Видео',
   params: [
@@ -66,17 +78,6 @@ export const stabilize: EffectDef = {
   neutral: (v) => !v.ready,
   render(ctx, input, v) {
     if (!v.ready) return input
-    const box = [ctx.rect[2] * input.width / ctx.pxPerUnit, ctx.rect[3] * input.height / ctx.pxPerUnit]
-    const L = Math.min(box[0], box[1])
-    // A = Z·S (доли меньшей стороны → единицы слоя: сдвиг × L), в шейдер — обратная
-    const a = v.a0, b = v.a1, c = v.a2, d = v.a3, e = v.a4 * L, f = v.a5 * L
-    const det = a * d - b * c || 1e-12
-    const ia = d / det, ib = -b / det, ic = -c / det, id = a / det
-    return ctx.pass(FRAGMENT, {
-      uInput: input, uRect: ctx.rect, uBox: box,
-      // mat2 столбцами: (ia, ib) и (ic, id)
-      uLin: [ia, ib, ic, id], uShift: [-(ia * e + ic * f), -(ib * e + id * f)],
-      uSolid: ctx.solid,
-    })
+    return ctx.pass(FRAGMENT, { uInput: input, uRect: ctx.rect, ...stabMap(ctx, input, v), uSolid: ctx.solid })
   },
 }
