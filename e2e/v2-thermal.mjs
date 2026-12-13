@@ -1,5 +1,6 @@
 // Термокарта: цвета по формуле, силуэт, полупрозрачность, содержимое и размытие, интерфейс, ключи, 4K и экспорт.
 import fs from 'node:fs'
+import { writeStrip } from './strip.mjs'
 import path from 'node:path'
 import { exportTo, finish, FIX, hookPng, importFile, ok, open, OUT, section } from './lib.mjs'
 
@@ -256,10 +257,47 @@ section('Фото, настоящее видео, копия, папка, 3D, э
 await reset(640, 360)
 await importFile(page, path.join(FIX, 'photo.jpg'), 1)
 id = await ev(() => window.__editor.getState().clips[0].id); fx = await add(id)
+const tiles = []
+for (const n of [0, 10, 20, 30, 40, 50]) tiles.push({ png: await ev(n => window.__frame.framePng(n), n), label: `Кадр ${n}` })
+await writeStrip(page, path.join(OUT, 'v2-thermal-strip.png'), tiles, { cols: 3 })
 await snap('photoAuto', 15)
 await set(id, fx, { source: 2 }); await snap('photoImage', 15)
 ok((await diff('photoAuto', 'photoImage')).max === 0, 'фото автоматически использует яркость и детали изображения, до байта равно явному режиму')
 await set(id, fx, { source: 2, radius: 8 }); await png('v2-thermal-photo', 15)
+section('Вырез с фактурой и разной экспозицией')
+// На одном силуэте три тона и тонкая линия. Смещение экспозиции сохраняет интервалы между тонами.
+for (const base of [24, 152]) {
+  await reset(640, 360)
+  const pngData = await ev(base => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 640
+    canvas.height = 360
+    const ctx = canvas.getContext('2d')
+    for (const [x, w, offset] of [[80, 160, 0], [240, 160, 40], [400, 160, 80], [330, 2, 80]]) {
+      const v = base + offset
+      ctx.fillStyle = `rgb(${v},${v},${v})`
+      ctx.fillRect(x, 60, w, 240)
+    }
+    return canvas.toDataURL().split(',')[1]
+  }, base)
+  await importFile(page, { name: `cut-${base}.png`, mimeType: 'image/png', buffer: Buffer.from(pngData, 'base64') }, 1)
+  id = await ev(() => window.__editor.getState().clips[0].id)
+  fx = await add(id)
+  await snap('cutAuto', 15)
+  await set(id, fx, { source: 2 }); await snap('cutImage', 15)
+  ok((await diff('cutAuto', 'cutImage')).max === 0, `PNG ${base}: автоматика сохраняет рисунок выреза до байта`)
+  // Линейная шкала измеряет непосредственно координату в палитре.
+  const ramp = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`color${i}`, [i / 5, i / 5, i / 5, 1]]))
+  await set(id, fx, { source: 0, palette: 6, ...ramp, soft: 0, grain: 0, variation: 0, colorSpeed: 0 })
+  await snap('ramp')
+  const [dark, mid, light, line] = await Promise.all([160, 310, 480, 330].map(async x => (await pixel('ramp', x, 180))[0]))
+  // По трети площади на тон. Допуск 2 учитывает линию (1/240 площади) и округление пирамиды RGBA16F.
+  const level = (40 + 0.15 * (base + 40 - 127.5)) / (255 * 0.13 + 40 * Math.sqrt(2 / 3))
+  const expected = 255 * (0.53 - 0.47 * level / Math.hypot(1, level))
+  ok(Math.abs(light - expected) <= 2 && dark > mid && mid > light, `PNG ${base}: светлый тон ${light} по контрасту объекта, ожидается ${expected.toFixed(1)} ±2`)
+  // При σ=0,65 на двух пикселях остаётся около 80% перепада, вклад деталей 0,68 × 40 × 0,8.
+  ok(mid - line >= 20, `PNG ${base}: линия 2 px сохраняет минимум половину контраста (${mid - line}/40)`)
+}
 await reset(640, 360)
 await importFile(page, path.join(FIX, 'test.mp4'), 1)
 id = await ev(() => window.__editor.getState().clips[0].id); fx = await add(id)

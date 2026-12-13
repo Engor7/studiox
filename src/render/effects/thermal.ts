@@ -20,30 +20,54 @@ const hex = (h: string) => { const n = parseInt(h.slice(1), 16); return [(n >> 1
 
 // Максимальная альфа отделяет прозрачность материала от покрытия края. Порог «почти любая альфа» раздувал глиф на полпикселя
 // при каждой плотности растра: после уменьшения 4K контур съезжал относительно Full HD
+const LIGHT = /* glsl */ `
+float lightness(vec4 c) {
+  return dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)) / max(c.a, 1e-6);
+}`
+
+// В той же пирамиде считаем среднее и дисперсию яркости с весом по альфе.
+// Объединяем дисперсии напрямую: разность двух моментов в RGBA16F шумит на однотонном белом.
 const PEAK = /* glsl */ `
+${LIGHT}
 uniform sampler2D uInput;
+uniform bool uFirst;
 void main() {
   ivec2 size = textureSize(uInput, 0), p = ivec2(gl_FragCoord.xy) * 2;
-  float a = 0.0;
-  for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) a = max(a, texelFetch(uInput, min(p + ivec2(x, y), size - 1), 0).a);
-  o = vec4(0.0, 0.0, 0.0, a);
+  vec4 samples[4];
+  float weight = 0.0, sum = 0.0, peak = 0.0;
+  for (int i = 0; i < 4; i++) {
+    ivec2 at = p + ivec2(i % 2, i / 2);
+    vec4 c = all(lessThan(at, size)) ? texelFetch(uInput, at, 0) : vec4(0.0);
+    if (uFirst) c = vec4(lightness(c), 0.0, c.a, c.a);
+    samples[i] = c;
+    weight += c.b;
+    sum += c.r * c.b;
+    peak = max(peak, c.a);
+  }
+  float mean = sum / max(weight, 1e-8), variance = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec4 c = samples[i];
+    float d = c.r - mean;
+    variance += c.b * (c.g + d * d);
+  }
+  o = vec4(mean, variance / max(weight, 1e-8), weight * 0.25, peak);
 }`
 
 const FIELD = /* glsl */ `
+${LIGHT}
 uniform sampler2D uInput, uPeak;
-uniform int uSource;
 void main() {
   vec4 c = texture(uInput, vUv);
   float shape = c.a / max(texelFetch(uPeak, ivec2(0), 0).a, 1e-6);
-  float heat = uSource == 0 ? shape : dot(c.rgb / max(c.a, 1e-6), vec3(0.2126, 0.7152, 0.0722)) * shape;
-  // Альфа хранит настоящую непрозрачность, G — силуэт. Их отношение после размытия сохраняет полупрозрачные слои
-  o = vec4(heat, shape, 0.0, c.a);
+  o = vec4(lightness(c) * shape, shape, 0.0, c.a);
 }`
 
 const FRAGMENT = /* glsl */ `
 ${HASH_GLSL}
 ${REVEAL_GLSL}
-uniform sampler2D uInput, uField, uSoftInput;
+${LIGHT}
+uniform sampler2D uInput, uField, uSoftInput, uPeak;
+uniform int uSource;
 uniform vec4 uRect;
 uniform vec2 uSize, uBox, uDir, uClock, uOffset;
 uniform vec4 uPal[6];
@@ -106,17 +130,31 @@ void main() {
   if (take >= 1.0 && show >= 1.0) { o = src; return; }
   float front = 4.0 * (show * (1.0 - show) + take * (1.0 - take));
   vec4 f = texture(uField, vUv);
-  // Поле получено из слоя. Пространственный рисунок лишь нагревает и охлаждает его, не заменяет самостоятельной заливкой
-  float density = clamp(f.r, 0.0, 1.0);
-  float movement = sin(colorFlow(p) * TAU);
-  float heat = density - (uTone - 0.35) * 0.8 + movement * uVariation * (0.3 + density * 0.7);
-  // Переносим целое двумерное поле цвета. Доли шага остаются точными и на часовом таймлайне
-  if (uColorOn) heat -= colorCloud(p) * uColorAmount * (0.25 + density * 0.75);
+  vec4 soft = texture(uSoftInput, vUv);
+  vec4 stats = texelFetch(uPeak, ivec2(0), 0);
+  float sigma = sqrt(max(stats.g, 0.0));
+  // У однотонных букв работает силуэт. У выреза плавно включаем фактуру даже при прозрачном фоне.
+  float image = uSource == 0 ? smoothstep(0.012, 0.075, sigma) : float(uSource == 2);
+  float local = f.r / max(f.g, 1e-6);
+  float detail = (lightness(soft) - local) * smoothstep(0.0, 0.2, soft.a / max(stats.a, 1e-6));
+  // Широкое поле ведёт перелив, узкое возвращает детали. Мягкое сжатие оставляет запас в светах и тенях.
+  float level = (local - mix(0.5, stats.r, 0.85)) / (0.13 + sigma);
+  float relief = level * inversesqrt(1.0 + level * level);
+  float density = mix(f.g, 0.53 - 0.47 * relief - 0.68 * detail, image);
+  float cloud = uColorOn ? colorCloud(p) * uColorAmount : 0.0;
+  float phase = colorFlow(p);
+  // В сердцевине силуэта нет запаса выше 1. Ведём блик от кромки внутрь без паузы на пределе палитры.
+  float pulse = sin((phase + 0.32 * f.g) * TAU);
+  float silhouette = (pulse - 0.65 * f.g) * uVariation * 0.55 - cloud * (0.25 + f.g * 0.75);
+  // Соседние тона прогреваются по очереди. На крайних тонах амплитуда меньше, чтобы не выбеливать детали.
+  float moving = sin((phase + 0.33 * relief) * TAU) * uVariation;
+  float flow = (moving * 0.38 + (0.5 * uColorAmount * float(uColorOn) - cloud) * 0.32) * (1.0 - 0.65 * relief * relief);
+  float heat = density - (uTone - 0.35) * 0.8 + mix(silhouette, flow, image);
   vec4 color = temperature(heat - front * uTravel * 0.3);
   float visible = smoothstep(0.0, 1.0, clamp(show + (f.g - 0.5) * front * uTravel, 0.0, 1.0));
   float opacity = f.g > 1e-6 ? clamp(f.a / f.g, 0.0, 1.0) : 0.0;
   float halo = smoothstep(0.01, 0.3, f.g) * opacity * uHalo;
-  float a = texture(uSoftInput, vUv).a;
+  float a = soft.a;
   float coverage = (a + halo * (1.0 - a)) * visible;
   // Зерно привязано к единицам слоя: 4K сохраняет рисунок, на пустом месте зерна нет
   float grain = hash01(pcg(uvec3(ivec2(floor(p)), uRvSeed)).x) - 0.5;
@@ -135,7 +173,7 @@ const params: EffectParam[] = [
   { key: 'palette', label: 'Цвета', type: 'select', def: 0, options: [...PALETTES.map((p, value) => ({ value, label: p.label })), { value: OWN, label: 'Свои' }] },
   ...['Цвет 1', 'Цвет 2', 'Цвет 3', 'Цвет 4', 'Цвет 5', 'Цвет 6'].map((label, i): EffectParam => ({ key: `color${i}`, label, type: 'color', def: hex(PALETTES[0].colors[i]) as [number, number, number, number], when: own })),
   { key: 'tone', label: 'Нагрев', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.35 },
-  { key: 'blur', label: 'Размытие', type: 'number', min: 0, max: 80, step: 0.25, digits: 1, def: 1.5 },
+  { key: 'blur', label: 'Размытие', type: 'number', min: 0, max: 80, step: 0.25, digits: 1, def: 0.65 },
   { key: 'variation', label: 'Сила переливания', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.3 },
   { key: 'soft', label: 'Плавность цвета', type: 'percent', min: 0, max: 1, step: 0.005, digits: 0, def: 0.65 },
   { key: 'speed', label: 'Скорость нагрева', type: 'number', min: 0, max: 5, step: 0.01, digits: 2, unit: '×', def: 0.18, rate: true },
@@ -176,9 +214,11 @@ export const thermal: EffectDef = {
   render(ctx, input, v) {
     if (v.amount <= 0) return input
     let peak = input
-    while (peak.width > 1 || peak.height > 1) peak = ctx.passTo(PEAK, { uInput: peak }, Math.ceil(peak.width / 2), Math.ceil(peak.height / 2))
-    const source = Math.round(v.source), image = source === 2 || (source === 0 && ctx.solid)
-    const raw = ctx.pass(FIELD, { uInput: input, uPeak: peak, uSource: image ? 1 : 0 })
+    do {
+      peak = ctx.passTo(PEAK, { uInput: peak, uFirst: peak === input }, Math.ceil(peak.width / 2), Math.ceil(peak.height / 2))
+    } while (peak.width > 1 || peak.height > 1)
+    const source = Math.round(v.source)
+    const raw = ctx.pass(FIELD, { uInput: input, uPeak: peak })
     const field = ctx.blur(raw, (v.radius * 0.18 + v.blur) * ctx.pxPerUnit, true)
     const softInput = v.blur > 0 ? ctx.blur(input, v.blur * ctx.pxPerUnit, true) : input
     const pal = own(v) ? Array.from({ length: 6 }, (_, i) => [...v[`color${i}`]]) : (PALETTES[Math.round(v.palette)] ?? PALETTES[0]).colors.map(hex)
@@ -188,7 +228,7 @@ export const thermal: EffectDef = {
     const colorOffset = [colorPhase * Math.cos(angle), colorPhase * Math.sin(angle)]
     const colorI = colorOffset.map(Math.floor)
     return ctx.pass(FRAGMENT, {
-      uInput: input, uField: field, uSoftInput: softInput, uRect: ctx.rect,
+      uInput: input, uField: field, uPeak: peak, uSource: source === 0 && ctx.solid ? 2 : source, uSoftInput: softInput, uRect: ctx.rect,
       // Координаты в единицах слоя, независимо от качества кадра и масштаба превью
       uSize: [input.width, input.height], uBox: [ctx.rect[2] * input.width, ctx.rect[3] * input.height], uScale: v.scale, uPx: ctx.pxPerUnit,
       uDir: [Math.cos(angle), Math.sin(angle)],
