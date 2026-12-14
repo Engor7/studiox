@@ -6,6 +6,7 @@ import { fontsPlugin } from './scripts/fonts-plugin'
 import { libraryPlugin } from './scripts/library-plugin'
 import { modelsPlugin } from './scripts/models-plugin'
 import { terminalPlugin } from './scripts/terminal-plugin'
+import { loopbackPlugin } from './scripts/loopback-plugin.ts'
 
 // Cross-origin isolation включает SharedArrayBuffer → многопоточный WASM у onnxruntime.
 const isolationHeaders = {
@@ -14,7 +15,7 @@ const isolationHeaders = {
 }
 
 export default defineConfig({
-  plugins: [libraryPlugin(), fontsPlugin(), modelsPlugin(), terminalPlugin(), react(), babel({ presets: [reactCompilerPreset()] }), tailwindcss()],
+  plugins: [loopbackPlugin(), libraryPlugin(), fontsPlugin(), modelsPlugin(), terminalPlugin(), react(), babel({ presets: [reactCompilerPreset()] }), tailwindcss()],
   worker: { format: 'es' },
   // Загрузчики FBX/OBJ/STL берутся лениво при первом импорте: без include Vite находит их только тогда и перезагружает страницу посреди импорта
   optimizeDeps: {

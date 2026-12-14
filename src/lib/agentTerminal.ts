@@ -21,25 +21,40 @@ export const useAgentTerm = create<AgentTerm>(() => ({
 export interface TermLink {
   sync: (data: string) => void
   out: (data: string) => void
+  ack: () => void
+  error: () => void
 }
 let link: TermLink | null = null
+let nextInput = 0
+const pendingInput = new Set<number>()
 
 /** Окно терминала подключилось: эта вкладка — хозяйка, шелл присылает снимок экрана */
 export function attachTerm(l: TermLink, size: { cols: number; rows: number }) {
   link = l
+  pendingInput.clear()
   useAgentTerm.setState({ away: false })
-  hot?.send('studiox:term-hello', size)
+  // StrictMode в dev тут же размонтирует первую копию терминала. Снимок нужен только живой.
+  queueMicrotask(() => { if (link === l) hot?.send('studiox:term-hello', size) })
   return () => {
     if (link === l) link = null
   }
 }
-export const termInput = (data: string) => hot?.send('studiox:term-in', { data })
+export const termInput = (data: string) => {
+  const id = ++nextInput
+  pendingInput.add(id)
+  hot?.send('studiox:term-in', { data, id })
+}
 export const termResize = (size: { cols: number; rows: number }) => hot?.send('studiox:term-resize', size)
 export const termRestart = () => hot?.send('studiox:term-restart', {})
 
 if (hot) {
   hot.on('studiox:term-sync', (d: { data: string }) => link?.sync(d.data))
   hot.on('studiox:term-out', (d: { data: string }) => link?.out(d.data))
+  // Соседние клавиши и служебные ответы xterm не подтверждают доставку потерянного символа.
+  hot.on('studiox:term-ack', (d: { id: number }) => {
+    if (pendingInput.delete(d.id) && !pendingInput.size) link?.ack()
+  })
+  hot.on('studiox:term-error', () => link?.error())
   hot.on('studiox:term-away', () => useAgentTerm.setState({ away: true }))
   // Команда агента: выполняется здесь, в открытом проекте
   hot.on('studiox:cmd', async (d: { id: number; name: string; args: Record<string, unknown> }) => {

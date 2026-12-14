@@ -106,19 +106,22 @@ export function terminalPlugin(): Plugin {
       }
       const sync = () => {
         const to = owner
-        queue = []
+        const pending: string[] = []
+        queue = pending
         mirror.write('', () => {
+          if (queue !== pending || to !== owner) return
           to?.send('studiox:term-sync', { data: snap.serialize({ scrollback: SCROLLBACK }) })
-          for (const d of queue ?? []) to?.send('studiox:term-out', { data: d })
+          for (const d of pending) to?.send('studiox:term-out', { data: d })
           queue = null
         })
       }
 
       const dim = (s: string) => `\x1b[2m${s}\x1b[0m\r\n`
 
-      async function spawn() {
+      function spawn() {
         fixSpawnHelper()
-        const { spawn: start } = await import('node-pty')
+        // Между первым hello и вводом нельзя уступать управление с пустым pty.
+        const { spawn: start } = require('node-pty') as typeof import('node-pty')
         // Адрес и ключ — этого dev-сервера: server.json перепишет другой запущенный (на другом порту)
         const env: Record<string, string> = {
           ...(process.env as Record<string, string>), TERM: 'xterm-256color', COLORTERM: 'truecolor', TERM_PROGRAM: 'StudioX', STUDIOX_URL: url(), STUDIOX_TOKEN: token,
@@ -134,7 +137,7 @@ export function terminalPlugin(): Plugin {
         const p = start(shell, ['-l'], { name: 'xterm-256color', cols: size.cols, rows: size.rows, cwd: WORK, env })
         pty = p
         dead = false
-        p.onData(out)
+        p.onData(data => { if (p === pty) out(data) })
         p.onExit(() => {
           // Шелл перезапущен кнопкой — старый уходит молча
           if (pty !== p) return
@@ -152,33 +155,42 @@ export function terminalPlugin(): Plugin {
         if (!dead) pty?.resize(cols, rows)
       }
 
-      server.ws.on('studiox:term-hello', async (d: { cols: number; rows: number }, client: WebSocketClient) => {
+      const connect = (client: WebSocketClient, size?: { cols: number; rows: number }) => {
         if (owner && owner !== client) owner.send('studiox:term-away', {})
         owner = client
-        resize(d)
-        if (!pty) await spawn()
-        sync()
-      })
-      server.ws.on('studiox:term-in', (d: { data: string }, client: WebSocketClient) => {
-        if (client !== owner) return
+        try {
+          if (size) resize(size)
+          if (!pty) spawn()
+          sync()
+        } catch (error) {
+          server.config.logger.error(`StudioX: не удалось открыть терминал. ${String(error)}`)
+          client.send('studiox:term-error', {})
+        }
+      }
+      server.ws.on('studiox:term-hello', (d: { cols: number; rows: number }, client: WebSocketClient) => connect(client, d))
+      server.ws.on('studiox:term-in', (d: { data: string; id: number }, client: WebSocketClient) => {
+        if (client !== owner) return client.send('studiox:term-away', {})
+        if (!pty) return client.send('studiox:term-error', {})
         const data = String(d?.data ?? '')
-        if (!dead) pty?.write(data)
+        if (!dead) pty.write(data)
         else if (data.includes('\r')) {
           out('\r\n')
-          void spawn()
+          pty = null
+          return connect(client)
         }
+        // Ввод бывает без эха, например в приглашении пароля. Подтверждаем приём без передачи текста.
+        client.send('studiox:term-ack', { id: d.id })
       })
       server.ws.on('studiox:term-resize', (d: { cols: number; rows: number }, client: WebSocketClient) => {
         if (client === owner) resize(d)
       })
-      server.ws.on('studiox:term-restart', async (_d: unknown, client: WebSocketClient) => {
-        owner = client
+      server.ws.on('studiox:term-restart', (_d: unknown, client: WebSocketClient) => {
+        if (client !== owner) return client.send('studiox:term-away', {})
         const old = pty
         pty = null
         old?.kill()
         mirror.reset()
-        await spawn()
-        sync()
+        connect(client)
       })
 
       const pending = new Map<number, (r: { ok: boolean; result?: unknown; error?: string }) => void>()

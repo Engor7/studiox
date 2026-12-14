@@ -114,10 +114,18 @@ await smoke(async (h) => {
   }
   ok(await corner(), '«Заново» — значок в правом верхнем углу терминала')
   ok(!(await page.locator('[role=tablist]').locator('..').locator('[data-term-restart]').count()), 'на строке вкладок «Заново» нет')
+  const inTerm = () => h.ev(() => !!document.activeElement?.closest('[data-term-screen]'))
+  await until(/→|[$%#❯>]\s*$/m, 'первое приглашение без перезапуска')
+  ok(!(await inTerm()), 'до первого клика клавиатура остаётся у редактора')
+  await page.locator('[data-term-screen]').click()
+  await page.keyboard.type('echo ')
+  await page.keyboard.insertText('проверка ввода')
+  await page.keyboard.press('Enter')
+  ok(await until(/^проверка ввода/m, 'первый ввод до кнопки «Заново»'), 'латиница, пробел и кириллица при первом открытии')
+  await h.shot('agent-term-first')
   await page.locator('[data-term-restart]').click()
   await until(/→|[$%#❯>]\s*$/m, 'приглашение шелла')
   await h.wait(500)
-  const inTerm = () => h.ev(() => !!document.activeElement?.closest('[data-term-screen]'))
   ok(!(await inTerm()), 'открытый терминал сам фокус не берёт: клавиши у редактора')
   await page.locator('[data-term-screen]').click()
   ok(await inTerm(), 'клик в терминал — фокус в нём')
@@ -239,4 +247,51 @@ await smoke(async (h) => {
   await page.keyboard.press('Enter')
   ok(await until(/^restored-42/m, 'ввод после восстановления') && /^keep-42/m.test(await screen()), 'после восстановления вкладки ввод работает и прежний шелл сохранён')
   await h.shot('agent-term-2')
+
+  section('Обрыв ввода без события закрытия WebSocket')
+  await run('export SX_CONNECTED=37; echo ready-$SX_CONNECTED')
+  await until(/^ready-37/m, 'готовность к проверке доставки')
+  // Одно нажатие теряется без закрытия сокета. Остальной трафик идёт через настоящий сервер.
+  await h.ev(() => {
+    const send = WebSocket.prototype.send
+    WebSocket.prototype.send = function (data) {
+      const message = typeof data === 'string' ? JSON.parse(data) : null
+      if (message?.event === 'studiox:term-in' && message.data.data === 'x') {
+        WebSocket.prototype.send = send
+        window.missedInput = message.data.id
+        return
+      }
+      return send.call(this, data)
+    }
+  })
+  await page.keyboard.type('xy')
+  ok(await h.ev(() => Number.isInteger(window.missedInput)), 'в канале потеряна именно буква x')
+  ok(await until(/→\s*y\s*$/m, 'следующая буква y'), 'следующая клавиша доходит до шелла')
+  const retry = page.locator('[data-term-reconnect]')
+  await retry.waitFor({ timeout: 8000 })
+  ok(!await inTerm() && await retry.innerText() === 'Подключиться снова', 'потерю ввода видно без закрытия соединения')
+  await h.shot('agent-term-disconnected')
+  await retry.click()
+  await until(/→\s*y\s*$/m, 'снимок с принятой буквой')
+  await page.keyboard.press('Backspace')
+  await page.keyboard.type('echo session-$SX_CONNECTED')
+  await page.keyboard.press('Enter')
+  ok(await until(/^session-37/m, 'восстановление ввода') && await inTerm(), 'тот же сеанс, фокус и ввод без повтора потерянной буквы')
+
+  section('Страница и терминал через оба адреса localhost')
+  const url = new URL(page.url())
+  for (const host of ['127.0.0.1', '[::1]']) {
+    url.hostname = host
+    const first = await page.goto(url.href)
+    const reload = await page.reload()
+    ok(first.ok() && reload.ok(), host + ' — первая загрузка и обновление страницы')
+    await page.locator('[data-side-tab="chat"]').click()
+    await until(/^session-37/m, 'снимок терминала через ' + host)
+    await run('echo loopback-$SX_CONNECTED-$((2+3))')
+    ok(await until(/^loopback-37-5/m, 'ввод через ' + host), host + ' — тот же шелл принимает ввод')
+    await run('clear')
+    await h.wait(200)
+    await run('echo session-$SX_CONNECTED')
+    await until(/^session-37/m, 'контрольная строка после очистки')
+  }
 })

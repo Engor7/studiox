@@ -39,7 +39,7 @@ const CONTRAST: Record<Theme, number> = { dark: 1, light: 4.5 }
 export function AgentTerminal() {
   const available = useAgentTerm((s) => s.available)
   const away = useAgentTerm((s) => s.away)
-  const [unanswered, setUnanswered] = useState(false)
+  const [problem, setProblem] = useState('')
   const box = useRef<HTMLDivElement>(null)
   const attach = useRef<() => void>(() => {})
   const term = useRef<Terminal | null>(null)
@@ -53,6 +53,7 @@ export function AgentTerminal() {
       fontSize: 12,
       lineHeight: 1.2,
       cursorBlink: true,
+      cursorInactiveStyle: 'none',
       scrollback: 5000,
       theme: terminalTheme(useTheme.getState().theme),
       minimumContrastRatio: CONTRAST[useTheme.getState().theme],
@@ -63,29 +64,52 @@ export function AgentTerminal() {
     t.loadAddon(new WebLinksAddon((_e, url) => window.open(url, '_blank', 'noopener')))
     t.open(el)
     fit.fit()
+    let timer: number | undefined
+    let blocked = false
+    const ack = () => {
+      window.clearTimeout(timer)
+      timer = undefined
+    }
+    const fail = (message: string) => {
+      ack()
+      blocked = true
+      t.blur()
+      setProblem(message)
+    }
+    const disconnected = () => fail('Нет связи с терминалом')
+    const error = () => fail('Не удалось запустить терминал')
+    const waitForReply = () => {
+      timer ??= window.setTimeout(disconnected, 5000)
+    }
+    const send = (data: string) => {
+      if (blocked || useAgentTerm.getState().away) return
+      waitForReply()
+      termInput(data)
+    }
     // Shift+Enter — новая строка в запросе агента (как Option+Enter), а не отправка
     t.attachCustomKeyEventHandler((e) => {
       if (e.type === 'keydown' && e.code === 'Enter' && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        termInput('\x1b\r')
+        send('\x1b\r')
         return false
       }
       return true
     })
-    const input = t.onData(termInput)
+    const input = t.onData(send)
     let detach = () => {}
-    let timer: number | undefined
     attach.current = () => {
       detach()
-      window.clearTimeout(timer)
-      setUnanswered(false)
-      timer = window.setTimeout(() => setUnanswered(true), 5000)
+      ack()
+      blocked = false
+      setProblem('')
+      waitForReply()
       const sync = (d: string) => {
-        window.clearTimeout(timer)
-        setUnanswered(false)
+        ack()
+        blocked = false
+        setProblem('')
         t.reset()
         t.write(d)
       }
-      detach = attachTerm({ sync, out: (d) => t.write(d) }, { cols: t.cols, rows: t.rows })
+      detach = attachTerm({ sync, out: (d) => t.write(d), ack, error }, { cols: t.cols, rows: t.rows })
     }
     attach.current()
     // Возврат из кэша страницы или обновление модулей может оставить старый экран без канала ввода.
@@ -94,7 +118,6 @@ export function AgentTerminal() {
       if (!useAgentTerm.getState().away) attach.current()
     }
     const show = (e: PageTransitionEvent) => { if (e.persisted) reconnect() }
-    const disconnected = () => setUnanswered(true)
     window.addEventListener('pageshow', show)
     import.meta.hot?.on('vite:afterUpdate', reconnect)
     import.meta.hot?.on('vite:ws:disconnect', disconnected)
@@ -105,7 +128,7 @@ export function AgentTerminal() {
       if (!d || d.getData('text/plain') || ![...d.items].some((i) => i.type.startsWith('image/'))) return
       e.preventDefault()
       e.stopPropagation()
-      termInput('\x16')
+      send('\x16')
     }
     el.addEventListener('paste', paste, true)
     let raf = 0
@@ -145,7 +168,7 @@ export function AgentTerminal() {
         <div className="group relative min-h-0 flex-1 py-1.5 pl-2.5 pr-6"
           onClick={e => {
             // xterm сам обрабатывает сетку символов. Свободное место и поля тоже принадлежат «Чату».
-            if (!away && !unanswered && !(e.target as Element).closest('button, a')) term.current?.focus()
+            if (!away && !problem && !(e.target as Element).closest('button, a')) term.current?.focus()
           }}>
           <div ref={box} data-term-screen="" className="h-full w-full" />
           {/* «Заново» — в углу самого терминала (просьба 2026-12-09), а не на строке вкладок; под него полоса
@@ -155,10 +178,10 @@ export function AgentTerminal() {
             title="Заново: закрыть шелл и открыть новый. Запущенный в нём агент остановится, правки в проекте останутся">
             <RotateCcw size={13} />
           </button>
-          {(away || unanswered) && (
+          {(away || problem) && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-panel/90 text-[12px] text-muted">
-              {away ? 'Терминал открыт в другой вкладке' : 'Нет связи с терминалом'}
-              <button type="button" onClick={() => { attach.current(); term.current?.focus() }}
+              {away ? 'Терминал открыт в другой вкладке' : problem}
+              <button type="button" data-term-reconnect="" onClick={() => { attach.current(); term.current?.focus() }}
                 className="bg-raised px-2.5 py-1 text-fg ring-1 ring-line hover:bg-hover">
                 {away ? 'Открыть здесь' : 'Подключиться снова'}
               </button>
