@@ -90,7 +90,7 @@ export async function measureClip(c: SourceClip, asset: SoundAsset, fps: number)
 }
 
 /** Громкость с ключами меняется целиком: самый громкий ключ встаёт на найденное значение, форма огибающей та же. */
-function withLevel(c: Clip, level: number): Clip {
+export function withLevel(c: Clip, level: number): Clip {
   const p = volumeProp(c)
   if (!p.keys.length) return { ...c, props: { ...c.props, volume: { ...p, v: level } } } as Clip
   const top = Math.max(...p.keys.map((k) => k.v))

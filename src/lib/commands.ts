@@ -5,16 +5,44 @@
 /// ПРАВИЛО: добавил или изменил возможность редактора — допиши или поправь команду здесь и строку в EDITOR_GUIDE
 /// (docs/GUIDE.md, раздел «Команды для нейросетей»). Проверка — e2e/v3-m3.mjs.
 import { useEditor } from '../store/editor'
+import { applyLadder, ladderLimits, ladderSteps, settleLadder, type LadderEdge } from './ladder'
+import { linePathAt } from './contour'
+import { alignSelected } from './alignActions'
+import { alignCandidates, alignFolder, type AlignCommand, type AlignReference } from './align'
+import { adjustCandidates } from './adjustScope'
+import { addFocusLayer, applyFocusLook, BOKEH_SHAPES, FOCUS_LOOKS, pullFocus, setFocusTarget } from './cameraFocus'
+import { detachAudio, rejoinPlan, removeAudio, restoreAudio } from './audio'
+import { levelFor, measureClip, PEAK_CEILING, TARGET_LUFS, withLevel } from './loudness'
+import { addBehavior, changeBehavior, removeBehavior } from './behaviorActions'
+import { BEHAVIORS, bhPath } from './behaviorDefs'
+import { canJoinAxes, toggleSelectedAxes } from './splitAxes'
+import { axisPath } from './propAxes'
+import { canLink, groupSelection, moveIntoGroup, setLink, takeOutOfGroup, ungroupSelection } from './groups'
+import { combineClips } from './compound'
+import { fxFilter } from './fxSearch'
+import { effectMotionPresets } from './effectMotion'
+import { applyAsciiPreset } from './asciiPresets'
+import { ASCII_PRESETS } from '../render/effects/ascii/presets'
+import { reviveAscii } from '../render/effects/ascii/styles'
+import { CURVE_CHANNELS, MIN_GAP, reviveCurves, type CurvesData } from './toneCurve'
+import { libraryShape, QUICK_NAMES, QUICK_SHAPES, shapeNames } from './shapeLibrary'
+import { LINE_FORMS, lineForm, type LineFormId } from './lineShapes'
+import { applyLineStyle, LINE_STYLES, type LineStyleId } from './lineStyles'
+import { setLinePin } from './lineDraw'
+import { isPainted, paintModes, paintOf, paintPath, type PaintSide } from './paint'
+import { addPaintStop, removePaintStop, reversePaintStops, setPaintMode, setPaintOn } from './paintActions'
+import { addSubtitleFolder, displayOf, layoutFolder, layoutOf, mergePhrase, placementOf, ranges as phraseRanges, replaceAll, setPhraseText, splitPhrase, SUB_MODES, withDisplay } from './subtitles'
+import { BLEND_MODES, type BehaviorType, type LayerMask, type LightType, type PaintMode, type SubtitleDisplay, type SubtitleDoc } from './types'
 import { outlineTargets } from './knockout'
 import { subtitleStyles } from './subtitleStyles'
-import { changeSubtitleDisplay } from './subtitleEditor'
-import { addMask, updateMask } from './maskEdit'
+import { changeSubtitleDisplay, recognizedDoc, speechSources, subtitleParts, useSubEditor } from './subtitleEditor'
+import { addMask, updateMask, setMatte, removeMask, moveMask, setAdjustArea } from './maskEdit'
 import { DEPTH_MASK_MARGIN } from './layerMasks'
 import { effectColors, shuffleColors } from './randomColors'
 import { writeProp } from './keys'
-import { duplicateClip } from './edit'
+import { changeFps, duplicateClip, freezeFrame } from './edit'
 import { NIBS, GESTURES } from './writeOn'
-import { isPathValue } from './bezier'
+import { fromFlat, isPathValue, toFlat } from './bezier'
 import { setMorph } from './morphActions'
 import { MORPH_CONFLICT, morphOffset, morphTargets, styles, styleHints, finishes, type Morph } from './morph'
 import { enableCounter, setCounterEnabled, setCounterSettings, setCounterRange, setCounterText, applyCounterLook } from './counterActions'
@@ -39,19 +67,20 @@ import { addBackground, backgroundTypes } from './background'
 import { deleteClips, moveClipTime, settleClip, splitClip } from './cuts'
 import { autoGrade } from './grade'
 import { framePixels } from './debugFrame'
-import { EASY_EASE, HOLD, LINEAR } from './ease'
-import { addEffect, addFrontEffect, applySoundLook, removeEffect, setEffectData, setEffectFront } from './effects'
+import { EASY_EASE, EASE_FNS as easeFunctions, HOLD, LINEAR } from './ease'
+import { addEffect, addFrontEffect, addVoiceChain, applyFxPreset, applySoundLook, moveEffect, removeEffect, resetEffect, setEffectData, setEffectEnabled, setEffectFront, setFxTarget, setVignetteLink } from './effects'
 import { canRide, isFrontHost, FRONT_WHEN, NEW_FRONT } from './depthFront'
 import { AUDIO_FX, fxInfo } from './audioFx'
 import { LOOKS } from './audioFx/looks'
-import { decodePeaks, loadSfx, loadSfxCategories, type SfxEntry } from './library'
+import { loadShapes, SHAPE_CATEGORIES, decodePeaks, loadSfx, loadSfxCategories, type SfxEntry } from './library'
 import { loadLibraryAsset, placeSound } from './soundLibrary'
-import { TEXT_COLOR_MODES, canAnimate, defaultAnimFrames, makeAnim, supportsAnimation, type TextColorMode } from './enterExit'
+import { FINISH_DEFAULTS, TEXT_COLOR_MODES, canAnimate, defaultAnimFrames, makeAnim, supportsAnimation, type TextColorMode } from './enterExit'
 import { batchHistory, redo, undo } from './history'
-import { changeSelectionLayout } from './layoutActions'
+import { changeSelectionLayout, sameSize, type SameSize } from './layoutActions'
 import { playback } from './playback'
+import { coverScale, CANVAS_MAX, CANVAS_MIN, customSize, FPS_OPTIONS, outputSize, PROJECT_PRESETS, QUALITY_OPTIONS, newVideoClip, newImageClip, newSoundClip, newModelClip, newLineClip, newLightClip, newNullClip, newMaskLayerClip, newAdjustClip } from './project'
 import { clipEnd, hasSound, newShapeClip, newTextClip, projectDuration, VOLUME_MAX } from './project'
-import { hasImage, clipDefs, colorToHex, hexToColor, maskPath, propDef } from './props'
+import { fxPath, allMasks, vecAxes, hasImage, clipDefs, colorToHex, hexToColor, maskPath, propDef } from './props'
 import { clipWords, planRoughCut } from './roughCut'
 import { withSounds } from './roughText'
 import { analyzeClip } from './autoEdit'
@@ -60,8 +89,8 @@ import { FONTS, fontDef, installGoogleFont, isInstalled, loadFontLibrary, loadGo
 import { trackIndexOf } from './tracks'
 import { stageBoxes } from './layerOverlay'
 import { boxBounds } from './align'
-import { effectiveLocked } from './tree'
-import type { SpeechLang } from './speech'
+import { ancestors } from './tree'
+import { recognize, type SpeechLang } from './speech'
 import { videoPartAt } from './sameFile'
 import type { Clip, Color, DepthFront, Ease, EaseFn, Key, Value, Vec3, Carousel, CarouselForm, CounterSettings, ModelClip, VideoClip } from './types'
 
@@ -135,20 +164,21 @@ function check(v: unknown, s: Schema, at: string): string | null {
       if (e) return e
     }
   }
-  if (t === 'object' && s.properties) {
+  if (t === 'object') {
     const o = v as Record<string, unknown>
     // Сначала то, что передано неверно, потом то, чего не хватает: так модель исправит всё за один круг
     for (const [k, x] of Object.entries(o)) {
-      const ps = s.properties[k]
+      const ps = Object.hasOwn(s.properties ?? {}, k) ? s.properties![k]
+        : typeof s.additionalProperties === 'object' ? s.additionalProperties : undefined
       if (!ps) {
-        if (s.additionalProperties === false) return `${at === 'args' ? '' : `${at}: `}неизвестный параметр «${k}». Есть: ${Object.keys(s.properties).join(', ')}`
+        if (s.additionalProperties === false) return `${at === 'args' ? '' : `${at}: `}неизвестный параметр «${k}». Есть: ${Object.keys(s.properties ?? {}).join(', ')}`
         continue
       }
       if (x === undefined) continue
       const e = check(x, ps, at === 'args' ? k : `${at}.${k}`)
       if (e) return e
     }
-    for (const k of s.required ?? []) if (o[k] === undefined) return `${at === 'args' ? '' : `${at}: `}нет обязательного параметра «${k}» — ${s.properties[k]?.description ?? ''}`.trim()
+    for (const k of s.required ?? []) if (o[k] === undefined) return `${at === 'args' ? '' : `${at}: `}нет обязательного параметра «${k}» — ${s.properties?.[k]?.description ?? ''}`.trim()
   }
   return null
 }
@@ -168,7 +198,9 @@ function clipOr(id: unknown): Clip {
 }
 
 function editable(c: Clip): Clip {
-  return effectiveLocked(st().clips, c) ? fail(`Слой «${c.name}» (${c.id}) заблокирован замком: сначала clip_set {path: "locked", value: false}.`) : c
+  const locked = [...ancestors(st().clips, c), c].find(x => x.locked)
+  if (locked) fail(`Слой «${locked.name}» (${locked.id}) заблокирован. Снять замок — clip_set {id: "${locked.id}", path: "locked", value: false}.`)
+  return c
 }
 
 function kindOr<K extends Clip['kind']>(id: unknown, kind: K): Extract<Clip, { kind: K }> {
@@ -201,6 +233,8 @@ function timeArg(v: unknown, name: string, max = Infinity): number {
   return t
 }
 
+const maskSummary = (m: LayerMask) => ({ id: m.id, kind: m.kind, mode: m.mode, invert: m.invert, enabled: m.enabled, ...(m.area ? { area: true } : {}) })
+
 /** Сводка слоя: всё, чтобы продолжить работу по id */
 function summary(c: Clip): { [k: string]: Json } {
   const { clips, assets } = st()
@@ -226,6 +260,16 @@ function summary(c: Clip): { [k: string]: Json } {
     }
     out.morph = { ...timing, style: c.morph.style, finish: c.morph.finish, targetId: clips.find(x => x.track === c.morph?.track && x.parent === c.parent && x.start < clipEnd(c) && clipEnd(x) > c.start)?.id ?? null }
   }
+  if ('assetId' in c) out.assetId = c.assetId
+  if (c.link) out.link = c.link
+  if (c.kind === 'group' && c.compound) out.compound = c.compound
+  if (c.kind === 'line') out.line = { points: c.path.points.length, closed: c.path.closed, ...c.heads, reveal: c.headsReveal }
+  if (c.kind === 'light') out.lightType = c.lightType
+  if (c.kind === 'shape') out.shape = c.geom.kind === 'path' ? c.geom.id : c.geom.kind
+  if (c.matteFrom) out.matte = { sourceId: clips.find(x => x.track === c.matteFrom?.track)?.id ?? null, mode: c.matteFrom.mode, invert: c.matteFrom.invert }
+  if (c.kind === 'adjust') out.adjust = { scope: c.scope, targetId: clips.find(x => x.track === c.scopeTrack)?.id ?? null, area: c.area }
+  if (c.kind === 'focus') out.aims = c.aims
+  if (c.masks.length) out.masks = c.masks.map(maskSummary)
   if (c.hidden) out.hidden = true
   if (c.locked) out.locked = true
   if (c.kind === 'text') out.text = c.text
@@ -246,7 +290,14 @@ function summary(c: Clip): { [k: string]: Json } {
     out.sourceIn = r3(c.srcIn)
     if (c.muted) out.muted = true
   }
-  if (c.effects?.length) out.effects = c.effects.map((e) => ({ id: e.id, type: e.type, name: EFFECTS.find((d) => d.type === e.type)?.name ?? e.type, ...(e.front ? { front: { ...e.front } } : {}) }))
+  if (c.effects.length) out.effects = c.effects.map(e => ({
+    id: e.id, type: e.type, name: fxInfo(e.type)?.name ?? e.type, enabled: e.enabled,
+    ...(e.masks?.length ? { masks: e.masks.map(maskSummary) } : {}),
+    ...(e.front ? { front: { ...e.front } } : {}),
+    ...(e.type === 'curves' ? { curves: reviveCurves(e.data) } : {}),
+    ...(e.type === 'ascii' ? { ramp: reviveAscii(e.data).ramp } : {}),
+    ...(e.vignetteFrom ? { vignetteFrom: e.vignetteFrom } : {}),
+  }))
   if (c.enter) out.enter = c.enter.preset ?? true
   if (c.exit) out.exit = c.exit.preset ?? true
   // Рамка на кадре под плейхедом: модель видит, влез ли текст и не вышел ли слой за кадр
@@ -254,7 +305,8 @@ function summary(c: Clip): { [k: string]: Json } {
   if (b) {
     const { x0, y0, x1, y1 } = boxBounds(b)
     const { width: W, height: H } = st().project
-    out.box = { x: Math.round(x0), y: Math.round(y0), width: Math.round(x1 - x0), height: Math.round(y1 - y0) }
+    // У слоя нечётной высоты на целом центре край лежит на половине пикселя.
+    out.box = { x: r3(x0), y: r3(y0), width: r3(x1 - x0), height: r3(y1 - y0) }
     if (x0 < -2 || y0 < -2 || x1 > W + 2 || y1 > H + 2) out.outside = true
   }
   return out
@@ -268,7 +320,11 @@ async function refreshSummaries(v: Json): Promise<Json> {
     if (Array.isArray(x)) return x.map(walk)
     if (x && typeof x === 'object') {
       const c = typeof x.id === 'string' && 'layer' in x ? st().clips.find((y) => y.id === x.id) : null
-      return c ? { ...x, ...summary(c) } : Object.fromEntries(Object.entries(x).map(([k, y]) => [k, walk(y)]))
+      if (c) {
+        const { box, outside, ...rest } = x
+        return { ...rest, ...summary(c) }
+      }
+      return Object.fromEntries(Object.entries(x).map(([k, y]) => [k, walk(y)]))
     }
     return x
   }
@@ -278,7 +334,7 @@ async function refreshSummaries(v: Json): Promise<Json> {
 /** Значение для модели: цвет — #rrggbb и прозрачность, контур — число точек */
 function outValue(path: string, v: Value): Json {
   const d = propDef(path)
-  if (d?.type === 'path') return { points: Array.isArray(v) ? v.length : 0 }
+  if (d?.type === 'path') return { points: Array.isArray(v) ? v.length / (path === 'lineDepth' ? 1 : 6) : 0 }
   if (d?.type === 'color' && Array.isArray(v)) return { hex: colorToHex(v as Color), alpha: r3((v as number[])[3] ?? 1) }
   return Array.isArray(v) ? (v as number[]).map(r3) : r3(v as number)
 }
@@ -299,6 +355,8 @@ function inValue(c: Clip, path: string, v: unknown): Value {
     return [v[0], v[1], v[2] ?? cur[2]] as Vec3
   }
   if (typeof v !== 'number' || !Number.isFinite(v)) return fail(`«${path}»: нужно число${d.type === 'percent' ? ' (доля: 1 = 100%)' : ''}`)
+  if (d.type === 'toggle' && v !== 0 && v !== 1) fail(`«${path}»: 0 или 1`)
+  if (d.options?.length && !d.options.some(o => o.value === v)) fail(`«${path}»: ${d.options.map(o => o.value + ' — ' + o.label).join(', ')}`)
   if (d.min !== undefined && v < d.min) fail(`«${path}»: не меньше ${d.min}`)
   if (d.max !== undefined && v > d.max) fail(`«${path}»: не больше ${d.max}`)
   return v
@@ -310,7 +368,18 @@ const FIELDS: Record<string, { kinds?: Clip['kind'][]; type: 'string' | 'number'
   hidden: { type: 'boolean', about: 'скрыт' },
   iconWhenSelected: { kinds: ['null'], type: 'boolean', about: 'значок Null на холсте только у выделенного (true) или всегда (false); на кадр и экспорт не влияет' },
   locked: { type: 'boolean', about: 'заблокирован' },
-  muted: { kinds: ['video', 'audio'], type: 'boolean', about: 'без звука' },
+  muted: { kinds: ['video', 'audio', 'group'], type: 'boolean', about: 'без звука' },
+  fadeIn: { kinds: ['audio', 'video'], type: 'number', about: 'появление звука, с от 0 до длительности слоя' },
+  fadeOut: { kinds: ['audio', 'video'], type: 'number', about: 'затухание звука, с от 0 до длительности слоя' },
+  blend: { kinds: ['video', 'image', 'text', 'shape', 'line', 'group', 'model', 'adjust'], type: 'string', values: BLEND_MODES.map(m => m.id), about: 'режим наложения, catalog blends' },
+  fxOn: { type: 'boolean', about: 'весь стек эффектов, включая звуковые' },
+  fxTarget: { kinds: ['video', 'image', 'shape', 'line', 'text'], type: 'string', values: ['self', 'back'], about: 'эффекты на свой слой или на фон под ним' },
+  motionBlur: { kinds: ['video', 'image', 'shape', 'line', 'text', 'model', 'group'], type: 'boolean', about: 'смаз слоя, общий выключатель в project_set' },
+  castShadow: { kinds: ['light'], type: 'boolean', about: 'тени от источника света' },
+  bokehShape: { kinds: ['focus'], type: 'string', values: BOKEH_SHAPES.map(s => s.id), about: 'форма бликов фокуса' },
+  cap: { kinds: ['line'], type: 'string', values: ['round', 'flat'], about: 'концы линии' },
+  strokeDir: { kinds: ['text', 'shape'], type: 'string', values: ['path', 'sequence', 'x'], about: 'прорисовка обводки' },
+  ringBack: { kinds: ['text'], type: 'string', values: ['dim', 'show', 'hide'], about: 'буквы на дальней стороне кольца' },
   depthFocus: { kinds: ['video', 'image', 'text', 'shape', 'line', 'group', 'model'], type: 'string', values: ['camera', 'own'], about: 'размытие глубины: camera — общий фокус камеры, own — свой фокус depth.* (ноль размытия оставляет слой резким)' },
   text: { kinds: ['text'], type: 'string', about: 'текст; \\n — новая строка' },
   fontFamily: { kinds: ['text'], type: 'string', about: 'шрифт: имя из catalog fonts или font_search (шрифт Google — сначала font_install)' },
@@ -318,6 +387,13 @@ const FIELDS: Record<string, { kinds?: Clip['kind'][]; type: 'string' | 'number'
   italic: { kinds: ['text'], type: 'boolean', about: 'курсив' },
   uppercase: { kinds: ['text'], type: 'boolean', about: 'прописными' },
   align: { kinds: ['text'], type: 'string', values: ['left', 'center', 'right'], about: 'выравнивание' },
+  pathFit: { kinds: ['text'], type: 'boolean', about: 'вписать строку в путь' },
+  pathReverse: { kinds: ['text'], type: 'boolean', about: 'обратное направление по пути' },
+  pathInside: { kinds: ['text'], type: 'boolean', about: 'текст с внутренней стороны пути' },
+  pathUpright: { kinds: ['text'], type: 'boolean', about: 'сохранять буквы вертикальными' },
+  pathAnchor: { kinds: ['text'], type: 'string', values: ['baseline', 'center', 'top', 'bottom'], about: 'опора букв' },
+  pathEnds: { kinds: ['text'], type: 'string', values: ['hide', 'extend'], about: 'текст за концами пути' },
+  pathRunEnd: { kinds: ['text'], type: 'string', values: ['stop', 'exit', 'fly'], about: 'завершение проезда' },
   textPath: { kinds: ['text'], type: 'string', values: ['none', 'arc', 'circle', 'wave', 'ring'], about: 'линия текста: дуга, круг, волна, кольцо в 3D; её числа — свойства tp* (tpBend, tpRadius, tpSpin…)' },
 }
 
@@ -333,6 +409,8 @@ function setField(c: Clip, path: string, v: unknown) {
   if (f.kinds && !f.kinds.includes(c.kind)) fail(`«${path}» есть только у: ${f.kinds.join(', ')}`)
   if (typeof v !== f.type) fail(`«${path}»: нужно ${f.type}`)
   if (f.values && !f.values.includes(v as Json)) fail(`«${path}»: одно из ${f.values.join(', ')}`)
+  if (path === 'fxTarget') return only([c.id], () => setFxTarget(c.id, v as Clip['fxTarget']))
+  if ((path === 'fadeIn' || path === 'fadeOut') && !(typeof v === 'number' && v >= 0 && v <= c.duration)) fail(`${path}: от 0 до ${r3(c.duration)} с`)
   if (path === 'fontFamily') checkFont(v as string)
   if (path === 'fontWeight' && c.kind === 'text' && !fontDef(c.fontFamily).weights.includes(v as number)) fail(`«fontWeight» у «${c.fontFamily}»: одна из ${fontDef(c.fontFamily).weights.join(', ')}`)
   const patch: Record<string, unknown> = { [path]: v }
@@ -341,8 +419,8 @@ function setField(c: Clip, path: string, v: unknown) {
 }
 
 const EASES: Record<string, Ease> = { linear: LINEAR, hold: HOLD, ease: EASY_EASE, easeIn: { kind: 'bezier', x1: 0.42, y1: 0, x2: 1, y2: 1 }, easeOut: { kind: 'bezier', x1: 0, y1: 0, x2: 0.58, y2: 1 } }
-const EASE_FNS: EaseFn[] = ['inSine', 'outSine', 'inOutSine', 'inQuad', 'outQuad', 'inOutQuad', 'inCubic', 'outCubic', 'inOutCubic', 'inQuart', 'outQuart', 'inOutQuart', 'inExpo', 'outExpo', 'inOutExpo', 'inCirc', 'outCirc', 'inOutCirc', 'inBack', 'outBack', 'inOutBack', 'inElastic', 'outElastic', 'inOutElastic', 'inBounce', 'outBounce', 'inOutBounce']
-const easeOf = (name: string): Ease => EASES[name] ?? (EASE_FNS.includes(name as EaseFn) ? { kind: 'fn', fn: name as EaseFn } : fail(`плавность «${name}» не знаю. Есть: ${[...Object.keys(EASES), ...EASE_FNS].join(', ')}`))
+const EASE_FNS = Object.keys(easeFunctions) as EaseFn[]
+const easeOf = (name: string): Ease => (Object.hasOwn(EASES, name) ? EASES[name] : st().easePresets.find(p => p.id === name)?.ease) ?? (EASE_FNS.includes(name as EaseFn) ? { kind: 'fn', fn: name as EaseFn } : fail(`плавность «${name}» не знаю. Есть: ${[...Object.keys(EASES), ...EASE_FNS].join(', ')}`))
 const easeName = (e: Ease) => (e.kind === 'fn' ? e.fn : e.kind === 'bezier' ? 'ease' : e.kind === 'finish' ? 'finish' : e.kind)
 
 /** Характер звука по 64 пикам волны: удар, нарастание, ровный, несколько ударов, затухание */
@@ -380,6 +458,73 @@ const S = {
   value: { anyOf: [{ type: 'number' }, { type: 'string' }, { type: 'boolean' }, { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 4 }], description: 'число; [x, y] или [x, y, z]; цвет «#rrggbb» или [r, g, b, a] 0–1; для полей — строка или true/false' } as Schema,
 }
 const obj = (properties: Record<string, Schema>, required: string[] = []): Schema => ({ type: 'object', properties, required, additionalProperties: false })
+
+const timing = { start: S.time, duration: { type: 'number', minimum: 0.01, description: 'длительность в секундах' } } satisfies Record<string, Schema>
+const idsSchema: Schema = { type: 'array', items: S.id, minItems: 1 }
+const pointSchema: Schema = { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 3, description: '[x,y] или [x,y,z] в px' }
+const pathSchema: Schema = { type: 'array', items: { type: 'number' }, minItems: 12, description: 'по 6 чисел на точку Безье [x,y,входX,входY,выходX,выходY,…] от центра слоя, ручки относительно точки' }
+const idsOf = (ids: unknown) => [...new Set(ids as string[])].map(id => editable(clipOr(id)).id)
+const startOf = (a: Record<string, unknown>) => snap(typeof a.start === 'number' ? a.start : st().time)
+const durationOf = (a: Record<string, unknown>) => typeof a.duration === 'number' ? { duration: Math.max(1 / fps(), snap(a.duration)) } : {}
+
+/** Явная команда создания — верхний уровень, даже если пользователь выделил слой внутри папки. */
+function insertLayer(c: Clip) {
+  batchHistory(() => {
+    st().select(null)
+    st().addClip(c)
+  })
+  return summary(clipOr(c.id))
+}
+
+function projectInfo() {
+  const { project, clips, time, selection } = st()
+  const { width, height, masterVolume, background, quality, motionBlur, shutterAngle, trailFrames, trailGain } = project
+  return { width, height, fps: fps(), masterVolume, background, quality, output: outputSize(project), motionBlur, shutterAngle, trailFrames, trailGain,
+    duration: r3(projectDuration(clips)), playhead: r3(time), selection: [...selection], layers: clips.map(summary) }
+}
+
+const range = (minimum: number, maximum: number): Schema => ({ type: 'number', minimum, maximum })
+const curvePoints: Schema = { type: 'array', minItems: 2, items: { type: 'array', minItems: 2, maxItems: 2, items: range(0, 1) } }
+const bezierSchema: Schema = { type: 'array', items: { type: 'number' }, minItems: 4, maxItems: 4, description: 'своя плавность [x1,y1,x2,y2], X от 0 до 1, вместо ease' }
+function timingCurve({ ease, bezier }: { ease?: string; bezier?: number[] }): Ease {
+  if (!bezier) return ease ? easeOf(ease) : EASY_EASE
+  const [x1, y1, x2, y2] = bezier
+  if (ease || x1 < 0 || x1 > 1 || x2 < 0 || x2 > 1) fail('bezier — вместо ease, координаты X от 0 до 1')
+  return { kind: 'bezier', x1, y1, x2, y2 }
+}
+
+const animPose = obj({
+  opacity: range(0, 1), x: range(-4, 4), y: range(-4, 4), z: range(-4, 4), blur: range(0, 500),
+  rotate: range(-3600, 3600), rotateX: range(-3600, 3600), rotateY: range(-3600, 3600),
+  scale: range(0.001, 10), scaleX: range(0.001, 10), scaleY: range(0.001, 10),
+  tint: range(0, 1), glow: range(0, 4), split: range(0, 2), scramble: range(0, 1), jitter: range(0, 4), skew: range(-80, 80),
+  drawStart: range(0, 1), drawEnd: range(0, 1), squash: range(-1, 1), sway: range(-1, 1), twist: range(-360, 360), liquid: range(0, 1),
+})
+
+const subOptions = {
+  style: { type: 'string', description: 'id из catalog subtitle_styles' },
+  mode: { type: 'string', enum: SUB_MODES.map(m => m.value) },
+  maxWords: { type: 'integer', minimum: 1, maximum: 10 },
+  layout: obj({
+    lines: { type: 'integer', enum: [1, 2] }, chars: { type: 'integer', minimum: 12, maximum: 60 },
+    pause: { type: 'number', minimum: 0.2, maximum: 2 }, sentences: { type: 'boolean' }, commas: { type: 'boolean' },
+    punctuation: { type: 'string', enum: ['keep', 'none', 'commas'] }, casing: { type: 'string', enum: ['keep', 'upper', 'lower'] }, fillers: { type: 'boolean' },
+  }),
+  placement: obj({ edge: { type: 'string', enum: ['bottom', 'center', 'top'] }, offset: { type: 'number' }, width: { type: 'number', minimum: 0.1, maximum: 1 }, zone: { type: 'string', enum: ['reels', 'shorts', 'tiktok', 'titles'] } }),
+} satisfies Record<string, Schema>
+
+function subtitlePatch(doc: SubtitleDoc, { style, mode, maxWords, layout, placement }: Record<string, unknown>) {
+  const patch: Partial<SubtitleDisplay> = {}
+  if (style !== undefined) {
+    const found = [...subtitleStyles(st().project), ...st().subtitleStyles].find(s => s.id === style) ?? fail('Нет стиля, запроси catalog subtitle_styles')
+    Object.assign(patch, structuredClone(found.display))
+  }
+  if (mode) patch.mode = mode as SubtitleDisplay['mode']
+  if (typeof maxWords === 'number') patch.maxWords = maxWords
+  if (layout) patch.layout = { ...layoutOf(doc), ...patch.layout, ...layout }
+  if (placement) patch.placement = { ...placementOf(st().project), ...displayOf(doc).placement, ...patch.placement, ...placement }
+  return patch
+}
 
 const cutSchema: Schema = obj({
   start: { type: 'number', minimum: 0, description: 'начало выреза, с таймлайна' },
@@ -428,9 +573,109 @@ export const COMMANDS: Command[] = [
     description: 'Размер кадра (px), частота (кадров/с), masterVolume (общая громкость, множитель, 1 — как есть), длина ролика (с), плейхед и все слои: id, kind (video, audio, image, text, shape, line, group, adjust…), name, start/end/duration (с таймлайна), layer (номер дорожки среди соседей, 0 — нижняя, рисуется под остальными), parent (id папки или null), text у текста, sound у видео и звука, effects, enter/exit (анимации появления), box — рамка на кадре под плейхедом { x, y, width, height } px и outside: true, если слой вылез за кадр. С этого начинается любая работа.',
     params: obj({}),
     edits: false,
-    run: () => {
-      const { project, clips, time, selection } = st()
-      return { width: project.width, height: project.height, fps: fps(), masterVolume: project.masterVolume, duration: r3(projectDuration(clips)), playhead: r3(time), selection: [...selection], layers: clips.map(summary) }
+    run: projectInfo,
+  },
+  {
+    name: 'project_set', title: 'Холст и смаз',
+    description: 'Формат холста, качество, частота, фон (#rrggbb или transparent) и общий смаз. format или пара width/height (px, чётные). При тех же пропорциях меняется только разрешение. fps сохраняет время. Вернёт project_info.',
+    params: obj({
+      format: { type: 'string', enum: PROJECT_PRESETS.map(p => p.label) },
+      width: { type: 'integer', minimum: CANVAS_MIN, maximum: CANVAS_MAX }, height: { type: 'integer', minimum: CANVAS_MIN, maximum: CANVAS_MAX },
+      quality: { type: 'string', enum: QUALITY_OPTIONS.map(p => p.label) }, fps: { type: 'integer', enum: FPS_OPTIONS }, background: { type: 'string' },
+      motionBlur: { type: 'boolean' }, shutterAngle: { type: 'number', minimum: 0, maximum: 1440, description: 'градусы, 360 = один кадр' },
+      trailFrames: { type: 'integer', minimum: 0, maximum: 12 }, trailGain: { type: 'number', minimum: 0, maximum: 2 },
+    }),
+    edits: true,
+    run: ({ format, quality, width, height, background, fps, ...blur }) => {
+      if (background !== undefined && background !== 'transparent' && !/^#[0-9a-f]{6}$/i.test(String(background))) fail('background — #rrggbb или transparent')
+      const preset = PROJECT_PRESETS.find(p => p.label === format)
+      const q = QUALITY_OPTIONS.find(p => p.label === quality)
+      const patch: Partial<ReturnType<typeof st>['project']> = { ...blur }
+      if (width !== undefined || height !== undefined) {
+        if (typeof width !== 'number' || typeof height !== 'number' || width % 2 || height % 2 || format || quality) return fail('Укажи вместе чётные width и height без format и quality')
+        Object.assign(patch, customSize(st().project, width, height))
+      }
+      if (preset) Object.assign(patch, { width: preset.width, height: preset.height })
+      if (q) patch.quality = q.value
+      if (typeof background === 'string') patch.background = background
+      if (!Object.keys(patch).length && fps === undefined) fail('Задай настройку холста')
+      batchHistory(() => {
+        if (Object.keys(patch).length) st().setProject(patch)
+        if (typeof fps === 'number') changeFps(fps)
+      })
+      return projectInfo()
+    },
+  },
+  {
+    name: 'playhead_set', title: 'Перейти к моменту',
+    description: 'Остановить воспроизведение и поставить плейхед на time (с), например перед выравниванием, привязкой точки, стоп-кадром или автоцветом. Вернёт время на сетке кадров. Проект не меняется.',
+    params: obj({ time: S.time }, ['time']), edits: false,
+    run: ({ time }) => {
+      const t = snap(timeArg(time, 'time', projectDuration(st().clips)))
+      playback.pause()
+      playback.seek(t)
+      return { time: r3(st().time) }
+    },
+  },
+  {
+    name: 'media_add', title: 'Положить материал на таймлайн',
+    description: 'Создать новый слой из материала открытого проекта (assetId из catalog assets или project_info). start и duration в секундах, sourceIn — с начала исходного видео или звука. Для фото и видео fit задаёт масштаб. Вернёт сводку с id.',
+    params: obj({ assetId: { type: 'string' }, ...timing, sourceIn: { type: 'number', minimum: 0 }, fit: { type: 'string', enum: ['contain', 'cover'] } }, ['assetId']),
+    edits: true,
+    run: a => {
+      const { project, assets } = st()
+      const asset = Object.hasOwn(assets, String(a.assetId)) ? assets[String(a.assetId)] : null
+      if (!asset || asset.kind === 'missing') return fail('Файл недоступен. Выбери assetId из catalog assets или попроси добавить файл через «Медиа»')
+      const t = startOf(a)
+      if (a.fit && asset.kind !== 'video' && asset.kind !== 'image') fail('fit — только для видео и фото')
+      if (a.sourceIn !== undefined && asset.kind !== 'video' && asset.kind !== 'audio') fail('sourceIn — только для видео и звука')
+      if (asset.kind === 'model') return insertLayer(newModelClip(project, asset, t, durationOf(a)))
+      if (asset.kind === 'image' || asset.kind === 'video' || asset.kind === 'audio') {
+        const k = a.fit === 'cover' && asset.kind !== 'audio' ? coverScale(asset, project) : 1
+        const scale: Vec3 = [k, k, 1]
+        if (asset.kind === 'image') return insertLayer(newImageClip(project, asset, t, durationOf(a), { scale }))
+        const srcIn = Number(a.sourceIn ?? 0)
+        const duration = Number(a.duration ?? (asset.duration - srcIn))
+        if (duration <= 0 || srcIn + duration > asset.duration + 1e-6) fail(`Отрезок должен лежать в 0–${asset.duration} с исходника`)
+        return insertLayer(asset.kind === 'audio' ? newSoundClip(project, asset, t, { srcIn, duration }) : newVideoClip(project, asset, t, { srcIn, duration }, { scale }))
+      }
+      return fail('Материал не найден в проекте')
+    },
+  },
+  {
+    name: 'layer_add', title: 'Добавить служебный слой или свет',
+    description: 'Над слоями проекта создать adjust (корректирующий для effect_add), null (для clip_link), light (источник света) или mask (источник для matte_set, добавь mask_set). start и duration в секундах. Вернёт сводку.',
+    params: obj({ kind: { type: 'string', enum: ['adjust', 'null', 'light', 'mask'] }, lightType: { type: 'string', enum: ['ambient', 'point', 'directional', 'spot'] }, ...timing }, ['kind']),
+    edits: true,
+    run: a => {
+      if (a.lightType && a.kind !== 'light') fail('lightType доступен у light')
+      const p = st().project, t = startOf(a), d = durationOf(a)
+      if (a.kind === 'adjust') return insertLayer(newAdjustClip(p, t, d))
+      if (a.kind === 'null') return insertLayer(newNullClip(p, t, d))
+      if (a.kind === 'mask') return insertLayer(newMaskLayerClip(p, t, d))
+      return insertLayer(newLightClip(p, t, (a.lightType ?? 'point') as LightType, d))
+    },
+  },
+  {
+    name: 'focus_set', title: 'Фокус камеры',
+    description: 'Без id добавить фокус под плейхедом или выбрать имеющийся. С id настроить его. targetId — объект, пустая строка — ручная дистанция distance в px. duration в секундах для плавного перевода от текущего кадра. look из catalog focus_looks.',
+    params: obj({ id: S.id, targetId: S.id, distance: { type: 'number', minimum: 0 }, duration: timing.duration, look: { type: 'string', enum: FOCUS_LOOKS.map(l => l.id) } }),
+    edits: true,
+    run: a => {
+      const existing = a.id === undefined ? null : kindOr(a.id, 'focus')
+      const target = a.targetId ? clipOr(a.targetId) : null
+      if (target && (!target.props.position || target.kind === 'light')) fail('Укажи объект сцены или пустую строку для ручного фокуса')
+      if (target && a.distance !== undefined) fail('Укажи targetId или distance')
+      if (a.duration && !target && a.distance === undefined) fail('Для перевода укажи targetId или distance')
+      let id = existing?.id
+      batchHistory(() => {
+        id ??= addFocusLayer(stageBoxes())
+        kindOr(id, 'focus')
+        if (a.look) applyFocusLook(id, String(a.look))
+        if (a.duration) pullFocus(id, target?.id ?? null, st().time, Number(a.duration), EASY_EASE, a.distance as number | undefined)
+        else if (a.targetId !== undefined || a.distance !== undefined) setFocusTarget(id, target?.id ?? null, a.distance as number | undefined)
+      })
+      return summary(clipOr(id))
     },
   },
   {
@@ -444,12 +689,26 @@ export const COMMANDS: Command[] = [
       const props: { [k: string]: Json } = {}
       for (const [path, p] of Object.entries(c.props)) {
         const item: { [k: string]: Json } = { value: outValue(path, p.v) }
-        if (p.keys.length) item.keys = p.keys.map((k: Key) => ({ time: r3(keyTime(c, k.f, fps())), value: outValue(path, k.v), ease: easeName(k.ease) }))
+        if (p.split) item.split = true
+        if (p.behaviors?.length) item.behaviors = p.behaviors.map(b => ({ ...b }))
+        if (p.keys.length) item.keys = p.keys.map((k: Key) => ({ time: r3(keyTime(c, k.f, fps())), value: outValue(path, k.v), ease: easeName(k.ease), ...(k.ease.kind === 'bezier' ? { bezier: [k.ease.x1, k.ease.y1, k.ease.x2, k.ease.y2] } : {}), ...(k.path ? { handles: { ...k.path } } : {}) }))
         props[path] = item
       }
       const fields: { [k: string]: Json } = {}
       for (const [k, f] of Object.entries(FIELDS)) if (!f.kinds || f.kinds.includes(c.kind)) fields[k] = ((c as unknown as Record<string, Json>)[k] ?? null)
-      return { ...summary(c), fields, props }
+      const details: Record<string, Json> = {}
+      if (isPainted(c)) details.paint = { fill: { ...paintOf(c, 'fill') }, stroke: { ...paintOf(c, 'stroke') } }
+      if (c.kind === 'line') {
+        details.path = toFlat(linePathAt(c, st().time, fps()))
+        details.depth = valueAt<number[]>(c, 'lineDepth', st().time, fps(), [])
+        details.pins = c.pins.map(p => ({ ...p }))
+      }
+      if (c.kind === 'group' && c.subtitles) {
+        const { mode, maxWords } = displayOf(c.subtitles)
+        details.subtitleDisplay = { mode, maxWords, ...layoutOf(c.subtitles) }
+      }
+      for (const k of ['enter', 'exit', 'follow', 'followPath', 'material'] as const) if (c[k]) details[k + 'Settings'] = c[k] as unknown as Json
+      return { ...summary(c), fields, props, ...details }
     },
   },
   {
@@ -464,6 +723,7 @@ export const COMMANDS: Command[] = [
         const o: { [k: string]: Json } = { path: d.path, label: d.fx ? `${d.fx.name}: ${d.label}` : d.label, type: d.type }
         if (d.min !== undefined) o.min = d.min
         if (d.max !== undefined) o.max = d.max
+        if (c.props[d.path]?.split) o.split = true
         if (d.unit) o.unit = d.unit.trim()
         if (d.options) o.options = d.options.map((x) => ({ value: x.value, label: x.label }))
         return o
@@ -527,27 +787,70 @@ export const COMMANDS: Command[] = [
   {
     name: 'catalog',
     title: 'Что есть в редакторе',
-    description: 'Списки для других команд — всегда те же, что в интерфейсе. what: effects — эффекты картинки для effect_add (type, name, category, params: key, label, type, min, max, def); sound_effects — звуковые эффекты для effect_add; sound_looks — «Готовые звуки» для sound_look (обработка голоса и музыки одним набором); backgrounds — фоны для background_add; animations — появления и исчезновения для clip_animate (id, name, desc; only: text — только у текста, line — только у линии, model — только у 3D-модели; duration — рекомендуемая длительность в секундах); fonts — встроенные шрифты с кириллицей (есть всегда; шрифты пользователя и Google — font_search); eases — плавности ключей. Звуки из библиотеки — sound_list.',
-    params: obj({ what: { type: 'string', enum: ['effects', 'sound_effects', 'sound_looks', 'backgrounds', 'animations', 'fonts', 'eases', 'counter_looks', 'carousel_presets', 'carousel_forms', 'model_shows', 'model_assets'], description: 'какой список; counter_looks, carousel_presets/forms, model_shows/assets — инструменты плана v3' } }, ['what']),
+    description: 'Списки из интерфейса. Для обзора эффектов и анимаций задай brief=true. Для поиска используй query (название или id), для точных настроек эффекта type. assets — доступные материалы проекта, shapes — фигуры, behaviors — поведения, lines — формы и стили линий, blends — режимы наложения. what: effects — эффекты картинки для effect_add (type, name, category, params: key, label, type, min, max, def); sound_effects — звуковые эффекты для effect_add; sound_looks — «Готовые звуки» для sound_look (обработка голоса и музыки одним набором); backgrounds — фоны для background_add; animations — появления и исчезновения для clip_animate (id, name, desc; only: text — только у текста, line — только у линии, model — только у 3D-модели; duration — рекомендуемая длительность в секундах); fonts — встроенные шрифты с кириллицей (есть всегда; шрифты пользователя и Google — font_search); eases — плавности ключей. Звуки из библиотеки — sound_list.',
+    params: obj({
+      what: { type: 'string', enum: ['effects', 'sound_effects', 'sound_looks', 'backgrounds', 'animations', 'fonts', 'eases', 'counter_looks', 'carousel_presets', 'carousel_forms', 'model_shows', 'model_assets', 'assets', 'shapes', 'lines', 'behaviors', 'blends', 'focus_looks', 'subtitle_styles'] },
+      query: { type: 'string', description: 'поиск по названию, категории или id' },
+      type: { type: 'string', description: 'точный тип для effects, sound_effects или backgrounds' },
+      brief: { type: 'boolean', description: 'убрать параметры эффектов и описания анимаций' },
+      offset: { type: 'integer', minimum: 0 }, limit: { type: 'integer', minimum: 1 },
+    }, ['what']),
     edits: false,
-    run: ({ what }) => {
-      const fx = (d: (typeof EFFECTS)[number]): Json => ({
-        type: d.type, name: d.name, category: d.category,
-        params: d.params.filter((p) => p.type !== 'path').map((p) => ({ key: p.key, label: p.label, type: p.type, ...(p.min !== undefined ? { min: p.min } : {}), ...(p.max !== undefined ? { max: p.max } : {}), ...(typeof p.def === 'number' ? { def: p.def } : {}), ...(p.options ? { options: p.options.map((o) => `${o.value} — ${o.label}`) } : {}) })),
-      })
-      if (what === 'effects') return EFFECTS.filter((d) => d.category !== 'Фон').map(fx)
-      if (what === 'backgrounds') return backgroundTypes().map(fx)
-      if (what === 'sound_effects') return AUDIO_FX.map((d) => ({ type: d.type, name: d.name, category: d.category, params: d.params.map((p) => ({ key: p.key, label: p.label, type: p.type, ...(p.min !== undefined ? { min: p.min } : {}), ...(p.max !== undefined ? { max: p.max } : {}), ...(typeof p.def === 'number' ? { def: p.def } : {}) })) }))
-      if (what === 'sound_looks') return LOOKS.map((l) => ({ id: l.id, name: l.name, group: l.group, hint: l.hint }))
-      if (what === 'counter_looks') return COUNTER_LOOKS.map(l => ({ id: l.id, name: l.name, group: l.group }))
-      if (what === 'carousel_presets') return CAROUSEL_PRESETS.map(p => ({ id: p.id, name: p.name, form: p.form, motion: p.motion }))
-      if (what === 'carousel_forms') return Object.entries(FORM_SEAT).map(([id, seat]) => ({ id, seat }))
-      if (what === 'model_shows') return MODEL_SHOWS.map(p => ({ ...p }))
-      if (what === 'model_assets') return Object.values(st().assets).filter(a => a.kind === 'model').map(a => ({ id: a.id, name: a.name, animations: modelAnimations(a.id) }))
-      if (what === 'fonts') return FONTS.map((f) => ({ family: f.family, weights: f.weights, style: f.style }))
-      if (what === 'eases') return [...Object.keys(EASES), ...EASE_FNS]
-      const pick = (list: readonly { id: string; name: string; desc: string; duration?: number }[], only?: string) => list.map((p) => ({ id: p.id, name: p.name, desc: p.desc, ...(p.duration ? { duration: p.duration } : {}), ...(only ? { only } : {}) }))
-      return [...pick(ANIM_PRESETS), ...pick(TEXT_ANIM_PRESETS, 'text'), ...pick(LINE_ANIM_PRESETS, 'line'), ...pick(MODEL_ANIM_PRESETS, 'model')]
+    run: async ({ what, query, type, brief, limit, offset }) => {
+      const q = String(query ?? '').trim().toLowerCase()
+      const page = (rows: Json[], search = true) => {
+        const list = q && search ? rows.filter(row => {
+          const values = row && typeof row === 'object' ? Object.values(row) : [row]
+          return values.some(v => typeof v === 'string' && v.toLowerCase().includes(q))
+        }) : rows
+        const start = Number(offset ?? 0)
+        return list.slice(start, limit === undefined ? undefined : start + Number(limit))
+      }
+      if (what === 'effects' || what === 'backgrounds' || what === 'sound_effects') {
+        const list = what === 'effects' ? EFFECTS.filter(d => d.category !== 'Фон') : what === 'backgrounds' ? backgroundTypes() : AUDIO_FX
+        const entry = (d: { name: string; type: string; category: string }) => ({ label: d.name + ' ' + d.category, type: d.type })
+        const match = fxFilter(q, list.map(entry))
+        return page(list.filter(d => (type === undefined || type === d.type) && (!match || match(entry(d)))).map(d => {
+          const info: Record<string, Json> = { type: d.type, name: d.name, category: d.category }
+          if (brief) return info
+          const def = fxInfo(d.type)!
+          info.params = def.params.filter(p => p.type !== 'path').map(p => ({
+            key: p.key, label: p.label, type: p.type, def: p.def, ...(p.min !== undefined ? { min: p.min } : {}), ...(p.max !== undefined ? { max: p.max } : {}),
+            ...(p.unit ? { unit: p.unit.trim() } : {}), ...(p.alpha ? { alpha: true } : {}), ...(p.options ? { options: p.options.map(o => o.value + ' — ' + o.label) } : {}),
+          }))
+          const presets = d.type === 'ascii' ? ASCII_PRESETS : def.presets
+          if (presets?.length) info.presets = presets.map((p, index) => ({ index, name: p.label }))
+          const motion = effectMotionPresets(d.type).presets
+          if (motion.length) info.motion = motion.map(p => p.label)
+          if (effectDef(d.type)?.canvas?.vignette) info.vignette = true
+          return info
+        }), false)
+      }
+      if (type !== undefined) fail('type — для effects, sound_effects или backgrounds')
+      if (what === 'assets') return page(Object.values(st().assets).map(a => ({
+        id: a.id, kind: a.kind, name: a.name, ...('duration' in a ? { duration: a.duration } : {}),
+        ...('width' in a ? { width: a.width, height: a.height } : {}), ...(a.kind === 'video' ? { fps: a.fps, sound: a.hasAudio } : {}),
+      })))
+      if (what === 'shapes') {
+        const entries = await loadShapes(), names = shapeNames(entries)
+        return page([...QUICK_SHAPES.map(id => ({ id, name: QUICK_NAMES[id] })),
+          ...entries.map(e => ({ id: e.id, name: names.get(e.id)!, category: SHAPE_CATEGORIES[e.cat] }))])
+      }
+      if (what === 'lines') return page([...LINE_FORMS.map(f => ({ ...f, kind: 'form' })), ...LINE_STYLES.map(s => ({ ...s, kind: 'style' })), ...LINE_HEADS.map(h => ({ id: h.id, name: h.name, kind: 'head' }))])
+      if (what === 'blends') return page(BLEND_MODES.map(m => ({ ...m })))
+      if (what === 'behaviors') return page(Object.entries(BEHAVIORS).map(([id, b]) => ({ id, name: b.name, modes: b.modes ?? [], params: b.params.map(p => ({ ...p })) })))
+      if (what === 'focus_looks') return page(FOCUS_LOOKS.map(({ id, name, title }) => ({ id, name, title })))
+      if (what === 'subtitle_styles') return page([...subtitleStyles(st().project), ...st().subtitleStyles].map(({ id, name, group }) => ({ id, name, group })))
+      if (what === 'sound_looks') return page(LOOKS.map((l) => ({ id: l.id, name: l.name, group: l.group, hint: l.hint })))
+      if (what === 'counter_looks') return page(COUNTER_LOOKS.map(l => ({ id: l.id, name: l.name, group: l.group })))
+      if (what === 'carousel_presets') return page(CAROUSEL_PRESETS.map(p => ({ id: p.id, name: p.name, form: p.form, motion: p.motion })))
+      if (what === 'carousel_forms') return page(Object.entries(FORM_SEAT).map(([id, seat]) => ({ id, seat })))
+      if (what === 'model_shows') return page(MODEL_SHOWS.map(p => ({ ...p })))
+      if (what === 'model_assets') return page(Object.values(st().assets).filter(a => a.kind === 'model').map(a => ({ id: a.id, name: a.name, animations: modelAnimations(a.id) })))
+      if (what === 'fonts') return page(FONTS.map((f) => ({ family: f.family, weights: f.weights, style: f.style })))
+      if (what === 'eases') return page([...Object.keys(EASES), ...EASE_FNS, ...st().easePresets.map(p => p.id)])
+      const pick = (list: readonly { id: string; name: string; desc: string; duration?: number }[], only?: string) => list.map((p) => ({ id: p.id, name: p.name, ...(brief ? {} : { desc: p.desc }), ...(p.duration ? { duration: p.duration } : {}), ...(only ? { only } : {}) }))
+      return page([...pick(ANIM_PRESETS), ...pick(TEXT_ANIM_PRESETS, 'text'), ...pick(LINE_ANIM_PRESETS, 'line'), ...pick(MODEL_ANIM_PRESETS, 'model')])
     },
   },
 
@@ -755,7 +1058,8 @@ export const COMMANDS: Command[] = [
       if (start !== undefined) heads.start = isLineHead(start) ? start : fail('Неизвестный наконечник в начале')
       if (end !== undefined) heads.end = isLineHead(end) ? end : fail('Неизвестный наконечник в конце')
       if (reveal !== undefined && reveal !== 'ride' && reveal !== 'end') return fail('Неизвестный режим появления')
-      st().updateClip(c.id, { heads, headsReveal: reveal ?? c.headsReveal })
+      const headsReveal = reveal ?? c.headsReveal
+      batchHistory(() => st().updateClip(c.id, { heads, headsReveal }))
       return { ...heads, reveal: reveal ?? c.headsReveal }
     },
   },
@@ -776,7 +1080,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'text_line', title: 'Текст по линии и проезд',
-    description: 'Пустить текст по существующей линии (lineId), запустить проезд за duration секунд (run true) или остановить (run false). Свой путь рисуется вручную; созданный путь и его проезд доступны этой команде. Радиус, изгиб, скорость — свойства tp*.',
+    description: 'Пустить текст по существующей линии (lineId), запустить проезд за duration секунд (run true) или остановить (run false). Свой путь можно создать через line_add с path. Радиус, изгиб, скорость — свойства tp*.',
     params: obj({ id: S.id, lineId: { type: 'string' }, run: { type: 'boolean' }, duration: { type: 'number', minimum: 0.01 } }, ['id']), edits: true,
     run: ({ id, lineId, run, duration }) => {
       const c = kindOr(id, 'text')
@@ -791,6 +1095,141 @@ export const COMMANDS: Command[] = [
   },
 
   // ---------------- монтаж ----------------
+  {
+    name: 'clip_duplicate', title: 'Дублировать слой',
+    description: 'Копия над исходным слоем, с ключами, вырезом и содержимым папки. Звук при наложении может выключиться. Вернёт сводку копии с новым id.',
+    params: obj({ id: S.id }, ['id']), edits: true,
+    run: ({ id }) => {
+      const c = editable(clipOr(id))
+      let copy: string | null = null
+      batchHistory(() => { copy = duplicateClip(c.id, false) })
+      return summary(clipOr(copy))
+    },
+  },
+  {
+    name: 'clip_freeze', title: 'Стоп-кадр',
+    description: 'Стоп-кадр выделенного по id видео под плейхедом. copy — копия сверху, cut — в разрыв со сдвигом правой части дорожки. Вернёт сводку нового слоя PNG длительностью 3 с.',
+    params: obj({ id: S.id, mode: { type: 'string', enum: ['copy', 'cut'] } }, ['id', 'mode']), edits: true,
+    run: async ({ id, mode }) => {
+      const c = videoOr(id)
+      const copy = await freezeFrame(c.id, mode as 'copy' | 'cut')
+      if (!copy) return fail('Стоп-кадр не вставлен. Проверь плейхед внутри видео, замки и свободное место внутри папки')
+      return summary(clipOr(copy))
+    },
+  },
+  {
+    name: 'clip_group', title: 'Папки и составные клипы',
+    description: 'group — собрать ids в папку. join — склеить части одной дорожки или собрать составной клип. ungroup — разобрать одну папку, её анимация не сохраняется. move — положить в папку folderId, out — вынуть на один уровень. Вернёт сводку результата или список слоёв.',
+    params: obj({ ids: idsSchema, action: { type: 'string', enum: ['group', 'join', 'ungroup', 'move', 'out'] }, folderId: S.id }, ['ids', 'action']), edits: true,
+    run: ({ ids, action, folderId }) => {
+      const list = idsOf(ids)
+      if (action !== 'move' && folderId !== undefined) fail('folderId нужен только для move')
+      if (action === 'ungroup' && (list.length !== 1 || clipOr(list[0]).kind !== 'group')) fail('Для ungroup передай id одной папки')
+      if (action === 'out' && list.some(id => !clipOr(id).parent)) fail('Выбери слои внутри папки')
+      if (action === 'join' && (list.length < 2 || list.some(id => clipOr(id).kind === 'null'))) fail('Для join нужны части одной дорожки, кроме Null')
+      const kids = st().clips.filter(c => c.parent === list[0]).map(c => c.id)
+      let result: string | null = null
+      batchHistory(() => only(list, () => {
+        if (action === 'group') result = groupSelection() ?? fail('Не удалось собрать папку')
+        if (action === 'join') result = combineClips(list) ?? fail('Выбери части одной дорожки в одной папке')
+        if (action === 'move' && !moveIntoGroup(list, kindOr(folderId, 'group').id)) fail('Перенос невозможен. Проверь вложенность папок и замки')
+        if (action === 'out') takeOutOfGroup(list)
+        if (action === 'ungroup' && !ungroupSelection()) fail('Папка не разобрана')
+      }))
+      return result ? summary(clipOr(result)) : (action === 'ungroup' ? kids : list).map(id => summary(clipOr(id)))
+    },
+  },
+  {
+    name: 'clip_link', title: 'Привязать движение',
+    description: 'Связать слои ids с targetId (например, Null), сохранив позу под плейхедом. Пустая строка снимает связь. Возвращает сводки слоёв.',
+    params: obj({ ids: idsSchema, targetId: S.id }, ['ids', 'targetId']), edits: true,
+    run: ({ ids, targetId }) => {
+      const list = idsOf(ids), target = targetId ? clipOr(targetId) : null
+      if (list.some(id => !canLink(st().clips, clipOr(id), target))) fail('Связь невозможна. Проверь типы слоёв и циклы')
+      batchHistory(() => setLink(list, target?.id ?? null))
+      return list.map(id => summary(clipOr(id)))
+    },
+  },
+  {
+    name: 'clip_stagger', title: 'Расставить лесенкой',
+    description: 'Прибавить смещение времени к слоям в порядке ids. Первый остаётся на месте, второй сдвигается на step секунд, третий на два шага. body — весь слой, start или end — только указанный край.',
+    params: obj({ ids: { ...idsSchema, minItems: 2 }, step: { type: 'number' }, edge: { type: 'string', enum: ['body', 'start', 'end'] } }, ['ids', 'step']), edits: true,
+    run: ({ ids, step, edge = 'body' }) => {
+      const list = idsOf(ids), { clips, assets } = st()
+      if (list.length < 2 || list.some(id => clipOr(id).kind === 'focus' || ancestors(clips, clipOr(id)).some(p => list.includes(p.id)))) fail('Выбери разные слои без фокуса и без родительских папок в том же списке')
+      const { index } = ladderSteps(list, list.at(-1)!)
+      const { lo, hi } = ladderLimits(clips, index, edge as LadderEdge, assets, fps())
+      const f = Math.round(Number(step) * fps())
+      if (f < lo || f > hi || !f) fail('Шаг должен быть не меньше кадра и помещаться в границы исходников и папок')
+      const next = applyLadder(clips, index, edge as LadderEdge, f, fps())
+      batchHistory(() => useEditor.setState({ clips: settleLadder(next, index) }))
+      return list.map(id => summary(clipOr(id)))
+    },
+  },
+  {
+    name: 'layout_size', title: 'Один размер',
+    description: 'Привести видимые объекты к средней ширине, высоте или вписать в общую ячейку с сохранением пропорций. Вернёт сводки.',
+    params: obj({ ids: { ...idsSchema, minItems: 2 }, mode: { type: 'string', enum: ['width', 'height', 'fit'] } }, ['ids', 'mode']), edits: true,
+    run: async ({ ids, mode }) => {
+      const list = idsOf(ids), { clips, selection, time, space } = st()
+      if (space.mode !== 'frame' || list.length < 2 || alignCandidates(clips, list, time).length !== list.length || list.some(id => !stageBoxes().some(b => b.id === id))) fail('Нужны видимые слои в режиме «Камера»')
+      st().setSelection(list)
+      try { await sameSize(mode as SameSize) } finally {
+        if (st().selection.length === list.length && list.every(id => st().selection.includes(id))) st().setSelection(selection)
+      }
+      return list.map(id => summary(clipOr(id)))
+    },
+  },
+  {
+    name: 'layout_align', title: 'Выровнять и распределить',
+    description: 'Выровнять видимые слои на текущем кадре относительно кадра, выделения или папки. distributeX/Y — равные промежутки от трёх слоёв. Вернёт сводки слоёв.',
+    params: obj({ ids: idsSchema, command: { type: 'string', enum: ['left', 'centerX', 'right', 'top', 'centerY', 'bottom', 'distributeX', 'distributeY'] }, reference: { type: 'string', enum: ['frame', 'selection', 'folder'] } }, ['ids', 'command']),
+    edits: true,
+    run: ({ ids, command, reference = 'frame' }) => {
+      const list = idsOf(ids), { clips, time, space } = st()
+      if (space.mode !== 'frame' || alignCandidates(clips, list, time).length !== list.length || list.some(id => !stageBoxes().some(b => b.id === id))) fail('Выбери видимые объекты в режиме «Камера» и поставь плейхед внутри них')
+      if (String(command).startsWith('distribute') && list.length < 3) fail('Распределение требует от трёх слоёв')
+      if (reference === 'selection' && list.length < 2) fail('Нужны два слоя или больше')
+      if (reference === 'folder' && !alignFolder(clips, list)) fail('Нужна общая папка')
+      batchHistory(() => only(list, () => alignSelected(command as AlignCommand, reference as AlignReference)))
+      return list.map(id => summary(clipOr(id)))
+    },
+  },
+  {
+    name: 'audio_edit', title: 'Звук видео и голоса',
+    description: `detach — отделить звук от видео. remove — убрать звук видео. restore — соединить с отделёнными звуковыми слоями этого файла или вернуть звук. voice — «Улучшить голос». level — «Выровнять» до ${TARGET_LUFS} LUFS с пиком до ${PEAK_CEILING} дБ, сохраняя форму ключей громкости. Вернёт сводку результата.`,
+    params: obj({ id: S.id, action: { type: 'string', enum: ['detach', 'restore', 'remove', 'voice', 'level'] } }, ['id', 'action']), edits: true,
+    run: async ({ id, action }) => {
+      const c = editable(clipOr(id))
+      if (c.kind !== 'video' && c.kind !== 'audio') return fail('Укажи видео или звуковой слой')
+      if (action === 'level') {
+        const { assets, project } = st(), asset = assets[c.assetId]
+        if (!hasSound(c, assets) || (asset?.kind !== 'video' && asset?.kind !== 'audio')) return fail('Нужен слой с доступным звуком')
+        const m = await measureClip(c, asset, fps())
+        if (!m) return fail('В звуке тишина — выравнивать нечего')
+        if (editable(clipOr(id)) !== c || st().project !== project) fail('Слой или проект изменился за время анализа. Проверь project_info')
+        const gain = levelFor(m)
+        batchHistory(() => useEditor.setState(s => ({ clips: s.clips.map(x => x === c ? withLevel(c, gain) : x) })))
+        return { ...summary(clipOr(id)), measuredLUFS: r3(m.lufs), gain: r3(gain) }
+      }
+      const plan = action === 'restore' ? rejoinPlan(c.id) : null
+      if (plan) [...plan.videos, ...plan.audios].forEach(editable)
+      let result = c.id
+      batchHistory(() => {
+        if (action === 'restore') {
+          if (!restoreAudio(c.id)) fail('Нет отделённого звука или видео без звука')
+          result = plan?.videos[0].id ?? c.id
+        } else {
+          if (!hasSound(c, st().assets)) fail('У слоя нет звука')
+          if (action === 'voice') addVoiceChain(c.id)
+          else if (c.kind !== 'video') fail('Для отделения и удаления звука нужно видео')
+          else if (action === 'detach') result = detachAudio(c.id) ?? fail('Не удалось отделить звук')
+          else removeAudio(c.id)
+        }
+      })
+      return summary(clipOr(result))
+    },
+  },
   {
     name: 'clip_split',
     title: 'Разрезать слой',
@@ -957,13 +1396,15 @@ export const COMMANDS: Command[] = [
     edits: true,
     run: ({ id, path, value, time }): Json => {
       const p = path as string
-      const c = editable(clipOr(id))
-      if (FIELDS[p] && !c.props[p]) {
+      const layer = clipOr(id)
+      const c = p === 'locked' && value === false && !ancestors(st().clips, layer).some(x => x.locked) ? layer : editable(layer)
+      if (Object.hasOwn(FIELDS, p) && !Object.hasOwn(c.props, p)) {
         if (time !== undefined) fail(`«${p}» — поле, не анимируется: без time`)
         batchHistory(() => setField(c, p, value))
         return { id: c.id, path: p, value: (clipOr(c.id) as unknown as Record<string, Json>)[p] }
       }
-      if (!c.props[p]) fail(`У слоя «${c.name}» нет свойства «${p}». Свойства — clip_props, поля: ${Object.keys(FIELDS).join(', ')}`)
+      if (!Object.hasOwn(c.props, p)) fail(`У слоя «${c.name}» нет свойства «${p}». Свойства — clip_props, поля: ${Object.keys(FIELDS).join(', ')}`)
+      if (c.props[p].split) fail(`«${p}» разделено по осям. Задавай ${axisPath(p, 0)}, ${axisPath(p, 1)} отдельно или объедини clip_axes`)
       const v = inValue(c, p, value)
       const prop = c.props[p]
       if (time === undefined && prop.keys.length) fail(`«${p}» анимировано (${prop.keys.length} ключ.): укажи time — ключ в этот момент, или замени ключи clip_keys`)
@@ -983,19 +1424,24 @@ export const COMMANDS: Command[] = [
   {
     name: 'clip_keys',
     title: 'Анимация свойства',
-    description: 'Заменить все ключи свойства: keys — [{ time (с таймлайна), value, ease? }]. ease — как значение идёт от этого ключа к следующему: linear, ease (мягко, по умолчанию), easeIn, easeOut, hold, outBack (с перелётом), outElastic, outBounce и др. (catalog eases). Пустой keys — снять анимацию, останется значение в момент первого ключа. Так делается моушн: появление, движение, пульс, смена цвета. Вернёт число ключей.',
-    params: obj({ id: S.id, path: { type: 'string', description: 'путь свойства из clip_props' }, keys: { type: 'array', items: obj({ time: S.time, value: S.value, ease: { type: 'string', description: 'плавность к следующему ключу' } }, ['time', 'value']) } }, ['id', 'path', 'keys']),
+    description: 'Заменить все ключи свойства: keys — [{ time (с таймлайна), value, ease? }]. ease — как значение идёт от этого ключа к следующему: linear, ease (мягко, по умолчанию), easeIn, easeOut, hold, outBack (с перелётом), outElastic, outBounce и др. (catalog eases). Пустой keys — снять анимацию, останется значение под плейхедом. Так делается моушн: появление, движение, пульс, смена цвета. Вернёт число ключей.',
+    params: obj({ id: S.id, path: { type: 'string', description: 'путь свойства из clip_props' }, keys: { type: 'array', items: obj({ time: S.time, value: S.value, ease: { type: 'string', description: 'плавность к следующему ключу' }, bezier: bezierSchema, handles: obj({ in: pointSchema, out: pointSchema }) }, ['time', 'value']) } }, ['id', 'path', 'keys']),
     edits: true,
     run: ({ id, path, keys }) => {
       const p = path as string
       const c = editable(clipOr(id))
-      if (!c.props[p]) fail(`У слоя «${c.name}» нет свойства «${p}». Свойства — clip_props`)
-      if (c.props[p].split) fail(`«${p}» разделено по осям: задавай «${p}.0», «${p}.1» по отдельности или объедини в интерфейсе`)
-      const list = keys as { time: number; value: unknown; ease?: string }[]
+      if (!Object.hasOwn(c.props, p)) fail(`У слоя «${c.name}» нет свойства «${p}». Свойства — clip_props`)
+      if (c.props[p].split) fail(`«${p}» разделено по осям: задавай «${axisPath(p, 0)}», «${axisPath(p, 1)}» отдельно или объедини clip_axes`)
+      const list = keys as { time: number; value: unknown; ease?: string; bezier?: number[]; handles?: { in?: number[]; out?: number[] } }[]
       const made: Key[] = []
       for (const k of list) {
         const f = frameAt(c, k.time)
-        const key: Key = { id: newKeyId(), f, v: inValue(c, p, k.value), ease: k.ease ? easeOf(k.ease) : EASY_EASE }
+        const key: Key = { id: newKeyId(), f, v: inValue(c, p, k.value), ease: timingCurve(k) }
+        if (k.handles) {
+          if (!propDef(p, c.kind)?.spatial) fail('handles — только у пространственных свойств, например position')
+          const vec = (v: number[] = []): Vec3 => [v[0] ?? 0, v[1] ?? 0, v[2] ?? 0]
+          key.path = { in: vec(k.handles.in), out: vec(k.handles.out) }
+        }
         const same = made.findIndex((x) => x.f === f)
         if (same >= 0) made[same] = key
         else made.push(key)
@@ -1012,13 +1458,57 @@ export const COMMANDS: Command[] = [
     },
   },
   {
+    name: 'clip_axes', title: 'Разделить или объединить оси',
+    description: 'Разделить векторное свойство для независимых ключей по осям. Вернёт пути. Обратно объединяются только совместимые оси без потери поведений.',
+    params: obj({ id: S.id, path: { type: 'string' }, split: { type: 'boolean' } }, ['id', 'path', 'split']), edits: true,
+    run: ({ id, path, split }) => {
+      const c = editable(clipOr(id)), p = String(path), d = propDef(p, c.kind)
+      if (!c.props[p] || d?.type !== 'vec3') return fail('Нужно свойство vec3 из clip_props')
+      if (split !== !!c.props[p].split) {
+        if (!split && !canJoinAxes(c, p)) fail('При объединении изменятся ключи или поведения осей. Объединить с подтверждением можно скрепкой в панели слоя')
+        batchHistory(() => only([c.id], () => toggleSelectedAxes(c.id, p)))
+      }
+      return { id: c.id, paths: split ? vecAxes(d).map(i => axisPath(p, i)) : [p] }
+    },
+  },
+  {
+    name: 'behavior_set', title: 'Поведение свойства',
+    description: 'Добавить поведение type из catalog behaviors к числу или вектору path. Для изменения или удаления укажи behaviorId из clip_get. Параметры, например размах и период, доступны по возвращённым путям через clip_set/clip_keys.',
+    params: obj({ id: S.id, path: { type: 'string' }, type: { type: 'string', enum: Object.keys(BEHAVIORS) }, behaviorId: { type: 'string' },
+      enabled: { type: 'boolean' }, mode: { type: 'string' }, seed: { type: 'integer', minimum: 0 }, remove: { type: 'boolean' } }, ['id', 'path']),
+    edits: true,
+    run: ({ id, path, type, behaviorId, remove, ...patch }) => {
+      const c = editable(clipOr(id)), p = String(path), prop = c.props[p], d = propDef(p, c.kind)
+      if (!prop || prop.split || !d || p.startsWith('bh:') || ['select', 'toggle', 'path', 'color'].includes(d.type)) fail('Нужно числовое свойство или вектор без разделения осей')
+      const b = prop.behaviors?.find(b => b.id === behaviorId)
+      if (behaviorId !== undefined && !b) fail('Нет такого behaviorId у свойства, проверь clip_get')
+      if (!b && (!type || remove)) fail('Для добавления нужен type, для удаления behaviorId')
+      if (b && type && b.type !== type) fail('Для другого типа добавь новое поведение')
+      const kind = b?.type ?? type as BehaviorType
+      const def = BEHAVIORS[kind]
+      if (patch.mode !== undefined && !def.modes?.some(([id]) => id === patch.mode)) fail('Посмотри modes этого типа в catalog behaviors')
+      let bid = b?.id
+      batchHistory(() => {
+        bid ??= addBehavior(c.id, p, kind)
+        if (remove) removeBehavior(c.id, p, bid)
+        else if (Object.keys(patch).length) changeBehavior(c.id, p, bid, patch)
+      })
+      return { behaviorId: bid!, removed: !!remove, params: remove ? [] : def.params.map(x => bhPath({ type: kind, id: bid! }, x.key)) }
+    },
+  },
+  {
     name: 'clip_animate',
     title: 'Появление и исчезновение',
-    description: 'Готовая анимация появления (edge: enter) или исчезновения (exit) слоя: preset из catalog animations (fade, rise, slide, spring, blur, zoom-in…; text-* — по буквам и словам, только у текста; model-* — только у 3D-моделей, им подходят исключительно model-*), duration — секунды, без неё длительность пресета. preset: null — убрать. У текстовой анимации colors — свои цвета вместо цветов пресета (1–5 «#rrggbb»), colorMode — как их класть: solid — один цвет, units — по очереди у букв или слов, gradient — градиент через весь текст, flow — переливающийся градиент. Буквы проходят через эти цвета и заканчивают своим цветом. Вернёт сводку слоя.',
+    description: 'Готовая анимация появления (edge: enter) или исчезновения (exit) слоя: preset из catalog animations (fade, rise, slide, spring, blur, zoom-in…; text-* — по буквам и словам, только у текста; model-* — только у 3D-моделей, им подходят исключительно model-*), duration — секунды, без неё длительность пресета. preset: false — убрать. У текстовой анимации colors — свои цвета вместо цветов пресета (1–5 «#rrggbb»), colorMode — как их класть: solid — один цвет, units — по очереди у букв или слов, gradient — градиент через весь текст, flow — переливающийся градиент. Буквы проходят через эти цвета и заканчивают своим цветом. Вернёт сводку слоя.',
     params: obj({ id: S.id, edge: { type: 'string', enum: ['enter', 'exit'] }, preset: { anyOf: [{ type: 'string' }, { type: 'boolean' }], description: 'id из catalog animations или false — убрать' }, duration: { type: 'number', minimum: 0.04, maximum: 10, description: 'секунды, по умолчанию длительность пресета (обычно 0.4; model-* — 0.6–1.1)' },
+      ease: { type: 'string', description: 'из catalog eases' }, bezier: bezierSchema, from: { ...animPose, description: 'крайняя поза, сдвиги и масштаб в долях, повороты в градусах' },
+      origin: obj({ x: { type: 'number' }, y: { type: 'number' } }, ['x', 'y']), bend: range(-1, 1),
+      finish: obj({ kind: { type: 'string', enum: Object.keys(FINISH_DEFAULTS) }, amount: range(0, 1), count: { type: 'integer', minimum: 1, maximum: 10 } }, ['kind']),
+      text: obj({ unit: { type: 'string', enum: ['char', 'word', 'line'] }, order: { type: 'string', enum: ['start', 'end', 'center', 'edges', 'random'] },
+        overlap: range(0, 1), clip: { type: 'boolean' }, pattern: { type: 'string', enum: ['alternate', 'fan', 'scatter'] }, timing: { type: 'string', enum: ['speech'] }, wordDuration: range(0.01, 1) }),
       colors: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 5, description: 'только text-*: «#rrggbb»' }, colorMode: { type: 'string', enum: [...TEXT_COLOR_MODES], description: 'только text-*' } }, ['id', 'edge', 'preset']),
     edits: true,
-    run: ({ id, edge, preset, duration, colors, colorMode }) => {
+    run: ({ id, edge, preset, duration, colors, colorMode, ...options }) => {
       const c = editable(clipOr(id))
       if (!canAnimate(c)) fail(`У слоя вида ${c.kind} появления нет: только видео, картинка, текст, фигура, линия, папка, 3D-модель`)
       const all = [...ANIM_PRESETS, ...TEXT_ANIM_PRESETS, ...LINE_ANIM_PRESETS, ...MODEL_ANIM_PRESETS]
@@ -1029,6 +1519,24 @@ export const COMMANDS: Command[] = [
       }
       const frames = typeof duration === 'number' ? Math.max(1, Math.round(duration * fps())) : defaultAnimFrames(String(preset), fps())
       const a = typeof preset === 'string' ? makeAnim(preset, frames) : null
+      if (a) {
+        if (options.ease || options.bezier) a.ease = timingCurve(options)
+        if (options.origin) a.origin = options.origin as typeof a.origin
+        if (typeof options.bend === 'number') {
+          if (!a.origin) fail('Для изгиба задай origin в px кадра')
+          a.bend = options.bend
+        }
+        if (options.from) Object.assign(a.from, options.from)
+        if (options.finish) {
+          const finish = options.finish as NonNullable<typeof a.finish>
+          a.finish = { ...FINISH_DEFAULTS[finish.kind], ...finish }
+        }
+        if (options.text) {
+          if (!a.text) return fail('text доступен у текстовых анимаций')
+          Object.assign(a.text, options.text)
+          if (a.text.timing && (edge !== 'enter' || a.text.unit !== 'word' || c.kind !== 'text' || !c.words?.length)) fail('По речи можно показать слова субтитров при появлении')
+        }
+      }
       if (a && !supportsAnimation(c, a)) fail(c.kind === 'model' ? 'Для 3D-модели выбери анимацию model-* из catalog animations (only: model)' : 'Анимации model-* — только для 3D-моделей')
       if ((colors !== undefined || colorMode !== undefined) && !a?.text) fail('colors и colorMode — только у текстовых анимаций text-*')
       if (a?.text && colors !== undefined) {
@@ -1045,20 +1553,85 @@ export const COMMANDS: Command[] = [
     },
   },
   {
-    name: 'subtitle_style',
-    title: 'Стиль субтитров',
-    description: 'Применить встроенный стиль ко всей папке субтитров. Без style вернёт список встроенных и своих стилей с id.',
-    params: obj({ id: S.id, style: { type: 'string' } }),
+    name: 'subtitle_create', title: 'Создать субтитры',
+    description: 'Распознать речь и добавить папку субтитров с текстовыми слоями. Укажи clipId видео, звука или составного клипа либо ids нескольких отрезков. lang — язык. mode — фразы, по слову, накопление, подсветка или оба. layout — разбивка, placement — положение. Вернёт сводку папки, число слов и фраз.',
+    params: obj({ clipId: S.id, ids: idsSchema, lang: { type: 'string', enum: ['auto', 'ru', 'en'] }, ...subOptions }),
     edits: true,
     run: async a => {
-      const styles = [...subtitleStyles(st().project), ...st().subtitleStyles]
-      if (!a.style) return styles.map(({ id, name, group }) => ({ id, name, group }))
+      if (useSubEditor.getState().open) fail('Сначала закрой окно «Субтитры»')
+      if ((a.clipId === undefined) === (a.ids === undefined)) fail('Передай clipId одного слоя или ids нескольких')
+      const ids = idsOf(a.ids ?? [a.clipId])
+      if (ids.some(id => !speechSources([id]).length)) fail('Каждый выбранный слой должен содержать звук')
+      const sources = speechSources(ids)
+      const parts = subtitleParts(sources, sources[0].start)
+      if (!parts.length) return fail('Нужен слой с доступным звуком')
+      const { project, clips, session } = st()
+      const r = await recognize(parts, (a.lang ?? 'auto') as SpeechLang, () => {})
+      if (!r) return fail('Распознавание прервано')
+      if (!r.words.length) fail('Речь не найдена. Проверь источник и язык')
+      if (st().session !== session || st().clips !== clips || st().project !== project) fail('Монтаж изменился за время распознавания. Обнови project_info')
+      const raw = recognizedDoc(sources, r)
+      const doc = withDisplay(raw, subtitlePatch(raw, a))
+      const out = addSubtitleFolder(clips, doc, sources, project)
+      batchHistory(() => useEditor.setState({ clips: out.clips, selection: [out.id] }))
+      return { ...summary(clipOr(out.id)), words: doc.words.length, phrases: out.clips.filter(x => x.parent === out.id).length }
+    },
+  },
+  {
+    name: 'subtitle_edit', title: 'Текст и границы фраз',
+    description: 'По id папки читать фразы с началом и концом в секундах таймлайна (list) или править исходный текст. set — новый text для фразы index от 0, split — разделить после afterWords слов, merge — соединить с предыдущей, replace — заменить find на text во всех фразах. Ответ содержит до limit фраз с offset, по умолчанию первые 50.',
+    params: obj({ id: S.id, action: { type: 'string', enum: ['list', 'set', 'split', 'merge', 'replace'] },
+      index: { type: 'integer', minimum: 0 }, afterWords: { type: 'integer', minimum: 1 }, text: { type: 'string' }, find: { type: 'string' },
+      offset: { type: 'integer', minimum: 0 }, limit: { type: 'integer', minimum: 1, maximum: 200 } }, ['id']),
+    edits: true,
+    run: ({ id, action = 'list', index, afterWords, text, find, offset = 0, limit = 50 }) => {
+      const c = clipOr(id)
+      if (c.kind !== 'group' || !c.subtitles) return fail('Укажи id папки субтитров')
+      let doc = c.subtitles
+      if (action !== 'list') {
+        editable(c)
+        if (useSubEditor.getState().open) fail('Сначала закрой окно «Субтитры»')
+        if (action === 'replace') {
+          if (!find || typeof text !== 'string') return fail('Укажи find и text для замены')
+          doc = replaceAll(doc, String(find), text)
+        } else {
+          if (typeof index !== 'number' || index >= doc.breaks.length) return fail('Укажи index фразы из subtitle_edit с action=list')
+          if (action === 'set') {
+            if (typeof text !== 'string') return fail('Укажи новый text')
+            doc = setPhraseText(doc, index, text)
+          } else if (action === 'split') {
+            if (typeof afterWords !== 'number') return fail('Укажи число слов до разделения afterWords')
+            doc = splitPhrase(doc, index, afterWords)
+            if (doc === c.subtitles) fail('Оставь хотя бы одно слово с каждой стороны')
+          } else {
+            if (!index) fail('Перед первой фразой нет предыдущей')
+            doc = mergePhrase(doc, index)
+          }
+        }
+        if (!doc.words.length) fail('Нельзя оставить папку без слов. Удалить папку целиком — clip_delete')
+        if (doc !== c.subtitles) batchHistory(() => useEditor.setState(s => ({ clips: layoutFolder(s.clips, c.id, doc, s.project) })))
+      }
+      const from = Number(offset)
+      const phrases = phraseRanges(doc).slice(from, from + Number(limit)).map(([a, b], i) => ({
+        index: from + i, start: r3(c.start + doc.words[a].t0), end: r3(c.start + doc.words[b - 1].t1),
+        words: b - a, text: doc.words.slice(a, b).map(w => w.text).join(' '),
+      }))
+      return { id: c.id, total: doc.breaks.length, phrases }
+    },
+  },
+  {
+    name: 'subtitle_style', title: 'Стиль и разбивка субтитров',
+    description: 'Без аргументов перечислит встроенные и свои стили. По id папки применить style и/или изменить режим, число слов, разбивку и положение. Пропущенные параметры сохраняются, стиль задаёт свои настройки.',
+    params: obj({ id: S.id, ...subOptions }), edits: true,
+    run: async a => {
+      if (!Object.keys(a).length) return [...subtitleStyles(st().project), ...st().subtitleStyles].map(({ id, name, group }) => ({ id, name, group }))
+      if (useSubEditor.getState().open) fail('Сначала закрой окно «Субтитры»')
       const c = kindOr(a.id, 'group')
-      if (!c.subtitles) return fail('Укажите папку субтитров')
-      const style = styles.find(s => s.id === a.style) ?? fail('Нет стиля, запросите subtitle_style без параметров')
-      const appearance = style.display.appearance
-      if (appearance) await ensureFonts([newTextClip(st().project, 0, { ...appearance, text: c.subtitles.words.map(w => w.text).join(' ') })])
-      changeSubtitleDisplay(c.id, structuredClone(style.display))
+      if (!c.subtitles) return fail('Укажи папку субтитров')
+      const patch = subtitlePatch(c.subtitles, a)
+      if (patch.appearance) await ensureFonts([newTextClip(st().project, 0, { ...patch.appearance, text: c.subtitles.words.map(w => w.text).join(' ') })])
+      if (clipOr(c.id) !== c) fail('Папка изменилась во время загрузки шрифта. Запроси project_info')
+      changeSubtitleDisplay(c.id, patch)
       return summary(clipOr(c.id))
     },
   },
@@ -1106,41 +1679,101 @@ export const COMMANDS: Command[] = [
         ...(a.uppercase !== undefined ? { uppercase: a.uppercase as boolean } : {}),
         ...(a.align ? { align: a.align as 'left' } : {}),
       }, values)
-      batchHistory(() => {
-        st().addClip(c)
-        st().moveClipTo(c.id, Infinity)
-      })
-      return summary(clipOr(c.id))
+      return insertLayer(c)
     },
   },
   {
     name: 'shape_add',
     title: 'Добавить фигуру',
-    description: 'Новая фигура поверх остальных: shape rect (прямоугольник, radius — скругление px) или ellipse. size [ширина, высота] px, position [x, y] — центр, px кадра, color «#rrggbb», start/duration — секунды. Подложки, плашки, рамки, круги. Вернёт сводку слоя.',
+    description: 'Новая фигура поверх остальных: shape rect (прямоугольник, radius — скругление px) или ellipse, star, любой id из catalog shapes. size [ширина, высота] px, position [x, y] — центр, px кадра, color «#rrggbb», start/duration — секунды. Подложки, плашки, рамки, круги. Вернёт сводку слоя.',
     params: obj({
-      shape: { type: 'string', enum: ['rect', 'ellipse'] },
+      shape: { type: 'string', description: 'id из catalog shapes, например rect, ellipse, star' },
       start: S.time, duration: { type: 'number', minimum: 0.04 },
       size: { type: 'array', items: { type: 'number', minimum: 0 }, minItems: 2, maxItems: 2 },
       position: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 3 },
       color: { type: 'string', description: '#rrggbb' }, radius: { type: 'number', minimum: 0 },
     }, ['shape']),
     edits: true,
-    run: (a) => {
-      const { project, time } = st()
+    run: async a => {
+      const { project, session } = st(), start = startOf(a)
+      const { geom, size, name } = await libraryShape(String(a.shape), project).catch(() => fail('Не удалось загрузить фигуру. Проверь id в catalog shapes'))
+      if (session !== st().session || project !== st().project) fail('Проект изменился во время загрузки фигуры. Запроси project_info')
       const values: Record<string, Value> = {}
       if (a.size) values.size = [(a.size as number[])[0], (a.size as number[])[1], 0]
+      else if (geom.kind === 'path') values.size = size
       if (a.position) values.position = [(a.position as number[])[0], (a.position as number[])[1], (a.position as number[])[2] ?? 0]
-      if (a.color) values.fill = /^#[0-9a-f]{6}$/i.test(a.color as string) ? hexToColor(a.color as string) : fail('color: «#rrggbb»')
+      if (a.color !== undefined) values.fill = /^#[0-9a-f]{6}$/i.test(a.color as string) ? hexToColor(a.color as string) : fail('color — #rrggbb')
       if (a.radius !== undefined) values.radius = a.radius as number
-      const c = newShapeClip(project, snap(a.start !== undefined ? (a.start as number) : time), {
-        geom: { kind: a.shape === 'ellipse' ? 'ellipse' : 'rect' }, name: a.shape === 'ellipse' ? 'Круг' : 'Прямоугольник',
-        ...(a.duration !== undefined ? { duration: snap(a.duration as number) || 1 / fps() } : {}),
-      }, values)
+      return insertLayer(newShapeClip(project, start, { geom, name, ...durationOf(a) }, values))
+    },
+  },
+  {
+    name: 'line_add', title: 'Добавить линию или свой контур',
+    description: 'Линия для стрелок, движения или текста. form и style из catalog lines. Вместо form можно задать path, closed замкнёт контур с заливкой. depth — Z каждой точки в px. draw — прорисовка за секунду, по умолчанию у открытых линий.',
+    params: obj({ ...timing, position: pointSchema, form: { type: 'string', enum: LINE_FORMS.map(f => f.id) }, style: { type: 'string', enum: LINE_STYLES.map(s => s.id) },
+      path: pathSchema, closed: { type: 'boolean' }, depth: { type: 'array', items: { type: 'number' } }, draw: { type: 'boolean' },
+      color: { type: 'string', description: 'цвет линии #rrggbb' }, width: { type: 'number', minimum: 0 } }),
+    edits: true,
+    run: a => {
+      const { project } = st()
+      if (a.path && (a.form || !isPathValue(a.path))) fail('Укажи либо form, либо path с шестью числами на точку')
+      const path = a.path ? fromFlat(a.path as number[], !!a.closed) : lineForm((a.form ?? 's') as LineFormId, project.width, project.height)
+      if (a.closed !== undefined) path.closed = !!a.closed
+      if (path.closed && path.points.length < 3) fail('Для замкнутого контура нужны три точки или больше')
+      const values: Record<string, Value> = {}
+      if (a.depth) {
+        if ((a.depth as number[]).length !== path.points.length) fail('depth — по одному числу на точку линии')
+        values.lineDepth = a.depth as number[]
+      }
+      if (a.color !== undefined) values.stroke = /^#[0-9a-f]{6}$/i.test(String(a.color)) ? hexToColor(String(a.color)) : fail('color — #rrggbb')
+      if (typeof a.width === 'number') values.strokeWidth = a.width
+      if (Array.isArray(a.position)) values.position = [a.position[0], a.position[1], a.position[2] ?? 0]
+      const draw = a.draw ?? !path.closed
+      const c = newLineClip(project, startOf(a), { ...durationOf(a), path, fillOn: path.closed, ...(!draw ? { enter: null } : {}) }, values)
       batchHistory(() => {
-        st().addClip(c)
-        st().moveClipTo(c.id, Infinity)
+        insertLayer(c)
+        if (a.style) applyLineStyle(c.id, a.style as LineStyleId)
       })
       return summary(clipOr(c.id))
+    },
+  },
+  {
+    name: 'line_pin', title: 'Точки линии за трекером',
+    description: 'Привязать номера точек линии (от 0) к трекеру видео videoId и trackId на текущем кадре. Без обоих id снять привязку. Вернёт список привязок.',
+    params: obj({ id: S.id, points: { type: 'array', minItems: 1, items: { type: 'integer', minimum: 0 } }, videoId: S.id, trackId: { type: 'string' } }, ['id', 'points']),
+    edits: true,
+    run: ({ id, points, videoId, trackId }) => {
+      const c = kindOr(id, 'line'), indices = [...new Set(points as number[])]
+      if (indices.some(i => i >= c.path.points.length)) fail(`Номера точек от 0 до ${c.path.points.length - 1}`)
+      if ((videoId === undefined) !== (trackId === undefined)) fail('Передай вместе videoId и trackId')
+      if (videoId !== undefined) trackOr(videoOr(videoId), trackId)
+      setLinePin(c.id, indices, videoId === undefined ? null : { videoId: String(videoId), trackId: String(trackId) })
+      return kindOr(id, 'line').pins.map(p => ({ ...p }))
+    },
+  },
+  {
+    name: 'paint_set', title: 'Заливка, обводка и градиент',
+    description: 'Заливка или обводка текста, фигуры, линии. Включить, выбрать вид, добавить точку в позиции 0–1, убрать по id или развернуть градиент. Вернёт точки с путями цвета и позиции для clip_set/clip_keys.',
+    params: obj({ id: S.id, side: { type: 'string', enum: ['fill', 'stroke'] }, enabled: { type: 'boolean' }, mode: { type: 'string', enum: paintModes({ kind: 'line' }, 'stroke') },
+      addStop: { type: 'number', minimum: 0, maximum: 1 }, removeStop: { type: 'string' }, reverse: { type: 'boolean' } }, ['id', 'side']),
+    edits: true,
+    run: a => {
+      const c = editable(clipOr(a.id)), side = a.side as PaintSide
+      if (!isPainted(c)) return fail('Выбери текст, линию или фигуру')
+      const paint = paintOf(c, side), mode = (a.mode ?? paint.mode) as PaintMode
+      if (!paintModes(c, side).includes(mode)) fail('along доступен только для обводки линии')
+      if (mode === 'solid' && (a.addStop !== undefined || a.removeStop !== undefined || a.reverse)) fail('Сначала выбери вид градиента')
+      if (a.addStop !== undefined && paint.stops.length >= 8) fail('В градиенте до 8 точек')
+      if (a.removeStop !== undefined && (paint.stops.length <= 2 || !paint.stops.some(s => s.id === a.removeStop))) fail('Укажи id точки из градиента с тремя и более точками')
+      batchHistory(() => only([c.id], () => {
+        if (a.mode) setPaintMode(c.id, side, mode)
+        if (typeof a.enabled === 'boolean') setPaintOn(c.id, side, a.enabled)
+        if (typeof a.addStop === 'number') addPaintStop(c.id, side, a.addStop)
+        if (typeof a.removeStop === 'string') removePaintStop(c.id, side, a.removeStop)
+        if (a.reverse) reversePaintStops(c.id, side)
+      }))
+      const after = paintOf(clipOr(c.id) as typeof c, side)
+      return { mode: after.mode, enabled: after.on, stops: after.stops.map(({ id }) => ({ id, color: paintPath(side, 'color', id), pos: paintPath(side, 'pos', id) })) }
     },
   },
   {
@@ -1167,22 +1800,142 @@ export const COMMANDS: Command[] = [
   {
     name: 'effect_add',
     title: 'Добавить эффект',
-    description: 'Эффект на слой: картинки (catalog effects: размытие, свечение, стекло, глитч, тень, цветокоррекция, thermal — Термокарта…) или звука — у видео и звука (catalog sound_effects: реверберация, эхо, эквалайзер, робот, телефон…; типы a-*). values — свои значения параметров { key: число }. front — прикрепить к depthZone (постоянно) или depthPass (переход) этого слоя, как у effect_front. Эффект на весь кадр — на корректирующий слой. Вернёт { effectId, params: [path…] } — пути параметров для clip_set и clip_keys.',
-    params: obj({ clipId: S.id, type: { type: 'string', description: 'тип эффекта из catalog effects или sound_effects' }, values: { type: 'object', additionalProperties: { type: 'number' }, description: '{ ключ параметра: число }' }, front: FRONT_SCHEMA }, ['clipId', 'type']),
+    description: 'Эффект на слой: картинки (catalog effects: размытие, свечение, стекло, глитч, тень, цветокоррекция, thermal — Термокарта…) или звука — у видео и звука (catalog sound_effects: реверберация, эхо, эквалайзер, робот, телефон…; типы a-*). values — значения по ключам из catalog, числа или цвета (#rrggbb, [r,g,b,a] в долях). front — прикрепить к depthZone (постоянно) или depthPass (переход) этого слоя, как у effect_front. Эффект на весь кадр — на корректирующий слой. Вернёт { effectId, params: [path…] } — пути параметров для clip_set и clip_keys.',
+    params: obj({ clipId: S.id, type: { type: 'string', description: 'тип эффекта из catalog effects или sound_effects' }, values: { type: 'object', additionalProperties: S.value, description: 'ключ параметра → число или цвет' }, front: FRONT_SCHEMA }, ['clipId', 'type']),
     edits: true,
     run: ({ clipId, type, values, front }) => {
       const c = editable(clipOr(clipId))
       const d = fxInfo(type as string) ?? fail(`Нет эффекта «${String(type)}». Картинка: ${EFFECTS.filter((x) => x.category !== 'Фон').map((x) => x.type).join(', ')}. Звук: ${AUDIO_FX.map((x) => x.type).join(', ')}`)
       if (d.audio && c.kind !== 'video' && c.kind !== 'audio') fail(`«${d.name}» — звуковой эффект: только у видео и звука`)
-      if (!d.audio && c.kind === 'audio') fail(`«${d.name}» — эффект картинки, а у звука её нет. Звуковые эффекты — catalog sound_effects`)
-      const vals = (values ?? {}) as Record<string, number>
-      for (const k of Object.keys(vals)) if (!d.params.some((p) => p.key === k)) fail(`У «${d.name}» нет параметра «${k}». Есть: ${d.params.map((p) => p.key).join(', ')}`)
+      if (!d.audio && !hasImage(c)) fail(`«${d.name}» — эффект картинки, а у слоя ${c.kind} её нет. Звуковые эффекты — catalog sound_effects`)
+      const vals: Record<string, Value> = {}
+      for (const [k, v] of Object.entries(values ?? {})) {
+        if (!d.params.some(p => p.key === k)) fail(`У «${d.name}» нет параметра «${k}». Есть: ${d.params.map(p => p.key).join(', ')}`)
+        vals[k] = inValue(c, fxPath(String(type), 'new', k), v)
+      }
       if (effectDef(type as string)?.depthMap && c.kind !== 'video' && c.kind !== 'image') fail(`«${d.name}» работает по карте глубины — только у видео и фото`)
       const zone = front === undefined ? null : frontOf(c, type as string, front)
       let fx: string | null = null
       batchHistory(() => (fx = zone ? addFrontEffect(c.id, zone.pass, type as string, zone, vals) : addEffect(c.id, type as string, vals)))
       if (!fx) return fail(`«${d.name}» нельзя на слой вида ${c.kind}`)
       return { clipId: c.id, effectId: fx, params: Object.keys(clipOr(c.id).props).filter((p) => p.includes(`:${fx}.`)) }
+    },
+  },
+  {
+    name: 'effect_set', title: 'Настроить эффект',
+    description: 'Включить, сбросить или переставить эффект. index от 0 отдельно в стеке картинки и звука. preset — индекс готового вида, motion — название движения из catalog по type. Сброс и обычный пресет снимают ключи затронутых настроек. ASCII и движение сохраняют анимацию. Вернёт сводку слоя.',
+    params: obj({ clipId: S.id, effectId: { type: 'string' }, enabled: { type: 'boolean' }, index: { type: 'integer', minimum: 0 },
+      reset: { type: 'boolean' }, preset: { type: 'integer', minimum: 0 }, motion: { type: 'string' },
+      vignetteFrom: { type: 'string', description: 'id эффекта-источника формы на том же слое, пустая строка снимает связь' },
+      ramp: { type: 'string', description: 'ASCII, свои символы от редких к плотным, до 256' },
+      curves: { ...obj(Object.fromEntries(CURVE_CHANNELS.map(channel => [channel, curvePoints]))), description: 'Кривые цвета, каналы rgb, r, g, b по точкам [вход, выход] в долях 0–1. Шаг по входу от 0.01' },
+    }, ['clipId', 'effectId']),
+    edits: true,
+    run: ({ clipId, effectId, enabled, index, reset, preset, motion, curves, ramp, vignetteFrom }) => {
+      const c = editable(clipOr(clipId))
+      const e = c.effects.find(e => e.id === effectId) ?? fail('Нет такого effectId на слое, проверь clip_get')
+      const d = fxInfo(e.type)
+      const presets = e.type === 'ascii' ? ASCII_PRESETS : d?.presets
+      if (typeof preset === 'number' && !presets?.[preset]) fail('Нет такого готового вида. Посмотри presets в catalog по type')
+      const move = motion === undefined ? null : effectMotionPresets(e.type).presets.find(p => p.label === motion) ?? fail('Нет такого движения. Посмотри motion в catalog по type')
+      if (curves) {
+        if (e.type !== 'curves' || !Object.keys(curves).length) fail('Передай хотя бы один канал эффекта curves')
+        for (const points of Object.values(curves as Partial<CurvesData>)) {
+          if (points.some(([x], i) => i > 0 && x - points[i - 1][0] < MIN_GAP)) fail(`Входы кривой должны расти с шагом от ${MIN_GAP}`)
+        }
+      }
+      if (typeof ramp === 'string' && (e.type !== 'ascii' || Array.from(ramp).length > 256)) fail('ramp — до 256 символов для эффекта ascii')
+      if (vignetteFrom !== undefined) {
+        const from = c.effects.find(x => x.id === vignetteFrom)
+        if (!effectDef(e.type)?.canvas?.vignette || (vignetteFrom && (!from || from === e || from.vignetteFrom || !effectDef(from.type)?.canvas?.vignette))) fail('Нужны два эффекта с vignette на одном слое. У источника должна быть собственная форма')
+      }
+      if (typeof index === 'number' && index >= c.effects.filter(x => fxInfo(x.type)?.audio === d?.audio).length) fail('index за пределами стека')
+      batchHistory(() => {
+        if (reset) resetEffect(c.id, e.id)
+        if (typeof preset === 'number') {
+          if (e.type === 'ascii') applyAsciiPreset(c.id, e.id, preset)
+          else applyFxPreset(c.id, e.id, preset)
+        }
+        if (move) for (const [k, v] of Object.entries(move.values)) writeProp(c.id, fxPath(e.type, e.id, k), v)
+        if (curves || typeof ramp === 'string') {
+          const data = clipOr(c.id).effects.find(x => x.id === e.id)?.data
+          if (curves) setEffectData(c.id, e.id, reviveCurves({ ...reviveCurves(data), ...curves }))
+          if (typeof ramp === 'string') {
+            setEffectData(c.id, e.id, reviveAscii({ ...reviveAscii(data), ramp }))
+            writeProp(c.id, fxPath(e.type, e.id, 'style'), 4)
+          }
+        }
+        if (typeof vignetteFrom === 'string') setVignetteLink(c.id, e.id, vignetteFrom || null)
+        if (typeof index === 'number') moveEffect(c.id, e.id, index)
+        if (typeof enabled === 'boolean') setEffectEnabled(c.id, e.id, enabled)
+      })
+      return summary(clipOr(c.id))
+    },
+  },
+  {
+    name: 'adjust_set', title: 'Область коррекции',
+    description: 'Корректирующий слой действует на всё ниже (all), ближайший слой ниже (below) или строку targetId (track). area — ограничить прямоугольником, настройки в clip_props. Вернёт сводку.',
+    params: obj({ id: S.id, scope: { type: 'string', enum: ['all', 'below', 'track'] }, targetId: S.id, area: { type: 'boolean' } }, ['id']),
+    edits: true,
+    run: ({ id, scope, targetId, area }) => {
+      const c = kindOr(id, 'adjust')
+      if (scope === 'track' && !targetId || targetId !== undefined && scope !== 'track') fail('Для scope=track укажи targetId')
+      const track = targetId ? clipOr(targetId).track : null
+      if (track && !adjustCandidates(st().clips, c).some(r => r.id === track)) fail('Выбери слой с изображением того же уровня')
+      batchHistory(() => {
+        if (scope) st().updateClip(c.id, { scope: scope as typeof c.scope, scopeTrack: track })
+        if (typeof area === 'boolean') setAdjustArea(c.id, area)
+      })
+      return summary(clipOr(c.id))
+    },
+  },
+  {
+    name: 'mask_set', title: 'Маска слоя или эффекта',
+    description: 'Без maskId создать маску kind для слоя или его эффекта effectId. С maskId изменить, переставить (index от 0) или удалить. Контур path задаётся при создании. Центр маски в px от центра слоя. Вернёт maskId и пути для clip_set/clip_keys.',
+    params: obj({ clipId: S.id, effectId: { type: 'string' }, maskId: { type: 'string' }, kind: { type: 'string', enum: ['rect', 'ellipse', 'linear', 'path'] },
+      path: pathSchema, mode: { type: 'string', enum: ['add', 'subtract', 'intersect'] }, invert: { type: 'boolean' }, enabled: { type: 'boolean' }, index: { type: 'integer', minimum: 0 }, remove: { type: 'boolean' } }, ['clipId']),
+    edits: true,
+    run: ({ clipId, effectId, maskId, kind, path, index, remove, ...patch }) => {
+      const c = editable(clipOr(clipId))
+      if (!hasImage(c)) fail('Маске нужен слой с изображением')
+      if (maskId !== undefined) {
+        const mask = allMasks(c).find(m => m.id === maskId) ?? fail('Нет маски с таким id. Проверь clip_get')
+        if (mask.area) fail('Область корректирующего включается через adjust_set')
+        if (kind || path || effectId !== undefined) fail('kind, path, effectId задаются при создании')
+      } else {
+        if (remove || !kind) fail('Для создания передай kind, для удаления maskId')
+        if (effectId !== undefined && !c.effects.some(e => e.id === effectId && !fxInfo(e.type)?.audio)) fail('Нужен effectId эффекта картинки этого слоя')
+        if (kind === 'path' ? !isPathValue(path) : path !== undefined) fail('Для kind=path укажи контур по 6 чисел на точку')
+      }
+      const { project } = st()
+      let id = String(maskId ?? '')
+      batchHistory(() => {
+        if (remove) return removeMask(c.id, id)
+        if (!id) {
+          id = addMask(c.id, kind as LayerMask['kind'], { w: project.width, h: project.height }, (effectId as string) ?? null)
+          if (path) {
+            writeProp(c.id, maskPath(id, 'path'), path as number[])
+            patch.closed = true
+          }
+        }
+        if (Object.keys(patch).length) updateMask(c.id, id, patch)
+        if (typeof index === 'number') moveMask(c.id, id, index)
+      })
+      return { maskId: id, removed: !!remove, params: Object.keys(clipOr(c.id).props).filter(p => p.startsWith(`mask:${id}.`)) }
+    },
+  },
+  {
+    name: 'matte_set', title: 'Маска по другому слою',
+    description: 'Видимость слоя id по альфе (alpha) или яркости (luma) строки sourceId, с инверсией по желанию. Пустая строка снимает маску. Вернёт сводку.',
+    params: obj({ id: S.id, sourceId: S.id, mode: { type: 'string', enum: ['alpha', 'luma'] }, invert: { type: 'boolean' } }, ['id', 'sourceId']),
+    edits: true,
+    run: ({ id, sourceId, ...patch }) => {
+      const c = editable(clipOr(id))
+      const track = sourceId ? clipOr(sourceId).track : null
+      batchHistory(() => {
+        if (!setMatte([c.id], track, patch) && track) fail('Источник маски недоступен. Проверь циклы и цепочки масок')
+      })
+      return summary(clipOr(c.id))
     },
   },
   {
@@ -1447,15 +2200,22 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 ПРОЕКТ И ВРЕМЯ
 - Всё время — секунды таймлайна от начала ролика; края округляются до кадра (fps из project_info).
 - Слой (clip) — видео, звук, картинка, текст, фигура, линия, папка (group), корректирующий слой (adjust: эффекты на всё под ним), фон и др. У слоя start, duration, дорожка: layer 0 — нижняя, верхние рисуются поверх. Папка содержит слои (parent).
-- Фокус камеры (kind focus) размывает всё 3D по глубине, где бы ни лежал. Его дорожка только для фокусов и всегда сверху своего уровня (в корне или в папке): clip_move не поставит слой выше неё. Несколько фокусов — друг за другом на одной дорожке, внахлёст не бывают: clip_move на занятое место откажет, перетаскивание упирается в соседа, вставка встаёт в первое свободное место. Добавляет фокус пользователь кнопкой «Фокус камеры» в шапке; размытие, зону и расстояние меняют clip_set/clip_keys (focus.*).
+- Фокус камеры (kind focus) размывает всё 3D по глубине, где бы ни лежал. Его дорожка только для фокусов и всегда сверху своего уровня (в корне или в папке): clip_move не поставит слой выше неё. Несколько фокусов — друг за другом на одной дорожке, внахлёст не бывают: clip_move на занятое место откажет, перетаскивание упирается в соседа, вставка встаёт в первое свободное место. focus_set добавляет фокус или выбирает его под плейхедом. Задай объект targetId и duration для плавного перевода. Готовые виды в catalog focus_looks, размытие и зона в focus.*.
 - Координаты — пиксели кадра от левого верхнего угла, Y вниз; position — центр слоя (точнее, его опорная точка), z — глубина (больше — дальше). Масштаб 1 = 100%. Поворот в градусах, z — в плоскости кадра. Доли (непрозрачность и т. п.) — 0…1. Цвет — «#rrggbb».
 
 КАК РАБОТАТЬ
-colors_shuffle {id, effectId} подбирает цвета открытой палитры эффекта на текущем кадре. В «Термокарте» и Shockwave сначала выбери «Свои».
-1. project_info — что есть. clip_get / clip_props — свойства слоя и что можно менять.
-2. Правь командами; каждая правка — один шаг отмены (history_undo).
-3. После заметной правки смотри результат: frame_png в нужный момент.
-4. Ошибка команды объясняет, как исправить вызов, — исправь и повтори.
+1. Сначала project_info. Учти selection, дорожки, границы слоёв и playhead. clip_get показывает значения и ключи, clip_props — доступные пути, типы, единицы и варианты. Не меняй заблокированные слои без просьбы.
+2. Бери имена и id из catalog. Начни с brief=true у effects или animations. Уточни query по названию, у эффекта запроси type для параметров и пресетов. Большие списки листай через limit и offset. Звуки ищи через sound_list, шрифты через font_search.
+3. Правь проект командами. history_undo отменяет, history_redo возвращает. При ошибке прочти подсказку и проверь состояние перед повтором.
+4. После правок посмотри frame_png в начале, середине и конце движения, по обе стороны склеек. Кадр не двигает плейхед. Для работы в конкретном кадре перейди к нему через playhead_set.
+
+СЦЕНА И МОНТАЖ
+- project_set меняет формат, качество, частоту, фон и общий смаз. Учитывай width и height для координат, output для разрешения рендера. Смаз конкретного слоя включи через clip_set motionBlur.
+- catalog assets показывает доступные файлы проекта. media_add вставит новый слой из assetId (включая 3D), sourceIn отсчитывается от начала файла. fit=cover заполняет кадр, contain вписывает целиком. Для копии с оформлением используй clip_duplicate.
+- clip_split, clip_trim, clip_delete (ripple сомкнёт), clip_move. clip_freeze делает стоп-кадр в разрыв или копией сверху. clip_stagger сдвигает слои лесенкой в порядке ids.
+- clip_group собирает папку, переносит слои между папками, разбирает их и соединяет разрезы в составной клип (join). clip_link привязывает движение к родителю, в том числе к Null.
+- layer_add создаёт Null, свет, слой-маску или корректирующий. Для единой коррекции нескольких дорожек положи adjust выше них, добавь effect_add. adjust_set ограничит действие одной строкой или областью кадра.
+- layout_align выравнивает или распределяет видимые слои на текущем кадре, layout_size задаёт один размер, layout_arrange расставляет их в ряд, столбец или сетку.
 
 ЧЕРНОВОЙ МОНТАЖ РЕЧИ
 - transcript_get — слова со временем; «э/мм» — с sound: true. Вырезать по смыслу («убери вступление до слов „итак, начнём“») — cut_ranges с [[начало ролика, начало нужной фразы]].
@@ -1463,9 +2223,18 @@ colors_shuffle {id, effectId} подбирает цвета открытой п�
 - Края вырезов в roughcut_plan найдены по громкости и точнее времени слов из transcript_get: у распознавания конец слова, особенно в конце фразы, бывает позже настоящего на 0,1–0,4 с. Края плана не двигай «чтобы не задеть слово» — снимай только куски, которые не нужны по смыслу.
 - cut_ranges и roughcut_apply по умолчанию режут все дорожки: музыка и титры остаются синхронны с речью. Стыки звука сглажены.
 - Составной клип (части после «Убрать паузы», соединённые ⌘J; group с compound) — как одно видео: transcript_get, roughcut_plan и roughcut_apply берут звук его частей подряд, вырезы режут внутри, клип остаётся одним блоком. track_point/track_run/track_follow/video_reframe с id составного клипа работают с его видео под плейхедом: точки у частей одного файла общие, track_run считает весь клип, слой едет за точкой через все части.
-- clip_split, clip_trim, clip_delete (ripple — сомкнуть), clip_move — обычный монтаж.
+- После склеек вызови subtitle_create с clipId видео, звука или составного клипа либо ids нескольких отрезков речи. Получишь папку субтитров с редактируемыми фразами. mode выбирает фразы (phrase), смену по слову (word), накопление (accumulate), подсветку (highlight) или оба (both). Через subtitle_style меняй стиль из catalog subtitle_styles, число слов maxWords, разбивку layout и положение placement.
+- subtitle_edit по id папки показывает исходные фразы с временем и индексами, даже если на экране текст по слову. Исправляй ошибки распознавания через set или replace, дели и объединяй фразы через split и merge. После смены разбивки перечитай индексы.
 
 МОУШН-ГРАФИКА
+- shape_add понимает все id из catalog shapes. Для линии, стрелки или своей замкнутой фигуры используй line_add, формы и стили в catalog lines. Можно задать path точками Безье, depth для Z, draw=false для неподвижной линии. line_pin привязывает отдельные точки к трекеру.
+- paint_set включает заливку или обводку, задаёт градиент. Полученные пути color и pos используй с clip_set и clip_keys. Для смешивания слоёв задай поле blend из catalog blends.
+- clip_axes разделяет, например, position на position@x, position@y, position@z. В clip_keys задай свою плавность bezier или путь позиции handles с относительными векторами in и out. behavior_set добавляет повтор, пульс, хаос, вращение или мерцание из catalog behaviors. Ключи и поведения работают вместе.
+- В clip_animate можно менять плавность ease или bezier, завершение finish, крайнюю позу from, точку origin в px и изгиб bend. Для текстового пресета text задаёт единицу unit, порядок order, нахлёст overlap и рисунок pattern. Чтобы убрать появление или уход, передай preset=false.
+- effect_set включает, отключает, переставляет и сбрасывает эффект или применяет preset по индексу из catalog. effect_remove удаляет. clip_set fxOn управляет всем стеком, fxTarget=back обрабатывает фон под слоем. colors_shuffle подбирает палитру эффекта на текущем кадре. В «Термокарте» и Shockwave сначала выбери «Свои».
+- Готовое движение рисунка задавай в effect_set через motion из catalog по type. Для эффектов с vignette можно связать форму через vignetteFrom (id другого эффекта того же слоя). Для ascii задай ramp — свои символы от редких к плотным. У curves меняй каналы через effect_set, например curves: {rgb:[[0,0],[0.25,0.2],[0.75,0.8],[1,1]]}. Силу анимируй свойством amount.
+- mask_set создаёт маску слоя или отдельного эффекта (effectId), позволяет инвертировать, перемещать в списке, отключать и удалять. Центр в px от центра слоя. matte_set берёт альфу или яркость другой дорожки. Для мягкой границы анимируй feather.
+- Для стабилизации видео добавь эффект stabilize. Анализ начнётся автоматически.
 - text_add (сохраняет регистр, uppercase=true для прописных), shape_add (плашки, подложки, круги), background_add (фоны во весь кадр), effect_add (свечение, размытие, стекло, тень, глитч, цвет… список — catalog effects). Списки catalog и sound_list всегда полные и свежие — не угадывай имена, смотри их.
 - «Плашка» (effect_add subtitlePlate) — фон под текстом. Через clip_set или clip_keys задай fx:subtitlePlate:<effectId>.color массивом [r, g, b, a] в долях 0–1. Непрозрачность фона по умолчанию 0.7, при a=1 фон сплошной.
 - Термокарта (effect_add thermal) подстраивает цвет под яркость и контраст объекта. source=0 автоматически учитывает фактуру выреза, 1 берёт силуэт, 2 — изображение. variation и speed управляют нагревом, colorAmount и colorSpeed — независимым потоком цвета. Для неподвижного рисунка обе скорости 0.
@@ -1480,9 +2249,7 @@ colors_shuffle {id, effectId} подбирает цвета открытой п�
 - draw_path открывает слой вдоль одного штриха за 0,8 с. Повторный вызов для другой части логотипа добавит следующий штрих. Область вне штрихов скрыта. Время и плавность меняй через clip_keys для mask:<maskId>.progress от 0 до 1. Вручную — Маски → Прорисовка, от руки или пером. Клавиши [ и ] меняют толщину активной прорисовки или размер кисти маски.
 - clip_keys — своя анимация любого свойства по ключам: позиция, масштаб, поворот, непрозрачность, цвет, параметры эффектов (пути «fx:…» из effect_add). Плавности: ease, easeOut, outBack (с перелётом), outElastic, outBounce, linear, hold.
 - Прозрачная обводка — effect_add type knockout на верхний слой, width в пикселях проекта и amount 0–1. По умолчанию вырезает контур во всех слоях ниже. outline_target с clipId, effectId и targetId ограничит вырез одной нижней строкой того же уровня. Без targetId снова действует на всё ниже.
-- subtitle_style без аргументов перечислит стили, с id папки и style применит выбранный.
 - clip_set — значение или один ключ; поля текста: text, fontFamily (catalog fonts или font_search), fontWeight (одна из weights шрифта), uppercase, align, textPath (arc — дуга, circle — по кругу, wave — волна, ring — кольцо в 3D; изгиб, радиус, вращение — свойства tp*).
-- layout_arrange — разложить несколько слоёв рядом, столбцом или сеткой.
 - counter_set — включить счётчик у текста: from/to/duration, look из catalog counter_looks, текст и формат; обычные ключи count остаются доступны. Копия и разрез «Перебора» сохраняют рисунок цифр; смена качества не меняет растр при возврате.
 - carousel_create — ids слоёв в папку-карусель; carousel_set — форма, готовый вид из catalog carousel_presets, движение, лента, края, вписать. В «Анимации» enter и exit — появление и уход, enterOrder/exitOrder main — от главной и к главной, forward/reverse — по строкам, start/end — с начала или конца пути, down/up — сверху вниз или снизу вверх. trace раскрывает карточки на месте вдоль пути, на spiral вдоль витков, на column вертикальным рядом. На кольце, круге и скрутке orbit раскрывает карточки по кругу, cw по часовой и ccw против часовой. Для cw/ccw enterStart и exitStart выбирают старт с первой (first), последней (last) или главной (main) карточки. Тот же порядок доступен другим эффектам, включая wave (волна) и shutter (жалюзи). Форма lens — выпуклая лента, изгиб задаёт car.radius, сужение ленты к краям car.taper от 0 до 0.9. Автопоказ идёт между ними и также учитывает clip_animate самой папки. Для steps есть stepEase, fitSteps (все за клип, кроме сферы), swipe (стопка). Через clip_set/clip_keys задай car.inDur, car.outDur, car.stand и car.travel в секундах, car.inAmount и car.outAmount 0–1.5 (размах), car.stagger и car.outStagger 0–0.95 (0 вместе), car.speed в карточках/с, car.pos от 0, car.visible (0 все), глубину depth.*. В «Глубине» depth.farColor (#rrggbb, по умолчанию чёрный) — цвет вдали, depth.dark (0–1) — сила плавного смешивания с ним без изменения непрозрачности. depth.colorEnd (0.01–1) — доля глубины, с которой цвет достигает заданной силы. Чтобы дальние 40% слились с однотонным фоном, задай его цвет, depth.colorEnd=0.6, depth.dark=1 и depth.fog=0. Ручные ключи позиции идут по времени слоя.
 - model_set — «Витрина», «Герой», «Парит» (catalog model_shows), анимация файла, повтор, окружение, пол, вращение. floorSpace: world (по умолчанию) — пол внизу кадра без вращения модели/родителей, floorLift поднимает вертикально; local — пол и подъём с объектом. Импортированные модели и имена анимаций — catalog model_assets. Модель — настоящий объект сцены, свет и глубина общие. clip_set/clip_keys depth.* меняют её затемнение, туман, яркость вблизи и размытие по настоящей Z поверхности; общий «Фокус камеры» действует на модель и без tool3d. clip_set depthFocus: own — своё размытие, camera — общее. Размытие, как и обычные эффекты модели, обрабатывает её отдельно: пересечения с соседними 3D-объектами не сохраняются.
@@ -1491,21 +2258,26 @@ colors_shuffle {id, effectId} подбирает цвета открытой п�
 - morph_set — превратить слой в другой на пересечении дорожек. Для A → B → C вызови morph_set(A,B), затем morph_set(B,C). Начало ограничено концом предыдущего перехода, конец — началом следующего. Проверяй фактические morph.start, morph.end и morph.duration. Для мягкой смены формы используй flow, для сияющего размытия magic, смаза по движению smear, цветных краёв prism. Завершение smooth без отскока. Конец задавай через duration = конец минус начало. В цепочке ключи morphProgress должны начинаться с 0 и заканчиваться 1, пересечение при clip_keys и clip_move запрещено. Параметры morphForce, morphStart, morphEnd, morphLight 0–1, morphArc от −1 до 1.
 - line_heads — наконечники линии start и end, включая стрелки от руки (end="pen" — тонкий сгиб, "sweep" — широкий росчерк). reveal="end" прорисовывает рукописный наконечник после линии, "ride" ведёт его вместе с линией. Размеры headStartSize и headEndSize масштабируют наконечники, у пера исходный размер зависит также от длины линии.
 - motion_line — движение слоя по видимой линии, pathProgress задаёт обычные ключи, orient поворачивает по ходу.
-- text_line — текст по слою «Линия» и запуск/остановка проезда (run, duration). Папка сохраняет положение текста относительно внешней линии. Рисование своего контура — мышью.
+- text_line — текст по слою «Линия» и запуск/остановка проезда (run, duration). Папка сохраняет положение текста относительно внешней линии. Для своего контура создай line_add с path.
 - Сводка слоя после правки содержит box (рамку на кадре под плейхедом) и outside: true, если слой вылез за кадр: уменьши fontSize или перенеси строку (\n).
 - Шрифты: catalog fonts — встроенные (есть всегда); у пользователя в программе ещё сотни своих (font_search, source installed; избранное — favorites, недавние — recent). Каталог Google Fonts — font_search source google, затем font_install: семейство скачивается в программу и дальше работает без интернета. Системные шрифты Mac видны только после того, как пользователь откроет их в окне шрифтов (Система).
 - Хороший вкус: сдержанно, 1–2 шрифта, крупный читаемый текст (на 1080×1920 — 80–160 px), отступ от краёв ≥ 6% кадра, появления 0,3–0,6 с, плавность easeOut/outBack. Текст не закрывает лицо — смотри кадр.
 
 ЗВУК
+- audio_edit отделяет или возвращает звук видео, убирает его, применяет «Улучшить голос» (voice) и выравнивает громкость по замеру (level). clip_set fadeIn и fadeOut задают нарастание и затухание уже добавленного звука в секундах. Музыку ищи среди catalog assets.
 - sound_list — библиотека звуков по категориям (whoosh — вжухи на переходах, перемотка, растяжка; impact — удары, басы, взрывы; riser — нарастания; click — клики и pop; ui; notification; success; error; glitch — глитчи, ТВ, электричество; typing — клавиатура, печать текста, карандаш; intro; meme — мемы, мультяшное, крики, цензура-пиип; game; scifi — роботы; fight — бой и оружие; foley — предметы, бумага, деньги, вода, стекло, часы, камера, сердцебиение; drums), у каждого длина и shape (hit, rise, swell, steady, pulses, fade); query — поиск по названию («shutter», «heartbeat», «cash»). sound_add — поставить в момент, с громкостью, обрезкой и затуханием. Музыки и атмосферы в библиотеке нет: их пользователь добавляет своими файлами (Медиа), громкость музыки под речь — 0.15–0.3 через clip_set volume.
 - Звук под монтаж: свист (swell — серединой на склейку, rise — концом на событие) — на склейку или появление текста, удар (hit) — на смену кадра или акцент, щелчок/pop — на появление плашки; ставь на 1–2 кадра раньше события. Музыка под речь — громкость 0.15–0.3, обрезать по длине ролика, fadeOut 1–2 с. Не перегружай: 1 звук на событие.
 - sound_look — «Готовые звуки» (catalog sound_looks): голос по телефону, в зале, робот, вступление и концовка музыки. effect_add с типами a-* — отдельные звуковые эффекты. clip_set volume / clip_keys volume — громкость и её изменение во времени (приглушить музыку под фразой).
 - master_volume — общая громкость всего ролика (дБ, слышна и в экспорте). Сведение громче 0 дБ хрипит в файле: если слоёв много и звук громкий, убавь общую громкость. Пользователь видит уровень на индикаторах у таймлайна (кнопка рядом с редактором кривых): два столбика от зелёного к красному, лампочка перегруза, регулятор общей громкости.
 
-ТОЛЬКО В ИНТЕРФЕЙСЕ (скажи пользователю, где нажать)
-- «Эффекты» → «Все эффекты» → нажми заголовок раздела, чтобы свернуть или раскрыть его. Кнопка справа от поиска переключает все разделы. Браузер запоминает выбор, поиск видит и свёрнутые разделы.
+ЦВЕТ, ВЫРЕЗ И ГЛУБИНА
 - «Цвет по диапазонам» (hsl) → пипетка справа от цветов → нажать на цвет слоя до коррекции, Esc отменяет выбор. Через clip_set доступны fx:hsl:<id эффекта>.sample (#rrggbb), width (допуск 1–180°, по умолчанию 20°), h8, s8, l8 (оттенок, насыщенность, яркость от −1 до 1).
 - «Хромакей» (chromaKey, раздел «Видео») вырезает однотонный фон — зелёный, синий, любой цветной; встаёт первым в стеке слоя. Пользователь берёт цвет кнопкой «Выбрать фон пипеткой» в карточке и кликом по фону в кадре: ⇧ + клик — ещё оттенок фона (неровный свет), ⌥ + клик — этот цвет оставить объектом; «Маска» рядом показывает маску только для просмотра. Ты ставишь effect_add chromaKey и через clip_set: fx:chromaKey:<id>.key — цвет фона (#rrggbb, по умолчанию #00b140; смотри frame_png), key2…key4 — ещё оттенки (#000000 — пусто), clean — «Чистка фона» 0–1 (0.15; больше — уходят остатки фона и тени на нём), solid — «Плотность объекта» 0–1 (0.25; больше — меньше полупрозрачных дыр в объекте), spill — «Убрать отсвет» 0–1, warm — «С волос и кожи» 0–1 (1; сильнее снимает зелёный отсвет с тёплого, жёлтое при этом теплеет), shrink — «Сжать край» в px (минус — расширить), soften — «Растушёвка» в px. Стойки и свет по краям кадра убирают маской слоя.
+- Null (кнопка «Null» в шапке) — общая ось движения, в кадре и экспорте не виден; на холсте у него значок-квадрат. Глаз в заголовке «Трансформа» правой панели у Null (или clip_set iconWhenSelected) прячет значок, пока Null не выделен.
+- ГЛУБИНА. У видео и фото нейросеть сама считает карту глубины, когда на слое эффект из раздела «Карта глубины» (catalog effects, category «Карта глубины») или переход любого эффекта по глубине (rvPattern 5 — ближнее первым, 6 — дальнее первым). Ход и глубина в точке — depth_info; экспорт ждёт карту. Параметры глубины — доли: 0 ближе всего, 1 дальше. depthDof — размытие объектива: focus (бери из depth_info по точке предмета), amount px, zone — зона резкости, bokeh — блики. depthFog — туман: amount, color, start/end по глубине, ground — гуще у земли, clouds — клубы, wind — ветер. depthLight — точечный свет в сцене: x, y — доли слоя, zMode 0 — на глубине предмета под точкой (lift — насколько перед ним), 1 — своя z; radius, ambient — темнее вокруг, shadows. depthColor — тон ближнего и дальнего: near/far цвета, nearAmount/farAmount, split — граница, farBright/farSat — приглушить фон. depthScan — фронт сквозь сцену: progress 0–1 ключами или every — повтор в секундах; after 1 — слой появляется за фронтом, 2 — исчезает, 3 — цвет приходит, 4 — свет приходит (переходы); pattern — полоса, линии, сетка, точки. Без перехода — effect_add depthZone («Эффекты по глубине»), затем effect_add ascii с front {pass: id depthZone} или effect_front у существующего эффекта. У каждого своя зона near…far и soft. Сила внутри каждой зоны плавно меняется от nearGain до farGain (по умолчанию 0→1, для равномерной силы оба 1). depthPass — «Переход по глубине», главный способ красиво показать или убрать видео/фото сквозь сцену: dir 0 — появляется с начала клипа, 1 — исчезает к его концу, за duration секунд (auto 0 — вручную ключами p 0–1); dir 2 — «Проходит»: слой остаётся как есть, фронт идёт сквозь сцену с секунды start только для прикреплённых эффектов; from 0 — сзади вперёд (дальнее первым), 1 — спереди назад; spread — сколько глубины меняется одновременно; style 0 «Фокус» (план выходит из размытия со вспышкой, blur), 1 «Слои» (пластины по глубине прилетают от камеры с тенью: count, push, shadow), 2 «Точки» (облако точек с параллаксом смыкается в кадр: size, push), 3 «Скан» (сначала светящиеся линии глубины и точки, как 3D-сканер: lines), 4 «Эффектами» — своего вида нет, вид дают прикреплённые эффекты; color и glow — свет перехода. Эффекты перехода — любой эффект ВИДА картинки (pixels, pixelate, glitch, ascii, thermal, gaussBlur, deepGlow, desaturate…; не эффекты глубины, фоны, переходы, тени, обводки): effect_add с front { pass: id перехода, when, near, far, soft } или effect_front для уже стоящего. when edge — по краю перехода (у появления и исчезновения — пока точка проступает или уходит; у «Проходит» — волной), before/after — до волны и после неё (для «Проходит»), always — всегда; near…far — на какой глубине (ближний ≈ 0–0.3, средний 0.3–0.65, дальний 0.65–1), soft — мягкий край. Примеры: пиксельное появление — effect_add depthPass {style: 4}, затем pixels с front {pass, when: 'edge'}; глитч на краю «Фокуса» — glitch с front {pass}; волна термокарты сквозь сцену — depthPass {dir: 2} и thermal с front {pass, when: 'edge'}; Ч/Б только фон — depthZone {nearGain: 1} и desaturate с front {pass, near: 0.65, far: 1}. depthParallax — «Объём», 3D-фото: motion 1 круг, 2 маятник, 3 наезд, 4 вертиго (period с), 0 — вручную shiftX/shiftY/zoom ключами; pivot — глубина, что стоит на месте. depthView — сама карта (Ч/Б, тепловая, два цвета, изолинии). Простая граница ближнее/дальнее без перехода — ещё и маска «Глубина» (depth_mask, в интерфейсе Маски → «Глубина» у слоя и «Где действует» у эффекта): с effectId и side far эффект только на фоне (размытие, Ч/Б, свечение), near — только на предмете; без effectId — маска самого слоя. Текст или графика за человеком: положи их над видео и вызови depth_mask с copyAbove=true и x, y на человеке.
+
+ГДЕ НАЙТИ В РЕДАКТОРЕ (когда пользователь спрашивает, как сделать самому)
+- «Эффекты» → «Все эффекты» → нажми заголовок раздела, чтобы свернуть или раскрыть его. Кнопка справа от поиска переключает все разделы. Браузер запоминает выбор, поиск видит и свёрнутые разделы.
 - Библиотека фигур открывается зажатием или правым кликом по «Фигуре» в шапке. В начале «Все» идут прямоугольник, круг и звезда. Поиск понимает «квадрат».
 - Выбор шрифта на глаз: кнопка с именем шрифта в разделе «Текст» открывает окно; с включённым глазом («Примерка») шрифт под мышью и при ходе стрелками ↑↓ сразу виден на тексте, Enter или клик — применить, Esc — вернуть.
 - Названия слоёв видны в левой колонке таймлайна и в подсказке при наведении на клип; внутри клипов названия не дублируются.
@@ -1513,12 +2285,12 @@ colors_shuffle {id, effectId} подбирает цвета открытой п�
 - Эффект руками: выделить слой и нажать ⌘E (Ctrl+E) — посреди экрана окно с тремя недавними эффектами и поиском (поиск там и во вкладке «Эффекты» понимает английские названия — blur, glow, shadow, — транслит и набранное не в той раскладке: «hfpvsnbt» найдёт «Размытие»), Enter применяет ко всем совместимым выделенным слоям без замка. У «Прорисовки» общий путь отсчитывается от центра каждого слоя. Команды effect_add и draw_path действуют только на указанный clipId. Тот же список во вкладке «Эффекты» левой панели, под применёнными. Настройки холста (формат, качество, кадры, фон, размытие в движении) — окно по кнопке с видеокамерой в шапке слева, перед «Камера / Свободный». Ты добавляешь эффекты командой effect_add.
 - Правая панель (настройки выделенного слоя), сверху вниз: «Выравнивание» — края, центры и «Распределить», над кнопками строка «Относительно»: «Кадр · Выделение · Папка»; «Расстановка» при нескольких выделенных — «Расставить» в ряд, колонку или сеткой, отступы, «Один размер», «В папку», «Карусель»; разделы слоя; «Трансформ» — в заголовке «Вписать», «Заполнить» (видео и фото) и «3D», внизу свёрнутые «Движение по пути» (кнопки «Нарисовать» и «Пером», «По линии»), «Обрезка», «Изгиб»; «Маски».
 - Появление и исчезновение руками — вкладка «Анимации» левой панели (между «Эффектами» и «Чатом»): разделы «Появление» и «Исчезновение», шесть быстрых миниатюр и «Все анимации» с библиотекой, «×» в заголовке убирает анимацию; ниже длительность, плавность, кривая, завершение и группы «Параметры», «Объём и форма», «Пластичность» / «Цвет и глитч». Ты назначаешь их командой clip_animate.
-- Импорт своих файлов (пользователь перетаскивает видео и музыку; звуки библиотеки — sound_add), рендер ролика в файл: «Меню» в шапке → «Рендер…».
 - Тема оформления — тёмная, светлая или как в системе: «Меню» в шапке → «Тема». Раскладка окна — «Меню» → «Раскладка»: «Обычная» или «Холст справа» (холст во всю высоту у правого края, панели и таймлайн слева, панели делят место поровну; удобно для рилсов), ширина холста тянется за его левый край; там же «Инструменты в шапке» или «Инструменты колонкой» — кнопки шапки столбцом справа от панели слоя. Это вид программы, на ролик не влияет; командой не меняется.
 - Кнопки анализа в шапке справа, перед ножницами «Вырезать объект»: «Трекинг» (прицел) — новая точка у выделенного видео, раздел «Трекинг» с точками, «Весь слой», «Сгладить», «Привязать слой» и «Держать в кадре» появляется в правой панели только у видео с точками; «Речь» (плёнка) — меню «Субтитры», «Убрать паузы», «Монтаж по тексту» по звуку выделенного видео или звука. У составного клипа все три кнопки (и «Вырезать объект») работают с ним целиком. Ты делаешь то же командами track_point/track_run/track_follow, video_reframe, текст речи — transcript_get, вырезать отрезки — cut_ranges.
-- Null (кнопка «Null» в шапке) — общая ось движения, в кадре и экспорте не виден; на холсте у него значок-квадрат. Глаз в заголовке «Трансформа» правой панели у Null (или clip_set iconWhenSelected) прячет значок, пока Null не выделен.
-- ГЛУБИНА. У видео и фото нейросеть сама считает карту глубины, когда на слое эффект из раздела «Карта глубины» (catalog effects, category «Карта глубины») или переход любого эффекта по глубине (rvPattern 5 — ближнее первым, 6 — дальнее первым). Ход и глубина в точке — depth_info; экспорт ждёт карту. Параметры глубины — доли: 0 ближе всего, 1 дальше. depthDof — размытие объектива: focus (бери из depth_info по точке предмета), amount px, zone — зона резкости, bokeh — блики. depthFog — туман: amount, color, start/end по глубине, ground — гуще у земли, clouds — клубы, wind — ветер. depthLight — точечный свет в сцене: x, y — доли слоя, zMode 0 — на глубине предмета под точкой (lift — насколько перед ним), 1 — своя z; radius, ambient — темнее вокруг, shadows. depthColor — тон ближнего и дальнего: near/far цвета, nearAmount/farAmount, split — граница, farBright/farSat — приглушить фон. depthScan — фронт сквозь сцену: progress 0–1 ключами или every — повтор в секундах; after 1 — слой появляется за фронтом, 2 — исчезает, 3 — цвет приходит, 4 — свет приходит (переходы); pattern — полоса, линии, сетка, точки. Без перехода — effect_add depthZone («Эффекты по глубине»), затем effect_add ascii с front {pass: id depthZone} или effect_front у существующего эффекта. У каждого своя зона near…far и soft. Сила внутри каждой зоны плавно меняется от nearGain до farGain (по умолчанию 0→1, для равномерной силы оба 1). depthPass — «Переход по глубине», главный способ красиво показать или убрать видео/фото сквозь сцену: dir 0 — появляется с начала клипа, 1 — исчезает к его концу, за duration секунд (auto 0 — вручную ключами p 0–1); dir 2 — «Проходит»: слой остаётся как есть, фронт идёт сквозь сцену с секунды start только для прикреплённых эффектов; from 0 — сзади вперёд (дальнее первым), 1 — спереди назад; spread — сколько глубины меняется одновременно; style 0 «Фокус» (план выходит из размытия со вспышкой, blur), 1 «Слои» (пластины по глубине прилетают от камеры с тенью: count, push, shadow), 2 «Точки» (облако точек с параллаксом смыкается в кадр: size, push), 3 «Скан» (сначала светящиеся линии глубины и точки, как 3D-сканер: lines), 4 «Эффектами» — своего вида нет, вид дают прикреплённые эффекты; color и glow — свет перехода. Эффекты перехода — любой эффект ВИДА картинки (pixels, pixelate, glitch, ascii, thermal, gaussBlur, deepGlow, desaturate…; не эффекты глубины, фоны, переходы, тени, обводки): effect_add с front { pass: id перехода, when, near, far, soft } или effect_front для уже стоящего. when edge — по краю перехода (у появления и исчезновения — пока точка проступает или уходит; у «Проходит» — волной), before/after — до волны и после неё (для «Проходит»), always — всегда; near…far — на какой глубине (ближний ≈ 0–0.3, средний 0.3–0.65, дальний 0.65–1), soft — мягкий край. Примеры: пиксельное появление — effect_add depthPass {style: 4}, затем pixels с front {pass, when: 'edge'}; глитч на краю «Фокуса» — glitch с front {pass}; волна термокарты сквозь сцену — depthPass {dir: 2} и thermal с front {pass, when: 'edge'}; Ч/Б только фон — depthZone {nearGain: 1} и desaturate с front {pass, near: 0.65, far: 1}. depthParallax — «Объём», 3D-фото: motion 1 круг, 2 маятник, 3 наезд, 4 вертиго (period с), 0 — вручную shiftX/shiftY/zoom ключами; pivot — глубина, что стоит на месте. depthView — сама карта (Ч/Б, тепловая, два цвета, изолинии). Простая граница ближнее/дальнее без перехода — ещё и маска «Глубина» (depth_mask, в интерфейсе Маски → «Глубина» у слоя и «Где действует» у эффекта): с effectId и side far эффект только на фоне (размытие, Ч/Б, свечение), near — только на предмете; без effectId — маска самого слоя. Текст или графика за человеком: положи их над видео и вызови depth_mask с copyAbove=true и x, y на человеке.
-- Вырезание объекта из видео, распознавание речи (окно «Субтитры»), ручные кривые пером и кисть масок, прицел фокуса камеры. Файлы 3D-моделей импортирует пользователь; настройки доступны model_set. Стабилизация — effect_add с типом stabilize, анализ идёт сам; настройки — параметры эффекта.`)
+
+ТОЛЬКО В ИНТЕРФЕЙСЕ (скажи пользователю, где нажать)
+- Новые файлы пользователь перетаскивает в редактор или выбирает через «Медиа». Сохранение проекта и «Рендер…» находятся в «Меню». Импорт и выгрузка файлов субтитров — в окне «Субтитры».
+- Выбор объекта на видео или фото и уточнение его края выполняются в окне «Вырезать объект». Кисть маски, рисование пером, пипетки, прицел фокуса и ручки на холсте требуют действий пользователя.`)
 
 /** Список команд в формате инструментов MCP: имя, описание, схема входа */
 export function describeCommands(): { name: string; title: string; description: string; inputSchema: Schema }[] {

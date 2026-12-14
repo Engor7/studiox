@@ -42,21 +42,27 @@ export async function loadShapeGeom(entry: ShapeEntry): Promise<Extract<ShapeGeo
   return { kind: 'path', id: entry.id, d, vb: vb as [number, number, number, number] }
 }
 
+/** Общий для панели и MCP контур с исходными пропорциями. */
+export async function libraryShape(id: string, project: { width: number; height: number }) {
+  const quick = QUICK_SHAPES.includes(id as QuickShape)
+  const entries = quick ? [] : await loadShapes()
+  const entry = entries.find((e) => e.id === id)
+  if (!quick && !entry) throw new Error('Фигура не найдена')
+  const geom: ShapeGeom = id === 'rect' ? { kind: 'rect' } : id === 'ellipse' ? { kind: 'ellipse' } : id === 'star' ? STAR_GEOM : await loadShapeGeom(entry!)
+  const m = Math.min(project.width, project.height) * 0.5
+  const ratio = geom.kind === 'path' ? geom.vb[2] / geom.vb[3] : 1
+  const size: Vec3 = [m * Math.min(1, ratio), m * Math.min(1, 1 / ratio), 0]
+  const name = quick ? QUICK_NAMES[id as QuickShape] : shapeNames(entries).get(id)!
+  return { geom, size, name }
+}
+
 export async function addLibraryShape(id: string, position?: Vec3) {
   // Момент и проект фиксируются до запроса: медленная загрузка не сдвигает вставку вслед за плейхедом.
   const s = useEditor.getState(), project = s.project, session = s.session
   const time = frameStart(s.time, project.fps || 30)
   try {
-    const quick = QUICK_SHAPES.includes(id as QuickShape)
-    const entries = quick ? [] : await loadShapes()
-    const entry = entries.find((e) => e.id === id)
-    if (!quick && !entry) throw new Error('Фигура не найдена')
-    const geom: ShapeGeom = id === 'rect' ? { kind: 'rect' } : id === 'ellipse' ? { kind: 'ellipse' } : id === 'star' ? STAR_GEOM : await loadShapeGeom(entry!)
+    const { geom, size, name } = await libraryShape(id, project)
     if (useEditor.getState().session !== session) return
-    const m = Math.min(project.width, project.height) * 0.5
-    const ratio = geom.kind === 'path' ? geom.vb[2] / geom.vb[3] : 1
-    const size: Vec3 = [m * Math.min(1, ratio), m * Math.min(1, 1 / ratio), 0]
-    const name = quick ? QUICK_NAMES[id as QuickShape] : shapeNames(entries).get(id)!
     const current = useEditor.getState()
     const color = SHAPE_COLORS[current.clips.filter((c) => c.kind === 'shape').length % SHAPE_COLORS.length]
     const fill = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255)

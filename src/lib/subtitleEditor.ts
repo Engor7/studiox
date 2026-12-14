@@ -91,7 +91,7 @@ export function closeSubtitles() {
 }
 
 /** Куски файлов под распознавание: каждый клип с его обрезкой и местом во времени папки. */
-function partsOf(sources: Clip[], origin: number): SpeechPart[] {
+export function subtitleParts(sources: Clip[], origin: number): SpeechPart[] {
   const { assets } = ed()
   return sources.flatMap((c): SpeechPart[] => {
     if (c.kind !== 'video' && c.kind !== 'audio') return []
@@ -101,10 +101,17 @@ function partsOf(sources: Clip[], origin: number): SpeechPart[] {
   })
 }
 
+export function recognizedDoc(sources: Clip[], r: NonNullable<Awaited<ReturnType<typeof recognize>>>, settings?: SubtitleDisplay): SubtitleDoc {
+  const words = r.words.map(w => ({ id: newWordId(), text: w.text, t0: w.t0, t1: w.t1, conf: w.conf }))
+  const display = settings ?? { ...displayOf({}), layout: { ...DEFAULT_SUB_LAYOUT }, placement: { ...placementOf(ed().project), ...(ed().overlay.zone !== 'all' ? { zone: ed().overlay.zone } : {}) } }
+  return { lang: r.lang, model: r.model, words, breaks: autoBreaks(words, display.maxWords, display.layout),
+    source: { clipIds: sources.map(c => c.id), tracks: [...new Set(sources.map(c => c.track))] }, display }
+}
+
 export async function runRecognition(lang = se().lang) {
   const s = se()
   const sources = ed().clips.filter((c) => s.sources.includes(c.id))
-  const parts = partsOf(sources, s.origin)
+  const parts = subtitleParts(sources, s.origin)
   if (!parts.length) return notify('Файл звука не найден')
   useSubEditor.setState({ lang, phase: 'running', progress: null, error: null, stageAt: performance.now() })
   try {
@@ -113,10 +120,8 @@ export async function runRecognition(lang = se().lang) {
       useSubEditor.setState({ progress: p, ...(prev?.stage !== p.stage ? { stageAt: performance.now() } : {}) })
     })
     if (!r) return
-    const words = r.words.map((w) => ({ id: newWordId(), text: w.text, t0: w.t0, t1: w.t1, conf: w.conf }))
-    const display = se().doc?.display ?? { ...displayOf({}), layout: { ...DEFAULT_SUB_LAYOUT }, placement: { ...placementOf(ed().project), ...(ed().overlay.zone !== 'all' ? { zone: ed().overlay.zone } : {}) } }
-    const doc: SubtitleDoc = { lang: r.lang, model: r.model, words, breaks: autoBreaks(words, display?.maxWords, display?.layout), source: { clipIds: sources.map((c) => c.id), tracks: [...new Set(sources.map((c) => c.track))] }, ...(display ? { display } : {}) }
-    if (!words.length) return useSubEditor.setState({ phase: 'error', progress: null, error: `Речи не нашлось: в звуке ${sources.length > 1 ? 'этих слоёв' : 'слоя'} только тишина или музыка. Если речь есть — проверь, тот ли слой выбран, и выбери язык вручную.` })
+    const doc = recognizedDoc(sources, r, se().doc?.display)
+    if (!doc.words.length) return useSubEditor.setState({ phase: 'error', progress: null, error: `Речи не нашлось: в звуке ${sources.length > 1 ? 'этих слоёв' : 'слоя'} только тишина или музыка. Если речь есть — проверь, тот ли слой выбран, и выбери язык вручную.` })
     useSubEditor.setState({ doc, phase: 'idle', progress: null, edited: false, lang: lang === 'auto' ? 'auto' : r.lang })
   } catch (e) {
     const pack = (e as { pack?: ModelPack }).pack

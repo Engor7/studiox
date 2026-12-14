@@ -31,9 +31,6 @@ async function call(name, args = {}) {
   return out.result
 }
 
-let described = null
-const describe = async () => (described ??= await call('__describe'))
-
 const send = (m) => process.stdout.write(JSON.stringify(m) + '\n')
 const reply = (id, result) => send({ jsonrpc: '2.0', id, result })
 const error = (id, message) => send({ jsonrpc: '2.0', id, error: { code: -32000, message } })
@@ -42,12 +39,13 @@ async function handle(m) {
   if (m.method === 'initialize') {
     let instructions = ''
     try {
-      instructions = (await describe()).guide
+      instructions = (await call('__describe')).guide
     } catch {}
     return reply(m.id, { protocolVersion: m.params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'studiox', version: '1.0.0' }, ...(instructions ? { instructions } : {}) })
   }
   if (m.method === 'tools/list') {
-    const d = await describe()
+    // Вкладка могла обновиться или смениться с момента initialize.
+    const d = await call('__describe')
     return reply(m.id, { tools: d.tools.map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema })) })
   }
   if (m.method === 'tools/call') {

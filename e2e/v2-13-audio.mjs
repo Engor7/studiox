@@ -306,8 +306,10 @@ section('Интерфейс: раздел «Звук», меню, ручки п�
 await ev((id) => { window.__t.only(id); window.__editor.setState({ selection: [id] }); window.__playback.seek(0) }, ids.tone)
 await wait(300)
 await page.locator('[data-add-audio-effect]').click()
-const menuItems = await page.locator('[role=menu] button, [data-context-menu] button').allInnerTexts().catch(() => [])
-await page.getByRole('button', { name: /^Реверб/ }).click()
+// «Реверб» есть и в постоянной библиотеке слева. Здесь нужен пункт всплывшего меню справа.
+const menu = page.locator('body > .pop')
+const menuItems = await menu.locator('button').allInnerTexts()
+await menu.getByRole('button', { name: 'Реверб', exact: true }).click()
 await wait(150)
 const cards = await ev((id) => window.__editor.getState().clips.find((c) => c.id === id).effects.map((e) => e.type), ids.tone)
 ok(cards.join() === 'a-reverb' && (await page.locator('[data-section="Звук"] [data-effect]').count()) === 1, `«Звуковой эффект» → «Реверб» мышью: карточка в разделе «Звук» (меню: ${menuItems.join(', ') || 'открыто'})`)

@@ -312,8 +312,12 @@ await smoke(async (h) => {
   const invalidStart = await clipsJson()
   const badFollow = await run('track_follow', { ids: [video], videoId: video, trackId: point.trackId })
   ok(badFollow.typed && (await clipsJson()) === invalidStart, 'циклическая привязка отклоняется без правки')
+  const pointer = await run('line_add', { form: 'straight', draw: false })
+  const pins = await run('line_pin', { id: pointer.id, points: [1], videoId: video, trackId: point.trackId })
+  ok(pins.length === 1 && pins[0].point === 1 && pins[0].trackId === point.trackId, 'только конец линии закреплён на фаре')
   result = await run('track_point', { id: video, trackId: point.trackId, remove: true })
   ok(!result.error && !(await h.clip(video)).tracks.length && !(await h.clip(caption)).follow, 'удаление точки отвязывает подпись')
+  ok(!(await h.clip(pointer.id)).pins.length, 'удаление трекера освобождает конец линии')
 
   const stroke = await run('draw_path', { clipId: caption, path: [-80,0,0,0,0,0,80,0,0,0,0,0], width: 60, nib: 'flat' })
   ok(stroke.params?.includes(`mask:${stroke.maskId}.progress`) && (await h.clip(caption)).masks.at(-1).pen.nib === 'flat', 'draw_path сохраняет инструмент и возвращает путь прогресса')
@@ -345,5 +349,8 @@ await smoke(async (h) => {
   await run('history_undo')
   ok((await h.clip(upper.id)).effects[0].data === '', 'отмена выбора возвращает все слои ниже')
   const guide = await run('editor_guide')
-  ok(typeof guide === 'string' && guide.length > 1500 && list.every((c) => c.name === 'editor_guide' || guide.includes(c.name) || ['clip_get', 'clip_props', 'catalog', 'history_redo', 'effect_remove'].includes(c.name)) && /ЗВУК/.test(guide), `editor_guide: ${guide.length} символов, команды названы`)
+  const available = guide.split('ТОЛЬКО В ИНТЕРФЕЙСЕ')[0]
+  const missing = list.filter(c => c.name !== 'editor_guide' && !new RegExp(`\\b${c.name}\\b`).test(available))
+  ok(!missing.length && new Set(list.map(c => c.name)).size === list.length, `каждая команда уникальна и описана среди доступных: пропуски ${missing.map(c => c.name).join(', ') || 'нет'}`)
+  ok(typeof guide === 'string' && guide.length > 1500 && /ЗВУК/.test(guide) && guide.includes('ТОЛЬКО В ИНТЕРФЕЙСЕ'), `editor_guide: ${guide.length} символов, есть разделы про звук и ручные действия`)
 })

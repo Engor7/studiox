@@ -83,6 +83,7 @@ export async function freezeFrame(clipId: string, mode: 'cut' | 'copy') {
     checkpoint()
     copyMedia(image)
     playback.syncClips()
+    return layer.id
   } catch (err) {
     notify(err instanceof Error ? err.message : 'Не удалось создать стоп-кадр')
   }

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -33,12 +33,13 @@ function terminalTheme(theme: Theme) {
 const CONTRAST: Record<Theme, number> = { dark: 1, light: 4.5 }
 
 /**
- * «Чат»: вкладка правой панели с терминалом. Обычный шелл, в нём запускают любого агента (claude, codex…) — он монтирует
+ * «Чат»: вкладка левой панели с терминалом. Обычный шелл, в нём запускают любого агента (claude, codex…) — он монтирует
  * открытый проект командами редактора, правки видны сразу и отменяются ⌘Z. Шелл живёт и при другой вкладке.
  */
 export function AgentTerminal() {
   const available = useAgentTerm((s) => s.available)
   const away = useAgentTerm((s) => s.away)
+  const [unanswered, setUnanswered] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const attach = useRef<() => void>(() => {})
   const term = useRef<Terminal | null>(null)
@@ -72,15 +73,31 @@ export function AgentTerminal() {
     })
     const input = t.onData(termInput)
     let detach = () => {}
+    let timer: number | undefined
     attach.current = () => {
       detach()
+      window.clearTimeout(timer)
+      setUnanswered(false)
+      timer = window.setTimeout(() => setUnanswered(true), 5000)
       const sync = (d: string) => {
+        window.clearTimeout(timer)
+        setUnanswered(false)
         t.reset()
         t.write(d)
       }
       detach = attachTerm({ sync, out: (d) => t.write(d) }, { cols: t.cols, rows: t.rows })
     }
     attach.current()
+    // Возврат из кэша страницы или обновление модулей может оставить старый экран без канала ввода.
+    // Запрашиваем снимок того же шелла. Не перехватываем терминал у другой вкладки.
+    const reconnect = () => {
+      if (!useAgentTerm.getState().away) attach.current()
+    }
+    const show = (e: PageTransitionEvent) => { if (e.persisted) reconnect() }
+    const disconnected = () => setUnanswered(true)
+    window.addEventListener('pageshow', show)
+    import.meta.hot?.on('vite:afterUpdate', reconnect)
+    import.meta.hot?.on('vite:ws:disconnect', disconnected)
     // Фокус сам не берём (просьба 2026-11-30): только клик в терминал, иначе клавиши редактора уходят в шелл
     // Картинка из буфера: агенты (Claude Code, Codex) сами берут её из буфера по Ctrl+V — шелл на этом же компьютере
     const paste = (e: ClipboardEvent) => {
@@ -102,6 +119,10 @@ export function AgentTerminal() {
     })
     ro.observe(el)
     return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('pageshow', show)
+      import.meta.hot?.off('vite:afterUpdate', reconnect)
+      import.meta.hot?.off('vite:ws:disconnect', disconnected)
       cancelAnimationFrame(raf)
       ro.disconnect()
       el.removeEventListener('paste', paste, true)
@@ -121,7 +142,11 @@ export function AgentTerminal() {
   return (
     <div data-agent-term="" className="flex min-h-0 flex-1 flex-col">
       {available ? (
-        <div className="group relative min-h-0 flex-1 py-1.5 pl-2.5 pr-6">
+        <div className="group relative min-h-0 flex-1 py-1.5 pl-2.5 pr-6"
+          onClick={e => {
+            // xterm сам обрабатывает сетку символов. Свободное место и поля тоже принадлежат «Чату».
+            if (!away && !unanswered && !(e.target as Element).closest('button, a')) term.current?.focus()
+          }}>
           <div ref={box} data-term-screen="" className="h-full w-full" />
           {/* «Заново» — в углу самого терминала (просьба 2026-12-09), а не на строке вкладок; под него полоса
               справа (pr-6) — буквы терминала до значка не доходят */}
@@ -130,10 +155,13 @@ export function AgentTerminal() {
             title="Заново: закрыть шелл и открыть новый. Запущенный в нём агент остановится, правки в проекте останутся">
             <RotateCcw size={13} />
           </button>
-          {away && (
+          {(away || unanswered) && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-panel/90 text-[12px] text-muted">
-              Терминал открыт в другой вкладке
-              <button type="button" onClick={() => attach.current()} className="bg-raised px-2.5 py-1 text-fg ring-1 ring-line hover:bg-hover">Открыть здесь</button>
+              {away ? 'Терминал открыт в другой вкладке' : 'Нет связи с терминалом'}
+              <button type="button" onClick={() => { attach.current(); term.current?.focus() }}
+                className="bg-raised px-2.5 py-1 text-fg ring-1 ring-line hover:bg-hover">
+                {away ? 'Открыть здесь' : 'Подключиться снова'}
+              </button>
             </div>
           )}
         </div>

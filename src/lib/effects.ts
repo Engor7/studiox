@@ -109,7 +109,7 @@ export function resetValue(c: Clip, d: PropDef): Value {
  * Новый эффект — наверх стека (звуковой — в конец своей цепочки). Возвращает его id. values — свои начальные значения,
  * look — набор «Готовых звуков», из которого он пришёл.
  */
-export function addEffect(clipId: string, type: string, values: Record<string, number> = {}, look?: string) {
+export function addEffect(clipId: string, type: string, values: Record<string, Value> = {}, look?: string) {
   if (!fxInfo(type)) return null
   const clip = useEditor.getState().clips.find(c => c.id === clipId)
   if (isAudioFx(type)) {
@@ -306,7 +306,7 @@ export function setEffectFront(clipId: string, effectId: string, front: DepthFro
 }
 
 /** Новый эффект по глубине: сразу за переходом и его эффектами — так он рядом в панели и идёт после самого перехода. Вернёт id */
-export function addFrontEffect(clipId: string, passId: string, type: string, front: Partial<DepthFront> = {}, values: Record<string, number> = {}) {
+export function addFrontEffect(clipId: string, passId: string, type: string, front: Partial<DepthFront> = {}, values: Record<string, Value> = {}) {
   if (!canRide(type)) return null
   const id = addEffect(clipId, type, values)
   if (!id) return null
