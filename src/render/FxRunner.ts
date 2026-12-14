@@ -1106,6 +1106,7 @@ export class FxRunner {
     for (const s of steps) {
       fieldIndex++
       const drawn = s.def.render(ctx, img, s.values, s.data)
+      if (s.def.cutout) ctx.solid = false
       let out = revealOn(s.values) && !s.def.ownReveal?.(s.values) ? revealMix(ctx, img, drawn, s.values) : drawn
       if (s.front?.fixed) {
         out = zoneMix(ctx, img, out, s.front.values, s.front.zone)

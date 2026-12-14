@@ -9,6 +9,7 @@ export type FxEntry = { label: string; type?: string }
 /** Английские и привычные названия, которых нет ни в русском названии, ни в id. Слов, по которым уже ищут
  *  русские названия других эффектов (например «размытие»), здесь нет: они бы засоряли выдачу. */
 const ALIASES: Record<string, string> = {
+  chromaKey: 'chroma key green screen keying keylight зелёный синий фон кей',
   gaussBlur: 'gaussian blur',
   radialBlur: 'zoom blur',
   smear: 'motion blur',

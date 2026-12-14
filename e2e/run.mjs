@@ -120,7 +120,7 @@ const SUITE = [
   'v3-carousel-motion',
   'v3-carousel-edges',
   'v3-carousel-order',
-  'v3-empty-stage', 'v3-grade', 'v3-line-boil', 'v3-hsl-picker',
+  'v3-empty-stage', 'v3-grade', 'v3-line-boil', 'v3-hsl-picker', 'v3-chroma-key',
 ]
 
 const args = process.argv.slice(2)

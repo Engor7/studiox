@@ -139,7 +139,9 @@ export function addEffect(clipId: string, type: string, values: Record<string, n
       const path = fxPath(type, id, key)
       if (props[path]) props[path] = { v, keys: [] }
     }
-    return { ...base, fxOn: true, effects: [...base.effects, effect], props } as Clip
+    // Хромакей — первым: остальные эффекты обрабатывают уже вырезанный объект, пипетка берёт исходный кадр
+    const effects = effectDef(type)?.cutout ? [effect, ...base.effects] : [...base.effects, effect]
+    return { ...base, fxOn: true, effects, props } as Clip
   })
   // Круг света и линзу сразу видно на холсте: место, размер и поворот правятся рукой
   if (effectDef(type)?.canvas?.dial || effectDef(type)?.canvas?.lens) useEditor.setState({ fxEdit: { clipId, effectId: id }, maskSel: null })

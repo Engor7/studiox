@@ -8,6 +8,7 @@ import { bgLines } from './bgLines'
 import { bgMesh } from './bgMesh'
 import { bgTopo } from './bgTopo'
 import { burn } from './burn'
+import { chromaKey } from './chromaKey'
 import { cells } from './cells'
 import { cloth } from './cloth'
 import { colorCorrect } from './colorCorrect'
@@ -68,8 +69,8 @@ import { windowLight } from './windowLight'
 import type { EffectDef } from './types'
 
 /** Переход относится к картинке слоя. Стабилизация и вырез в нижних слоях считаются отдельно. */
-export const EFFECTS: EffectDef[] = [stabilize, depthDof, depthFog, depthLight, depthColor, depthScan, depthZone, depthPass, depthParallax, depthView, gaussBlur, radialBlur, smear, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, pixelate, glitch, crt, sparkles, glitter, thermal, film, ascii, glass, innerShadow, shake, lineBoil, warp, ripple, lens, cloth, jelly, colorWave, nebula, deepGlow, soft, sweep, flash, rim, lumen, windowLight, dropShadow, outline, knockout, bgGrid, bgDots, bgCells, bgTopo, bgLines, bgDeep, bgMesh, petrol, subtitlePlate, generation, cells, whip, burn, ink, shatter]
-  // Свой «Переход» не нужен стабилизации, вырезу и самому «Переходу по глубине» (переход у перехода — путаница)
-  .map((def) => def.stabilize || def.type === 'knockout' || def.type === 'depthPass' || def.type === 'depthZone' ? def : ({ ...def, params: [...def.params, ...REVEAL_PARAMS] }))
+export const EFFECTS: EffectDef[] = [stabilize, chromaKey, depthDof, depthFog, depthLight, depthColor, depthScan, depthZone, depthPass, depthParallax, depthView, gaussBlur, radialBlur, smear, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, pixelate, glitch, crt, sparkles, glitter, thermal, film, ascii, glass, innerShadow, shake, lineBoil, warp, ripple, lens, cloth, jelly, colorWave, nebula, deepGlow, soft, sweep, flash, rim, lumen, windowLight, dropShadow, outline, knockout, bgGrid, bgDots, bgCells, bgTopo, bgLines, bgDeep, bgMesh, petrol, subtitlePlate, generation, cells, whip, burn, ink, shatter]
+  // Свой «Переход» не нужен стабилизации, вырезу, хромакею и самому «Переходу по глубине» (переход у перехода — путаница)
+  .map((def) => def.stabilize || def.cutout || def.type === 'knockout' || def.type === 'depthPass' || def.type === 'depthZone' ? def : ({ ...def, params: [...def.params, ...REVEAL_PARAMS] }))
 
 export const effectDef = (type: string) => EFFECTS.find((e) => e.type === type)

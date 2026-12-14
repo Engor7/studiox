@@ -19,6 +19,7 @@ import { effectiveLocked } from '../../lib/tree'
 import { AsciiCard } from './AsciiCard'
 import { StabBody } from './StabBody'
 import { LumenBody } from './LumenBody'
+import { ChromaKeyBody } from './ChromaKeyBody'
 import { HSL_SECTORS, hslKeys } from '../../render/effects/hsl'
 import type { Clip, Color, Effect } from '../../lib/types'
 import { ContextMenu, type MenuItem } from '../timeline/menus'
@@ -287,7 +288,7 @@ function HslBody({ clip, effect }: BodyProps) {
             )
           })}
         </div>
-        <button type="button" data-hsl-pick="" aria-pressed={picking} disabled={locked}
+        <button type="button" data-hsl-pick="" data-pick-toggle="" aria-pressed={picking} disabled={locked}
           title="Пипетка — выбрать цвет на слое · Esc — отменить" aria-label="Выбрать цвет на слое"
           className={cx('flex size-6 shrink-0 items-center justify-center rounded hover:bg-hover disabled:opacity-40', picking ? 'text-accent' : 'text-muted hover:text-fg')}
           onMouseDown={e => e.preventDefault()} onClick={() => {
@@ -310,4 +311,4 @@ function HslBody({ clip, effect }: BodyProps) {
 }
 
 /** Эффекты со своей карточкой: остальные строятся из описания параметров. */
-export const FX_BODY: Record<string, FC<BodyProps>> = { lut: LookBody, curves: CurvesBody, hsl: HslBody, ascii: AsciiCard, stabilize: StabBody, lumen: LumenBody }
+export const FX_BODY: Record<string, FC<BodyProps>> = { lut: LookBody, curves: CurvesBody, hsl: HslBody, ascii: AsciiCard, stabilize: StabBody, lumen: LumenBody, chromaKey: ChromaKeyBody }
