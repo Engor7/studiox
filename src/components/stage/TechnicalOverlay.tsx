@@ -13,12 +13,12 @@ import { fontState } from '../../lib/text'
 import { textAnimationAt, textRanks, textUnitPose, textUnitProgress } from '../../lib/textAnimation'
 import { trackIndex } from '../../lib/tracks'
 import { applyMat4 } from '../../lib/transform'
-import type { Clip, ShapeGeom, TextClip } from '../../lib/types'
+import type { Clip, TextClip } from '../../lib/types'
 import type { ViewInfo } from '../../render/FrameRenderer'
 import { layoutText, textParams, textSig } from '../../render/text'
 import type { Scene } from '../../render/types'
 import { useEditor } from '../../store/editor'
-import { corners, distance, readout, stroke, target, trail, type Pen, type Point, type Readout, type Rect } from './technicalMarks'
+import { corners, distance, FRAME_COLOR, readout, stroke, target, trail, type Pen, type Point, type Readout, type Rect } from './technicalMarks'
 
 type Frame = { scene: Scene; boxes: ClipBox[]; view: ViewInfo }
 type Size = { width: number; height: number }
@@ -28,44 +28,6 @@ function polygon(points: Point[]) {
   path.moveTo(...points[0])
   for (let i = 1; i < points.length; i++) path.lineTo(...points[i])
   path.closePath()
-  return path
-}
-
-const shapes = new WeakMap<ShapeGeom, Path2D>()
-
-/** В плоском виде контур фигуры можно перенести без растра, включая SVG из библиотеки. */
-function silhouette(c: Clip, box: ClipBox, q: Point[], view: ViewInfo, k: number, t: number, fps: number) {
-  if (box.outline) return polygon(box.outline.map(([x, y]) => [x * k, y * k]))
-  if (box.line?.length) {
-    const path = new Path2D()
-    for (let i = 0; i < box.line.length; i += 3) {
-      const p = toScreen(view.pose, applyMat4(box.m4, box.line[i], box.line[i + 1], 0), view.size)
-      if (p.depth <= 1) return null
-      path.lineTo(p.x * k, p.y * k)
-    }
-    return path
-  }
-  if (c.kind !== 'shape') return null
-  const [a, b, d, e] = q, geom = c.geom
-  const w = box.x1 - box.x0, h = box.y1 - box.y0
-  if (w <= 0 || h <= 0) return null
-  // При перспективе аффинный контур расходится с краями. Оставляем точную проекцию рамки.
-  if (Math.hypot(a[0] + d[0] - b[0] - e[0], a[1] + d[1] - b[1] - e[1]) > 0.5) return null
-  const mat = new DOMMatrix([(b[0] - a[0]) / w, (b[1] - a[1]) / w, (e[0] - a[0]) / h, (e[1] - a[1]) / h, ...a])
-  let local = new Path2D()
-  if (geom.kind === 'ellipse') local.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2)
-  else if (geom.kind === 'path') {
-    const [x, y, vw, vh] = geom.vb
-    mat.scaleSelf(w / vw, h / vh).translateSelf(-x, -y)
-    if (!shapes.has(geom)) shapes.set(geom, new Path2D(geom.d))
-    local = shapes.get(geom)!
-  } else {
-    const r = numAt(c, 'radius', t, fps)
-    if (r <= 0) return null
-    local.roundRect(0, 0, w, h, r)
-  }
-  const path = new Path2D()
-  path.addPath(local, mat)
   return path
 }
 
@@ -108,8 +70,8 @@ function textMovement() {
         if (!q) break
         if (!j) {
           lines.moveTo(...q)
-          dots.moveTo(q[0] + 1.25, q[1])
-          dots.arc(...q, 1.25, 0, Math.PI * 2)
+          dots.moveTo(q[0] + 1.8, q[1])
+          dots.arc(...q, 1.8, 0, Math.PI * 2)
           if (units.length > 3) continue
           const angle = pose.rotate * Math.PI / 180, co = Math.cos(angle), si = Math.sin(angle)
           const bounds = [[u.left, u.top], [u.right, u.top], [u.right, u.bottom], [u.left, u.bottom]].map(([px, py]) => {
@@ -121,9 +83,9 @@ function textMovement() {
       }
       count++
     }
-    if (units.length <= 3) stroke(g, outlines, color, 1, alpha * 0.55)
-    stroke(g, lines, color, 1, alpha * 0.85, [2, 4])
-    stroke(g, dots, color, 1.25, alpha)
+    if (units.length <= 3) stroke(g, outlines, FRAME_COLOR, 1, alpha * 0.65)
+    stroke(g, lines, color, 1.9, alpha, [3, 5])
+    stroke(g, dots, color, 1.75, alpha)
   }
 }
 
@@ -167,10 +129,11 @@ function makeDrawing(scene: Scene, view: ViewInfo) {
       const full = diagonal > Math.hypot(view.size.width, view.size.height) * k * 0.95
       if (onScreen && !full) count++
       const focus = onScreen && (selected.has(c.id) || box.path.some(id => selected.has(id)))
-      layers.push({ box, c, q, diagonal, full, bounds, onScreen, focus })
+      const editing = !current.playing && selected.has(c.id)
+      layers.push({ box, c, q, diagonal, full, bounds, onScreen, focus, editing })
     }
 
-    // Важна плотность в видимой части окна. В тесном кадре оставляем силуэты и само движение.
+    // Важна плотность в видимой части окна. В тесном кадре уменьшаем метки и убираем подписи.
     const area = (viewport.right - viewport.left) * (viewport.bottom - viewport.top)
     const capacity = Math.min(6, Math.max(2, area / 55000))
     const focusCount = layers.filter(l => l.focus).length
@@ -178,13 +141,20 @@ function makeDrawing(scene: Scene, view: ViewInfo) {
     const crowded = (focusCount || count) > capacity
     if (focused) layers.sort((a, b) => Number(a.focus) - Number(b.focus))
     const labels: Readout[] = []
+    const anchors: { point: Point; color: string; alpha: number; active: boolean }[] = []
     const obstacles = crowded ? undefined : layers.filter(l => !l.full && l.onScreen).map(l => l.bounds)
-    for (const { box, c, q, diagonal, full, bounds, onScreen, focus } of layers) {
+    // Сначала все рамки, затем цветные пути. Граница соседнего объекта не разрежет траекторию.
+    // На паузе у выбранного слоя уже есть интерактивная рамка с ручками.
+    for (const { q, full, onScreen, focus, editing } of layers) {
+      if (!onScreen || editing) continue
+      const strength = focused && !focus ? 0.22 : full ? 0.36 : crowded ? 0.62 : 0.8
+      stroke(g, polygon(q), FRAME_COLOR, 1.25, strength)
+    }
+    for (const { box, c, q, diagonal, full, bounds, onScreen, focus, editing } of layers) {
       const color = colors.get(c.track + ':' + c.color)!
       const muted = focused && !focus
       const detail = !muted && !crowded
-      const editing = !current.playing && selected.has(c.id)
-      const alpha = (muted ? 0.32 : detail ? 1 : 0.8) * (0.5 + 0.5 * animAt(c, t, fps).opacity)
+      const alpha = (muted ? 0.5 : detail ? 1 : 0.94) * (0.88 + 0.12 * animAt(c, t, fps).opacity)
       if (!motion.has(c)) motion.set(c, technicalMotion(clips, c, project, view))
       const samples = motion.get(c)?.(frame, box)
       const avoid = detail ? obstacles : undefined
@@ -192,25 +162,26 @@ function makeDrawing(scene: Scene, view: ViewInfo) {
       let labelTop = bounds.top
       if (samples && !moved) {
         const start = avoid?.length ?? 0
-        trail(g, samples, 'corner', frame, fps, k, color, alpha * 0.85, detail, avoid)
-        trail(g, samples, 'opposite', frame, fps, k, color, alpha * 0.85, detail, avoid)
+        trail(g, samples, 'corner', frame, fps, k, color, alpha, detail, avoid)
+        trail(g, samples, 'opposite', frame, fps, k, color, alpha, detail, avoid)
         // При вращении держим подпись над всей дугой, иначе она мигает на проходах угла.
         if (avoid) for (let i = start; i < avoid.length; i++) labelTop = Math.min(labelTop, avoid[i].top)
       }
       if (!onScreen) continue
-      const shape = silhouette(c, box, q, view, k, t, fps)
       if (c.kind === 'text' && (c.enter?.text || c.exit?.text)) text(g, c, box, current, view, k, color, alpha)
-      if (shape) stroke(g, shape, color, detail ? 1.5 : 1, alpha * (full ? 0.45 : 0.96))
-      else if (!editing) stroke(g, polygon(q), color, 1, alpha * (full ? 0.32 : detail ? 0.68 : 0.56))
-      // На паузе у выбранного слоя свои ручки и опора поверх разметки.
-      if (!editing && detail && diagonal > 24) corners(g, q, color, full ? alpha * 0.55 : alpha)
+      if (!editing && diagonal > 14) {
+        const large = detail && !full && diagonal > 32
+        corners(g, q, large, muted ? 0.34 : full ? 0.55 : large ? 1 : 0.85)
+      }
       if (!editing && !muted && (moved || detail && !full && diagonal > 24)) {
-        target(g, [box.pivot[0] * k, box.pivot[1] * k], color, alpha, detail && !!samples)
+        anchors.push({ point: [box.pivot[0] * k, box.pivot[1] * k], color, alpha, active: detail && !!samples })
       }
       if (detail && !full && (focus || diagonal > 70 && (samples || count <= 2))) {
         labels.push({ x: (bounds.left + bounds.right) / 2, y: labelTop, pivot: box.pivot, color, elapsed: (t - c.start) / c.duration })
       }
     }
+    // Опора должна сохранять свой цвет, даже если через неё проходит чужой путь.
+    for (const a of anchors) target(g, a.point, a.color, a.alpha, a.active)
     if (obstacles) for (const label of labels.reverse().slice(0, 3)) readout(g, label, obstacles, viewport)
   }
 }

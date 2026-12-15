@@ -64,32 +64,49 @@ await smoke(async h => {
   await h.wait(200)
   ok(await enabled() && await overlay.isVisible(), 'один клик показывает разметку без выделения')
   ok(await ev(() => !window.__editor.getState().canUndo && !window.__editor.getState().selection.length), 'выделение и история не изменились')
-  const [pivot, circle, corner, from, to, mid, start, end, hidden, early] = await pixels([
+  const [pivot, edge, corner, from, to, mid, start, end, hidden, early] = await pixels([
     [400, 520], [400, 462], [342, 462], [220, 520], [688, 520],
     // В середине дуги к середине хорды прибавляется 1/4 её нормали.
     [312.5 - 240 / 4, 270 - 285 / 4], [170, 390], [455, 150], [560, 300], [880, 570],
   ])
-  ok(pivot === 255 && circle > 220 && corner === 255, 'опора на ключевой прямой, обводка по окружности и точный угол рамки')
+  ok(pivot === 255 && edge > 220 && corner === 255, 'опора на ключевой прямой, верх рамки и точный угол')
   ok(from > 150 && to > 180, 'видны начало следа и конец пунктира через 24 кадра')
   ok(mid > 150 && start > 100 && end > 150, 'текст идёт по заданной дуге с отметками старта и цели')
   ok(hidden === 0 && early === 0, 'скрытый слой и будущий клип не обведены')
-  const [gap, label] = await pixels([[366, 462, 4], [400, 430]])
-  ok(gap === 0, 'между уголком и окружностью нет второй пунктирной рамки')
+  const [side, arc, label] = await pixels([[366, 462, 4], [359, 479], [400, 430]])
+  ok(side > 220 && arc === 0, 'у круга прямоугольная рамка без дублирующей обводки по силуэту')
   ok(label >= 230, 'над движущимся кругом видна плашка координат')
   const s = Math.SQRT1_2
   const rotation = await pixels([[900 - 60 * s, 220 - 200 * s], [770, 150], [970, 90]])
   ok(rotation[0] === 255 && rotation.slice(1).every(a => a > 130), 'угол на 45° и дуга от 0° до 90°')
-  const colors = await ev(() => {
-    const g = window.readout, k = g.canvas.width / 1200
-    return [[342, 462], [900 - 60 * Math.SQRT1_2, 220 - 200 * Math.SQRT1_2]].map(([x, y]) => {
-      const d = g.getImageData(Math.round(x * k) - 4, Math.round(y * k) - 4, 9, 9).data
-      const set = new Set()
-      for (let i = 0; i < d.length; i += 4) if (d[i + 3] === 255) set.add('#' + Array.from(d.slice(i, i + 3), v => v.toString(16).padStart(2, '0')).join(''))
-      return [...set]
-    })
-  })
   const a = (await h.clip(orb)).color, b = (await h.clip(card)).color
-  ok(a !== b && colors[0].includes(a) && colors[1].includes(b), 'цвет каждого уголка совпадает с цветом своего слоя')
+  const { corners, paths, widths } = await ev(orbColor => {
+    const g = window.readout, k = g.canvas.width / 1200
+    // Внутренние 4 × 4 CSS px каждого угла целиком заняты квадратом, даже на повёрнутой рамке.
+    const corners = [[342, 462], [458, 462], [342, 578], [458, 578], [900 - 60 * Math.SQRT1_2, 220 - 200 * Math.SQRT1_2]].map(([x, y]) => {
+      const d = g.getImageData(Math.round(x * k) - 4, Math.round(y * k) - 4, 8, 8).data
+      return d.every((v, i) => v === [245, 247, 251, 255][i % 4])
+    })
+    // Кадр 8 на дуге вращения и кадр 4 на прямой. Оба приходятся на метки времени.
+    const a = 24 * Math.PI / 180
+    const paths = [[268, 520], [900 - 130 * Math.cos(a) + 70 * Math.sin(a), 220 - 130 * Math.sin(a) - 70 * Math.cos(a)]].map(([x, y]) => {
+      const d = g.getImageData(Math.floor(x * k), Math.floor(y * k), 1, 1).data
+      return '#' + Array.from(d, v => v.toString(16).padStart(2, '0')).join('')
+    })
+    // Сечение между точками следа и в середине седьмого штриха. Учитываем только цвет слоя,
+    // без тёмной каймы и свечения. На границах возможна потеря одного пикселя из-за сглаживания.
+    const rgb = orbColor.slice(1).match(/../g).map(v => parseInt(v, 16))
+    const widths = [292 * k, 400 * k + (6 * 12 + 2.75) * devicePixelRatio].map(x => {
+      const d = g.getImageData(Math.floor(x), Math.round(520 * k) - 8, 1, 16).data
+      let n = 0
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] === 255 && rgb.every((v, j) => d[i + j] === v)) n++
+      return n
+    })
+    return { corners, paths, widths }
+  }, a)
+  ok(corners.every(Boolean), 'квадратные метки одного нейтрального цвета на всех углах и при повороте')
+  ok(a !== b && paths[0] === a + 'ff' && paths[1] === b + 'ff', 'цвет у траекторий совпадает с цветом их слоёв')
+  ok(widths[0] >= 2.75 * 2 - 1 && widths[1] >= 2.5 * 2 - 1, 'толщина яркой части следа и пунктира при DPR 2, пикселей ' + widths)
   const bytes = () => ev(() => {
     const g = window.readout
     const data = g.getImageData(0, 0, g.canvas.width, g.canvas.height).data
@@ -199,15 +216,22 @@ await smoke(async h => {
   // y = 520 + 210 × 150 / 270 пересекаются два следа, включая тёмную кромку.
   const probes = [[360, 458], [360, 520], [298, 458], [360, 620]]
   const dense = await pixels(probes)
-  ok(dense[0] > 170 && dense[1] > 200 && dense[2] === 0 && dense[3] === 0, 'в плотной сцене есть цветные силуэты и опоры без лишних рамок и плашек ' + dense)
+  ok(dense[0] > 170 && dense[1] > 200 && dense[2] > 230 && dense[3] === 0, 'в плотной сцене есть рамки, опоры и уменьшенные квадраты без плашек ' + dense)
+  const atCrossing = await ev(() => {
+    const g = window.readout, k = g.canvas.width / 720
+    const d = g.getImageData(Math.floor(150 * k), Math.floor(520 * k), 1, 1).data
+    return '#' + Array.from(d, v => v.toString(16).padStart(2, '0')).join('')
+  })
+  ok(atCrossing === (await h.clip(ids[0])).color + 'ff', 'в центре левого круга видна его опора поверх горизонтального следа соседа')
   ok((await pixels([[360, 520 + 210 * 150 / 270]]))[0] > 120, 'на пересечении видны следы движения')
   await h.clickAt(.5, 758 / 1280)
   await page.mouse.move(2, 2)
   await h.wait(150)
   ok(await ev(id => window.__editor.getState().selection.join() === id, ids[4]), 'выбрана центральная фигура на пересечении путей')
   await stage('focus')
-  const focused = await pixels([...probes, [360, 668]])
-  ok(focused[0] > 0 && focused[0] < dense[0] / 2 && focused[4] > 230, 'соседний контур приглушён больше чем вдвое, выбранный яркий')
+  const focused = await pixels([...probes, [360, 668], [420, 758]])
+  ok(focused[0] > 0 && focused[0] < dense[0] / 2 && focused[5] === 255, 'соседняя рамка приглушена больше чем вдвое, выбранный путь яркий')
+  ok(focused[4] === 0 && await page.locator('[data-selection-frame]').isVisible(), 'на паузе у выделенного слоя только рабочая рамка')
   ok(focused[3] > 230, 'даже в плотном кадре у выделенной фигуры есть координаты')
   await page.locator('[data-play]').click()
   await page.waitForFunction(() => window.__editor.getState().time > 1.12)

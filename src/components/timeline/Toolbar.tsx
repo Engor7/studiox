@@ -130,7 +130,7 @@ export function Toolbar({
             <TbVolume size={17} strokeWidth={1.8} />
           </IconBtn>
           <IconBtn tone="coral" data-technical-view-button="" aria-label="Технический просмотр" active={technical}
-            title={technical ? 'Выключить технический просмотр' : 'Технический просмотр — контуры слоёв и траектории движения на холсте'}
+            title={technical ? 'Выключить технический просмотр' : 'Технический просмотр — рамки слоёв и цветные траектории движения на холсте'}
             onClick={() => useEditor.setState({ technicalView: !technical })}>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4" />

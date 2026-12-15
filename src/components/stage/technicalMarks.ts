@@ -6,6 +6,7 @@ export type Pen = CanvasRenderingContext2D
 export type Rect = { left: number; top: number; right: number; bottom: number }
 
 const INK = '#0a0d16'
+export const FRAME_COLOR = '#d7dbe2'
 const TAU = Math.PI * 2
 export const distance = (a: Point, b: Point) => Math.hypot(b[0] - a[0], b[1] - a[1])
 
@@ -13,8 +14,8 @@ export const distance = (a: Point, b: Point) => Math.hypot(b[0] - a[0], b[1] - a
 export function stroke(g: Pen, path: Path2D, color: string, width: number, alpha: number, dash: number[] = []) {
   g.setLineDash(dash)
   g.strokeStyle = INK
-  g.lineWidth = width + 1.5
-  g.globalAlpha = alpha * 0.6
+  g.lineWidth = width + (width >= 1.75 ? 2 : 1.5)
+  g.globalAlpha = alpha * (width >= 1.75 ? 0.8 : 0.6)
   g.stroke(path)
   g.strokeStyle = color
   g.lineWidth = width
@@ -42,19 +43,17 @@ function fade(g: Pen, x: number, y: number, from: number, to: number, color: str
   return gradient
 }
 
-export function corners(g: Pen, q: Point[], color: string, alpha: number) {
+/** Центр квадрата точно в углу проекции. Размер и ориентация, как у ручек редактора. */
+export function corners(g: Pen, q: Point[], detail: boolean, alpha: number) {
+  const size = detail ? 6 : 4
   const marks = new Path2D()
-  for (let i = 0; i < 4; i++) {
-    const a = q[i]
-    const end = (b: Point): Point => {
-      const u = Math.min(0.19, 9 / Math.max(1, distance(a, b)))
-      return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]
-    }
-    marks.moveTo(...end(q[(i + 3) % 4]))
-    marks.lineTo(...a)
-    marks.lineTo(...end(q[(i + 1) % 4]))
-  }
-  stroke(g, marks, color, 2.25, alpha)
+  for (const [x, y] of q) marks.rect(x - size / 2, y - size / 2, size, size)
+  g.setLineDash([])
+  g.strokeStyle = INK
+  g.lineWidth = 2
+  g.globalAlpha = alpha * 0.88
+  g.stroke(marks)
+  fill(g, marks, '#f5f7fb', alpha)
 }
 
 export function target(g: Pen, [x, y]: Point, color: string, alpha: number, active: boolean) {
@@ -67,8 +66,8 @@ export function target(g: Pen, [x, y]: Point, color: string, alpha: number, acti
     stroke(g, dot(x, y, 5), color, 1.75, alpha)
     fill(g, dot(x, y, 2), '#fff', alpha)
   } else {
-    fill(g, dot(x, y, 3.5), INK, alpha * 0.8)
-    fill(g, dot(x, y, 2.1), color, alpha)
+    fill(g, dot(x, y, 3.75), INK, 0.92)
+    fill(g, dot(x, y, 2.5), color, 1)
   }
 }
 
@@ -107,7 +106,7 @@ export function trail(g: Pen, samples: MotionSample[], key: 'pivot' | 'corner' |
         ay = y - v * back
       }
       if (past && detail && length > 14 && length - lastMark > 9 && s.f % Math.max(1, Math.round(fps / 8)) === 0) {
-        const radius = 2.4 - Math.min(1, Math.abs(s.f - frame) / fps)
+        const radius = 3.1 - Math.min(1, Math.abs(s.f - frame) / fps)
         marks.moveTo(x + radius, y)
         marks.arc(x, y, radius, 0, TAU)
         lastMark = length
@@ -116,33 +115,30 @@ export function trail(g: Pen, samples: MotionSample[], key: 'pivot' | 'corner' |
     if (length < 6) continue
     drawn = true
     if (past) {
-      stroke(g, path, color, 1.25, alpha * 0.68)
+      stroke(g, path, color, detail ? 2.75 : 2, alpha)
       if (detail) {
         g.strokeStyle = fade(g, ox, oy, 0, length, color)
-        g.lineWidth = 6
-        g.globalAlpha = 0.32 * alpha
+        g.lineWidth = 8
+        g.globalAlpha = 0.34 * alpha
         g.stroke(path)
-        g.lineWidth = 2.5
-        g.globalAlpha = alpha
-        g.stroke(path)
-        if (length > 18 && length - lastMark > 6) marks.addPath(dot(x, y, 2))
+        if (length > 18 && length - lastMark > 6) marks.addPath(dot(x, y, 2.6))
         g.strokeStyle = INK
-        g.lineWidth = 1.75
+        g.lineWidth = 2.25
         g.globalAlpha = alpha * 0.8
         g.stroke(marks)
         fill(g, marks, color, alpha)
       }
     } else {
-      stroke(g, path, color, detail ? 1.6 : 1.1, alpha * 0.92, [4, 5])
+      stroke(g, path, color, detail ? 2.5 : 1.9, alpha, detail ? [5.5, 6.5] : [4, 5.5])
       if (length < 17 || alpha < 0.4) continue
-      const r = detail ? 8 : 6
+      const r = detail ? 10 : 7
       const arrow = new Path2D()
       arrow.moveTo(ax, ay)
       arrow.lineTo(ax - r * (u + v * 0.46), ay - r * (v - u * 0.46))
       arrow.lineTo(ax - r * u * 0.74, ay - r * v * 0.74)
       arrow.lineTo(ax - r * (u - v * 0.46), ay - r * (v + u * 0.46))
       arrow.closePath()
-      stroke(g, arrow, color, 1, alpha)
+      stroke(g, arrow, color, 1.5, alpha)
       fill(g, arrow, color, alpha)
     }
   }
