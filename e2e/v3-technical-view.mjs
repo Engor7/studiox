@@ -13,6 +13,7 @@ await smoke(async h => {
   }
   const enabled = async () => await toggle.getAttribute('aria-pressed') === 'true'
   const shot = () => page.locator('[data-stage-input]').screenshot({ caret: 'initial' })
+  const stage = name => page.locator('[data-stage-input]').screenshot({ path: OUT + '/v3-technical-view-' + name + '.png', caret: 'initial' })
   // Частый getImageData на рабочем canvas переключает в Chrome сглаживание с GPU на CPU.
   // Читаем копию, чтобы сама проверка не меняла результат следующего кадра.
   const capture = () => overlay.evaluate(canvas => {
@@ -72,6 +73,9 @@ await smoke(async h => {
   ok(from > 150 && to > 180, 'видны начало следа и конец пунктира через 24 кадра')
   ok(mid > 150 && start > 100 && end > 150, 'текст идёт по заданной дуге с отметками старта и цели')
   ok(hidden === 0 && early === 0, 'скрытый слой и будущий клип не обведены')
+  const [gap, label] = await pixels([[366, 462, 4], [400, 430]])
+  ok(gap === 0, 'между уголком и окружностью нет второй пунктирной рамки')
+  ok(label >= 230, 'над движущимся кругом видна плашка координат')
   const s = Math.SQRT1_2
   const rotation = await pixels([[900 - 60 * s, 220 - 200 * s], [770, 150], [970, 90]])
   ok(rotation[0] === 255 && rotation.slice(1).every(a => a > 130), 'угол на 45° и дуга от 0° до 90°')
@@ -94,6 +98,7 @@ await smoke(async h => {
   })
   await bytes()
   await h.shot('v3-technical-view-panel')
+  await stage('motion')
   await h.snap('marked', 15)
   await h.same('clean', 'marked', 'чистый кадр при включённом режиме')
   const tiles = []
@@ -120,6 +125,11 @@ await smoke(async h => {
   await page.locator('[data-play]').click()
   await h.wait(150)
   ok(await page.locator('[data-selection-frame]').isVisible(), 'на паузе доступны ручки выделения')
+  const editPath = page.locator(`[data-path="${orb}"] path`)
+  ok(await editPath.count() === 2 && await page.locator('[data-path-key]').count() === 2, 'у выбранного слоя остались путь и два ключа без дублирующих рядов точек')
+  await toggle.click()
+  ok(await editPath.count() === 4, 'в обычном просмотре снова видны все покадровые точки пути')
+  await toggle.click()
   await h.strip('v3-technical-view-clean', [0, 15, 30, 45])
 
   section('Родители, удержание, текст по словам и масштаб холста')
@@ -158,6 +168,57 @@ await smoke(async h => {
     return data[3] === 255 && data[15] === 255
   }), 'при увеличении и сдвиге прицел остался на опоре')
   await h.shot('v3-technical-view-zoom')
+  await toggle.click()
+
+  section('Вертикальный кадр, пересекающиеся пути и фокус по выделению')
+  await h.reset([720, 1280])
+  const coast = await h.photo()
+  await h.set(coast, 'scale', [3.2, 3.2, 1])
+  await h.set(coast, 'position', [-30, 640, 0])
+  await h.set(coast, 'opacity', .75)
+  await h.text('NORTH', { position: [360, 208, 0], fontSize: 122 }, { fontWeight: 800 })
+  await h.text('37° 49′   /   122° 28′', { position: [360, 309, 0], fontSize: 30 })
+  const ids = []
+  for (let i = 0; i < 9; i++) {
+    const row = Math.floor(i / 3), col = i % 3
+    const x = 150 + 210 * col, y = 520 + 238 * row
+    const dx = i % 2 ? 270 : -270, dy = (col - 1) * 150
+    const id = await h.add('Shape', { geom: { kind: 'ellipse' } }, {
+      size: i === 4 ? [180, 180, 0] : [124, 124, 0], fill: i === 4 ? [1, .45, .2, 1] : [.88, .94, 1, .85],
+    })
+    await h.keys(id, 'position', [[0, [x - dx, y - dy, 0]], [60, [x + dx, y + dy, 0]]])
+    ids.push(id)
+  }
+  await h.select([])
+  await seek(30)
+  await toggle.click()
+  await page.mouse.move(2, 2)
+  await h.wait(150)
+  await stage('dense')
+  // Вершина круга, его опора, угол описанного квадрата и верх подписи. Под ним при
+  // y = 520 + 210 × 150 / 270 пересекаются два следа, включая тёмную кромку.
+  const probes = [[360, 458], [360, 520], [298, 458], [360, 620]]
+  const dense = await pixels(probes)
+  ok(dense[0] > 170 && dense[1] > 200 && dense[2] === 0 && dense[3] === 0, 'в плотной сцене есть цветные силуэты и опоры без лишних рамок и плашек ' + dense)
+  ok((await pixels([[360, 520 + 210 * 150 / 270]]))[0] > 120, 'на пересечении видны следы движения')
+  await h.clickAt(.5, 758 / 1280)
+  await page.mouse.move(2, 2)
+  await h.wait(150)
+  ok(await ev(id => window.__editor.getState().selection.join() === id, ids[4]), 'выбрана центральная фигура на пересечении путей')
+  await stage('focus')
+  const focused = await pixels([...probes, [360, 668]])
+  ok(focused[0] > 0 && focused[0] < dense[0] / 2 && focused[4] > 230, 'соседний контур приглушён больше чем вдвое, выбранный яркий')
+  ok(focused[3] > 230, 'даже в плотном кадре у выделенной фигуры есть координаты')
+  await page.locator('[data-play]').click()
+  await page.waitForFunction(() => window.__editor.getState().time > 1.12)
+  await stage('playing')
+  await page.locator('[data-play]').click()
+  await seek(30)
+  await h.shape([1, 1, 1, 1], [34, 34], { position: [435, 630, 0] })
+  await h.select(ids[4])
+  await h.wait(120)
+  const [clear, crossing] = await pixels([probes[3], [360, 520 + 210 * 150 / 270]])
+  ok(clear === 0 && crossing > 0, `координаты уступают место объекту у края подписи, траектории остаются (${clear}, ${crossing})`)
   await toggle.click()
 
   section('Узкий таймлайн с трёхзначным номером кадра и двузначными минутами')

@@ -62,6 +62,7 @@ export function MotionOverlay({
 }) {
   const clips = useEditor((s) => s.clips)
   const selection = useEditor((s) => s.selection)
+  const technical = useEditor((s) => s.technicalView)
   const editingFx = useEditor((s) => s.space.mode === 'frame' && !s.playing && !!s.fxEdit && s.fxEdit.clipId === s.selection[s.selection.length - 1])
   const keySelection = useEditor((s) => s.keySelection)
   const fps = useEditor((s) => s.project.fps) || 30
@@ -237,11 +238,14 @@ export function MotionOverlay({
     <>
       <svg data-motion="" className="pointer-events-none absolute inset-0 touch-none overflow-visible" width="100%" height="100%" onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
         {draw.map((p) => (
-          <g key={p.id} data-path={p.id} fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <g key={p.id} data-path={p.id} fill="none" strokeLinecap="round" strokeLinejoin="round" opacity={technical ? 0.28 : 1}>
             <path d={p.line} stroke="rgba(0,0,0,0.55)" strokeWidth={3} />
             <path d={p.line} stroke={p.color} strokeWidth={1.25} />
-            <path d={p.dots} stroke="rgba(0,0,0,0.6)" strokeWidth={4.5} />
-            <path d={p.dots} stroke="#fff" strokeWidth={2.5} />
+            {/* В техническом просмотре метки времени уже рисует canvas. Ключи и ручки остаются рабочими. */}
+            {!technical && <>
+              <path d={p.dots} stroke="rgba(0,0,0,0.6)" strokeWidth={4.5} />
+              <path d={p.dots} stroke="#fff" strokeWidth={2.5} />
+            </>}
           </g>
         ))}
         {paths.map((g) =>

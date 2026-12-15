@@ -8,7 +8,7 @@ import { matteState } from '../../lib/matte'
 import { OBJECT_COLORS } from '../../lib/objectColors'
 import type { ClipBox } from '../../lib/project'
 import { toScreen } from '../../lib/space'
-import { technicalMotion, type MotionSample } from '../../lib/technicalMotion'
+import { technicalMotion } from '../../lib/technicalMotion'
 import { fontState } from '../../lib/text'
 import { textAnimationAt, textRanks, textUnitPose, textUnitProgress } from '../../lib/textAnimation'
 import { trackIndex } from '../../lib/tracks'
@@ -17,26 +17,11 @@ import type { Clip, ShapeGeom, TextClip } from '../../lib/types'
 import type { ViewInfo } from '../../render/FrameRenderer'
 import { layoutText, textParams, textSig } from '../../render/text'
 import type { Scene } from '../../render/types'
+import { useEditor } from '../../store/editor'
+import { corners, distance, readout, stroke, target, trail, type Pen, type Point, type Readout, type Rect } from './technicalMarks'
 
-type Point = [number, number]
-type Pen = CanvasRenderingContext2D
 type Frame = { scene: Scene; boxes: ClipBox[]; view: ViewInfo }
 type Size = { width: number; height: number }
-const INK = '#080c16'
-const distance = (a: Point, b: Point) => Math.hypot(b[0] - a[0], b[1] - a[1])
-
-/** Тонкая тёмная кромка под цветом сохраняет контраст и на белом, и на пёстром видео. */
-function stroke(g: Pen, path: Path2D, color: string, width: number, alpha: number, dash: number[] = []) {
-  g.setLineDash(dash)
-  g.strokeStyle = INK
-  g.lineWidth = width + 1.65
-  g.globalAlpha = alpha * 0.62
-  g.stroke(path)
-  g.strokeStyle = color
-  g.lineWidth = width
-  g.globalAlpha = alpha
-  g.stroke(path)
-}
 
 function polygon(points: Point[]) {
   const path = new Path2D()
@@ -84,89 +69,12 @@ function silhouette(c: Clip, box: ClipBox, q: Point[], view: ViewInfo, k: number
   return path
 }
 
-function corners(g: Pen, q: Point[], color: string, alpha: number) {
-  const marks = new Path2D()
-  for (let i = 0; i < 4; i++) {
-    const a = q[i]
-    const end = (b: Point): Point => {
-      const u = Math.min(0.25, 10 / Math.max(1, distance(a, b)))
-      return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]
-    }
-    marks.moveTo(...end(q[(i + 3) % 4]))
-    marks.lineTo(...a)
-    marks.lineTo(...end(q[(i + 1) % 4]))
-  }
-  stroke(g, marks, color, 2, alpha)
-}
-
-function target(g: Pen, [x, y]: Point, color: string, alpha: number) {
-  const path = new Path2D()
-  path.arc(x, y, 4.5, 0, Math.PI * 2)
-  for (const s of [-1, 1]) {
-    path.moveTo(x + 3 * s, y)
-    path.lineTo(x + 8 * s, y)
-    path.moveTo(x, y + 3 * s)
-    path.lineTo(x, y + 8 * s)
-  }
-  stroke(g, path, color, 1.1, alpha)
-  g.fillStyle = '#fff'
-  g.fillRect(x - 1, y - 1, 2, 2)
-}
-
-/** Сплошной след до текущего кадра, пунктир дальше. Точки через равные интервалы времени показывают скорость. */
-function trail(g: Pen, samples: MotionSample[], key: 'pivot' | 'corner' | 'opposite', frame: number, fps: number, k: number, color: string, alpha: number) {
-  const now = samples.findIndex(s => s.f === frame)
-  const origin = samples[now]?.[key]
-  if (!origin) return false
-  let drawn = false
-  for (const dir of [-1, 1]) {
-    const path = new Path2D(), marks = new Path2D()
-    let x = origin[0] * k, y = origin[1] * k, length = 0, lastMark = 0
-    path.moveTo(x, y)
-    for (let i = now + dir; samples[i]; i += dir) {
-      const s = samples[i], p = s[key]
-      if (!p || !Number.isFinite(p[0] + p[1])) break
-      const dx = p[0] * k - x, dy = p[1] * k - y, step = Math.hypot(dx, dy)
-      if (step > 16000) break
-      if (step < 0.25) continue
-      length += step
-      x += dx
-      y += dy
-      path.lineTo(x, y)
-      if (dir > 0 && length >= 28 && length - step < 28) {
-        const u = dx / step, v = dy / step
-        const ax = x - u * (length - 28), ay = y - v * (length - 28)
-        marks.moveTo(ax - u * 6 - v * 3, ay - v * 6 + u * 3)
-        marks.lineTo(ax, ay)
-        marks.lineTo(ax - u * 6 + v * 3, ay - v * 6 - u * 3)
-        lastMark = 28
-      } else if (dir < 0 && length > 9 && length - lastMark > 5 && s.f % Math.max(1, Math.round(fps / 8)) === 0) {
-        marks.moveTo(x + 1, y)
-        marks.arc(x, y, 1, 0, Math.PI * 2)
-        lastMark = length
-      }
-    }
-    if (length < 6) continue
-    drawn = true
-    if (length > 18 && length - lastMark > 5) {
-      marks.moveTo(x, y - 3)
-      marks.lineTo(x + 3, y)
-      marks.lineTo(x, y + 3)
-      marks.lineTo(x - 3, y)
-      marks.closePath()
-    }
-    stroke(g, path, color, 1.25, alpha * (dir < 0 ? 0.72 : 0.92), dir < 0 ? [] : [5, 4])
-    stroke(g, marks, color, 1.5, alpha)
-  }
-  return drawn
-}
-
 /** У текстовых пресетов двигаются буквы или слова внутри неподвижной рамки.
  * Отмечаем их текущее положение и путь до места в строке, без растеризации текста. */
 function textMovement() {
   const cache = new WeakMap<TextClip, { sig: string; units: ReturnType<typeof layoutText>['units']; ranks: number[] }>()
   let measure: OffscreenCanvasRenderingContext2D | null = null
-  return (g: Pen, c: TextClip, box: ClipBox, { time, project }: Scene, view: ViewInfo, k: number, color: string) => {
+  return (g: Pen, c: TextClip, box: ClipBox, { time, project }: Scene, view: ViewInfo, k: number, color: string, alpha: number) => {
     if (c.textPath !== 'none' || c.counter || c.text.length > 512) return
     const state = textAnimationAt(c, time, project.fps)
     if (!state || state.tail) return
@@ -200,7 +108,9 @@ function textMovement() {
         if (!q) break
         if (!j) {
           lines.moveTo(...q)
-          dots.rect(q[0] - 1.5, q[1] - 1.5, 3, 3)
+          dots.moveTo(q[0] + 1.25, q[1])
+          dots.arc(...q, 1.25, 0, Math.PI * 2)
+          if (units.length > 3) continue
           const angle = pose.rotate * Math.PI / 180, co = Math.cos(angle), si = Math.sin(angle)
           const bounds = [[u.left, u.top], [u.right, u.top], [u.right, u.bottom], [u.left, u.bottom]].map(([px, py]) => {
             const dx = (px - x) * pose.scale * pose.scaleX, dy = (py - y) * pose.scale * pose.scaleY
@@ -211,26 +121,10 @@ function textMovement() {
       }
       count++
     }
-    stroke(g, outlines, color, 1, 0.72)
-    stroke(g, lines, color, 1, 0.85, [3, 3])
-    stroke(g, dots, color, 1.25, 1)
+    if (units.length <= 3) stroke(g, outlines, color, 1, alpha * 0.55)
+    stroke(g, lines, color, 1, alpha * 0.85, [2, 4])
+    stroke(g, dots, color, 1.25, alpha)
   }
-}
-
-/** Небольшой индикатор над рамкой: координаты опоры в проекции и прошедшая доля клипа. */
-function readout(g: Pen, box: ClipBox, q: Point[], color: string, elapsed: number, used: Point[], w: number) {
-  const x = Math.round((q[0][0] + q[2][0]) / 2), y = Math.round(Math.min(...q.map(p => p[1]))) - 13
-  if (y < 9 || x < 42 || x > w - 42 || used.some(([a, b]) => Math.abs(x - a) < 84 && Math.abs(y - b) < 19)) return
-  used.push([x, y])
-  g.globalAlpha = 0.85
-  g.fillStyle = INK
-  g.fillRect(x - 40, y - 8, 80, 16)
-  g.globalAlpha = 1
-  g.fillStyle = color
-  g.fillRect(x - 40, y + 7, 80 * elapsed, 1)
-  g.font = '500 10px ui-monospace, monospace'
-  g.textAlign = 'center'
-  g.fillText(`X ${Math.round(box.pivot[0])}  Y ${Math.round(box.pivot[1])}`, x, y + 3, 72)
 }
 
 function makeDrawing(scene: Scene, view: ViewInfo) {
@@ -251,9 +145,11 @@ function makeDrawing(scene: Scene, view: ViewInfo) {
   const visible = (c: Clip | undefined, t: number) => c && !masks.has(c.track) && numAt(c, 'opacity', t, fps, 1) > 0.001 &&
     !(c.matteFrom && matteState(clips, c.matteFrom, t) === 'empty')
 
-  return (g: Pen, boxes: ClipBox[], current: Scene, w: number) => {
-    const t = current.time, labels: Point[] = []
-    const frame = Math.round(t * fps), k = w / view.size.width
+  return (g: Pen, boxes: ClipBox[], current: Scene, w: number, viewport: Rect) => {
+    const t = current.time, frame = Math.round(t * fps), k = w / view.size.width
+    const selected = new Set(useEditor.getState().selection)
+    const layers = []
+    let count = 0
     for (const box of boxes) {
       const c = byId.get(box.id)
       if (!c || box.group || c.kind === 'mask' || !visible(c, t)) continue
@@ -263,25 +159,59 @@ function makeDrawing(scene: Scene, view: ViewInfo) {
       const q = box.quad.map(([x, y]): Point => [x * k, y * k])
       // Точки за камерой проецируются очень далеко. Огромный пунктир тормозит даже за границами canvas.
       if (q.some(([x, y]) => !(Math.abs(x) < 100000 && Math.abs(y) < 100000))) continue
-      const color = colors.get(c.track + ':' + c.color)!
-      const alpha = (boxes.length > 16 ? 0.78 : 1) * (0.5 + 0.5 * animAt(c, t, fps).opacity)
-      if (!motion.has(c)) motion.set(c, technicalMotion(clips, c, project, view))
-      const samples = motion.get(c)?.(frame, box)
-      const moved = samples && trail(g, samples, 'pivot', frame, fps, k, color, alpha)
-      if (samples && !moved) {
-        trail(g, samples, 'corner', frame, fps, k, color, alpha * 0.8)
-        trail(g, samples, 'opposite', frame, fps, k, color, alpha * 0.8)
-      }
-      const shape = silhouette(c, box, q, view, k, t, fps)
-      if (c.kind === 'text' && (c.enter?.text || c.exit?.text)) text(g, c, box, current, view, k, color)
-      if (shape) stroke(g, shape, color, 1.25, alpha * 0.94, box.line ? [5, 3] : [])
-      if (!box.outline) stroke(g, polygon(q), color, 1, alpha * (shape ? 0.58 : 0.94), [4, 3])
-      corners(g, q, color, alpha)
+      const xs = q.map(p => p[0]), ys = q.map(p => p[1])
+      const bounds = { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }
+      const onScreen = bounds.left < viewport.right && bounds.right > viewport.left &&
+        bounds.top < viewport.bottom && bounds.bottom > viewport.top
       const diagonal = distance(q[0], q[2])
       const full = diagonal > Math.hypot(view.size.width, view.size.height) * k * 0.95
-      if (moved || !full && diagonal > 24) target(g, [box.pivot[0] * k, box.pivot[1] * k], color, alpha)
-      if (!full && boxes.length <= 10 && diagonal > 70) readout(g, box, q, color, (t - c.start) / c.duration, labels, w)
+      if (onScreen && !full) count++
+      const focus = onScreen && (selected.has(c.id) || box.path.some(id => selected.has(id)))
+      layers.push({ box, c, q, diagonal, full, bounds, onScreen, focus })
     }
+
+    // Важна плотность в видимой части окна. В тесном кадре оставляем силуэты и само движение.
+    const area = (viewport.right - viewport.left) * (viewport.bottom - viewport.top)
+    const capacity = Math.min(6, Math.max(2, area / 55000))
+    const focusCount = layers.filter(l => l.focus).length
+    const focused = focusCount > 0
+    const crowded = (focusCount || count) > capacity
+    if (focused) layers.sort((a, b) => Number(a.focus) - Number(b.focus))
+    const labels: Readout[] = []
+    const obstacles = crowded ? undefined : layers.filter(l => !l.full && l.onScreen).map(l => l.bounds)
+    for (const { box, c, q, diagonal, full, bounds, onScreen, focus } of layers) {
+      const color = colors.get(c.track + ':' + c.color)!
+      const muted = focused && !focus
+      const detail = !muted && !crowded
+      const editing = !current.playing && selected.has(c.id)
+      const alpha = (muted ? 0.32 : detail ? 1 : 0.8) * (0.5 + 0.5 * animAt(c, t, fps).opacity)
+      if (!motion.has(c)) motion.set(c, technicalMotion(clips, c, project, view))
+      const samples = motion.get(c)?.(frame, box)
+      const avoid = detail ? obstacles : undefined
+      const moved = samples && trail(g, samples, 'pivot', frame, fps, k, color, alpha, detail, avoid)
+      let labelTop = bounds.top
+      if (samples && !moved) {
+        const start = avoid?.length ?? 0
+        trail(g, samples, 'corner', frame, fps, k, color, alpha * 0.85, detail, avoid)
+        trail(g, samples, 'opposite', frame, fps, k, color, alpha * 0.85, detail, avoid)
+        // При вращении держим подпись над всей дугой, иначе она мигает на проходах угла.
+        if (avoid) for (let i = start; i < avoid.length; i++) labelTop = Math.min(labelTop, avoid[i].top)
+      }
+      if (!onScreen) continue
+      const shape = silhouette(c, box, q, view, k, t, fps)
+      if (c.kind === 'text' && (c.enter?.text || c.exit?.text)) text(g, c, box, current, view, k, color, alpha)
+      if (shape) stroke(g, shape, color, detail ? 1.5 : 1, alpha * (full ? 0.45 : 0.96))
+      else if (!editing) stroke(g, polygon(q), color, 1, alpha * (full ? 0.32 : detail ? 0.68 : 0.56))
+      // На паузе у выбранного слоя свои ручки и опора поверх разметки.
+      if (!editing && detail && diagonal > 24) corners(g, q, color, full ? alpha * 0.55 : alpha)
+      if (!editing && !muted && (moved || detail && !full && diagonal > 24)) {
+        target(g, [box.pivot[0] * k, box.pivot[1] * k], color, alpha, detail && !!samples)
+      }
+      if (detail && !full && (focus || diagonal > 70 && (samples || count <= 2))) {
+        labels.push({ x: (bounds.left + bounds.right) / 2, y: labelTop, pivot: box.pivot, color, elapsed: (t - c.start) / c.duration })
+      }
+    }
+    if (obstacles) for (const label of labels.reverse().slice(0, 3)) readout(g, label, obstacles, viewport)
   }
 }
 
@@ -315,11 +245,12 @@ export function useTechnicalOverlay(enabled: boolean, win: Size, { w, h }: { w: 
       g.clearRect(0, 0, Math.ceil(width), Math.ceil(height))
       g.translate(-x, -y)
       g.lineJoin = 'round'
-      draw(g, boxes, scene, w)
+      g.lineCap = 'round'
+      draw(g, boxes, scene, w, { left: x, top: y, right: Math.min(w, win.width - left), bottom: Math.min(h, win.height - top) })
     }
     if (last.current) paint.current(last.current)
     return () => { paint.current = null }
-  }, [enabled, width, height, dpr, x, y, w])
+  }, [enabled, width, height, dpr, x, y, w, h, left, top, win.width, win.height])
   const overlay = enabled && <canvas data-technical-view="" aria-hidden="true" ref={canvas} className="pointer-events-none absolute"
     width={Math.ceil(width * dpr)} height={Math.ceil(height * dpr)} style={{ width, height, left: x, top: y }} />
   return { present, overlay }
