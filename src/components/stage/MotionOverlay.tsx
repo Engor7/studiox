@@ -5,6 +5,7 @@ import { matchingSelectedKeys } from '../../lib/selection'
 import { renderTime } from '../../lib/timecode'
 import { keyMenu, ContextMenu, type MenuItem } from '../timeline/menus'
 import { KeyPopover } from '../timeline/KeyPopover'
+import { TRAIL_COLOR } from './technicalMarks'
 import { buildPath, handleWorld, handlesLinked, moveAnchor, movePathHandle, shiftPathKeys, type PathGeometry, type PathHandle, type PathKeyPoint, type PathSide, type PathView } from '../../lib/path'
 import { rayAt, rayPlane, toScreen, v3 } from '../../lib/space'
 import type { KeyShape } from '../../lib/ease'
@@ -240,7 +241,7 @@ export function MotionOverlay({
         {draw.map((p) => (
           <g key={p.id} data-path={p.id} fill="none" strokeLinecap="round" strokeLinejoin="round" opacity={technical ? 0.28 : 1}>
             <path d={p.line} stroke="rgba(0,0,0,0.55)" strokeWidth={3} />
-            <path d={p.line} stroke={p.color} strokeWidth={1.25} />
+            <path d={p.line} stroke={technical ? TRAIL_COLOR : p.color} strokeWidth={1.25} />
             {/* В техническом просмотре метки времени уже рисует canvas. Ключи и ручки остаются рабочими. */}
             {!technical && <>
               <path d={p.dots} stroke="rgba(0,0,0,0.6)" strokeWidth={4.5} />

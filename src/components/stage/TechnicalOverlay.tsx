@@ -18,7 +18,7 @@ import type { ViewInfo } from '../../render/FrameRenderer'
 import { layoutText, textParams, textSig } from '../../render/text'
 import type { Scene } from '../../render/types'
 import { useEditor } from '../../store/editor'
-import { corners, distance, FRAME_COLOR, readout, stroke, target, trail, type Pen, type Point, type Readout, type Rect } from './technicalMarks'
+import { corners, distance, readout, stroke, target, trail, TRAIL_COLOR, type Pen, type Point, type Readout, type Rect } from './technicalMarks'
 
 type Frame = { scene: Scene; boxes: ClipBox[]; view: ViewInfo }
 type Size = { width: number; height: number }
@@ -83,9 +83,9 @@ function textMovement() {
       }
       count++
     }
-    if (units.length <= 3) stroke(g, outlines, FRAME_COLOR, 1, alpha * 0.65)
-    stroke(g, lines, color, 1.9, alpha, [3, 5])
-    stroke(g, dots, color, 1.75, alpha)
+    if (units.length <= 3) stroke(g, outlines, color, 1, alpha * 0.65)
+    stroke(g, lines, TRAIL_COLOR, 1.5, alpha, [3, 5])
+    stroke(g, dots, TRAIL_COLOR, 1.5, alpha)
   }
 }
 
@@ -130,7 +130,8 @@ function makeDrawing(scene: Scene, view: ViewInfo) {
       if (onScreen && !full) count++
       const focus = onScreen && (selected.has(c.id) || box.path.some(id => selected.has(id)))
       const editing = !current.playing && selected.has(c.id)
-      layers.push({ box, c, q, diagonal, full, bounds, onScreen, focus, editing })
+      const color = colors.get(c.track + ':' + c.color)!
+      layers.push({ box, c, color, q, diagonal, full, bounds, onScreen, focus, editing })
     }
 
     // Важна плотность в видимой части окна. В тесном кадре уменьшаем метки и убираем подписи.
@@ -143,27 +144,26 @@ function makeDrawing(scene: Scene, view: ViewInfo) {
     const labels: Readout[] = []
     const anchors: { point: Point; color: string; alpha: number; active: boolean }[] = []
     const obstacles = crowded ? undefined : layers.filter(l => !l.full && l.onScreen).map(l => l.bounds)
-    // Сначала все рамки, затем цветные пути. Граница соседнего объекта не разрежет траекторию.
+    // Сначала все рамки, затем пути. Граница соседнего объекта не разрежет траекторию.
     // На паузе у выбранного слоя уже есть интерактивная рамка с ручками.
-    for (const { q, full, onScreen, focus, editing } of layers) {
+    for (const { q, color, full, onScreen, focus, editing } of layers) {
       if (!onScreen || editing) continue
-      const strength = focused && !focus ? 0.22 : full ? 0.36 : crowded ? 0.62 : 0.8
-      stroke(g, polygon(q), FRAME_COLOR, 1.25, strength)
+      const strength = focused && !focus ? 0.22 : full ? 0.4 : crowded ? 0.82 : 1
+      stroke(g, polygon(q), color, 1.5, strength)
     }
-    for (const { box, c, q, diagonal, full, bounds, onScreen, focus, editing } of layers) {
-      const color = colors.get(c.track + ':' + c.color)!
+    for (const { box, c, color, q, diagonal, full, bounds, onScreen, focus, editing } of layers) {
       const muted = focused && !focus
       const detail = !muted && !crowded
       const alpha = (muted ? 0.5 : detail ? 1 : 0.94) * (0.88 + 0.12 * animAt(c, t, fps).opacity)
       if (!motion.has(c)) motion.set(c, technicalMotion(clips, c, project, view))
       const samples = motion.get(c)?.(frame, box)
       const avoid = detail ? obstacles : undefined
-      const moved = samples && trail(g, samples, 'pivot', frame, fps, k, color, alpha, detail, avoid)
+      const moved = samples && trail(g, samples, 'pivot', frame, fps, k, alpha, detail, avoid)
       let labelTop = bounds.top
       if (samples && !moved) {
         const start = avoid?.length ?? 0
-        trail(g, samples, 'corner', frame, fps, k, color, alpha, detail, avoid)
-        trail(g, samples, 'opposite', frame, fps, k, color, alpha, detail, avoid)
+        trail(g, samples, 'corner', frame, fps, k, alpha, detail, avoid)
+        trail(g, samples, 'opposite', frame, fps, k, alpha, detail, avoid)
         // При вращении держим подпись над всей дугой, иначе она мигает на проходах угла.
         if (avoid) for (let i = start; i < avoid.length; i++) labelTop = Math.min(labelTop, avoid[i].top)
       }
@@ -176,7 +176,7 @@ function makeDrawing(scene: Scene, view: ViewInfo) {
       if (!editing && !muted && (moved || detail && !full && diagonal > 24)) {
         anchors.push({ point: [box.pivot[0] * k, box.pivot[1] * k], color, alpha, active: detail && !!samples })
       }
-      if (detail && !full && (focus || diagonal > 70 && (samples || count <= 2))) {
+      if (c.kind !== 'image' && detail && !full && (focus || diagonal > 70 && (samples || count <= 2))) {
         labels.push({ x: (bounds.left + bounds.right) / 2, y: labelTop, pivot: box.pivot, color, elapsed: (t - c.start) / c.duration })
       }
     }

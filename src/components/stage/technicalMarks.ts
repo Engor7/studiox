@@ -6,7 +6,7 @@ export type Pen = CanvasRenderingContext2D
 export type Rect = { left: number; top: number; right: number; bottom: number }
 
 const INK = '#0a0d16'
-export const FRAME_COLOR = '#d7dbe2'
+export const TRAIL_COLOR = '#d4d4d4'
 const TAU = Math.PI * 2
 export const distance = (a: Point, b: Point) => Math.hypot(b[0] - a[0], b[1] - a[1])
 
@@ -73,7 +73,7 @@ export function target(g: Pen, [x, y]: Point, color: string, alpha: number, acti
 
 /** Сплошной след светлеет у опоры. Интервалы между точками показывают скорость. */
 export function trail(g: Pen, samples: MotionSample[], key: 'pivot' | 'corner' | 'opposite', frame: number, fps: number,
-  k: number, color: string, alpha: number, detail: boolean, obstacles?: Rect[]) {
+  k: number, alpha: number, detail: boolean, obstacles?: Rect[]) {
   const now = samples.findIndex(s => s.f === frame)
   const origin = samples[now]?.[key]
   if (!origin || !Number.isFinite(origin[0] + origin[1])) return false
@@ -106,7 +106,7 @@ export function trail(g: Pen, samples: MotionSample[], key: 'pivot' | 'corner' |
         ay = y - v * back
       }
       if (past && detail && length > 14 && length - lastMark > 9 && s.f % Math.max(1, Math.round(fps / 8)) === 0) {
-        const radius = 3.1 - Math.min(1, Math.abs(s.f - frame) / fps)
+        const radius = 2.6 - Math.min(1, Math.abs(s.f - frame) / fps)
         marks.moveTo(x + radius, y)
         marks.arc(x, y, radius, 0, TAU)
         lastMark = length
@@ -115,31 +115,31 @@ export function trail(g: Pen, samples: MotionSample[], key: 'pivot' | 'corner' |
     if (length < 6) continue
     drawn = true
     if (past) {
-      stroke(g, path, color, detail ? 2.75 : 2, alpha)
+      stroke(g, path, TRAIL_COLOR, detail ? 2 : 1.5, alpha)
       if (detail) {
-        g.strokeStyle = fade(g, ox, oy, 0, length, color)
-        g.lineWidth = 8
-        g.globalAlpha = 0.34 * alpha
+        g.strokeStyle = fade(g, ox, oy, 0, length, TRAIL_COLOR)
+        g.lineWidth = 6
+        g.globalAlpha = 0.16 * alpha
         g.stroke(path)
-        if (length > 18 && length - lastMark > 6) marks.addPath(dot(x, y, 2.6))
+        if (length > 18 && length - lastMark > 6) marks.addPath(dot(x, y, 2.1))
         g.strokeStyle = INK
-        g.lineWidth = 2.25
+        g.lineWidth = 1.75
         g.globalAlpha = alpha * 0.8
         g.stroke(marks)
-        fill(g, marks, color, alpha)
+        fill(g, marks, TRAIL_COLOR, alpha)
       }
     } else {
-      stroke(g, path, color, detail ? 2.5 : 1.9, alpha, detail ? [5.5, 6.5] : [4, 5.5])
+      stroke(g, path, TRAIL_COLOR, detail ? 2 : 1.5, alpha, detail ? [5.5, 6.5] : [4, 5.5])
       if (length < 17 || alpha < 0.4) continue
-      const r = detail ? 10 : 7
+      const r = detail ? 7 : 5
       const arrow = new Path2D()
       arrow.moveTo(ax, ay)
       arrow.lineTo(ax - r * (u + v * 0.46), ay - r * (v - u * 0.46))
       arrow.lineTo(ax - r * u * 0.74, ay - r * v * 0.74)
       arrow.lineTo(ax - r * (u - v * 0.46), ay - r * (v + u * 0.46))
       arrow.closePath()
-      stroke(g, arrow, color, 1.5, alpha)
-      fill(g, arrow, color, alpha)
+      stroke(g, arrow, TRAIL_COLOR, 1, alpha)
+      fill(g, arrow, TRAIL_COLOR, alpha)
     }
   }
   return drawn

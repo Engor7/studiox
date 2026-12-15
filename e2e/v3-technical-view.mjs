@@ -80,33 +80,44 @@ await smoke(async h => {
   const rotation = await pixels([[900 - 60 * s, 220 - 200 * s], [770, 150], [970, 90]])
   ok(rotation[0] === 255 && rotation.slice(1).every(a => a > 130), 'угол на 45° и дуга от 0° до 90°')
   const a = (await h.clip(orb)).color, b = (await h.clip(card)).color
-  const { corners, paths, widths } = await ev(orbColor => {
+  const gray = '#d4d4d4'
+  const { corners, frames, paths, widths, arrowHeight } = await ev(gray => {
     const g = window.readout, k = g.canvas.width / 1200
     // Внутренние 4 × 4 CSS px каждого угла целиком заняты квадратом, даже на повёрнутой рамке.
     const corners = [[342, 462], [458, 462], [342, 578], [458, 578], [900 - 60 * Math.SQRT1_2, 220 - 200 * Math.SQRT1_2]].map(([x, y]) => {
       const d = g.getImageData(Math.round(x * k) - 4, Math.round(y * k) - 4, 8, 8).data
       return d.every((v, i) => v === [245, 247, 251, 255][i % 4])
     })
-    // Кадр 8 на дуге вращения и кадр 4 на прямой. Оба приходятся на метки времени.
-    const a = 24 * Math.PI / 180
-    const paths = [[268, 520], [900 - 130 * Math.cos(a) + 70 * Math.sin(a), 220 - 130 * Math.sin(a) - 70 * Math.cos(a)]].map(([x, y]) => {
+    const rgba = ([x, y]) => {
       const d = g.getImageData(Math.floor(x * k), Math.floor(y * k), 1, 1).data
       return '#' + Array.from(d, v => v.toString(16).padStart(2, '0')).join('')
-    })
-    // Сечение между точками следа и в середине седьмого штриха. Учитываем только цвет слоя,
+    }
+    const frames = [[400, 462], [900 - 130 * Math.SQRT1_2, 220 - 130 * Math.SQRT1_2]].map(rgba)
+    // Кадр 4 на прямой и кадр 8 на дуге вращения. Оба приходятся на метки времени.
+    const a = 24 * Math.PI / 180
+    const paths = [[268, 520], [900 - 130 * Math.cos(a) + 70 * Math.sin(a), 220 - 130 * Math.sin(a) - 70 * Math.cos(a)]].map(rgba)
+    // Сечение между точками следа и в середине седьмого штриха. Учитываем только серый,
     // без тёмной каймы и свечения. На границах возможна потеря одного пикселя из-за сглаживания.
-    const rgb = orbColor.slice(1).match(/../g).map(v => parseInt(v, 16))
+    const rgb = gray.slice(1).match(/../g).map(v => parseInt(v, 16))
     const widths = [292 * k, 400 * k + (6 * 12 + 2.75) * devicePixelRatio].map(x => {
       const d = g.getImageData(Math.floor(x), Math.round(520 * k) - 8, 1, 16).data
       let n = 0
       for (let i = 0; i < d.length; i += 4) if (d[i + 3] === 255 && rgb.every((v, j) => d[i + j] === v)) n++
       return n
     })
-    return { corners, paths, widths }
-  }, a)
+    // У стрелки длиной 7 px размах крыльев вместе с каймой равен 2 × 7 × 0,46 + 2,5 ≈ 9 CSS px.
+    const tip = g.getImageData(Math.round(688 * k) - 24, Math.round(520 * k) - 16, 28, 32).data
+    let arrowHeight = 0
+    for (let y = 0; y < 32; y++) {
+      if (tip.subarray(y * 112, (y + 1) * 112).some((v, i) => i % 4 === 3 && v >= 64)) arrowHeight++
+    }
+    return { corners, frames, paths, widths, arrowHeight }
+  }, gray)
   ok(corners.every(Boolean), 'квадратные метки одного нейтрального цвета на всех углах и при повороте')
-  ok(a !== b && paths[0] === a + 'ff' && paths[1] === b + 'ff', 'цвет у траекторий совпадает с цветом их слоёв')
-  ok(widths[0] >= 2.75 * 2 - 1 && widths[1] >= 2.5 * 2 - 1, 'толщина яркой части следа и пунктира при DPR 2, пикселей ' + widths)
+  ok(a !== b && frames[0] === a + 'ff' && frames[1] === b + 'ff', 'цвет каждой рамки совпадает с цветом слоя ' + frames)
+  ok(paths.every(p => p === gray + 'ff'), 'метки на прямой и дуге одного серого цвета ' + paths)
+  ok(widths.every(n => n >= 3 && n <= 4), 'серая линия толщиной 2 CSS px на следе и пунктире при DPR 2, пикселей ' + widths)
+  ok(Math.abs(arrowHeight - 18) <= 1, 'высота стрелки с каймой при DPR 2, пикселей ' + arrowHeight)
   const bytes = () => ev(() => {
     const g = window.readout
     const data = g.getImageData(0, 0, g.canvas.width, g.canvas.height).data
@@ -144,10 +155,35 @@ await smoke(async h => {
   ok(await page.locator('[data-selection-frame]').isVisible(), 'на паузе доступны ручки выделения')
   const editPath = page.locator(`[data-path="${orb}"] path`)
   ok(await editPath.count() === 2 && await page.locator('[data-path-key]').count() === 2, 'у выбранного слоя остались путь и два ключа без дублирующих рядов точек')
+  ok(await editPath.nth(1).getAttribute('stroke') === gray, 'на паузе линия правки ключей сохраняет серый цвет пути')
   await toggle.click()
-  ok(await editPath.count() === 4, 'в обычном просмотре снова видны все покадровые точки пути')
+  ok(await editPath.count() === 4 && await editPath.nth(1).getAttribute('stroke') === a, 'в обычном просмотре снова видны цвет слоя и все покадровые точки пути')
   await toggle.click()
   await h.strip('v3-technical-view-clean', [0, 15, 30, 45])
+  await seek(15)
+  await h.select(title)
+  const entry = page.locator(`[data-animation-path="${title}:enter"]`)
+  ok(await entry.locator('path').count() === 2 && await entry.locator('path').last().getAttribute('stroke') === gray &&
+    await entry.locator('[data-animation-bend]').isVisible(), 'путь появления выбранного текста серый, изгиб можно править')
+
+  section('Фотография в движении без плашки над рамкой')
+  await h.reset([1200, 720])
+  const image = await h.photo()
+  await h.set(image, 'scale', [.4, .4, 1])
+  await h.keys(image, 'position', [[0, [180, 360, 0]], [60, [1020, 360, 0]]])
+  await h.select([])
+  await seek(30)
+  const top = await ev(assetId => {
+    const s = window.__editor.getState()
+    return 360 - window.__project.baseSize(s.assets[assetId], s.project).h * .2
+  }, (await h.clip(image)).assetId)
+  const above = [600, top - 32, 12]
+  const [border, caption, line] = await pixels([[600, top], above, [264, 360]])
+  ok(border === 255 && caption === 0 && line > 150, 'у фото видны рамка и след, над рамкой свободно')
+  await stage('photo')
+  await h.clickAt(.5, .5)
+  await h.wait(150)
+  ok(await page.locator('[data-selection-frame]').isVisible() && (await pixels([above]))[0] === 0, 'после выбора фото плашка не появляется')
 
   section('Родители, удержание, текст по словам и масштаб холста')
   await h.reset([1200, 720])

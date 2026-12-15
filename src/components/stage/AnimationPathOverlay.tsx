@@ -8,6 +8,7 @@ import { nearestSnap, overlayCandidates } from '../../lib/overlays'
 import { effectiveLocked, isVisibleAt } from '../../lib/tree'
 import { usePointerDrag } from '../ui/usePointerDrag'
 import { OVERLAY_SNAP_SCREEN } from './FrameOverlay'
+import { TRAIL_COLOR } from './technicalMarks'
 import type { AnimEdge, ClipAnim } from '../../lib/enterExit'
 
 type Point = { x: number; y: number }
@@ -25,6 +26,7 @@ export function AnimationPathOverlay({ k, toProject, hidden }: { k: number; toPr
 
 function AnimationPathHandles({ paths, k, toProject }: { paths: AnimPathGeometry[]; k: number; toProject: (p: { clientX: number; clientY: number }) => Point }) {
   const clips = useEditor(s => s.clips), selection = useEditor(s => s.selection)
+  const technical = useEditor(s => s.technicalView)
   const pending = useRef<{ kind: Gesture['kind']; path: AnimPathGeometry } | null>(null)
   const targets = (path: AnimPathGeometry) => clips.filter(c => selection.includes(c.id) && c[path.edge]?.origin && !effectiveLocked(clips, c)).map(c => ({ id: c.id, animation: c[path.edge]! }))
   const gesture = usePointerDrag<Gesture>({
@@ -52,9 +54,11 @@ function AnimationPathHandles({ paths, k, toProject }: { paths: AnimPathGeometry
   const down = (kind: Gesture['kind'], path: AnimPathGeometry) => (e: React.PointerEvent<SVGElement>) => { pending.current = { kind, path }; gesture.onPointerDown(e) }
   return <svg data-animation-paths className="pointer-events-none absolute inset-0 touch-none overflow-visible" width="100%" height="100%">
     {paths.map(p => <g key={`${p.id}:${p.edge}`} data-animation-path={`${p.id}:${p.edge}`} fill="none" strokeLinecap="round" strokeLinejoin="round">
-      <path d={p.points.map((v,i)=>`${i?'L':'M'}${v.x*k} ${v.y*k}`).join(' ')} stroke="#000" strokeOpacity={0.65} strokeWidth={3} />
-      <path d={p.points.map((v,i)=>`${i?'L':'M'}${v.x*k} ${v.y*k}`).join(' ')} stroke={color(p.edge)} strokeWidth={1.2} strokeDasharray="4 5" />
-      <path d={p.dots.map(v=>`M${v.x*k} ${v.y*k}h0`).join(' ')} stroke={color(p.edge)} strokeWidth={2.5} />
+      <g opacity={technical ? 0.28 : 1}>
+        <path d={p.points.map((v,i)=>`${i?'L':'M'}${v.x*k} ${v.y*k}`).join(' ')} stroke="#000" strokeOpacity={0.65} strokeWidth={3} />
+        <path d={p.points.map((v,i)=>`${i?'L':'M'}${v.x*k} ${v.y*k}`).join(' ')} stroke={technical ? TRAIL_COLOR : color(p.edge)} strokeWidth={1.2} strokeDasharray={technical ? undefined : '4 5'} />
+        {!technical && <path d={p.dots.map(v=>`M${v.x*k} ${v.y*k}h0`).join(' ')} stroke={color(p.edge)} strokeWidth={2.5} />}
+      </g>
       <line x1={p.straight.x*k} y1={p.straight.y*k} x2={p.middle.x*k} y2={p.middle.y*k} stroke={color(p.edge)} strokeOpacity={0.45} strokeDasharray="2 3" />
       <circle data-animation-bend={`${p.id}:${p.edge}`} cx={p.middle.x*k} cy={p.middle.y*k} r={4.5} stroke={color(p.edge)} strokeWidth={1.5} fill="#19191d" pointerEvents="all" style={{cursor:'grab'}} {...gesture} onPointerDown={down('bend',p)} onDoubleClick={e=>{e.stopPropagation();batchHistory(()=>{for(const c of targets(p))setAnimation(c.id,p.edge,{...c.animation,bend:0})})}}><title>Изгиб: тяни · двойной клик — выпрямить</title></circle>
     </g>)}
