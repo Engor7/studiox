@@ -411,16 +411,16 @@ await smoke(async (h) => {
   ok(src.length === 2 && src.includes(voice) && src.includes(tone), `«Субтитры» при двух выделенных — по обоим: ${src.length}`)
   await page.locator('[data-subtitles] [title="Закрыть (Esc)"]').click()
 
-  section('Шесть цветных кнопок справа над таймлайном: обе темы, включение и выключение мышью')
+  section('Семь цветных кнопок справа над таймлайном в обеих темах')
   await h.reset([1920, 1080])
   const paletteShape = await h.shape()
   await h.keys(paletteShape, 'position', [[0, [700, 540, 0]], [30, [1000, 540, 0]]])
   await h.select(paletteShape)
   const viewTools = page.locator('[data-timeline-tools]')
   const buttons = viewTools.locator('button')
-  ok(await buttons.count() === 6, 'ряд перед масштабом содержит ровно шесть кнопок')
+  ok(await buttons.count() === 7, 'ряд перед масштабом содержит ровно семь кнопок')
   const switchAll = async (on) => {
-    for (let i = 0; i < 6; i++) if (await buttons.nth(i).getAttribute('aria-pressed') !== String(on)) await buttons.nth(i).click()
+    for (let i = 0; i < 7; i++) if (await buttons.nth(i).getAttribute('aria-pressed') !== String(on)) await buttons.nth(i).click()
     await page.mouse.move(5, 5)
     await h.wait(250)
   }
@@ -429,8 +429,8 @@ await smoke(async (h) => {
     return { on: e.getAttribute('aria-pressed'), color: s.color, bg: s.backgroundColor }
   }))
   for (const [theme, label, colors] of [
-    ['dark', 'Тёмная', ['rgb(180, 154, 255)', 'rgb(240, 163, 90)', 'rgb(233, 189, 100)', 'rgb(100, 205, 223)', 'rgb(61, 139, 255)', 'rgb(100, 198, 154)']],
-    ['light', 'Светлая', ['rgb(121, 84, 201)', 'rgb(162, 90, 34)', 'rgb(150, 114, 16)', 'rgb(35, 123, 145)', 'rgb(47, 116, 232)', 'rgb(36, 121, 83)']],
+    ['dark', 'Тёмная', ['rgb(180, 154, 255)', 'rgb(240, 163, 90)', 'rgb(233, 189, 100)', 'rgb(100, 205, 223)', 'rgb(61, 139, 255)', 'rgb(100, 198, 154)', 'rgb(255, 140, 156)']],
+    ['light', 'Светлая', ['rgb(121, 84, 201)', 'rgb(162, 90, 34)', 'rgb(150, 114, 16)', 'rgb(35, 123, 145)', 'rgb(47, 116, 232)', 'rgb(36, 121, 83)', 'rgb(191, 66, 94)']],
   ]) {
     await page.getByRole('button', { name: 'Меню', exact: true }).click()
     await page.getByText('Тема', { exact: true }).hover()
@@ -448,7 +448,7 @@ await smoke(async (h) => {
     await viewTools.screenshot({ path: `${OUT}/v3-header-tools-colors-${theme}-off.png` })
     await switchAll(true)
     const on = await colorState()
-    ok(on.every((e, i) => e.on === 'true' && e.color === colors[i] && e.bg === 'rgba(0, 0, 0, 0)' && e.color !== off[i].color), `${label}: все шесть включены, каждый своего цвета, фон прозрачный`)
+    ok(on.every((e, i) => e.on === 'true' && e.color === colors[i] && e.bg === 'rgba(0, 0, 0, 0)' && e.color !== off[i].color), `${label}: все семь включены, каждый своего цвета, фон прозрачный`)
     await viewTools.screenshot({ path: `${OUT}/v3-header-tools-colors-${theme}-on.png` })
     await h.shot(`v3-header-tools-colors-${theme}`)
     await buttons.nth(3).hover()

@@ -229,6 +229,8 @@ export interface EditorState {
   tool: TimelineTool
   range: MarkRange | null
   snapping: boolean
+  /** Цветные контуры и движение только на холсте, до закрытия проекта. */
+  technicalView: boolean
   zoom: number | null
   /** Прокрутка таймлайна: только чтобы вернуться на то же место после перезагрузки */
   timelineScroll: { x: number; y: number }
@@ -381,6 +383,7 @@ export const useEditor = create<EditorState>()(
       tool: 'select',
       range: null,
       snapping: true,
+      technicalView: false,
       zoom: null,
       timelineScroll: { x: 0, y: 0 },
       mediaCopying: 0,

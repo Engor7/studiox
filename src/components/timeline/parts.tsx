@@ -98,7 +98,7 @@ export function PlayheadLine({ pps, frameW, showFrame, scrollRef, viewW }: { pps
   )
 }
 
-export function IconBtn({ children, onClick, title, disabled, active, tone, ...attrs }: { children: ReactNode; onClick: () => void; title: string; disabled?: boolean; active?: boolean; tone?: 'violet' | 'orange' | 'gold' | 'cyan' | 'blue' | 'mint' }) {
+export function IconBtn({ children, onClick, title, disabled, active, tone, ...attrs }: { children: ReactNode; onClick: () => void; title: string; disabled?: boolean; active?: boolean; tone?: 'violet' | 'orange' | 'gold' | 'cyan' | 'blue' | 'mint' | 'coral' }) {
   return (
     <button
       {...attrs}

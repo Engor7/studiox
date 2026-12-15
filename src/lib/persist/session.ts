@@ -53,6 +53,7 @@ export function detachProject() {
     textCurveTool: null,
     time: 0,
     loopPlayback: false,
+    technicalView: false,
     range: null,
     zoom: null,
     timelineScroll: init.timelineScroll,

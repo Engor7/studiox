@@ -43,6 +43,7 @@ import { SceneOverlay } from './stage/SceneOverlay'
 import { maskSteps, withMasks } from '../lib/layerMasks'
 import { selectedMask } from '../lib/maskEdit'
 import { FrameOverlay, OVERLAY_SNAP_SCREEN } from './stage/FrameOverlay'
+import { useTechnicalOverlay } from './stage/TechnicalOverlay'
 import { nearestSnap, overlayCandidates } from '../lib/overlays'
 import { resizeCandidates } from '../lib/multiResize'
 import { MultiResizeOverlay } from './stage/MultiResizeOverlay'
@@ -157,6 +158,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   const view = useEditor((s) => s.stageView)
   const hand = useEditor((s) => s.stageHand)
   const playing = useEditor((s) => s.playing)
+  const technical = useEditor((s) => s.technicalView)
   const [panning, setPanning] = useState(false)
   const [boxes, setBoxes] = useState<ClipBox[]>([])
   /** Правится маска выбранного слоя: уголки размера слоя прячутся, чтобы не спорить с ручками маски */
@@ -266,6 +268,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         })
       }
       const b = comp.render(scene)
+      present(scene, b, comp.view)
       previewFrames.publish(comp.cachedFrames)
       shown = scene
       // Просмотренное — как в AE: проигранный кусок целиком (пропуски воспроизведения догоняются после остановки), на паузе — кадр
@@ -476,6 +479,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
   const box = frameBox(win, project, view)
   const stage = free ? { w: Math.floor(win.width), h: Math.floor(win.height) } : { w: box.w, h: box.h }
   const stagePos = free ? { left: 0, top: 0 } : { left: box.left, top: box.top }
+  const { present, overlay } = useTechnicalOverlay(technical && hasClips, win, stage, stagePos)
   /** Окно холста в пикселях проекта */
   const size = free && fit ? { width: stage.w / fit, height: stage.h / fit } : { width: project.width, height: project.height }
   // Настоящие пиксели кадра: выше 100% рендер больше не растёт, а при большом увеличении они видны как есть
@@ -1078,6 +1082,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       <div ref={stageRef} className="absolute" style={{ left: stagePos.left, top: stagePos.top, width: stage.w, height: stage.h }}>
         <div className="absolute inset-0 overflow-hidden" style={{ background: checker ? 'repeating-conic-gradient(#2b2b33 0 25%, #1d1d24 0 50%) 0 0 / 20px 20px' : '#000' }}>
           <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" style={{ imageRendering: pixelated ? 'pixelated' : undefined }} />
+          {overlay}
         </div>
         <div data-stage-input="" className="absolute inset-0 touch-none select-none" onPointerDown={onPointerDown} onDoubleClick={dive} {...moveHandlers}>
           {guides.v && <div className="pointer-events-none absolute inset-y-0 left-1/2 w-px bg-accent/70" />}
@@ -1085,7 +1090,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         </div>
         {/* В других видах холст — это окно в сцену: значки не вылезают на панели */}
         <FrameOverlay width={win.width} height={win.height} left={stagePos.left} top={stagePos.top} w={stage.w} h={stage.h} flash={overlaySnap} />
-        <div data-stage-editing-overlays className={cx('pointer-events-none absolute inset-0', free && 'overflow-hidden')} style={{ visibility: previewingAnimation ? 'hidden' : undefined }}>
+        <div data-stage-editing-overlays className={cx('pointer-events-none absolute inset-0', free && 'overflow-hidden')} style={{ visibility: previewingAnimation || (technical && playing) ? 'hidden' : undefined }}>
         {frames.length > 0 && (
           // Рамка выбранного слоя — поверх всего и не обрезается краями холста.
           // Перетаскивание внутри неё всегда двигает выбранный слой, даже если сверху лежат другие.

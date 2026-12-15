@@ -607,6 +607,15 @@ export const COMMANDS: Command[] = [
     },
   },
   {
+    name: 'technical_view', title: 'Технический просмотр',
+    description: 'Показать (enabled=true) или скрыть (false) цветные контуры и траектории слоёв на холсте. Без параметров вернёт текущее состояние. Проект и экспорт не меняются.',
+    params: obj({ enabled: { type: 'boolean' } }), edits: false,
+    run: ({ enabled }) => {
+      if (typeof enabled === 'boolean') useEditor.setState({ technicalView: enabled })
+      return { enabled: st().technicalView }
+    },
+  },
+  {
     name: 'playhead_set', title: 'Перейти к моменту',
     description: 'Остановить воспроизведение и поставить плейхед на time (с), например перед выравниванием, привязкой точки, стоп-кадром или автоцветом. Вернёт время на сетке кадров. Проект не меняется.',
     params: obj({ time: S.time }, ['time']), edits: false,
@@ -2213,6 +2222,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - project_set меняет формат, качество, частоту, фон и общий смаз. Учитывай width и height для координат, output для разрешения рендера. Смаз конкретного слоя включи через clip_set motionBlur.
 - catalog assets показывает доступные файлы проекта. media_add вставит новый слой из assetId (включая 3D), sourceIn отсчитывается от начала файла. fit=cover заполняет кадр, contain вписывает целиком. Для копии с оформлением используй clip_duplicate.
 - clip_split, clip_trim, clip_delete (ripple сомкнёт), clip_move. clip_freeze делает стоп-кадр в разрыв или копией сверху. clip_stagger сдвигает слои лесенкой в порядке ids.
+- technical_view с enabled=true показывает на холсте цветные контуры и траектории всех видимых слоёв, с false скрывает их. Без параметров вернёт состояние. В frame_png и экспорт разметка не попадает.
 - clip_group собирает папку, переносит слои между папками, разбирает их и соединяет разрезы в составной клип (join). clip_link привязывает движение к родителю, в том числе к Null.
 - layer_add создаёт Null, свет, слой-маску или корректирующий. Для единой коррекции нескольких дорожек положи adjust выше них, добавь effect_add. adjust_set ограничит действие одной строкой или областью кадра.
 - layout_align выравнивает или распределяет видимые слои на текущем кадре, layout_size задаёт один размер, layout_arrange расставляет их в ряд, столбец или сетку.

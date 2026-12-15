@@ -262,6 +262,8 @@ input[data-sound-volume]:focus-visible {
 .state-icon[data-tone='cyan'] { --state-color: #64cddf; }
 .state-icon[data-tone='blue'] { --state-color: var(--color-accent); }
 .state-icon[data-tone='mint'] { --state-color: var(--color-ok); }
+.state-icon[data-tone='coral'] { --state-color: #ff8c9c; }
+:root[data-theme='light'] .state-icon[data-tone='coral'] { --state-color: #bf425e; }
 :root[data-theme='light'] .state-icon[data-tone='violet'] { --state-color: #7954c9; }
 :root[data-theme='light'] .state-icon[data-tone='gold'] { --state-color: #967210; }
 :root[data-theme='light'] .state-icon[data-tone='cyan'] { --state-color: #237b91; }
@@ -271,6 +273,34 @@ input[data-sound-volume]:focus-visible {
 }
 .state-icon:not([aria-pressed='true']):not([data-active='true']):enabled:hover {
   color: var(--color-fg);
+}
+
+/* В раскладке с холстом справа панель бывает уже половины окна. Сначала убираем
+   интервалы, затем оставляем справа место для всех семи кнопок и масштаба. */
+.tl-workspace { container: tools / inline-size; }
+@container tools (width < 1000px) {
+  [data-timeline-options] { gap: 6px; }
+  [data-timeline-tools] { gap: 0; }
+  [data-timeline-options] button { width: clamp(24px, 5cqw - 14px, 32px); flex-shrink: 0; }
+}
+@container tools (width < 810px) {
+  .tl-toolbar { grid-template-columns: minmax(0, 1fr) auto minmax(252px, 1fr); gap: 4px; padding-inline: 5px; }
+  [data-timeline-options] { gap: 2px; }
+}
+@container tools (width < 680px) {
+  [data-timeline-transport] > div { flex-direction: column; line-height: 15px; }
+  [data-timeline-transport] input { padding-block: 1px; }
+  [data-timeline-transport] span { font-size: 10px; }
+  [data-timeline-transport] span > span { display: none; }
+  [data-timeline-edit-tools] { gap: 1px; }
+  [data-timeline-edit-tools] button { padding-inline: 4px; }
+  [data-timeline-edit-tools] button[aria-pressed] { width: 25px; }
+}
+@container tools (width < 580px) {
+  .tl-toolbar { grid-template-columns: minmax(0, 1fr) auto 211px; }
+  [data-timeline-options] button { width: 20px; }
+  [data-timeline-transport] { gap: 0; }
+  [data-timeline-transport] button { width: 25px; }
 }
 
 /* Строка таймлайна под мышью — едва заметная подсветка во всю ширину, плавно (просьба 2026-12-07); только в режиме подсветки —

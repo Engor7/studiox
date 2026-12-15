@@ -44,6 +44,7 @@ export function Toolbar({
   const rowHover = useRowHover((s) => s.on)
   const filmOn = useFilmstripOn((s) => s.on)
   const motionBlur = useEditor((s) => s.project.motionBlur)
+  const technical = useEditor((s) => s.technicalView)
   const graphOpen = useEditor((s) => s.graphOpen)
   const metersOpen = useMeters((s) => s.open)
   const notice = useEditor((s) => s.notice)
@@ -57,7 +58,7 @@ export function Toolbar({
   return (
     // Три части (просьба 2026-12-06): слева «Медиа», выделение и лезвие, по центру воспроизведение и время, справа вид дорожек и масштаб.
     // Кадр вперёд и назад, разрез по плейхеду, склейка, отмена и повтор — только клавишами.
-    <div className="relative grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b border-line px-3" style={{ height: TOOLBAR_H }}>
+    <div className="tl-toolbar relative grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b border-line px-3" style={{ height: TOOLBAR_H }}>
       <div data-timeline-edit-tools="" className="flex min-w-0 items-center gap-1">
         <ToolGroup>
           <ToolBtn label="Медиа" title="Медиа — добавить файлы с текущего момента" onClick={onPickMedia}>
@@ -103,9 +104,9 @@ export function Toolbar({
         </div>
       )}
 
-      {/* Справа два набора: переключатели вида (размытие, прилипание, подсветка строки, кадры на клипах, кривые, индикаторы уровня) и масштаб (весь ролик + ползунок), между ними отступ шире.
+      {/* Справа два набора: переключатели вида и масштаб (весь ролик + ползунок), между ними отступ шире.
           В одну строку: на узком таймлайне (холст справа) ужимается ползунок, а не уезжает под линейку вторая строка */}
-      <div className="flex min-w-0 items-center justify-end gap-x-5">
+      <div data-timeline-options="" className="flex min-w-0 items-center justify-end gap-x-5">
         <div data-timeline-tools="" className="flex shrink-0 items-center gap-1.5">
           <IconBtn tone="violet" title={motionBlur ? 'Размытие в движении включено во всём проекте: выключить' : 'Размытие в движении выключено во всём проекте: включить'} active={motionBlur} onClick={() => useEditor.getState().setProject({ motionBlur: !motionBlur })}>
             <MotionBlurIcon size={16} strokeWidth={1.85} />
@@ -127,6 +128,16 @@ export function Toolbar({
           <IconBtn tone="mint" data-meters-button="" aria-pressed={metersOpen} active={metersOpen} onClick={toggleMeters}
             title={metersOpen ? 'Скрыть индикаторы уровня' : 'Индикаторы уровня и общая громкость ролика: видно перегруз звука'}>
             <TbVolume size={17} strokeWidth={1.8} />
+          </IconBtn>
+          <IconBtn tone="coral" data-technical-view-button="" aria-label="Технический просмотр" active={technical}
+            title={technical ? 'Выключить технический просмотр' : 'Технический просмотр — контуры слоёв и траектории движения на холсте'}
+            onClick={() => useEditor.setState({ technicalView: !technical })}>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4" />
+              <path d="M8 14c2-6 6 2 8-4" />
+              <circle cx="6" cy="15" r="2" />
+              <circle cx="18" cy="9" r="2" />
+            </svg>
           </IconBtn>
         </div>
         <div className="flex min-w-0 items-center gap-1.5">
@@ -232,7 +243,7 @@ function TimeReadout({ duration }: { duration: number }) {
         title="Перейти к моменту"
         className="!text-[12px] text-fg"
       />
-      <span className="pl-0.5">/ {formatTC(duration, fps, frameDigits)}</span>
+      <span className="pl-0.5"><span>/ </span>{formatTC(duration, fps, frameDigits)}</span>
     </div>
   )
 }

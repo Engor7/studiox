@@ -1520,7 +1520,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
           2026-12-07). Углы у всех блоков прямые (просьба 2026-12-08) */}
       {grade && target && <GradePanel key={grade} clip={target} id={grade} />}
       <div inert={!!target} className="flex h-full gap-1" style={{ visibility: target ? 'hidden' : undefined }}>
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-panel">
+      <div className="tl-workspace flex min-w-0 flex-1 flex-col overflow-hidden bg-panel">
         <Toolbar onPickMedia={onPickMedia} duration={duration} zoomed={zoomed} frameW={frameW} pps={pps} fitPps={fitPps} maxPps={maxPps} />
         <RangeBar />
 

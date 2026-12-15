@@ -27,6 +27,10 @@ await smoke(async (h) => {
   await h.media(path.join(FIX, 'speech/long-ru.mp4'))
   await h.wait(300)
   const start = await clipsJson()
+  ok((await run('technical_view')).enabled === false, 'технический просмотр изначально выключен')
+  const technical = await run('technical_view', { enabled: true })
+  ok(technical.enabled && await h.ev(() => window.__editor.getState().technicalView), 'technical_view включает разметку холста')
+  ok(!(await run('technical_view', { enabled: false })).enabled && await clipsJson() === start, 'выключение возвращает обычный вид без правок слоёв')
 
   // ---------------- черновик по речи ----------------
   section('нейросеть делает черновик')
