@@ -13,7 +13,7 @@ import { toggleRowHover, useRowHover, zoomFit, zoomTo } from '../../lib/timeline
 import { TimecodeInput } from '../ui/TimecodeInput'
 import { FilmstripIcon, MediaIcon, RowHoverIcon } from '../ui/ToolIcons'
 import { toggleFilmstrip, useFilmstripOn } from '../../lib/filmstrip'
-import { TbBlade, TbMagnet, TbPause, TbPlay, TbPointer, TbRepeat, TbVolume } from '../ui/icons'
+import { TbBlade, TbMagnet, TbPause, TbPlay, TbPointer, TbRepeat, TbSquareDashed, TbVolume } from '../ui/icons'
 import { IconBtn, RangeBtn } from './parts'
 import { TOOLBAR_H } from './layout'
 import { ToolBtn, ToolGroup } from '../ui/ToolGroup'
@@ -132,12 +132,7 @@ export function Toolbar({
           <IconBtn tone="coral" data-technical-view-button="" aria-label="Технический просмотр" active={technical}
             title={technical ? 'Выключить технический просмотр' : 'Технический просмотр — цветные рамки слоёв и серые траектории движения на холсте'}
             onClick={() => useEditor.setState({ technicalView: !technical })}>
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4" />
-              <path d="M8 14c2-6 6 2 8-4" />
-              <circle cx="6" cy="15" r="2" />
-              <circle cx="18" cy="9" r="2" />
-            </svg>
+            <TbSquareDashed size={17} />
           </IconBtn>
         </div>
         <div className="flex min-w-0 items-center gap-1.5">
