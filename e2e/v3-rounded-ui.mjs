@@ -1,5 +1,5 @@
 /// Небольшие скругления (просьба 2026-12-09): кнопки и поля 4 px, подложка переключателя 6 px при вложенной кнопке 4 px,
-/// карточка эффекта 4 px. Панели, холст, строки и цветные клипы таймлайна остаются прямоугольными.
+/// карточка эффекта 4 px. У клипов таймлайна радиус 3 px, у панелей, холста и строк углы прямые.
 /// Окна 10 px, меню 8 px, подсказки 3 px, пункты меню 4 px, тоглы вкл/выкл и их ручки — круглые до конца.
 /// Переключатели («Камера / Свободный» в шапке, «Кадр · Выделение · Папка» в панели, ряды окна холста): выбранное — сплошная
 /// плашка seg-on светлее подложки с белым текстом (с 2026-12-14, была белая с тёмным), невыбранное — без плашки. Строки ключей на таймлайне: окно клипа заливкой тона вида
@@ -17,7 +17,7 @@ const same = (a, b, d = 1) => a.every((v, i) => Math.abs(v - b[i]) <= d)
 
 await smoke(async (h) => {
   const page = h.page
-  /** Все видимые поверхности: проверяем точный радиус, включая отсутствие скругления у панелей и клипов. */
+  /** Все видимые поверхности, включая панели с прямыми углами. */
   const radiusIssues = () => page.evaluate(() => [...document.querySelectorAll('body *')].flatMap((e) => {
     const r = e.getBoundingClientRect()
     if (!r.width || !r.height || (r.width <= 12 && r.height <= 12)) return []
@@ -26,17 +26,17 @@ await smoke(async (h) => {
     const radius = [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomLeftRadius, s.borderBottomRightRadius].map(parseFloat)
     const exact = (v) => radius.every((x) => x === v)
     const circle = e.classList.contains('rounded-full')
-    const expected = e.matches('.modal') ? 10 : e.matches('.pop') ? 8
+    const expected = e.matches('.modal, [data-empty-card]') ? 10 : e.matches('.pop') ? 8
       : e.matches('.bg-seg, [data-export-preset]') ? 6
       : e.classList.contains('rounded-[2px]') ? 2
-      : e.matches('[data-tl-hint]') || e.classList.contains('rounded-[3px]') ? 3
+      : e.matches('[data-tl-hint], [data-clip]') || e.classList.contains('rounded-[3px]') ? 3
       : e.matches('button, input:not([type="range"], [type="checkbox"], [type="radio"], [type="file"]), select, textarea, [data-numfield], [data-effect]') || e.classList.contains('rounded-[4px]') ? 4 : 0
     const valid = circle ? radius.every((x) => x >= Math.min(r.width, r.height) / 2) : exact(expected)
     return valid ? [] : [`${e.tagName.toLowerCase()}${[...e.attributes].filter((a) => a.name.startsWith('data-')).map((a) => `[${a.name}]`).join('')} ${Math.round(r.width)}×${Math.round(r.height)} ${s.borderRadius}, нужно ${circle ? 'круг' : expected}`]
   }))
   const checkRadii = async (name) => {
     const issues = await radiusIssues()
-    ok(issues.length === 0, `${name}: радиусы контролов точные, панели и клипы прямые: ${JSON.stringify(issues.slice(0, 6))}`)
+    ok(issues.length === 0, `${name}: радиусы контролов и клипов точные, панели прямые: ${JSON.stringify(issues.slice(0, 6))}`)
   }
   /** Пиксели снимка окна в CSS-пикселях. */
   const pixels = async (points) => {
@@ -62,7 +62,7 @@ await smoke(async (h) => {
   await h.select([id])
   await h.wait(300)
 
-  section('скруглённые контролы, прямые панели и клипы')
+  section('скруглённые контролы и клипы, прямые панели')
   await checkRadii('окно со слоем')
   await h.shot('v3-rounded-ui-layer')
   await page.locator('[data-view-panel]').screenshot({ path: 'e2e/out/v3-rounded-ui-controls-detail.png' })

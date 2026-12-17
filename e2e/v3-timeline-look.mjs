@@ -1,5 +1,5 @@
 /// Вид таймлайна и окон (просьбы 2026-12-08): тёмная тема #111114 и синий акцент вместо розового; клип — однотонная
-/// заливка цветом вида слоя, углы прямые, тонкие тёмные черты цветом фона слева и справа (видны стыки), сверху и снизу их нет, без боковой полосы, без длительности
+/// заливка цветом вида слоя, углы скруглены на 3 px, тонкие тёмные черты цветом фона слева и справа (видны стыки), сверху и снизу их нет, без боковой полосы, без длительности
 /// и цветного квадратика; наведение — светлее заливка без рамки, выделение — ещё светлее и рамка светлым тоном цвета вида. Без кадров на клипах видео ниже. Открытая папка —
 /// подложка под содержимым и линия дерева, на клипе папки — дорожки содержимого. Меню и окна — единый вид pop.
 /// Цвета читаются из настоящего снимка окна и из вычисленных стилей.
@@ -47,18 +47,19 @@ await smoke(async (h) => {
   await page.mouse.move(5, 5)
   await h.wait(300)
 
-  section('клип: углы прямые, черты цветом фона по бокам, без полосы, времени и квадратика')
+  section('клип: углы скруглены на 3 px, черты цветом фона по бокам, без полосы, времени и квадратика')
   const tbox = await box(`[data-clip="${text}"]`)
-  ok((await style(`[data-clip="${text}"]`, 'border-radius')) === '0px', `углы клипа прямые: ${await style(`[data-clip="${text}"]`, 'border-radius')}`)
+  ok((await style(`[data-clip="${text}"]`, 'border-radius')) === '3px', 'радиус углов клипа 3 px')
   // Черта — первый пиксель у левого и правого края; сразу за ней цвет как внутри: боковой полосы нет. Верхний и нижний пиксели —
-  // заливка, а не тёмная черта (просьба 2026-12-08). Угол клипа залит, а не фоном (не скруглён)
+  // заливка, а не тёмная черта (просьба 2026-12-08).
   const midY = tbox.y + tbox.height / 2
-  const [outline, outlineR, edge, inner, corner, top, bottom] = await pixels([[tbox.x + 0.5, midY], [tbox.x + tbox.width - 0.5, midY], [tbox.x + 2.5, midY], [tbox.x + 30, midY], [tbox.x + 1.5, tbox.y + 1.5], [tbox.x + 30, tbox.y + 0.5], [tbox.x + 30, tbox.y + tbox.height - 0.5]])
+  const [outline, outlineR, edge, inner, corner, top, bottom] = await pixels([[tbox.x + 0.5, midY], [tbox.x + tbox.width - 0.5, midY], [tbox.x + 2.5, midY], [tbox.x + 30, midY], [tbox.x + 0.5, tbox.y + 0.5], [tbox.x + 30, tbox.y + 0.5], [tbox.x + 30, tbox.y + tbox.height - 0.5]])
   ok(JSON.stringify(outline) === '[9,9,11]' && JSON.stringify(outlineR) === '[9,9,11]', `слева и справа тёмная черта цветом фона: ${outline} / ${outlineR}`)
   ok(top.every((v, i) => Math.abs(v - inner[i]) <= 2), `сверху тёмной черты нет — цвет как внутри: ${top} / ${inner}`)
   ok(bottom.every((v, i) => Math.abs(v - inner[i]) <= 2), `снизу тёмной черты нет — цвет как внутри: ${bottom} / ${inner}`)
   ok(edge.every((v, i) => Math.abs(v - inner[i]) <= 2), `за обводкой цвет как внутри — боковой полосы нет: ${edge} / ${inner}`)
-  ok(corner.every((v, i) => Math.abs(v - inner[i]) <= 2), `угол залит — скругления нет: ${corner}`)
+  // При масштабе ×2 центры всех четырёх точек углового пикселя лежат за дугой радиусом 3 px.
+  ok(corner.every((v, i) => Math.abs(v - panel[i]) <= 1), `за скруглением видна дорожка: ${corner}`)
   const texts = await page.locator('[data-clip]').evaluateAll((els) => els.map((e) => e.textContent))
   ok(texts.every((t) => !/\d:\d\d/.test(t)), `внутри клипов нет длительности: ${JSON.stringify(texts)}`)
   ok(/0:03:00/.test((await page.locator(`[data-clip="${text}"]`).getAttribute('title')) ?? ''), 'длительность — в подсказке при наведении')
@@ -94,6 +95,7 @@ await smoke(async (h) => {
   await h.wait(250)
   const sel = lum(await fill(text))
   const ring = await style(`[data-clip="${text}"]`, 'box-shadow', '::after')
+  ok((await style(`[data-clip="${text}"]`, 'border-radius', '::after')) === '3px', 'рамка выделения повторяет скругление клипа')
   ok(sel > hover + 3, `выделенный ещё светлее: ${sel.toFixed(1)}`)
   // Текст — розовый, его светлый тон #fec5db (KIND_COLOR): рамка видна на снимке со всех четырёх сторон
   ok(/^rgb\(254, 197, 219\) 0px 0px 0px 2px inset$/.test(ring), `у выделенного рамка 2 px светлым тоном своего цвета: ${ring}`)

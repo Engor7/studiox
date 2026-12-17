@@ -263,7 +263,7 @@ await smoke(async (h) => {
     ok(same(rgb(await css('[data-export-error]', 'color')), danger), `${label}: ошибка красная`)
     await page.getByRole('button', { name: 'Закрыть рендер', exact: true }).click()
     await h.ev(originalExport => window.__editor.setState({ exportState: originalExport }), originalExport)
-    ok(await css('[data-clip]', 'backgroundColor') === clipBefore && await css('[data-clip]', 'borderRadius') === '0px', `${label}: заливка и прямые углы клипов сохранены`)
+    ok(await css('[data-clip]', 'backgroundColor') === clipBefore && await css('[data-clip]', 'borderRadius') === '3px', `${label}: заливка и скругление клипов 3 px сохранены`)
     const background = name === 'light' ? [241, 241, 242] : [27, 27, 32]
     ok([pending, success].every(color => contrast(color, background) >= 4.5), `${label}: контраст мелких цветных надписей на поднятой панели не ниже 4,5:1`)
   }
