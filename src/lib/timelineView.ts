@@ -1,6 +1,26 @@
-/// Масштаб таймлайна: сколько пикселей в секунде. null в сторе — «весь ролик в окне».
+/// Навигация по таймлайну. Масштаб в пикселях в секунду, null в сторе — «весь ролик в окне».
 import { create } from 'zustand'
-import { useEditor } from '../store/editor'
+import { rowOpen, useEditor, type RowView } from '../store/editor'
+import { ancestors, effectiveLocked } from './tree'
+import type { Clip } from './types'
+
+/** Открыть папки над объектом, не меняя показ свойств самих папок. */
+export function openFolders(rowView: Record<string, RowView>, clips: Clip[], c: Clip) {
+  for (const g of ancestors(clips, c)) {
+    const v = rowView[g.track]
+    if (!rowOpen(v)) rowView[g.track] = v && v.mode !== 'all' ? { ...v, open: true } : { mode: 'all' }
+  }
+}
+
+/** Обычный выбор не прокручивает таймлайн. Явный переход работает и для уже выбранного слоя. */
+export function revealClip(c: Clip) {
+  const s = useEditor.getState()
+  if (effectiveLocked(s.clips, c)) return
+  const rowView = { ...s.rowView }
+  openFolders(rowView, s.clips, c)
+  s.select(c.id)
+  useEditor.setState({ rowView, graphOpen: false, gradeEdit: null, timelineReveal: c.id })
+}
 
 /** Текущие размеры — их обновляет таймлайн при каждой отрисовке. */
 export const view = {

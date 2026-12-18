@@ -443,6 +443,31 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
   const n = rows.length
   const film = useFilmstripOn((s) => s.on)
   const L: RowsLayout = layoutRows(rows, { assets, rowView, sectionOpen, effectRowHeights, selection, fps, active: parseActiveKey(activeKey), film })
+
+  // Координаты нужны уже после раскрытия всех папок. Линейка и нижняя полоса перекрывают часть строк.
+  const reveal = useEditor((s) => s.timelineReveal)
+  useLayoutEffect(() => {
+    if (!reveal) return
+    useEditor.setState({ timelineReveal: null })
+    const sc = scrollRef.current
+    const c = trackIndex(clips).byId.get(reveal)
+    const row = c && L.blocks.get(c.track)
+    if (!sc || !c || !row) return
+    const h = sc.clientHeight - RULER_H - (hbar ? HBAR_H : 0)
+    const w = sc.clientWidth - labelW
+    let top = sc.scrollTop, left = sc.scrollLeft
+    if (row.top < top || row.top + row.main > top + h) top = row.top + (row.main - h) / 2
+    const start = xOf(c.start), end = xOf(clipEnd(c))
+    if (end - start > w) {
+      // У длинного клипа важен кадр под плейхедом. Команда может показать и слой вне текущего кадра.
+      const x = Math.max(start, Math.min(end, xOf(useEditor.getState().time)))
+      if (x < left + T_PAD || x > left + w - T_PAD) left = x - w / 2
+    } else if (start < left || end > left + w) {
+      left = (start + end - w) / 2
+    }
+    sc.scrollTo({ top, left, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+  }, [reveal])
+
   // Открытая папка: её содержимое под ней лежит на общей подложке во время папки, в колонке названий — линия дерева
   // от стрелки папки вниз (просьба 2026-12-08: видно, что папка объединяет). У строки — подложка ближайшей папки
   const folders = L.display.flatMap((r) => {

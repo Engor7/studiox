@@ -164,6 +164,8 @@ await smoke(async (h) => {
   ok(arc.value === 'arc' && tp.props.some((p) => p.path === 'tpBend'), 'textPath: arc — у текста появились свойства дуги (tpBend)')
   await run('history_undo')
   const props = await run('clip_props', { id: card.id })
+  const revealed = await run('clip_reveal', { id: card.id })
+  ok(revealed.id === card.id && (await run('project_info')).selection.join() === card.id, 'clip_reveal выделяет нужную плашку и возвращает её сводку')
   ok(props.props.some((p) => p.path === 'fill' && p.type === 'color') && props.props.some((p) => p.path.startsWith('fx:dropShadow:')), `clip_props: ${props.props.length} свойств, с параметрами тени`)
   for (const [t, name] of [[0.1, 'v3-m3-motion-0'], [2, 'v3-m3-motion-1']]) {
     const s = await run('frame_png', { time: t, maxSize: 540 })
@@ -364,6 +366,27 @@ await smoke(async (h) => {
 
   const stroke = await run('draw_path', { clipId: caption, path: [-80,0,0,0,0,0,80,0,0,0,0,0], width: 60, nib: 'flat' })
   ok(stroke.params?.includes(`mask:${stroke.maskId}.progress`) && (await h.clip(caption)).masks.at(-1).pen.nib === 'flat', 'draw_path сохраняет инструмент и возвращает путь прогресса')
+  section('Sunburst и управление просмотром')
+  await h.reset([640, 360], FPS)
+  const [burst] = await run('catalog', { what: 'backgrounds', query: 'radial burst' })
+  ok(burst?.type === 'bgSunburst' && burst.presets.length === 8 && burst.params.some(p => p.key === 'spin'), 'поиск Radial Burst возвращает настройки и пресеты')
+  const badBurst = await run('background_add', { type: 'bgSunburst', values: { count: 0 } })
+  ok(badBurst.typed && (await clipsJson()) === '[]', 'неверный параметр не оставляет пустого слоя')
+  const rays = await run('background_add', { type: 'bgSunburst', values: { count: 12, back: 0, c3: '#ff00ff', spin: -15 } })
+  const effectId = rays.effects[0].id
+  const prop = key => `fx:bgSunburst:${effectId}.${key}`
+  const initial = (await h.clip(rays.id)).props
+  ok(initial[prop('count')].v === 12 && !initial[prop('back')].v && initial[prop('spin')].v === -15 && initial[prop('c3')].v.join() === '1,0,1,1', 'background_add принимает параметры и цвета лучей')
+  await run('effect_set', { clipId: rays.id, effectId, preset: burst.presets.find(p => p.name === 'Неон').index })
+  ok((await h.clip(rays.id)).props[prop('mode')].v === 3, 'пресет из каталога включает цвет по кругу')
+  const spinKeys = await run('clip_keys', { id: rays.id, path: prop('spin'), keys: [{ time: 0, value: 0 }, { time: 1, value: 30 }] })
+  ok(spinKeys.keys === 2, 'скорость вращения фона принимает ключи')
+  const started = await run('playback_set', { playing: true, loop: true })
+  await h.wait(350)
+  const running = await run('project_info')
+  const stopped = await run('playback_set', { playing: false, loop: false })
+  ok(started.playing && running.playing && running.loopPlayback && running.playhead > 0 && !stopped.playing && !stopped.loopPlayback, 'просмотр, повтор и пауза видны через MCP')
+
   section('Тепловая волна и анимированные фоны')
   await h.reset([640, 360], FPS)
   for (const [query, type, count] of [['neuro noise', 'bgNeuroNoise', 7], ['grain gradient', 'bgGrainGradient', 7]]) {

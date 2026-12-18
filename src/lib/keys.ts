@@ -28,6 +28,7 @@ import { easeBase, keyShape, sameEase, sameFinish, withEaseFinish, type KeyShape
 import { EASE_FINISH_DEFAULTS } from './easeFinish'
 import { hasSound, newId } from './project'
 import { ancestors, effectiveLocked } from './tree'
+import { openFolders } from './timelineView'
 import { matchingSelectedKeys } from './selection'
 import { clipDefs, hotkeyPaths, linkedFxShape, propDef } from './props'
 import { effectDef } from '../render/effects'
@@ -542,14 +543,6 @@ function revealTargets() {
 /** Строка объекта спрятана: какая-то папка над ним свёрнута, а свёрнутая папка прячет и свойства содержимого. */
 function inClosedFolder(rowView: Record<string, RowView>, clips: Clip[], c: Clip) {
   return ancestors(clips, c).some((g) => !rowOpen(rowView[g.track]))
-}
-
-/** Открыть папки над объектом, чтобы его строка со свойствами стала видна. Показ свойств самой папки не меняется. */
-function openFolders(rowView: Record<string, RowView>, clips: Clip[], c: Clip) {
-  for (const g of ancestors(clips, c)) {
-    const v = rowView[g.track]
-    if (!rowOpen(v)) rowView[g.track] = v && v.mode !== 'all' ? { ...v, open: true } : { mode: 'all' }
-  }
 }
 
 /** Показать на строке выбранные или анимированные свойства. Открытая папка остаётся открытой: её открыли стрелкой, а не клавишей. */

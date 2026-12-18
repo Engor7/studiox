@@ -53,7 +53,8 @@ input.on('line', line => {
       const tools = result.tools.map(t => t.name)
       const digest = require('node:crypto').createHash('sha256').update(JSON.stringify(result.tools)).digest('hex')
       if (digest !== process.env.STUDIOX_SCHEMA) throw Error('схемы команд отличаются от открытого редактора')
-      const missing = ['counter_set', 'track_run', 'model_set', 'carousel_create', 'line_add', 'subtitle_create', 'subtitle_edit', 'paint_set', 'effect_set'].filter(n => !tools.includes(n))
+      const missing = ['counter_set', 'track_run', 'model_set', 'carousel_create', 'line_add', 'subtitle_create', 'subtitle_edit', 'paint_set', 'effect_set', 'clip_reveal', 'playback_set', 'background_add'].filter(n => !tools.includes(n))
+      if (!guide.includes('bgSunburst') || !result.tools.find(t => t.name === 'background_add')?.inputSchema.properties.values) throw Error('нет инструкции и параметров Sunburst')
       if (missing.length || tools.some(n => n !== 'editor_guide' && !guide.includes(n))) throw Error('список команд и инструкция разошлись ' + missing)
       return call(3, 'editor_guide', {})
     }

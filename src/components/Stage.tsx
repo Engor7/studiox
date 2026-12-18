@@ -14,6 +14,7 @@ import { previewClips } from '../lib/effects'
 import { clearKeySelection, insertKeyOnCurve, writeProp } from '../lib/keys'
 import { buildPath, nearestPathFrame, type PathGeometry } from '../lib/path'
 import { spatialHit } from '../lib/stageHit'
+import { revealClip } from '../lib/timelineView'
 import { LineOverlay } from './stage/LineOverlay'
 import { playback } from '../lib/playback'
 import { AheadVideo, changedPreviewFrames, previewFrames } from '../lib/previewFrames'
@@ -886,7 +887,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     if (top) s.select(pickLevel(top, s.clips, s.selection))
   }
 
-  /** Двойной клик: на шаг внутрь группы; на тексте — к редактированию; на пустом месте — новый текст. */
+  /** Двойной клик показывает сам объект на таймлайне, даже сквозь несколько папок. */
   const dive = (e: RMouseEvent) => {
     const { x, y } = toProject(e)
     const top = hits(x, y)[0]
@@ -896,25 +897,18 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       if (e.target === e.currentTarget && s.space.mode === 'frame') s.addText({}, { position: [x, y, 0] })
       return
     }
-    const chain = [...top.path, top.id]
-    const main = s.selection[s.selection.length - 1]
-    const at = chain.indexOf(main)
-    if (at >= 0 && at < chain.length - 1) {
-      s.select(chain[at + 1])
-      return
-    }
-    if (at < 0 && chain.length > 1) {
-      s.select(chain[Math.min(1, chain.length - 1)])
-      return
-    }
     const c = s.clips.find((k) => k.id === top.id)
+    if (!c) return
+    const main = s.selection[s.selection.length - 1]
+    revealClip(c)
+    // Как и раньше, при входе в папку сначала выбираем слой. Повторный двойной клик — правка.
+    if (top.path.length && main !== c.id) return
     // Двойной клик по выделенной линии — правка её точек и ручек
-    if (c?.kind === 'line' && c.id === main && s.selection.length === 1) {
+    if (c.kind === 'line' && c.id === main && s.selection.length === 1) {
       useEditor.setState({ lineEdit: c.id, maskSel: null, fxEdit: null })
       return
     }
-    if (c?.kind === 'text') {
-      s.select(c.id)
+    if (c.kind === 'text') {
       requestAnimationFrame(() => {
         const ta = document.querySelector<HTMLTextAreaElement>('aside textarea')
         ta?.focus()
@@ -1107,7 +1101,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
                 onDoubleClick={dive}
                 {...moveHandlers}
               >
-                <title>{`Тяни — двигать выбранный слой · клик — выбрать верхний под курсором · уголки — размер · ⌘+клик — слой под ним · двойной клик — ${selected?.kind === 'line' ? 'править точки линии' : 'внутрь папки'}`}</title>
+                <title>{`Тяни — двигать выбранный слой · клик — выбрать верхний под курсором · уголки — размер · ⌘+клик — слой под ним · двойной клик — показать на таймлайне${selected?.kind === 'line' ? ' и править точки линии' : selected?.kind === 'text' ? ' и править текст' : ''}`}</title>
               </polygon>
             ))}
           </svg>

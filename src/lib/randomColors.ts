@@ -32,7 +32,7 @@ function sample(ramp: Color[], t: number, alpha: number): Color {
 
 // Только связанные цвета рисунка. Отдельные оттенки теней, света и фона не трогаем.
 export function effectColors(clip: Clip, effect: Effect) {
-  if (!['bgDeep', 'bgMesh', 'bgGrainGradient', 'bgNeuroNoise', 'heatmap', 'foil', 'petrol', 'depthColor', 'depthView', 'thermal', 'colorWave', 'innerShadow', 'noise', 'pixels'].includes(effect.type)) return []
+  if (!['bgDeep', 'bgMesh', 'bgGrainGradient', 'bgNeuroNoise', 'heatmap', 'foil', 'bgSunburst', 'petrol', 'depthColor', 'depthView', 'thermal', 'colorWave', 'innerShadow', 'noise', 'pixels'].includes(effect.type)) return []
   const values = shownFxValues(clip, effect)
   const paths = effectDefs(effect.type, effect.id)
     .filter(d => d.type === 'color' && /\.((color|c|f)\d+|near|far)$/.test(d.path) && (!d.when || d.when(values)))

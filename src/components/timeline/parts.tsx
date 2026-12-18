@@ -1,5 +1,5 @@
 /// Мелкие детали таймлайна: горизонтальная полоса, плейхед, кнопки.
-import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { useEditor } from '../../store/editor'
 import { frameStart } from '../../lib/timecode'
 import { HBAR_H, T_PAD } from './layout'
@@ -80,15 +80,45 @@ export function PlayheadLine({ pps, frameW, showFrame, scrollRef, viewW }: { pps
   const fps = useEditor((s) => s.project.fps) || 30
   const ppsRef = useRef(pps)
   ppsRef.current = pps
-  // Плейхед уехал за край — листаем дорожки за ним (при воспроизведении — страницами)
-  useEffect(() => {
+  const page = useRef<{ time: number; from: number; to: number | null; last: number; pps: number; width: number } | null>(null)
+  // Листаем по часам воспроизведения. При паузе, ручной прокрутке или смене масштаба старую цель забываем.
+  useLayoutEffect(() => {
     const sc = scrollRef.current
     if (!sc) return
-    const x = T_PAD + time * ppsRef.current
+    const speed = ppsRef.current
+    const x = T_PAD + time * speed
     const left = sc.scrollLeft
-    if (playing) {
-      if (x > left + viewW - 24 || x < left) sc.scrollLeft = Math.max(0, x - 24)
-    } else if (x < left || x > left + viewW - 4) sc.scrollLeft = Math.max(0, x - viewW / 2)
+    if (!playing || x < left || x > left + viewW) {
+      page.current = null
+      if (x < left || x > left + viewW - 4) sc.scrollLeft = Math.max(0, x - (playing ? 24 : viewW / 2))
+      return
+    }
+    const move = page.current
+    if (move && move.last === left && move.pps === speed && move.width === viewW && time >= move.time) {
+      const elapsed = time - move.time
+      if (move.to === null) {
+        // Когда окно короче секунды, плавно разгоняем дорожки до скорости плейхеда
+        // и дальше ведём их непрерывно, иначе страницы мелькали бы несколько раз в секунду.
+        const distance = elapsed * speed
+        const ramp = viewW * 0.16
+        sc.scrollLeft = move.from + (distance < ramp ? distance * distance / (2 * ramp) : distance - ramp / 2)
+      } else {
+        const t = Math.min(1, elapsed / Math.min(0.42, 0.25 * viewW / speed))
+        sc.scrollLeft = move.from + (move.to - move.from) * t * t * (3 - 2 * t)
+        if (t === 1) page.current = null
+      }
+      move.last = sc.scrollLeft
+      return
+    }
+    page.current = null
+    // Небольшой запас справа даёт плейхеду время на плавный разгон прокрутки.
+    const follow = speed >= viewW
+    const margin = follow ? viewW * 0.28 : Math.min(viewW * 0.25, 24 + speed * 0.09)
+    if (x < left + viewW - margin) return
+    const to = Math.min(sc.scrollWidth - sc.clientWidth, x - viewW * 0.1)
+    if (to <= left) return
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) sc.scrollLeft = to
+    else page.current = { time, from: left, to: follow ? null : to, last: left, pps: speed, width: viewW }
   }, [time, playing, viewW, scrollRef])
   return (
     <>

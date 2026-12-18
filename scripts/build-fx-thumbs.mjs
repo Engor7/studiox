@@ -19,18 +19,20 @@ try {
     s.setState({ clips: [], subjects: [], selection: [], playing: false })
     s.getState().setProject({ width: 1920, height: 1080, quality: 1, fps: 30, background: '#0D0D12', motionBlur: false })
   })
-  await importFile(page, path.join(FIX, 'photo.jpg'), 1)
-  const ids = await page.evaluate((type) => {
+  // Фоны снимаем на их собственном слое: через прозрачные участки должна быть видна тёмная основа.
+  const background = await page.evaluate(type => window.__background.addBackground(type), type)
+  if (!background) await importFile(page, path.join(FIX, 'photo.jpg'), 1)
+  const ids = await page.evaluate(({ type, background }) => {
     const S = window.__editor, c = S.getState().clips[0]
+    if (background) return { id: c.id, fx: c.effects[0].id }
     window.__keys.writeProp(c.id, 'position', [960, 540, 0])
     S.getState().updateClip(c.id, { duration: 2 })
     return { id: c.id, fx: window.__effects.addEffect(c.id, type) }
-  }, type)
+  }, { type, background })
   const presets = await page.evaluate((type) => window.__fx.EFFECTS.find((e) => e.type === type).presets.map((p) => ({ id: p.id, label: p.label })), type)
   for (const [index, preset] of presets.entries()) {
-    await page.evaluate(async ({ ids, index }) => {
-      const { applyFxPreset } = await import('/src/lib/effects.ts')
-      applyFxPreset(ids.id, ids.fx, index)
+    await page.evaluate(({ ids, index }) => {
+      window.__effects.applyFxPreset(ids.id, ids.fx, index)
     }, { ids, index })
     const frame = path.join(OUT, `fx-thumb-${type}-${preset.id}.png`)
     await hookPng(page, frameNo, frame)

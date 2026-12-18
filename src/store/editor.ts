@@ -234,6 +234,8 @@ export interface EditorState {
   zoom: number | null
   /** Прокрутка таймлайна: только чтобы вернуться на то же место после перезагрузки */
   timelineScroll: { x: number; y: number }
+  /** Однократно показать клип после раскрытия строк таймлайна */
+  timelineReveal: string | null
   /** Сколько файлов ещё копируется на диск проекта */
   mediaCopying: number
   canUndo: boolean
@@ -386,6 +388,7 @@ export const useEditor = create<EditorState>()(
       technicalView: false,
       zoom: null,
       timelineScroll: { x: 0, y: 0 },
+      timelineReveal: null,
       mediaCopying: 0,
       canUndo: false,
       canRedo: false,

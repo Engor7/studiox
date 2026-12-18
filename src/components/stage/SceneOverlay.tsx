@@ -6,6 +6,7 @@ import { rayAt, rayPlane, toScreen, v3, type CamPose } from '../../lib/space'
 import { writeProp } from '../../lib/keys'
 import { isActive } from '../../lib/project'
 import { effectiveLocked, isVisibleAt } from '../../lib/tree'
+import { revealClip } from '../../lib/timelineView'
 import { renderTime } from '../../lib/timecode'
 import { applyMat4, invMat4, parentMat4 } from '../../lib/transform'
 import type { StagePass } from './MotionOverlay'
@@ -113,7 +114,7 @@ export function SceneOverlay({ view, k, width, height, toProject, pass }: { view
         if (e.shiftKey) s.toggleSelect(c.id)
         else if (!s.selection.includes(c.id)) s.select(c.id)
         if (!e.shiftKey) pass.down(e)
-      }} onPointerMove={pass.move} onPointerUp={pass.up} onPointerCancel={pass.up}>
+      }} onPointerMove={pass.move} onPointerUp={pass.up} onPointerCancel={pass.up} onDoubleClick={() => revealClip(c)}>
       <title>{`${c.name}: тяни — позиция`}</title>
       <rect x={-11} y={-11} width={22} height={22} fill="#17171d" fillOpacity={0.75} stroke="#09090d" strokeWidth={4} />
       <rect x={-11} y={-11} width={22} height={22} fill="none" stroke={c.color} strokeWidth={sel ? 2 : 1.5} />
@@ -147,7 +148,7 @@ export function SceneOverlay({ view, k, width, height, toProject, pass }: { view
       if (!tg.behind) {
         parts.push(<line key={`${c.id}:line`} x1={e.x} y1={e.y} x2={tg.x} y2={tg.y} stroke={c.color} strokeOpacity={0.8} strokeWidth={1} strokeDasharray="4 3" />)
         parts.push(
-          <circle key={`${c.id}:target`} data-light-target={c.id} cx={tg.x} cy={tg.y} r={5} fill="#17171d" stroke={c.color} strokeWidth={1.5} pointerEvents="all" style={{ cursor: 'grab' }} onPointerDown={(ev) => grab(ev, c, 'target')}>
+          <circle key={`${c.id}:target`} data-light-target={c.id} cx={tg.x} cy={tg.y} r={5} fill="#17171d" stroke={c.color} strokeWidth={1.5} pointerEvents="all" style={{ cursor: 'grab' }} onPointerDown={(ev) => grab(ev, c, 'target')} onDoubleClick={() => revealClip(c)}>
             <title>Куда светит: тяни</title>
           </circle>,
         )
@@ -158,7 +159,7 @@ export function SceneOverlay({ view, k, width, height, toProject, pass }: { view
       return `M${e.x + Math.cos(a) * 9} ${e.y + Math.sin(a) * 9}L${e.x + Math.cos(a) * 13} ${e.y + Math.sin(a) * 13}`
     })
     parts.push(
-      <g key={`${c.id}:eye`} data-light={c.id} pointerEvents="all" style={{ cursor: 'grab' }} onPointerDown={(ev) => grab(ev, c, 'position')}>
+      <g key={`${c.id}:eye`} data-light={c.id} pointerEvents="all" style={{ cursor: 'grab' }} onPointerDown={(ev) => grab(ev, c, 'position')} onDoubleClick={() => revealClip(c)}>
         <title>{`${c.name}: тяни — позиция`}</title>
         <circle cx={e.x} cy={e.y} r={14} fill="transparent" />
         <circle cx={e.x} cy={e.y} r={6} fill="#fde047" stroke={sel ? '#fff' : 'rgba(0,0,0,0.7)'} strokeWidth={1.5} />

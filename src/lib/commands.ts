@@ -40,6 +40,7 @@ import { addMask, updateMask, setMatte, removeMask, moveMask, setAdjustArea } fr
 import { DEPTH_MASK_MARGIN } from './layerMasks'
 import { effectColors, shuffleColors } from './randomColors'
 import { writeProp } from './keys'
+import { revealClip } from './timelineView'
 import { changeFps, duplicateClip, freezeFrame } from './edit'
 import { NIBS, GESTURES } from './writeOn'
 import { fromFlat, isPathValue, toFlat } from './bezier'
@@ -352,8 +353,8 @@ function outValue(path: string, v: Value): Json {
 }
 
 /** Значение от модели: «#ff4d6d», [r,g,b(,a)] 0–1, число или [x, y(, z)] */
-function inValue(c: Clip, path: string, v: unknown): Value {
-  const d = propDef(path, c.kind)
+function inValue(c: Clip | null, path: string, v: unknown): Value {
+  const d = propDef(path, c?.kind)
   if (!d) return fail(`У слоя нет свойства «${path}». Свойства — clip_props.`)
   if (d.type === 'path') return fail(`«${path}» — контур: правится в интерфейсе`)
   if (d.type === 'color') {
@@ -363,8 +364,8 @@ function inValue(c: Clip, path: string, v: unknown): Value {
   }
   if (d.type === 'vec3') {
     if (!Array.isArray(v) || v.length < 2 || v.length > 3 || !v.every((x) => typeof x === 'number' && Number.isFinite(x))) return fail(`«${path}»: [x, y] или [x, y, z] числами`)
-    const cur = valueAt<Vec3>(c, path, st().time, fps(), [0, 0, 0])
-    return [v[0], v[1], v[2] ?? cur[2]] as Vec3
+    const z = c ? valueAt<Vec3>(c, path, st().time, fps(), [0, 0, 0])[2] : 0
+    return [v[0], v[1], v[2] ?? z] as Vec3
   }
   if (typeof v !== 'number' || !Number.isFinite(v)) return fail(`«${path}»: нужно число${d.type === 'percent' ? ' (доля: 1 = 100%)' : ''}`)
   if (d.type === 'toggle' && v !== 0 && v !== 1) fail(`«${path}»: 0 или 1`)
@@ -372,6 +373,17 @@ function inValue(c: Clip, path: string, v: unknown): Value {
   if (d.min !== undefined && v < d.min) fail(`«${path}»: не меньше ${d.min}`)
   if (d.max !== undefined && v > d.max) fail(`«${path}»: не больше ${d.max}`)
   return v
+}
+
+/** Начальные настройки проверяем до изменения проекта, в том числе до создания слоя фона. */
+function effectValues(c: Clip | null, type: string, values: unknown) {
+  const d = fxInfo(type)!
+  const vals: Record<string, Value> = {}
+  for (const [k, v] of Object.entries(values ?? {})) {
+    if (!d.params.some(p => p.key === k)) fail(`У «${d.name}» нет параметра «${k}». Есть: ${d.params.map(p => p.key).join(', ')}`)
+    vals[k] = inValue(c, fxPath(type, 'new', k), v)
+  }
+  return vals
 }
 
 /** Поля слоя, которые не свойства (не анимируются): текст, шрифт, имя, видимость */
@@ -491,10 +503,10 @@ function insertLayer(c: Clip) {
 }
 
 function projectInfo() {
-  const { project, clips, time, selection } = st()
+  const { project, clips, time, selection, playing, loopPlayback } = st()
   const { width, height, masterVolume, background, quality, motionBlur, shutterAngle, trailFrames, trailGain } = project
   return { width, height, fps: fps(), masterVolume, background, quality, output: outputSize(project), motionBlur, shutterAngle, trailFrames, trailGain,
-    duration: r3(projectDuration(clips)), playhead: r3(time), selection: [...selection], layers: clips.map(summary) }
+    duration: r3(projectDuration(clips)), playhead: r3(time), playing, loopPlayback, selection: [...selection], layers: clips.map(summary) }
 }
 
 const range = (minimum: number, maximum: number): Schema => ({ type: 'number', minimum, maximum })
@@ -584,7 +596,7 @@ export const COMMANDS: Command[] = [
   {
     name: 'project_info',
     title: 'Проект и слои',
-    description: 'Размер кадра (px), частота (кадров/с), masterVolume (общая громкость, множитель, 1 — как есть), длина ролика (с), плейхед и все слои: id, kind (video, audio, image, text, shape, line, group, adjust…), name, start/end/duration (с таймлайна), layer (номер дорожки среди соседей, 0 — нижняя, рисуется под остальными), parent (id папки или null), text у текста, sound у видео и звука, effects, enter/exit (анимации появления), box — рамка на кадре под плейхедом { x, y, width, height } px и outside: true, если слой вылез за кадр. С этого начинается любая работа.',
+    description: 'Размер кадра (px), частота (кадров/с), masterVolume (общая громкость, множитель, 1 — как есть), длина ролика (с), плейхед, playing (идёт просмотр), loopPlayback (включён повтор) и все слои: id, kind (video, audio, image, text, shape, line, group, adjust…), name, start/end/duration (с таймлайна), layer (номер дорожки среди соседей, 0 — нижняя, рисуется под остальными), parent (id папки или null), text у текста, sound у видео и звука, effects, enter/exit (анимации появления), box — рамка на кадре под плейхедом { x, y, width, height } px и outside: true, если слой вылез за кадр. С этого начинается любая работа.',
     params: obj({}),
     edits: false,
     run: projectInfo,
@@ -638,6 +650,18 @@ export const COMMANDS: Command[] = [
       playback.pause()
       playback.seek(t)
       return { time: r3(st().time) }
+    },
+  },
+  {
+    name: 'playback_set', title: 'Воспроизведение и пауза',
+    description: 'Запустить (playing=true) или остановить (false) просмотр с текущего места. У правого края таймлайн плавно прокручивается вперёд. loop меняет повтор всего ролика. Вернёт состояние и время в секундах.',
+    params: obj({ playing: { type: 'boolean' }, loop: { type: 'boolean' } }, ['playing']), edits: false,
+    run: ({ playing, loop }) => {
+      if (playing && !st().clips.length) fail('Нет слоёв для воспроизведения. Добавь слой или фон.')
+      if (typeof loop === 'boolean') useEditor.setState({ loopPlayback: loop })
+      if (playing) playback.play()
+      else playback.pause()
+      return { playing: st().playing, loopPlayback: st().loopPlayback, playhead: r3(st().time) }
     },
   },
   {
@@ -699,6 +723,16 @@ export const COMMANDS: Command[] = [
         else if (a.targetId !== undefined || a.distance !== undefined) setFocusTarget(id, target?.id ?? null, a.distance as number | undefined)
       })
       return summary(clipOr(id))
+    },
+  },
+  {
+    name: 'clip_reveal', title: 'Показать слой на таймлайне',
+    description: 'Выделить один незаблокированный слой, раскрыть его папки и плавно прокрутить к клипу. Из графика или цветокоррекции вернётся к дорожкам. Сохраняет время и масштаб, возвращает сводку слоя.',
+    params: obj({ id: S.id }, ['id']), edits: false,
+    run: ({ id }) => {
+      const c = editable(clipOr(id))
+      revealClip(c)
+      return summary(c)
     },
   },
   {
@@ -1896,11 +1930,7 @@ export const COMMANDS: Command[] = [
       const d = fxInfo(type as string) ?? fail(`Нет эффекта «${String(type)}». Картинка: ${EFFECTS.filter((x) => x.category !== 'Фон').map((x) => x.type).join(', ')}. Звук: ${AUDIO_FX.map((x) => x.type).join(', ')}`)
       if (d.audio && c.kind !== 'video' && c.kind !== 'audio') fail(`«${d.name}» — звуковой эффект: только у видео и звука`)
       if (!d.audio && !hasImage(c)) fail(`«${d.name}» — эффект картинки, а у слоя ${c.kind} её нет. Звуковые эффекты — catalog sound_effects`)
-      const vals: Record<string, Value> = {}
-      for (const [k, v] of Object.entries(values ?? {})) {
-        if (!d.params.some(p => p.key === k)) fail(`У «${d.name}» нет параметра «${k}». Есть: ${d.params.map(p => p.key).join(', ')}`)
-        vals[k] = inValue(c, fxPath(String(type), 'new', k), v)
-      }
+      const vals = effectValues(c, type as string, values)
       if (effectDef(type as string)?.depthMap && c.kind !== 'video' && c.kind !== 'image') fail(`«${d.name}» работает по карте глубины — только у видео и фото`)
       if (proximity && (c.kind !== 'group' || !c.proximity)) fail('Сначала включи «Влияние» на папке через proximity_set')
       if (proximity && (!canInfluence(type as string) || front)) fail('Для «Влияния» выбери эффект с proximity=true без front')
@@ -2147,14 +2177,12 @@ export const COMMANDS: Command[] = [
   {
     name: 'background_add',
     title: 'Добавить фон',
-    description: 'Фон во весь кадр под всеми слоями на всю длину ролика: type из catalog backgrounds (сетка, точки, топография, сетка-градиент…). Вернёт сводку слоя; параметры — clip_props.',
-    params: obj({ type: { type: 'string', description: 'тип из catalog backgrounds' } }, ['type']),
+    description: 'Фон во весь кадр под всеми слоями на всю длину ролика. type и параметры values из catalog backgrounds. У bgSunburst (Radial Burst) back=0 оставит только лучи, spin задаёт скорость в градусах в секунду. Вернёт сводку слоя с id эффекта для effect_set и clip_props.',
+    params: obj({ type: { type: 'string', description: 'тип из catalog backgrounds' }, values: { type: 'object', additionalProperties: S.value, description: 'Параметры фона по ключам из catalog, цвета #rrggbb или [r,g,b,a] в долях' } }, ['type']),
     edits: true,
-    run: ({ type }) => {
-      if (!backgroundTypes().some((d) => d.type === type)) fail(`Нет фона «${String(type)}». Есть: ${backgroundTypes().map((d) => d.type).join(', ')}`)
-      let id: string | null = null
-      batchHistory(() => (id = addBackground(type as string)))
-      return summary(clipOr(id))
+    run: ({ type, values }) => {
+      const def = backgroundTypes().find(d => d.type === type) ?? fail(`Нет фона «${String(type)}». Есть: ${backgroundTypes().map((d) => d.type).join(', ')}`)
+      return summary(clipOr(addBackground(def.type, effectValues(null, def.type, values))))
     },
   },
   {
@@ -2303,6 +2331,9 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 4. После правок посмотри frame_png в начале, середине и конце движения, по обе стороны склеек. Кадр не двигает плейхед. Для работы в конкретном кадре перейди к нему через playhead_set.
 
 СЦЕНА И МОНТАЖ
+- clip_reveal по id выделяет слой, раскрывает все его родительские папки и плавно подводит таймлайн к клипу без смены времени и масштаба. На холсте это двойной клик по объекту.
+- playback_set с playing=true запускает просмотр, с false ставит на паузу. loop включает или выключает повтор. У правого края дорожки плавно сдвигаются вперёд. Если в окне видна секунда или меньше, они движутся непрерывно под плейхедом. Текущее состояние — playing, loopPlayback и playhead в project_info.
+- background_add с type=bgSunburst создаёт «Лучи» (Sunburst, Radial Burst). В values задай count, width (доля), rotation (°), spin (°/с, 0 останавливает, минус крутит против часовой), back (0 — только лучи, 1 — с подложкой), c1 и c2 для подложки, c3 и c4 для лучей. mode задаёт цвет лучей (0 один, 1 градиент, 2 чередование, 3 по кругу с движением cycle). pulse, wave и glow задают силу пульса, волны и перелива подложки, rate — их общую частоту. Все параметры и пресеты — catalog backgrounds с type=bgSunburst. Готовый вид — effect_set preset, ключи настроек — clip_keys по путям из clip_props.
 - project_set меняет формат, качество, частоту, фон и общий смаз. Учитывай width и height для координат, output для разрешения рендера. Смаз конкретного слоя включи через clip_set motionBlur.
 - catalog assets показывает доступные файлы проекта. media_add вставит новый слой из assetId (включая 3D), sourceIn отсчитывается от начала файла. fit=cover заполняет кадр, contain вписывает целиком. Для копии с оформлением используй clip_duplicate.
 - clip_split, clip_trim, clip_delete (ripple сомкнёт), clip_move. clip_freeze делает стоп-кадр в разрыв или копией сверху. clip_stagger сдвигает слои лесенкой в порядке ids.

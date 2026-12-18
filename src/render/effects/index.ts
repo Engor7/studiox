@@ -8,6 +8,7 @@ import { bgGrid } from './bgGrid'
 import { bgLines } from './bgLines'
 import { bgMesh } from './bgMesh'
 import { bgNeuroNoise } from './bgNeuroNoise'
+import { bgSunburst } from './bgSunburst'
 import { bgTopo } from './bgTopo'
 import { burn } from './burn'
 import { chromaKey } from './chromaKey'
@@ -73,7 +74,7 @@ import { windowLight } from './windowLight'
 import type { EffectDef } from './types'
 
 /** Переход относится к картинке слоя. Стабилизация и вырез в нижних слоях считаются отдельно. */
-export const EFFECTS: EffectDef[] = [stabilize, chromaKey, depthDof, depthFog, depthLight, depthColor, depthScan, depthZone, depthPass, depthParallax, depthView, gaussBlur, radialBlur, smear, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, pixelate, glitch, crt, sparkles, glitter, thermal, heatmap, foil, film, ascii, glass, innerShadow, shake, lineBoil, warp, ripple, lens, cloth, jelly, colorWave, nebula, deepGlow, soft, sweep, flash, rim, lumen, windowLight, dropShadow, outline, knockout, bgGrid, bgDots, bgCells, bgTopo, bgLines, bgDeep, bgMesh, bgNeuroNoise, bgGrainGradient, petrol, subtitlePlate, generation, cells, whip, burn, ink, shatter]
+export const EFFECTS: EffectDef[] = [stabilize, chromaKey, depthDof, depthFog, depthLight, depthColor, depthScan, depthZone, depthPass, depthParallax, depthView, gaussBlur, radialBlur, smear, colorCorrect, lut, curves, hsl, desaturate, dim, noise, pixels, pixelate, glitch, crt, sparkles, glitter, thermal, heatmap, foil, film, ascii, glass, innerShadow, shake, lineBoil, warp, ripple, lens, cloth, jelly, colorWave, nebula, deepGlow, soft, sweep, flash, rim, lumen, windowLight, dropShadow, outline, knockout, bgGrid, bgDots, bgCells, bgTopo, bgLines, bgSunburst, bgDeep, bgMesh, bgNeuroNoise, bgGrainGradient, petrol, subtitlePlate, generation, cells, whip, burn, ink, shatter]
   // Свой «Переход» не нужен стабилизации, вырезу, хромакею и самому «Переходу по глубине» (переход у перехода — путаница)
   .map((def) => def.stabilize || def.cutout || def.type === 'knockout' || def.type === 'depthPass' || def.type === 'depthZone' ? def : ({ ...def, params: [...def.params, ...REVEAL_PARAMS] }))
 
