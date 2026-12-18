@@ -32,7 +32,7 @@ function sample(ramp: Color[], t: number, alpha: number): Color {
 
 // Только связанные цвета рисунка. Отдельные оттенки теней, света и фона не трогаем.
 export function effectColors(clip: Clip, effect: Effect) {
-  if (!['bgDeep', 'bgMesh', 'bgGrainGradient', 'bgNeuroNoise', 'heatmap', 'petrol', 'depthColor', 'depthView', 'thermal', 'colorWave', 'innerShadow', 'noise', 'pixels'].includes(effect.type)) return []
+  if (!['bgDeep', 'bgMesh', 'bgGrainGradient', 'bgNeuroNoise', 'bgAurora', 'heatmap', 'foil', 'petrol', 'depthColor', 'depthView', 'thermal', 'colorWave', 'innerShadow', 'noise', 'pixels'].includes(effect.type)) return []
   const values = shownFxValues(clip, effect)
   const paths = effectDefs(effect.type, effect.id)
     .filter(d => d.type === 'color' && /\.((color|c|f)\d+|near|far)$/.test(d.path) && (!d.when || d.when(values)))
@@ -44,7 +44,7 @@ export function shuffleColors(clip: Clip, paths: string[], selection = false) {
   const { time, project } = useEditor.getState()
   const frame = editFrame(clip, time, project.fps)
   const current = paths.map(path => baseAt(clip, path, frame) as Color)
-  const scale = /^fx:(bgDeep|bgNeuroNoise|thermal|heatmap):/.test(paths[0])
+  const scale = /^fx:(bgDeep|bgNeuroNoise|bgAurora|foil|thermal|heatmap):/.test(paths[0])
   // Небольшой общий сдвиг оттенка оставляет контраст теней и света.
   const shift = Math.random() * 24 - 12
   const choices = ramps.map(ramp => current.map((c, i) => {

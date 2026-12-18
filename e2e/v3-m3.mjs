@@ -344,6 +344,17 @@ await smoke(async (h) => {
   const heat = await run('effect_add', { clipId: heatTitle.id, type: 'heatmap', values: { outerGlow: 0.3 } })
   ok(heatmap?.presets.length === 2 && (await h.clip(heatTitle.id)).props[`fx:heatmap:${heat.effectId}.outerGlow`].v === 0.3, 'Heatmap получает размер внешнего свечения')
 
+  const smoothPath = `fx:heatmap:${heat.effectId}.smoothness`
+  ok(heatmap.params.find(p => p.key === 'smoothness').def === 1, 'Тепловая волна начинается с плавной палитры')
+  await run('clip_set', { id: heatTitle.id, path: smoothPath, value: .65 })
+  ok((await h.clip(heatTitle.id)).props[smoothPath].v === .65, 'команда меняет плавность')
+  const [foil] = await run('catalog', { what: 'effects', query: 'foil' })
+  const metal = await run('effect_add', { clipId: heatTitle.id, type: 'foil', values: { relief: .43 } })
+  ok(foil?.presets.length === 4 && (await h.clip(heatTitle.id)).props[`fx:foil:${metal.effectId}.relief`].v === .43, 'Фольга с тиснением на тексте')
+  const [aurora] = await run('catalog', { what: 'backgrounds', query: 'aurora' })
+  const sky = await run('background_add', { type: 'bgAurora' })
+  ok(aurora?.presets.length === 4 && sky.effects[0].type === 'bgAurora', 'Северное сияние из каталога добавляется как фон')
+
   section('схемы команд')
   const list = await h.ev(() => window.__commands.describeCommands())
   const bad = list.filter((c) => !/^[a-z_]+$/.test(c.name) || c.description.length < 40 || c.inputSchema.type !== 'object')
