@@ -51,7 +51,7 @@ export function fxHint(s: EditorState): string | null {
 
 /** Есть ли у слоя что показать в применённых над списком: эффекты картинки или счётчик у текста */
 export function hasAppliedFx(clip: Clip): boolean {
-  return hasImage(clip) && (clip.effects.some((e) => !isAudioFx(e.type)) || (clip.kind === 'text' && !!clip.counter))
+  return hasImage(clip) && (clip.effects.some((e) => !e.proximity && !isAudioFx(e.type)) || (clip.kind === 'text' && !!clip.counter))
 }
 
 /** Список эффектов для выделенного слоя: разделы по запросу, подсказка, если добавлять нельзя, и само добавление.

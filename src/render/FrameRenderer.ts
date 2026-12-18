@@ -34,7 +34,7 @@ import { modelAnimations, modelCorners, modelData, modelMatrix } from '../lib/mo
 import { modelAnimTime } from '../lib/modelShow'
 import { facingMat4Of } from '../lib/line3d'
 import { motionFrame, stabFit } from '../lib/stabPath'
-import { effectDefs, fxPath } from '../lib/props'
+import { effectDefs, fxPath, proximityMixPath } from '../lib/props'
 import { framePose, rayAt, rayPlane, toScreen, v3, viewPose, type CamPose } from '../lib/space'
 import { applyMat4, invMat4, mulMat4, parentMat4, transformAncestors, type Mat4 } from '../lib/transform'
 import { BLEND_MODES, type BlendMode, type Clip, type CutClip, type LineClip, type MatteFrom, type ModelClip, type ShapeClip, type TextClip, type Value, type Vec3, type VideoClip } from '../lib/types'
@@ -1403,6 +1403,18 @@ export class FrameRenderer {
     return [...first, ...activeEffects(c).flatMap((e) => this.fxStep(c, e, time, fps))]
   }
 
+  private proximitySteps(n: FrameNode, time: number, fps: number): FxStep[] {
+    const steps = n.tf.appearance ? appearanceSteps(n.tf.appearance) : []
+    for (const { group, weight } of n.tf.influences ?? []) {
+      for (const e of group.effects) {
+        if (!e.proximity || !e.enabled) continue
+        const mix = weight * Math.min(1, numAt(group, proximityMixPath(e), time, fps, 1))
+        if (mix > 0) for (const step of this.fxStep(group, e, time, fps)) steps.push({ ...step, mix })
+      }
+    }
+    return steps
+  }
+
   private fxStep(c: Clip, e: Clip['effects'][number], time: number, fps: number): FxStep[] {
     const def = effectDef(e.type)
     if (!def) return []
@@ -1708,14 +1720,14 @@ export class FrameRenderer {
     if (!d.tex) return
     const back = n.clip.fxTarget === 'back'
     let steps = back ? this.fxSteps({ ...n.clip, effects: [] }, sc.time, fps) : this.fxSteps(n.clip, sc.time, fps)
-    if (n.tf.appearance) steps.push(...appearanceSteps(n.tf.appearance))
+    if (n.tf.appearance || n.tf.influences) steps.push(...this.proximitySteps(n, sc.time, fps))
     const edge = n.slot ? undefined : layerEdgeAt(n.clip, sc.time, fps)
     if (edge) steps.push({ def: layoutEdge, values: edge as unknown as FxValues })
     const idx = trackIndex(sc.clips)
     for (const id of n.path) {
       const c = idx.byId.get(id)
       if (c?.kind !== 'group' || !c.fxOn) continue
-      for (const e of c.effects) if (e.enabled && effectDef(e.type)?.inherit) steps.push(...this.fxStep(c, e, sc.time, fps))
+      for (const e of c.effects) if (e.enabled && !e.proximity && effectDef(e.type)?.inherit) steps.push(...this.fxStep(c, e, sc.time, fps))
     }
     const { x0, y0, x1, y1 } = d.box, m = n.m4
     for (const s of steps) if (s.def.depth) Object.assign(s.values, {
@@ -1751,7 +1763,7 @@ export class FrameRenderer {
     const depth = byDepth ? this.depthMapOf(n.clip, d, sc, steps) : undefined
     // Эффект, который меняется сам, не должен замереть на неподвижной картинке
     const moving = steps.some((s) => s.def.animated?.(s.values)) ? at.frame : ''
-    const sig = `${moving}|${depth?.key ?? ''}|${d.key}|${d.x0}|${d.y0}|${d.x1}|${d.y1}|${b}|${rotation.toFixed(3)}|${crop}|${d.box.x0}|${d.box.y0}|${d.box.x1}|${d.box.y1}|${JSON.stringify(steps.map((s) => [s.def.type, s.values, s.data, maskSignature(s.masks), s.front]))}|${maskSignature(masks)}` + (visibleBox ? `|${JSON.stringify(visibleBox)}` : '') + (pixelPlane ? `|${pixelPlane}` : '')
+    const sig = `${moving}|${depth?.key ?? ''}|${d.key}|${d.x0}|${d.y0}|${d.x1}|${d.y1}|${b}|${rotation.toFixed(3)}|${crop}|${d.box.x0}|${d.box.y0}|${d.box.x1}|${d.box.y1}|${JSON.stringify(steps.map((s) => [s.def.type, s.values, s.data, maskSignature(s.masks), s.front, s.mix]))}|${maskSignature(masks)}` + (visibleBox ? `|${JSON.stringify(visibleBox)}` : '') + (pixelPlane ? `|${pixelPlane}` : '')
     const c = n.clip
     const asset = c.kind === 'image' ? sc.assets[c.assetId] : undefined
     const solid = (d.opaque && !(c.kind === 'video' && c.cutout?.applied)) || (asset?.kind === 'image' && !(c.kind === 'image' && c.cutout?.applied) && isOpaque(asset.bitmap))
@@ -2305,7 +2317,7 @@ export class FrameRenderer {
           seen.push({ ...item, tex: pair?.tex ?? d.cover ?? d.tex!, opaque: false, clip: { ...item.clip, material: { receivesLight: false, castsShadow: false, receivesShadow: false } } })
           // Модель с эффектами или масками — своим проходом той же камерой, эффекты к её картинке в кадре. Глубины с соседями здесь нет
           const modelDeep = d.model ? this.depthStep(n, d) : null
-          const modelSteps = d.model ? [...this.fxSteps(n.clip, sc.time, fps), ...(n.tf.appearance ? appearanceSteps(n.tf.appearance) : []), ...(modelDeep ? [modelDeep] : [])] : []
+          const modelSteps = d.model ? [...this.fxSteps(n.clip, sc.time, fps), ...this.proximitySteps(n, sc.time, fps), ...(modelDeep ? [modelDeep] : [])] : []
           if (d.model && (modelSteps.length || (!editing && n.clip.masks.length))) {
             flush()
             batches.set(n, batchId)

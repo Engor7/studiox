@@ -70,7 +70,7 @@ import { deleteClips, moveClipTime, settleClip, splitClip } from './cuts'
 import { autoGrade } from './grade'
 import { framePixels } from './debugFrame'
 import { EASY_EASE, EASE_FNS as easeFunctions, HOLD, LINEAR } from './ease'
-import { addEffect, addFrontEffect, addVoiceChain, applyFxPreset, applySoundLook, moveEffect, removeEffect, resetEffect, setEffectData, setEffectEnabled, setEffectFront, setFxTarget, setVignetteLink } from './effects'
+import { addEffect, canInfluence, addFrontEffect, addVoiceChain, applyFxPreset, applySoundLook, moveEffect, removeEffect, resetEffect, setEffectData, setEffectEnabled, setEffectFront, setFxTarget, setVignetteLink } from './effects'
 import { canRide, isFrontHost, FRONT_WHEN, NEW_FRONT } from './depthFront'
 import { AUDIO_FX, fxInfo } from './audioFx'
 import { LOOKS } from './audioFx/looks'
@@ -304,6 +304,7 @@ function summary(c: Clip): { [k: string]: Json } {
   if (c.effects.length) out.effects = c.effects.map(e => ({
     id: e.id, type: e.type, name: fxInfo(e.type)?.name ?? e.type, enabled: e.enabled,
     ...(e.masks?.length ? { masks: e.masks.map(maskSummary) } : {}),
+    ...(e.proximity ? { proximity: true } : {}),
     ...(e.front ? { front: { ...e.front } } : {}),
     ...(e.type === 'curves' ? { curves: reviveCurves(e.data) } : {}),
     ...(e.type === 'ascii' ? { ramp: reviveAscii(e.data).ramp } : {}),
@@ -834,6 +835,7 @@ export const COMMANDS: Command[] = [
         const match = fxFilter(q, list.map(entry))
         return page(list.filter(d => (type === undefined || type === d.type) && (!match || match(entry(d)))).map(d => {
           const info: Record<string, Json> = { type: d.type, name: d.name, category: d.category }
+          if (what === 'effects') info.proximity = canInfluence(d.type)
           if (brief) return info
           const def = fxInfo(d.type)!
           // background_add создаёт фигуру. При добавлении значения могут отличаться от подстановки для старых проектов.
@@ -1061,7 +1063,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'proximity_set', title: 'Влияние на объекты папки',
-    description: 'На папке id волна слева направо (wave), от точки (circle) или приближение слоя (layer, sourceId). Для волны start и duration в секундах, по умолчанию от курсора на 1,6 с, keep сохраняет результат после прохода. changes заменяет список откликов, по умолчанию scale. Настройки через clip_set и clip_keys по путям prox.<отклик>, prox.radius в px, prox.angle в градусах, prox.center в px кадра, prox.soft и prox.amount от 0 до 1. Масштаб и непрозрачность — множители, сдвиг и поворот — [x,y,z]. enabled отключает без потерь, remove удаляет настройки. Вернёт сводку папки.',
+    description: 'На папке id волна слева направо (wave), от точки (circle) или приближение слоя (layer, sourceId). Для волны start и duration в секундах, по умолчанию от курсора на 1,6 с, keep сохраняет результат после прохода. changes заменяет простые отклики, по умолчанию scale. Для одних эффектов передай changes=[] и добавляй их через effect_add с proximity=true. Настройки через clip_set и clip_keys по путям prox.<отклик>, prox.radius в px, prox.angle в градусах, prox.center в px кадра, prox.soft и prox.amount от 0 до 1. Масштаб и непрозрачность — множители, сдвиг и поворот — [x,y,z]. enabled отключает без потерь, remove удаляет настройки. Вернёт сводку папки.',
     params: obj({ id: S.id, mode: { type: 'string', enum: ['wave', 'circle', 'layer'] }, sourceId: S.id,
       changes: { type: 'array', items: { type: 'string', enum: Object.keys(reactions) } },
       keep: { type: 'boolean' }, enabled: { type: 'boolean' }, remove: { type: 'boolean' }, start: S.time, duration: { type: 'number', minimum: .001 } }, ['id']), edits: true,
@@ -1880,9 +1882,11 @@ export const COMMANDS: Command[] = [
     name: 'effect_add',
     title: 'Добавить эффект',
     description: 'Эффект на слой: картинки (catalog effects: размытие, свечение, стекло, глитч, тень, цветокоррекция, thermal — Термокарта…) или звука — у видео и звука (catalog sound_effects: реверберация, эхо, эквалайзер, робот, телефон…; типы a-*). values — значения по ключам из catalog, числа или цвета (#rrggbb, [r,g,b,a] в долях). front — прикрепить к depthZone (постоянно) или depthPass (переход) этого слоя, как у effect_front. Эффект на весь кадр — на корректирующий слой. Вернёт { effectId, params: [path…] } — пути параметров для clip_set и clip_keys.',
-    params: obj({ clipId: S.id, type: { type: 'string', description: 'тип эффекта из catalog effects или sound_effects' }, values: { type: 'object', additionalProperties: S.value, description: 'ключ параметра → число или цвет' }, front: FRONT_SCHEMA }, ['clipId', 'type']),
+    params: obj({ clipId: S.id, type: { type: 'string', description: 'тип эффекта из catalog effects или sound_effects' }, values: { type: 'object', additionalProperties: S.value, description: 'ключ параметра → число или цвет' }, front: FRONT_SCHEMA,
+      proximity: { type: 'boolean', description: 'Добавить в «Влияние» папки после proximity_set. Доступны эффекты с proximity=true в catalog.' },
+      strength: { type: 'number', minimum: 0, maximum: 1, description: 'Сила эффекта во «Влиянии», по умолчанию 1' } }, ['clipId', 'type']),
     edits: true,
-    run: ({ clipId, type, values, front }) => {
+    run: ({ clipId, type, values, front, proximity, strength }) => {
       const c = editable(clipOr(clipId))
       const d = fxInfo(type as string) ?? fail(`Нет эффекта «${String(type)}». Картинка: ${EFFECTS.filter((x) => x.category !== 'Фон').map((x) => x.type).join(', ')}. Звук: ${AUDIO_FX.map((x) => x.type).join(', ')}`)
       if (d.audio && c.kind !== 'video' && c.kind !== 'audio') fail(`«${d.name}» — звуковой эффект: только у видео и звука`)
@@ -1893,16 +1897,20 @@ export const COMMANDS: Command[] = [
         vals[k] = inValue(c, fxPath(String(type), 'new', k), v)
       }
       if (effectDef(type as string)?.depthMap && c.kind !== 'video' && c.kind !== 'image') fail(`«${d.name}» работает по карте глубины — только у видео и фото`)
+      if (proximity && (c.kind !== 'group' || !c.proximity)) fail('Сначала включи «Влияние» на папке через proximity_set')
+      if (proximity && (!canInfluence(type as string) || front)) fail('Для «Влияния» выбери эффект с proximity=true без front')
+      if (!proximity && strength !== undefined) fail('strength доступна при proximity=true')
+      const mix = proximity ? Number(strength ?? 1) : undefined
       const zone = front === undefined ? null : frontOf(c, type as string, front)
       let fx: string | null = null
-      batchHistory(() => (fx = zone ? addFrontEffect(c.id, zone.pass, type as string, zone, vals) : addEffect(c.id, type as string, vals)))
+      batchHistory(() => (fx = zone ? addFrontEffect(c.id, zone.pass, type as string, zone, vals) : addEffect(c.id, type as string, vals, { proximityMix: mix })))
       if (!fx) return fail(`«${d.name}» нельзя на слой вида ${c.kind}`)
       return { clipId: c.id, effectId: fx, params: Object.keys(clipOr(c.id).props).filter((p) => p.includes(`:${fx}.`)) }
     },
   },
   {
     name: 'effect_set', title: 'Настроить эффект',
-    description: 'Включить, сбросить или переставить эффект. index от 0 отдельно в стеке картинки и звука. preset — индекс готового вида, motion — название движения из catalog по type. Сброс и обычный пресет снимают ключи затронутых настроек. ASCII и движение сохраняют анимацию. Вернёт сводку слоя.',
+    description: 'Включить, сбросить или переставить эффект. index от 0 отдельно в стеках картинки, звука и влияния. preset — индекс готового вида, motion — название движения из catalog по type. Сброс и обычный пресет снимают ключи затронутых настроек. ASCII и движение сохраняют анимацию. Вернёт сводку слоя.',
     params: obj({ clipId: S.id, effectId: { type: 'string' }, enabled: { type: 'boolean' }, index: { type: 'integer', minimum: 0 },
       reset: { type: 'boolean' }, preset: { type: 'integer', minimum: 0 }, motion: { type: 'string' },
       vignetteFrom: { type: 'string', description: 'id эффекта-источника формы на том же слое, пустая строка снимает связь' },
@@ -1926,9 +1934,9 @@ export const COMMANDS: Command[] = [
       if (typeof ramp === 'string' && (e.type !== 'ascii' || Array.from(ramp).length > 256)) fail('ramp — до 256 символов для эффекта ascii')
       if (vignetteFrom !== undefined) {
         const from = c.effects.find(x => x.id === vignetteFrom)
-        if (!effectDef(e.type)?.canvas?.vignette || (vignetteFrom && (!from || from === e || from.vignetteFrom || !effectDef(from.type)?.canvas?.vignette))) fail('Нужны два эффекта с vignette на одном слое. У источника должна быть собственная форма')
+        if (!effectDef(e.type)?.canvas?.vignette || (vignetteFrom && (!from || from.proximity !== e.proximity || from === e || from.vignetteFrom || !effectDef(from.type)?.canvas?.vignette))) fail('Нужны два эффекта с vignette на одном слое. У источника должна быть собственная форма')
       }
-      if (typeof index === 'number' && index >= c.effects.filter(x => fxInfo(x.type)?.audio === d?.audio).length) fail('index за пределами стека')
+      if (typeof index === 'number' && index >= c.effects.filter(x => x.proximity === e.proximity && fxInfo(x.type)?.audio === d?.audio).length) fail('index за пределами стека')
       batchHistory(() => {
         if (reset) resetEffect(c.id, e.id)
         if (typeof preset === 'number') {
@@ -1983,7 +1991,7 @@ export const COMMANDS: Command[] = [
         if (kind || path || effectId !== undefined) fail('kind, path, effectId задаются при создании')
       } else {
         if (remove || !kind) fail('Для создания передай kind, для удаления maskId')
-        if (effectId !== undefined && !c.effects.some(e => e.id === effectId && !fxInfo(e.type)?.audio)) fail('Нужен effectId эффекта картинки этого слоя')
+        if (effectId !== undefined && !c.effects.some(e => e.id === effectId && !e.proximity && !fxInfo(e.type)?.audio)) fail('Нужен effectId эффекта картинки этого слоя')
         if (kind === 'path' ? !isPathValue(path) : path !== undefined) fail('Для kind=path укажи контур по 6 чисел на точку')
       }
       const { project } = st()
@@ -2026,6 +2034,7 @@ export const COMMANDS: Command[] = [
     run: ({ clipId, effectId, unlink, ...rest }) => {
       const c = editable(clipOr(clipId))
       const e = c.effects.find((x) => x.id === effectId) ?? fail(`У слоя нет эффекта «${String(effectId)}». Есть: ${c.effects.map((x) => `${x.id} (${x.type})`).join(', ') || 'нет'}`)
+      if (e.proximity) fail('Эффект влияния нельзя прикрепить к переходу по глубине')
       if (unlink === true) {
         batchHistory(() => setEffectFront(c.id, e.id, null))
         return { effectId: e.id, front: null }
@@ -2342,6 +2351,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - model_set — «Витрина», «Герой», «Парит» (catalog model_shows), анимация файла, повтор, окружение, пол, вращение. floorSpace: world (по умолчанию) — пол внизу кадра без вращения модели/родителей, floorLift поднимает вертикально; local — пол и подъём с объектом. Импортированные модели и имена анимаций — catalog model_assets. Модель — настоящий объект сцены, свет и глубина общие. clip_set/clip_keys depth.* меняют её затемнение, туман, яркость вблизи и размытие по настоящей Z поверхности; общий «Фокус камеры» действует на модель и без tool3d. clip_set depthFocus: own — своё размытие, camera — общее. Размытие, как и обычные эффекты модели, обрабатывает её отдельно: пересечения с соседними 3D-объектами не сохраняются.
 - track_point — создать/поправить точку видео в долях исходного кадра; track_run — посчитать её по всему слою. track_follow — прикрепить слой без скачка, отдельно повторять масштаб/поворот и задавать силы; без videoId — отвязать. project_info показывает id точек и ход результата.
 - video_reframe — «Держать в кадре»: trackId, hold [x,y] в долях проекта, smooth 0–1, zoom, cover. Разрез сохраняет сглаживание камеры; трек и камера не видят эффект «Стабилизация».
+- Для эффектов во «Влиянии» сначала вызови proximity_set на папке (changes=[] для одних эффектов), затем effect_add с clipId папки, proximity=true, type из catalog effects с proximity=true, strength от 0 до 1. Можно несколько. Ключи силы ставь по пути fx:<type>:<effectId>.proxMix. При удалении влияния они удаляются вместе с эффектами.
 - proximity_set — «Анимации → Влияние». Собери объекты через clip_group action=group, передай id папки, mode=wave/circle или sourceId движущегося слоя, changes=[«scale»,«turn»,«tint»]. Слой-источник сам не реагирует. Доступны также shift, opacity, glow, blur, pixels. Значения и ключи у папки по путям prox.scale, prox.turn и т. д., ход волны — prox.progress 0–1.
 - morph_set — превратить слой в другой на пересечении дорожек. Для A → B → C вызови morph_set(A,B), затем morph_set(B,C). Начало ограничено концом предыдущего перехода, конец — началом следующего. Проверяй фактические morph.start, morph.end и morph.duration. Для мягкой смены формы используй flow, для сияющего размытия magic, смаза по движению smear, цветных краёв prism. Завершение smooth без отскока. Конец задавай через duration = конец минус начало. В цепочке ключи morphProgress должны начинаться с 0 и заканчиваться 1, пересечение при clip_keys и clip_move запрещено. Параметры morphForce, morphStart, morphEnd, morphLight 0–1, morphArc от −1 до 1.
 - line_heads — наконечники линии start и end, включая стрелки от руки (end="pen" — тонкий сгиб, "sweep" — широкий росчерк). reveal="end" прорисовывает рукописный наконечник после линии, "ride" ведёт его вместе с линией. Размеры headStartSize и headEndSize масштабируют наконечники, у пера исходный размер зависит также от длины линии.

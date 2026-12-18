@@ -90,7 +90,7 @@ export function applyProximity(clips: Clip[], c: Clip, v: LayerTransform, parent
   let anchor: Point | undefined
   while (g?.kind === 'group') {
     const p = g.proximity
-    if (p?.enabled && p.changes.length && (p.mode !== 'layer' || p.track !== c.track)) {
+    if (p?.enabled && (p.mode !== 'layer' || p.track !== c.track)) {
       anchor ??= toScreen(framePose(size), applyMat4(parent, ...v.position), size)
       if (anchor.depth <= 0) return
       const r = Math.max(1, numAt(g, 'prox.radius', t, fps))
@@ -100,7 +100,10 @@ export function applyProximity(clips: Clip[], c: Clip, v: LayerTransform, parent
       const soft = clamp(numAt(g, 'prox.soft', t, fps))
       const f = clamp((1 - distance / r) / Math.max(.001, soft))
       const w = f * f * (3 - 2 * f) * clamp(numAt(g, 'prox.amount', t, fps))
-      if (w > 0) respond(v, g, p.changes, w, t, fps)
+      if (w > 0) {
+        respond(v, g, p.changes, w, t, fps)
+        if (g.fxOn && g.effects.some(e => e.proximity && e.enabled)) (v.influences ??= []).push({ group: g, weight: w })
+      }
     }
     g = g.parent ? byId.get(g.parent) : undefined
   }

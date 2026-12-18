@@ -10,7 +10,7 @@ import { carouselSlot } from './carousel/place'
 import { followProgress, motionPoint3, motionShape } from './motionPath'
 import { linePoint } from './linePath'
 import { followMat4, reframeMat4 } from './follow'
-import type { Clip, Vec3 } from './types'
+import type { Clip, GroupClip, Vec3 } from './types'
 
 export interface LayerTransform {
   anchor: Vec3
@@ -21,6 +21,7 @@ export interface LayerTransform {
   rotZ: number
   opacity: number
   appearance?: Appearance[]
+  influences?: { group: GroupClip; weight: number }[]
 }
 
 export function evalTransform(c: Clip, t: number, fps: number, size: { width: number; height: number }, parent: Mat4 = IDENT4, clips: Clip[] = []): LayerTransform {

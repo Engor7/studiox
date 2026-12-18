@@ -61,7 +61,7 @@ export function EffectParams({ clip, effect, only, skip, extra }: { clip: Clip; 
       </Disclosure>
     ) : <Fragment key={part.defs[0].path}>
       <ParamRows clip={clip} defs={part.defs} palette={palette} />
-      {placeAfter(effect, part.defs) && <PlacePoint clip={clip} effect={effect} />}
+      {!effect.proximity && placeAfter(effect, part.defs) && <PlacePoint clip={clip} effect={effect} />}
       {effect.type === 'depthPass' && part.defs.some((d) => d.path.endsWith('.start')) && <PassStartHere clip={clip} effect={effect} />}
     </Fragment>,
   )
@@ -187,7 +187,7 @@ function PlacePoint({ clip, effect }: { clip: Clip; effect: Effect }) {
 
 export function VignetteLink({ clip, effect }: { clip: Clip; effect: Effect }) {
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
-  const candidates = clip.effects.filter((e) => effectDef(e.type)?.canvas?.vignette)
+  const candidates = clip.effects.filter((e) => e.proximity === effect.proximity && effectDef(e.type)?.canvas?.vignette)
   if (candidates.length < 2) return null
   return (
     <FieldRow property label="Форма">

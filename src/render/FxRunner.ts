@@ -345,6 +345,11 @@ const MASK_MIX = /* glsl */ `
 uniform sampler2D uFrom, uTo, uMask;
 void main() { o = mix(texture(uFrom, vUv), texture(uTo, vUv), texture(uMask, vUv).a); }`
 
+const PROXIMITY_MIX = /* glsl */ `
+uniform sampler2D uFrom, uTo;
+uniform float uWeight;
+void main() { o = mix(texture(uFrom, vUv), texture(uTo, vUv), uWeight); }`
+
 const BRUSH = /* glsl */ `
 uniform sampler2D uField;
 uniform float uWidth, uExpand;
@@ -388,6 +393,7 @@ function halves(data: Float32Array) {
 }
 
 export interface FxStep {
+  mix?: number
   def: EffectDef
   values: FxValues
   data?: unknown
@@ -1115,6 +1121,9 @@ export class FxRunner {
         let map = fronts.get(f.key)
         if (!map) fronts.set(f.key, (map = frontMap(ctx, first, f.values)))
         out = frontMix(ctx, img, out, map, f.values, f.zone)
+      }
+      if (s.mix !== undefined && s.mix < 1 && out !== img) {
+        out = ctx.pass(PROXIMITY_MIX, { uFrom: img, uTo: out, uWeight: s.mix })
       }
       if (!s.masks?.length) {
         img = out

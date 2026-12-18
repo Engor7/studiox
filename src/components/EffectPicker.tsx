@@ -8,12 +8,15 @@ import { useFxList } from './EffectsBrowser'
 import { cx } from './ui/controls'
 import type { MenuItem } from './timeline/menus'
 import { effectDef } from '../render/effects'
+import { addEffect, canInfluence } from '../lib/effects'
 import { canRide } from '../lib/depthFront'
 import { addSelectedFrontEffect, patchSelectedFront } from '../lib/effectSelection'
 import { fxFilter } from '../lib/fxSearch'
 
-/** attach — окно открыто из «Перехода по глубине»: выбранный эффект встаёт к нему эффектом перехода */
-type Attach = { clipId: string; passId: string; fixed?: boolean }
+type Attach = { clipId: string } & (
+  | { proximity: true; passId?: never; fixed?: never }
+  | { proximity?: false; passId: string; fixed?: boolean }
+)
 export const useEffectPicker = create<{ open: boolean; attach?: Attach }>(() => ({ open: false }))
 export const openEffectPicker = (attach?: Attach) => useEffectPicker.setState({ open: true, attach })
 const close = () => useEffectPicker.setState({ open: false, attach: undefined })
@@ -25,12 +28,12 @@ type Group = { title: string; items: MenuItem[] }
 function attachList(shown: Group[], at: Attach, query: string): Group[] {
   const clip = useEditor.getState().clips.find((c) => c.id === at.clipId)
   const name = (type: string) => effectDef(type)?.name ?? type
-  const ridable = (type?: string) => !!type && !!effectDef(type) && canRide(type)
+  const eligible = (type?: string) => !!type && (at.proximity ? canInfluence(type) : canRide(type))
   const groups = shown.filter((g) => g.title !== 'Недавние' && g.title !== 'Маски' && g.title !== 'Текст')
-  const own = (clip?.effects ?? []).filter((e) => canRide(e.type) && e.front?.pass !== at.passId)
+  const own = at.proximity ? [] : (clip?.effects ?? []).filter((e) => !e.proximity && canRide(e.type) && e.front?.pass !== at.passId)
   const match = fxFilter(query, [
     ...own.map((e) => ({ label: name(e.type), type: e.type })),
-    ...groups.flatMap((g) => g.items.filter((it) => ridable(it.effectType)).map((it) => ({ label: it.label!, type: it.effectType }))),
+    ...groups.flatMap((g) => g.items.filter((it) => eligible(it.effectType)).map((it) => ({ label: it.label!, type: it.effectType }))),
   ])
   const mine = match ? own.filter((e) => match({ label: name(e.type), type: e.type })) : own
   const onLayer: MenuItem[] = mine.map((e) => {
@@ -40,10 +43,11 @@ function attachList(shown: Group[], at: Attach, query: string): Group[] {
   const catalog = groups
     .map((g) => ({
       ...g,
-      items: g.items.filter((it) => ridable(it.effectType) && (!match || match({ label: it.label!, type: it.effectType }))).map((it) => ({
+      items: g.items.filter((it) => eligible(it.effectType) && (!match || match({ label: it.label!, type: it.effectType }))).map((it) => ({
         ...it,
         onClick: () => {
-          const id = addSelectedFrontEffect(at.clipId, at.passId, it.effectType!)
+          const id = at.proximity ? addEffect(at.clipId, it.effectType!, {}, { proximityMix: 1 })
+            : addSelectedFrontEffect(at.clipId, at.passId, it.effectType!)
           if (id) useEditor.setState({ inspectorEffect: { clipId: at.clipId, effectId: at.fixed ? at.passId : id } })
         },
       })),
@@ -62,7 +66,7 @@ function Picker() {
   const [active, setActive] = useState(0)
   const recent = useEditor(s => s.effectRecent)
   const attach = useEffectPicker((s) => s.attach)
-  const attachLabel = attach?.fixed ? 'Эффект по глубине' : 'Эффект перехода'
+  const attachLabel = attach?.proximity ? 'Эффект влияния' : attach?.fixed ? 'Эффект по глубине' : 'Эффект перехода'
   // У перехода свой отбор: поиск — внутри attachList среди того, что можно прикрепить
   const list = useFxList(attach ? '' : query, attach ? undefined : recent)
   const { apply } = list

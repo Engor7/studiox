@@ -10,6 +10,8 @@ import { effectiveLocked } from '../../lib/tree'
 import type { Clip, GroupClip } from '../../lib/types'
 import { Button, Disclosure, FieldRow, Section, Segmented, Select, Toggle } from '../ui/controls'
 import { TbCircleDot, TbEye, TbEyeOff, TbPause, TbPlay, TbTrash, TbWave, TbX } from '../ui/icons'
+import { openEffectPicker } from '../EffectPicker'
+import { EffectStack } from './EffectsPanel'
 import { NumberField, PropLine } from './PropControls'
 
 const modes = [
@@ -75,11 +77,14 @@ function Controls({ group, p }: { group: GroupClip; p: Proximity }) {
         <button type="button" title={'Убрать · ' + reactions[k]} data-prox-remove={k} className="grid h-7 w-4 shrink-0 place-items-center text-dim hover:text-fg"
           onClick={() => patch({ changes: p.changes.filter(x => x !== k) })}><TbX size={13} /></button>
       </div>)}
-      {!!more.length && <Select data-prox-change aria-label="Добавить свойство" className="w-full" value=""
-        onChange={e => patch({ changes: [...p.changes, e.target.value as Reaction] })}>
+      <Select data-prox-change aria-label="Добавить свойство" className="w-full" value=""
+        onChange={e => e.target.value === 'effect' ? openEffectPicker({ clipId: group.id, proximity: true })
+          : patch({ changes: [...p.changes, e.target.value as Reaction] })}>
         <option value="" disabled>＋ Добавить свойство</option>
         {more.map(k => <option key={k} value={k}>{reactions[k]}</option>)}
-      </Select>}
+        <option value="effect">Эффект…</option>
+      </Select>
+      <EffectStack clip={group} list={group.effects.filter(e => e.proximity)} />
     </div>
     <Disclosure flat title="Настройки влияния" defaultOpen={false}>
       {prop('amount')}

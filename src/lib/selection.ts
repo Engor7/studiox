@@ -17,8 +17,8 @@ export function selectedClips(id: string): Clip[] {
 export function matchingEffect(source: Clip, target: Clip, id: string): Effect | undefined {
   const e = source.effects.find(e => e.id === id)
   if (!e) return
-  const i = source.effects.filter(x => x.type === e.type).findIndex(x => x.id === id)
-  return target.effects.filter(x => x.type === e.type)[i]
+  const i = source.effects.filter(x => x.type === e.type && x.proximity === e.proximity).findIndex(x => x.id === id)
+  return target.effects.filter(x => x.type === e.type && x.proximity === e.proximity)[i]
 }
 
 function matchingMask(source: Clip, target: Clip, id: string): LayerMask | undefined {

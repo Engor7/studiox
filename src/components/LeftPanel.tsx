@@ -106,7 +106,7 @@ function Applied() {
   if (!clip || !hasAppliedFx(clip)) return null
   return (
     <div key={clip.id} data-section="Эффекты" className="border-b border-line">
-      <CollapseAll ids={clip.effects.filter((e) => !isAudioFx(e.type)).map((e) => e.id)} />
+      <CollapseAll ids={clip.effects.filter((e) => !e.proximity && !isAudioFx(e.type)).map((e) => e.id)} />
       <div className="px-4 pb-4">
         {clip.kind === 'model' ? (
           <div data-model-fx-hint title="С эффектами модель рисуется отдельно и не пересекается с другими слоями по глубине">

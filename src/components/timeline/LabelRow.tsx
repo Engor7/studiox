@@ -314,8 +314,8 @@ function EffectShortcuts({ clipId, depth }: { clipId: string; depth: number }) {
   return (
     <div ref={ref} data-effect-shortcuts={clipId} className="flex flex-wrap items-start gap-1 bg-panel py-[3px] pr-2" style={{ paddingLeft: 22 + depth * DEPTH_STEP }}>
       {clip.effects.map((effect) => {
-        const label = fxInfo(effect.type)?.name ?? effect.type
-        const inactive = !effect.enabled || !clip.fxOn
+        const label = (effect.proximity ? 'Влияние · ' : '') + (fxInfo(effect.type)?.name ?? effect.type)
+        const inactive = !effect.enabled || !clip.fxOn || (effect.proximity && clip.kind === 'group' && !clip.proximity?.enabled)
         return (
           <button
             key={effect.id}
@@ -323,7 +323,7 @@ function EffectShortcuts({ clipId, depth }: { clipId: string; depth: number }) {
             data-effect-shortcut={effect.id}
             data-effect-clip={clipId}
             disabled={locked}
-            title={`${label}${inactive ? ' · выключен' : ''} — открыть настройки справа${locked ? ' · слой заблокирован' : ''}`}
+            title={`${label}${inactive ? ' · выключен' : ''} — открыть настройки${locked ? ' · слой заблокирован' : ''}`}
             onPointerDown={(event) => event.stopPropagation()}
             onMouseDown={(event) => event.preventDefault()}
             onKeyDown={(event) => { if (event.code === 'Enter') event.stopPropagation() }}

@@ -1,4 +1,6 @@
 /// Стек эффектов слоя: добавить, убрать, переставить, выключить, сбросить. Всё — обычные правки клипа: история работает сама.
+import { setLeftTab } from './sidePanel'
+import { setSectionOpen } from './sectionsOpen'
 import { canOutline } from './knockout'
 import { pruneBehaviorParams } from './behaviorDefs'
 import { hasBehaviors } from './behaviors'
@@ -11,7 +13,7 @@ import { audioFxDef, fxInfo, isAudioFx, VOICE_CHAIN } from './audioFx'
 import { soundLook } from './audioFx/looks'
 import type { FxTarget } from '../render/effects/types'
 import { VIGNETTE_SHAPE } from '../render/effects/vignette'
-import { defValue, fxPath, type PropDef } from './props'
+import { defValue, fxPath, proximityMixPath, type PropDef } from './props'
 import { hasSource, newId } from './project'
 import { effectiveLocked } from './tree'
 import type { FxPreview } from '../store/editor'
@@ -105,13 +107,17 @@ export function resetValue(c: Clip, d: PropDef): Value {
   return defValue(d, useEditor.getState().project)
 }
 
+// Фильтры картинки и стили силуэта можно смешать с исходным видом каждого объекта отдельно.
+export const canInfluence = (type: string) => canRide(type) || ['outline', 'dropShadow', 'innerShadow', 'rim'].includes(type)
+
 /**
  * Новый эффект — наверх стека (звуковой — в конец своей цепочки). Возвращает его id. values — свои начальные значения,
  * look — набор «Готовых звуков», из которого он пришёл.
  */
-export function addEffect(clipId: string, type: string, values: Record<string, Value> = {}, look?: string) {
+export function addEffect(clipId: string, type: string, values: Record<string, Value> = {}, { look, proximityMix }: { look?: string; proximityMix?: number } = {}) {
   if (!fxInfo(type)) return null
   const clip = useEditor.getState().clips.find(c => c.id === clipId)
+  if (proximityMix !== undefined && (clip?.kind !== 'group' || !clip.proximity || !canInfluence(type) || effectiveLocked(useEditor.getState().clips, clip))) return null
   if (isAudioFx(type)) {
     if (!clip || !hasSource(clip)) return null
     const id = newId('x')
@@ -131,6 +137,7 @@ export function addEffect(clipId: string, type: string, values: Record<string, V
   const id = newId('x')
   const data = effectDef(type)?.data?.init()
   const effect: Effect = data === undefined ? { id, type, enabled: true } : { id, type, enabled: true, data }
+  if (proximityMix !== undefined) effect.proximity = true
   const { time, project } = useEditor.getState()
   patch(clipId, (c) => {
     const base = type === 'glass' ? glassTarget(c, time, project.fps) : c
@@ -139,12 +146,13 @@ export function addEffect(clipId: string, type: string, values: Record<string, V
       const path = fxPath(type, id, key)
       if (props[path]) props[path] = { v, keys: [] }
     }
+    if (proximityMix !== undefined) props[proximityMixPath(effect)] = { v: proximityMix, keys: [] }
     // Хромакей — первым: остальные эффекты обрабатывают уже вырезанный объект, пипетка берёт исходный кадр
     const effects = effectDef(type)?.cutout ? [effect, ...base.effects] : [...base.effects, effect]
     return { ...base, fxOn: true, effects, props } as Clip
   })
   // Круг света и линзу сразу видно на холсте: место, размер и поворот правятся рукой
-  if (effectDef(type)?.canvas?.dial || effectDef(type)?.canvas?.lens) useEditor.setState({ fxEdit: { clipId, effectId: id }, maskSel: null })
+  if (!effect.proximity && (effectDef(type)?.canvas?.dial || effectDef(type)?.canvas?.lens)) useEditor.setState({ fxEdit: { clipId, effectId: id }, maskSel: null })
   return id
 }
 
@@ -193,7 +201,7 @@ export function moveEffect(clipId: string, id: string, index: number) {
   patch(clipId, (c) => {
     const e = c.effects.find((x) => x.id === id)
     if (!e) return c
-    const same = (x: Effect) => isAudioFx(x.type) === isAudioFx(e.type)
+    const same = (x: Effect) => x.proximity === e.proximity && isAudioFx(x.type) === isAudioFx(e.type)
     const list = c.effects.filter(same)
     const from = list.indexOf(e)
     if (from === index) return c
@@ -224,7 +232,7 @@ export function applySoundLook(clipId: string, lookId: string) {
   for (const e of same) removeEffect(clipId, e.id)
   if (same.some((e) => e.look === lookId)) return
   for (const step of look.chain) {
-    const id = addEffect(clipId, step.type, step.values, lookId)
+    const id = addEffect(clipId, step.type, step.values, { look: lookId })
     if (!id || isTransition({ id, type: step.type, enabled: true })) continue
     const audio = useEditor.getState().clips.find((c) => c.id === clipId)!.effects.filter((e) => isAudioFx(e.type))
     const first = audio.findIndex(isTransition)
@@ -247,7 +255,9 @@ export function resetEffect(clipId: string, id: string) {
       const { vignetteFrom: _from, ...own } = x
       return init ? { ...own, data: init() } : own
     })
-    return { ...c, effects, props: { ...c.props, ...defaults(e.type, id, c) } } as Clip
+    const props = { ...c.props, ...defaults(e.type, id, c) }
+    if (e.proximity) props[proximityMixPath(e)] = { v: 1, keys: [] }
+    return { ...c, effects, props } as Clip
   })
   const edit = useEditor.getState().fxEdit
   if (edit?.clipId === clipId && edit.effectId === id) useEditor.setState({ fxEdit: null })
@@ -290,7 +300,7 @@ export function setEffectFront(clipId: string, effectId: string, front: DepthFro
   const s = useEditor.getState()
   const c = s.clips.find((x) => x.id === clipId)
   const e = c?.effects.find((x) => x.id === effectId)
-  if (!c || !e || effectiveLocked(s.clips, c) || !canRide(e.type)) return false
+  if (!c || !e || effectiveLocked(s.clips, c) || e.proximity || !canRide(e.type)) return false
   const host = front && c.effects.find((x) => x.id === front.pass)
   if (front && (!host || !isFrontHost(host.type))) return false
   const zone = front && cleanFront(host?.type === 'depthZone' ? { ...front, when: 'always' } : front)
@@ -313,7 +323,7 @@ export function addFrontEffect(clipId: string, passId: string, type: string, fro
   setEffectFront(clipId, id, { ...NEW_FRONT, ...front, pass: passId })
   const c = useEditor.getState().clips.find((x) => x.id === clipId)
   if (c) {
-    const visual = c.effects.filter((x) => !isAudioFx(x.type))
+    const visual = c.effects.filter((x) => !x.proximity && !isAudioFx(x.type))
     const last = visual.reduce((at, x, i) => (x.id !== id && (x.id === passId || x.front?.pass === passId) ? i : at), -1)
     if (last >= 0) moveEffect(clipId, id, last + 1)
   }
@@ -326,7 +336,7 @@ export function setVignetteLink(clipId: string, effectId: string, from: string |
     const e = c.effects.find((x) => x.id === effectId)
     const source = c.effects.find((x) => x.id === from)
     if (!e || effectiveLocked(useEditor.getState().clips, c) || !effectDef(e.type)?.canvas?.vignette) return c
-    if (from && (!source || source.id === e.id || source.vignetteFrom || !effectDef(source.type)?.canvas?.vignette)) return c
+    if (from && (!source || source.proximity !== e.proximity || source.id === e.id || source.vignetteFrom || !effectDef(source.type)?.canvas?.vignette)) return c
     const effects = c.effects.map((x) => {
       if (x.id === effectId) {
         const { vignetteFrom: _from, ...own } = x
@@ -350,8 +360,13 @@ export function setFxEdit(clipId: string, effectId: string | null) {
 export function revealEffect(clipId: string, effectId: string) {
   const state = useEditor.getState()
   const clip = state.clips.find((clip) => clip.id === clipId)
-  if (!clip?.effects.some((effect) => effect.id === effectId) || effectiveLocked(state.clips, clip)) return
+  const effect = clip?.effects.find(e => e.id === effectId)
+  if (!clip || !effect || effectiveLocked(state.clips, clip)) return
   state.select(clipId)
+  if (effect.proximity) {
+    setLeftTab('anim')
+    setSectionOpen('Влияние', true)
+  } else if (!isAudioFx(effect.type)) setLeftTab('effects')
   useEditor.setState({ inspectorEffect: { clipId, effectId } })
 }
 

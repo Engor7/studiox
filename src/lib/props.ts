@@ -307,6 +307,9 @@ export function paintDefs(c: PaintClip): PropDef[] {
 /** Адрес параметра эффекта: работает как обычное свойство. Тип в адресе: описание находится без клипа. */
 export const fxPath = (type: string, id: string, key: string) => `fx:${type}:${id}.${key}`
 
+const proximityMix: EffectParam = { key: 'proxMix', label: 'Доля эффекта', type: 'percent', def: 1, min: 0, max: 1, digits: 0 }
+export const proximityMixPath = (e: Effect) => fxPath(e.type, e.id, proximityMix.key)
+
 const fxDefs = new Map<string, PropDef | null>()
 
 function fxDef(path: string): PropDef | undefined {
@@ -314,7 +317,7 @@ function fxDef(path: string): PropDef | undefined {
   if (d === undefined) {
     const m = /^fx:([^:]+):([^.]+)\.(.+)$/.exec(path)
     const def = m && fxInfo(m[1])
-    const param = def?.params.find((p) => p.key === m![3])
+    const param = m?.[3] === proximityMix.key ? proximityMix : def?.params.find((p) => p.key === m![3])
     // Без шага поле берёт 1: у процентов это сразу 100 процентных пунктов на пиксель.
     const step = param?.step ?? (param?.type === 'percent' ? 0.005 : undefined)
     d = def && param ? { path, label: param.label, section: def.audio ? 'Звук' : 'Эффекты', type: param.type, alpha: param.alpha, min: param.min, max: param.max, step, digits: param.digits, unit: param.unit, def: param.def, fx: { id: m![2], type: m![1], name: def.name }, options: param.options, group: param.group, closed: param.closed, when: param.when, strictWhen: param.strictWhen, log: param.log, fixed: param.fixed } : null
@@ -324,8 +327,9 @@ function fxDef(path: string): PropDef | undefined {
 }
 
 /** Описания параметров одного эффекта слоя. */
-export function effectDefs(type: string, id: string): PropDef[] {
-  return (fxInfo(type)?.params ?? []).map((p) => fxDef(fxPath(type, id, p.key))!)
+export function effectDefs(type: string, id: string, proximity = false): PropDef[] {
+  const params = fxInfo(type)?.params ?? []
+  return (proximity ? [proximityMix, ...params] : params).map((p) => fxDef(fxPath(type, id, p.key))!)
 }
 
 /** Значения для условий показа: не по кадру, у анимированного — наибольшее из ключей. */
@@ -345,8 +349,8 @@ export function shownFxValues(c: Clip, e: Effect): FxValues {
  * наибольшее из ключей, поэтому строки не прыгают при перемотке. Параметр с ключами виден всегда, кроме strictWhen:
  * там он принадлежит другому режиму, в который можно вернуться, чтобы править ключи.
  */
-export function shownFxDefs(c: Clip, e: Effect): PropDef[] {
-  const defs = effectDefs(e.type, e.id), values = shownFxValues(c, e)
+export function shownFxDefs(c: Clip, e: Effect, proximity = false): PropDef[] {
+  const defs = effectDefs(e.type, e.id, proximity), values = shownFxValues(c, e)
   return defs.filter((d) => !linkedFxShape(c, d.path) && (!d.when || d.when(values as FxValues) || (!d.strictWhen && isDynamic(c.props[d.path]))))
 }
 
@@ -498,7 +502,7 @@ export const isObject = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light' &&
 export const hasImage = (c: Clip) => c.kind !== 'audio' && c.kind !== 'light' && c.kind !== 'null' && c.kind !== 'focus'
 
 /** Свойства, которые есть у этого слоя (в порядке показа). */
-const baseClipDefs = (c: Clip) => [...DEFS[c.kind].filter((d) => defVisible(d, c)), ...carouselDefs(c), ...layoutDefs(c), ...(isPainted(c) ? paintDefs(c) : []), ...allMasks(c).flatMap(maskDefs), ...c.effects.flatMap((e) => effectDefs(e.type, e.id).filter((d) => !linkedFxShape(c, d.path)))]
+const baseClipDefs = (c: Clip) => [...DEFS[c.kind].filter((d) => defVisible(d, c)), ...carouselDefs(c), ...layoutDefs(c), ...(isPainted(c) ? paintDefs(c) : []), ...allMasks(c).flatMap(maskDefs), ...c.effects.flatMap((e) => effectDefs(e.type, e.id, e.proximity).filter((d) => !linkedFxShape(c, d.path)))]
 
 export const clipDefs = (c: Clip): PropDef[] => {
   const defs = baseClipDefs(c).flatMap(d => [d, ...(c.props[d.path]?.split ? vecAxes(d).map(i => propDef(axisPath(d.path, i), c.kind)!) : [])])

@@ -65,6 +65,7 @@ export function writeProp(id: string, path: string, value: Value) {
   })
   const d = propDef(path)
   const clip = s.clips.find((c) => c.id === id)
+  if (d?.fx && clip?.effects.some(e => e.id === d.fx!.id && e.proximity)) return
   if (clip && d?.fx && path.endsWith('.vShape') && value === 2 && !linkedFxShape(clip, path) && !effectiveLocked(s.clips, clip)) useEditor.setState({ fxEdit: { clipId: id, effectId: d.fx.id }, maskSel: null })
   if (clip && d?.fx && path.endsWith('.vignette') && effectDef(d.fx.type)?.canvas?.vignette && !effectiveLocked(s.clips, clip)) {
     if (value === 1) useEditor.setState({ fxEdit: { clipId: id, effectId: d.fx.id }, maskSel: null })

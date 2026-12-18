@@ -126,7 +126,7 @@ const SUITE = [
   'v3-carousel-order',
   'v3-empty-stage', 'v3-grade', 'v3-line-boil', 'v3-hsl-picker', 'v3-chroma-key',
   'v3-m3', 'v3-mcp-tools',
-  'v3-technical-view', 'v3-layer-crop', 'v3-proximity',
+  'v3-technical-view', 'v3-layer-crop', 'v3-proximity', 'v3-proximity-effects',
 ]
 
 const args = process.argv.slice(2)

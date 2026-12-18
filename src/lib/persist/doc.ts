@@ -512,7 +512,7 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   // Отделка ASCII отменена пользователем. Её старые ключи не должны возвращаться в график и документ.
   for (const e of clip.effects) if (e.type === 'ascii') for (const key of REMOVED_FINISH) delete props[`fx:ascii:${e.id}.${key}`]
   // Свойства из реестра и параметры эффектов. Чужие не трогаем: они могли появиться в более новой версии
-  const defs = [...defsOfKind(kind), ...(clip.kind === 'group' && clip.carousel ? allCarDefs() : []), ...layoutDefs(clip), ...(isPainted(clip) ? paintDefs(clip) : []), ...allMasks(clip).flatMap(maskDefs), ...clip.effects.flatMap((e) => effectDefs(e.type, e.id))]
+  const defs = [...defsOfKind(kind), ...(clip.kind === 'group' && clip.carousel ? allCarDefs() : []), ...layoutDefs(clip), ...(isPainted(clip) ? paintDefs(clip) : []), ...allMasks(clip).flatMap(maskDefs), ...clip.effects.flatMap((e) => effectDefs(e.type, e.id, e.proximity))]
   for (const d of defs) {
     const p = reviveProp(props[d.path], d, project)
     props[d.path] = p

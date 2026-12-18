@@ -10,7 +10,7 @@ import { EqGraph } from './EqGraph'
 import { outlineTargets } from '../../lib/knockout'
 import { setEffectData, canBackdrop, fxPresetIndex, presetValues, setFxEdit, setFxPreview } from '../../lib/effects'
 import { applySelectedFxPreset, moveSelectedEffect, removeSelectedEffect, resetSelectedEffect, setSelectedEffectEnabled, setSelectedFxTarget } from '../../lib/effectSelection'
-import { fxPath } from '../../lib/props'
+import { fxPath, proximityMixPath } from '../../lib/props'
 import { useEditor } from '../../store/editor'
 import { setFxCollapsed, useFxCollapsed } from '../../lib/fxCollapsed'
 import { effectiveLocked } from '../../lib/tree'
@@ -21,7 +21,7 @@ import { FieldRow, Select, Disclosure, cx, SEG_SM, SEG_ON, SEG_OFF } from '../ui
 import { FX_BODY } from './ColorCards'
 import { MaskGlyph, MaskList, MaskTools } from './MasksPanel'
 import { EffectParams, VignetteLink } from './EffectParams'
-import { usePropValue } from './PropControls'
+import { PropLine, usePropValue } from './PropControls'
 import { CounterCard } from '../text/CounterFields'
 import { DepthStatus } from './DepthStatus'
 import { REVEAL_NEAR } from '../../render/effects/reveal'
@@ -94,7 +94,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
     let animation: Animation | undefined
     const frame = requestAnimationFrame(() => {
       const card = cardRef.current
-      const panel = card?.closest('[data-effects-scroll], [data-inspector-scroll]')
+      const panel = card?.closest('[data-effects-scroll], [data-inspector-scroll], [data-anim-scroll]')
       if (!card || !(panel instanceof HTMLElement)) return
       panel.scrollTo({ top: panel.scrollTop + card.getBoundingClientRect().top - panel.getBoundingClientRect().top - Math.min(120, panel.clientHeight * 0.2), behavior: 'smooth' })
       animation = card.animate([{ boxShadow: '0 0 0 1px color-mix(in srgb, var(--color-accent) 70%, transparent)' }, { boxShadow: '0 0 0 1px var(--color-line)' }], { duration: 1100, easing: 'ease-out' })
@@ -132,7 +132,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
         {pass && <button type="button" data-effect-front={effect.id} onMouseDown={(e) => e.preventDefault()} onClick={() => useEditor.setState({ inspectorEffect: { clipId: clip.id, effectId: pass.id } })}
           title={pass.type === 'depthZone' ? 'Настроить зону и силу в «Эффектах по глубине»' : `Эффект «Перехода по глубине»: ${whenName(passDir, frontWhen(effect.front!)).toLowerCase()}, ${Math.round(effect.front!.near * 100)}–${Math.round(effect.front!.far * 100)}% глубины. Настройка — в карточке перехода`}
           className="shrink-0 px-1 text-[10.5px] text-dim transition-colors hover:text-fg">{pass.type === 'depthZone' ? 'по глубине' : 'в переходе'}</button>}
-        {!audio && effect.type !== 'depthZone' && effect.type !== 'knockout' && effect.type !== 'stabilize' && <span className="relative" data-effect-masks="">
+        {!audio && !effect.proximity && effect.type !== 'depthZone' && effect.type !== 'knockout' && effect.type !== 'stabilize' && <span className="relative" data-effect-masks="">
           <button type="button" data-effect-mask-button="" data-tone="cyan" data-active={maskActive} aria-expanded={masksOpen}
             title={masked ? 'Маски эффекта: действует только внутри' : 'Маска эффекта: действовать только в части слоя'} onMouseDown={e => e.preventDefault()} onClick={() => setMasksOpen(!masksOpen)}
             className="state-icon relative flex h-[22px] w-[22px] shrink-0 items-center justify-center text-dim transition-colors">
@@ -140,7 +140,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
             {masked && <span data-effect-mask-dot="" className="pointer-events-none absolute top-[3px] right-[3px] h-[5px] w-[5px] rounded-full bg-current" />}
           </button>
         </span>}
-        {canvas && <button type="button" data-fx-canvas={effect.id} data-tone="orange" aria-pressed={onCanvas} title={onCanvas ? 'Скрыть форму на холсте (Esc)' : 'Править форму на холсте'} onMouseDown={(e) => e.preventDefault()} onClick={() => setFxEdit(clip.id, onCanvas ? null : effect.id)} className="state-icon flex h-[22px] w-[22px] shrink-0 items-center justify-center text-dim transition-colors"><TbScan size={13} /></button>}
+        {canvas && !effect.proximity && <button type="button" data-fx-canvas={effect.id} data-tone="orange" aria-pressed={onCanvas} title={onCanvas ? 'Скрыть форму на холсте (Esc)' : 'Править форму на холсте'} onMouseDown={(e) => e.preventDefault()} onClick={() => setFxEdit(clip.id, onCanvas ? null : effect.id)} className="state-icon flex h-[22px] w-[22px] shrink-0 items-center justify-center text-dim transition-colors"><TbScan size={13} /></button>}
         <Tool title={effect.enabled ? 'Выключить эффект' : 'Включить эффект'} onClick={() => setSelectedEffectEnabled(clip.id, effect.id, !effect.enabled)}>
           {effect.enabled ? <TbEye size={13} /> : <TbEyeOff size={13} />}
         </Tool>
@@ -169,6 +169,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
             </button>
           )}
           {(def?.depthMap || depthReveal) && <DepthStatus clip={clip} />}
+          {effect.proximity && <PropLine clipId={clip.id} variant="inspector" path={proximityMixPath(effect)} />}
           <FxPresets clip={clip} effect={effect} />
           {effect.type === 'a-eq' && <EqGraph clip={clip} effect={effect} />}
           {effect.type === 'knockout' && <OutlineTarget clip={clip} effect={effect} />}
@@ -182,7 +183,7 @@ function EffectCard({ clip, effect, onGrip, dragging }: { clip: Clip; effect: Ef
 }
 
 /** Карточки эффектов одного рода: порядок перетаскиванием за ручку, индекс — среди эффектов этого рода. */
-function EffectStack({ clip, list }: { clip: Clip; list: Effect[] }) {
+export function EffectStack({ clip, list }: { clip: Clip; list: Effect[] }) {
   const [held, setHeld] = useState<string | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
@@ -251,7 +252,7 @@ function AddButton({ label, title, items, data }: { label: string; title: string
 
 export function EffectsPanel({ clip }: { clip: Clip }) {
   const locked = useEditor((s) => effectiveLocked(s.clips, clip))
-  const visual = clip.effects.filter((e) => !isAudioFx(e.type))
+  const visual = clip.effects.filter((e) => !e.proximity && !isAudioFx(e.type))
   return (
     <div className="space-y-2">
       {visual.some(e => e.type !== 'knockout') && canBackdrop(clip) && (

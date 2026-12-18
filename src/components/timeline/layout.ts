@@ -164,9 +164,9 @@ function subRows(r: TrackRow, view: RowView, o: LayoutOptions, push: Push, depth
         const kk = `${r.id}:${name}`
         const open2 = o.sectionOpen[kk] ?? true
         const own = inSection.filter((d) => d.fx?.id === e.id)
-        push({ kind: 'section', key: `s:${kk}`, track: r.id, depth, height: SECTION_H, section: name, label: `${fxInfo(e.type)?.name ?? e.type}${e.enabled ? '' : ' · выкл.'}`, inactive: !e.enabled || !active.fxOn, sub: true, open: open2, paths: own.map((d) => d.path), clips: r.clips })
+        push({ kind: 'section', key: `s:${kk}`, track: r.id, depth, height: SECTION_H, section: name, label: `${e.proximity ? 'Влияние · ' : ''}${fxInfo(e.type)?.name ?? e.type}${e.enabled ? '' : ' · выкл.'}`, inactive: !e.enabled || !active.fxOn || (e.proximity && active.kind === 'group' && !active.proximity?.enabled), sub: true, open: open2, paths: own.map((d) => d.path), clips: r.clips })
         if (!open2) continue
-        for (const d of shownFxDefs(active, e).flatMap(d => [d, ...(active.props[d.path]?.split ? [0, 1, ...(d.dims === 2 ? [] : [2])].map(i => propDef(axisPath(d.path, i), active.kind)!) : [])])) {
+        for (const d of shownFxDefs(active, e, e.proximity).flatMap(d => [d, ...(active.props[d.path]?.split ? [0, 1, ...(d.dims === 2 ? [] : [2])].map(i => propDef(axisPath(d.path, i), active.kind)!) : [])])) {
           if (d.type === 'select' || d.fixed || (own.length > MANY_FX_PARAMS && !(isDynamic(active.props[d.path]) || splitChild(active, d.path)))) continue
           push({ kind: 'prop', key: `p:${r.id}:${d.path}`, track: r.id, depth, height: PROP_H, path: d.path, clipId: active.id, label: d.label, flat: false, sub: true, clips: r.clips })
         }

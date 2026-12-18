@@ -1,5 +1,6 @@
 /// Одна настройка на папке. Ход волны — обычные ключи, поэтому её можно растянуть, развернуть или повторить.
 import { useEditor } from '../store/editor'
+import { removeEffect } from './effects'
 import { bhPath } from './behaviorDefs'
 import { editFrame, keyWindow, newKeyId } from './anim'
 import { batchHistory } from './history'
@@ -29,7 +30,10 @@ export function setProximity(g: GroupClip, options: Partial<Proximity> | null, s
       if (key.startsWith('prox.') || prefixes.some(prefix => key.startsWith(prefix))) delete props[key]
     }
     for (const key of Object.keys(defaults)) if (key.startsWith('prox.')) props[key] = defaults[key]
-    s.updateClip(g.id, { proximity: null, props })
+    batchHistory(() => {
+      s.updateClip(g.id, { proximity: null, props })
+      for (const e of g.effects) if (e.proximity) removeEffect(g.id, e.id)
+    })
     return
   }
   const proximity: Proximity = { enabled: true, mode: 'wave', track: null, keep: false, changes: ['scale'], ...g.proximity, ...options }
