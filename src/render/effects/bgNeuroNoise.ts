@@ -1,6 +1,6 @@
 /// Нейрошум. Последовательные повороты и растяжения поля оставляют тонкие светящиеся перемычки между узлами.
 import { bgPass, hex } from './bgCommon'
-import { colors, FLOW_GLSL, flowAnimated, flowCanvas, flowParams, flowUniforms, fraction, scale, speed, strength } from './flowCommon'
+import { chaosParams, colors, FLOW_GLSL, flowAnimated, flowCanvas, flowParams, flowUniforms, fraction, scale, speed, strength } from './flowCommon'
 import type { EffectDef } from './types'
 
 const FRAGMENT = /* glsl */ `
@@ -8,7 +8,8 @@ ${FLOW_GLSL}
 uniform vec4 uBack, uMid, uFront;
 uniform float uBrightness, uContrast;
 void main() {
-  vec2 p = (flowPoint() - vec2(0.18, 0.0)) * 5.2;
+  vec2 q = flowPoint();
+  vec2 p = (q + flowChaos(q) - vec2(0.18, 0.0)) * 5.2;
   p += 0.28 * sin(vec2(0.6, 0.9) * uTime + p.yx) + 0.16 * cos(1.7 * p + p.yx + uTime);
   float energy = 0.0, weight = 1.0;
   for (int i = 0; i < 12; ++i) {
@@ -30,8 +31,11 @@ export const bgNeuroNoise: EffectDef = {
   type: 'bgNeuroNoise',
   name: 'Нейрошум',
   category: 'Фон',
+  // При загрузке старого проекта отсутствующее свойство берёт 0 из реестра.
+  defaults: () => ({ chaos: 0.6 }),
   params: [
-    strength, speed, scale, fraction('brightness', 'Яркость', 0.05), fraction('contrast', 'Контраст', 0.3),
+    strength, speed, scale, ...chaosParams,
+    fraction('brightness', 'Яркость', 0.05), fraction('contrast', 'Контраст', 0.3),
     { key: 'c1', label: 'Фон', type: 'color', alpha: true, def: hex('#000000') },
     { key: 'c2', label: 'Нити', type: 'color', alpha: true, def: hex('#47a6ff') },
     { key: 'c3', label: 'Узлы', type: 'color', alpha: true, def: hex('#ffffff') },
@@ -39,9 +43,12 @@ export const bgNeuroNoise: EffectDef = {
   ],
   presets: [
     { id: 'default', label: 'Импульс', values: {} },
-    { id: 'sensation', label: 'Ощущение', values: { ...colors('#8b42ff', '#fbff00', '#00c8ff'), scale: 3, brightness: 0.19, contrast: 0.12 } },
+    { id: 'sensation', label: 'Ощущение', values: { ...colors('#8b42ff', '#fbff00', '#00c8ff'), scale: 3, chaos: 0.2, brightness: 0.19, contrast: 0.12 } },
     { id: 'bloodstream', label: 'Кровоток', values: { ...colors('#ffffff', '#ff0000', '#ff0000'), scale: 0.7, brightness: 0.24, contrast: 0.17 } },
     { id: 'ghost', label: 'Призрак', values: { ...colors('#ffffff', '#000000', '#ffffff'), scale: 0.55, brightness: 0, contrast: 1 } },
+    { id: 'aurora', label: 'Сияние', values: { ...colors('#060f27', '#15dec3', '#ffedb9'), scale: 0.28, chaos: 0.8, eddySize: 1.55, variant: 17, brightness: 0.13, contrast: 0.19 } },
+    { id: 'storm', label: 'Гроза', values: { ...colors('#100522', '#9455ff', '#e1eaff'), scale: 0.42, chaos: 1, eddySize: 0.55, variant: 42, brightness: 0.11, contrast: 0.58 } },
+    { id: 'sparks', label: 'Искры', values: { ...colors('#160512', '#fc5714', '#fff4af'), scale: 0.12, chaos: 0.72, eddySize: 1.16, variant: 8, brightness: 0.08, contrast: 0.92 } },
   ],
   canvas: flowCanvas,
   neutral: v => v.amount <= 0,

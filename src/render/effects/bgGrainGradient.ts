@@ -1,6 +1,6 @@
 /// Зернистый градиент. Форма задаёт положение на шкале цвета, зерно рассеивает границы полос.
 import { bgPass, hex } from './bgCommon'
-import { colors, FLOW_GLSL, flowAnimated, flowCanvas, flowParams, flowUniforms, fraction, paletteGlsl, paletteParams, paletteUniforms, scale, speed, strength } from './flowCommon'
+import { chaosParams, colors, FLOW_GLSL, flowAnimated, flowCanvas, flowParams, flowUniforms, fraction, paletteGlsl, paletteParams, paletteUniforms, scale, speed, strength } from './flowCommon'
 import type { EffectDef } from './types'
 
 const shapes = ['Волна', 'Точки', 'Плитки Трюше', 'Углы', 'Круги', 'Капли', 'Сфера']
@@ -57,7 +57,8 @@ void main() {
   vec2 p = flowPoint();
   vec2 warp = sin(5.0 * p.yx + uTime * vec2(-0.7, 0.6)) + 0.45 * cos(8.0 * p + uTime);
   float bend = uShape == 4 || uShape == 1 ? 0.012 : 0.075;
-  float level = field(p + warp * uIntensity * bend, uTime) * pulse();
+  vec2 offset = flowChaos(p) * (uShape == 1 || uShape == 2 ? 0.85 : 0.48);
+  float level = field(p + offset + warp * uIntensity * bend, uTime) * pulse();
   vec2 q = bgQ();
   float grain = bgGrain(q);
   float scatter = cellRand(ivec2(floor(q * uBox * uPx)), 31u) - 0.5;
@@ -81,6 +82,7 @@ export const bgGrainGradient: EffectDef = {
     strength,
     { key: 'shape', label: 'Форма', type: 'select', def: 3, options: shapes.map((label, value) => ({ label, value })) },
     speed, scale, fraction('softness', 'Мягкость', 0.5), fraction('intensity', 'Искажение', 0.5), fraction('noise', 'Зерно', 0.25),
+    ...chaosParams,
     ...paletteParams(4, '#7300ff', '#eba8ff', '#00bfff', '#2a00ff', '#ff56ab', '#ffc774', '#fff7de'),
     ...flowParams,
   ],

@@ -823,8 +823,10 @@ export const COMMANDS: Command[] = [
           const info: Record<string, Json> = { type: d.type, name: d.name, category: d.category }
           if (brief) return info
           const def = fxInfo(d.type)!
+          // background_add создаёт фигуру. При добавлении значения могут отличаться от подстановки для старых проектов.
+          const initial = what === 'backgrounds' ? effectDef(d.type)?.defaults?.({ solid: false }) : undefined
           info.params = def.params.filter(p => p.type !== 'path').map(p => ({
-            key: p.key, label: p.label, type: p.type, def: p.def, ...(p.min !== undefined ? { min: p.min } : {}), ...(p.max !== undefined ? { max: p.max } : {}),
+            key: p.key, label: p.label, type: p.type, def: initial?.[p.key] ?? p.def, ...(p.min !== undefined ? { min: p.min } : {}), ...(p.max !== undefined ? { max: p.max } : {}),
             ...(p.unit ? { unit: p.unit.trim() } : {}), ...(p.alpha ? { alpha: true } : {}), ...(p.options ? { options: p.options.map(o => o.value + ' — ' + o.label) } : {}),
           }))
           const presets = d.type === 'ascii' ? ASCII_PRESETS : def.presets
@@ -2249,6 +2251,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - «Плашка» (effect_add subtitlePlate) — фон под текстом. Через clip_set или clip_keys задай fx:subtitlePlate:<effectId>.color массивом [r, g, b, a] в долях 0–1. Непрозрачность фона по умолчанию 0.7, при a=1 фон сплошной.
 - Тепловая волна (effect_add heatmap) нагревает фото и видео по яркости, текст и фигуры по краям. source=0 авто, 1 силуэт, 2 изображение. angle в градусах, 0 сверху вниз. innerGlow и outerGlow задают свечение, contour усиливает кромку. В палитре back и count цветов c1…c10.
 - Для анимированного фона используй background_add с type=bgNeuroNoise (Нейрошум, brightness и contrast, цвета c1…c3) или bgGrainGradient (Зернистый градиент, shape, softness, intensity, noise, back и count цветов c1…c7). У всех трёх эффектов speed=1 обычный ход, 0 стоп, минус реверс, scale=1 исходный масштаб. Пресеты выбирай через effect_set по индексу из catalog.
+- В bgNeuroNoise и bgGrainGradient chaos (0…1) нарушает регулярность узора. Новый Нейрошум начинается с 0.6, старые проекты и Зернистый градиент с 0. При chaos > 0 eddySize задаёт размер вихрей (0.3…3), variant выбирает рисунок (целое 0…9999). Для плавной анимации меняй chaos, для другого рисунка меняй variant. У градиента зерно noise независимо.
 - Термокарта (effect_add thermal) подстраивает цвет под яркость и контраст объекта. source=0 автоматически учитывает фактуру выреза, 1 берёт силуэт, 2 — изображение. variation и speed управляют нагревом, colorAmount и colorSpeed — независимым потоком цвета. Для неподвижного рисунка обе скорости 0.
 - Дрожание от руки — effect_add lineBoil на линию со стрелкой, текст, фото или видео. Контур перерисовывается даже во время прорисовки линии. amount — сила в px, size — размер штриха, rate — смен в секунду (12 по умолчанию, 0 останавливает рисунок), seed — вариант.
 - Цветокоррекция — effect_add colorCorrect, color_auto по текущему кадру (whiteOnly для баланса белого), затем clip_set или clip_keys. temperature и tint от −1 до 1, exposure в стопах, shadows/mids/highlights — яркость, colorShadows/Mids/Highs и tintShadows/Mids/Highs — цвет и сила колёс. LUT поверх правок: look=0 без LUT, с 1 — варианты catalog effects, lookAmount 0…1. У отдельного lut нумерация с 0 и сила amount. В карточке «Панель цвета» открывает колёса вместо таймлайна.

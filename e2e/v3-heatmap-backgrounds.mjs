@@ -68,9 +68,9 @@ await smoke(async h => {
   await h.snap('cold')
   ok((await h.px('cold', .5, .5)).join() === '0,0,0,255', 'без нагрева силуэт имеет цвет фона')
 
-  const gallery = []
+  const gallery = [], chaosGallery = []
   for (const [type, presets] of [
-    ['bgNeuroNoise', ['default', 'sensation', 'bloodstream', 'ghost']],
+    ['bgNeuroNoise', ['default', 'sensation', 'bloodstream', 'ghost', 'aurora', 'storm', 'sparks']],
     ['bgGrainGradient', ['default', 'wave', 'dots', 'truchet', 'ripple', 'blob', 'sphere']],
   ]) {
     const def = await h.fxDef(type)
@@ -84,6 +84,66 @@ await smoke(async h => {
     const set = values => h.fxSet(id, type, fx, { ...defaults, ...values })
     ok(c.effects[0].type === type && c.props.size.v.join() === '640,360,0', 'фон во весь кадр из шапки')
     await h.shot('v3-' + type + '-panel')
+    const row = key => card(fx).locator(`[data-prop="fx:${type}:${fx}.${key}"]`)
+    const enter = async (key, value) => {
+      await row(key).locator('[data-numfield]').click()
+      await row(key).locator('input').fill(String(value))
+      await page.keyboard.press('Enter')
+    }
+    const neuro = type === 'bgNeuroNoise'
+    const initialChaos = neuro ? .6 : 0
+    ok(c.props[`fx:${type}:${fx}.chaos`].v === initialChaos, 'начальное значение хаоса ' + initialChaos)
+    await enter('scale', neuro ? 10 : 55)
+    if (neuro) await h.snap('new', 15)
+    await enter('chaos', 0)
+    await h.snap('regular', 15)
+    const capture = async label => chaosGallery.push({ png: await ev(() => window.__frame.framePng(15)), label: def.name + ' · ' + label })
+    await capture('0%')
+    ok(!await row('variant').count() && !await row('eddySize').count(), 'при нулевом хаосе дополнительные настройки скрыты')
+    if (neuro) {
+      // Основной период cos в первом шаге равен 2π. На 10% масштаба в кадре около 120 повторов.
+      const correlation = name => ev(name => {
+        const { W, H, data } = window.__snaps[name]
+        const d = Math.round(H * .1 * 2 * Math.PI / 5.2)
+        return [[d, 0], [0, d]].map(([dx, dy]) => {
+          let n = 0, x = 0, y = 0, xx = 0, yy = 0, xy = 0
+          for (let j = 0; j < H - dy; j++) for (let i = 0; i < W - dx; i++) {
+            const a = data[(j * W + i) * 4 + 2], b = data[((j + dy) * W + i + dx) * 4 + 2]
+            n++
+            x += a; y += b; xy += a * b; xx += a * a; yy += b * b
+          }
+          return (xy - x * y / n) / Math.sqrt((xx - x * x / n) * (yy - y * y / n))
+        })
+      }, name)
+      const before = await correlation('regular'), after = await correlation('new')
+      ok(before.every((r, i) => r > .25 && Math.abs(after[i]) < r / 2), 'повтор по обеим осям ослаб минимум вдвое ' + JSON.stringify({ before, after }))
+    }
+    await enter('chaos', 60)
+    await capture('60%')
+    await enter('chaos', 80)
+    await enter('eddySize', 72)
+    await enter('variant', 13)
+    await capture('80% · вариант 13')
+    await h.shot('v3-' + type + '-chaos-panel')
+    await strip(type + '-chaos')
+    await h.snap('chaotic', 15)
+    await enter('variant', 14)
+    await h.snap('other', 15)
+    await h.differs('chaotic', 'other', 'новый вариант перестраивает рисунок')
+    await enter('variant', 13)
+    await h.snap('again', 15)
+    await h.same('chaotic', 'again', 'возврат номера восстанавливает рисунок')
+    await enter('chaos', 0)
+    await h.snap('restored', 15)
+    await h.same('regular', 'restored', 'нулевой хаос отключает смещение при любом размере и варианте')
+    await set({ speed: 0, chaos: .4, variant: 13, eddySize: .72 })
+    await h.keys(id, `fx:${type}:${fx}.chaos`, [[0, 0], [30, .8]])
+    await h.snap('keyed', 15)
+    // lfAt привязывает ключи к целому кадру, поэтому на 15-м ровно половина.
+    await h.fxSet(id, type, fx, { chaos: .4 })
+    await h.snap('middle', 15)
+    await h.same('keyed', 'middle', 'хаос по ключам проходит середину линейно')
+    await set({ chaos: initialChaos })
     for (const [i, name] of presets.entries()) {
       await preset(fx, name)
       const png = await ev(() => window.__frame.framePng(15))
@@ -125,7 +185,10 @@ await smoke(async h => {
     }
     await set({})
     await h.reloadKeeps(20)
+    await set({ chaos: .8, eddySize: .72, variant: 13 })
+    await h.reloadKeeps(20, 'хаос и номер варианта сохраняются')
   }
+  await writeStrip(page, path.join(OUT, 'v3-flow-chaos.png'), chaosGallery, { cols: 3, width: 400 })
   await writeStrip(page, path.join(OUT, 'v3-flow-presets.png'), gallery, { cols: 3, width: 320 })
 
   section('Вертикальный кадр')
@@ -147,7 +210,7 @@ await smoke(async h => {
   section('Геометрия трёх эффектов в 4K')
   await h.reset([1920, 1080])
   const full = await h.shape([0, 0, 0, 1], [1920, 1080])
-  await h.fx(full, 'bgGrainGradient', { shape: 4, noise: 0, intensity: 0 })
+  await h.fx(full, 'bgGrainGradient', { shape: 4, noise: 0, intensity: 0, chaos: .75 })
   await h.fx(full, 'bgNeuroNoise', { amount: .55 })
   const logo = await h.shape([1, 1, 1, 1], [480, 480], { rotation: [0, 0, 45] })
   await h.fx(logo, 'heatmap')
@@ -170,7 +233,7 @@ await smoke(async h => {
   section('Экспорт трёх эффектов вместе')
   await h.reset([640, 360])
   const base = await h.shape([0, 0, 0, 1], [640, 360])
-  await h.fx(base, 'bgGrainGradient', { noise: 0, intensity: 0 })
+  await h.fx(base, 'bgGrainGradient', { noise: 0, intensity: 0, chaos: .6 })
   await h.fx(base, 'bgNeuroNoise', { amount: .5 })
   const text = await h.text('X')
   await h.fx(text, 'heatmap')

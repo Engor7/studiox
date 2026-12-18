@@ -327,10 +327,17 @@ await smoke(async (h) => {
   ok(stroke.params?.includes(`mask:${stroke.maskId}.progress`) && (await h.clip(caption)).masks.at(-1).pen.nib === 'flat', 'draw_path сохраняет инструмент и возвращает путь прогресса')
   section('Тепловая волна и анимированные фоны')
   await h.reset([640, 360], FPS)
-  for (const [query, type, count] of [['neuro noise', 'bgNeuroNoise', 4], ['grain gradient', 'bgGrainGradient', 7]]) {
+  for (const [query, type, count] of [['neuro noise', 'bgNeuroNoise', 7], ['grain gradient', 'bgGrainGradient', 7]]) {
     const [def] = await run('catalog', { what: 'backgrounds', query })
     const layer = await run('background_add', { type })
     ok(def?.type === type && def.presets.length === count && layer.effects[0].type === type, query + ' из каталога добавляется командой')
+    const prefix = `fx:${type}:${layer.effects[0].id}.`
+    const init = type === 'bgNeuroNoise' ? .6 : 0
+    ok(def.params.find(p => p.key === 'chaos').def === init && (await h.clip(layer.id)).props[prefix + 'chaos'].v === init, query + ' начальный хаос соответствует каталогу')
+    for (const [key, value] of Object.entries({ chaos: .75, variant: 17, eddySize: .45 })) {
+      await run('clip_set', { id: layer.id, path: prefix + key, value })
+      ok((await h.clip(layer.id)).props[prefix + key].v === value, query + ' меняется ' + key)
+    }
   }
   const [heatmap] = await run('catalog', { what: 'effects', query: 'heatmap' })
   const heatTitle = await run('text_add', { text: 'X' })
