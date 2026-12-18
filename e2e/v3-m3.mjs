@@ -351,9 +351,10 @@ await smoke(async (h) => {
   const [foil] = await run('catalog', { what: 'effects', query: 'foil' })
   const metal = await run('effect_add', { clipId: heatTitle.id, type: 'foil', values: { relief: .43 } })
   ok(foil?.presets.length === 4 && (await h.clip(heatTitle.id)).props[`fx:foil:${metal.effectId}.relief`].v === .43, 'Фольга с тиснением на тексте')
-  const [aurora] = await run('catalog', { what: 'backgrounds', query: 'aurora' })
-  const sky = await run('background_add', { type: 'bgAurora' })
-  ok(aurora?.presets.length === 4 && sky.effects[0].type === 'bgAurora', 'Северное сияние из каталога добавляется как фон')
+  const oldBackgrounds = await run('catalog', { what: 'backgrounds', query: 'bgAurora' })
+  const beforeRemoved = await clipsJson()
+  const removed = await run('background_add', { type: 'bgAurora' })
+  ok(oldBackgrounds.length === 0 && removed.typed && (await clipsJson()) === beforeRemoved, 'удалённый фон отсутствует в каталоге и не добавляется командой')
 
   section('схемы команд')
   const list = await h.ev(() => window.__commands.describeCommands())

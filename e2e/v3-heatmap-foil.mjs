@@ -1,4 +1,4 @@
-/// Плавность тепловой волны, световые завесы и фольга на фото и буквах.
+/// Плавность тепловой волны и фольга на фото и буквах.
 import path from 'node:path'
 import { exportFrame, exportTo, psnrOf } from './lib.mjs'
 import { ok, OUT, section, smoke } from './smoke.mjs'
@@ -64,64 +64,64 @@ await smoke(async h => {
   }
   await h.reloadKeeps(15)
 
+  section('Меню фонов')
+  await page.locator('[data-add-background]').click()
+  const item = name => page.getByRole('button', { name, exact: true }).and(page.locator(':not([data-effects-panel] *)'))
+  await item('Нейрошум').waitFor()
+  ok(!await item('Северное сияние').count() && !await h.fxDef('bgAurora'), 'удалённого фона нет в меню и реестре')
+  await h.shot('v3-background-menu')
+  await page.keyboard.press('Escape')
+
+  section('Фольга на фото')
+  await h.reset([640, 360])
+  await transparent()
   const gallery = []
-  for (const [type, presets] of [['bgAurora', ['ice', 'silk', 'solar', 'default']], ['foil', ['gold', 'chrome', 'pearl', 'default']]]) {
-    const def = await h.fxDef(type), sky = type === 'bgAurora'
-    section(def.name)
-    await h.reset([640, 360])
-    await transparent()
-    let id, fx
-    if (sky) {
-      await page.locator('[data-add-background]').click()
-      await page.getByRole('button', { name: def.name, exact: true }).and(page.locator(':not([data-effects-panel] *)')).click()
-      id = await ev(() => window.__editor.getState().selection[0])
-      fx = (await h.clip(id)).effects[0].id
-    } else {
-      id = await h.photo()
-      await h.snap('original')
-      fx = await add(id, def.name)
-    }
-    const set = values => h.fxSet(id, type, fx, values)
-    for (const preset of presets) {
-      const tile = page.locator(`[data-effect="${fx}"] [data-fx-preset-tile="${preset}"]`)
-      await tile.click()
-      await page.mouse.move(10, 10)
-      ok(await tile.getAttribute('aria-pressed') === 'true' && await tile.locator('img').evaluate(i => i.naturalWidth === 112), 'выбран пресет с миниатюрой ' + preset)
-      gallery.push(await capture(await tile.innerText()))
-    }
-    await h.shot('v3-' + type + '-panel')
-    await strip(type)
-    await h.stable(15)
-    // Угловые частоты завес кратны 0,1. У фольги за 5π блик проходит три периода, радуга пять.
-    const period = (sky ? 20 : 5) * Math.PI
-    await h.patch(id, { duration: 3602 })
-    await h.snap('hour', 3600 * 30)
-    await set({ speed: (3600.000001 % period) / 10.000001 })
-    await h.snap('wrapped', 300)
-    await h.same('hour', 'wrapped', 'фаза через час совпадает с остатком по периоду')
-    await h.patch(id, { duration: 4 })
-    await set({ speed: 0 })
-    await h.snap('stop')
-    await h.snap('later', 51)
-    await h.same('stop', 'later', 'остановка движения')
-    await set({ amount: 0 })
-    await h.snap('off')
-    if (sky) ok((await h.px('off', .5, .5))[3] === 0, 'выключенный фон прозрачен')
-    else await h.same('off', 'original', 'нулевая сила фольги сохраняет фото')
-    await set({ amount: .000001 })
-    await h.snap('tiny')
-    ok((await h.diff('tiny', 'off')).max <= 1, 'малая сила в пределах округления')
-    await set({ amount: 1, speed: 1 })
-    await h.reloadKeeps(15)
-    if (sky) {
-      await set({ amount: 1, stars: 0, brightness: 0, c1: [.25, .5, 1, .5] })
-      await h.snap('sky')
-      const pixel = await h.px('sky', .5, .5)
-      // framePixels читает премультиплированный RGBA прямо из WebGL.
-      ok([.125, .25, .5, .5].every((v, i) => Math.abs(pixel[i] - v * 255) <= 1), 'без лучей и звёзд остаётся только полупрозрачное небо ' + pixel)
-    }
+  const photo = await h.photo()
+  await h.snap('original')
+  const fx = await add(photo, 'Фольга')
+  const set = values => h.fxSet(photo, 'foil', fx, values)
+  for (const preset of ['gold', 'chrome', 'pearl', 'default']) {
+    const tile = page.locator(`[data-effect="${fx}"] [data-fx-preset-tile="${preset}"]`)
+    await tile.click()
+    await page.mouse.move(10, 10)
+    ok(await tile.getAttribute('aria-pressed') === 'true' && await tile.locator('img').evaluate(i => i.naturalWidth === 112), 'выбран пресет с миниатюрой ' + preset)
+    gallery.push(await capture(await tile.innerText()))
   }
-  await writeStrip(page, path.join(OUT, 'v3-aurora-foil.png'), gallery, { cols: 2, width: 460 })
+  await h.shot('v3-foil-panel')
+  await strip('foil')
+  await h.stable(15)
+  // У фольги за 5π блик проходит три периода, радуга пять.
+  const period = 5 * Math.PI
+  await h.patch(photo, { duration: 3602 })
+  await h.snap('hour', 3600 * 30)
+  await set({ speed: (3600.000001 % period) / 10.000001 })
+  await h.snap('wrapped', 300)
+  await h.same('hour', 'wrapped', 'фаза через час совпадает с остатком по периоду')
+  await h.patch(photo, { duration: 4 })
+  await set({ speed: 0 })
+  await h.snap('stop')
+  await h.snap('later', 51)
+  await h.same('stop', 'later', 'остановка движения')
+  await set({ amount: 0 })
+  await h.snap('off')
+  await h.same('off', 'original', 'нулевая сила фольги сохраняет фото')
+  await set({ amount: .000001 })
+  await h.snap('tiny')
+  ok((await h.diff('tiny', 'off')).max <= 1, 'малая сила в пределах округления')
+  await set({ amount: 1, speed: 1 })
+  await h.reloadKeeps(15)
+  await writeStrip(page, path.join(OUT, 'v3-foil-presets.png'), gallery, { cols: 2, width: 460 })
+
+  section('Загрузка старого слоя')
+  const old = await h.clip(photo)
+  const legacy = 'fx:bgAurora:old.speed'
+  await h.patch(photo, {
+    effects: [{ type: 'bgAurora', id: 'old', enabled: true }, ...old.effects],
+    props: { ...old.props, [legacy]: { v: 1, keys: [] } },
+  })
+  await h.reloadKeeps(15, 'загрузка старого слоя сохраняет кадр с фольгой')
+  const restored = await h.clip(photo)
+  ok(restored.effects.length === 1 && restored.effects[0].id === fx && !(legacy in restored.props), 'сняты только удалённый эффект и его настройки')
 
   section('Тиснение на тексте')
   await h.reset([640, 360])
@@ -142,8 +142,8 @@ await smoke(async h => {
 
   section('Качество 4K')
   await h.reset([1920, 1080])
-  const sky = await h.shape([0, 0, 0, 0], [1920, 1080])
-  await h.fx(sky, 'bgAurora', { chaos: .35 })
+  const gradient = await h.shape([0, 0, 0, 0], [1920, 1080])
+  await h.fx(gradient, 'bgGrainGradient', { chaos: .35, noise: 0, intensity: 0 })
   const mark = await h.shape([1, 1, 1, 1], [480, 480], { rotation: [0, 0, 45] })
   await h.fx(mark, 'foil')
   await h.snap('hd', 15)
@@ -159,19 +159,19 @@ await smoke(async h => {
     }
     return { width: uhd.W, height: uhd.H, rms: Math.sqrt(mse / (hd.W * hd.H * 3)) }
   })
-  // Разные сетки сглаживания тонких лучей и звёзд. Как в v2-thermal, предел соответствует PSNR 38 дБ.
+  // Разные сетки сглаживания контура и бликов. Как в v2-thermal, предел соответствует PSNR 38 дБ.
   ok(quality.width === 3840 && quality.height === 2160 && quality.rms < 3.2, 'после уменьшения 4K ошибка ' + quality.rms.toFixed(2) + ' уровня')
 
   section('Экспорт')
   await h.reset([640, 360])
   const base = await h.shape([0, 0, 0, 0], [640, 360])
-  await h.fx(base, 'bgAurora')
+  await h.fx(base, 'bgGrainGradient', { noise: 0, intensity: 0 })
   const text = await h.text('ПОЛЮС', { fontSize: 132 }, { fontWeight: 900 })
   await h.fx(text, 'foil')
   for (const id of [base, text]) await h.patch(id, { duration: 1 })
-  const preview = await h.png('v3-aurora-foil-preview', 15)
-  const video = await exportTo(page, 'v3-aurora-foil')
-  const output = path.join(OUT, 'v3-aurora-foil-export.png')
+  const preview = await h.png('v3-heatmap-foil-preview', 15)
+  const video = await exportTo(page, 'v3-heatmap-foil')
+  const output = path.join(OUT, 'v3-heatmap-foil-export.png')
   exportFrame(video, 15, output)
   const psnr = psnrOf(preview, output)
   // При 4:2:0 на контрастных краях глифов теряется цвет. 34 дБ ограничивает RMS пятью уровнями.

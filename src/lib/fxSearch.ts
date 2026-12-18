@@ -46,7 +46,6 @@ const ALIASES: Record<string, string> = {
   outline: 'stroke',
   knockout: 'stroke cutout',
   bgDeep: 'silk background',
-  bgAurora: 'aurora borealis northern lights полярное сияние аврора звезды',
   bgNeuroNoise: 'neuro noise background нейронная сеть',
   bgGrainGradient: 'grain gradient background зерно трюше truchet blob sphere',
   bgMesh: 'mesh gradient background',
