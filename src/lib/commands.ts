@@ -76,7 +76,7 @@ import { AUDIO_FX, fxInfo } from './audioFx'
 import { LOOKS } from './audioFx/looks'
 import { loadShapes, SHAPE_CATEGORIES, decodePeaks, loadSfx, loadSfxCategories, type SfxEntry } from './library'
 import { loadLibraryAsset, placeSound } from './soundLibrary'
-import { FINISH_DEFAULTS, TEXT_COLOR_MODES, canAnimate, defaultAnimFrames, makeAnim, supportsAnimation, type TextColorMode } from './enterExit'
+import { FINISH_DEFAULTS, TEXT_COLOR_MODES, canAnimate, makeAnim, presetFrames, supportsAnimation, type AnimEdge, type TextAnim, type TextColorMode } from './enterExit'
 import { batchHistory, redo, undo } from './history'
 import { changeSelectionLayout, sameSize, type SameSize } from './layoutActions'
 import { playback } from './playback'
@@ -1580,13 +1580,14 @@ export const COMMANDS: Command[] = [
   {
     name: 'clip_animate',
     title: 'Появление и исчезновение',
-    description: 'Готовая анимация появления (edge: enter) или исчезновения (exit) слоя: preset из catalog animations (fade, rise, slide, spring, blur, zoom-in…; text-* — по буквам и словам, только у текста; model-* — только у 3D-моделей, им подходят исключительно model-*), duration — секунды, без неё длительность пресета. preset: false — убрать. У текстовой анимации colors — свои цвета вместо цветов пресета (1–5 «#rrggbb»), colorMode — как их класть: solid — один цвет, units — по очереди у букв или слов, gradient — градиент через весь текст, flow — переливающийся градиент. Буквы проходят через эти цвета и заканчивают своим цветом. Вернёт сводку слоя.',
+    description: 'Готовая анимация появления (edge: enter) или исчезновения (exit) слоя: preset из catalog animations (fade, rise, slide, spring, blur, zoom-in…; text-* — по буквам и словам, только у текста, text-hand и соседние — письмо от руки; model-* — только у 3D-моделей, им подходят исключительно model-*), duration — секунды, без неё длительность пресета. preset: false — убрать. У текстовой анимации colors — свои цвета вместо цветов пресета (1–5 «#rrggbb»), colorMode — как их класть: solid — один цвет, units — по очереди у букв или слов, gradient — градиент через весь текст, flow — переливающийся градиент. Буквы проходят через эти цвета и заканчивают своим цветом. Вернёт сводку слоя.',
     params: obj({ id: S.id, edge: { type: 'string', enum: ['enter', 'exit'] }, preset: { anyOf: [{ type: 'string' }, { type: 'boolean' }], description: 'id из catalog animations или false — убрать' }, duration: { type: 'number', minimum: 0.04, maximum: 10, description: 'секунды, по умолчанию длительность пресета (обычно 0.4; model-* — 0.6–1.1)' },
       ease: { type: 'string', description: 'из catalog eases' }, bezier: bezierSchema, from: { ...animPose, description: 'крайняя поза, сдвиги и масштаб в долях, повороты в градусах' },
       origin: obj({ x: { type: 'number' }, y: { type: 'number' } }, ['x', 'y']), bend: range(-1, 1),
       finish: obj({ kind: { type: 'string', enum: Object.keys(FINISH_DEFAULTS) }, amount: range(0, 1), count: { type: 'integer', minimum: 1, maximum: 10 } }, ['kind']),
       text: obj({ unit: { type: 'string', enum: ['char', 'word', 'line'] }, order: { type: 'string', enum: ['start', 'end', 'center', 'edges', 'random'] },
-        overlap: range(0, 1), clip: { type: 'boolean' }, pattern: { type: 'string', enum: ['alternate', 'fan', 'scatter'] }, timing: { type: 'string', enum: ['speech'] }, wordDuration: range(0.01, 1) }),
+        overlap: range(0, 1), clip: { type: 'boolean' }, pattern: { type: 'string', enum: ['alternate', 'fan', 'scatter'] }, timing: { type: 'string', enum: ['speech'] }, wordDuration: range(0.01, 1),
+        write: { ...obj({ rhythm: range(0, 1), trail: range(0.1, 40), wipe: { type: 'boolean' } }), description: 'только пресеты «От руки»: rhythm — живость (0 — ровный ход, 1 — сильно тормозит на изгибах и отрывах), trail — длина следа свежих чернил в размерах шрифта (видна с цветом или свечением), wipe — у исчезновения стирать с начала, а не с конца' } }),
       colors: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 5, description: 'только text-*: «#rrggbb»' }, colorMode: { type: 'string', enum: [...TEXT_COLOR_MODES], description: 'только text-*' } }, ['id', 'edge', 'preset']),
     edits: true,
     run: ({ id, edge, preset, duration, colors, colorMode, ...options }) => {
@@ -1598,7 +1599,7 @@ export const COMMANDS: Command[] = [
         if (p.text && c.kind !== 'text') fail(`«${p.id}» — только для текста`)
         if (LINE_ANIM_PRESETS.includes(p) && c.kind !== 'line') fail(`«${p.id}» — только для линии`)
       }
-      const frames = typeof duration === 'number' ? Math.max(1, Math.round(duration * fps())) : defaultAnimFrames(String(preset), fps())
+      const frames = typeof duration === 'number' ? Math.max(1, Math.round(duration * fps())) : typeof preset === 'string' ? presetFrames({ ...c, enter: null, exit: null }, edge as AnimEdge, preset, fps()) : 1
       const a = typeof preset === 'string' ? makeAnim(preset, frames) : null
       if (a) {
         if (options.ease || options.bezier) a.ease = timingCurve(options)
@@ -1614,7 +1615,11 @@ export const COMMANDS: Command[] = [
         }
         if (options.text) {
           if (!a.text) return fail('text доступен у текстовых анимаций')
-          Object.assign(a.text, options.text)
+          const { write, ...rest } = options.text as Partial<TextAnim>
+          if (write && !a.text.write) return fail('write — только у пресетов «От руки»: text-hand, text-signature, text-hand-lines, text-hand-letters, text-wet-ink, text-neon-pen')
+          if (write?.wipe !== undefined && edge !== 'exit') fail('wipe — только у исчезновения')
+          Object.assign(a.text, rest)
+          if (write) a.text.write = { ...a.text.write!, ...write }
           if (a.text.timing && (edge !== 'enter' || a.text.unit !== 'word' || c.kind !== 'text' || !c.words?.length)) fail('По речи можно показать слова субтитров при появлении')
         }
       }
@@ -2339,6 +2344,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - clip_animate — готовые появления и исчезновения (fade, rise, slide, spring, blur, zoom-in; у текста — по буквам и словам: text-type, text-rise…), длительность в секундах.
 - У 3D-моделей своя библиотека model-* (catalog animations, only: model): model-rise, model-turn, model-pop, model-depth, model-orbit, model-tumble и другие. Они двигают настоящий объём со светом и глубиной; плоские и текстовые пресеты моделям не назначаются, model-* другим слоям тоже. Без duration берётся длительность пресета (0,6–1,1 с), её можно изменить. Появление и исчезновение используют один набор, выход проходит его в обратную сторону.
 - Цветные и трендовые анимации текста: неон, радуга, градиент, перелив, золото (text-neon, text-rainbow, text-gradient, text-flow, text-gold…), расшифровка знаков и глитч с RGB-сдвигом (text-decode, text-glitch, text-rgb…), перевороты и наклон букв (text-flip, text-cards, text-slant…). Цвет — только на время анимации, в конце буквы своего цвета; свои цвета — colors и colorMode в clip_animate. Им нужно 0,6–1,2 с.
+- Письмо от руки: перо выводит буквы по росчеркам — text-hand (от руки), text-signature (одним росчерком, как подпись), text-hand-lines (все строки разом), text-hand-letters (буквы вразнобой), text-wet-ink (свежие цветные чернила высыхают), text-neon-pen (светящийся кончик). Работает с любым шрифтом, лучше всего — с рукописным: Caveat, Marck Script, Bad Script (другие — font_search). duration не задавай: длительность сама считается по длине текста (около 0,11 с на букву), нужен клип длиннее. Настройки — text.write: rhythm 0–1 (живость), trail (след чернил), wipe (у исчезновения — стирать с начала). В исчезновении написанное уходит обратным ходом пера.
 - Пластичные появления (jelly, drop, zero-g, blob, taffy, wobble…) и 3D (jelly-flip, soft-door, portal…) мнут саму форму, как желе или вода в невесомости; им нужно 0,6–1,2 с. То же вручную — эффект «Желе» (jelly): само тянется и колышется, когда слой движется по ключам (Инерция, Упругость, Вязкость, Опора), плюс Сжатие, Изгиб, Закрутка и Волны с ключами.
 - «Блёстки» (glitter) — неподвижные мерцающие искры на поверхности слоя; лучи и ореол выходят за его край. «Только на светлом» выбирает светлые участки фото и видео, а однотонную фигуру или текст покрывает целиком. На почти белом искры серебрятся. Перелив (iris) — голографический цвет у каждой искры.
 - draw_path открывает слой вдоль одного штриха за 0,8 с. Повторный вызов для другой части логотипа добавит следующий штрих. Область вне штрихов скрыта. Время и плавность меняй через clip_keys для mask:<maskId>.progress от 0 до 1. Вручную — Маски → Прорисовка, от руки или пером. Клавиши [ и ] меняют толщину активной прорисовки или размер кисти маски.

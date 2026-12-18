@@ -1,7 +1,7 @@
 /// Правка появления и исчезновения одним действием, без перезаписи ключей и поведений.
 import { useEditor } from '../store/editor'
 import { checkpoint } from './history'
-import { animFrames, canAnimate, defaultAnimFrames, makeAnim, supportsAnimation, type AnimEdge, type ClipAnim } from './enterExit'
+import { animFrames, canAnimate, findAnimPreset, makeAnim, presetFrames, supportsAnimation, type AnimEdge, type ClipAnim } from './enterExit'
 import { effectiveLocked } from './tree'
 import { selectedClips } from './selection'
 
@@ -26,17 +26,19 @@ export function applyAnimation(id: string, edge: AnimEdge, preset: string | null
   const c = s.clips.find(c => c.id === id)
   if (!c) return
   checkpoint()
-  setAnimation(id, edge, preset ? { ...makeAnim(preset, frames ?? c[edge]?.frames ?? defaultAnimFrames(preset, s.project.fps || 30)), origin: c[edge]?.origin, bend: c[edge]?.bend } : null)
+  setAnimation(id, edge, preset ? { ...makeAnim(preset, frames ?? presetFrames(c, edge, preset, s.project.fps || 30)), origin: c[edge]?.origin, bend: c[edge]?.bend } : null)
   checkpoint()
 }
 
 export function applySelectedAnimation(id: string, edge: AnimEdge, preset: string | null) {
   const s = useEditor.getState(), source = s.clips.find(c => c.id === id)
   if (!source) return
-  const frames = source[edge]?.frames ?? defaultAnimFrames(preset ?? '', s.project.fps || 30)
+  const fps = s.project.fps || 30, frames = preset ? presetFrames(source, edge, preset, fps) : 0
+  // Письмо у каждого текста длится по своей длине, остальное — одинаково у всего выделения
+  const own = !!preset && !!findAnimPreset(preset)?.text?.write
   checkpoint()
   for (const c of selectedClips(id)) {
-    const a = preset ? makeAnim(preset, frames) : null
+    const a = preset ? makeAnim(preset, own ? presetFrames(c, edge, preset, fps) : frames) : null
     if (a?.text && c.kind === 'text' && c[edge]?.text?.timing) a.text = { ...a.text, timing: c[edge].text!.timing, wordDuration: c[edge].text!.wordDuration }
     setAnimation(c.id, edge, a ? { ...a, origin: c[edge]?.origin, bend: c[edge]?.bend } : null)
   }

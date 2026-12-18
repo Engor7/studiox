@@ -60,8 +60,8 @@ const exportFrames = (frames) => ev(async (frames) => {
 section('Библиотека: новые разделы и пресеты')
 const lib = await ev(() => ({ presets: window.T.TEXT_ANIM_PRESETS.map((p) => ({ id: p.id, name: p.name, group: p.textGroup, text: p.text })), groups: window.T.TEXT_ANIM_GROUPS.map((g) => g.id) }))
 const byGroup = (g) => lib.presets.filter((p) => p.group === g).length
-ok(lib.presets.length === 59 && new Set(lib.presets.map((p) => p.id)).size === 59 && new Set(lib.presets.map((p) => p.name)).size === 59, `59 текстовых анимаций с разными id и названиями: ${lib.presets.length}`)
-ok(lib.groups.join() === 'type,soft,spring,curtain,accent,color,glitch,flip' && byGroup('color') === 12 && byGroup('glitch') === 6 && byGroup('flip') === 8, `восемь разделов, «Цвет» 12, «Глитч» 6, «Объём» 8: ${lib.groups.join()} ${byGroup('color')}/${byGroup('glitch')}/${byGroup('flip')}`)
+ok(lib.presets.length === 65 && new Set(lib.presets.map((p) => p.id)).size === 65 && new Set(lib.presets.map((p) => p.name)).size === 65, `65 текстовых анимаций с разными id и названиями: ${lib.presets.length}`)
+ok(lib.groups.join() === 'type,hand,soft,spring,curtain,accent,color,glitch,flip' && byGroup('color') === 12 && byGroup('glitch') === 6 && byGroup('flip') === 8, `девять разделов, «Цвет» 12, «Глитч» 6, «Объём» 8: ${lib.groups.join()} ${byGroup('color')}/${byGroup('glitch')}/${byGroup('flip')}`)
 ok(lib.presets.filter((p) => p.text.colors).every((p) => p.text.colors.every((c) => /^#[0-9a-f]{6}$/.test(c)) && p.text.colors.length <= 5 && p.text.colorMode), 'палитры пресетов — 1–5 цветов «#rrggbb» и режим')
 const ends = await ev(() => {
   const T = window.T, bad = []
@@ -227,7 +227,7 @@ const neutral = await ev(async ({ id, list }) => {
   S.setState({ clips: [c] })
   return bad
 }, { id, list: lib.presets.slice(30).map((p) => p.id) })
-ok(neutral.every(([, h]) => h === base30), `после появления все 29 новых анимаций равны обычному тексту до байта: ${neutral.filter(([, h]) => h !== base30).map(([p]) => p)}`)
+ok(neutral.every(([, h]) => h === base30), `после появления все ${neutral.length} анимаций после первых тридцати равны обычному тексту до байта: ${neutral.filter(([, h]) => h !== base30).map(([p]) => p)}`)
 for (const p of ['text-neon', 'text-tumble', 'text-glitch']) {
   await ev(({ id, p }) => window.__animations.applyAnimation(id, 'enter', p, 30), { id, p })
   await ev(({ id }) => window.__animations.applyAnimation(id, 'exit', 'text-flow', 30), { id })
@@ -243,7 +243,7 @@ await page.locator('[data-side-tab="anim"]').click()
 const card = page.locator('[data-animation=enter]')
 await card.scrollIntoViewIfNeeded()
 await card.locator('[data-anim-library-open]').click()
-ok(await page.locator('[data-anim-library-scope=text] [data-anim-preset]').count() === 59 && await page.locator('[data-anim-library-section]').count() === 8, 'в библиотеке 59 карточек в восьми разделах')
+ok(await page.locator('[data-anim-library-scope=text] [data-anim-preset]').count() === 65 && await page.locator('[data-anim-library-section]').count() === 9, 'в библиотеке 65 карточек в девяти разделах')
 for (const [g, n] of [['color', 12], ['glitch', 6], ['flip', 8]]) {
   await page.locator(`[data-anim-category=${g}]`).click()
   const tiles = page.locator('[data-anim-library] [data-anim-preset]')

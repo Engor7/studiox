@@ -41,6 +41,8 @@ function textMovement() {
     const state = textAnimationAt(c, time, project.fps)
     if (!state || state.tail) return
     const a = state.animation, tx = a.text!
+    // Перо пишет на месте: двигаться нечему
+    if (tx.write) return
     const params = textParams(c, time, project.fps)
     const sig = `${textSig(c, params, 1)}|${tx.unit}|${tx.order}|${fontState(c, params.px)}`
     let layout = cache.get(c)

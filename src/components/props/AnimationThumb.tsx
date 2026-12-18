@@ -1,11 +1,12 @@
 /// Миниатюра и холст вычисляют одну и ту же анимацию, включая глубину и завершение.
 import { useEffect, useRef, useState } from 'react'
 import { useEditor } from '../../store/editor'
-import { animAt, makeAnim, type AnimEdge, type AnimPreset } from '../../lib/enterExit'
+import { animAt, makeAnim, writeFrames, type AnimEdge, type AnimPreset } from '../../lib/enterExit'
 import { SPLIT_COLORS, jitterAt, scrambleText, textPaletteAt, textRanks, textUnitPose, textUnitProgress } from '../../lib/textAnimation'
 import { TEXT_UNITS } from '../../lib/textAnimationPresets'
 import type { Clip } from '../../lib/types'
 import { cx } from '../ui/controls'
+import { drawHandThumb, HandThumb } from './HandThumb'
 import { drawModelCube, ModelCube } from './ModelCube'
 
 const LINE_THUMB = 'M3 15 C 9 1, 17 2, 19 10 S 26 19, 29 5'
@@ -28,6 +29,11 @@ export function AnimationThumb({ clip, edge, preset, active, large, onClick }: {
       if (stroke.current) {
         stroke.current.style.strokeDasharray = `${Math.max(0, v.drawEnd - v.drawStart)} 2`
         stroke.current.style.strokeDashoffset = String(-v.drawStart)
+      }
+      if (a.text?.write) {
+        const svg = ref.current.querySelector('svg')
+        if (svg) drawHandThumb(svg, a, edge === 'enter' ? phase : 1 - phase, clip.id)
+        return
       }
       if (a.text) {
         const count = ref.current.children.length, ranks = textRanks(count, a.text.order, clip.id), p = edge === 'enter' ? phase : 1 - phase
@@ -63,10 +69,10 @@ export function AnimationThumb({ clip, edge, preset, active, large, onClick }: {
       ref.current.style.filter = `blur(${v.blur / 8}px)`
     }
     // У прорисовки в покое видна большая часть штриха, иначе миниатюра читается как чёрточка
-    const still = preset.text && preset.ease?.kind === 'hold' ? 0.65 : preset.group === 'line' ? 0.6 : large && preset.group === '3d' ? 0.18 : 0.35
+    const still = preset.text?.write ? 0.6 : preset.text && preset.ease?.kind === 'hold' ? 0.65 : preset.group === 'line' ? 0.6 : large && preset.group === '3d' ? 0.18 : 0.35
     place(edge === 'enter' ? still : 1 - still)
     if (hover) {
-      const duration = clip.kind === 'model' ? (preset.duration ?? 0.8) * 1000 : 1350
+      const duration = clip.kind === 'model' ? (preset.duration ?? 0.8) * 1000 : preset.text?.write ? Math.min(4000, writeFrames(clip, preset.text, 30) / 30 * 1000) : 1350
       const tick = (now: number) => { place(Math.min(1, ((now - started) % (duration + 550)) / duration)); raf = requestAnimationFrame(tick) }
       raf = requestAnimationFrame(tick)
     }
@@ -87,6 +93,7 @@ export function AnimationThumb({ clip, edge, preset, active, large, onClick }: {
       : preset.group === 'line' ? <div ref={ref}><svg viewBox="0 0 32 20" className={large ? 'h-[36px] w-[58px]' : 'h-[24px] w-[40px]'} fill="none" stroke="currentColor" strokeLinecap="round">
         <path d={LINE_THUMB} strokeWidth={1.4} opacity={0.22} /><path ref={stroke} d={LINE_THUMB} pathLength={1} strokeWidth={2.4} />
       </svg></div>
+      : preset.text?.write ? <div ref={ref}><HandThumb text={preset.text} large={large} /></div>
       : preset.text ? <div ref={ref} className={cx('flex items-center font-bold', preset.text.unit === 'line' ? 'flex-col' : preset.text.unit === 'word' && 'gap-1')} style={{ fontSize: `${large ? preset.text.unit === 'char' ? 18 : 13 : preset.text.unit === 'char' ? 12 : 9}px`, overflow: preset.text.clip ? 'hidden' : undefined }}>{(preset.text.unit === 'char' ? Array.from('ТЕКСТ') : ['РАЗ', 'ДВА']).map((v,i)=><span key={i} className="inline-block">{v}</span>)}</div> : <div ref={ref} className={cx('relative overflow-hidden bg-current shadow-[0_4px_12px_-4px_currentColor]', large ? 'h-[26px] w-[34px]' : 'h-[18px] w-[24px]')}>
         <div className="absolute inset-x-1 top-1 h-[3px] bg-black/20" /><div className="absolute top-2.5 bottom-1 left-1 w-1.5 bg-black/15" />
       </div>}

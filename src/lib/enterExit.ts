@@ -32,6 +32,9 @@ export interface TextAnim {
   timing?: 'speech'
   /** Длина появления слова, секунды. */
   wordDuration?: number
+  /** Письмо от руки: единицы открываются вдоль росчерков пера. rhythm — живость 0…1: торможение на изгибах и паузы на отрывах;
+   * trail — сколько сохнут свежие чернила (цвет и свечение у кончика пера), в размерах шрифта пути пера; wipe — стирать с начала, вслед за пером. */
+  write?: { rhythm: number; trail?: number; wipe?: boolean }
 }
 export type TextColorMode = 'solid' | 'units' | 'gradient' | 'flow'
 export const TEXT_COLOR_MODES: readonly TextColorMode[] = ['solid', 'units', 'gradient', 'flow']
@@ -60,6 +63,20 @@ const channels = Object.keys(ANIM_NEUTRAL) as (keyof AnimFrom)[]
 
 export const findAnimPreset = (id: string | undefined) => TEXT_ANIM_PRESETS.find(p => p.id === id) ?? LINE_ANIM_PRESETS.find(p => p.id === id) ?? MODEL_ANIM_PRESETS.find(p => p.id === id) ?? ANIM_PRESETS.find(p => p.id === id)
 export const defaultAnimFrames = (preset: string, fps: number) => Math.max(1, Math.round((findAnimPreset(preset)?.duration ?? 0.4) * fps))
+/** Письму нужно время по длине текста: около 0,11 с на букву, но не дольше 60% клипа. Одновременные слова и строки пишутся как самая длинная. */
+export function writeFrames(c: Clip, tx: TextAnim, fps: number) {
+  const size = (s: string) => Array.from(s.replace(/\s/g, '')).length
+  const parts = (c.kind === 'text' ? tx.unit === 'line' ? c.text.split('\n') : tx.unit === 'word' ? c.text.split(/\s+/) : Array.from(c.text) : []).map(size).filter(Boolean)
+  const all = parts.reduce((s, n) => s + n, 0), longest = Math.max(1, ...parts)
+  const seconds = 0.4 + 0.11 * (longest + (all - longest) * (1 - tx.overlap)) + (tx.colors || tx.write?.trail ? 0.3 : 0)
+  return Math.max(1, Math.round(Math.min(Math.max(0.6, seconds), c.duration * 0.6) * fps))
+}
+/** Длина при выборе пресета: обычно остаётся прежней, а при переходе к письму и обратно — своя. */
+export function presetFrames(c: Clip, edge: AnimEdge, preset: string, fps: number) {
+  const tx = findAnimPreset(preset)?.text, old = c[edge]
+  if (old && !!old.text?.write === !!tx?.write) return old.frames
+  return tx?.write ? writeFrames(c, tx, fps) : defaultAnimFrames(preset, fps)
+}
 /** Пресеты слоя: у линии сначала прорисовка, на исчезновении первым — стирание. */
 export const layerPresets = (c: Pick<Clip, 'kind'>, edge: AnimEdge): readonly AnimPreset[] => c.kind === 'model' ? MODEL_ANIM_PRESETS : c.kind !== 'line' ? ANIM_PRESETS
   : [...(edge === 'exit' ? [...LINE_ANIM_PRESETS].reverse() : LINE_ANIM_PRESETS), ...ANIM_PRESETS]
@@ -74,7 +91,7 @@ export const supportsAnimation = (c: Pick<Clip, 'kind'>, a: ClipAnim) => canAnim
 export function makeAnim(preset: string, frames = 12): ClipAnim {
   const p = findAnimPreset(preset) ?? ANIM_PRESETS[0]
   return { preset: p.id, frames: Math.max(1, Math.round(frames)), ease: { ...(p.ease ?? { kind: 'fn', fn: 'outCubic' }) }, from: { ...ANIM_NEUTRAL, ...p.from },
-    ...(p.via ? { via: p.via.map(v => ({ at: v.at, pose: { ...v.pose } })) } : {}), ...(p.finish ? { finish: { ...p.finish } } : {}), ...(p.text ? { text: { ...p.text, ...(p.text.colors ? { colors: [...p.text.colors] } : {}) } } : {}) }
+    ...(p.via ? { via: p.via.map(v => ({ at: v.at, pose: { ...v.pose } })) } : {}), ...(p.finish ? { finish: { ...p.finish } } : {}), ...(p.text ? { text: { ...p.text, ...(p.text.colors ? { colors: [...p.text.colors] } : {}), ...(p.text.write ? { write: { ...p.text.write } } : {}) } } : {}) }
 }
 
 export const FINISH_DEFAULTS: Record<AnimFinish['kind'], AnimFinish> = {

@@ -437,6 +437,8 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
       ...(Array.isArray(tx.colors) && tx.colors.some(v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) ? {
         colors: tx.colors.filter((v): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)).slice(0, 5),
         colorMode: TEXT_COLOR_MODES.find(v => v === tx.colorMode) ?? 'solid' } : {}),
+      ...(isObj(tx.write) ? { write: { rhythm: Math.min(1, Math.max(0, num(tx.write.rhythm, 0.5))),
+        ...(Number.isFinite(tx.write.trail) ? { trail: Math.min(40, Math.max(0.1, num(tx.write.trail, 3))) } : {}), ...(tx.write.wipe === true ? { wipe: true } : {}) } } : {}),
     } : undefined
     clip[edge] = { preset: typeof a.preset === 'string' ? a.preset : base.preset, frames: Math.max(0, Math.round(num(a.frames, 12))), ease: validEase(e) ? e : base.ease,
       from, ...(via.length ? { via } : {}), ...(finish ? { finish } : {}), ...(text ? { text } : {}),

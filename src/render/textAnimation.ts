@@ -4,21 +4,26 @@ import { numberText } from './textNumbers'
 import { drawCounterUnit } from './counter'
 import { fontSpec, fontState } from '../lib/text'
 import { SPLIT_COLORS, hexRgb, jitterAt, mixRgb, randomStep, scrambleText, textPaletteAt, textRanks, textUnitPose, textUnitProgress, type Rgb, type TextAnimationState } from '../lib/textAnimation'
-import { ANIM_NEUTRAL } from '../lib/enterExit'
+import { ANIM_NEUTRAL, type AnimFrom, type ClipAnim } from '../lib/enterExit'
 import type { TextClip } from '../lib/types'
 import type { WordVisual } from '../lib/subtitleHighlight'
 import { hasTextPath, layoutText, rasterText, strokeTextGlyphs, textCharCount, textPathLayout, textSig, type TextParams, type TextRaster } from './text'
 import { drawWordBackgrounds } from './wordHighlight'
+import { EM, penMask, penRun, penWet, type PenFont, type PenMask, type PenUnit } from './handwriting'
 
 let canvas: OffscreenCanvas | null = null
 let ctx: OffscreenCanvasRenderingContext2D | null = null
 let mask: OffscreenCanvas | null = null
 let flipCanvas: OffscreenCanvas | null = null
 let projCanvas: OffscreenCanvas | null = null
+let penCanvas: OffscreenCanvas | null = null
+let wetCanvas: OffscreenCanvas | null = null
 // Кэш привязан к самим объектам слоёв, старый проект не удерживается после смены документа.
 const layouts = new WeakMap<TextClip, { sig: string; layout: ReturnType<typeof layoutText> }>()
 // Каналы только текстовых единиц: с ними даже без сдвигов строка рисуется по буквам.
 const UNIT_ONLY = ['tint', 'glow', 'split', 'scramble', 'jitter', 'skew', 'rotateX', 'rotateY'] as const
+/** Письмо без других движений: цвет и свечение у него живут у кончика пера, а не у буквы целиком. */
+const penOnly = (a: ClipAnim) => !!a.text?.write && !a.origin && [a.from, ...(a.via ?? []).map(v => v.pose)].every(v => (Object.keys(v) as (keyof AnimFrom)[]).every(k => k === 'tint' || k === 'glow' || v[k] === ANIM_NEUTRAL[k]))
 const css = (c: Rgb, a: number) => `rgba(${c.map(Math.round).join(',')},${a})`
 /** Перспектива переворота: along(a) — где окажется точка оси переворота (y у rotateX, x у rotateY), across — масштаб поперёк.
  * Расстояние до глаза — не меньше 2,5 размера шрифта и с запасом больше единицы: длинное слово не выворачивается. */
@@ -46,14 +51,17 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
   const a = state?.animation, tx = a?.text
   const path = hasTextPath(p)
   // Нейтральная поза сохраняет цельную строку, включая лигатуры.
-  if (!p.pair && !path && !words && !state?.tail && a && !a.origin && !a.via?.length && a.from.opacity === 1 && a.from.x === 0 && a.from.y === 0 && a.from.scale === 1 && (a.from.scaleX ?? 1) === 1 && (a.from.scaleY ?? 1) === 1 && a.from.rotate === 0 && a.from.blur === 0 && UNIT_ONLY.every(k => (a.from[k] ?? 0) === 0)) return rasterText(l, p, bucket)
+  if (!p.pair && !path && !words && !state?.tail && a && !tx?.write && !a.origin && !a.via?.length && a.from.opacity === 1 && a.from.x === 0 && a.from.y === 0 && a.from.scale === 1 && (a.from.scaleX ?? 1) === 1 && (a.from.scaleY ?? 1) === 1 && a.from.rotate === 0 && a.from.blur === 0 && UNIT_ONLY.every(k => (a.from[k] ?? 0) === 0)) return rasterText(l, p, bucket)
   canvas ??= new OffscreenCanvas(2, 2)
   ctx ??= canvas.getContext('2d', { willReadFrequently: true })!
   const c = ctx
   let b = bucket
   for (let attempt = 0; attempt < 8; attempt++) {
     // Первый показ может идти запасным шрифтом: после загрузки раскладку нужно измерить заново.
-    const unit = counterNeedsRaster(p.counter) || path || state?.tail?.animation.text?.unit === 'char' ? 'char' : words && tx?.unit !== 'char' ? 'word' : tx?.unit ?? (p.pair ? 'line' : 'word')
+    const rolled = counterNeedsRaster(p.counter), tail = state?.tail?.animation
+    const written = !rolled && !!(tx?.write || tail?.text?.write)
+    // Письмо открывает слово целиком: у рукописного шрифта остаются связки и варианты букв. Порознь — когда буквы ещё и движутся
+    const unit = written && !path && ![a, tail].some(v => v?.text?.unit === 'char' && !penOnly(v)) ? 'word' : rolled || path || state?.tail?.animation.text?.unit === 'char' ? 'char' : words && tx?.unit !== 'char' ? 'word' : tx?.unit ?? (p.pair ? 'line' : 'word')
     const sig = `${textSig(l, p, b)}|${unit}|${fontState(l, p.px)}`
     let hit = layouts.get(l)
     if (hit?.sig !== sig) {
@@ -76,10 +84,21 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
     }
     const count = countOf(tx?.unit ?? unit)
     const ranks = textRanks(count, tx?.order ?? 'start', l.id)
+    const accentLine = p.pair ? p.pair.lines.length - 1 : -1
+    const penFont = (f: Pick<TextClip, 'italic' | 'fontWeight' | 'fontFamily'>, spacing: number): PenFont => ({ spec: fontSpec(f, EM), spacing, baseline: path ? 'alphabetic' : 'middle', state: fontState({ ...l, ...f }, p.px) })
+    const penFonts = written ? [penFont(l, p.spacing / p.px * EM), ...(l.accent ? [penFont(l.accent, 0)] : [])] : []
+    const penUnits: PenUnit[] = written ? layout.units.map(u => ({ text: u.text, wordIndex: u.wordIndex, lineIndex: u.lineIndex, font: penFonts[u.lineIndex === accentLine ? 1 : 0] })) : []
+    const runs = written ? [...(tx?.write ? [penRun(penUnits, a!, state!.progress, l.id, state!.wordProgress)] : []), ...(tail?.text?.write ? [penRun(penUnits, tail, state!.tail!.progress, l.id)] : [])] : []
+    const pen = tx?.write ? runs[0] : undefined
     const poses = layout.units.map((u, i) => {
       const index = indexOf(tx?.unit ?? unit, i), center = pivot(tx?.unit ?? unit, i)
-      const v = a && state ? textUnitPose(a, state.wordProgress?.[u.wordIndex] ?? textUnitProgress(state.progress, ranks[index], ranks.length, tx!.overlap), index, ranks.length, l.id, origin ? { delta: { x: origin.x - center.x / b, y: origin.y - center.y / b }, width, height } : undefined)
+      const v = a && state ? textUnitPose(a, pen?.units[i].progress ?? state.wordProgress?.[u.wordIndex] ?? textUnitProgress(state.progress, ranks[index], ranks.length, tx!.overlap), index, ranks.length, l.id, origin ? { delta: { x: origin.x - center.x / b, y: origin.y - center.y / b }, width, height } : undefined)
         : { ...ANIM_NEUTRAL }
+      if (tx?.write) {
+        v.tint = v.glow = v.scramble = 0
+        // Барабаны и табло счётчика рисуются не буквами: вместо письма — проявление
+        if (rolled) v.opacity *= textUnitProgress(state!.progress, ranks[index], ranks.length, tx.overlap)
+      }
       if (onPath) v.opacity *= onPath.points[i].opacity
       if (words) {
         v.opacity *= words.opacity[u.wordIndex] ?? 0
@@ -132,7 +151,7 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
       const deep = v.rotateX || v.rotateY ? perspective(v, u.left - cx, u.right - cx, u.top - cy, u.bottom - cy, em) : null
       const flat = deep ? place(v, i, true) : null, box = flat ?? m, k = deep?.grow ?? 1
       if (v.opacity > 0) for (const x of [u.left, u.right]) for (const y of [u.top, u.bottom]) {
-        const pad = v.blur * b * 3 + (v.glow * 1.5 + v.split) * em
+        const pad = v.blur * b * 3 + (v.glow * 1.5 + v.split) * em + (pen?.trail ? Math.max(0, a!.from.glow ?? 0) * 1.5 * em : 0)
         // Без переворота — прежнее выражение до бита: от него зависит размер растра.
         ex = Math.max(ex, Math.abs(deep ? box.dx + (box.ma * (x - cx) + box.mc * (y - cy)) * k : m.dx + m.ma * (x - cx) + m.mc * (y - cy)) + pad)
         ey = Math.max(ey, Math.abs(deep ? box.dy + (box.mb * (x - cx) + box.md * (y - cy)) * k : m.dy + m.mb * (x - cx) + m.md * (y - cy)) + pad)
@@ -185,7 +204,8 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
     const left = Math.min(...layout.units.map(u => u.x)), right = Math.max(...layout.units.map(u => u.x + u.width)), span = Math.max(1, right - left)
     const phase = state?.progress ?? 0, splitColors = (tx?.colors && tx.colors.length >= 2 ? tx.colors : SPLIT_COLORS).map(hexRgb)
     let index = 0
-    const accentLine = p.pair ? p.pair.lines.length - 1 : -1
+    const letterAt: number[] = []
+    if (pen) for (const [i, u] of pen.units.entries()) letterAt[i + 1] = (letterAt[i] ?? 0) + u.letters.length
     // Сначала вырезаем всю подпись, затем кладём её целиком. Иначе контур следующей
     // буквы стирал бы соединение с предыдущей при побуквенной анимации.
     const draw = (u: typeof layout.units[number], i: number, erase = false) => {
@@ -193,7 +213,8 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
       const first = index
       if (!erase) index += textCharCount(u.text)
       const v = poses[i]
-      if (v.opacity <= 0) return
+      if (v.opacity <= 0 || runs.some(r => r.units[i].seen === 0)) return
+      const part = runs.some(r => r.units[i].seen === 1)
       const m = matrices[i]
       c.save()
       c.setTransform(1, 0, 0, 1, halfW, halfH)
@@ -215,7 +236,7 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
       const filter = [v.blur > 0 ? `blur(${v.blur * b}px)` : '', shade < 0.9995 ? `brightness(${shade})` : ''].filter(Boolean).join(' ') || 'none'
       const sub = v.scramble > 0 && !u.counter ? scrambleText(u.text, v.scramble, `${l.id}:${first}`, step) : u.text
       const w = sub === u.text ? u.width : c.measureText(sub).width, x0 = -w / 2, fit = Math.min(1, (u.width + 0.12 * em) / Math.max(1, w))
-      const glyph = (g: OffscreenCanvasRenderingContext2D) => {
+      const glyph = (g: OffscreenCanvasRenderingContext2D, layer?: 'line' | 'fill') => {
         // Случайные знаки шире своего места сжимаются по ширине, чтобы не наезжать на соседей.
         if (fit < 1) { g.save(); g.scale(fit, 1) }
         if (accent) {
@@ -226,12 +247,79 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
           g.lineWidth = 2 * p.pair!.gap * em
           g.strokeStyle = '#fff'
           numberText(g, sub, x0, 0, true)
-        } else if (!accent && p.strokeW > 0 && (!p.dash || p.dash.end > p.dash.start)) {
+        } else if (layer !== 'fill' && !accent && p.strokeW > 0 && (!p.dash || p.dash.end > p.dash.start)) {
           if (p.dash?.glyphs && sub === u.text) strokeTextGlyphs(g, u.text, x0, 0, p, b, first)
           else numberText(g, sub, x0, 0, true)
         }
-        if (!erase) numberText(g, sub, x0, 0)
+        if (!erase && layer !== 'line') numberText(g, sub, x0, 0)
         if (fit < 1) g.restore()
+      }
+      // Недописанное слово собирается на своём холсте и закрывается маской пера, затем кладётся целиком: размытие, обводка и вычитание — как обычно.
+      const size = accent ? p.pair!.size : 1, k = p.px * size * b / EM
+      // Поле под сглаженный край — ступенями: при ключах размера поле не считается заново каждый кадр
+      const edge = Math.ceil(Math.max(2, 1.5 / k) / 4) * 4, outline = Math.ceil((erase ? p.pair!.gap * em : accent ? 0 : p.strokeW * b) / k)
+      const lay = (g: OffscreenCanvasRenderingContext2D, mask: PenMask) => {
+        g.imageSmoothingQuality = 'medium'
+        // На крупном тексте границы штрихов видны ступеньками разбора; поле вокруг чернил шире этого размытия, край букв не тронут
+        g.filter = k * Math.hypot(m.ma, m.mb) > 0.8 ? `blur(${0.6 * k * Math.hypot(m.ma, m.mb)}px)` : 'none'
+        g.drawImage(mask.canvas, x0 + mask.x * k, mask.y * k, mask.w * k, mask.h * k)
+        g.filter = 'none'
+      }
+      const cover = (width = 0) => penMask(penUnits[i], runs.map(run => ({ run, unit: i })), edge, width)
+      const area = (shift: number) => {
+        const cx = u.x + u.width / 2, pad = accent ? p.pair!.gap * em + 2 : 2, xs: number[] = [], ys: number[] = []
+        for (const x of [u.left - cx - pad, u.right - cx + pad]) for (const y of [u.top - u.y - pad, u.bottom - u.y + pad]) { xs.push(halfW + shift + m.dx + m.ma * x + m.mc * y); ys.push(halfH + m.dy + m.mb * x + m.md * y) }
+        const x = Math.max(0, Math.floor(Math.min(...xs))), y = Math.max(0, Math.floor(Math.min(...ys)))
+        return { x, y, w: Math.max(1, Math.min(halfW * 2, Math.ceil(Math.max(...xs))) - x), h: Math.max(1, Math.min(halfH * 2, Math.ceil(Math.max(...ys))) - y) }
+      }
+      type Area = ReturnType<typeof area>
+      const sheet = (canvas: OffscreenCanvas | null, r: Area, shift: number) => {
+        canvas ??= new OffscreenCanvas(2, 2)
+        if (canvas.width < r.w || canvas.height < r.h) { canvas.width = Math.max(canvas.width, r.w); canvas.height = Math.max(canvas.height, r.h) }
+        const g = canvas.getContext('2d', { willReadFrequently: true })!
+        g.setTransform(1, 0, 0, 1, 0, 0)
+        g.globalCompositeOperation = 'source-over'
+        g.clearRect(0, 0, canvas.width, canvas.height)
+        g.setTransform(m.ma, m.mb, m.mc, m.md, halfW + shift + m.dx - r.x, halfH + m.dy - r.y)
+        return g
+      }
+      const writePart = (to: OffscreenCanvasRenderingContext2D, paint: typeof glyph, shift = 0) => {
+        const r = area(shift)
+        const layer = (canvas: OffscreenCanvas | null, kind?: 'line' | 'fill') => {
+          const g = sheet(canvas, r, shift)
+          setup(g)
+          g.fillStyle = to.fillStyle; g.strokeStyle = to.strokeStyle
+          if (p.coverage) g.globalCompositeOperation = 'lighter'
+          paint(g, kind)
+          g.globalCompositeOperation = 'destination-in'
+          lay(g, cover(kind === 'fill' ? 0 : outline))
+          return g
+        }
+        const g = layer(penCanvas, outline && !erase ? 'line' : undefined)
+        penCanvas = g.canvas
+        if (outline && !erase) {
+          // Обводка идёт своим, более широким следом: у кончика пера она замкнута, как у готовой буквы
+          wetCanvas = layer(wetCanvas, 'fill').canvas
+          g.setTransform(1, 0, 0, 1, 0, 0)
+          g.globalCompositeOperation = p.coverage ? 'lighter' : 'source-over'
+          g.drawImage(wetCanvas, 0, 0)
+        }
+        to.setTransform(1, 0, 0, 1, 0, 0)
+        to.drawImage(penCanvas, 0, 0, r.w, r.h, r.x, r.y, r.w, r.h)
+        return r
+      }
+      /** Цвет и свечение свежих чернил поверх уже положенной части слова. */
+      const wet = (r: Area) => {
+        const strength = colored ? Math.min(1, Math.max(0, a!.from.tint ?? 0)) : 1, g = sheet(wetCanvas, r, 0)
+        wetCanvas = g.canvas
+        const at = (letter: number, x: number) => colored ? textPaletteAt(tx!, tx!.unit === 'char' ? letterAt[i] + letter : indexOf(tx!.unit, i), (u.x + x * u.width - left) / span, phase) : fillRgb
+        lay(g, penWet(penUnits[i], { run: pen!, unit: i }, edge, outline, strength, at))
+        g.setTransform(1, 0, 0, 1, 0, 0)
+        g.globalCompositeOperation = 'destination-in'
+        g.drawImage(penCanvas!, 0, 0)
+        const glow = Math.max(0, a!.from.glow ?? 0)
+        if (glow > 0) { c.shadowColor = css(at(0, 0.5), 1); c.shadowBlur = glow * em }
+        c.drawImage(wetCanvas, 0, 0, r.w, r.h, r.x, r.y, r.w, r.h)
       }
       c.globalAlpha = v.opacity
       c.filter = filter
@@ -243,7 +331,8 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
           c.transform(m.ma, m.mb, m.mc, m.md, m.dx, m.dy)
           c.globalCompositeOperation = 'lighter'
           c.fillStyle = c.strokeStyle = css(color, 1)
-          glyph(c)
+          if (part) writePart(c, glyph, (k ? 1 : -1) * v.split * em)
+          else glyph(c)
           c.restore()
         }
       }
@@ -275,7 +364,7 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
         const sw = Math.ceil(u.right - u.left) + pad * 2, sh = Math.ceil(u.bottom - u.top) + pad * 2
         flipCanvas ??= new OffscreenCanvas(2, 2)
         if (flipCanvas.width < sw || flipCanvas.height < sh) { flipCanvas.width = Math.max(flipCanvas.width, sw); flipCanvas.height = Math.max(flipCanvas.height, sh) }
-        const f = flipCanvas.getContext('2d')!
+        const f = flipCanvas.getContext('2d', { willReadFrequently: true })!
         f.setTransform(1, 0, 0, 1, 0, 0)
         f.clearRect(0, 0, sw + 2, sh + 2)
         setup(f)
@@ -284,6 +373,7 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
         f.translate(pad - lx0, pad - ly0)
         glyph(f)
         f.filter = 'none'
+        if (part) { f.globalCompositeOperation = 'destination-in'; lay(f, cover(outline)); f.globalCompositeOperation = 'source-over' }
         c.shadowBlur = 0
         c.filter = 'none'
         c.transform(m.flat.ma, m.flat.mb, m.flat.mc, m.flat.md, m.flat.dx, m.flat.dy)
@@ -295,7 +385,7 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
         if (tw > 0 && th > 0 && tw <= 16384 && th <= 16384) {
           projCanvas ??= new OffscreenCanvas(2, 2)
           if (projCanvas.width < tw || projCanvas.height < th) { projCanvas.width = Math.max(projCanvas.width, tw); projCanvas.height = Math.max(projCanvas.height, th) }
-          const t = projCanvas.getContext('2d')!
+          const t = projCanvas.getContext('2d', { willReadFrequently: true })!
           t.setTransform(1, 0, 0, 1, 0, 0)
           t.clearRect(0, 0, tw + 1, th + 1)
           for (let r = 0; r < to - from; r++) {
@@ -307,6 +397,9 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
           }
           c.drawImage(projCanvas, 0, 0, tw, th, rows ? -wide : from, rows ? from : -wide, tw, th)
         }
+      } else if (part) {
+        const r = writePart(c, glyph)
+        if (pen?.trail && !erase && !p.coverage) wet(r)
       } else {
         c.transform(m.ma, m.mb, m.mc, m.md, m.dx, m.dy)
         if (u.counter) drawCounterUnit(c, u, p, b)
@@ -323,7 +416,9 @@ export function rasterAnimatedText(l: TextClip, p: TextParams, bucket: number, s
         extra.globalAlpha = v.opacity * words!.weights[u.wordIndex]
         extra.filter = v.blur > 0 ? `blur(${v.blur * b}px)` : 'none'
         extra.fillStyle = '#f00'
-        extra.fillText(u.text, -u.width / 2, 0)
+        const paint: typeof glyph = (g, layer) => { if (layer !== 'line') g.fillText(u.text, -u.width / 2, 0) }
+        if (part) writePart(extra, paint)
+        else paint(extra)
         extra.restore()
       }
     }

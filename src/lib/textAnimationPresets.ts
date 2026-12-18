@@ -3,6 +3,7 @@ import type { AnimPreset } from './enterExit'
 
 export const TEXT_ANIM_GROUPS = [
   { id: 'type', name: 'Набор', desc: 'Буква за буквой, слово за словом' },
+  { id: 'hand', name: 'От руки', desc: 'Перо выводит каждую букву росчерк за росчерком' },
   { id: 'soft', name: 'Плавные', desc: 'Лёгкое движение и мягкий фокус' },
   { id: 'spring', name: 'Упругие', desc: 'Пружины, отскоки и эластичная форма' },
   { id: 'curtain', name: 'Шторки', desc: 'Появление из-за края строки' },
@@ -27,6 +28,13 @@ export const TEXT_ANIM_PRESETS: readonly AnimPreset[] = [
   { id: 'text-type-random', name: 'Случайный набор', group: 'basic', textGroup: 'type', desc: 'Буквы собираются в устойчивом случайном порядке.', from: { opacity: 0 }, ease: { kind: 'hold' }, text: { unit: 'char', order: 'random', overlap: 0, clip: false } },
   { id: 'text-word-step', name: 'По словам', group: 'basic', textGroup: 'type', desc: 'Каждое слово появляется целиком, без промежуточной прозрачности.', from: { opacity: 0 }, ease: { kind: 'hold' }, text: { unit: 'word', order: 'start', overlap: 0, clip: false } },
   { id: 'text-line-step', name: 'По строкам', group: 'basic', textGroup: 'type', desc: 'Строки включаются последовательно, как реплики.', from: { opacity: 0 }, ease: { kind: 'hold' }, text: { unit: 'line', order: 'start', overlap: 0, clip: false } },
+
+  { id: 'text-hand', name: 'От руки', group: 'basic', textGroup: 'hand', desc: 'Перо выводит буквы в порядке письма, притормаживая на изгибах и между словами.', from: {}, ease: { kind: 'linear' }, text: { unit: 'word', order: 'start', overlap: 0, clip: false, write: { rhythm: 0.5 } } },
+  { id: 'text-signature', name: 'Росчерк', group: 'basic', textGroup: 'hand', desc: 'Строка пишется одним быстрым движением, как подпись: разгон и мягкая остановка.', from: {}, ease: { kind: 'fn', fn: 'inOutSine' }, text: { unit: 'line', order: 'start', overlap: 0, clip: false, write: { rhythm: 0.1 } } },
+  { id: 'text-hand-lines', name: 'Строки разом', group: 'basic', textGroup: 'hand', desc: 'Все строки пишутся одновременно, каждая своим пером.', from: {}, ease: { kind: 'linear' }, text: { unit: 'line', order: 'start', overlap: 1, clip: false, write: { rhythm: 0.4 } } },
+  { id: 'text-hand-letters', name: 'Все буквы', group: 'accent', textGroup: 'hand', desc: 'Буквы выводятся вразнобой, почти одновременно.', from: {}, ease: { kind: 'fn', fn: 'inOutSine' }, text: { unit: 'char', order: 'random', overlap: 0.85, clip: false, write: { rhythm: 0.3 } } },
+  { id: 'text-wet-ink', name: 'Свежие чернила', group: 'soft', textGroup: 'hand', desc: 'За пером тянутся яркие чернила и высыхают до цвета текста.', from: { tint: 1 }, ease: { kind: 'linear' }, text: { unit: 'word', order: 'start', overlap: 0, clip: false, write: { rhythm: 0.5, trail: 4 }, colors: ['#2f6bff'], colorMode: 'solid' } },
+  { id: 'text-neon-pen', name: 'Неоновое перо', group: 'accent', textGroup: 'hand', desc: 'Светящийся кончик переливается цветами, след за ним гаснет.', from: { tint: 1, glow: 0.3 }, ease: { kind: 'linear' }, text: { unit: 'word', order: 'start', overlap: 0, clip: false, write: { rhythm: 0.4, trail: 6 }, colors: ['#ff3cf2', '#7b5cff', '#00e5ff'], colorMode: 'gradient' } },
 
   { id: 'text-drift', name: 'Боковой дрейф', group: 'soft', textGroup: 'soft', desc: 'Слова неторопливо скользят слева и останавливаются.', from: { opacity: 0, x: -0.08 }, ease: { kind: 'fn', fn: 'outSine' }, text: { unit: 'word', order: 'start', overlap: 0.72, clip: false } },
   { id: 'text-float', name: 'Воздух', group: 'soft', textGroup: 'soft', desc: 'Лёгкие буквы опускаются сверху с едва заметным увеличением.', from: { opacity: 0, y: -0.055, scale: 0.94 }, ease: { kind: 'fn', fn: 'outSine' }, text: { unit: 'char', order: 'start', overlap: 0.86, clip: false } },

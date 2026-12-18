@@ -38,6 +38,17 @@ function TextColors({ a, change }: { a: ClipAnim; change: (patch: AnimationPatch
   </div>
 }
 
+/** Письмо от руки: ритм руки, сколько сохнут свежие чернила и направление стирания. */
+function PenFields({ a, edge, change }: { a: ClipAnim; edge: AnimEdge; change: (patch: AnimationPatch) => void }) {
+  const pen = a.text!.write!, wet = (a.from.tint ?? 0) > 0 && !!a.text!.colors?.length || (a.from.glow ?? 0) > 0
+  const set = (patch: Partial<typeof pen>) => change({ text: { write: { ...pen, ...patch } } })
+  return <div data-pen-settings className="space-y-2">
+    <div data-pen-rhythm title="0% — ровный ход. Больше — рука тормозит на изгибах и делает паузы между росчерками и словами"><FieldRow label="Живость"><NumberField value={pen.rhythm} mul={100} min={0} max={1} step={0.01} digits={0} unit="%" onChange={rhythm => set({ rhythm })} /></FieldRow></div>
+    {wet && <div data-pen-trail title="Сколько пути пера чернила остаются цветными, в размерах шрифта"><FieldRow label="След"><NumberField value={pen.trail ?? 3} min={0.1} max={40} step={0.1} digits={1} onChange={trail => set({ trail })} /></FieldRow></div>}
+    {edge === 'exit' && <Toggle row label="Стирать с начала" data={{ 'data-pen-wipe': '' }} checked={!!pen.wipe} onChange={wipe => set({ wipe: wipe || undefined })} />}
+  </div>
+}
+
 function AnimationCard({ clip, edge }: { clip: Clip; edge: AnimEdge }) {
   const fps = useEditor(s => s.project.fps) || 30
   const project = useEditor(s => s.project)
@@ -75,6 +86,7 @@ function AnimationCard({ clip, edge }: { clip: Clip; edge: AnimEdge }) {
           <p data-field-hint="" className="text-[11px] text-dim">Точку можно тянуть на холсте</p>
         </div>}
         <AnimationTiming a={a} onChange={change} />
+        {a.text?.write && <PenFields a={a} edge={edge} change={change} />}
         {a.text && <Disclosure flat title="Текст по частям">
           <div data-text-settings className="space-y-2">
             <FieldRow label="Единица"><div className="w-[170px]"><Segmented size="xs" value={a.text.unit} options={[{ value: 'char', label: 'Буква' }, { value: 'word', label: 'Слово' }, { value: 'line', label: 'Строка' }]} onChange={unit => change({ text: { unit: unit as NonNullable<ClipAnim['text']>['unit'] } })} /></div></FieldRow>
@@ -97,7 +109,7 @@ function AnimationCard({ clip, edge }: { clip: Clip; edge: AnimEdge }) {
           {!model && fields([['blur', 'Размытие', 1, '', 0, 500, 0.5]])}
         </Disclosure>
         {a.text && <Disclosure flat title="Объём и форма" defaultOpen={!!a.from.rotateX || !!a.from.rotateY || !!a.from.skew}>{fields([['rotateX', 'Переворот X', 1, '°', -3600, 3600, 1], ['rotateY', 'Переворот Y', 1, '°', -3600, 3600, 1], ['skew', 'Наклон', 1, '°', -80, 80, 1], ['scaleX', 'Ширина', 100, '%', 0.001, 10, 0.01], ['scaleY', 'Высота', 100, '%', 0.001, 10, 0.01]])}</Disclosure>}
-        {a.text && <Disclosure flat title="Цвет и глитч" defaultOpen={!!a.from.tint || !!a.from.glow || !!a.from.split || !!a.from.scramble || !!a.from.jitter}>{fields([['tint', 'Доля цвета', 100, '%', 0, 1, 0.01], ['glow', 'Свечение', 100, '%', 0, 4, 0.01], ['split', 'Расслоение', 100, '%', 0, 2, 0.01], ['scramble', 'Перебор знаков', 100, '%', 0, 1, 0.01], ['jitter', 'Рывки', 100, '%', 0, 4, 0.01]])}</Disclosure>}
+        {a.text && <Disclosure flat title="Цвет и глитч" defaultOpen={!!a.from.tint || !!a.from.glow || !!a.from.split || !!a.from.scramble || !!a.from.jitter}>{fields([['tint', 'Доля цвета', 100, '%', 0, 1, 0.01], ['glow', 'Свечение', 100, '%', 0, 4, 0.01], ['split', 'Расслоение', 100, '%', 0, 2, 0.01], ...(a.text.write ? [] : [['scramble', 'Перебор знаков', 100, '%', 0, 1, 0.01] as const]), ['jitter', 'Рывки', 100, '%', 0, 4, 0.01]])}</Disclosure>}
         {!a.text && <Disclosure flat title="Объём и форма" defaultOpen={preset?.group === '3d' || !!a.from.z || !!a.from.rotateX || !!a.from.rotateY || (a.from.scaleX ?? 1) !== 1 || (a.from.scaleY ?? 1) !== 1}>
           {fields([['z', 'Глубина Z', 100, '%', -4, 4, 0.01], ['rotateX', 'Поворот X', 1, '°', -3600, 3600, 1], ['rotateY', 'Поворот Y', 1, '°', -3600, 3600, 1]])}
           {!model && fields([['scaleX', 'Ширина', 100, '%', 0.001, 10, 0.01], ['scaleY', 'Высота', 100, '%', 0.001, 10, 0.01]])}
