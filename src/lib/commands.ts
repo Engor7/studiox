@@ -79,8 +79,9 @@ import { batchHistory, redo, undo } from './history'
 import { changeSelectionLayout, sameSize, type SameSize } from './layoutActions'
 import { playback } from './playback'
 import { coverScale, CANVAS_MAX, CANVAS_MIN, customSize, FPS_OPTIONS, outputSize, PROJECT_PRESETS, QUALITY_OPTIONS, newVideoClip, newImageClip, newSoundClip, newModelClip, newLineClip, newLightClip, newNullClip, newMaskLayerClip, newAdjustClip } from './project'
+import { writeCrop } from './layerCrop'
 import { hasSpeed, setKeepPitch, setSpeed, speedFor, speedPart } from './speed'
-import { clipEnd, hasSound, newShapeClip, newTextClip, projectDuration, SPEED_MAX, SPEED_MIN, VOLUME_MAX } from './project'
+import { canCut, clipEnd, hasSound, newShapeClip, newTextClip, projectDuration, SPEED_MAX, SPEED_MIN, VOLUME_MAX } from './project'
 import { fxPath, allMasks, vecAxes, hasImage, clipDefs, colorToHex, hexToColor, maskPath, propDef } from './props'
 import { clipWords, planRoughCut } from './roughCut'
 import { withSounds } from './roughText'
@@ -455,6 +456,8 @@ function soundShape(e: SfxEntry): 'hit' | 'rise' | 'swell' | 'steady' | 'pulses'
 const frameAt = (c: Clip, t: number) => Math.round((t - c.start) * fps()) + c.animIn
 
 // ---------------- схемы ----------------
+
+const cropSide = { type: 'number', minimum: 0, maximum: 1 } as const
 
 const S = {
   id: { type: 'string', description: 'id слоя из project_info' } as Schema,
@@ -1423,6 +1426,21 @@ export const COMMANDS: Command[] = [
     },
   },
   {
+    name: 'clip_crop',
+    title: 'Кадрировать слой',
+    description: 'Обрезать рамку фото или видео без сдвига и масштабирования. Укажи доли исходника, которые убрать с каждой стороны (0–1). Четыре нуля возвращают всю область. Для анимированных сторон правка ставит ключ под плейхедом. Вернёт id и отступы.',
+    params: obj({ id: S.id, top: cropSide, right: cropSide, bottom: cropSide, left: cropSide }, ['id', 'top', 'right', 'bottom', 'left']),
+    edits: true,
+    run: (args) => {
+      const { id, top, right, bottom, left } = args as { id: string; top: number; right: number; bottom: number; left: number }
+      const c = editable(clipOr(id))
+      if (!canCut(c)) return fail('Для кадрирования нужен слой фото или видео')
+      if (left + right >= 1 || top + bottom >= 1) return fail('Сумма отступов по каждой оси должна быть меньше 1')
+      writeCrop(c, [top, right, bottom, left])
+      return { id: c.id, top, right, bottom, left }
+    },
+  },
+  {
     name: 'clip_set',
     title: 'Задать свойство',
     description: 'Задать свойство или поле слоя. Свойство (из clip_props): без time — значение (если свойство анимировано, нужен time); с time — ключ анимации в этот момент (с таймлайна), анимация включается сама. Значения: число; позиция [x, y] или [x, y, z] в px кадра от левого верхнего угла (z — глубина, больше — дальше); масштаб [1, 1] = 100%; поворот [x, y, z] в градусах (z — в плоскости кадра); цвет «#rrggbb» или [r, g, b, a] с непрозрачностью; доли 0–1. Поле (text, fontFamily, fontWeight, uppercase, align, textPath, name, hidden, muted, locked, depthFocus: camera/own, iconWhenSelected у Null) — без time. Вернёт новое значение.',
@@ -2290,6 +2308,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - draw_path открывает слой вдоль одного штриха за 0,8 с. Повторный вызов для другой части логотипа добавит следующий штрих. Область вне штрихов скрыта. Время и плавность меняй через clip_keys для mask:<maskId>.progress от 0 до 1. Вручную — Маски → Прорисовка, от руки или пером. Клавиши [ и ] меняют толщину активной прорисовки или размер кисти маски.
 - clip_keys — своя анимация любого свойства по ключам: позиция, масштаб, поворот, непрозрачность, цвет, параметры эффектов (пути «fx:…» из effect_add). Плавности: ease, easeOut, outBack (с перелётом), outElastic, outBounce, linear, hold.
 - Прозрачная обводка — effect_add type knockout на верхний слой, width в пикселях проекта и amount 0–1. По умолчанию вырезает контур во всех слоях ниже. outline_target с clipId, effectId и targetId ограничит вырез одной нижней строкой того же уровня. Без targetId снова действует на всё ниже.
+- clip_crop меняет рамку фото или видео, в том числе после вырезания объекта. top, right, bottom, left — доли, срезаемые от краёв полного слоя. Положение и масштаб сохраняются. Для анимации используй clip_keys с cropTop, cropRight, cropBottom, cropLeft. Вручную — выделить один слой, нажать Enter или значок кадрирования после ножниц над таймлайном, обвести объект или потянуть края. Enter применяет, Esc отменяет. F2 переименовывает слой.
 - clip_set — значение или один ключ; поля текста: text, fontFamily (catalog fonts или font_search), fontWeight (одна из weights шрифта), uppercase, align, textPath (arc — дуга, circle — по кругу, wave — волна, ring — кольцо в 3D; изгиб, радиус, вращение — свойства tp*).
 - counter_set — включить счётчик у текста: from/to/duration, look из catalog counter_looks, текст и формат; обычные ключи count остаются доступны. Копия и разрез «Перебора» сохраняют рисунок цифр; смена качества не меняет растр при возврате.
 - carousel_create — ids слоёв в папку-карусель; carousel_set — форма, готовый вид из catalog carousel_presets, движение, лента, края, вписать. В «Анимации» enter и exit — появление и уход, enterOrder/exitOrder main — от главной и к главной, forward/reverse — по строкам, start/end — с начала или конца пути, down/up — сверху вниз или снизу вверх. trace раскрывает карточки на месте вдоль пути, на spiral вдоль витков, на column вертикальным рядом. На кольце, круге и скрутке orbit раскрывает карточки по кругу, cw по часовой и ccw против часовой. Для cw/ccw enterStart и exitStart выбирают старт с первой (first), последней (last) или главной (main) карточки. Тот же порядок доступен другим эффектам, включая wave (волна) и shutter (жалюзи). Форма lens — выпуклая лента, изгиб задаёт car.radius, сужение ленты к краям car.taper от 0 до 0.9. Автопоказ идёт между ними и также учитывает clip_animate самой папки. Для steps есть stepEase, fitSteps (все за клип, кроме сферы), swipe (стопка). Через clip_set/clip_keys задай car.inDur, car.outDur, car.stand и car.travel в секундах, car.inAmount и car.outAmount 0–1.5 (размах), car.stagger и car.outStagger 0–0.95 (0 вместе), car.speed в карточках/с, car.pos от 0, car.visible (0 все), глубину depth.*. В «Глубине» depth.farColor (#rrggbb, по умолчанию чёрный) — цвет вдали, depth.dark (0–1) — сила плавного смешивания с ним без изменения непрозрачности. depth.colorEnd (0.01–1) — доля глубины, с которой цвет достигает заданной силы. Чтобы дальние 40% слились с однотонным фоном, задай его цвет, depth.colorEnd=0.6, depth.dark=1 и depth.fog=0. Ручные ключи позиции идут по времени слоя.

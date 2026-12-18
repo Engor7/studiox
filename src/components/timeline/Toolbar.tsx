@@ -7,13 +7,15 @@ import { playback } from '../../lib/playback'
 import { MotionBlurIcon } from './LabelRow'
 import { toggleGraph } from '../../lib/keys'
 import { toggleMeters, useMeters } from '../../lib/meters'
-import { clipLabel } from '../../lib/project'
+import { beginCrop, endCrop, useLayerCrop } from '../../lib/layerCrop'
+import { effectiveLocked } from '../../lib/tree'
+import { canCut, clipLabel } from '../../lib/project'
 import { formatSpan, formatTC, frameStart } from '../../lib/timecode'
 import { toggleRowHover, useRowHover, zoomFit, zoomTo } from '../../lib/timelineView'
 import { TimecodeInput } from '../ui/TimecodeInput'
 import { FilmstripIcon, MediaIcon, RowHoverIcon } from '../ui/ToolIcons'
 import { toggleFilmstrip, useFilmstripOn } from '../../lib/filmstrip'
-import { TbBlade, TbMagnet, TbPause, TbPlay, TbPointer, TbRepeat, TbSquareDashed, TbVolume } from '../ui/icons'
+import { TbBlade, TbCrop, TbMagnet, TbPause, TbPlay, TbPointer, TbRepeat, TbSquareDashed, TbVolume } from '../ui/icons'
 import { IconBtn, RangeBtn } from './parts'
 import { TOOLBAR_H } from './layout'
 import { ToolBtn, ToolGroup } from '../ui/ToolGroup'
@@ -40,6 +42,11 @@ export function Toolbar({
   const playing = useEditor((s) => s.playing)
   const loopPlayback = useEditor((s) => s.loopPlayback)
   const tool = useEditor((s) => s.tool)
+  const cropping = useLayerCrop(s => !!s.session)
+  const cropTarget = useEditor(s => {
+    const c = s.selection.length === 1 && s.clips.find(c => c.id === s.selection[0])
+    return c && canCut(c) && !effectiveLocked(s.clips, c) ? c : null
+  })
   const snapping = useEditor((s) => s.snapping)
   const rowHover = useRowHover((s) => s.on)
   const filmOn = useFilmstripOn((s) => s.on)
@@ -56,23 +63,28 @@ export function Toolbar({
     return () => clearTimeout(id)
   }, [notice])
   return (
-    // Три части (просьба 2026-12-06): слева «Медиа», выделение и лезвие, по центру воспроизведение и время, справа вид дорожек и масштаб.
+    // Три части (просьба 2026-12-06): слева «Медиа», выделение, лезвие и кадрирование, по центру воспроизведение и время, справа вид дорожек и масштаб.
     // Кадр вперёд и назад, разрез по плейхеду, склейка, отмена и повтор — только клавишами.
     <div className="tl-toolbar relative grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b border-line px-3" style={{ height: TOOLBAR_H }}>
       <div data-timeline-edit-tools="" className="flex min-w-0 items-center gap-1">
         <ToolGroup>
-          <ToolBtn label="Медиа" title="Медиа — добавить файлы с текущего момента" onClick={onPickMedia}>
+          <ToolBtn data-media-button="" aria-label="Медиа" label="Медиа" title="Медиа — добавить файлы с текущего момента" onClick={onPickMedia}>
             <MediaIcon size={16} />
           </ToolBtn>
         </ToolGroup>
         <div className="mx-1 h-5 w-px bg-line" />
         <ToolGroup>
           {/* Размеры разные нарочно: курсор плотный и почти во всю клетку 24×24, ножницы лёгкие — так они на вид одного роста и толщины */}
-          <ToolBtn active={tool === 'select'} title="Выделение (V): двигать, обрезать за края, ⌥ + перетащить — копия · F — плейхед в начало" onClick={() => useEditor.setState({ tool: 'select' })}>
+          <ToolBtn active={!cropping && tool === 'select'} title="Выделение (V): двигать, обрезать за края, ⌥ + перетащить — копия · F — плейхед в начало" onClick={() => cropping ? endCrop(true) : useEditor.setState({ tool: 'select' })}>
             <TbPointer size={14} strokeWidth={2.2} />
           </ToolBtn>
           <ToolBtn active={tool === 'blade'} title="Лезвие (B): клик по клипу — разрезать в этом месте, с Shift — все слои · ⌘B — разрезать по плейхеду, ⌘J — склеить" onClick={() => useEditor.setState({ tool: tool === 'blade' ? 'select' : 'blade' })}>
             <TbBlade size={17} strokeWidth={1.9} />
+          </ToolBtn>
+          <ToolBtn data-layer-crop-button="" active={cropping} disabled={!cropTarget}
+            title={cropping ? 'Применить кадрирование (Enter) · Esc — отменить' : cropTarget ? 'Кадрировать слой (Enter)' : 'Кадрировать слой — выдели одно фото или видео без замка'}
+            onClick={() => cropping ? endCrop(true) : cropTarget && beginCrop(cropTarget)}>
+            <TbCrop size={19} />
           </ToolBtn>
         </ToolGroup>
       </div>

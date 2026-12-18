@@ -53,7 +53,9 @@ import { TextCurveOverlay } from './stage/TextCurveOverlay'
 import { CarouselOverlay } from './stage/CarouselOverlay'
 import { FocusOverlay } from './stage/FocusOverlay'
 import { CameraFocusOverlay } from './stage/CameraFocusOverlay'
-import { FRAME_STYLE, SquareHandle } from './stage/SquareHandle'
+import { cropOf, endCrop, resizeCrop, uncropped, useLayerCrop, type Crop } from '../lib/layerCrop'
+import { CropOverlay } from './stage/CropOverlay'
+import { cornerCursor, FRAME_STYLE, SquareHandle } from './stage/SquareHandle'
 
 /** Прилипание к центру холста, в долях его размера */
 const SNAP = 0.012
@@ -68,15 +70,6 @@ const frameOf = (time: number, fps: number) => Math.floor(time * (fps || 30) + 1
 function current<V extends Vec3>(c: Clip, path: string) {
   const s = useEditor.getState()
   return valueAt<V>(c, path, s.time, s.project.fps || 30)
-}
-
-/** Курсор уголка: по его направлению от центра рамки. */
-function cornerCursor(cx: number, cy: number, x: number, y: number) {
-  const a = ((Math.atan2(y - cy, x - cx) * 180) / Math.PI + 360) % 180
-  if (a < 22.5 || a >= 157.5) return 'ew-resize'
-  if (a < 67.5) return 'nwse-resize'
-  if (a < 112.5) return 'ns-resize'
-  return 'nesw-resize'
 }
 
 /**
@@ -114,14 +107,11 @@ type Drag =
   /** Растянуть видео или картинку: масштаб по осям вокруг опорной точки. ax, ay — какие оси меняются */
   | { kind: 'stretch'; id: string; frame: LayerFrame; view: OverlayView; s0: Vec3; anchor: [number, number]; l0: [number, number]; ax: boolean; ay: boolean }
   /** Обрезка за край: края картинки в единицах слоя и обрезка на момент нажатия, по сторонам */
-  | { kind: 'crop'; id: string; frame: LayerFrame; view: OverlayView; full: [number, number, number, number]; c0: [number, number, number, number]; l0: [number, number]; sx: number; sy: number }
+  | { kind: 'crop'; id: string; frame: LayerFrame; view: OverlayView; w: number; h: number; c0: Crop; l0: [number, number]; sx: number; sy: number }
   /** Размер фигуры: оси и плоскость слоя на момент нажатия, sx и sy — какой угол или сторона (−1, 0, 1) */
   | { kind: 'size'; id: string; frame: LayerFrame; view: OverlayView; s0: Vec3; p0: Vec3; axes: Mat4; sx: number; sy: number; l0: [number, number] }
   /** Рамка с пустого места */
   | { kind: 'band'; x0: number; y0: number; base: string[]; moved: boolean }
-
-/** Обрезка по сторонам в порядке top, right, bottom, left. */
-const CROP_SIDES = ['cropTop', 'cropRight', 'cropBottom', 'cropLeft']
 
 /** Уголки рамки по часовой от левого верхнего, как `ClipBox.quad`. */
 const CORNERS = ['-1,-1', '1,-1', '1,1', '-1,1']
@@ -140,6 +130,7 @@ function canvasLuminance(background: string) {
 }
 
 export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
+  const cropSession = useLayerCrop(s => s.session)
   const project = useEditor((s) => s.project)
   const previewQuality = useEditor((s) => s.previewQuality)
   const output = outputSize(project)
@@ -267,6 +258,11 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
           return c
         })
       }
+      const crop = useLayerCrop.getState().session
+      if (crop) {
+        scene.cachePreview = false
+        scene.clips = scene.clips.map(c => c.id === crop.clip.id ? uncropped(crop.clip) : c)
+      }
       const b = comp.render(scene)
       present(scene, b, comp.view)
       previewFrames.publish(comp.cachedFrames)
@@ -385,7 +381,14 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     }
     requestRef.current = request
     const offFrame = playback.onFrame(request)
+    const offCrop = useLayerCrop.subscribe((s, prev) => {
+      if (s.session !== prev.session) request()
+    })
     const unsub = useEditor.subscribe((s, prev) => {
+      const crop = useLayerCrop.getState().session
+      if (crop && (s.selection.length !== 1 || s.selection[0] !== crop.clip.id || s.time !== prev.time ||
+        s.playing || s.space.mode !== 'frame' || s.clips !== prev.clips || s.project !== prev.project ||
+        s.tool === 'blade' || s.cut.clipId || s.maskSel || s.fxEdit || s.lineTool || s.motionPathTool || s.opening)) endCrop(false)
       if (s.project !== prev.project || s.subjects !== prev.subjects ||
           s.space !== prev.space || s.showGuides !== prev.showGuides || s.maskVersion !== prev.maskVersion) {
         comp.clearPreviewFrames()
@@ -452,6 +455,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       ahead.close()
       previewFrames.publish([])
       offFrame()
+      offCrop()
       unsub()
       canvas.removeEventListener('studiox:sample', sample)
       canvas.removeEventListener('webglcontextlost', onLost)
@@ -709,8 +713,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
     if (!frame || !l0 || !asset || asset.kind === 'audio') return
     if (crop) {
       const { w, h } = baseSize(asset, s.project)
-      const c0 = CROP_SIDES.map((p) => valueAt<number>(clip, p, s.time, s.project.fps || 30, 0)) as [number, number, number, number]
-      drag.current = { kind: 'crop', id, frame, view, full: [-w / 2, -h / 2, w / 2, h / 2], c0, l0, sx, sy }
+      drag.current = { kind: 'crop', id, frame, view, w, h, c0: cropOf(clip), l0, sx, sy }
     } else {
       const a = current(clip, 'anchor')
       drag.current = { kind: 'stretch', id, frame, view, s0: current(clip, 'scale'), anchor: [a[0], a[1]], l0, ax: !!sx, ay: !!sy }
@@ -755,18 +758,11 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
       const q = toProject(e)
       const l = fromStage(d.frame, d.view, q.x, q.y)
       if (!l) return
-      const [x0, y0, x1, y1] = d.full
-      const W = x1 - x0
-      const H = y1 - y0
-      const [top, right, bottom, left] = d.c0
-      // Между краями остаётся хотя бы процент картинки
-      const gap = 0.01
-      const dx = (l[0] - d.l0[0]) / W
-      const dy = (l[1] - d.l0[1]) / H
-      if (d.sx < 0) writeProp(d.id, 'cropLeft', Math.max(0, Math.min(1 - right - gap, left + dx)))
-      if (d.sx > 0) writeProp(d.id, 'cropRight', Math.max(0, Math.min(1 - left - gap, right - dx)))
-      if (d.sy < 0) writeProp(d.id, 'cropTop', Math.max(0, Math.min(1 - bottom - gap, top + dy)))
-      if (d.sy > 0) writeProp(d.id, 'cropBottom', Math.max(0, Math.min(1 - top - gap, bottom - dy)))
+      const [top, right, bottom, left] = resizeCrop(d.c0, d.sx, d.sy, (l[0] - d.l0[0]) / d.w, (l[1] - d.l0[1]) / d.h)
+      if (d.sx < 0) writeProp(d.id, 'cropLeft', left)
+      if (d.sx > 0) writeProp(d.id, 'cropRight', right)
+      if (d.sy < 0) writeProp(d.id, 'cropTop', top)
+      if (d.sy > 0) writeProp(d.id, 'cropBottom', bottom)
       return
     }
     if (d.kind === 'size') {
@@ -1090,7 +1086,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         </div>
         {/* В других видах холст — это окно в сцену: значки не вылезают на панели */}
         <FrameOverlay width={win.width} height={win.height} left={stagePos.left} top={stagePos.top} w={stage.w} h={stage.h} flash={overlaySnap} />
-        <div data-stage-editing-overlays className={cx('pointer-events-none absolute inset-0', free && 'overflow-hidden')} style={{ visibility: previewingAnimation || (technical && playing) ? 'hidden' : undefined }}>
+        <div data-stage-editing-overlays className={cx('pointer-events-none absolute inset-0', free && 'overflow-hidden')} style={{ visibility: cropSession || previewingAnimation || (technical && playing) ? 'hidden' : undefined }}>
         {frames.length > 0 && (
           // Рамка выбранного слоя — поверх всего и не обрезается краями холста.
           // Перетаскивание внутри неё всегда двигает выбранный слой, даже если сверху лежат другие.
@@ -1192,6 +1188,8 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         )}
         {error && <div className="absolute inset-0 flex items-center justify-center bg-black/80 p-6 text-center text-accent">{error}</div>}
       </div>
+      {cropSession && viewInfo && <CropOverlay frame={layerFrame(cropSession.clip, boxes, project)}
+        view={{ pose: viewInfo.pose, project: size }} k={k} {...stagePos} toProject={toProject} />}
       {(hand || panning) && <div data-stage-hand="" className={cx('absolute inset-0 z-20 touch-none', panning ? 'cursor-grabbing' : 'cursor-grab')} />}
     </div>
   )

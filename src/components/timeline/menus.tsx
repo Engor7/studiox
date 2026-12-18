@@ -171,7 +171,7 @@ export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Re
     { label: 'Вырезать', hint: '⌘X', onClick: () => cuts.copyClips(many) && cuts.deleteClips(many, false) },
     { label: 'Вставить с плейхеда', hint: '⌘V', onClick: () => void pasteFromMenu() },
     { label: 'Дублировать', hint: '⌘D', onClick: () => duplicateClips(many) },
-    { label: 'Переименовать', hint: 'Enter', disabled: effectiveLocked(clips, c), onClick: () => useEditor.setState({ renamingId: c.id }) },
+    { label: 'Переименовать', hint: canCut(c) || c.kind === 'line' ? 'F2' : 'Enter', disabled: effectiveLocked(clips, c), onClick: () => useEditor.setState({ renamingId: c.id }) },
     ...(hasImage(c) || canCut(c) || cutPartOf(c.id) ? [{ sep: true } as MenuItem] : []),
     ...cutMenu(c, assets),
     ...(hasImage(c) ? [{ label: 'Добавить эффект', icon: <Sparkles size={13} />, items: effectMenu(c.id) }] : []),

@@ -37,6 +37,13 @@ await smoke(async (h) => {
   const info = await run('project_info')
   const vid = info.layers.find((l) => l.kind === 'video' && l.sound)
   ok(info.fps === FPS && vid && info.duration > 30, `project_info: ${info.width}×${info.height}, ${info.fps} к/с, ${info.duration} с, видео со звуком ${vid?.id}`)
+  const crop = { id: vid.id, left: 0.1, right: 0.2, top: 0.15, bottom: 0.05 }
+  ok((await run('clip_crop', { ...crop, left: 0.8 })).typed && await clipsJson() === start, 'clip_crop отклоняет пустую рамку без правок')
+  const cropped = await run('clip_crop', crop)
+  const cp = (await h.clip(vid.id)).props
+  ok(cropped.id === vid.id && cp.cropLeft.v === 0.1 && cp.cropRight.v === 0.2 && cp.cropTop.v === 0.15 && cp.cropBottom.v === 0.05, 'clip_crop задаёт все края видео')
+  await run('history_undo')
+  ok(await clipsJson() === start, 'кадрирование отменяется одним шагом')
   const tr = await run('transcript_get', { clipId: vid.id, lang: 'ru' })
   ok(tr.words?.length > 40 && tr.pauses.length > 0, `transcript_get: ${tr.words?.length} слов, пауз ${tr.pauses?.length}, «${tr.text?.slice(0, 60)}…»`)
   // Фраза «От издателя»: всё до неё — вон

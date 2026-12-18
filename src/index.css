@@ -292,9 +292,15 @@ input[data-sound-volume]:focus-visible {
   [data-timeline-transport] input { padding-block: 1px; }
   [data-timeline-transport] span { font-size: 10px; }
   [data-timeline-transport] span > span { display: none; }
+}
+@container tools (width < 720px) {
   [data-timeline-edit-tools] { gap: 1px; }
   [data-timeline-edit-tools] button { padding-inline: 4px; }
   [data-timeline-edit-tools] button[aria-pressed] { width: 25px; }
+}
+@container tools (width < 620px) {
+  /* Оставляем скрепку, чтобы кадрирование не заходило на воспроизведение. */
+  [data-timeline-edit-tools] [data-media-button] { width: 25px; font-size: 0; gap: 0; }
 }
 @container tools (width < 580px) {
   .tl-toolbar { grid-template-columns: minmax(0, 1fr) auto 211px; }

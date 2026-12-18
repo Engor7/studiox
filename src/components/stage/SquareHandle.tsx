@@ -31,3 +31,12 @@ export function HandleLabel({ text }: { text: string }) {
     <text x={8} y={15} fill="white" fontSize={11} style={{ fontVariantNumeric: 'tabular-nums' }}>{text}</text>
   </g>
 }
+
+/** Курсор уголка: по его направлению от центра рамки. */
+export function cornerCursor(cx: number, cy: number, x: number, y: number) {
+  const a = ((Math.atan2(y - cy, x - cx) * 180) / Math.PI + 360) % 180
+  if (a < 22.5 || a >= 157.5) return 'ew-resize'
+  if (a < 67.5) return 'nwse-resize'
+  if (a < 112.5) return 'ns-resize'
+  return 'nesw-resize'
+}

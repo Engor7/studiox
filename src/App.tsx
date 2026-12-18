@@ -12,7 +12,8 @@ import { clearKeySelection, copySelectedKeys, deleteSelectedKeys, hasKeyClipboar
 import { fitSelected, navZoom, setSpaceView } from './lib/nav'
 import { armHand, canHand, cancelHand, fitStage, PAD_X, PAD_Y, releaseHand, zoomStage100, zoomStageStep } from './lib/stageView'
 import { zoomFit, zoomStep } from './lib/timelineView'
-import { projectDuration } from './lib/project'
+import { beginCrop, endCrop, useLayerCrop } from './lib/layerCrop'
+import { canCut, projectDuration } from './lib/project'
 import { toggleOverlaySection } from './lib/overlayActions'
 import { openProject, saveProject, saveProjectAs } from './lib/persist/fileMenu'
 import { Stage } from './components/Stage'
@@ -75,6 +76,11 @@ function useHotkeys() {
         e.preventDefault()
         fn()
       }
+      if (useLayerCrop.getState().session) {
+        if (code === 'Escape' || (mod && code === 'KeyZ')) return act(() => endCrop(false))
+        if (code === 'KeyV' && !mod) return act(() => endCrop(true))
+        if (code === 'Enter' || code === 'NumpadEnter') return act(() => !e.repeat && endCrop(true))
+      }
       if (s.space.mode === 'frame' && !e.altKey && !e.shiftKey) {
         if (code === 'Quote') return act(() => toggleOverlaySection(mod ? 'gridOn' : 'safeOn'))
         if (mod && code === 'Semicolon') return act(() => toggleOverlaySection('guidesOn'))
@@ -134,10 +140,14 @@ function useHotkeys() {
         return
       }
       switch (code) {
+        case 'F2':
         case 'Enter': {
+          if (e.repeat) return
           if ((e.target as HTMLElement).closest('input,textarea,select,[contenteditable=true]')) return
           const c = s.clips.find((c) => c.id === s.selection.at(-1))
           if (!c || effectiveLocked(s.clips, c)) return
+          if (code === 'F2') return act(() => useEditor.setState({ renamingId: c.id }))
+          if (canCut(c) && s.selection.length === 1 && !s.lineTool && !s.motionPathTool) return act(() => beginCrop(c))
           // У линии и своей фигуры Enter — правка точек, как в редакторах графики; второй Enter её заканчивает (ловит само перо)
           if (c.kind === 'line' && s.selection.length === 1 && !s.lineTool) return act(() => useEditor.setState({ lineEdit: c.id, linePoints: [], textCurveTool: null }))
           return act(() => useEditor.setState({ renamingId: c.id }))

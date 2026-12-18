@@ -110,6 +110,10 @@ await smoke(async (h) => {
   const media = await mediaBtn.boundingBox()
   const transport = await tlp.locator('[data-timeline-transport]').boundingBox()
   const blade = await tlp.locator('button[title^="Лезвие (B)"]').boundingBox()
+  const cropBtn = tlp.locator('[data-layer-crop-button]')
+  const crop = await cropBtn.boundingBox()
+  ok(crop.width === 32 && crop.height === 28 && crop.y === blade.y && crop.x === blade.x + blade.width + 2 && crop.x + crop.width < transport.x, 'кадрирование сразу справа от ножниц, в одном ряду до воспроизведения')
+  ok(await cropBtn.isDisabled(), 'без слоя кадрирование недоступно')
   const pick = await tlp.locator('button[title^="Выделение (V)"]').boundingBox()
   ok(media.x - tlBox.x < 24, `«Медиа» у левого края: ${(media.x - tlBox.x).toFixed(0)} px`)
   ok([media, pick, blade].every(b => b.height === 28 && b.y === pick.y) && pick.width === 32 && blade.width === 32, '«Медиа», выделение и лезвие вровень, высота 28 px, ширина кнопок инструментов 32 px')
@@ -132,6 +136,7 @@ await smoke(async (h) => {
   ok((await h.clip(photo))?.kind === 'image', 'клик по «Медиа» открывает выбор файлов, выбранное фото добавлено и выделено')
   await h.select(photo)
   ok(await tool.isEnabled(), 'у фото — активна')
+  ok(await cropBtn.isEnabled(), 'фото можно кадрировать')
   ok((await tool.locator('svg').count()) === 1, 'на кнопке иконка ножниц')
   await h.shot('v3-header-tools')
   await tool.click()
@@ -442,7 +447,7 @@ await smoke(async (h) => {
     const neutral = await leftTools.locator('button:not([aria-pressed="true"])').evaluateAll(els => els.map(e => ({
       color: getComputedStyle(e).color, bg: getComputedStyle(e.parentElement).backgroundColor,
     })))
-    ok(neutral.length === 2 && neutral.every(b => b.color === gray && b.bg === neutral[0].bg), `${label}: «Медиа» и невыбранный инструмент одного цвета на одинаковой подложке`)
+    ok(neutral.length === 3 && neutral.every(b => b.color === gray && b.bg === neutral[0].bg), `${label}: «Медиа» и оба невыбранных инструмента одного цвета на одинаковой подложке`)
     await leftTools.screenshot({ path: `${OUT}/v3-header-tools-media-${theme}.png` })
     ok(off.every(e => e.on === 'false' && e.color === gray && e.bg === 'rgba(0, 0, 0, 0)'), `${label}: все выключенные иконки прежнего серого цвета без фона`)
     await viewTools.screenshot({ path: `${OUT}/v3-header-tools-colors-${theme}-off.png` })
