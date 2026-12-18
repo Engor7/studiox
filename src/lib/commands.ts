@@ -43,6 +43,8 @@ import { writeProp } from './keys'
 import { changeFps, duplicateClip, freezeFrame } from './edit'
 import { NIBS, GESTURES } from './writeOn'
 import { fromFlat, isPathValue, toFlat } from './bezier'
+import { reactions, type Proximity, type Reaction } from './proximity'
+import { setProximity, sources as proximitySources } from './proximityActions'
 import { setMorph } from './morphActions'
 import { MORPH_CONFLICT, morphOffset, morphTargets, styles, styleHints, finishes, type Morph } from './morph'
 import { enableCounter, setCounterEnabled, setCounterSettings, setCounterRange, setCounterText, applyCounterLook } from './counterActions'
@@ -253,6 +255,10 @@ function summary(c: Clip): { [k: string]: Json } {
   if (c.effects.some(e => e.type === 'knockout')) out.outlines = c.effects.filter(e => e.type === 'knockout').map(e => ({
     effectId: e.id, targetId: e.data ? clips.find(x => x.track === e.data)?.id ?? null : 'all',
   }))
+  if (c.kind === 'group' && c.proximity) {
+    const { track, ...p } = c.proximity
+    out.proximity = { ...p, sourceId: clips.find(x => x.track === track)?.id ?? null }
+  }
   if (c.morph) {
     const keys = c.props.morphProgress.keys
     const timing: Record<string, number> = keys.length < 2 ? {} : {
@@ -1051,6 +1057,27 @@ export const COMMANDS: Command[] = [
       if (trackId) trackOr(v, trackId)
       batchHistory(() => setReframe(v.id, enabled === false ? null : { ...patch, ...(trackId !== undefined ? { trackId: (trackId as string) || null } : {}) }))
       return summary(clipOr(v.id))
+    },
+  },
+  {
+    name: 'proximity_set', title: 'Влияние на объекты папки',
+    description: 'На папке id волна слева направо (wave), от точки (circle) или приближение слоя (layer, sourceId). Для волны start и duration в секундах, по умолчанию от курсора на 1,6 с, keep сохраняет результат после прохода. changes заменяет список откликов, по умолчанию scale. Настройки через clip_set и clip_keys по путям prox.<отклик>, prox.radius в px, prox.angle в градусах, prox.center в px кадра, prox.soft и prox.amount от 0 до 1. Масштаб и непрозрачность — множители, сдвиг и поворот — [x,y,z]. enabled отключает без потерь, remove удаляет настройки. Вернёт сводку папки.',
+    params: obj({ id: S.id, mode: { type: 'string', enum: ['wave', 'circle', 'layer'] }, sourceId: S.id,
+      changes: { type: 'array', items: { type: 'string', enum: Object.keys(reactions) } },
+      keep: { type: 'boolean' }, enabled: { type: 'boolean' }, remove: { type: 'boolean' }, start: S.time, duration: { type: 'number', minimum: .001 } }, ['id']), edits: true,
+    run: ({ id, sourceId, changes, remove, start, duration, ...options }) => {
+      const g = kindOr(id, 'group')
+      const patch = options as Partial<Proximity>
+      if (changes) patch.changes = [...new Set(changes as Reaction[])]
+      if (sourceId) {
+        const c = clipOr(sourceId)
+        if (!proximitySources(st().clips, g).some(x => x.track === c.track)) fail('Выбери другую дорожку с объектом или Null, пересекающуюся с папкой по времени')
+        patch.track = c.track
+        patch.mode ??= 'layer'
+      }
+      if (!remove && (patch.mode ?? g.proximity?.mode) === 'layer' && !(patch.track ?? g.proximity?.track)) fail('Для приближения передай sourceId')
+      batchHistory(() => setProximity(g, remove ? null : patch, start as number | undefined, duration as number | undefined))
+      return summary(clipOr(id))
     },
   },
   {
@@ -2315,6 +2342,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - model_set — «Витрина», «Герой», «Парит» (catalog model_shows), анимация файла, повтор, окружение, пол, вращение. floorSpace: world (по умолчанию) — пол внизу кадра без вращения модели/родителей, floorLift поднимает вертикально; local — пол и подъём с объектом. Импортированные модели и имена анимаций — catalog model_assets. Модель — настоящий объект сцены, свет и глубина общие. clip_set/clip_keys depth.* меняют её затемнение, туман, яркость вблизи и размытие по настоящей Z поверхности; общий «Фокус камеры» действует на модель и без tool3d. clip_set depthFocus: own — своё размытие, camera — общее. Размытие, как и обычные эффекты модели, обрабатывает её отдельно: пересечения с соседними 3D-объектами не сохраняются.
 - track_point — создать/поправить точку видео в долях исходного кадра; track_run — посчитать её по всему слою. track_follow — прикрепить слой без скачка, отдельно повторять масштаб/поворот и задавать силы; без videoId — отвязать. project_info показывает id точек и ход результата.
 - video_reframe — «Держать в кадре»: trackId, hold [x,y] в долях проекта, smooth 0–1, zoom, cover. Разрез сохраняет сглаживание камеры; трек и камера не видят эффект «Стабилизация».
+- proximity_set — «Анимации → Влияние». Собери объекты через clip_group action=group, передай id папки, mode=wave/circle или sourceId движущегося слоя, changes=[«scale»,«turn»,«tint»]. Слой-источник сам не реагирует. Доступны также shift, opacity, glow, blur, pixels. Значения и ключи у папки по путям prox.scale, prox.turn и т. д., ход волны — prox.progress 0–1.
 - morph_set — превратить слой в другой на пересечении дорожек. Для A → B → C вызови morph_set(A,B), затем morph_set(B,C). Начало ограничено концом предыдущего перехода, конец — началом следующего. Проверяй фактические morph.start, morph.end и morph.duration. Для мягкой смены формы используй flow, для сияющего размытия magic, смаза по движению smear, цветных краёв prism. Завершение smooth без отскока. Конец задавай через duration = конец минус начало. В цепочке ключи morphProgress должны начинаться с 0 и заканчиваться 1, пересечение при clip_keys и clip_move запрещено. Параметры morphForce, morphStart, morphEnd, morphLight 0–1, morphArc от −1 до 1.
 - line_heads — наконечники линии start и end, включая стрелки от руки (end="pen" — тонкий сгиб, "sweep" — широкий росчерк). reveal="end" прорисовывает рукописный наконечник после линии, "ride" ведёт его вместе с линией. Размеры headStartSize и headEndSize масштабируют наконечники, у пера исходный размер зависит также от длины линии.
 - motion_line — движение слоя по видимой линии, pathProgress задаёт обычные ключи, orient поворачивает по ходу.

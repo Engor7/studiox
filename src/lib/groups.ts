@@ -1,5 +1,6 @@
 /// Группы: собрать, разобрать, положить в группу и вынуть, копия и удаление дерева, рост группы под ребёнка.
 /// Значения компенсируются через матрицу родителя на текущем кадре, как parenting в AE.
+import { remapProximity } from './proximity'
 import { remapOutlines } from './knockout'
 import { mapVector } from './vectorMap'
 import { useEditor } from '../store/editor'
@@ -133,7 +134,10 @@ export function cloneTree(all: Clip[], root: Clip, opts: { start?: number; track
     out.push(copy)
     pool.push(copy)
   }
-  return { clips: out.map((c) => c.kind === 'adjust' && c.scopeTrack && tracks.has(c.scopeTrack) ? { ...c, scopeTrack: tracks.get(c.scopeTrack)! } : remapOutlines(c, tracks)), ids }
+  return { clips: out.map(c => {
+    if (c.kind === 'adjust' && c.scopeTrack && tracks.has(c.scopeTrack)) return { ...c, scopeTrack: tracks.get(c.scopeTrack)! }
+    return remapOutlines(remapProximity(c, tracks), tracks)
+  }), ids }
 }
 
 // ---------------- собрать и разобрать ----------------
@@ -402,7 +406,7 @@ export function reparentClips(ids: string[], parent: string | null | ((c: Clip) 
   })
   out = out.map((c) => {
     if (!moving.has(c.id)) return c
-    if (c.kind !== 'adjust') return remapOutlines(c, tracks)
+    if (c.kind !== 'adjust') return remapOutlines(remapProximity(c, tracks), tracks)
     if (!c.scopeTrack || !tracks.has(c.scopeTrack)) return c
     const target = out.find((x) => x.track === tracks.get(c.scopeTrack!) && x.parent === c.parent)
     return target ? { ...c, scopeTrack: target.track } : c

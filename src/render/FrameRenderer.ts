@@ -5,6 +5,7 @@
 /// (UNPACK_FLIP_Y выключен), а в цель рисуем камерой, у которой y = 0 попадает на строку 0. На холст кадр выводится одним
 /// проходом с переворотом. Поэтому цепочка проходов любой длины не переворачивает картинку.
 import { animAt } from '../lib/enterExit'
+import { appearanceSteps } from './proximity'
 import { ribbonFrame, ribbonLocal } from '../lib/carousel/ribbon'
 import { lineFillPreviews } from '../lib/animationPreview'
 import { textAnimationAt } from '../lib/textAnimation'
@@ -1707,6 +1708,7 @@ export class FrameRenderer {
     if (!d.tex) return
     const back = n.clip.fxTarget === 'back'
     let steps = back ? this.fxSteps({ ...n.clip, effects: [] }, sc.time, fps) : this.fxSteps(n.clip, sc.time, fps)
+    if (n.tf.appearance) steps.push(...appearanceSteps(n.tf.appearance))
     const edge = n.slot ? undefined : layerEdgeAt(n.clip, sc.time, fps)
     if (edge) steps.push({ def: layoutEdge, values: edge as unknown as FxValues })
     const idx = trackIndex(sc.clips)
@@ -2303,7 +2305,7 @@ export class FrameRenderer {
           seen.push({ ...item, tex: pair?.tex ?? d.cover ?? d.tex!, opaque: false, clip: { ...item.clip, material: { receivesLight: false, castsShadow: false, receivesShadow: false } } })
           // Модель с эффектами или масками — своим проходом той же камерой, эффекты к её картинке в кадре. Глубины с соседями здесь нет
           const modelDeep = d.model ? this.depthStep(n, d) : null
-          const modelSteps = d.model ? [...this.fxSteps(n.clip, sc.time, fps), ...(modelDeep ? [modelDeep] : [])] : []
+          const modelSteps = d.model ? [...this.fxSteps(n.clip, sc.time, fps), ...(n.tf.appearance ? appearanceSteps(n.tf.appearance) : []), ...(modelDeep ? [modelDeep] : [])] : []
           if (d.model && (modelSteps.length || (!editing && n.clip.masks.length))) {
             flush()
             batches.set(n, batchId)

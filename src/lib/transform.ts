@@ -1,6 +1,7 @@
 /// Трансформ слоя: M = T(position) · Rz·Ry·Rx · S(scale) · T(−anchor). Чистые функции на любой доле кадра,
 /// без объектов рендера: ими пользуются рендер, попадание на холсте, манипулятор и выделение.
 /// Координаты слоя — пиксели проекта при масштабе 100%, (0,0) — центр слоя, X вправо, Y вниз, Z вглубь.
+import { applyProximity, type Appearance } from './proximity'
 import { animAt, animPath } from './enterExit'
 import { framePose, rayAt, rayPlane, toScreen } from './space'
 import { numAt, vecAt } from './anim'
@@ -19,11 +20,13 @@ export interface LayerTransform {
   rotY: number
   rotZ: number
   opacity: number
+  appearance?: Appearance[]
 }
 
 export function evalTransform(c: Clip, t: number, fps: number, size: { width: number; height: number }, parent: Mat4 = IDENT4, clips: Clip[] = []): LayerTransform {
   const v = rawTransform(c, t, fps, size, parent)
   if (c.followPath?.orient) v.rotZ += motionAngle(clips.length ? clips : [c], c, t, fps, size, parent) + numAt(c, 'followNose', t, fps, 0)
+  applyProximity(clips, c, v, parent, size, t, fps)
   return v
 }
 

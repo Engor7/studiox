@@ -15,7 +15,7 @@ import type { Clip, Color, Effect, LayerMask, LightClip, MaskKind, Project, Prop
 
 /** path — контур маски: не число, полей ввода и графика у него нет, ключи на таймлайне есть */
 export type PropType = 'number' | 'angle' | 'percent' | 'vec3' | 'color' | 'toggle' | 'select' | 'path'
-export type SectionName = 'Текст' | 'Фигура' | 'Линия' | 'Свет' | 'Наложение' | 'Трансформ' | 'Маски' | 'Эффекты' | 'Звук' | 'Раскладка' | 'Карусель' | 'Глубина' | 'Фокус' | 'Модель'
+export type SectionName = 'Текст' | 'Фигура' | 'Линия' | 'Свет' | 'Наложение' | 'Трансформ' | 'Маски' | 'Эффекты' | 'Звук' | 'Раскладка' | 'Карусель' | 'Глубина' | 'Фокус' | 'Модель' | 'Влияние'
 
 export interface PropDef {
   path: string
@@ -65,6 +65,24 @@ export interface PropDef {
 }
 
 const center = (p: Project): Vec3 => [p.width / 2, p.height / 2, 0]
+
+const PROXIMITY: PropDef[] = ([
+  { path: 'prox.progress', label: 'Ход волны', type: 'percent', def: 0 },
+  { path: 'prox.angle', label: 'Направление', type: 'angle', step: 1, def: 0 },
+  { path: 'prox.center', label: 'Центр', type: 'vec3', dims: 2, step: 1, def: center },
+  { path: 'prox.radius', label: 'Радиус', type: 'number', step: 1, min: 1, max: 20000, unit: ' px', def: (p: Project) => Math.round(Math.min(p.width, p.height) * .32) },
+  { path: 'prox.soft', label: 'Мягкость', type: 'percent', def: 1 },
+  { path: 'prox.amount', label: 'Сила', type: 'percent', def: 1 },
+  { path: 'prox.scale', label: 'Масштаб', type: 'percent', max: 10, def: 1.4 },
+  { path: 'prox.shift', label: 'Сдвиг', type: 'vec3', step: 1, def: [0, -60, 0] },
+  { path: 'prox.turn', label: 'Поворот', type: 'vec3', step: .5, unit: '°', def: [0, 0, 45] },
+  { path: 'prox.opacity', label: 'Непрозрачность', type: 'percent', def: .25 },
+  { path: 'prox.tint', label: 'Цвет', type: 'color', alpha: true, def: [1, .45, .12, 1] },
+  { path: 'prox.glow', label: 'Свечение', type: 'percent', max: 5, def: .8 },
+  { path: 'prox.blur', label: 'Размытие', type: 'number', step: .25, min: 0, max: 500, def: 16 },
+  { path: 'prox.pixels', label: 'Пикселизация', type: 'number', step: 1, min: 0, max: 500, def: 24 },
+] satisfies Omit<PropDef, 'section'>[]).map(d => ({ section: 'Влияние', rare: true, digits: 1,
+  ...(d.type === 'percent' ? { min: 0, max: 1, step: .005, digits: 0 } : {}), ...d }))
 
 const MORPH: PropDef[] = [
   { path: 'morphProgress', label: 'Превращение', def: 0 },
@@ -248,7 +266,7 @@ const DEFS: Record<Clip['kind'], PropDef[]> = {
   audio: [VOLUME, PAN],
   shape: [...MORPH, ...SHAPE, ...TRANSFORM, ...CROP, ...BEND, ...DEPTH_DEFS],
   line: [...LINE, ...TRANSFORM, ...CROP, ...BEND, ...DEPTH_DEFS],
-  group: [...TRANSFORM, ...WORD_DEFS, ...DEPTH_DEFS],
+  group: [...TRANSFORM, ...PROXIMITY, ...WORD_DEFS, ...DEPTH_DEFS],
   light: LIGHT,
   adjust: ADJUST,
   null: TRANSFORM.filter((d) => d.path !== 'opacity'),
@@ -257,7 +275,7 @@ const DEFS: Record<Clip['kind'], PropDef[]> = {
   model: [...TRANSFORM, ...MODEL, ...DEPTH_DEFS],
 }
 
-export const SECTIONS_OPEN: Record<SectionName, boolean> = { Текст: false, Фигура: true, Линия: true, Свет: true, Наложение: true, Трансформ: true, Маски: true, Эффекты: true, Звук: true, Раскладка: true, Карусель: true, Глубина: true, Фокус: true, Модель: true }
+export const SECTIONS_OPEN: Record<SectionName, boolean> = { Текст: false, Фигура: true, Линия: true, Свет: true, Наложение: true, Трансформ: true, Маски: true, Эффекты: true, Звук: true, Раскладка: true, Карусель: true, Глубина: true, Фокус: true, Модель: true, Влияние: true }
 
 export const defsOfKind = (kind: Clip['kind']) => DEFS[kind]
 
@@ -439,6 +457,14 @@ const LIGHT_PATHS: Record<LightClip['lightType'], string[]> = {
 
 /** Свойство видно у этого слоя: у света — по его настройкам. */
 export function defVisible(d: PropDef, c: Clip) {
+  if (d.path.startsWith('prox.')) {
+    if (c.kind !== 'group' || !c.proximity) return false
+    const key = d.path.slice(5)
+    if (key === 'progress') return c.proximity.mode !== 'layer'
+    if (key === 'angle') return c.proximity.mode === 'wave'
+    if (key === 'center') return c.proximity.mode === 'circle'
+    return ['amount', 'radius', 'soft'].includes(key) || c.proximity.changes.some(k => k === key)
+  }
   if (d.path.startsWith('accent')) return c.kind === 'text' && !!c.accent && !c.counter && c.textPath === 'none'
   if (d.path.startsWith('morph')) return !!c.morph
   if (d.path.startsWith('count')) return c.kind === 'text' && !!c.counter

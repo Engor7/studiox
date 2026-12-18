@@ -1,5 +1,6 @@
 /// Маска по другому слою: слой виден только там, где есть источник. Источник — строка таймлайна. Цепочек и циклов нет:
 /// источник сам без маски по слою, слой не берёт маску у своей строки, своих папок и своего содержимого.
+import { remapProximity } from './proximity'
 import { remapOutlines } from './knockout'
 import { hasImage } from './props'
 import { ancestors, descendants, effectiveHidden } from './tree'
@@ -77,7 +78,7 @@ export function remapMattes(clips: Clip[], copies: Map<string, string>): Clip[] 
   const added = new Set(copies.values())
   const out = clips.map(c => {
     if (!added.has(c.id)) return c
-    const copy = remapOutlines(c, tracks)
+    const copy = remapOutlines(remapProximity(c, tracks), tracks)
     return c.matteFrom && tracks.has(c.matteFrom.track) ? { ...copy, matteFrom: { ...c.matteFrom, track: tracks.get(c.matteFrom.track)! } } : copy
   })
   return sanitizeMattes(out.map(c => added.has(c.id) && c.morph && tracks.has(c.morph.track)

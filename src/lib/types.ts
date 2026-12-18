@@ -667,6 +667,7 @@ export interface Carousel {
 
 export interface GroupClip extends ClipCommon {
   kind: 'group'
+  proximity: import('./proximity').Proximity | null
   /** null — обычная папка */
   carousel: Carousel | null
   /** Динамик группы: выключает звук всего содержимого */

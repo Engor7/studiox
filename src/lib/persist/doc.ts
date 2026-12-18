@@ -1,6 +1,7 @@
 /// Документ проекта: то, что пишется на диск, и обратно. Снимок — только ссылки на неизменяемое состояние, поэтому дешёвый.
 /// Всё, что читается из документа, идёт через revive*: старый проект открывается, даже если полей тогда ещё не было.
 import { NIBS, GESTURES } from '../writeOn'
+import { reactions, type Reaction } from '../proximity'
 import { reviveCounter } from '../counter'
 import { subjectColor } from '../subjectColors'
 import { reviveFollow, reviveLinePins, reviveReframe, reviveTracks, TRACK_R } from '../trackData'
@@ -355,6 +356,13 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
     clip.bokehShape = BOKEH_SHAPES.includes(raw.bokehShape as BokehShape) ? raw.bokehShape as BokehShape : 'disc'
   }
   if (clip.kind === 'group') {
+    const p = raw.proximity
+    clip.proximity = isObj(p) && Array.isArray(p.changes) ? {
+      mode: p.mode === 'circle' || p.mode === 'layer' ? p.mode : 'wave',
+      enabled: p.enabled !== false, keep: p.keep === true,
+      track: typeof p.track === 'string' ? p.track : null,
+      changes: [...new Set(p.changes.filter((k): k is Reaction => typeof k === 'string' && Object.hasOwn(reactions, k)))],
+    } : null
     clip.subtitles = reviveSubtitles(raw.subtitles)
     clip.carousel = reviveCarousel(raw.carousel) ?? legacyLayout(raw.layout, raw.props)
     clip.compound = raw.compound === 'video' || raw.compound === 'audio' ? raw.compound : null

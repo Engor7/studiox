@@ -32,6 +32,7 @@ import { Gizmo } from './stage/Gizmo'
 import { cx } from './ui/controls'
 import { MotionOverlay } from './stage/MotionOverlay'
 import { MotionPathOverlay } from './stage/MotionPathOverlay'
+import { ProximityOverlay } from './stage/ProximityOverlay'
 import { AnimationPathOverlay } from './stage/AnimationPathOverlay'
 import { MaskOutlines, MaskOverlay } from './stage/MaskOverlay'
 import { FxOverlay } from './stage/FxOverlay'
@@ -1156,6 +1157,7 @@ export function Stage({ onPickMedia }: { onPickMedia: () => void }) {
         )}
         {maskCoverageVisible && <span data-mask-coverage="" hidden aria-hidden="true" />}
         <MotionOverlay boxes={boxes} k={k} unit={unit} toProject={toProject} pass={stagePass} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} />
+        {!playing && !free && !maskOn && !fxOn && !lineDrawing && !lineEditing && !previewingAnimation && <ProximityOverlay k={k} />}
         <AnimationPathOverlay k={k} toProject={toProject} hidden={playing || free || maskOn || fxOn || lineDrawing || lineEditing || previewingAnimation} />
         <FxOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} free={free} />
         <GradientOverlay boxes={boxes} k={k} toProject={toProject} view={viewInfo ? { pose: viewInfo.pose, project: size } : null} />
