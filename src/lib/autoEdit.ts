@@ -5,7 +5,7 @@ import { compoundParts, isCompound } from './compound'
 import { cutSpan, finishCuts, joinPair } from './cuts'
 import { batchHistory } from './history'
 import { playback } from './playback'
-import { clipEnd, hasSound, hasSource } from './project'
+import { clipEnd, hasSound, hasSource, srcEnd } from './project'
 import { LEVEL_STEP, soundLevels, VAD_STEP, type SoundLevels, type SpeechProgress } from './speech'
 import { afterCuts } from './skips'
 import { EPS } from './tracks'
@@ -256,12 +256,12 @@ export function spanParts(c: SoundSpan): SpeechPart[] {
   return c.pieces.map((p) => {
     const a = st().assets[p.assetId]
     if (!a || (a.kind !== 'video' && a.kind !== 'audio')) throw new Error('Файл звука не найден')
-    return { file: a.file, from: p.srcIn, to: p.srcIn + p.duration, offset: p.start - c.start }
+    return { file: a.file, from: p.srcIn, to: srcEnd(p), offset: p.start - c.start, speed: p.speed }
   })
 }
 
 /** Ключ звука: те же куски тех же файлов на тех же местах — тот же анализ. */
-export const spanKey = (c: SoundSpan) => c.pieces.map((p) => `${p.assetId}|${p.srcIn}|${p.duration}|${(p.start - c.start).toFixed(4)}`).join(';')
+export const spanKey = (c: SoundSpan) => c.pieces.map((p) => `${p.assetId}|${p.srcIn}|${p.duration}|${p.speed}|${(p.start - c.start).toFixed(4)}`).join(';')
 
 /** Громкость и речь звука (на обрезке слоя или по частям составного клипа). С сетью — годится и для «По громкости». null — отменено. */
 export async function analyzeClip(c: SoundSpan, vad: boolean, progress: (p: SpeechProgress) => void = () => {}): Promise<SoundLevels | null> {

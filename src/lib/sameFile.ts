@@ -1,6 +1,7 @@
 /// Части одного файла в составном клипе (2026-12-08). После «Убрать паузы» и ⌘J видео — это несколько частей одного
 /// файла внутри составного клипа. Вырез и точки слежения у них общие: данные по времени файла, а показывает их та часть,
 /// что сейчас в кадре. Чистые функции: без хранилища, годятся и для рендера.
+import { srcEnd } from './project'
 import type { Clip, GroupClip, VideoClip } from './types'
 
 const compoundOf = (clips: Clip[], c: Clip) => {
@@ -49,7 +50,7 @@ export function partOfSrc(parts: VideoClip[], s: number): VideoClip {
   let best = parts[0]
   let d = Infinity
   for (const p of parts) {
-    const e = s < p.srcIn ? p.srcIn - s : s >= p.srcIn + p.duration ? s - (p.srcIn + p.duration) : 0
+    const e = s < p.srcIn ? p.srcIn - s : s >= srcEnd(p) ? s - srcEnd(p) : 0
     if (e < d) {
       d = e
       best = p

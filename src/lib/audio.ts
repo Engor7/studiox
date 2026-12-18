@@ -1,9 +1,9 @@
 /// Звук слоёв, как в монтажках: отделить звук видео на свой слой (он ляжет прямо под видео),
 /// удалить звук, соединить отделённый звук обратно с его видео.
 import { notify, useEditor } from '../store/editor'
-import { shiftProp } from './anim'
+import { scaleKeys } from './anim'
 import { pickColor } from './objectColors'
-import { clipEnd, hasSound, newAudioClip, newId, soundPart } from './project'
+import { clipEnd, clipTime, hasSound, newAudioClip, newId, soundPart } from './project'
 import { isAudioFx } from './audioFx/types'
 import { playback } from './playback'
 import { removeClip } from './edit'
@@ -15,7 +15,7 @@ const halfFrame = () => 0.5 / (st().project.fps || 30)
 const byId = (id: string) => st().clips.find((c) => c.id === id)
 
 /** Звук и картинка идут синхронно: момент таймлайна соответствует одному и тому же моменту файла. */
-const inSync = (a: SourceClip, b: SourceClip) => Math.abs(a.start - a.srcIn - (b.start - b.srcIn)) < halfFrame()
+export const inSync = (a: SourceClip, b: SourceClip) => a.speed === b.speed && Math.abs(clipTime(a, 0) - clipTime(b, 0)) < halfFrame()
 /** Насколько клипы перекрываются по времени (меньше нуля — расстояние между ними). */
 const overlap = (a: Clip, b: Clip) => Math.min(clipEnd(a), clipEnd(b)) - Math.max(a.start, b.start)
 
@@ -121,10 +121,10 @@ export function joinAudio(id: string) {
   // Громкость, панорама, звуковые эффекты и их ключи переходят к видео: те же моменты исходника — те же значения.
   // Появление и затухание — тем видео, чей край совпадает с краем звука
   const withSound = (v: VideoClip): VideoClip => {
-    const delta = Math.round((from.srcIn - v.srcIn) * fps) + v.animIn - from.animIn
+    const zero = v.animIn + Math.round(((from.srcIn - v.srcIn) / v.speed) * fps)
     const own = withoutSoundFx(v)
-    const props = Object.fromEntries(Object.entries(sound.props).map(([path, p]) => [path, shiftProp(p, delta)]))
-    return { ...own, noAudio: false, muted, fadeIn: near(v.start, from.start) ? from.fadeIn : 0, fadeOut: near(clipEnd(v), clipEnd(from)) ? from.fadeOut : 0, effects: [...own.effects, ...sound.effects], props: { ...own.props, ...props } }
+    const props = Object.fromEntries(Object.entries(sound.props).map(([path, p]) => [path, scaleKeys(p, from.speed / v.speed, from.animIn, zero)]))
+    return { ...own, noAudio: false, keepPitch: from.keepPitch, muted, fadeIn: near(v.start, from.start) ? from.fadeIn : 0, fadeOut: near(clipEnd(v), clipEnd(from)) ? from.fadeOut : 0, effects: [...own.effects, ...sound.effects], props: { ...own.props, ...props } }
   }
   useEditor.setState((s) => ({
     clips: s.clips

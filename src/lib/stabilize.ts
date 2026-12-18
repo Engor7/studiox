@@ -7,6 +7,7 @@ import { useEditor } from '../store/editor'
 import { patchHistory } from './history'
 import { numAt } from './anim'
 import { fxPath } from './props'
+import { srcEnd } from './project'
 import { layerFrames } from './tracking'
 import { stabFit, type StabSettings } from './stabPath'
 import type { Clip, VideoAsset, VideoClip, VideoMotion } from './types'
@@ -83,7 +84,7 @@ export function analyse(videoId: string): boolean {
     if (m.length !== times.length * 4) return
     const motion: VideoMotion = { w: asset.width, h: asset.height, t: times, m }
     // Копии и части того же отрезка файла получают тот же анализ
-    const covers = (c: Clip) => c.kind === 'video' && c.assetId === v.assetId && c.srcIn >= times[0] - 1e-3 && c.srcIn + c.duration <= times[times.length - 1] + 0.1
+    const covers = (c: Clip) => c.kind === 'video' && c.assetId === v.assetId && c.srcIn >= times[0] - 1e-3 && srcEnd(c) <= times[times.length - 1] + 0.1
     patchHistory((clips) => clips.some((c) => covers(c) && (c as VideoClip).motion !== motion)
       ? clips.map((c) => covers(c) ? { ...c, motion } as Clip : c) : clips)
   }

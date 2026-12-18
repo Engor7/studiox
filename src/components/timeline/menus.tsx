@@ -22,6 +22,7 @@ import { attachToNewNull, groupSelection, linkTargets, setLink, takeOutOfGroup, 
 import { canTransform } from '../../lib/transform'
 import { copySelectedKeys, deleteSelectedKeys, findKeys, selectedShape, setKeyType, straightenPaths } from '../../lib/keys'
 import { canCut, clipEnd, hasSound } from '../../lib/project'
+import { hasSpeed, setSpeed, speedLabel, speedPart, SPEEDS } from '../../lib/speed'
 import { downloadSubtitles } from '../../lib/subtitleFiles'
 import { openFolder, openSubtitles } from '../../lib/subtitleEditor'
 import { formatSpan, formatTC } from '../../lib/timecode'
@@ -67,6 +68,13 @@ export const freezeMenu = (clipId: string): MenuItem[] => [
   { label: 'Вырезать из видео', onClick: () => void freezeFrame(clipId, 'cut') },
   { label: 'Копией сверху', onClick: () => void freezeFrame(clipId, 'copy') },
 ]
+
+/** Готовые скорости: галочка у той, что сейчас. Любая другая — в панели справа или ⌥ + край клипа. */
+function speedMenu(clips: Clip[], c: Clip, ids: string[]): MenuItem[] {
+  if (!hasSpeed(clips, c)) return []
+  const now = speedPart(clips, c)!.speed
+  return [{ label: 'Скорость', hint: speedLabel(now), disabled: effectiveLocked(clips, c), items: SPEEDS.map((v) => ({ label: v === 1 ? '1× — обычная' : speedLabel(v), data: `speed-${v}`, icon: Math.abs(now - v) < 0.004 ? <Check size={14} className="text-accent" /> : undefined, onClick: () => setSpeed(ids, v) })) }]
+}
 
 export function parentMenu(ids: string[]): MenuItem[] {
   const s = useEditor.getState()
@@ -154,6 +162,7 @@ export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Re
     ...(many.length > 1
       ? [{ label: 'Соединить в один клип', hint: '⌘J', icon: <Link2 size={13} />, onClick: () => combineClips(many) }]
       : [{ label: 'Склеить с соседним', hint: '⌘J', icon: <Link2 size={13} />, disabled: !partner, onClick: () => partner && cuts.joinPair(partner[0].id, partner[1].id) }]),
+    ...speedMenu(clips, c, many),
     ...soundMenu(c, assets),
     ...(hasSound(c, assets) || (isCompound(c) && compoundParts(clips, c).some((x) => hasSound(x, assets))) ? [{ label: 'Создать субтитры', icon: <SubtitlesIcon size={13} />, onClick: () => openSubtitles(many) }] : []),
     ...(c.kind === 'group' && c.subtitles ? [{ sep: true } as MenuItem, { label: 'Изменить текст субтитров', icon: <SubtitlesIcon size={13} />, onClick: () => openFolder(c.id) }, { label: 'Скачать субтитры', items: [{ label: 'SRT', onClick: () => downloadSubtitles(c.subtitles!, c.start, fps) }, { label: 'VTT', onClick: () => downloadSubtitles(c.subtitles!, c.start, fps, true) }] }] : []),

@@ -1,6 +1,6 @@
 /// Время с вырезанными кусками: «Прослушать» черновой монтаж до применения. Играют те же куски слоёв
 /// с тем же сглаживанием стыков, что даст «Применить», а плейхед перескакивает через вырезанное.
-import { clipEnd } from './project'
+import { clipEnd, srcTime } from './project'
 import { ancestors, effectiveLocked } from './tree'
 import { EPS } from './tracks'
 import type { Clip, SourceClip } from './types'
@@ -61,7 +61,7 @@ export function keptPieces(c: SourceClip, win: [number, number], cuts: { a: numb
       id: `${c.id}~${i}`,
       start,
       duration: to - from,
-      srcIn: c.srcIn + (from - c.start),
+      srcIn: srcTime(c, from),
       animIn: c.animIn + Math.round((from - c.start) * fps),
       fadeIn: atCut(from, 'b') ? join : from > c.start + EPS ? 0 : c.fadeIn,
       fadeOut: atCut(to, 'a') ? join : to < clipEnd(c) - EPS ? 0 : c.fadeOut,

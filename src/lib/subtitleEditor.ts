@@ -4,7 +4,7 @@ import { create } from 'zustand'
 import { compoundParts, isCompound } from './compound'
 import { notify, useEditor } from '../store/editor'
 import { playback } from './playback'
-import { hasSound } from './project'
+import { hasSound, srcEnd } from './project'
 import { recognize, cancelRecognition, type SpeechLang, type SpeechPart, type SpeechProgress } from './speech'
 import { addSubtitleFolder, autoBreaks, DEFAULT_SUB_LAYOUT, displayOf, placementOf, isSubtitleFolder, layoutFolder, newWordId, syncSubtitles, withDisplay } from './subtitles'
 import { batchHistory } from './history'
@@ -97,7 +97,7 @@ export function subtitleParts(sources: Clip[], origin: number): SpeechPart[] {
     if (c.kind !== 'video' && c.kind !== 'audio') return []
     const a = assets[c.assetId]
     if (!a || (a.kind !== 'video' && a.kind !== 'audio')) return []
-    return [{ file: a.file, from: c.srcIn, to: c.srcIn + c.duration, offset: c.start - origin }]
+    return [{ file: a.file, from: c.srcIn, to: srcEnd(c), offset: c.start - origin, speed: c.speed }]
   })
 }
 

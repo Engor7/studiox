@@ -371,11 +371,21 @@ export interface Cutout {
   matte: MatteSettings
 }
 
-export interface VideoClip extends ClipCommon {
-  kind: 'video'
-  assetId: string
+/** Как слой играет свой файл. Время файла = srcIn + (t − start) · speed: считать через srcTime и clipTime (lib/project.ts). */
+export interface Played {
   /** С какой секунды исходника начинается клип */
   srcIn: number
+  /** Скорость: 2 — вдвое быстрее, 0,5 — вдвое медленнее */
+  speed: number
+  /** Высота звука не зависит от скорости. false — меняется вместе с ней, как у плёнки */
+  keepPitch: boolean
+  /** Где кончался кусок файла до округления длины клипа к кадру (lib/speed.ts): возврат скорости вернёт ту же длину */
+  srcOut: number | null
+}
+
+export interface VideoClip extends ClipCommon, Played {
+  kind: 'video'
+  assetId: string
   muted: boolean
   /** Звук убран из слоя: удалён или отделён на свой звуковой слой */
   noAudio: boolean
@@ -403,11 +413,9 @@ export interface VideoMotion {
 }
 
 /** Звуковой слой: звук видеофайла отдельно от картинки (отделён от видеослоя). */
-export interface AudioClip extends ClipCommon {
+export interface AudioClip extends ClipCommon, Played {
   kind: 'audio'
   assetId: string
-  /** С какой секунды исходника начинается клип */
-  srcIn: number
   muted: boolean
   /** Появление и затухание звука, с */
   fadeIn: number

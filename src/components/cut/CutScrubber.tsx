@@ -74,7 +74,7 @@ export function CutScrubber({ clip, asset }: { clip: VideoClip; asset: VideoAsse
           <StepForward size={14} />
         </button>
         <span className="font-mono text-[11px] tabular-nums text-muted">
-          <span className="text-fg">{formatTime(Math.max(0, srcTime - (gaps.length ? t0 : clip.srcIn)), asset.fps)}</span> / {formatTime(gaps.length ? span : clip.duration, asset.fps)}
+          <span className="text-fg">{formatTime(Math.max(0, srcTime - (gaps.length ? t0 : clip.srcIn)), asset.fps)}</span> / {formatTime(gaps.length ? span : clip.duration * clip.speed, asset.fps)}
           <span className="ml-2 text-dim">
             кадр {frame - f0 + 1}/{n}
           </span>

@@ -1,7 +1,7 @@
 /// Субтитры: документ слов у папки — источник истины, фразы-клипы строятся из него.
 /// Правка фразы в окне, в инспекторе, на холсте или на таймлайне пишется обратно в документ одними правилами:
 /// заменённое слово сохраняет время, новое делит время соседа, удалённое уносит своё.
-import { clipEnd, newGroupClip, newId, newTextClip, textName } from './project'
+import { clipEnd, clipTime, hasSource, newGroupClip, newId, newTextClip, srcTime, textName } from './project'
 import { effectiveZone, isVertical, safeRects, SAFE_MARGINS } from './overlays'
 import { propDef, defValue, WORD_DEFS } from './props'
 import { measureText, textParams } from '../render/text'
@@ -11,7 +11,9 @@ import { HESITATIONS, HESITATIONS_EN, plainWord } from './fillers'
 import { applyMat4, invMat4, worldMat4 } from './transform'
 import { makeAnim } from './enterExit'
 import { newKeyId } from './anim'
-import type { Clip, GroupClip, Project, SubtitleDisplay, SubtitleDoc, SubtitleMode, SubtitleLayout, SubtitlePlacement, SubWord, TextClip, TextWord } from './types'
+import { snapToFrame } from './timecode'
+import { effectiveLocked } from './tree'
+import type { Clip, GroupClip, Project, SourceClip, SubtitleDisplay, SubtitleDoc, SubtitleMode, SubtitleLayout, SubtitlePlacement, SubWord, TextClip, TextWord } from './types'
 
 export const SUB_MODES: { value: SubtitleMode; label: string }[] = [
   { value: 'phrase', label: 'Фраза' }, { value: 'word', label: 'По слову' },
@@ -533,6 +535,44 @@ export function retimeSubtitles(before: Clip[], after: Clip[], project: Project,
       doc.display = { ...display, props: Object.fromEntries(Object.entries(display.props).map(([path, p]) => [path, { ...p, keys: p.keys.map(k => ({ ...k, f: Math.round(k.f * scale) })).filter((k, i, a) => i === a.length - 1 || k.f !== a[i + 1].f) }])), enter: animation(display.enter), exit: animation(display.exit) }
     }
     out = layoutFolder(out.map(c => c.id === g.id ? { ...g, subtitles: doc } : c), g.id, doc, project, firstWordIds(out, g))
+  }
+  return out
+}
+
+/**
+ * Речь стала быстрее, медленнее или подвинулась (смена скорости): слова едут за своей секундой файла, папка — за ними.
+ * Источник слова — слой из `source`, который звучал в этот момент.
+ */
+export function followSpeech(before: Clip[], after: Clip[], project: Project): Clip[] {
+  const fps = project.fps || 30
+  const now = new Map(after.map((c) => [c.id, c]))
+  let out = after
+  for (const g of after) {
+    const was = before.find((c) => c.id === g.id)
+    if (!isSubtitleFolder(g) || !was || effectiveLocked(after, g)) continue
+    const { clipIds, tracks } = g.subtitles.source
+    const speech = before.filter((c): c is SourceClip => hasSource(c) && (clipIds.includes(c.id) || tracks.includes(c.track)) && c.start < clipEnd(was) - EPS && clipEnd(c) > was.start + EPS)
+      .sort((a, b) => a.start - b.start)
+    const same = (c: SourceClip) => {
+      const x = now.get(c.id)
+      return !!x && hasSource(x) && x.start === c.start && x.duration === c.duration && x.speed === c.speed
+    }
+    if (!speech.length || speech.every(same)) continue
+    const owner = (t: number) => speech.find((c) => t >= c.start - EPS && t < clipEnd(c) - EPS)
+    const to = (t: number, c = owner(t)) => {
+      const x = c && now.get(c.id)
+      if (c && x && hasSource(x)) return Math.min(clipEnd(x), Math.max(x.start, clipTime(x, srcTime(c, t))))
+      // Между кусками речи: на столько же, на сколько сдвинулся конец прошлого куска
+      const prev = speech.findLast((p) => clipEnd(p) <= t + EPS), y = prev && now.get(prev.id)
+      return prev && y ? t + clipEnd(y) - clipEnd(prev) : t
+    }
+    const start = snapToFrame(to(was.start), fps), end = snapToFrame(to(clipEnd(was), owner(clipEnd(was) - 2 * EPS)), fps)
+    const words = g.subtitles.words.map((w) => {
+      const c = owner(was.start + w.t0)
+      return { ...w, t0: to(was.start + w.t0, c) - start, t1: to(was.start + w.t1, c) - start }
+    })
+    const doc = { ...g.subtitles, words }
+    out = layoutFolder(out.map((c) => (c.id === g.id ? { ...g, start, duration: Math.max(1 / fps, end - start), subtitles: doc } : c)), g.id, doc, project, firstWordIds(out, g))
   }
   return out
 }

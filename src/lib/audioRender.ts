@@ -1,6 +1,7 @@
 /// Звук слоя в OfflineAudioContext: экспорт и замер громкости для «Выровнять». Цепочка та же, что при воспроизведении.
-import { ALL_FORMATS, AudioBufferSink, BlobSource, Input } from 'mediabunny'
+import { ALL_FORMATS, BlobSource, Input } from 'mediabunny'
 import { AudioChain } from './audioChain'
+import { clipSound } from './timeStretch'
 import type { SoundAsset, SourceClip } from './types'
 
 /**
@@ -15,21 +16,21 @@ export async function renderClip(ctx: OfflineAudioContext, c: SourceClip, asset:
     const chain = new AudioChain(ctx, c, fps, withVolume)
     chain.output.connect(out)
     chain.start((T) => T - offset, start, end, 0)
-    for await (const wb of new AudioBufferSink(track).buffers(c.srcIn + (start - c.start), c.srcIn + (end - c.start))) {
+    for await (const { at, buffer } of clipSound(track, c, start, end)) {
       if (cancelled()) return false
-      let when = c.start + (wb.timestamp - c.srcIn)
+      let when = at
       let skip = 0
       if (when < start) {
         skip = start - when
         when = start
       }
-      if (skip >= wb.buffer.duration || when >= end) continue
+      if (skip >= buffer.duration || when >= end) continue
       const node = ctx.createBufferSource()
-      node.buffer = wb.buffer
+      node.buffer = buffer
       node.connect(chain.input)
       node.start(when - offset, skip)
       // Ровно до конца куска: при пересчёте частоты последний кадр иначе накладывается на следующий кусок (AudioStream)
-      node.stop(Math.min(end, when + wb.buffer.duration - skip) - offset)
+      node.stop(Math.min(end, when + buffer.duration - skip) - offset)
     }
     return true
   } finally {

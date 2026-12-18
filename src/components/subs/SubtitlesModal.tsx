@@ -5,6 +5,7 @@ import { refreshModels, useModelFiles } from '../../lib/modelStore'
 import { applySubtitles, cancelRun, closeSubtitles, packsFor, runRecognition, seekSub, setDoc, togglePlay, useSubEditor } from '../../lib/subtitleEditor'
 import { effectiveZone, safeRects } from '../../lib/overlays'
 import { slots, withDisplay } from '../../lib/subtitles'
+import { clipTime, hasSource, srcTime } from '../../lib/project'
 import type { SpeechLang } from '../../lib/speech'
 import { Button, ProgressBar, Segmented } from '../ui/controls'
 import { ModelInstall } from '../ui/ModelInstall'
@@ -215,7 +216,7 @@ function SubPreview() {
   const cur = at(preview?.time ?? time) ?? list[0] ?? null
   const asset = cur && (cur.kind === 'video' || cur.kind === 'audio') ? assets[cur.assetId] : undefined
   const url = asset && (asset.kind === 'video' || asset.kind === 'audio') ? asset.url : undefined
-  const srcOf = (t: number) => (cur && (cur.kind === 'video' || cur.kind === 'audio') ? cur.srcIn + (origin + t - cur.start) : 0)
+  const srcOf = (t: number) => (cur && hasSource(cur) ? srcTime(cur, origin + t) : 0)
 
   // Переход: звук и кадр на time
   useEffect(() => {
@@ -232,11 +233,15 @@ function SubPreview() {
       v.pause()
       return
     }
+    if (hasSource(cur)) {
+      v.playbackRate = cur.speed
+      v.preservesPitch = cur.keepPitch
+    }
     void v.play().catch(() => useSubEditor.setState({ playing: false }))
     let raf = 0
     const tick = () => {
       const s = useSubEditor.getState()
-      const t = cur.start - origin + (v.currentTime - (cur.kind === 'video' || cur.kind === 'audio' ? cur.srcIn : 0))
+      const t = (hasSource(cur) ? clipTime(cur, v.currentTime) : cur.start + v.currentTime) - origin
       const end = cur.start + cur.duration - origin
       if (s.stopAt !== null && t >= s.stopAt) {
         useSubEditor.setState({ time: s.stopAt, playing: false, stopAt: null })

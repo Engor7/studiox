@@ -7,7 +7,7 @@ import { useEditor } from '../store/editor'
 import { batchHistory, checkpoint, holdHistory } from './history'
 import { compensate } from './groups'
 import { setLinePin } from './lineDraw'
-import { newId } from './project'
+import { clipTime, newId, srcEnd, srcTime } from './project'
 import { canTransform, invMat4, mulMat4, parentMat4, transformAncestors } from './transform'
 import { frameStart, renderTime } from './timecode'
 import { fileFrame, searchOf, sampleAt, TRACK_R, trackAt } from './trackData'
@@ -55,7 +55,7 @@ export function currentFrame(v: VideoClip, asset: VideoAsset, time = st().time) 
   const t = renderTime(time, fps())
   const p = sameFileParts(st().clips, v).find((x) => t >= x.start && t < x.start + x.duration)
   if (!p) return null
-  const i = fileFrame(asset.frameTimes, p.srcIn + (t - p.start))
+  const i = fileFrame(asset.frameTimes, srcTime(p, t))
   return i < 0 ? null : { i, t: asset.frameTimes[i] }
 }
 
@@ -68,16 +68,16 @@ function trackFrames(v: VideoClip, asset: VideoAsset): [number, number] {
 /** Момент таймлайна, где показан момент файла s; null — он вырезан (пауза составного клипа). */
 function timeOfSrc(v: VideoClip, s: number): number | null {
   const parts = sameFileParts(st().clips, v)
-  const p = parts.find((x) => s >= x.srcIn - 1e-6 && s < x.srcIn + x.duration)
-  if (p) return p.start + (s - p.srcIn) + 1e-6
-  return parts.length > 1 ? null : v.start + (s - v.srcIn) + 1e-6
+  const p = parts.find((x) => s >= x.srcIn - 1e-6 && s < srcEnd(x))
+  if (p) return clipTime(p, s) + 1e-6
+  return parts.length > 1 ? null : clipTime(v, s) + 1e-6
 }
 
 /** Кадры файла, которые видны в слое: [первый, последний]. */
 export function layerFrames(v: VideoClip, asset: VideoAsset): [number, number] {
   const times = asset.frameTimes
   const a = fileFrame(times, v.srcIn)
-  let b = fileFrame(times, v.srcIn + v.duration - 0.5 / fps())
+  let b = fileFrame(times, v.srcIn + (v.duration - 0.5 / fps()) * v.speed)
   if (b < a) b = a
   return [Math.max(0, a), b]
 }
@@ -329,7 +329,7 @@ export function setFollow(ids: string[], target: { videoId: string; trackId: str
         const w = pick?.kind === 'video' ? pick : videoPartAt(s.clips, pick, t)
         if (!w || w.id === id) continue
         const v = partAt(sameFileParts(s.clips, w), t)
-        follow = { videoId: trackOwner(s.clips, v), trackId: target.trackId, at: v.srcIn + (t - v.start), scale: target.scale ?? c.follow?.scale ?? false, rotate: target.rotate ?? c.follow?.rotate ?? false,
+        follow = { videoId: trackOwner(s.clips, v), trackId: target.trackId, at: srcTime(v, t), scale: target.scale ?? c.follow?.scale ?? false, rotate: target.rotate ?? c.follow?.rotate ?? false,
           scaleAmt: c.follow?.scaleAmt ?? 1, rotateAmt: c.follow?.rotateAmt ?? 1, distAmt: c.follow?.distAmt ?? 1 }
       }
       const before = parentMat4(s.clips, c, t, fps(), s.project)
@@ -374,7 +374,7 @@ export function setReframe(videoId: string, patch: Partial<Reframe> | null) {
   if (!v) return
   // Части составного клипа одного файла держатся вместе: путь камеры один — по всему файлу от первой части до последней
   const parts = sameFileParts(st().clips, v)
-  const range: [number, number] = [Math.min(...parts.map((p) => p.srcIn)), Math.max(...parts.map((p) => p.srcIn + p.duration))]
+  const range: [number, number] = [Math.min(...parts.map((p) => p.srcIn)), Math.max(...parts.map(srcEnd))]
   const next: Reframe | null = patch === null ? null : { ...(v.reframe ?? { sourceRange: range, trackId: activeTrackOf(v, useTracking.getState().active)?.id ?? null, hold: [0.5, 0.5], smooth: 0.5, zoom: 1, cover: true, horizontal: false }), ...patch }
   batchHistory(() => { for (const p of parts) st().updateClip(p.id, { reframe: next }) })
 }

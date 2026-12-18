@@ -13,12 +13,13 @@ ort.env.logLevel = 'error'
 
 export type SpeechLang = 'auto' | 'ru' | 'en'
 
-/** Кусок файла [from, to) с; offset — где этот кусок начинается во времени папки. */
+/** Кусок файла [from, to) с; offset — где этот кусок начинается во времени папки, speed — с какой скоростью он там играет. */
 export interface SpeechPart {
   file: File
   from: number
   to: number
   offset: number
+  speed: number
 }
 
 export type SpeechRequest =
@@ -115,12 +116,13 @@ async function run(req: Extract<SpeechRequest, { type: 'run' }>) {
     // Выравнивание — по всем словам куска и только потом отбор по стыку: лишняя речь на краях сбила бы путь букв
     if (align) got = await align.refine(x, got)
     const e = energyDb(x)
-    const offset = req.parts[c.part].offset + at
+    // Слушаем файл на его скорости, а время слов — уже на скорости слоя
+    const { offset, speed } = req.parts[c.part], time = (s: number) => offset + (at + s) / speed
     const kept = got.filter((w) => at + w.t0 >= c.lo && at + w.t0 < c.hi)
     const starts = kept.map((w) => onsetOf(e, w.t0))
     return kept.map((w, i) => {
       const end = offsetOf(e, starts[i], w.t1, starts[i + 1] ?? x.length / SR)
-      return { ...w, t0: offset + starts[i], t1: offset + Math.max(starts[i] + 0.02, end) }
+      return { ...w, t0: time(starts[i]), t1: time(Math.max(starts[i] + 0.02, end)) }
     })
   }
 
@@ -177,6 +179,7 @@ async function levels(req: Extract<SpeechRequest, { type: 'levels' }>) {
     if (cancelled()) return post({ type: 'canceled', id })
     post({ type: 'progress', id, stage: 'audio', done: i + 1, total: parts.length })
   }
+  if (parts.some((p) => p.speed !== 1)) return scaledLevels(req, got, cancelled)
   let x = got[0] ?? new Float32Array(0)
   if (parts.length > 1 || parts[0]?.offset) {
     const at = parts.map((p) => Math.round(p.offset * SR))
@@ -194,6 +197,43 @@ async function levels(req: Extract<SpeechRequest, { type: 'levels' }>) {
       post({ type: 'progress', id, stage: 'detect', done, total })
     })
     if (cancelled()) return post({ type: 'canceled', id })
+  }
+  ;(scope as unknown as Worker).postMessage({ type: 'levels', id, energy, probs } satisfies SpeechResponse, [energy.buffer, ...(probs ? [probs.buffer] : [])])
+}
+
+/** Части на другой скорости: каждая слушается как в файле (детектор не знает ускоренной речи), шкала сжимается после. */
+async function scaledLevels({ id, parts, vad: withVad }: Extract<SpeechRequest, { type: 'levels' }>, got: Float32Array[], cancelled: () => boolean) {
+  const length = Math.max(0, ...got.map((g, i) => parts[i].offset + g.length / SR / parts[i].speed))
+  /** Отсчёты части с шагом step — на общую шкалу: громче или увереннее всего, что попало в отсчёт */
+  const place = (all: Float32Array, own: Float32Array, p: SpeechPart, step: number) => {
+    const first = Math.max(0, Math.round(p.offset / step)), n = Math.round(own.length / p.speed)
+    for (let j = 0; j < n && first + j < all.length; j++) {
+      const a = Math.min(own.length - 1, Math.floor(j * p.speed)), b = Math.min(own.length, Math.max(a + 1, Math.floor((j + 1) * p.speed)))
+      let v = own[a]
+      for (let i = a + 1; i < b; i++) v = Math.max(v, own[i])
+      all[first + j] = v
+    }
+  }
+  const step = LEVEL_MS / 1000, win = 512 / SR
+  // Тишина между частями — как у нулевого звука в energyDb
+  const energy = new Float32Array(Math.floor(length / step)).fill(-100)
+  for (const [i, g] of got.entries()) place(energy, energyDb(g, LEVEL_MS), parts[i], step)
+  let probs: Float32Array | null = null
+  if (withVad) {
+    models.vad ??= Vad.load(() => {})
+    const vad = await models.vad
+    probs = new Float32Array(Math.ceil(length / win))
+    const total = got.reduce((n, g) => n + Math.ceil(g.length / 512), 0)
+    let before = 0
+    for (const [i, g] of got.entries()) {
+      const own = await vad.probs(g, (done) => {
+        if (cancelled()) return false
+        post({ type: 'progress', id, stage: 'detect', done: before + done, total })
+      })
+      if (cancelled()) return post({ type: 'canceled', id })
+      before += Math.ceil(g.length / 512)
+      place(probs, own, parts[i], win)
+    }
   }
   ;(scope as unknown as Worker).postMessage({ type: 'levels', id, energy, probs } satisfies SpeechResponse, [energy.buffer, ...(probs ? [probs.buffer] : [])])
 }

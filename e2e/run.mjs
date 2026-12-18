@@ -101,6 +101,7 @@ const SUITE = [
   'v3-timeline-look',
   'v3-paste',
   'v3-key-curves',
+  'v3-speed',
   'v3-generation',
   'v3-rounded-ui',
   'v3-null-icon',

@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { create } from 'zustand'
 import { useEditor } from '../../store/editor'
-import { clipEnd, hasSource } from '../../lib/project'
+import { clipEnd, hasSource, srcEnd } from '../../lib/project'
 import { neighbors } from '../../lib/tracks'
 import { toFrames } from '../../lib/timecode'
 import { moveClipTime, settleClip } from '../../lib/cuts'
@@ -50,7 +50,7 @@ function Body({ clip: l, x, y }: { clip: Clip; x: number; y: number }) {
   const end = clipEnd(l)
   const media = hasSource(l) && (asset?.kind === 'video' || asset?.kind === 'audio') ? asset : null
   // Конец не дальше соседа и не дальше конца исходника
-  const maxEnd = Math.min(nextStart, media && hasSource(l) ? l.start + (media.duration - l.srcIn) : Infinity)
+  const maxEnd = Math.min(nextStart, media && hasSource(l) ? l.start + (media.duration - l.srcIn) / l.speed : Infinity)
 
   const move = (start: number) => {
     moveClipTime(l.id, Math.max(0, start))
@@ -108,7 +108,7 @@ function Body({ clip: l, x, y }: { clip: Clip; x: number; y: number }) {
             value={l.srcIn}
             fps={fps}
             min={0}
-            max={Math.max(0, (media?.duration ?? l.srcIn + l.duration) - l.duration)}
+            max={Math.max(0, (media?.duration ?? srcEnd(l)) - l.duration * l.speed)}
             onChange={(v) => {
               update(l.id, { srcIn: v })
               syncClipSubjects(l.id)

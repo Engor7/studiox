@@ -298,7 +298,7 @@ if(!fs.existsSync(realVideo))execFileSync('ffmpeg',['-y','-loglevel','error','-s
 await importFile(page,realVideo,1)
 const real=await ev(async()=>{
  const S=window.__editor,v=S.getState().clips.find(c=>c.kind==='video'),asset=S.getState().assets[v.assetId]
- const r=await window.__speech.recognize([{file:asset.file,from:0,to:8,offset:0}],'ru',()=>{})
+ const r=await window.__speech.recognize([{file:asset.file,from:0,to:8,offset:0,speed:1}],'ru',()=>{})
  const words=r.words.map((w,i)=>({...w,id:`r${i}`})),doc=window.S2.withDisplay({lang:r.lang,model:r.model,words,breaks:window.S2.autoBreaks(words),source:{clipIds:[v.id],tracks:[v.track]}},{mode:'highlight'})
  S.getState().updateClip(v.id,{duration:8})
  const out=window.S2.addSubtitleFolder(S.getState().clips,doc,[S.getState().clips.find(c=>c.id===v.id)],S.getState().project)

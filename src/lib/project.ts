@@ -111,10 +111,18 @@ export function projectDuration(clips: Clip[]) {
 }
 
 /** Время исходника для момента t на таймлайне. */
-export const srcTime = (c: SourceClip, t: number) => c.srcIn + (t - c.start)
+export const srcTime = (c: SourceClip, t: number) => c.srcIn + (t - c.start) * c.speed
+/** Обратно: момент таймлайна, в который слой показывает секунду s исходника. */
+export const clipTime = (c: SourceClip, s: number) => c.start + (s - c.srcIn) / c.speed
+/** Секунда исходника, на которой клип кончается. */
+export const srcEnd = (c: SourceClip) => c.srcIn + c.duration * c.speed
 
 /** Слой играет кусок файла (видео или звук) — у него есть время исходника. */
 export const hasSource = (c: Clip): c is SourceClip => c.kind === 'video' || c.kind === 'audio'
+
+/** Пределы скорости слоя */
+export const SPEED_MIN = 0.1
+export const SPEED_MAX = 10
 
 /** Самая большая громкость слоя (200%) */
 export const VOLUME_MAX = 2
@@ -162,7 +170,7 @@ export function sourceDuration(a: Asset | undefined): number | null {
 export function clipFrameRange(c: VideoClip, a: VideoAsset): [number, number] {
   const first = frameAt(a.frameTimes, c.srcIn + 1e-4)
   // Последний показанный кадр — тот, что начинается раньше конца клипа (на полкадра — с запасом на неточные метки)
-  const last = frameAt(a.frameTimes, Math.max(c.srcIn, c.srcIn + c.duration - 0.5 / (a.fps || 30)))
+  const last = frameAt(a.frameTimes, Math.max(c.srcIn, srcEnd(c) - 0.5 / (a.fps || 30)))
   return [first, Math.max(first, last)]
 }
 
@@ -254,8 +262,8 @@ type KindFields = { [K in Clip['kind']]: Omit<Extract<Clip, { kind: K }>, keyof 
 
 /** Поля, которые есть только у этого типа слоя. По этим значениям слой и создаётся, и открывается из старого проекта. */
 const KIND_FIELDS: KindFields = {
-  video: { srcIn: 0, muted: false, noAudio: false, cutout: null, fadeIn: 0, fadeOut: 0, motion: null, tracks: [], reframe: null },
-  audio: { srcIn: 0, muted: false, fadeIn: 0, fadeOut: 0 },
+  video: { srcIn: 0, speed: 1, keepPitch: true, srcOut: null, muted: false, noAudio: false, cutout: null, fadeIn: 0, fadeOut: 0, motion: null, tracks: [], reframe: null },
+  audio: { srcIn: 0, speed: 1, keepPitch: true, srcOut: null, muted: false, fadeIn: 0, fadeOut: 0 },
   image: { cutout: null },
   text: { counter: null, accent: null, text: 'Текст', fontFamily: 'Montserrat', fontWeight: 900, italic: false, align: 'center', uppercase: false, textPath: 'none', ringBack: 'dim', pathLine: null, pathClosed: false, pathEnds: 'hide', pathFit: false, pathInside: false, pathUpright: false, pathAnchor: 'baseline', pathReverse: false, pathRunEnd: 'stop', words: null, wordIndex: -1, subtitleMode: 'phrase', fillPaint: { on: true, mode: 'solid', stops: [] }, strokePaint: { on: true, mode: 'solid', stops: [] }, strokeDir: 'path' },
   shape: { geom: { kind: 'rect' }, fillPaint: { on: true, mode: 'solid', stops: [] }, strokePaint: { on: true, mode: 'solid', stops: [] }, strokeDir: 'path' },
@@ -310,6 +318,9 @@ export function newAudioClip(project: Project, v: VideoClip, partial: Partial<Au
     start: v.start,
     duration: v.duration,
     srcIn: v.srcIn,
+    speed: v.speed,
+    keepPitch: v.keepPitch,
+    srcOut: v.srcOut,
     animIn: v.animIn,
     muted: v.muted,
     hidden: v.hidden,

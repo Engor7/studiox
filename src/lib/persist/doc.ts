@@ -13,7 +13,7 @@ import { migrateCarouselMotion } from '../carousel/legacy'
 import { migrateDof } from '../depth'
 import { ANIM_NEUTRAL, TEXT_COLOR_MODES, canAnimate, makeAnim, type AnimFinish, type AnimVia } from '../enterExit'
 import { EASE_FNS } from '../ease'
-import { canCut, clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, newId, VOLUME_MAX } from '../project'
+import { canCut, clipDefaults, DEFAULT_PROJECT, DEFAULT_PROJECT_NAME, hasSource, newId, SPEED_MAX, SPEED_MIN, VOLUME_MAX } from '../project'
 import { isPathValue } from '../bezier'
 import { allMasks, defsOfKind, defValue, effectDefs, maskDefs, paintDefs, type PropDef } from '../props'
 import { isPainted, revivePaint } from '../paint'
@@ -342,6 +342,11 @@ export function reviveClip(raw: unknown, project: Project): Clip | null {
   if (clip.kind === 'null') {
     delete (clip as { tracker?: unknown }).tracker
     delete (clip as { camera?: unknown }).camera
+  }
+  if (hasSource(clip)) {
+    clip.speed = Math.min(SPEED_MAX, Math.max(SPEED_MIN, num(raw.speed, 1)))
+    clip.keepPitch = raw.keepPitch !== false
+    clip.srcOut = typeof raw.srcOut === 'number' && Number.isFinite(raw.srcOut) ? raw.srcOut : null
   }
   clip.follow = reviveFollow(raw.follow)
   if (clip.kind === 'focus') {

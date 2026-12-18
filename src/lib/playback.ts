@@ -75,7 +75,7 @@ const START_WAIT = 700
 
 /** Что в клипе и его группах влияет на потоки. Окно — с учётом групп: вне него слой не виден и не слышен. */
 const streamKey = (clips: Clip[], p: Playable) =>
-  `${p.c.assetId}|${p.c.start}|${p.c.duration}|${p.c.srcIn}|${p.win.join()}|${effectiveHidden(clips, p.origin)}|${effectiveMuted(clips, p.origin)}|${hasVolume(p.c)}|${p.c.kind === 'video' && p.c.noAudio}`
+  `${p.c.assetId}|${p.c.start}|${p.c.duration}|${p.c.srcIn}|${p.c.speed}|${p.c.keepPitch}|${p.win.join()}|${effectiveHidden(clips, p.origin)}|${effectiveMuted(clips, p.origin)}|${hasVolume(p.c)}|${p.c.kind === 'video' && p.c.noAudio}`
 
 class Playback {
   private entries = new Map<string, Entry>()
@@ -271,11 +271,10 @@ class Playback {
       const key = streamKey(clips, p)
       if (recheck && eng.keys.get(c.id) !== key) this.dropStreams(c.id)
       eng.keys.set(c.id, key)
-      const from = c.srcIn + Math.max(0, Math.max(t, wa) - c.start)
-      const to = c.srcIn + (wb - c.start)
+      const from = Math.max(t, wa, c.start)
       // Начинать поток в хвосте нечего: звука после конца клипа нет
       const inside = t < wb - 1e-4
-      if (inside && c.kind === 'video' && asset.kind === 'video' && !eng.video.has(c.id)) eng.video.set(c.id, new VideoStream(c, asset, from, to, () => this.emit()))
+      if (inside && c.kind === 'video' && asset.kind === 'video' && !eng.video.has(c.id)) eng.video.set(c.id, new VideoStream(c, asset, srcTime(c, from), srcTime(c, wb), () => this.emit(), st().project.fps || 30))
       if (inside && ctx && this.master && this.workletsDone && audible(clips, p.origin, assets) && !eng.audio.has(c.id)) {
         if (eng.started && eng.base === null && ctx.state === 'running') {
           const stamp = ctx.getOutputTimestamp()
@@ -287,7 +286,7 @@ class Playback {
           eng.base = sounding - Math.max(0, (now - eng.p0) / 1000)
           eng.lastAudibleAt = now
         }
-        const a = new AudioStream(ctx, c, asset, eng.t0, from, to, st().project.fps || 30, [wa, wb], this.master)
+        const a = new AudioStream(ctx, c, asset, eng.t0, from, st().project.fps || 30, [wa, wb], this.master)
         if (eng.base !== null) a.begin(eng.base)
         eng.audio.set(c.id, a)
         eng.volumes.set(c.id, soundKey(c))

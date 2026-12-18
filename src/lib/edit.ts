@@ -2,7 +2,7 @@
 import { notify, useEditor } from '../store/editor'
 import { probeAudio, probeVideo } from './media'
 import { openImage } from './imageFile'
-import { audible, canCut, clipDefaults, clipEnd, cloneClip, hasSound, hasSource, newCutout, newId, newImageClip, newModelClip, newVideoClip } from './project'
+import { audible, canCut, clipDefaults, clipEnd, cloneClip, hasSound, hasSource, newCutout, newId, newImageClip, newModelClip, newVideoClip, srcEnd, srcTime } from './project'
 import { dropModel, isModelFile, isOther3dFile, loadModel, OTHER_3D_MESSAGE, packModel, type PackedModel } from './model3d'
 import { commitClip, copySubjects, createSubject, moveSubjects, registerAsset, removeClipSubjects, removeSubject, stopClip, syncClipSubjects } from './engine'
 import { masks } from './masks'
@@ -342,7 +342,7 @@ export function openCutout(clipId: string) {
     editing: subjects[0]?.kind !== 'auto',
     tool: 'add',
     view: 'overlay',
-    srcTime: clip.kind === 'image' ? 0 : inside ? clip.srcIn + (t - clip.start) : clip.srcIn,
+    srcTime: clip.kind === 'image' ? 0 : inside ? srcTime(clip, t) : clip.srcIn,
   })
   // Часть составного клипа: объекты на время окна тянутся на все его кадры этого файла
   if (clip.kind === 'video' && cutSiblings(st().clips, clip).length > 1) syncClipSubjects(clipId)
@@ -416,10 +416,10 @@ export function applyCutout(mode: 'apply' | 'layer') {
       if (!frames.length) return
       const first = Math.min(...frames), last = Math.max(...frames)
       const srcIn = Math.max(layer.srcIn, asset.frameTimes[first])
-      const srcEnd = Math.min(layer.srcIn + layer.duration, asset.frameTimes[last + 1] ?? asset.duration)
-      layer.start += srcIn - layer.srcIn
+      const srcLast = Math.min(srcEnd(layer), asset.frameTimes[last + 1] ?? asset.duration)
+      layer.start += (srcIn - layer.srcIn) / layer.speed
       layer.srcIn = srcIn
-      layer.duration = srcEnd - srcIn
+      layer.duration = (srcLast - srcIn) / layer.speed
     }
     st().select(clip.id)
     st().addClip(layer)

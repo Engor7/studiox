@@ -59,7 +59,7 @@ async function once(file, lang) {
     const dur = blob.size / 32000
     const stages = {}
     const t = performance.now()
-    const r = await window.__speech.recognize([{ file: f, from: 0, to: dur, offset: 0 }], lang, (p) => { stages[p.stage] ??= performance.now() - t })
+    const r = await window.__speech.recognize([{ file: f, from: 0, to: dur, offset: 0, speed: 1 }], lang, (p) => { stages[p.stage] ??= performance.now() - t })
     return { ...r, wall: (performance.now() - t) / 1000, stages, dur }
   }, { file, lang })
 }

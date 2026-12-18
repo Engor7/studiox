@@ -25,6 +25,7 @@ import * as cuts from '../../lib/cuts'
 import { useRowHover, view, zoomTo } from '../../lib/timelineView'
 import { clearKeySelection, clipPaths, globalFrame, moveKeys, stretchKeys, toggleExpanded } from '../../lib/keys'
 import { matchingSelectedKeys } from '../../lib/selection'
+import { commitSpeed, edgeFrames, hasSpeed, speedLabel, speedPart, stretchEdge } from '../../lib/speed'
 import { applyLadder, ladderHint, ladderLimits, ladderSteps, regularStep, settleLadder, type LadderEdge } from '../../lib/ladder'
 import type { Asset, Clip, Subject, SubjectRuntime } from '../../lib/types'
 import { cx } from '../ui/controls'
@@ -83,6 +84,8 @@ type Drag =
       min: number
       max: number
     }
+  /** Край с ⌥ меняет скорость: клип занимает от lo до hi кадров, файл играет тот же кусок */
+  | { kind: 'stretch'; edge: 'start' | 'end'; x0: number; orig: Clip; base: Clip[]; ignore: ReadonlySet<string>; lo: number; hi: number }
   /** Лесенка: номер ступени у каждого едущего, шаг в кадрах от снимка base в пределах lo..hi */
   | {
       kind: 'ladder'
@@ -1032,6 +1035,12 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
     if (effectiveLocked(s.clips, c)) return
     if (!s.selection.includes(c.id)) s.select(c.id)
     clearKeySelection()
+    if (e.altKey && hasSpeed(s.clips, c)) {
+      const [lo, hi] = edgeFrames(s.clips, c, edge, fps)
+      capture(e)
+      drag.current = { kind: 'stretch', edge, x0: e.clientX, orig: c, base: s.clips, ignore: new Set(withDescendants(s.clips, c).map((x) => x.id)), lo, hi }
+      return
+    }
     const selection = new Set(useEditor.getState().selection)
     const targets = new Set(s.clips.filter(x => selection.has(x.id) && !effectiveLocked(s.clips, x)).map(x => x.id))
     const ignore = new Set<string>()
@@ -1046,14 +1055,14 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
       // Один сдвиг на всех: даже соседние выделенные клипы не могут наехать друг на друга.
       if (edge === 'start') {
         min = Math.max(min, lim.min - x.start, (prev ? clipEnd(prev) : 0) - x.start)
-        if (hasSource(x)) min = Math.max(min, -x.srcIn)
+        if (hasSource(x)) min = Math.max(min, -x.srcIn / x.speed)
         max = Math.min(max, x.duration - fr)
       } else {
         min = Math.max(min, fr - x.duration)
         max = Math.min(max, lim.max - clipEnd(x), (next ? next.start : Infinity) - clipEnd(x))
         if (hasSource(x)) {
           const d = sourceDuration(s.assets[x.assetId])
-          if (d !== null) max = Math.min(max, d - x.srcIn - x.duration)
+          if (d !== null) max = Math.min(max, (d - x.srcIn) / x.speed - x.duration)
         }
       }
     }
@@ -1178,6 +1187,17 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
         autoScroll(e.clientX, NaN)
         return
       }
+      case 'stretch': {
+        const o = d.orig, start = d.edge === 'start', at = start ? o.start : clipEnd(o)
+        const to = q(snapT(at + (e.clientX - d.x0) / pps, d.ignore))
+        const frames = Math.min(d.hi, Math.max(d.lo, toFrames(start ? clipEnd(o) - to : to - o.start, fps)))
+        const next = stretchEdge(d.base, o.id, { side: d.edge, frames }, s.project)
+        commitSpeed(s.clips, next)
+        const now = next.find((c) => c.id === o.id)!
+        tip(`${speedLabel(speedPart(next, now)!.speed)} · ${formatSpan(now.duration, fps)}`)
+        autoScroll(e.clientX, NaN)
+        return
+      }
       case 'trim': {
         const o = d.orig
         const dt = (e.clientX - d.x0) / pps
@@ -1189,7 +1209,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
           if (!d.targets.has(c.id)) return c
           if (d.edge === 'end') return { ...c, duration: c.duration + delta } as Clip
           // Шкала ключей сдвигается вместе с началом: ключи остаются на тех же кадрах ролика.
-          return { ...c, start: c.start + delta, duration: c.duration - delta, animIn: c.animIn + Math.round(delta * fps), ...(hasSource(c) ? { srcIn: c.srcIn + delta } : {}) } as Clip
+          return { ...c, start: c.start + delta, duration: c.duration - delta, animIn: c.animIn + Math.round(delta * fps), ...(hasSource(c) ? { srcIn: c.srcIn + delta * c.speed } : {}) } as Clip
         }) : d.base
         for (const id of d.targets) next = growParents(next, id, fps, d.targets)
         useEditor.setState({ clips: next })
@@ -1249,6 +1269,7 @@ export function Timeline({ onPickMedia }: { onPickMedia: () => void }) {
       }
     }
     if (d.kind === 'trim') for (const c of d.base) if (d.targets.has(c.id) && c.kind === 'video') commitClip(c.id)
+    if (d.kind === 'stretch') for (const c of withDescendants(d.base, d.orig)) if (c.kind === 'video') commitClip(c.id)
   }
 
   // ---------- перетаскивание дорожки за название ----------

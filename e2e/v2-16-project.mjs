@@ -168,7 +168,7 @@ try {
   for (const lang of ['ru', 'en']) {
     const recognized = await ev(async lang => {
       const blob = await (await fetch(`/e2e/fixtures/speech/words-${lang}.wav`)).blob()
-      return window.__speech.recognize([{ file: new File([blob], `${lang}.wav`), from: 0, to: 3, offset: 0 }], lang, () => {})
+      return window.__speech.recognize([{ file: new File([blob], `${lang}.wav`), from: 0, to: 3, offset: 0, speed: 1 }], lang, () => {})
     }, lang)
     input[lang] = recognized.words.filter(w => w.t0 < 3).map((w, i) => ({ ...w, t1: Math.min(3, w.t1), id: `final-${lang}-${i}` }))
     ok(input[lang].length >= 3 && input[lang].every(w => Number.isFinite(w.t0) && w.t1 > w.t0), `${lang}: ${input[lang].length} настоящих слов с временем каждого`)

@@ -9,7 +9,7 @@ import { styledDoc, subtitleStyles, SUB_STYLE_GROUPS } from '../../lib/subtitleS
 import { applyMat4, worldMat4 } from '../../lib/transform'
 import { measureText, textParams } from '../../render/text'
 import { ensureFonts } from '../../lib/text'
-import { newGroupClip, newId } from '../../lib/project'
+import { newGroupClip, newId, srcTime } from '../../lib/project'
 import { FrameRenderer } from '../../render/FrameRenderer'
 import { playback } from '../../lib/playback'
 import { renderTime } from '../../lib/timecode'
@@ -65,7 +65,7 @@ export function SubtitleLibrary({ doc, folderId, onChange, onClose }: { doc: Sub
         media.muted = true; media.preload = 'auto'; media.src = asset.url
         await new Promise<void>(resolve => { media.onloadeddata = () => resolve(); media.onerror = () => resolve() })
         if (cancelled) return
-        const t = Math.max(0, Math.min(asset.duration - 0.001, source.srcIn + frameTime - source.start))
+        const t = Math.max(0, Math.min(asset.duration - 0.001, srcTime(source, frameTime)))
         if (Math.abs(media.currentTime - t) > 0.001) await new Promise<void>(resolve => { media.onseeked = () => resolve(); media.currentTime = t })
       }
       // Мышь меняет только одну карточку. Остальные продолжают загружаться.

@@ -108,6 +108,22 @@ await smoke(async (h) => {
   ok(e6.typed && /Картинка: .*Звук: /.test(e6.error), `неверный эффект: «${e6.error?.slice(0, 80)}…»`)
   ok((await clipsJson()) === start && (await h.ev(() => [window.__editor.getState().canUndo, window.__editor.getState().canRedo].join())) === hist0, 'проект не изменён, история та же')
 
+  section('скорость')
+  const normal = await run('clip_get', { id: vid.id })
+  ok((await run('clip_speed', { id: vid.id })).typed && (await run('clip_speed', { id: vid.id, speed: 2, duration: 5 })).typed && (await run('clip_speed', { id: vid.id, speed: 40 })).typed && (await clipsJson()) === start, 'clip_speed без скорости, с двумя сразу и вне 0,1–10 — ошибка, проект прежний')
+  const quick = await run('clip_speed', { id: vid.id, speed: 1.5, keepPitch: false })
+  ok(quick.speed === 1.5 && quick.keepPitch === false && Math.abs(quick.duration - vid.duration / 1.5) < 0.04, `clip_speed 1.5: ${quick.duration} с вместо ${vid.duration}`)
+  const tr15 = await run('transcript_get', { clipId: vid.id, lang: 'ru' })
+  const pairs = tr15.words?.length === tr.words.length ? tr.words.map((w, i) => Math.abs((tr15.words[i].start ?? tr15.words[i].t0) - (w.start ?? w.t0) / 1.5)) : [Infinity]
+  ok(Math.max(...pairs) < 0.05, `речь на 1,5×: ${tr15.words?.length} слов из ${tr.words.length}, время каждого — в полтора раза раньше (до ${Math.max(...pairs).toFixed(3)} с)`)
+  const p15 = await run('roughcut_plan', { clipId: vid.id, retakes: false, fillers: false, pauses: { min: 0.4 } })
+  const p10 = (await run('history_undo'), await run('roughcut_plan', { clipId: vid.id, retakes: false, fillers: false, pauses: { min: 0.6 } }))
+  ok((await clipsJson()) === start && p15.cuts.length > 0 && Math.abs(p15.cuts.length - p10.cuts.length) <= 1 && Math.abs(p15.cuts[0].start - p10.cuts[0].start / 1.5) < 0.12, `паузы на 1,5×: ${p15.cuts.length}, первая с ${p15.cuts[0]?.start} с; на 1×: ${p10.cuts.length}, с ${p10.cuts[0]?.start} с; отмена одним шагом`)
+  const exact = await run('clip_speed', { id: vid.id, duration: 10 })
+  ok(Math.abs(exact.duration - 10) < 0.04 && Math.abs(exact.speed - vid.duration / 10) < 0.02, `clip_speed duration 10: ${exact.duration} с, ${exact.speed}×`)
+  await run('history_undo')
+  ok(JSON.stringify(await run('clip_get', { id: vid.id })) === JSON.stringify(normal), 'clip_speed отменяется одним шагом')
+
   // ---------------- моушн-графика с нуля ----------------
   section('моушн-графика')
   await h.reset([1080, 1920], FPS)

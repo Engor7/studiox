@@ -350,6 +350,22 @@ export function joinProps(a: Clip, b: Clip, fps: number): Clip['props'] {
 
 // ---------------- время ключей: перетаскивание, растягивание ----------------
 
+/**
+ * Ключи в k раз реже: шкала растягивается от начала клипа zero, которое становится кадром zero2. Ключи, видные в клипе,
+ * не уходят за последний кадр last2. Попавшие на один кадр расступаются: ни один не пропадает.
+ */
+export function scaleKeys(p: Prop, k: number, zero: number, zero2: number, last = Infinity, last2 = Infinity): Prop {
+  if (!p.keys.length) return p
+  const f = p.keys.map((x) => zero2 + Math.round((x.f - zero) * k))
+  for (let i = 1; i < f.length; i++) f[i] = Math.max(f[i], f[i - 1] + 1)
+  let cap = last2
+  for (let i = p.keys.findLastIndex((x) => x.f <= last); i >= 0; i--) {
+    f[i] = Math.min(f[i], cap)
+    cap = f[i] - 1
+  }
+  return { ...p, keys: p.keys.map((x, i) => ({ ...x, f: f[i] })) }
+}
+
 /** Применить новые кадры к ключам ids. Наехавшие на чужой ключ заменяют его: двигаемый побеждает. */
 export function retimeKeys<C extends Clip>(c: C, ids: ReadonlySet<string>, to: (f: number) => number): C {
   let props: Clip['props'] | null = null

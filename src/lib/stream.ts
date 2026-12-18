@@ -1,8 +1,10 @@
 /// Потоки для воспроизведения без <video>: кадры декодируются через WebCodecs (mediabunny) с запасом вперёд,
 /// звук — кусками в Web Audio точно по расписанию. Часы таймлайна — звуковой движок, поэтому склейки
 /// совпадают до кадра и до сэмпла, а несколько слоёв одного видео не мешают друг другу.
-import { ALL_FORMATS, AudioBufferSink, BlobSource, CanvasSink, Input, type InputAudioTrack, type InputVideoTrack, type WrappedAudioBuffer, type WrappedCanvas } from 'mediabunny'
+import { ALL_FORMATS, BlobSource, CanvasSink, Input, type InputAudioTrack, type InputVideoTrack, type WrappedCanvas } from 'mediabunny'
 import { AudioChain } from './audioChain'
+import { clipTime, srcTime } from './project'
+import { clipSound, type ClipSound } from './timeStretch'
 import type { SoundAsset, SourceClip, VideoAsset, VideoClip } from './types'
 
 interface Media {
@@ -41,9 +43,18 @@ const AHEAD = 5
 /** Длинная сторона кадра при воспроизведении (4K декодируется, но в превью не нужен) */
 const MAX_SIDE = 1920
 
+/** Моменты исходника, которые покажут кадры проекта на отрезке [from, to) исходника. */
+function* shownTimes(c: VideoClip, from: number, to: number, fps: number) {
+  for (let n = Math.floor(clipTime(c, from) * fps + 1e-3); ; n++) {
+    const t = srcTime(c, n / fps + 1e-6)
+    if (t >= to) return
+    yield Math.max(from, t) + 1e-4
+  }
+}
+
 /** Кадры одного клипа: [from, to) секунд исходника, по порядку, с запасом вперёд. */
 export class VideoStream {
-  private iter: AsyncGenerator<WrappedCanvas, void, unknown> | null = null
+  private iter: AsyncGenerator<WrappedCanvas | null, void, unknown> | null = null
   private queue: WrappedCanvas[] = []
   private cur: WrappedCanvas | null = null
   private pulling = false
@@ -57,6 +68,8 @@ export class VideoStream {
     from: number,
     to: number,
     private onFrame: () => void,
+    /** Частота проекта: ускоренному клипу отдаются только кадры, которые будут показаны, — лишние не рисуются на холст */
+    fps = 0,
   ) {
     const k = Math.min(1, MAX_SIDE / Math.max(asset.width, asset.height))
     void openMedia(asset)
@@ -73,7 +86,7 @@ export class VideoStream {
           fit: 'fill',
           poolSize: AHEAD + 3,
         })
-        this.iter = sink.canvases(from, to)
+        this.iter = fps && clip.speed > 1 ? sink.canvasesAtTimestamps(shownTimes(clip, from, to, fps)) : sink.canvases(from, to)
         this.pump()
       })
       .catch(() => (this.failed = true))
@@ -87,7 +100,7 @@ export class VideoStream {
         this.pulling = false
         if (this.closed) return
         if (r.done) this.done = true
-        else {
+        else if (r.value) {
           this.queue.push(r.value)
           if (!this.cur && this.queue.length === 1) this.onFrame()
         }
@@ -128,9 +141,9 @@ const AUDIO_AHEAD = 1.5
  * Время таймлайна T звучит в момент контекста base + (T − t0). Куски идут в звуковую цепочку слоя (lib/audioChain.ts).
  */
 export class AudioStream {
-  private iter: AsyncGenerator<WrappedAudioBuffer, void, unknown> | null = null
+  private iter: AsyncGenerator<ClipSound, void, unknown> | null = null
   private nodes = new Set<AudioBufferSourceNode>()
-  private pending: WrappedAudioBuffer[] = []
+  private pending: ClipSound[] = []
   private base: number | null = null
   private closed = false
   private done = false
@@ -141,8 +154,8 @@ export class AudioStream {
     readonly clip: SourceClip,
     asset: SoundAsset,
     private t0: number,
+    /** С какого момента таймлайна заводить звук */
     from: number,
-    to: number,
     fps: number,
     /** Окно клипа с учётом групп: вне него клип не слышен */
     private win: [number, number] = [clip.start, clip.start + clip.duration],
@@ -158,7 +171,7 @@ export class AudioStream {
           this.done = true
           return
         }
-        this.iter = new AudioBufferSink(m.audio).buffers(from, to)
+        this.iter = clipSound(m.audio, clip, from, this.win[1])
         void this.run()
       })
       .catch(() => (this.done = true))
@@ -178,20 +191,20 @@ export class AudioStream {
     if (this.base !== null) return
     this.base = base
     this.chain.start(this.at.bind(this), Math.max(this.win[0], this.t0), this.win[1], this.ctx.currentTime)
-    for (const wb of this.pending) this.schedule(wb)
+    for (const s of this.pending) this.schedule(s)
     this.pending = []
   }
 
   private async run() {
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
     try {
-      for await (const wb of this.iter!) {
+      for await (const s of this.iter!) {
         if (this.closed) break
-        if (this.base === null) this.pending.push(wb)
-        else this.schedule(wb)
+        if (this.base === null) this.pending.push(s)
+        else this.schedule(s)
         // Не уходим вперёд дальше, чем нужно: расписание держим на AUDIO_AHEAD секунд
         while (!this.closed) {
-          if (this.base === null ? this.pending.length < 24 : this.at(this.toTimeline(wb.timestamp)) < this.ctx.currentTime + AUDIO_AHEAD) break
+          if (this.base === null ? this.pending.length < 24 : this.at(s.at) < this.ctx.currentTime + AUDIO_AHEAD) break
           await sleep(120)
         }
       }
@@ -201,13 +214,9 @@ export class AudioStream {
     this.done = true
   }
 
-  private toTimeline(srcT: number) {
-    return this.clip.start + (srcT - this.clip.srcIn)
-  }
-
-  private schedule(wb: WrappedAudioBuffer) {
+  private schedule({ at, buffer }: ClipSound) {
     const [a, end] = this.win
-    let T = this.toTimeline(wb.timestamp)
+    let T = at
     let offset = 0
     if (T < a) {
       offset = a - T
@@ -219,14 +228,14 @@ export class AudioStream {
       offset += now - when
       when = now
     }
-    if (offset >= wb.buffer.duration - 1e-4 || T >= end) return
+    if (offset >= buffer.duration - 1e-4 || T >= end) return
     const node = this.ctx.createBufferSource()
-    node.buffer = wb.buffer
+    node.buffer = buffer
     node.connect(this.chain.input)
     node.start(when, offset)
     // Кусок останавливается ровно на своём конце: иначе при пересчёте частоты (файл 44,1 кГц, контекст 48 кГц)
     // его последний кадр звучит вместе с первым кадром следующего — одиночный выброс, щелчок на каждом стыке
-    node.stop(Math.min(this.at(end), when + wb.buffer.duration - offset))
+    node.stop(Math.min(this.at(end), when + buffer.duration - offset))
     this.nodes.add(node)
     node.onended = () => {
       node.disconnect()

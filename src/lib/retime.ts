@@ -68,9 +68,9 @@ export function retimeClip<C extends Clip>(c: C, from: number, to: number, span:
   const out = { ...c, ...animations, start: a / to, duration: (b - a) / to, animIn: a - zero2, props }
   if (hasSource(c) && hasSource(out)) {
     // Начало сдвинулось на сетку: исходник сдвигается на столько же, иначе картинка и звук разъедутся с ключами и соседями
-    out.srcIn = Math.max(0, c.srcIn + clean(a / to - c.start))
+    out.srcIn = Math.max(0, c.srcIn + clean(a / to - c.start) * c.speed)
     const len = sourceDuration(assets[c.assetId])
-    if (len !== null) out.duration = Math.max(1 / to, Math.min(out.duration, len - out.srcIn))
+    if (len !== null) out.duration = Math.max(1 / to, Math.min(out.duration, (len - out.srcIn) / c.speed))
   }
   return out
 }

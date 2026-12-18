@@ -79,7 +79,8 @@ import { batchHistory, redo, undo } from './history'
 import { changeSelectionLayout, sameSize, type SameSize } from './layoutActions'
 import { playback } from './playback'
 import { coverScale, CANVAS_MAX, CANVAS_MIN, customSize, FPS_OPTIONS, outputSize, PROJECT_PRESETS, QUALITY_OPTIONS, newVideoClip, newImageClip, newSoundClip, newModelClip, newLineClip, newLightClip, newNullClip, newMaskLayerClip, newAdjustClip } from './project'
-import { clipEnd, hasSound, newShapeClip, newTextClip, projectDuration, VOLUME_MAX } from './project'
+import { hasSpeed, setKeepPitch, setSpeed, speedFor, speedPart } from './speed'
+import { clipEnd, hasSound, newShapeClip, newTextClip, projectDuration, SPEED_MAX, SPEED_MIN, VOLUME_MAX } from './project'
 import { fxPath, allMasks, vecAxes, hasImage, clipDefs, colorToHex, hexToColor, maskPath, propDef } from './props'
 import { clipWords, planRoughCut } from './roughCut'
 import { withSounds } from './roughText'
@@ -288,8 +289,11 @@ function summary(c: Clip): { [k: string]: Json } {
   if (c.kind === 'video' || c.kind === 'audio') {
     out.sound = hasSound(c, assets)
     out.sourceIn = r3(c.srcIn)
+    if (!c.keepPitch) out.keepPitch = false
     if (c.muted) out.muted = true
   }
+  const speed = speedPart(clips, c)?.speed ?? 1
+  if (speed !== 1) out.speed = r3(speed)
   if (c.effects.length) out.effects = c.effects.map(e => ({
     id: e.id, type: e.type, name: fxInfo(e.type)?.name ?? e.type, enabled: e.enabled,
     ...(e.masks?.length ? { masks: e.masks.map(maskSummary) } : {}),
@@ -1321,6 +1325,25 @@ export const COMMANDS: Command[] = [
     },
   },
   {
+    name: 'clip_speed',
+    title: 'Скорость видео и звука',
+    description: 'Замедлить или ускорить видео, звук или составной клип: играет тот же кусок файла, меняется длина. speed — 2 вдвое быстрее, 0.5 вдвое медленнее; или duration — сколько секунд занять, скорость посчитается. Клипы встык после него на той же дорожке едут за его концом, пустота сначала заполняется. Отделённый звук, ключи и субтитры следуют за видео. keepPitch: true (по умолчанию) — тон звука прежний, false — меняется вместе со скоростью. Вернёт сводку слоя.',
+    params: obj({ id: S.id, speed: { type: 'number', minimum: SPEED_MIN, maximum: SPEED_MAX, description: '1 — обычная' }, duration: { type: 'number', minimum: 0.01, description: 'новая длина, с' }, keepPitch: { type: 'boolean' } }, ['id']),
+    edits: true,
+    run: ({ id, speed, duration, keepPitch }) => {
+      const c = editable(clipOr(id))
+      if (!hasSpeed(st().clips, c)) fail('Скорость есть у видео, звука и составного клипа')
+      if (speed === undefined && duration === undefined && keepPitch === undefined) fail('Нужен speed, duration или keepPitch')
+      if (speed !== undefined && duration !== undefined) fail('Или speed, или duration: длина следует из скорости')
+      const v = duration === undefined ? speed as number | undefined : speedFor(st().clips, c, duration as number, fps())
+      batchHistory(() => {
+        if (v !== undefined) setSpeed([c.id], v)
+        if (keepPitch !== undefined) setKeepPitch([c.id], keepPitch as boolean)
+      })
+      return summary(clipOr(c.id))
+    },
+  },
+  {
     name: 'cut_ranges',
     title: 'Вырезать куски',
     description: 'Вырезать отрезки таймлайна и сомкнуть ролик, со сглаживанием звука на стыках 10 мс (как «Убрать паузы»). ranges — [[start, end], …] в секундах таймлайна, края округляются до кадра, пересечения сливаются. allTracks: true (по умолчанию) — резать все дорожки, чтобы музыка и титры не разъехались; false — только дорожку clipId. Вернёт сколько вырезано и новую длину.',
@@ -2224,6 +2247,7 @@ export const EDITOR_GUIDE = textCmd(`StudioX — браузерный монта
 - project_set меняет формат, качество, частоту, фон и общий смаз. Учитывай width и height для координат, output для разрешения рендера. Смаз конкретного слоя включи через clip_set motionBlur.
 - catalog assets показывает доступные файлы проекта. media_add вставит новый слой из assetId (включая 3D), sourceIn отсчитывается от начала файла. fit=cover заполняет кадр, contain вписывает целиком. Для копии с оформлением используй clip_duplicate.
 - clip_split, clip_trim, clip_delete (ripple сомкнёт), clip_move. clip_freeze делает стоп-кадр в разрыв или копией сверху. clip_stagger сдвигает слои лесенкой в порядке ids.
+- clip_speed ускоряет и замедляет видео, звук и составной клип (0.1–10), сама двигает соседей встык, ключи, субтитры и отделённый звук. Подогнать под место — duration. Разная скорость внутри клипа — clip_split, затем clip_speed у частей. Замедление ровное, пока частота файла × speed не меньше частоты проекта: 60 к/с в ролике 30 к/с — до 0.5. Музыку и голос держи с keepPitch (он включён), эффект плёнки — keepPitch=false.
 - technical_view с enabled=true показывает на холсте цветные прямоугольные рамки с квадратами на углах и светло-серые траектории видимых слоёв, с false скрывает их. Сплошной след показывает прошлое движение, пунктир с небольшой стрелкой — будущее. Над фотографиями нет плашки координат. Выделение слоя или папки приглушает остальную разметку. В тесном кадре деталей меньше. Без параметров команда вернёт состояние. В frame_png и экспорт разметка не попадает.
 - clip_group собирает папку, переносит слои между папками, разбирает их и соединяет разрезы в составной клип (join). clip_link привязывает движение к родителю, в том числе к Null.
 - layer_add создаёт Null, свет, слой-маску или корректирующий. Для единой коррекции нескольких дорожек положи adjust выше них, добавь effect_add. adjust_set ограничит действие одной строкой или областью кадра.

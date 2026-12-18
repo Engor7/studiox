@@ -2756,6 +2756,6 @@ function stabValues(c: Clip, v: Record<string, unknown>, time: number): Record<s
   const m = c.kind === 'video' ? c.motion : null
   if (!m || c.kind !== 'video') return { ready: 0 }
   const fit = stabFit(m, { mode: Number(v.mode) >= 0.5 ? 'tripod' : 'smooth', smooth: Number(v.smooth), rotate: Number(v.rotate) >= 0.5, edges: Number(v.edges) >= 0.5 })
-  const A = fit.A[motionFrame(m.t, c.srcIn + (time - c.start))]
+  const A = fit.A[motionFrame(m.t, srcTime(c, time))]
   return { ready: 1, a0: A[0], a1: A[1], a2: A[2], a3: A[3], a4: A[4], a5: A[5] }
 }

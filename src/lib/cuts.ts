@@ -11,7 +11,7 @@ import { isSubtitleFolder, splitFolder } from './subtitles'
 import { clearKeyClipboard } from './keys'
 import { retimeClip } from './retime'
 import { pickColor } from './objectColors'
-import { canCut, clipEnd, hasSource, newId, projectDuration } from './project'
+import { canCut, clipEnd, hasSource, newId, projectDuration, srcEnd, srcTime } from './project'
 import { ancestors, childLimits, effectiveLocked, growParents, withDescendants } from './tree'
 import { EPS, firstFree, fits, focusRows, neighbors, normalize, siblingRows, toNewTrack, trackIds, trackIndex } from './tracks'
 import { frameStart, snapToFrame } from './timecode'
@@ -91,14 +91,14 @@ export function piece<T extends Clip>(c: T, a: number, b: number, id: string = c
   const e = Math.min(clipEnd(c), b)
   const p: Clip = { ...c, id, start: s, duration: Math.max(0, e - s), animIn: c.animIn + Math.round((s - c.start) * fps()) }
   if (p.kind === 'text' && p.counter) p.counter = { ...p.counter, seed: p.counter.seed ?? behaviorSeed(c.id) }
-  if (p.kind === 'video' && p.reframe) p.reframe = { ...p.reframe, sourceRange: p.reframe.sourceRange ?? [p.srcIn, p.srcIn + c.duration] }
+  if (p.kind === 'video' && p.reframe) p.reframe = { ...p.reframe, sourceRange: p.reframe.sourceRange ?? [p.srcIn, p.srcIn + c.duration * p.speed] }
   if (p.kind === 'group' && p.carousel && c.kind === 'group') {
     const [enter, exit] = animFrames(c, fps()), motionSpan = p.carousel.motionSpan ?? c.animIn / fps() + c.duration
     p.carousel = { ...p.carousel, motionSpan }
     if (c.enter && s > c.start) p.carousel.cutEnter = (c.animIn + enter) / fps()
     if (c.exit && e < clipEnd(c)) p.carousel.cutExit = motionSpan - c.duration + (exit - c.animIn) / fps()
   }
-  if (hasSource(p) && hasSource(c)) p.srcIn = c.srcIn + (s - c.start)
+  if (hasSource(p) && hasSource(c)) p.srcIn = srcTime(c, s)
   return p as T
 }
 
@@ -188,11 +188,13 @@ export function canJoin(a: Clip, b: Clip) {
   if (JSON.stringify([a.masks, a.effects.map((e) => e.masks), a.matteFrom]) !== JSON.stringify([b.masks, b.effects.map((e) => e.masks), b.matteFrom])) return false
   // И разные режимы наложения: картинка одной из частей изменилась бы
   if (a.blend !== b.blend) return false
+  // Исходник продолжается с той же скоростью и тем же тоном
+  const runs = hasSource(a) && hasSource(b) && a.assetId === b.assetId && a.speed === b.speed && a.keepPitch === b.keepPitch && Math.abs(srcEnd(a) - b.srcIn) < (frame() / 2) * a.speed
   if (a.kind === 'video' && b.kind === 'video') {
     // Звук у частей должен быть одинаково на месте (или одинаково убран)
-    return a.assetId === b.assetId && a.noAudio === b.noAudio && Math.abs(a.srcIn + a.duration - b.srcIn) < frame() / 2
+    return runs && a.noAudio === b.noAudio
   }
-  if (a.kind === 'audio' && b.kind === 'audio') return a.assetId === b.assetId && Math.abs(a.srcIn + a.duration - b.srcIn) < frame() / 2
+  if (a.kind === 'audio' && b.kind === 'audio') return runs
   if (a.kind === 'image' && b.kind === 'image') return a.assetId === b.assetId
   if (a.kind === 'text' && b.kind === 'text') return a.text === b.text
   // Части одной фигуры и одной группы: тот же цвет и название
@@ -223,7 +225,7 @@ export function joinPair(aId: string, bId: string) {
   const b = clipById(bId)
   if (!a || !b || !canJoin(a, b)) return false
   // Ключи левой части до стыка плюс ключи правой от стыка: запас каждой части снова становится видимым у другой
-  const merged = { ...a, duration: q(clipEnd(b) - a.start), exit: b.exit, ...(hasSource(b) ? { fadeOut: b.fadeOut } : {}), props: joinProps(a, b, fps()) } as Clip
+  const merged = { ...a, duration: q(clipEnd(b) - a.start), exit: b.exit, ...(hasSource(b) ? { fadeOut: b.fadeOut, srcOut: b.srcOut } : {}), props: joinProps(a, b, fps()) } as Clip
   if (merged.kind === 'group' && merged.carousel && b.kind === 'group' && b.carousel) {
     // Уход берётся с внешнего края правой части. Целая папка снова следует длине клипа.
     const car = { ...merged.carousel, cutExit: b.carousel.cutExit }

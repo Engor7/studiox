@@ -37,6 +37,7 @@ import { descendants, effectiveLocked } from '../lib/tree'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../lib/audio'
 import { isAudioFx } from '../lib/audioFx/types'
 import { LevelMeter, SoundFields } from './props/SoundFields'
+import { SpeedSection } from './props/SpeedFields'
 import { BLEND_MODES, type BlendMode, type Clip, type Color, type GroupClip, type LightClip, type LightType, type SourceClip, type TextClip, type Vec3 } from '../lib/types'
 import { FieldRow, Select, Button, Section, Segmented, Disclosure, Toggle, cx } from './ui/controls'
 import { NumberField, PropLine, usePropValue } from './props/PropControls'
@@ -159,6 +160,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
     <>
       <AlignPanel />
       {clip.kind === 'group' && <GroupCard clip={clip} />}
+      {clip.kind === 'group' && <SpeedSection clip={clip} />}
       {clip.kind === 'shape' && (
         <Section title="Фигура" icon={<ShapesIcon size={16} />}>
           <PropList clip={clip} section="Фигура" />
@@ -188,6 +190,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
           </>}
         </Section>
       )}
+      {clip.kind === 'audio' && <SpeedSection clip={clip} />}
       {clip.kind === 'audio' && (
         <Section title="Звук" labels icon={<TbVolume size={16} strokeWidth={1.75} />} right={<LevelMeter />} reveal={soundReveal}>
           <AudioFields clip={clip} />
@@ -221,6 +224,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
         </Section>
       )}
       {clip.kind !== 'mask' && hasImage(clip) && masks}
+      {clip.kind === 'video' && <SpeedSection clip={clip} />}
       {clip.kind === 'video' && (
         <Section title="Звук" labels icon={<TbVolume size={16} strokeWidth={1.75} />} right={<LevelMeter />} reveal={soundReveal}>
           <AudioFields clip={clip} />

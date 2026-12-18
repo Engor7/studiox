@@ -43,7 +43,7 @@ const pct = (xs, p) => {
 const key = (w) => norm(w.text).join(' ')
 const recognizeFile = (file, lang) => ev(async ({ file, lang }) => {
   const blob = await (await fetch(`/__speech/${encodeURIComponent(file)}`)).blob()
-  const r = await window.__speech.recognize([{ file: new File([blob], file), from: 0, to: blob.size / 32000, offset: 0 }], lang, () => {})
+  const r = await window.__speech.recognize([{ file: new File([blob], file), from: 0, to: blob.size / 32000, offset: 0, speed: 1 }], lang, () => {})
   return r
 }, { file, lang })
 

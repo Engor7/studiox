@@ -37,7 +37,7 @@ export function ladderLimits(base: Clip[], index: Map<string, number>, edge: Lad
     const max = Number.isFinite(lim.max) ? F(lim.max) : Infinity
     // Сколько кадров исходника осталось после srcIn: дальше клип вырасти не может
     const src = hasSource(c) ? sourceDuration(assets[c.assetId]) : null
-    const room = src !== null && hasSource(c) ? Math.floor((src - c.srcIn) * fps + 1e-6) : Infinity
+    const room = src !== null && hasSource(c) ? Math.floor(((src - c.srcIn) / c.speed) * fps + 1e-6) : Infinity
     if (edge !== 'end') atLeast(F(lim.min) - S, i)
     if (edge === 'body') atMost(max - S - D, i)
     if (edge === 'start') {

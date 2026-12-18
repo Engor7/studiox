@@ -205,7 +205,7 @@ await smoke(async (h) => {
     buf.setUint32(24, b.sampleRate, true); buf.setUint32(28, b.sampleRate * 2, true); buf.setUint16(32, 2, true); buf.setUint16(34, 16, true); str(36, 'data'); buf.setUint32(40, n * 2, true)
     for (let i = 0; i < n; i++) buf.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x[i])) * 32767, true)
     const file = new File([buf.buffer], 'mix.wav', { type: 'audio/wav' })
-    const r = await (await import('/src/lib/speech.ts')).recognize([{ file, from: 0, to: dur, offset: 0 }], 'ru', () => {})
+    const r = await (await import('/src/lib/speech.ts')).recognize([{ file, from: 0, to: dur, offset: 0, speed: 1 }], 'ru', () => {})
     return r.words.map((w) => ({ text: w.text.toLowerCase().replace(/[^а-яё]/g, ''), t0: w.t0, t1: w.t1 })).filter((w) => w.text)
   })
   const textBefore = await hearMix()

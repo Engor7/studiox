@@ -8,7 +8,7 @@ import { deleteClips } from './cuts'
 import { batchHistory, holdHistory } from './history'
 import { centered, fitFreehand, lineForm, type LineFormId } from './lineShapes'
 import { patchSelectedClips } from './selectionActions'
-import { newLineClip } from './project'
+import { newLineClip, srcTime } from './project'
 import { playback } from './playback'
 import { frameStart } from './timecode'
 import type { LayerFrame } from './layerOverlay'
@@ -202,7 +202,7 @@ export function setLinePin(id: string, indices: number[], target: { videoId: str
   if (target && !v) return
   const shown = shiftFlat(flat, shiftsNow(c, n), 1)
   const keep = c.pins.filter((p) => !indices.includes(p.point))
-  const added: LinePin[] = v && target ? indices.filter((i) => i < n).map((point) => ({ point, videoId: trackOwner(s.clips, v), trackId: target.trackId, at: v.srcIn + (t - v.start) })) : []
+  const added: LinePin[] = v && target ? indices.filter((i) => i < n).map((point) => ({ point, videoId: trackOwner(s.clips, v), trackId: target.trackId, at: srcTime(v, t) })) : []
   const pins = [...keep, ...added].sort((a, b) => a.point - b.point)
   const base = shiftFlat(shown, pinShifts(s.clips, { ...c, pins }, s.time, fps, s.project, n), -1)
   batchHistory(() => {

@@ -24,6 +24,8 @@ export const TbChevronLeft = icon('m15 6l-6 6l6 6')
 export const TbChevronRight = icon('m9 6l6 6l-6 6')
 /** chevron-down */
 export const TbChevronDown = icon('m6 9l6 6l6-6')
+/** player-track-next — скорость клипа */
+export const TbSpeed = icon('M3 5v14l8-7zM14 5v14l8-7z')
 /** link */
 export const TbLink = icon('m9 15l6-6m-4-3l.463-.536a5 5 0 0 1 7.071 7.072L18 13m-5 5l-.397.534a5.07 5.07 0 0 1-7.127 0a4.97 4.97 0 0 1 0-7.071L6 11')
 /** unlink */

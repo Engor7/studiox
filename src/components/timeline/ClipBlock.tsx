@@ -22,7 +22,8 @@ import { selectedClips } from '../../lib/selection'
 import { formatTC } from '../../lib/timecode'
 import { waveLevel, waveforms } from '../../lib/waveform'
 import { beginTextEdge, restoreTextCut, setCutEdge, setTextCutEdge, toggleCut, usePauseEditor } from '../../lib/pauseEditor'
-import { compoundParts } from '../../lib/compound'
+import { compoundParts, isCompound } from '../../lib/compound'
+import { speedLabel, speedPart } from '../../lib/speed'
 import type { EditCut } from '../../lib/autoEdit'
 import type { Asset, Clip, SourceClip, VideoClip } from '../../lib/types'
 import { cx } from '../ui/controls'
@@ -145,7 +146,9 @@ export function ClipBlock({
   // Значки поверх кадров или волны — на тёмной плашке; над полосой без кадров — как у текста
   const overlay = framed || filmH === 0 && waveH > 0
   // Значки состояния слева сверху — только если есть что показать: пустой плашки нет
-  const badges = step !== undefined || locked || applied || !!c.follow || (c.kind === 'video' && !!stabEffect(c)) || !!scope || asset?.kind === 'missing'
+  const speed = useEditor((s) => (hasSource(c) || isCompound(c) ? speedPart(s.clips, c)?.speed ?? 0 : 0))
+  const changed = speed > 0 && Math.abs(speed - 1) > 0.004
+  const badges = changed || step !== undefined || locked || applied || !!c.follow || (c.kind === 'video' && !!stabEffect(c)) || !!scope || asset?.kind === 'missing'
   // Над кадрами и волной значки — на тёмной плашке, у текста — по центру клипа
   // У папки значки состояния сверху, под ними — дорожки содержимого; значок вида — справа по центру
   const lanes = c.kind === 'group' && !compound
@@ -167,7 +170,7 @@ export function ClipBlock({
     <div
       data-clip={c.id}
       // Длительность — в подсказке при наведении: внутри клипа только значок (просьба 2026-12-08)
-      title={`${c.name} · ${formatTC(c.duration, fps)}`}
+      title={`${c.name} · ${formatTC(c.duration, fps)}${changed ? ` · скорость ${speedLabel(speed)}` : ''}`}
       data-link-highlight={linkColor ? '' : undefined}
       // Вид клипа — .tl-clip в index.css: заливка цветом вида, тёмные черты цветом фона слева и справа (видны стыки),
       // наведение светлее, выделение ещё светлее и с рамкой светлым тоном цвета вида
@@ -198,6 +201,7 @@ export function ClipBlock({
               {step + 1}
             </span>
           )}
+          {changed && <span data-clip-speed={speed} className="shrink-0 tabular-nums">{speedLabel(speed)}</span>}
           {locked && <LockIcon size={10} className="shrink-0 text-white" />}
           {applied && <Scissors size={10} className="shrink-0 text-accent" />}
           {c.follow && <Crosshair size={10} className="shrink-0" aria-label="Едет за точкой" style={{ color: followTint }} />}
@@ -255,10 +259,10 @@ export function ClipBlock({
       {!blade && !locked && (
         <>
           {/* Край для обрезки: при наведении — тонкая светлая черта у края, а не заливка */}
-          <div className="group/trim absolute inset-y-0 left-0 z-[4] cursor-ew-resize" style={{ width: handle }} title="Потяни — обрезать начало" onPointerDown={(e) => onTrimDown(e, 'start')}>
+          <div className="group/trim absolute inset-y-0 left-0 z-[4] cursor-ew-resize" style={{ width: handle }} title={speed ? 'Потяни — обрезать начало, с ⌥ — сменить скорость' : 'Потяни — обрезать начало'} onPointerDown={(e) => onTrimDown(e, 'start')}>
             <span className="absolute inset-y-[3px] left-[2px] w-[2px] bg-white/0 transition-colors group-hover/trim:bg-white/80" />
           </div>
-          <div className="group/trim absolute inset-y-0 right-0 z-[4] cursor-ew-resize" style={{ width: handle }} title="Потяни — обрезать конец" onPointerDown={(e) => onTrimDown(e, 'end')}>
+          <div className="group/trim absolute inset-y-0 right-0 z-[4] cursor-ew-resize" style={{ width: handle }} title={speed ? 'Потяни — обрезать конец, с ⌥ — сменить скорость' : 'Потяни — обрезать конец'} onPointerDown={(e) => onTrimDown(e, 'end')}>
             <span className="absolute inset-y-[3px] right-[2px] w-[2px] bg-white/0 transition-colors group-hover/trim:bg-white/80" />
           </div>
         </>
@@ -334,7 +338,7 @@ function TrackBars({ c, frameTimes, x0, x1, pps, bottom }: { c: VideoClip; frame
       // Отрезки одинакового состояния вдоль видимой части клипа
       const spans: { a: number; b: number; s: string }[] = []
       for (let x = x0; x < x1; x += 2) {
-        const f = fileFrame(frameTimes, c.srcIn + x / pps), st = status[f] ?? 'none'
+        const f = fileFrame(frameTimes, c.srcIn + (x / pps) * c.speed), st = status[f] ?? 'none'
         const last = spans[spans.length - 1]
         if (last && last.s === st) last.b = x + 2
         else spans.push({ a: x, b: x + 2, s: st })
@@ -363,7 +367,7 @@ function StabLine({ c, fps, x0, x1, pps, bottom }: { c: VideoClip; fps: number; 
   const H = 14, step = 3
   const pts: string[] = []
   for (let x = x0; x <= x1; x += step) {
-    const j = motionFrame(c.motion!.t, c.srcIn + x / pps)
+    const j = motionFrame(c.motion!.t, c.srcIn + (x / pps) * c.speed)
     pts.push(`${x - x0},${(H - 1 - fit.power[j] * (H - 4)).toFixed(1)}`)
   }
   const line = pts.join(' ')
@@ -500,6 +504,7 @@ function ClipCanvas({ c, asset, x0, x1, pps, filmH, waveH }: { c: Clip; asset: A
   const filmOn = useFilmstripOn((s) => s.on)
   const waveV = useSyncExternalStore(waveforms.subscribe, waveforms.getVersion)
   const srcIn = hasSource(c) ? c.srcIn : 0
+  const speed = hasSource(c) ? c.speed : 1
   const volume = hasSource(c) ? volumeProp(c) : null
   const fps = useEditor((s) => s.project.fps) || 30
   const muted = hasSource(c) && c.muted
@@ -517,14 +522,14 @@ function ClipCanvas({ c, asset, x0, x1, pps, filmH, waveH }: { c: Clip; asset: A
     if (cv.height !== H) cv.height = H
     const ctx = cv.getContext('2d')!
     ctx.clearRect(0, 0, W, H)
-    if (filmH > 0 && asset && filmOn) drawFilm(ctx, asset, srcIn, x0, x1, pps, filmH, dpr)
-    if (waveH > 0 && asset && volume && (kind === 'video' || kind === 'audio')) drawWave(ctx, kind, asset.id, srcIn, c, fps, muted, x0, pps, filmH, waveH, dpr, W)
-  }, [stripV, waveV, filmOn, asset, kind, srcIn, volume, c, fps, muted, x0, x1, pps, filmH, waveH, height, theme])
+    if (filmH > 0 && asset && filmOn) drawFilm(ctx, asset, srcIn, speed, x0, x1, pps, filmH, dpr)
+    if (waveH > 0 && asset && volume && (kind === 'video' || kind === 'audio')) drawWave(ctx, kind, asset.id, srcIn, speed, c, fps, muted, x0, pps, filmH, waveH, dpr, W)
+  }, [stripV, waveV, filmOn, asset, kind, srcIn, speed, volume, c, fps, muted, x0, x1, pps, filmH, waveH, height, theme])
   return <canvas ref={ref} className="pointer-events-none absolute top-0" style={{ left: x0, width: x1 - x0, height }} />
 }
 
 /** Полоска кадров: миниатюры встык от начала клипа, каждая — кадр в её левом краю. */
-function drawFilm(ctx: CanvasRenderingContext2D, asset: Asset, srcIn: number, x0: number, x1: number, pps: number, filmH: number, dpr: number) {
+function drawFilm(ctx: CanvasRenderingContext2D, asset: Asset, srcIn: number, speed: number, x0: number, x1: number, pps: number, filmH: number, dpr: number) {
   if (asset.kind === 'audio') return
   const th = Math.max(2, Math.round(filmH * dpr))
   const tw = Math.max(12, (filmH * asset.width) / asset.height)
@@ -542,10 +547,10 @@ function drawFilm(ctx: CanvasRenderingContext2D, asset: Asset, srcIn: number, x0
       else ctx.fillRect(x + 1, 1, tilePx - 2, th - 2)
     }
   } else {
-    const perTile = (tw / pps) * (asset.fps || 30)
+    const perTile = (tw / pps) * speed * (asset.fps || 30)
     // Справа налево: очередь распаковки берёт свежие запросы первыми — так кадры появятся слева направо
     for (let i = i1 - 1; i >= i0; i--) {
-      const t = srcIn + (i * tw) / pps
+      const t = srcIn + ((i * tw) / pps) * speed
       const f = Math.min(asset.frameCount - 1, frameAt(asset.frameTimes, t + 1e-4))
       const bmp = filmstrip.frame(asset.id, f, th, Math.ceil(perTile / 2))
       const x = Math.round((i * tw - x0) * dpr)
@@ -564,6 +569,7 @@ function drawWave(
   kind: 'video' | 'audio',
   assetId: string,
   srcIn: number,
+  speed: number,
   clip: Clip,
   fps: number,
   muted: boolean,
@@ -588,9 +594,9 @@ function drawWave(
   const flat = volToLevel(volume.v) * (hh - 2)
   ctx.fillStyle = muted ? themeColor('muted') : themeColor(`wave-${kind}-hi`)
   ctx.beginPath()
-  const dt = 1 / (dpr * pps)
+  const dt = speed / (dpr * pps)
   for (let px = 0; px < W; px++) {
-    const ta = srcIn + (x0 + px / dpr) / pps
+    const ta = srcIn + ((x0 + px / dpr) / pps) * speed
     const v = waveLevel(w, ta, ta + dt)
     if (v <= 0) continue
     // Столбики повторяют линию громкости, в том числе анимированную

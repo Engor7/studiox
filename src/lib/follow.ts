@@ -8,6 +8,7 @@
 /// Держать в кадре: мир видео = (родители)·R(t)·(видео), R(t) = сдвиг c(t) и увеличение z(t) — путь камеры T2
 /// (`cameraPath`): точка стоит в «Где держать», плавно, без запаздывания, кадр не выезжает за край видео.
 import { cameraPath } from './cameraPath'
+import { clipTime, srcEnd, srcTime } from './project'
 import { partAt, partOfSrc, trackParts } from './sameFile'
 import { trackAt, trackLocal } from './trackData'
 import { evalTransform, invMat4, mulMat4, parentMat4, worldMat4, type Mat4 } from './transform'
@@ -34,7 +35,7 @@ let depth = 0
  */
 function trackWorld(clips: Clip[], parts: VideoClip[], track: VideoTrack, t: number, fps: number, size: Size, src?: number) {
   const video = partAt(parts, t)
-  const s = trackAt(track, src ?? video.srcIn + (t - video.start))
+  const s = trackAt(track, src ?? srcTime(video, t))
   if (!s) return null
   const m = worldMat4(clips, video, t, fps, size)
   const [lx, ly] = trackLocal(track, s.x, s.y, size)
@@ -63,7 +64,7 @@ export function trackShift(clips: Clip[], f: Pick<Follow, 'videoId' | 'trackId' 
 /** Точка в момент привязки at (секунды файла): в той части, что показывает этот момент. */
 function refWorld(clips: Clip[], parts: VideoClip[], track: VideoTrack, at: number, fps: number, size: Size) {
   const p = partOfSrc(parts, at)
-  return trackWorld(clips, [p], track, p.start + (at - p.srcIn) + 1e-6, fps, size, at)
+  return trackWorld(clips, [p], track, clipTime(p, at) + 1e-6, fps, size, at)
 }
 
 const affine = (a: number, b: number, c: number, d: number, e: number, f: number): Mat4 => [a, b, 0, 0, c, d, 0, 0, 0, 0, 1, 0, e, f, 0, 1]
@@ -158,7 +159,7 @@ export function reframeFrames(video: VideoClip, rf: Reframe, clips: Clip[], fps:
     out.L[k] = Math.min(...xs); out.R[k] = Math.max(...xs); out.T[k] = Math.min(...ys); out.B[k] = Math.max(...ys)
     let lx = 0, ly = 0
     if (track) {
-      const src = video.srcIn + (t - video.start)
+      const src = srcTime(video, t)
       // Точка «известна», если посчитан кадр файла, который сейчас показан: последний хороший отсчёт не дальше шага
       // кадра файла (через потерю старое место не держим)
       const near = good.some((s) => s.t <= src + 0.002 && src - s.t < step - 0.002)
@@ -215,9 +216,9 @@ export function reframeSolve(video: VideoClip, clips: Clip[], fps: number, size:
   const hit = solved.get(video)
   if (hit?.key === key && hit.clips === clips) return hit
   const sourceStart = Math.min(video.srcIn, rf.sourceRange?.[0] ?? video.srcIn)
-  const sourceEnd = Math.max(video.srcIn + video.duration, rf.sourceRange?.[1] ?? video.srcIn + video.duration)
-  const offset = video.srcIn - sourceStart
-  const whole: VideoClip = { ...video, start: video.start - offset, srcIn: sourceStart, duration: sourceEnd - sourceStart, animIn: video.animIn - Math.round(offset * fps) }
+  const sourceEnd = Math.max(srcEnd(video), rf.sourceRange?.[1] ?? srcEnd(video))
+  const offset = (video.srcIn - sourceStart) / video.speed
+  const whole: VideoClip = { ...video, start: video.start - offset, srcIn: sourceStart, duration: (sourceEnd - sourceStart) / video.speed, animIn: video.animIn - Math.round(offset * fps) }
   const d = reframeFrames(whole, rf, clips, fps, size)
   const n = d.qx.length
   const zoom = Float64Array.from({ length: n }, (_, k) => zoomAt(rf, d, k, size.width, size.height))
@@ -230,7 +231,7 @@ export function reframeSolve(video: VideoClip, clips: Clip[], fps: number, size:
 export function reframeMat4(clips: Clip[], video: VideoClip, t: number, fps: number, size: Size): Mat4 | null {
   const s = reframeSolve(video, clips, fps, size)
   if (!s) return null
-  const k = Math.max(0, Math.min(s.x.length - 1, Math.floor((video.srcIn - s.sourceStart + t - video.start) * fps + 1e-6)))
+  const k = Math.max(0, Math.min(s.x.length - 1, Math.floor(((video.srcIn - s.sourceStart) / video.speed + t - video.start) * fps + 1e-6)))
   const z = s.zoom[k]
   const parent = parentMat4(clips, { ...video, reframe: null }, t, fps, size)
   const inv = invMat4(parent)
