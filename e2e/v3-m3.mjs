@@ -325,6 +325,18 @@ await smoke(async (h) => {
 
   const stroke = await run('draw_path', { clipId: caption, path: [-80,0,0,0,0,0,80,0,0,0,0,0], width: 60, nib: 'flat' })
   ok(stroke.params?.includes(`mask:${stroke.maskId}.progress`) && (await h.clip(caption)).masks.at(-1).pen.nib === 'flat', 'draw_path сохраняет инструмент и возвращает путь прогресса')
+  section('Тепловая волна и анимированные фоны')
+  await h.reset([640, 360], FPS)
+  for (const [query, type, count] of [['neuro noise', 'bgNeuroNoise', 4], ['grain gradient', 'bgGrainGradient', 7]]) {
+    const [def] = await run('catalog', { what: 'backgrounds', query })
+    const layer = await run('background_add', { type })
+    ok(def?.type === type && def.presets.length === count && layer.effects[0].type === type, query + ' из каталога добавляется командой')
+  }
+  const [heatmap] = await run('catalog', { what: 'effects', query: 'heatmap' })
+  const heatTitle = await run('text_add', { text: 'X' })
+  const heat = await run('effect_add', { clipId: heatTitle.id, type: 'heatmap', values: { outerGlow: 0.3 } })
+  ok(heatmap?.presets.length === 2 && (await h.clip(heatTitle.id)).props[`fx:heatmap:${heat.effectId}.outerGlow`].v === 0.3, 'Heatmap получает размер внешнего свечения')
+
   section('схемы команд')
   const list = await h.ev(() => window.__commands.describeCommands())
   const bad = list.filter((c) => !/^[a-z_]+$/.test(c.name) || c.description.length < 40 || c.inputSchema.type !== 'object')

@@ -11,7 +11,8 @@ export function addBackground(type: string): string | null {
   if (!backgroundTypes().some((d) => d.type === type)) return null
   const s = useEditor.getState()
   const c = newShapeClip(s.project, 0, { name: 'Фон', duration: Math.max(5, projectDuration(s.clips)) }, {
-    size: [s.project.width, s.project.height, 0], radius: 0, fill: [0.05, 0.06, 0.09, 1], strokeWidth: 0,
+    // Эти фоны сами задают прозрачность. Цвет фигуры не должен заполнять просветы.
+    size: [s.project.width, s.project.height, 0], radius: 0, fill: [0.05, 0.06, 0.09, ['bgGrainGradient', 'bgNeuroNoise'].includes(type) ? 0 : 1], strokeWidth: 0,
   })
   batchHistory(() => {
     // Фон относится ко всему кадру, даже когда выбран слой внутри папки.
