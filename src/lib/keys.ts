@@ -5,6 +5,7 @@ import { axisPath } from './propAxes'
 import { pruneBehaviorParams } from './behaviorDefs'
 import { toFlat } from './bezier'
 import { notify, rowOpen, useEditor, type RowView } from '../store/editor'
+import { claimClipboard } from './systemClipboard'
 import {
   clampToWindow,
   editFrame,
@@ -444,6 +445,7 @@ export function copySelectedKeys() {
   const first = Math.min(...frames)
   keyClipboard = found.map((x, i) => ({ path: x.path, rel: frames[i] - first, v: x.key.v, ease: x.key.ease, handles: x.key.path }))
   keyClipboardFps = fps()
+  claimClipboard('Ключи')
   return true
 }
 

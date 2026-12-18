@@ -1,6 +1,7 @@
 /// Привязать потерянный файл заново: заглушка с тем же id становится настоящим файлом, слои и маски остаются на месте.
 import { notify, useEditor } from '../../store/editor'
 import { isAudioFile, isImageFile, isVideoFile } from '../edit'
+import { openImage } from '../imageFile'
 import { reopenAsset } from '../engine'
 import { probeAudio, probeVideo } from '../media'
 import { playback } from '../playback'
@@ -48,17 +49,12 @@ async function realAsset(id: string, picked: File, meta: AssetMeta): Promise<Med
     return model
   }
   if (!isImageFile(picked)) throw new ProjectError('Это не картинка')
-  let bitmap: ImageBitmap
-  try {
-    bitmap = await createImageBitmap(picked)
-  } catch {
-    throw new ProjectError('Этот файл не открывается как картинка')
-  }
+  const { file, bitmap } = await openImage(picked).catch(() => { throw new ProjectError('Этот файл не открывается как картинка') })
   if (st().subjects.some((s) => s.assetId === id) && (bitmap.width !== meta.width || bitmap.height !== meta.height)) {
     bitmap.close()
     throw new ProjectError(`Другой размер картинки: нужен ${meta.width}×${meta.height}, чтобы подошёл вырез`)
   }
-  return { kind: 'image', id, file: picked, name: picked.name, bitmap, width: bitmap.width, height: bitmap.height }
+  return { kind: 'image', id, file, name: file.name, bitmap, width: bitmap.width, height: bitmap.height }
 }
 
 /** Заглушка становится файлом. Ошибка ProjectError — текст для пользователя, заглушка остаётся. */

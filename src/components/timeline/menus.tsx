@@ -10,7 +10,7 @@ import { canOutline } from '../../lib/knockout'
 import { detachAudio, joinAudio, rejoinPlan, removeAudio, restoreAudio } from '../../lib/audio'
 import { enableCounter } from '../../lib/counterActions'
 import * as cuts from '../../lib/cuts'
-import { canFreezeFrame, cutPartOf, deleteCutout, duplicateClips, freezeFrame, openCutout, restoreBackground, toggleTool3d } from '../../lib/edit'
+import { canFreezeFrame, cutPartOf, deleteCutout, duplicateClips, freezeFrame, openCutout, pasteFromMenu, restoreBackground, toggleTool3d } from '../../lib/edit'
 import { cutCoverage } from '../../lib/cutStatus'
 import { addSelectedEffect } from '../../lib/effectSelection'
 import { hasImage, isObject } from '../../lib/props'
@@ -160,7 +160,7 @@ export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Re
     { sep: true },
     { label: 'Копировать', hint: '⌘C', icon: <Copy size={13} />, onClick: () => cuts.copyClips(many) && notify(many.length > 1 ? 'Клипы скопированы — ⌘V вставит их с плейхеда' : 'Клип скопирован — ⌘V вставит его с плейхеда') },
     { label: 'Вырезать', hint: '⌘X', onClick: () => cuts.copyClips(many) && cuts.deleteClips(many, false) },
-    { label: 'Вставить с плейхеда', hint: '⌘V', disabled: !cuts.hasClipboard(), onClick: () => cuts.paste() },
+    { label: 'Вставить с плейхеда', hint: '⌘V', onClick: () => void pasteFromMenu() },
     { label: 'Дублировать', hint: '⌘D', onClick: () => duplicateClips(many) },
     { label: 'Переименовать', hint: 'Enter', disabled: effectiveLocked(clips, c), onClick: () => useEditor.setState({ renamingId: c.id }) },
     ...(hasImage(c) || canCut(c) || cutPartOf(c.id) ? [{ sep: true } as MenuItem] : []),
@@ -201,7 +201,7 @@ export function clipMenu(c: Clip, t: number, ph: number, fps: number, assets: Re
 export function trackMenu(track: string, t: number, fps: number): MenuItem[] {
   const gap = cuts.gapAt(track, t)
   return [
-    { label: 'Вставить сюда', hint: formatTC(t, fps), disabled: !cuts.hasClipboard(), onClick: () => cuts.paste(false, { t, track }) },
+    { label: 'Вставить сюда', hint: formatTC(t, fps), onClick: () => void pasteFromMenu({ t, track }) },
     { label: 'Убрать пустоту', hint: gap ? formatSpan(gap.b - gap.a, fps) : undefined, icon: <FoldHorizontal size={13} />, disabled: !gap, onClick: () => cuts.closeGap(track, t) },
     { sep: true },
     { label: 'Разрезать все слои здесь', icon: <Scissors size={13} />, onClick: () => cuts.splitAt(t, null, true) },

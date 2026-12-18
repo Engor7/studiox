@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { notify, primaryId, useEditor } from './store/editor'
 import { playback } from './lib/playback'
-import { duplicateClips, importFiles, toggleTool3d } from './lib/edit'
+import { CLIPBOARD_EMPTY, duplicateClips, importFiles, toggleTool3d } from './lib/edit'
 import { groupSelection, ungroupSelection } from './lib/groups'
 import { effectiveLocked } from './lib/tree'
 import { tracksOf } from './lib/tracks'
@@ -35,11 +35,16 @@ import { ExportDialog } from './components/ExportDialog'
 import { FileMenu, HeaderTools, LostFiles, ProjectTitle, ToolRail } from './components/ProjectHeader'
 import { OverlayTool } from './components/stage/OverlayMenu'
 import { OpeningOverlay, RelinkDialog, SaveAskDialog, StorageDialog } from './components/ProjectDialogs'
+import { ImportError } from './components/ImportError'
 import { cx } from './components/ui/controls'
 import { HotkeysDialog, useHotkeysDialog } from './components/HotkeysDialog'
 import { EffectPicker, openEffectPicker, useEffectPicker } from './components/EffectPicker'
 import { fxHint } from './components/EffectsBrowser'
+import { clipboardFiles } from './lib/systemClipboard'
 import { dragWidth, LEFT_WIDTH, railWidth, SIDE_WIDTH, setStageWidth, STAGE_WIDTH, useSidePanel } from './lib/sidePanel'
+
+/** Открыто окно, у которого свои клавиши */
+const isBlocked = (s = useEditor.getState()) => !!(s.exportOpen || s.cut.clipId || s.askSave || s.relinkOpen || s.storageOpen || s.opening || useHotkeysDialog.getState().open || useEffectPicker.getState().open || useSubEditor.getState().open)
 
 // Клавиши забирает только поле текста; ползунок и список с Tab — ещё стрелки. Кнопка в фокусе — ничего
 const isTyping = (el: EventTarget | null, code = '') => el instanceof HTMLElement && el.dataset.hotkeys === undefined && ownsKey(el, code)
@@ -52,7 +57,7 @@ function useHotkeys() {
     const stopRelease = initFocusRelease()
     const onKey = (e: KeyboardEvent) => {
       const s = useEditor.getState()
-      const blocked = s.exportOpen || s.cut.clipId || s.askSave || s.relinkOpen || s.storageOpen || s.opening || useHotkeysDialog.getState().open || useEffectPicker.getState().open || useSubEditor.getState().open
+      const blocked = isBlocked(s)
       const mod = e.metaKey || e.ctrlKey
       // ⌘S работает и из поля ввода, и браузеру никогда не достаётся: иначе он предложит сохранить страницу
       if (mod && e.code === 'KeyS') {
@@ -112,8 +117,8 @@ function useHotkeys() {
         }
         if (code === 'KeyX' && s.keySelection.size) return act(() => copySelectedKeys() && deleteSelectedKeys())
         if (code === 'KeyX' && (s.range || s.selection.length)) return act(cuts.cutSelection)
-        if (code === 'KeyV' && hasKeyClipboard() && !e.shiftKey) return act(pasteKeys)
-        if (code === 'KeyV') return act(() => cuts.paste(e.shiftKey) || notify('Буфер пуст — сначала скопируй клип или отрезок (⌘C)'))
+        // ⌘V доводит до конца событие paste: только в нём Chrome отдаёт картинки и файлы из буфера. ⇧⌘V его не вызывает
+        if (code === 'KeyV' && e.shiftKey) return act(() => cuts.paste(true) || notify('Буфер пуст — сначала скопируй клип или отрезок (⌘C)'))
         // ⌘] / ⌘[ — слой выше / ниже, с Shift — на передний / задний план
         const main = primaryId(s)
         if ((code === 'BracketRight' || code === 'BracketLeft') && main) {
@@ -245,11 +250,21 @@ function useHotkeys() {
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.code === 'Space' && releaseHand()) playback.toggle()
     }
+    const onPaste = (e: ClipboardEvent) => {
+      if (isTyping(e.target) || isBlocked()) return
+      e.preventDefault()
+      const files = clipboardFiles(e.clipboardData)
+      if (files.length) void importFiles(files)
+      else if (hasKeyClipboard()) pasteKeys()
+      else if (!cuts.paste()) notify(CLIPBOARD_EMPTY)
+    }
     window.addEventListener('keydown', onKey)
+    window.addEventListener('paste', onPaste)
     window.addEventListener('keyup', onKeyUp)
     window.addEventListener('blur', cancelHand)
     return () => {
       window.removeEventListener('keydown', onKey)
+      window.removeEventListener('paste', onPaste)
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', cancelHand)
       stopRelease()
@@ -294,7 +309,6 @@ function useFileDrop() {
 
 export default function App() {
   const importing = useEditor((s) => s.importing)
-  const importError = useEditor((s) => s.importError)
   const copying = useEditor((s) => s.mediaCopying > 0)
   const saving = useEditor((s) => s.saving)
   const session = useEditor((s) => s.session)
@@ -368,7 +382,7 @@ export default function App() {
             <Loader2 size={13} className="animate-spin" /> Копирую файлы…
           </span>
         )}
-        {importError && <span className="truncate text-[12px] text-accent">{importError}</span>}
+        <ImportError />
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {!rail && <HeaderTools />}
         </div>

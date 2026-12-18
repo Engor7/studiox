@@ -2,6 +2,7 @@
 /// обрезать до плейхеда, копировать / вставить. Всё — как в обычных монтажках; вырез объектов
 /// у видеослоёв переезжает в части без пересчёта (маски привязаны к кадрам исходника).
 import { useEditor } from '../store/editor'
+import { claimClipboard } from './systemClipboard'
 import { joinProps, withFreshKeys } from './anim'
 import { animFrames } from './enterExit'
 import { behaviorSeed } from './behaviors'
@@ -563,6 +564,7 @@ export function copyRange() {
   clearClipboardMasks()
   const tag = String(++clipTag)
   clipboard = { items: src.map((c) => clipboardItem(c, Math.max(c.start, a) - a, tag, piece(c, a, b))), span: b - a, fps: fps() }
+  claimClipboard(src.map((c) => c.name).join(', '))
   return true
 }
 
@@ -583,6 +585,7 @@ export function copyClips(ids: string[]) {
   const order = new Map(clips.map((c, i) => [c.id, i]))
   tops.sort((a, b) => order.get(a.id)! - order.get(b.id)!)
   clipboard = { items: tops.map((c) => clipboardItem(c, c.start - from, tag)), span: to - from, fps: fps() }
+  claimClipboard(tops.map((c) => c.name).join(', '))
   return true
 }
 

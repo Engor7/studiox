@@ -1,6 +1,7 @@
 /// Действия над проектом, затрагивающие сразу несколько систем (слои, медиа, объекты выреза).
 import { notify, useEditor } from '../store/editor'
 import { probeAudio, probeVideo } from './media'
+import { openImage } from './imageFile'
 import { audible, canCut, clipDefaults, clipEnd, cloneClip, hasSound, hasSource, newCutout, newId, newImageClip, newModelClip, newVideoClip } from './project'
 import { dropModel, isModelFile, isOther3dFile, loadModel, OTHER_3D_MESSAGE, packModel, type PackedModel } from './model3d'
 import { commitClip, copySubjects, createSubject, moveSubjects, registerAsset, removeClipSubjects, removeSubject, stopClip, syncClipSubjects } from './engine'
@@ -19,12 +20,13 @@ import { childLimits, effectiveLocked, growParents, withDescendants } from './tr
 import { frameStart, renderTime } from './timecode'
 import { valueAt } from './anim'
 import { captureFrame } from './stillFrame'
-import { shiftAfter, splitClip } from './cuts'
+import { paste, shiftAfter, splitClip } from './cuts'
 import { cutSiblings } from './cutRange'
 import { videoPartAt } from './sameFile'
 import { batchHistory, checkpoint } from './history'
 import { resetCutSelection } from './cutSelect'
 import { placeSound } from './soundLibrary'
+import { clipboardImage } from './systemClipboard'
 import type { AudioAsset, Clip, CutClip, ImageAsset, ImageClip, ModelAsset, VideoAsset, VideoClip } from './types'
 
 const st = () => useEditor.getState()
@@ -99,21 +101,21 @@ export function toggleTool3d(ids = st().selection) {
 }
 
 export const isVideoFile = (f: File) => f.type.startsWith('video/') || /\.(mp4|mov|webm|mkv|m4v)$/i.test(f.name)
-export const isImageFile = (f: File) => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|avif)$/i.test(f.name)
+export const isImageFile = (f: File) => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|avif|tiff?)$/i.test(f.name)
 
 export const isAudioFile = (f: File) => f.type.startsWith('audio/') || /\.(mp3|wav|m4a|aac|flac|ogg|opus|aiff?)$/i.test(f.name)
 
 let imports: { session: number; tail: Promise<void> } | null = null
 
-/** Добавить пачку с одной позиции, выделить целиком и отменять одним шагом. */
-export function importFiles(files: File[]) {
+/** Добавить пачку с одной позиции, выделить целиком и отменять одним шагом. at — место на таймлайне вместо плейхеда. */
+export function importFiles(files: File[], at?: { t: number; track: string }) {
   const usable = files.filter((f) => isVideoFile(f) || isImageFile(f) || isAudioFile(f) || isModelFile(f))
   const foreign = files.filter(isOther3dFile)
   if (!usable.length) {
-    if (foreign.length) useEditor.setState({ importError: `${foreign.map((f) => f.name).join(', ')}: ${OTHER_3D_MESSAGE}` })
+    if (files.length) useEditor.setState({ importError: foreign.length ? `${foreign.map((f) => f.name).join(', ')}: ${OTHER_3D_MESSAGE}` : `${files.map((f) => f.name).join(', ')}: такие файлы редактор не открывает` })
     return Promise.resolve()
   }
-  const s = st(), session = s.session, start = s.clips.length ? s.time : 0
+  const s = st(), session = s.session, start = at ? at.t : s.clips.length ? s.time : 0
   // Повторный drop ждёт предыдущий; новый проект не ждёт чтения файлов старого.
   if (imports?.session !== session) imports = { session, tail: Promise.resolve() }
   const queue = imports
@@ -147,8 +149,8 @@ export function importFiles(files: File[]) {
           } else if (isAudioFile(f)) assets.push(await probeAudio(f, newId('a')))
           else if (isVideoFile(f)) assets.push(await probeVideo(f, newId('a')))
           else {
-            const bitmap = await createImageBitmap(f)
-            assets.push({ kind: 'image', id: newId('a'), file: f, name: f.name, bitmap, width: bitmap.width, height: bitmap.height })
+            const { file, bitmap } = await openImage(f)
+            assets.push({ kind: 'image', id: newId('a'), file, name: file.name, bitmap, width: bitmap.width, height: bitmap.height })
           }
         } catch (err) {
           errors.push(`${f.name}: ${err instanceof Error ? err.message : String(err)}`)
@@ -159,7 +161,7 @@ export function importFiles(files: File[]) {
       if (assets.length) batchHistory(() => {
         const first = assets[0], ids: string[] = []
         const fullSize = !st().clips.length && first.kind === 'image'
-        let anchor = st().selection.at(-1) ?? null
+        let anchor = (at ? st().clips.find((c) => c.track === at.track)?.id : st().selection.at(-1)) ?? null
         if (!st().clips.length && st().project.fpsAuto && first.kind === 'video') st().setProject({ fps: Math.min(60, Math.max(24, Math.round(first.fps))) })
         for (const asset of assets) {
           if (asset.kind === 'audio') {
@@ -180,7 +182,7 @@ export function importFiles(files: File[]) {
             : newImageClip(st().project, asset, start, {}, fullSize ? { scale: [1, 1, 1] } : {})
           // Звуковая строка не меняет папку и место следующего визуального слоя.
           st().select(anchor)
-          st().addClip(clip)
+          st().addClip(clip, at)
           anchor = clip.id
           ids.push(clip.id)
         }
@@ -202,6 +204,15 @@ export function importFiles(files: File[]) {
   })
   queue.tail = task
   return task
+}
+
+export const CLIPBOARD_EMPTY = 'Буфер пуст — скопируй клип (⌘C) или картинку в другой программе'
+
+/** «Вставить» из меню: события вставки здесь нет, буфер читается запросом — в первый раз Chrome спросит разрешение. */
+export async function pasteFromMenu(at?: { t: number; track: string }) {
+  const image = await clipboardImage().catch(() => undefined)
+  if (image) return importFiles([image], at)
+  if (!paste(false, at)) notify(image === null ? CLIPBOARD_EMPTY : 'Chrome не дал прочитать буфер — нажми ⌘V')
 }
 
 /** Выбор частоты: проект пересчитан, вырез следует за новыми границами, плейхед показывает кадр новой сетки. */
